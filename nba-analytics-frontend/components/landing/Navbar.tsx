@@ -42,7 +42,7 @@ export function LandingNavbar() {
           </SignedOut>
           <SignedIn>
             <UserButton afterSignOutUrl="/" />
-            <Link href="/dashboard">
+            <Link href="/overview">
               <Button size="sm" className="bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-semibold shadow-md hover:shadow-lg hover:shadow-cyan-500/30 transition-all duration-300 rounded-md px-4">Dashboard</Button>
             </Link>
           </SignedIn>
@@ -79,7 +79,7 @@ export function LandingNavbar() {
                 </SignedOut>
                 <SignedIn>
                   <SheetClose asChild>
-                    <Link href="/dashboard" className="w-full">
+                    <Link href="/overviewd" className="w-full">
                       <Button className="w-full bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-semibold">Dashboard</Button>
                     </Link>
                   </SheetClose>
