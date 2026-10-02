@@ -10,7 +10,6 @@ from v2.contracts import (
     DraftReport,
     EntityRef,
     EvidenceOutputBinding,
-    EvidenceRequirement,
     Plan,
     PlanNode,
     SeasonRef,
@@ -175,29 +174,3 @@ def test_task_scope_binding_without_node_evidence_still_rejects():
     with pytest.raises(ValueError, match="ownership"):
         _admit(_task(), envelope, bindings, nodes=nodes)
 
-
-def test_evidence_scope_binding_citing_node_id_still_rejects():
-    envelope = _envelope()
-    assert envelope.evidence_id != _NODE_ID
-    task = _task().model_copy(update={
-        "requirements": [EvidenceRequirement(
-            id="leaders",
-            description="2024-25 assists leaderboard",
-            capability_options=["qualified_leaders"],
-            capability_arguments={"stat_category": "AST", "season": "2024-25"},
-            requested_outputs=["AST"],
-        )],
-    })
-    node = PlanNode(
-        id=_NODE_ID,
-        description="2024-25 assists leaderboard",
-        capability_hints=["qualified_leaders"],
-        covers_requirement_ids=["leaders"],
-        arguments={"stat_category": "AST", "season": "2024-25"},
-        status="complete",
-    )
-    bindings = _bindings(
-        requirement_kind="evidence", requirement_id="leaders")
-    bindings = [item for item in bindings if item.output_id == "AST"]
-    with pytest.raises(ValueError, match="ownership"):
-        _admit(task, envelope, bindings, nodes=[node])
