@@ -79,7 +79,7 @@ describe("activity status narration", () => {
     assert.ok(!html.includes("✓"), "checkmark row leaked");
     assert.ok(!html.includes("Complete"), "Complete row leaked");
     assert.ok(!html.includes("Status"), "status field leaked");
-    assert.ok(html.includes("1 tool call"));
+    assert.ok(html.includes("Used 1 tool"));
     const pairs = pairToolItems(ITEMS);
     assert.equal(pairs.length, 1);
     const view = describePair(pairs[0], false);
