@@ -255,9 +255,13 @@ export class ObjectStore {
     pinShare(object: StoredObject): number {
         const db = this.connect();
         try {
-            const payload = this.shareCapturePayload(db, object);
-            const seq = this.captureVersion(db, object.object_id, JSON.stringify(payload), object.title, "share");
-            db.prepare("UPDATE objects SET shared_version_seq=? WHERE object_id=?").run(seq, object.object_id);
+            const row = db.prepare("SELECT * FROM objects WHERE object_id=?").get(object.object_id);
+            if (!row)
+                throw new Error("object no longer exists");
+            const fresh = materialize(this.row(db, row));
+            const payload = this.shareCapturePayload(db, fresh);
+            const seq = this.captureVersion(db, fresh.object_id, JSON.stringify(payload), fresh.title, "share");
+            db.prepare("UPDATE objects SET shared_version_seq=? WHERE object_id=?").run(seq, fresh.object_id);
             return seq;
         }
         finally {
@@ -272,6 +276,8 @@ export class ObjectStore {
             const out = sections.map(section => {
                 const shape = section && typeof section === "object" ? section as Record<string, unknown> : {};
                 if (shape.kind !== "pin" || typeof shape.object_id !== "string")
+                    return section;
+                if (shape.captured && typeof shape.captured === "object")
                     return section;
                 const target = db.prepare("SELECT * FROM objects WHERE object_id=?").get(shape.object_id) as Record<string, unknown> | undefined;
                 if (!target)
@@ -303,6 +309,10 @@ export class ObjectStore {
                 out.push(section);
                 continue;
             }
+            if (shape.captured && typeof shape.captured === "object") {
+                out.push(section);
+                continue;
+            }
             const target = db.prepare("SELECT * FROM objects WHERE object_id=?").get(shape.object_id);
             if (!target)
                 return `report capture failed: pinned object ${shape.object_id} no longer exists — remove or replace the section before sharing`;
@@ -321,7 +331,8 @@ export class ObjectStore {
                     kind: targetRow.kind,
                     title: targetRow.title,
                     payload: targetPayload,
-                    captured_at: targetRow.updated_at
+                    captured_at: targetRow.updated_at,
+                    ...(targetRow.archived ? { archived: true } : {})
                 }
             });
         }
