@@ -188,6 +188,14 @@ export interface MemoArtifactPayload {
   sections?: MemoSectionPayload[];
   footnote?: string;
 }
+
+export interface ReportLinkArtifactPayload {
+  kind: "report_link";
+  title: string;
+  object_id: string;
+  source?: string;
+  provenance?: DimeProvenance;
+}
 export interface PlayerCardArtifactPayload {
   kind: "player_card";
   title: string;
@@ -293,6 +301,7 @@ export type DimeArtifact =
   | PlayerCardArtifactPayload
   | TeamCardArtifactPayload
   | MemoArtifactPayload
+  | ReportLinkArtifactPayload
   | TradeVerdictArtifactPayload
   | CapSummaryArtifactPayload;
 
