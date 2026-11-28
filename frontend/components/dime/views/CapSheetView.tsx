@@ -8,7 +8,7 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
 import { listBoards, pinArtifact, saveBoard } from "@/lib/boards";
 import { consumeCapHandoff } from "@/lib/cap-handoff";
-import { syncCapDraft, loadCapDraft, shareCapDraft } from "@/lib/cap-draft";
+import { syncCapDraft, loadCapDraft, shareCapDraft, fetchWarehouseBasis } from "@/lib/cap-draft";
 import { toast } from "sonner";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
@@ -217,6 +217,7 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
   const [loading, setLoading] = useState(true);
   const [includePending, setIncludePending] = useState(false);
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
+  const [basisNote, setBasisNote] = useState("");
   const [moves, setMoves] = useState<ScenarioMove[]>([]);
   const [groups, setGroups] = useState<MoveGroupsMap>({});
   const [scenario, setScenario] = useState<ScenarioResponse | null>(null);
@@ -271,6 +272,11 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
       setDraftSettled((count) => count + 1);
       if (!restored) return;
       if (restored.groups) setGroups(restored.groups);
+      if (restored.basis?.warehouse_revision) {
+        void fetchWarehouseBasis().then((current) => {
+          if (current && current !== restored.basis?.warehouse_revision) setBasisNote(`The warehouse has been updated since this scenario was last evaluated. The figures shown are current.`);
+        });
+      }
       setMoves((current) => current.length === 0 ? restored.moves : current);
     });
     return () => { active = false; };
@@ -714,6 +720,7 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                   />
                   {evaluating && <p className="text-[11.5px] text-ink-3">evaluating…</p>}
                   {handoffNote && <p className="text-[11px] leading-[1.45] text-ink-3">{handoffNote}</p>}
+                  {basisNote && <p className="text-[11px] leading-[1.45] text-ink-3">{basisNote}</p>}
                   {scenarioError && <p className="text-[11.5px] text-red">{scenarioError}</p>}
                   {scenario && (
                     <p className="border-t border-line pt-1.5 font-mono text-[11px] tabular-nums text-ink">
