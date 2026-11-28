@@ -546,7 +546,7 @@ test("shared report renders as a composed document with per-section provenance a
     pinned: true,
     pinned_at: "2026-11-28T11:00:00.000Z",
   };
-  const mounted = await mountView(<SharedReportView object={reportObject as never} />);
+  const mounted = await mountView(<SharedReportView object={reportObject as never} token="rtok-test" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /Offseason plan/);

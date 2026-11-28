@@ -339,10 +339,13 @@ export function createProductServer(options: {
             if (s.kind !== "pin")
                 continue;
             const target = typeof s.object_id === "string" ? store.get(s.object_id) : undefined;
-            if (!target)
+            if (!target) {
+                if (s.captured && typeof s.captured === "object")
+                    continue;
                 return `pin section target does not exist`;
-            if (target.owner !== owner)
-                return `pin section target is owned by someone else — cross-owner composition is not supported`;
+            }
+            if (target.owner !== owner && !(s.captured && typeof s.captured === "object"))
+                return `pin section target is owned by someone else — cross-owner composition requires a self-contained frozen capture`;
             if (target.archived)
                 return `pin section target is archived`;
         }
