@@ -22,7 +22,7 @@ export function ForkButton({ readToken, kind, payload }: {
       } else if (kind === "report") {
         window.location.href = `/compose?id=${encodeURIComponent(forked.object_id)}`;
       } else {
-        landTradeFork(payload as never);
+        landTradeFork(payload as never, forked.object_id);
       }
     } catch {
       setState("error");
