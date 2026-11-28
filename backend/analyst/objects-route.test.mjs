@@ -546,3 +546,35 @@ test("artifact_ref mint captures a snapshot that survives run-store loss", async
     rm(root, { recursive: true, force: true });
   }
 });
+
+test("fork route: read_token fork copies pinned state; kinds error honestly; object_id path requires owner token", async () => {
+  const { server, root } = fixture();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const post = (path, payload, headers = {}) => fetch(url + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(payload) });
+  try {
+    const created = await (await post("/api/objects", { kind: "cap_scenario", title: "t", payload: scenario }, { "x-dime-owner": "author" })).json();
+    const shareState = { ...scenario, moves: [...scenario.moves, { kind: "sign", label: "extra", amount: 5 }] };
+    const patched = await fetch(`${url}/api/objects/${created.object_id}`, { method: "PATCH", headers: { "content-type": "application/json", "x-owner-token": created.owner_token }, body: JSON.stringify({ payload: shareState }) });
+    assert.equal(patched.status, 200);
+    await (await post(`/api/objects/${created.object_id}/pin-share`, {}, { "x-owner-token": created.owner_token, "x-dime-owner": "author" })).json();
+    const further = { ...scenario, moves: [...shareState.moves, { kind: "sign", label: "later", amount: 9 }] };
+    await fetch(`${url}/api/objects/${created.object_id}`, { method: "PATCH", headers: { "content-type": "application/json", "x-owner-token": created.owner_token }, body: JSON.stringify({ payload: further }) });
+    const forkResponse = await post("/api/fork", { read_token: created.read_token }, { "x-dime-owner": "recipient" });
+    assert.equal(forkResponse.status, 201);
+    const forked = await forkResponse.json();
+    assert.equal(forked.forked_from, created.object_id);
+    const copy = await (await fetch(`${url}/api/objects/${forked.object_id}`, { headers: { "x-owner-token": forked.owner_token } })).json();
+    assert.equal(copy.payload.moves.length, shareState.moves.length, "the fork copies the pinned capture, not the later edit");
+    const unauth = await post("/api/fork", { object_id: created.object_id }, { "x-dime-owner": "recipient" });
+    assert.notEqual(unauth.status, 201, "object_id forking requires the owner token");
+    const board = await (await post("/api/objects", { kind: "board", title: "b", payload: { season: "2026-27", rows: [{ player_id: 1 }], columns: [{ metric_id: "pts" }] } }, { "x-dime-owner": "author" })).json();
+    const boardFork = await post("/api/fork", { read_token: board.read_token }, { "x-dime-owner": "recipient" });
+    assert.equal(boardFork.status, 422, "board forking errors honestly in v1");
+    const body = await boardFork.json();
+    assert.match(JSON.stringify(body), /not supported/);
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -405,6 +405,31 @@ export function createProductServer(options: {
         const value = authorizedObject(req, params[0]);
         json(res, { object_id: value.object_id, read_token: objects.rotateShare(value) });
     });
+    route("POST", /^\/api\/fork$/, async ({ req, res }) => {
+        objectWriteRate(req);
+        const input = parseBody(Type.Object({
+            read_token: Type.Optional(Type.String({ maxLength: 120 })),
+            object_id: Type.Optional(Type.String({ maxLength: 60 }))
+        }, { additionalProperties: false }), await body(req));
+        let source;
+        if (input.read_token) {
+            source = objects.getByReadToken(input.read_token.trim());
+        }
+        else if (input.object_id) {
+            source = authorizedObject(req, input.object_id);
+        }
+        else {
+            throw new HttpError(422, [validationDetail("payload_invalid", ["body"], "fork requires a read_token or an object_id", null)]);
+        }
+        if (!source)
+            throw new HttpError(404, "object not found");
+        if (source.archived)
+            throw new HttpError(410, "object archived");
+        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario")
+            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects yet — v1 covers cap and trade scenarios`, source.kind)]);
+        const created = objects.fork(source, objectOwner(req));
+        json(res, { object_id: created.object_id, owner_token: created.owner_token, forked_from: source.object_id }, 201);
+    });
     const resolveThreadTranscript = async (payload: unknown) => {
         const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
         const thread = typeof shape.thread === "string" ? shape.thread : "";

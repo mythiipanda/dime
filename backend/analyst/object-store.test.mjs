@@ -110,3 +110,27 @@ test("share pinning freezes the pinned version while edits continue", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("fork copies the pinned state, records lineage, and traces ancestry to the root", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const created = store.create({ kind: "cap_scenario", owner: "author", title: "t", payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 1 }] } });
+    store.update(store.get(created.object_id), { payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 2 }] } });
+    store.pinShare(store.get(created.object_id));
+    store.update(store.get(created.object_id), { payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 3 }] } });
+    const forked = store.fork(store.get(created.object_id), "recipient");
+    const copy = store.get(forked.object_id);
+    assert.equal(copy.payload.moves[0].amount, 2, "the fork copies the pinned capture, not the latest edit");
+    assert.equal(copy.parent_id, created.object_id);
+    assert.equal(copy.root_id, created.object_id);
+    assert.ok(typeof copy.forked_from_version === "number" && copy.forked_from_version >= 3);
+    assert.equal(store.versions(created.object_id)[0].trigger, "fork", "the fork event is captured on the source");
+    const grandchild = store.fork(copy, "other");
+    const gc = store.get(grandchild.object_id);
+    assert.equal(gc.root_id, created.object_id, "ancestry traces to the root across generations");
+    assert.equal(gc.parent_id, forked.object_id);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

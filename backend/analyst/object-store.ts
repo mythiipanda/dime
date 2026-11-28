@@ -143,7 +143,7 @@ export class ObjectStore {
             throw new Error("Invalid stored object");
         return value;
     }
-    create(input: { kind: ObjectKind; owner: string; title: string; payload: unknown }) {
+    create(input: { kind: ObjectKind; owner: string; title: string; payload: unknown; lineage?: { parent_id: string; root_id: string; forked_from_version: number } }) {
         const objectId = "obj-" + randomUUID().replaceAll("-", "");
         const ownerToken = randomBytes(32).toString("hex");
         const now = new Date().toISOString();
@@ -151,15 +151,43 @@ export class ObjectStore {
         try {
             const serialized = JSON.stringify(input.payload);
             const title = input.title.trim().slice(0, 256);
-            db.prepare("INSERT INTO objects (object_id, kind, owner, owner_token_hash, read_token, title, payload, schema_version, created_at, updated_at, archived) VALUES(?,?,?,?,?,?,?,?,?,?,0)").run(
+            db.prepare("INSERT INTO objects (object_id, kind, owner, owner_token_hash, read_token, title, payload, schema_version, created_at, updated_at, archived, parent_id, root_id, forked_from_version) VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?,?)").run(
                 objectId, input.kind, input.owner.slice(0, 80), tokenHash(objectId, ownerToken), readToken(),
-                title, serialized, 1, now, now);
+                title, serialized, 1, now, now,
+                input.lineage?.parent_id ?? null, input.lineage?.root_id ?? null, input.lineage?.forked_from_version ?? null);
             this.captureVersion(db, objectId, serialized, title, "create");
         }
         finally {
             db.close();
         }
         return { object_id: objectId, owner_token: ownerToken };
+    }
+    fork(source: StoredObject, owner: string) {
+        const pinSeq = typeof source.shared_version_seq === "number" ? source.shared_version_seq : null;
+        const forked = pinSeq !== null ? this.versionAt(source.object_id, pinSeq) : null;
+        const payload = forked ? forked.payload : source.payload;
+        const title = forked ? forked.title : source.title;
+        const latest = this.versions(source.object_id)[0];
+        const fromVersion = pinSeq ?? latest?.seq ?? 1;
+        const created = this.create({
+            kind: source.kind as ObjectKind,
+            owner,
+            title,
+            payload,
+            lineage: {
+                parent_id: source.object_id,
+                root_id: (typeof source.root_id === "string" && source.root_id) ? source.root_id : source.object_id,
+                forked_from_version: fromVersion
+            }
+        });
+        const db = this.connect();
+        try {
+            this.captureVersion(db, source.object_id, JSON.stringify(source.payload), source.title, "fork");
+        }
+        finally {
+            db.close();
+        }
+        return created;
     }
     get(objectId: string): StoredObject | undefined {
         const db = this.connect();
