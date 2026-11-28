@@ -81,7 +81,7 @@ async function mountView(element: React.ReactNode) {
 
 test("shared cap scenario renders title, moves, evaluation and provenance read-only", async () => {
   const { SharedScenarioView } = await import("./components/dime/views/SharedScenarioView");
-  const mounted = await mountView(<SharedScenarioView object={sharedObject} evaluation={evaluation} />);
+  const mounted = await mountView(<SharedScenarioView object={sharedObject} evaluation={evaluation} token="testtoken" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /Waiver wire plan/);
@@ -96,7 +96,9 @@ test("shared cap scenario renders title, moves, evaluation and provenance read-o
     assert.match(text, /second apron/);
     assert.match(text, /evaluated live/i);
     assert.match(text, /read-only/i);
-    assert.equal(mounted.host.querySelectorAll("button").length, 0);
+    const buttons = [...mounted.host.querySelectorAll("button")];
+    assert.ok(buttons.length <= 1, "no editing controls; at most the fork conversion affordance");
+    if (buttons.length === 1) assert.match(buttons[0].textContent ?? "", /fork/i, "the one allowed button is the fork conversion");
     assert.equal(mounted.host.querySelectorAll("input").length, 0);
     assert.equal(mounted.host.querySelectorAll("form").length, 0);
     const home = [...mounted.host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "/");
@@ -136,7 +138,7 @@ test("evaluation failure renders the stored moves with an honest evaluation noti
     ok: false,
     errors: [{ move: "0", error: "Player One is not on the BOS roster" }],
   };
-  const mounted = await mountView(<SharedScenarioView object={sharedObject} evaluation={failed} />);
+  const mounted = await mountView(<SharedScenarioView object={sharedObject} evaluation={failed} token="testtoken" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /waive Player One/);
@@ -223,7 +225,7 @@ const tradeEvaluation = {
 
 test("shared trade construction renders legs, verdict, matching math and apron state read-only", async () => {
   const { SharedTradeView } = await import("./components/dime/views/SharedScenarioView");
-  const mounted = await mountView(<SharedTradeView object={tradeObject} evaluation={tradeEvaluation} />);
+  const mounted = await mountView(<SharedTradeView object={tradeObject} evaluation={tradeEvaluation} token="testtoken" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /DAL\/NYK construction/);
@@ -235,7 +237,8 @@ test("shared trade construction renders legs, verdict, matching math and apron s
     assert.match(text, /incoming salary exceeds apron matching/);
     assert.match(text, /hard cap/);
     const controls = [...mounted.host.querySelectorAll("button, input, select, textarea")].filter(el => !/download/i.test(el.getAttribute("aria-label") || ""));
-    assert.equal(controls.length, 0);
+    assert.ok(controls.length <= 1, "no editing controls; at most the fork conversion affordance");
+    if (controls.length === 1) assert.match(controls[0].textContent ?? "", /fork/i, "the one allowed control is the fork conversion");
   }
   finally {
     await mounted.cleanup();
@@ -244,7 +247,7 @@ test("shared trade construction renders legs, verdict, matching math and apron s
 
 test("shared trade construction without evaluation shows legs honestly labeled", async () => {
   const { SharedTradeView } = await import("./components/dime/views/SharedScenarioView");
-  const mounted = await mountView(<SharedTradeView object={tradeObject} evaluation={null} />);
+  const mounted = await mountView(<SharedTradeView object={tradeObject} evaluation={null} token="testtoken" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /Daniel Gafford/);

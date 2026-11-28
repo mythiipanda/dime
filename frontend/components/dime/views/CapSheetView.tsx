@@ -7,9 +7,8 @@ import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
 import { listBoards, pinArtifact, saveBoard } from "@/lib/boards";
-import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { consumeCapHandoff } from "@/lib/cap-handoff";
-import { syncCapDraft, loadCapDraft } from "@/lib/cap-draft";
+import { syncCapDraft, loadCapDraft, shareCapDraft } from "@/lib/cap-draft";
 import { toast } from "sonner";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
@@ -456,13 +455,10 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
   function mintShare() {
     if (moves.length === 0 || share.phase === "minting") return;
     setShare({ phase: "minting" });
-    mintObject("cap_scenario", `${team} scenario · ${scenarioSeason ?? DEFAULT_SCENARIO_SEASON}`, {
-      team,
-      season: scenarioSeason ?? DEFAULT_SCENARIO_SEASON,
-      moves,
-    })
-      .then((created) => {
-        setShare({ phase: "minted", link: objectShareLink(created.read_token), copied: false, moves });
+    shareCapDraft(team, scenarioSeason ?? DEFAULT_SCENARIO_SEASON, moves, groups)
+      .then((shared) => {
+        if (!shared) throw new Error("share failed");
+        setShare({ phase: "minted", link: shared.link, copied: false, moves });
       })
       .catch(() => setShare({ phase: "error" }));
   }
@@ -765,10 +761,10 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                       onCopy={copyShareLink}
                       note={
                         <>
-                          Snapshot link minted. Recipients see those moves evaluated live.
+                          The link shows exactly what you last shared — a fixed capture, evaluated live.
                           {JSON.stringify(moves) !== JSON.stringify(share.moves)
-                            ? " The scenario has changed since this link was minted; the link still holds the earlier moves; use Share updated for a new link."
-                            : " Editing the scenario here won't change it; share again for a new link."}
+                            ? " You've edited since the last share; the link still shows the earlier capture. Share updated moves the same link to your current moves."
+                            : " Editing here never changes what recipients see until you Share updated."}
                         </>
                       }
                     />

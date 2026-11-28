@@ -7,6 +7,7 @@ import { ArtifactBody, ProvenancePanel } from "@/components/site/harness/Artifac
 import { undeclaredProvenance } from "@/lib/stream/provenance";
 import { RecordsTable } from "@/components/ds/RecordsTable";
 import { Button } from "@/components/ds/Button";
+import { ForkButton } from "@/components/dime/ForkButton";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
 
@@ -22,7 +23,7 @@ function sharedDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-export function SharedFrame({ children, label }: { children: ReactNode; label?: string }) {
+export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -31,15 +32,27 @@ export function SharedFrame({ children, label }: { children: ReactNode; label?: 
         <span className="rounded-full border border-line px-2 py-px font-mono text-[9.5px] uppercase tracking-wide text-ink-3">
           read-only
         </span>
+        {disclosure}
       </header>
       <div className="flex-1">{children}</div>
       <section className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] bg-surface px-5 py-4 shadow-hairline">
-        <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
-          Explore the full analysis in the workbench. Ask follow-up questions, adjust the moves, run the scenarios yourself.
-        </p>
-        <Button asChild variant="accent" size="sm">
-          <a href="/">Open in Dime</a>
-        </Button>
+        {fork ? (
+          <>
+            <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
+              Copy this {fork.kind === "cap_scenario" ? "scenario" : "trade"} into your own workspace and take it from here — your copy, your edits, nothing sent back. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
+            </p>
+            <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
+          </>
+        ) : (
+          <>
+            <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
+              Explore the full analysis in the workbench. Ask follow-up questions, adjust the moves, run the scenarios yourself.
+            </p>
+            <Button asChild variant="accent" size="sm">
+              <a href="/">Open in Dime</a>
+            </Button>
+          </>
+        )}
       </section>
       <footer className="mt-6 border-t border-line pt-4 text-[12px] leading-[1.6] text-ink-3">
         <p>dime is an AI analyst workbench for NBA data.</p>
@@ -85,12 +98,23 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
   );
 }
 
+function captureDisclosure(object: { pinned?: boolean; pinned_at?: string; newer_exists?: boolean; updated_at: string }) {
+  if (!object.pinned || !object.pinned_at) return null;
+  return (
+    <span className="w-full text-[11px] leading-[1.5] text-ink-3">
+      captured {sharedDate(object.pinned_at)}{object.newer_exists ? " · the author has continued editing since this capture" : ""}
+    </span>
+  );
+}
+
 export function SharedScenarioView({
   object,
   evaluation,
+  token,
 }: {
   object: SharedObject;
   evaluation: ProjectionResponse | null;
+  token: string;
 }) {
   const moves = object.payload.moves;
   const groupsMeta = (object.payload as { groups?: MoveGroupsMap }).groups ?? {};
@@ -100,7 +124,7 @@ export function SharedScenarioView({
   const baseSeason = seasons[0];
 
   return (
-    <SharedFrame>
+    <SharedFrame fork={{ readToken: token, kind: "cap_scenario", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
         <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
         <p className="mt-1 text-[12.5px] text-ink-3">
@@ -292,9 +316,11 @@ function describeLeg(leg: SharedTradeLeg): string {
 export function SharedTradeView({
   object,
   evaluation,
+  token,
 }: {
   object: SharedTradeObject;
   evaluation: TradeLegsEvaluation | null;
+  token: string;
 }) {
   const legs = object.payload.legs;
   const rows = evaluation?.rows ?? [];
@@ -303,7 +329,7 @@ export function SharedTradeView({
   const evaluationFailed = evaluation !== null && (evaluation.ok === false || typeof evaluation.error === "string");
 
   return (
-    <SharedFrame label="shared trade construction">
+    <SharedFrame label="shared trade construction" fork={{ readToken: token, kind: "trade_scenario", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
         <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
         <p className="mt-1 text-[12.5px] text-ink-3">

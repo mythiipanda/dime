@@ -15,6 +15,9 @@ export type SharedObject = {
   schema_version: number;
   updated_at: string;
   archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
 };
 
 export type SharedTradeLeg = {
@@ -35,6 +38,9 @@ export type SharedTradeObject = {
   schema_version: number;
   updated_at: string;
   archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
 };
 
 export type TradeLegTeamRow = {
