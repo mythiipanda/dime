@@ -38,8 +38,26 @@ const rowSchema = Type.Object({
     schema_version: Type.Integer(),
     created_at: Type.String(),
     updated_at: Type.String(),
-    archived: Type.Integer()
+    archived: Type.Integer(),
+    parent_id: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    root_id: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    forked_from_version: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+    shared_version_seq: Type.Optional(Type.Union([Type.Integer(), Type.Null()]))
 });
+
+const versionRowSchema = Type.Object({
+    version_id: Type.String(),
+    object_id: Type.String(),
+    seq: Type.Integer(),
+    payload: Type.String(),
+    title: Type.String(),
+    trigger: Type.String(),
+    captured_at: Type.String()
+});
+
+export type VersionTrigger = "create" | "edit" | "share" | "checkpoint" | "fork" | "migration";
+
+export type ObjectVersion = Omit<Static<typeof versionRowSchema>, "payload"> & { payload: unknown };
 
 type Row = Static<typeof rowSchema>;
 
@@ -57,7 +75,68 @@ export class ObjectStore {
     private connect() {
         const db = openProductDatabase(this.path);
         db.exec(`CREATE TABLE IF NOT EXISTS objects (object_id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, owner_token_hash TEXT NOT NULL, read_token TEXT NOT NULL UNIQUE, title TEXT NOT NULL, payload TEXT NOT NULL, schema_version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0)`);
+        const columns = new Set((db.prepare("PRAGMA table_info(objects)").all() as { name: string }[]).map(column => column.name));
+        for (const [column, ddl] of [
+            ["parent_id", "ALTER TABLE objects ADD COLUMN parent_id TEXT"],
+            ["root_id", "ALTER TABLE objects ADD COLUMN root_id TEXT"],
+            ["forked_from_version", "ALTER TABLE objects ADD COLUMN forked_from_version INTEGER"],
+            ["shared_version_seq", "ALTER TABLE objects ADD COLUMN shared_version_seq INTEGER"]
+        ] as const) {
+            if (!columns.has(column))
+                db.exec(ddl);
+        }
+        db.exec(`CREATE TABLE IF NOT EXISTS object_versions (version_id TEXT PRIMARY KEY, object_id TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL, title TEXT NOT NULL, trigger TEXT NOT NULL, captured_at TEXT NOT NULL, UNIQUE(object_id, seq))`);
+        const unmigrated = db.prepare("SELECT o.object_id, o.payload, o.title FROM objects o WHERE NOT EXISTS (SELECT 1 FROM object_versions v WHERE v.object_id = o.object_id)").all() as { object_id: string; payload: string; title: string }[];
+        for (const row of unmigrated)
+            this.captureVersion(db, row.object_id, row.payload, row.title, "migration");
         return db;
+    }
+    private captureVersion(db: ReturnType<typeof openProductDatabase>, objectId: string, payload: string, title: string, trigger: VersionTrigger): number {
+        const prior = db.prepare("SELECT MAX(seq) AS max_seq FROM object_versions WHERE object_id=?").get(objectId) as { max_seq: number | null };
+        const seq = (prior.max_seq ?? 0) + 1;
+        db.prepare("INSERT INTO object_versions VALUES(?,?,?,?,?,?,?)").run(
+            "ver-" + randomUUID().replaceAll("-", ""), objectId, seq, payload, title, trigger, new Date().toISOString());
+        return seq;
+    }
+    captureVersionOf(object: StoredObject, trigger: VersionTrigger, payloadOverride?: unknown): number {
+        const db = this.connect();
+        try {
+            const payload = payloadOverride !== undefined ? JSON.stringify(payloadOverride) : JSON.stringify(object.payload);
+            return this.captureVersion(db, object.object_id, payload, object.title, trigger);
+        }
+        finally {
+            db.close();
+        }
+    }
+    versions(objectId: string): Omit<ObjectVersion, "payload">[] {
+        const db = this.connect();
+        try {
+            const rows = db.prepare("SELECT version_id, object_id, seq, title, trigger, captured_at FROM object_versions WHERE object_id=? ORDER BY seq DESC").all(objectId) as Record<string, unknown>[];
+            return rows.map(row => {
+                const value = { ...row, payload: "[]" };
+                if (!Value.Check(versionRowSchema, value))
+                    throw new Error("Invalid stored version");
+                const { version_id, object_id, seq, title, trigger, captured_at } = value;
+                return { version_id, object_id, seq, title, trigger, captured_at };
+            });
+        }
+        finally {
+            db.close();
+        }
+    }
+    versionAt(objectId: string, seq: number): ObjectVersion | undefined {
+        const db = this.connect();
+        try {
+            const row = db.prepare("SELECT * FROM object_versions WHERE object_id=? AND seq=?").get(objectId, seq);
+            if (!row)
+                return undefined;
+            if (!Value.Check(versionRowSchema, row))
+                throw new Error("Invalid stored version");
+            return { ...(row as Static<typeof versionRowSchema>), payload: JSON.parse((row as { payload: string }).payload) };
+        }
+        finally {
+            db.close();
+        }
     }
     private row(db: ReturnType<ObjectStore["connect"]>, value: unknown): Row {
         if (!Value.Check(rowSchema, value))
@@ -70,9 +149,12 @@ export class ObjectStore {
         const now = new Date().toISOString();
         const db = this.connect();
         try {
-            db.prepare("INSERT INTO objects VALUES(?,?,?,?,?,?,?,?,?,?,0)").run(
+            const serialized = JSON.stringify(input.payload);
+            const title = input.title.trim().slice(0, 256);
+            db.prepare("INSERT INTO objects (object_id, kind, owner, owner_token_hash, read_token, title, payload, schema_version, created_at, updated_at, archived) VALUES(?,?,?,?,?,?,?,?,?,?,0)").run(
                 objectId, input.kind, input.owner.slice(0, 80), tokenHash(objectId, ownerToken), readToken(),
-                input.title.trim().slice(0, 256), JSON.stringify(input.payload), 1, now, now);
+                title, serialized, 1, now, now);
+            this.captureVersion(db, objectId, serialized, title, "create");
         }
         finally {
             db.close();
