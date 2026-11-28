@@ -86,7 +86,7 @@ export function buildReportExport(object: SharedReportObject): ExportDocument {
   if (object.payload.intro) blocks.push({ heading: "Introduction", lines: object.payload.intro.split(/\n{2,}/) });
   for (const section of object.payload.sections) {
     if (section.kind === "text") {
-      blocks.push({ heading: section.heading ?? "Notes", lines: section.body.split(/\n{2,}/) });
+      blocks.push({ heading: section.heading ?? "Notes", ...(section.authored === "agent" ? { meta: ["drafted by the analyst"] } : {}), lines: section.body.split(/\n{2,}/) });
       continue;
     }
     blocks.push(...pinBlocks(section));

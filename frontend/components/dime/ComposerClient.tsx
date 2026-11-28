@@ -170,6 +170,7 @@ export function ComposerClient() {
             <div className="flex items-start justify-between gap-3">
               <span className="font-mono text-[10px] uppercase tracking-wide text-ink-3">
                 {section.kind === "pin" ? "pinned object" : "text"}
+                {section.kind === "text" && section.authored === "agent" ? " · drafted by the analyst" : ""}
               </span>
               <span className="flex items-center gap-1">
                 <button className="rounded px-1.5 py-0.5 text-[11px] text-ink-3 hover:bg-field disabled:opacity-40" disabled={index === 0} onClick={() => commit({ ...payload, sections: moveSection(sections, index, -1) })} aria-label="move up">↑</button>

@@ -22,7 +22,7 @@ export function insertTextSection(sections: ReportSection[], index: number): Rep
 export function updateTextSection(sections: ReportSection[], index: number, patch: { heading?: string; body?: string }): ReportSection[] {
   return sections.map((section, i) => {
     if (i !== index || section.kind !== "text") return section;
-    return { ...section, ...(patch.heading !== undefined ? { heading: patch.heading } : {}), ...(patch.body !== undefined ? { body: patch.body } : {}) };
+    return { ...section, authored: undefined, ...(patch.heading !== undefined ? { heading: patch.heading } : {}), ...(patch.body !== undefined ? { body: patch.body } : {}) };
   });
 }
 
