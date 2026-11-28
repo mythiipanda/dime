@@ -2,7 +2,7 @@ import { mintObject, updateObject, fetchOwnedObject } from "./objects-client";
 
 export type ReportSection =
   | { kind: "text"; heading?: string; body: string }
-  | { kind: "pin"; object_id: string; note?: string };
+  | { kind: "pin"; object_id: string; note?: string; since?: string };
 
 export interface ReportPayload {
   season?: string;

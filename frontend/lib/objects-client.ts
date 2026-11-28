@@ -29,7 +29,7 @@ function retainReadToken(objectId: string, readToken: string) {
   } catch {}
 }
 
-export async function fetchOwnedObject(objectId: string): Promise<{ read_token?: string } | null> {
+export async function fetchOwnedObject(objectId: string): Promise<{ read_token?: string; title?: string; updated_at?: string; created_at?: string } | null> {
   const token = ownerTokenFor(objectId);
   if (!token) return null;
   try {
