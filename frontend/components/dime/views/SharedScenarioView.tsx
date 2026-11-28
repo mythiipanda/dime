@@ -3,11 +3,13 @@ import { describeScenarioMove, deadMoneyBasisWords } from "@/lib/capsheet-fixtur
 import type { MoveGroupsMap } from "@/lib/move-groups";
 import { ReadOnlyMoveList } from "@/components/dime/ScenarioMoveList";
 import type { SharedArtifactEvidence, SharedArtifactObject, SharedObject, SharedReportObject, SharedReportSection, SharedThreadObject, SharedTradeLeg, SharedTradeObject, TradeLegsEvaluation, TranscriptEntry } from "@/lib/shared";
+import { captureDisclosureText } from "@/lib/shared";
 import { ArtifactBody, ProvenancePanel } from "@/components/site/harness/ArtifactsView";
 import { undeclaredProvenance } from "@/lib/stream/provenance";
 import { RecordsTable } from "@/components/ds/RecordsTable";
 import { Button } from "@/components/ds/Button";
 import { ForkButton } from "@/components/dime/ForkButton";
+import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
 
@@ -99,10 +101,11 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
 }
 
 function captureDisclosure(object: { pinned?: boolean; pinned_at?: string; newer_exists?: boolean; warehouse_moved?: boolean; updated_at: string }) {
-  if (!object.pinned || !object.pinned_at) return null;
+  const text = captureDisclosureText(object);
+  if (!text) return null;
   return (
     <span className="w-full text-[11px] leading-[1.5] text-ink-3">
-      captured {sharedDate(object.pinned_at)}{object.newer_exists ? " · the author has continued editing since this capture" : ""}{object.warehouse_moved ? " · the warehouse has been updated since this capture; the figures are the capture's, not current" : ""}
+      {text}
     </span>
   );
 }
@@ -699,6 +702,9 @@ export function SharedReportView({
         <p className="mt-1 text-[12.5px] text-ink-3">
           {object.payload.season ? `${object.payload.season} · ` : ""}shared {sharedDate(object.updated_at)}
         </p>
+        <div className="mt-2">
+          <ReportExportActions object={object} />
+        </div>
         {object.payload.intro && (
           <p className="mt-4 max-w-[640px] text-[13.5px] leading-[1.65] text-ink-2">{object.payload.intro}</p>
         )}

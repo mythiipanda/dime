@@ -112,9 +112,16 @@ function isMetricList(value: unknown): value is { ok: true; metrics: BoardMetric
   return !!value && typeof value === "object" && Array.isArray((value as Record<string, unknown>).metrics);
 }
 
+
+export function captureDisclosureText(object: { pinned?: boolean; pinned_at?: string; newer_exists?: boolean; warehouse_moved?: boolean }): string | null {
+  if (!object.pinned || !object.pinned_at) return null;
+  const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(object.pinned_at));
+  return `captured ${date}${object.newer_exists ? " · the author has continued editing since this capture" : ""}${object.warehouse_moved ? " · the warehouse has been updated since this capture; the figures are the capture's, not current" : ""}`;
+}
+
 export type SharedReportSection =
   | { kind: "text"; heading?: string; body: string }
-  | { kind: "pin"; object_id: string; note?: string; status?: "ok" | "missing" | "archived"; captured?: { object_id: string; kind: string; title: string; payload: Record<string, unknown>; captured_at: string } };
+  | { kind: "pin"; object_id: string; note?: string; status?: "ok" | "missing" | "archived"; captured?: { object_id: string; kind: string; title: string; payload: Record<string, unknown>; captured_at: string; archived?: boolean } };
 
 export type SharedReportObject = {
   kind: string;
