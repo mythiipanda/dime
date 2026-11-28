@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref"] as const;
+export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report"] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export const signingExceptionStateSchema = Type.Object({
@@ -102,4 +102,22 @@ export const boardPayloadSchema = Type.Object({
         metric_id: Type.String({ minLength: 1, maxLength: 64 })
     }, { additionalProperties: false }), { minItems: 1, maxItems: 30 }),
     template_id: Type.Optional(Type.String({ maxLength: 64 }))
+}, { additionalProperties: false });
+
+export const reportSectionSchema = Type.Union([
+    Type.Object({
+        kind: Type.Literal("pin"),
+        object_id: Type.String({ minLength: 1, maxLength: 120 }),
+        note: Type.Optional(Type.String({ maxLength: 280 }))
+    }, { additionalProperties: false }),
+    Type.Object({
+        kind: Type.Literal("text"),
+        heading: Type.Optional(Type.String({ maxLength: 200 })),
+        body: Type.String({ minLength: 1, maxLength: 4000 })
+    }, { additionalProperties: false })
+]);
+export const reportPayloadSchema = Type.Object({
+    season: Type.Optional(Type.String({ minLength: 1, maxLength: 12 })),
+    intro: Type.Optional(Type.String({ maxLength: 2000 })),
+    sections: Type.Array(reportSectionSchema, { minItems: 1, maxItems: 40 })
 }, { additionalProperties: false });

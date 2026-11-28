@@ -4,16 +4,17 @@ import { dirname, join } from "node:path";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { openProductDatabase } from "./product-store.js";
-import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
-export { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, boardPinSchema, capScenarioMoveSchema, capScenarioPayloadSchema, signingExceptionStateSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
+import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
+export { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, boardPinSchema, capScenarioMoveSchema, capScenarioPayloadSchema, reportPayloadSchema, signingExceptionStateSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
 
 
-const payloadValidators: Record<ObjectKind, typeof capScenarioPayloadSchema | typeof tradeScenarioPayloadSchema | typeof threadGrantPayloadSchema | typeof artifactRefPayloadSchema | typeof boardPayloadSchema> = {
+const payloadValidators: Record<ObjectKind, typeof capScenarioPayloadSchema | typeof tradeScenarioPayloadSchema | typeof threadGrantPayloadSchema | typeof artifactRefPayloadSchema | typeof boardPayloadSchema | typeof reportPayloadSchema> = {
     cap_scenario: capScenarioPayloadSchema,
     trade_scenario: tradeScenarioPayloadSchema,
     thread_grant: threadGrantPayloadSchema,
     board: boardPayloadSchema,
-    artifact_ref: artifactRefPayloadSchema
+    artifact_ref: artifactRefPayloadSchema,
+    report: reportPayloadSchema
 };
 
 export function validateObjectPayload(kind: string, payload: unknown): string | null {
@@ -239,10 +240,19 @@ export class ObjectStore {
         }
         return updated;
     }
+    private shareCapturePayload(db: ReturnType<ObjectStore["connect"]>, object: StoredObject): unknown {
+        if (object.kind !== "report")
+            return object.payload;
+        const resolved = this.resolveReportTransitive(db, object);
+        if (typeof resolved === "string")
+            throw new Error(resolved);
+        return resolved;
+    }
     pinShare(object: StoredObject): number {
         const db = this.connect();
         try {
-            const seq = this.captureVersion(db, object.object_id, JSON.stringify(object.payload), object.title, "share");
+            const payload = this.shareCapturePayload(db, object);
+            const seq = this.captureVersion(db, object.object_id, JSON.stringify(payload), object.title, "share");
             db.prepare("UPDATE objects SET shared_version_seq=? WHERE object_id=?").run(seq, object.object_id);
             return seq;
         }
@@ -250,11 +260,77 @@ export class ObjectStore {
             db.close();
         }
     }
+    resolveReportLive(object: StoredObject): Record<string, unknown> {
+        const payload = object.payload && typeof object.payload === "object" ? object.payload as Record<string, unknown> : {};
+        const sections = Array.isArray(payload.sections) ? payload.sections : [];
+        const db = this.connect();
+        try {
+            const out = sections.map(section => {
+                const shape = section && typeof section === "object" ? section as Record<string, unknown> : {};
+                if (shape.kind !== "pin" || typeof shape.object_id !== "string")
+                    return section;
+                const target = db.prepare("SELECT * FROM objects WHERE object_id=?").get(shape.object_id) as Record<string, unknown> | undefined;
+                if (!target)
+                    return { ...shape, status: "missing" };
+                if (target.archived)
+                    return { ...shape, status: "archived" };
+                let targetPayload: unknown = null;
+                try {
+                    targetPayload = JSON.parse(String(target.payload));
+                }
+                catch {
+                    return { ...shape, status: "missing" };
+                }
+                return { ...shape, status: "ok", captured: { object_id: shape.object_id, kind: target.kind, title: target.title, payload: targetPayload, captured_at: target.updated_at } };
+            });
+            return { ...payload, sections: out };
+        }
+        finally {
+            db.close();
+        }
+    }
+    private resolveReportTransitive(db: ReturnType<ObjectStore["connect"]>, object: StoredObject): Record<string, unknown> | string {
+        const payload = object.payload && typeof object.payload === "object" ? object.payload as Record<string, unknown> : {};
+        const sections = Array.isArray(payload.sections) ? payload.sections : [];
+        const out: unknown[] = [];
+        for (const section of sections) {
+            const shape = section && typeof section === "object" ? section as Record<string, unknown> : {};
+            if (shape.kind !== "pin" || typeof shape.object_id !== "string") {
+                out.push(section);
+                continue;
+            }
+            const target = db.prepare("SELECT * FROM objects WHERE object_id=?").get(shape.object_id);
+            if (!target)
+                return `report capture failed: pinned object ${shape.object_id} no longer exists — remove or replace the section before sharing`;
+            const targetRow = target as Record<string, unknown>;
+            let targetPayload: unknown = null;
+            try {
+                targetPayload = JSON.parse(String(targetRow.payload));
+            }
+            catch {
+                return `report capture failed: pinned object ${shape.object_id} payload unreadable`;
+            }
+            out.push({
+                ...shape,
+                captured: {
+                    object_id: shape.object_id,
+                    kind: targetRow.kind,
+                    title: targetRow.title,
+                    payload: targetPayload,
+                    captured_at: targetRow.updated_at
+                }
+            });
+        }
+        const compiled = { ...payload, sections: out };
+        if (JSON.stringify(compiled).length > 262144)
+            return "report capture too large — the transitive capture exceeds 256KB; reduce the number of pinned sections before sharing";
+        return compiled;
+    }
     rotateShare(object: StoredObject) {
         const token = readToken();
         const db = this.connect();
         try {
-            const seq = this.captureVersion(db, object.object_id, JSON.stringify(object.payload), object.title, "share");
+            const seq = this.captureVersion(db, object.object_id, JSON.stringify(this.shareCapturePayload(db, object)), object.title, "share");
             db.prepare("UPDATE objects SET read_token=?, shared_version_seq=? WHERE object_id=?").run(token, seq, object.object_id);
         }
         finally {
