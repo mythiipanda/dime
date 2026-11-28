@@ -70,3 +70,43 @@ test("version sequences are monotonic per object and captures are immutable snap
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("edit patches capture the prior state; no-op patches capture nothing", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const created = store.create({ kind: "cap_scenario", owner: "owner", title: "t", payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 1 }] } });
+    store.update(store.get(created.object_id), { payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 2 }] } });
+    const versions = store.versions(created.object_id);
+    assert.equal(versions.length, 2);
+    assert.equal(versions[0].trigger, "edit");
+    assert.equal(store.versionAt(created.object_id, 1).payload.moves[0].amount, 1, "the pre-edit state is preserved");
+    const before = store.versions(created.object_id).length;
+    store.update(store.get(created.object_id), { archived: false });
+    store.update(store.get(created.object_id), { title: "retitled" });
+    assert.equal(store.versions(created.object_id).length, before, "metadata-only patches capture nothing");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("share pinning freezes the pinned version while edits continue", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const created = store.create({ kind: "cap_scenario", owner: "owner", title: "t", payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 1 }] } });
+    store.update(store.get(created.object_id), { payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 2 }] } });
+    const seq = store.pinShare(store.get(created.object_id));
+    store.update(store.get(created.object_id), { payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 3 }] } });
+    const object = store.get(created.object_id);
+    assert.equal(object.shared_version_seq, seq);
+    assert.equal(store.versionAt(created.object_id, seq).payload.moves[0].amount, 2, "the pin serves the shared state, not the latest edit");
+    const token = store.rotateShare(object);
+    assert.ok(token.length > 20);
+    const rotated = store.get(created.object_id);
+    assert.ok(rotated.shared_version_seq > seq, "rotation re-pins at the rotation state");
+    assert.equal(store.versionAt(created.object_id, rotated.shared_version_seq).payload.moves[0].amount, 3);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

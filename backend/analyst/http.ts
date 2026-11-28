@@ -394,6 +394,12 @@ export function createProductServer(options: {
             throw new Error("object update lost");
         json(res, ownedObject(updated));
     });
+    route("POST", /^\/api\/objects\/([^/]+)\/pin-share$/, async ({ req, res, params }) => {
+        objectWriteRate(req);
+        const value = authorizedObject(req, params[0]);
+        const seq = objects.pinShare(value);
+        json(res, { object_id: value.object_id, shared_version_seq: seq });
+    });
     route("POST", /^\/api\/objects\/([^/]+)\/rotate-share$/, async ({ req, res, params }) => {
         objectWriteRate(req);
         const value = authorizedObject(req, params[0]);
@@ -464,10 +470,19 @@ export function createProductServer(options: {
     route("GET", /^\/s\/([^/]+)$/, async ({ res, params }) => {
         if (!readTokenShape.test(params[0]))
             throw new HttpError(422, [validationDetail("read_token_format", ["params", "read_token"], "Invalid share token", params[0])]);
-        const value = objects.getByReadToken(params[0]);
+        let value = objects.getByReadToken(params[0]);
         if (!value)
             throw new HttpError(404, "not found");
-        const shared = publicObject(value);
+        let pinnedCapturedAt: string | null = null;
+        const pinSeq = value.shared_version_seq;
+        if (typeof pinSeq === "number") {
+            const pinned = objects.versionAt(value.object_id, pinSeq);
+            if (pinned) {
+                pinnedCapturedAt = pinned.captured_at;
+                value = { ...value, payload: pinned.payload, title: pinned.title };
+            }
+        }
+        const shared = { ...publicObject(value), ...(pinnedCapturedAt ? { pinned: true, pinned_at: pinnedCapturedAt } : {}) };
         if (value.kind === "board" && !value.archived) {
             const shape = value.payload && typeof value.payload === "object" ? value.payload as Record<string, unknown> : {};
             const pins = Array.isArray(shape.pins) ? shape.pins as { kind?: string; object_id?: string; note?: string }[] : [];
