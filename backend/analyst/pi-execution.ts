@@ -7,6 +7,7 @@ import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { artifactRejectionReason, createSubmitAnswerTool, resolveSalvagedArtifacts, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup } from "./submit-tool.js";
+import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { auditAnswerNumbers, auditLimitationClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
@@ -1220,6 +1221,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (!Value.Check(analystContextSchema, input) || !input.q.trim())
                         throw new Error("Invalid product context");
                     const start = input;
+                    const compileInput = (input as { compile?: { identity?: CompileIdentity; objects?: unknown; readRunArtifacts?: unknown } }).compile;
+                    const compileContext = compileInput && compileInput.identity && compileInput.objects && typeof compileInput.readRunArtifacts === "function"
+                        ? compileInput as { identity: CompileIdentity; objects: import("./object-store.js").ObjectStore; readRunArtifacts: (identity: CompileIdentity, runId: string) => unknown[] | null }
+                        : undefined;
                     bridgeCwd = start.bridge.cwd;
                     modelApiKey = objectValue(start.model)?.apiKey as string | undefined;
                     const { runtime, model } = await resolveRuntime(start.model);
@@ -1361,6 +1366,13 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             verifyTool,
                             countToolCall(submitTool, tracker),
                             countToolCall(createRunStatusTool(tracker), tracker),
+                            ...(compileContext ? [countToolCall(createCompileReportTool(
+                                () => compileContext.identity,
+                                compileContext.objects,
+                                compileContext.readRunArtifacts,
+                                () => [...(start.sources ?? []), ...connected.results.values()],
+                                start.q
+                            ), tracker)] : []),
                         ],
                         onSkillLoad: () => {
                             tracker.toolCalls += 1;

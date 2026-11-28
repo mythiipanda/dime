@@ -129,7 +129,8 @@ export const reportSectionSchema = Type.Union([
     Type.Object({
         kind: Type.Literal("text"),
         heading: Type.Optional(Type.String({ maxLength: 200 })),
-        body: Type.String({ minLength: 1, maxLength: 4000 })
+        body: Type.String({ minLength: 1, maxLength: 4000 }),
+        authored: Type.Optional(Type.Literal("agent"))
     }, { additionalProperties: false })
 ]);
 export const reportPayloadSchema = Type.Object({
