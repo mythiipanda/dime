@@ -12,6 +12,7 @@ import type { DimeArtifact } from "@/lib/dime-stream";
 import { listBoards } from "@/lib/boards";
 import { nbaTeams } from "../../../lib/dime-data-trades";
 import PinButton from "../PinButton";
+import { syncTradeDraft, loadLastTradeDraft } from "@/lib/trade-draft";
 
 const money = (v: number) => `$${v.toFixed(1)}M`;
 
@@ -202,6 +203,40 @@ export default function TradesView({ onAsk, seed }: { onAsk?: (text: string, con
     setSnapshot(null);
     setLoadNote(null);
   }, [seed]);
+
+  useEffect(() => {
+    if (seed?.legs?.length) return;
+    let active = true;
+    void loadLastTradeDraft().then((restored) => {
+      if (!active || !restored) return;
+      const hydrated = hydrateLegs(restored.legs as never);
+      if (hydrated.teams.length < 2) return;
+      setPkgs((current) => {
+        const hasWork = current.some(pkg => pkg.players.length > 0 || pkg.picks.length > 0);
+        if (hasWork) return current;
+        setTeams(hydrated.teams);
+        return hydrated.pkgs;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const populated = pkgs.filter(pkg => pkg.players.length > 0 || pkg.picks.length > 0).length;
+    if (populated === 0 || teams.length < 2) return;
+    const handle = setTimeout(() => {
+      const legs = teams.map((team, index) => ({
+        from: team,
+        to: teams[(index + 1) % teams.length],
+        players: pkgs[index]?.players ?? [],
+        picks: (pkgs[index]?.picks ?? []).map(parsePickId),
+      }));
+      void syncTradeDraft(legs, TRADE_SEASON, inventory.length ? inventory : undefined);
+    }, 700);
+    return () => clearTimeout(handle);
+  }, [teams, pkgs, inventory]);
 
   useEffect(() => {
     teams.forEach(loadAssets);
