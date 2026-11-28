@@ -327,18 +327,46 @@ def test_renounce_then_resign_does_not_subtract_extinguished_hold_twice():
         assert_boundary(out, amount, legal, room, indices)
 
 
-def test_double_signing_does_not_subtract_extinguished_hold_twice():
+def test_sequential_signings_do_not_subtract_extinguished_hold_twice():
     for amount, legal, room, indices in [
             (91_963_561, True, 0, []),
             (91_963_562, False, -1, [1])]:
         out = wiring_scenario([
             signing_move("Veteran FA", 12_000_000),
-            signing_move("Veteran FA", amount)])
+            signing_move("External Wing", amount)])
         assert out["errors"] == []
         assert out["signing_validations"][0]["legal"] is True
         assert out["cap_holds_after"] == 30_000_000
         assert out["roster_charges_after"] == 1_493_539
         assert_boundary(out, amount, legal, room, indices)
+
+
+def test_repeat_signing_same_player_is_rejected_without_duplicate_effect():
+    out = wiring_scenario([
+        signing_move("Veteran FA", 12_000_000),
+        signing_move("Veteran FA", 5_000_000)])
+    assert out["pay_after"] == 58_000_000
+    assert out["cap_holds_after"] == 30_000_000
+    assert len(out["signing_validations"]) == 1
+    assert [event["kind"] for event in out["cap_hold_events"]] == ["signed"]
+    assert any("already under contract" in error["error"] for error in out["errors"])
+
+
+def test_signing_player_already_under_contract_is_rejected_in_typed_scenario():
+    out = wiring_scenario([signing_move("Contracted Player", 5_000_000)])
+    assert out["pay_after"] == out["pay_before"]
+    assert out["signing_validations"] == []
+    assert any("already under contract" in error["error"] for error in out["errors"])
+
+
+def test_duplicate_option_decline_is_rejected_in_typed_scenario():
+    out = wiring_scenario([
+        {"kind": "option_decision", "player": "Option Rookie", "exercise": False},
+        {"kind": "option_decision", "player": "Option Rookie", "exercise": False}])
+    assert out["pay_after"] == 40_000_000
+    assert out["cap_holds_after"] == 66_000_000
+    assert sum(event["kind"] == "option_declined" for event in out["cap_hold_events"]) == 1
+    assert any("already declined" in error["error"] for error in out["errors"])
 
 
 def test_active_own_free_agent_resign_does_not_displace_a_roster_charge():

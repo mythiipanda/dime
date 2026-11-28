@@ -117,7 +117,8 @@ def test_multi_year_signing_carries_salary_across_the_term():
     assert mle_first["used"] == 12_000_000
     assert mle_second["used"] == 0
     assert first_year["roster_after"] == first_year["roster_before"] + 1
-    assert second_year["roster_after"] == second_year["roster_before"]
+    assert second_year["roster_after"] == second_year["roster_before"] + 1
+    assert block(out, "2028-29")["roster_after"] == block(out, "2028-29")["roster_before"]
     assert any("flat" in d for d in out["disclosures"])
 
 
@@ -1090,3 +1091,174 @@ def test_probe_renounce_then_resign_does_not_release_the_hold_twice():
     assert out["errors"] == []
     assert base["pay_after"] == 137_509_985
     assert [effect["kind"] for effect in base["effects"]] == ["renounce", "signing"]
+
+
+def memory_forward_option_con():
+    rows = [
+        ("Contracted", "TST", 1, 120_000_000,
+         None, 40_000_000, 40_000_000, 40_000_000, None, None, None, None),
+        ("Depth", "TST", 2, 60_000_000,
+         None, 20_000_000, 20_000_000, 20_000_000, None, None, None, None),
+        ("Forward Opt", "TST", 3, 66_000_000,
+         None, 22_000_000, 22_000_000, 22_000_000, None, "player", "player", None),
+    ]
+    return memory_con(rows)
+
+
+def test_probe_decline_then_renounce_releases_only_the_activated_option_hold():
+    con = memory_probe_hold_con()
+    try:
+        out = project(con, [
+            {"kind": "option_decision", "player": "Option Player", "exercise": False},
+            {"kind": "renounce", "player": "Option Player"},
+        ], season="2027-28")
+    finally:
+        con.close()
+    base = block(out, "2027-28")
+    assert out["errors"] == []
+    assert base["pay_after"] == 133_509_985
+    assert [effect["kind"] for effect in base["effects"]] == [
+        "option_decision", "option_cap_hold", "renounce"]
+
+
+def test_probe_decline_early_termination_then_resign_preserves_exact_hold_math():
+    con = memory_probe_hold_con()
+    try:
+        add_probe_eto(con)
+        out = project(con, [
+            {"kind": "option_decision", "player": "ETO Player", "exercise": False},
+            {"kind": "signing", "player": "ETO Player", "label": "ETO Player",
+             "amount": 12_000_000},
+        ], season="2027-28")
+    finally:
+        con.close()
+    base = block(out, "2027-28")
+    assert out["errors"] == []
+    assert base["pay_before"] == 177_509_985
+    assert base["pay_after"] == 167_509_985
+
+
+def test_probe_exact_name_signings_extinguish_only_their_matching_holds():
+    con = memory_probe_hold_con()
+    try:
+        out = project(con, [
+            {"kind": "signing", "player": "Veteran FA", "label": "Veteran FA",
+             "amount": 12_000_000},
+            {"kind": "signing", "player": "Max FA", "label": "Max FA",
+             "amount": 30_000_000},
+        ], season="2027-28")
+    finally:
+        con.close()
+    base = block(out, "2027-28")
+    assert out["errors"] == []
+    assert base["pay_after"] == 104_000_000
+    extinguished = [effect for effect in base["effects"]
+                    if effect["kind"] == "cap_hold_extinguished"]
+    assert len(extinguished) == 2
+
+
+def test_forward_duplicate_option_decline_is_rejected_with_single_effect_payroll():
+    con = memory_forward_option_con()
+    try:
+        out = project(con, [
+            {"kind": "option_decision", "player": "Forward Opt",
+             "exercise": False, "season": "2027-28"},
+            {"kind": "option_decision", "player": "Forward Opt",
+             "exercise": False, "season": "2028-29"},
+        ], season="2027-28")
+    finally:
+        con.close()
+    assert any("already declined" in error["error"] for error in out["errors"])
+    for season in ("2027-28", "2028-29", "2029-30"):
+        assert block(out, season)["pay_after"] == 60_000_000
+        assert len(block(out, season)["players"]) == 2
+
+
+def test_forward_decline_permits_later_resigning_with_coherent_payroll():
+    con = memory_forward_option_con()
+    try:
+        out = project(con, [
+            {"kind": "option_decision", "player": "Forward Opt",
+             "exercise": False, "season": "2027-28"},
+            {"kind": "signing", "player": "Forward Opt", "label": "Forward Opt",
+             "amount": 12_000_000, "season": "2028-29"},
+        ], season="2027-28")
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert block(out, "2027-28")["pay_after"] == 60_000_000
+    assert block(out, "2028-29")["pay_after"] == 72_000_000
+    assert block(out, "2029-30")["pay_after"] == 60_000_000
+    assert rows_of(out, "2028-29")["Forward Opt"]["salary"] == 12_000_000
+    assert "Forward Opt" not in rows_of(out, "2029-30")
+
+
+def test_option_decline_requires_a_pending_option_year():
+    con = memory_probe_hold_con()
+    try:
+        out = project(con, [{"kind": "option_decision", "player": "Contracted Player",
+                             "exercise": False}], season="2027-28")
+    finally:
+        con.close()
+    base = block(out, "2027-28")
+    assert base["pay_after"] == 155_509_985
+    assert not any(effect["kind"] == "option_decision" for effect in base["effects"])
+    assert any("no player, team, or early-termination option" in error["error"]
+               for error in out["errors"])
+
+
+def test_projection_repeat_signing_same_player_is_rejected():
+    con = memory_probe_hold_con()
+    try:
+        out = project(con, [
+            {"kind": "signing", "player": "Veteran FA", "label": "Veteran FA",
+             "amount": 12_000_000},
+            {"kind": "signing", "player": "Veteran FA", "label": "Veteran FA",
+             "amount": 5_000_000},
+        ], season="2027-28")
+    finally:
+        con.close()
+    base = block(out, "2027-28")
+    assert base["pay_after"] == 137_509_985
+    assert sum(effect["kind"] == "signing" for effect in base["effects"]) == 1
+    assert [row["player"] for row in base["players"]].count("Veteran FA") == 1
+    assert any("already under contract" in error["error"] for error in out["errors"])
+
+
+def test_extension_created_contract_rejects_overlapping_later_signing():
+    rows = [
+        ("Expiring", "TST", 1, 10_000_000,
+         None, 10_000_000, None, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [
+            {"kind": "extend", "player": "Expiring", "years": 2,
+             "first_year_amount": 20_000_000, "season": "2028-29"},
+            {"kind": "signing", "player": "Expiring", "label": "Expiring",
+             "amount": 5_000_000, "years": 2, "season": "2028-29"},
+        ], season="2028-29")
+    finally:
+        con.close()
+    assert block(out, "2028-29")["pay_after"] == 0
+    assert block(out, "2029-30")["pay_after"] == 20_000_000
+    assert not any(effect["kind"] == "signing"
+                   for season in out["seasons"] for effect in season["effects"])
+    assert any("already under contract" in error["error"] for error in out["errors"])
+
+
+def test_roster_after_counts_emitted_rows_throughout_a_mixed_chain():
+    con = memory_con()
+    try:
+        out = project(con, [
+            {"kind": "trade_out", "player": "Alpha", "season": "2026-27"},
+            {"kind": "signing", "label": "Demo Wing", "amount": 4_000_000,
+             "years": 2, "season": "2027-28"},
+            {"kind": "waive", "player": "Bravo", "season": "2028-29"},
+        ])
+    finally:
+        con.close()
+    expected = {"2026-27": 1, "2027-28": 2, "2028-29": 1, "2029-30": 0}
+    for season in out["seasons"]:
+        assert season["roster_after"] == len(season["players"])
+        assert season["roster_after"] == expected[season["season"]]
