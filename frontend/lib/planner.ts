@@ -23,6 +23,7 @@ export type ProjectionCapHold = {
 export type ProjectionException = {
   exception: string;
   amount: number;
+  amount_basis?: string;
   used: number;
   remaining: number;
   hard_caps: boolean;
