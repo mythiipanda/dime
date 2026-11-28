@@ -144,6 +144,13 @@ export function createProductServer(options: {
         if (result.ok === false) throw new HttpError(result.status === 422 ? 422 : 503, result.error ?? "Boards warehouse unavailable");
         json(res, result);
     });
+    route("GET", /^\/api\/warehouse\/basis$/, async ({ res }) => {
+        const path = env.DIME_WAREHOUSE;
+        if (!path) { json(res, { ok: false, error: "Warehouse path unconfigured" }, 503); return; }
+        const info = await stat(path).catch(() => null);
+        if (!info) { json(res, { ok: false, error: "Warehouse unavailable" }, 503); return; }
+        json(res, { ok: true, warehouse_revision: info.mtime.toISOString() });
+    });
     route("GET", /^\/api\/healthz$/, async ({ res }) => { const result = await data.call("product_warehouse_health", {}); json(res, result, result.ok ? 200 : 503); });
     route("GET", /^\/api\/datasets\/freshness$/, async ({ res }) => json(res, await data.call("product_freshness", {})));
     route("GET", /^\/api\/home$/, async ({ res }) => json(res, await data.call("product_home", {})));

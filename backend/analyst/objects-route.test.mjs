@@ -614,6 +614,12 @@ test("report kind validates sections and pin ownership at write time", async () 
     assert.equal(valid.status, 201, "valid report mints");
     const sincePin = await post("/api/objects", { kind: "report", title: "r2", payload: { sections: [{ kind: "pin", object_id: scen.object_id, since: "2026-11-28T15:00:00.000Z" }] } }, { "x-dime-owner": "author" });
     assert.equal(sincePin.status, 201, "pin sections accept the since provenance stamp");
+    const basisCap = await post("/api/objects", { kind: "cap_scenario", title: "c", payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 1 }], basis: { warehouse_revision: "2026-11-28T15:00:00.000Z", evaluated_at: "2026-11-28T15:01:00.000Z" } } }, { "x-dime-owner": "author" });
+    assert.equal(basisCap.status, 201, "cap scenarios accept the evaluation basis");
+    const basisTrade = await post("/api/objects", { kind: "trade_scenario", title: "t", payload: { season: "2026-27", legs: [{ from: "BOS", to: "ATL" }], basis: { warehouse_revision: "2026-11-28T15:00:00.000Z" } } }, { "x-dime-owner": "author" });
+    assert.equal(basisTrade.status, 201, "trade scenarios accept the evaluation basis");
+    const badBasis = await post("/api/objects", { kind: "cap_scenario", title: "c2", payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 1 }], basis: { warehouse_revision: "2026-11-28T15:00:00.000Z", editorial: "you should reconsider" } } }, { "x-dime-owner": "author" });
+    assert.equal(badBasis.status, 422, "the basis contract rejects anything beyond arithmetic provenance");
     for (const bad of [
       { sections: [] },
       { sections: [{ kind: "pin" }] },
