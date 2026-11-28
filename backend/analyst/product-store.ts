@@ -27,10 +27,14 @@ export type Identity = {
     owner: string;
     thread: string;
 };
+export function namespacedOwner(owner: string): string {
+    const trimmed = owner.trim().slice(0, 80);
+    return trimmed.includes(":") ? trimmed : `anon:${trimmed}`;
+}
 function identity({ owner, thread }: Identity): Identity {
     if (!owner.trim() || !thread.trim())
         throw new Error("conversation identity must be non-empty");
-    return { owner: owner.slice(0, 80), thread: thread.slice(0, 80) };
+    return { owner: namespacedOwner(owner), thread: thread.slice(0, 80) };
 }
 function rejectSymlinks(path: string) {
     for (let current = resolve(path);; current = dirname(current)) {
@@ -62,6 +66,8 @@ export class ProductStore {
             CREATE TABLE IF NOT EXISTS branch_evidence (owner TEXT NOT NULL,thread TEXT NOT NULL,branch_id TEXT NOT NULL,evidence_id TEXT NOT NULL,envelope TEXT NOT NULL,rows_hash TEXT NOT NULL,PRIMARY KEY(owner,thread,branch_id,evidence_id));
             CREATE TABLE IF NOT EXISTS branch_reuses (owner TEXT NOT NULL,thread TEXT NOT NULL,branch_id TEXT NOT NULL,evidence_id TEXT NOT NULL,parent_run_id TEXT,parent_turn_id TEXT,PRIMARY KEY(owner,thread,branch_id,evidence_id));
             CREATE TABLE IF NOT EXISTS turn_evidence (owner TEXT NOT NULL,thread TEXT NOT NULL,sequence INTEGER NOT NULL,evidence_id TEXT NOT NULL,envelope TEXT NOT NULL,rows_hash TEXT NOT NULL,PRIMARY KEY(owner,thread,sequence,evidence_id));`);
+        for (const table of ["conversations", "branches", "branch_evidence", "branch_reuses", "turn_evidence"])
+            db.exec(`UPDATE ${table} SET owner='anon:'||owner WHERE instr(owner,':')=0`);
         const columns = db.prepare("PRAGMA table_info(conversations)").all();
         for (const name of ["run_id", "turn_id"])
             if (!columns.some(row => row.name === name))

@@ -153,3 +153,24 @@ test("report share capture is transitive — pin sections embed current target s
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("owner strings normalize into the anon: scheme and legacy rows migrate", () => {
+  const { root, path } = fixture();
+  try {
+    const db = new DatabaseSync(path);
+    db.exec("CREATE TABLE objects (object_id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, owner_token_hash TEXT NOT NULL, read_token TEXT NOT NULL UNIQUE, title TEXT NOT NULL, payload TEXT NOT NULL, schema_version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0)");
+    db.prepare("INSERT INTO objects VALUES(?,?,?,?,?,?,?,?,?,?,0)").run(
+      "obj-legacyns00000000000000000000000a", "cap_scenario", "barebrowserid", "hash",
+      "rtokennslegacy000000000000000000a", "legacy", JSON.stringify({ team: "BOS", season: "2026-27", moves: [] }), 1,
+      "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+    db.close();
+    const store = new ObjectStore(path);
+    const migrated = store.get("obj-legacyns00000000000000000000000a");
+    assert.equal(migrated.owner, "anon:barebrowserid", "legacy bare owners gain the anon: scheme");
+    const created = store.create({ kind: "cap_scenario", owner: "freshbrowser", title: "new", payload: { team: "BOS", season: "2026-27", moves: [] } });
+    assert.equal(store.get(created.object_id).owner, "anon:freshbrowser", "new creates normalize at the boundary");
+    assert.equal(store.list("freshbrowser").length, 1, "bare-owner list queries match the namespaced row");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
