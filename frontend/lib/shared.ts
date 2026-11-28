@@ -120,7 +120,7 @@ export function captureDisclosureText(object: { pinned?: boolean; pinned_at?: st
 }
 
 export type SharedReportSection =
-  | { kind: "text"; heading?: string; body: string }
+  | { kind: "text"; heading?: string; body: string; authored?: "agent" }
   | { kind: "pin"; object_id: string; note?: string; status?: "ok" | "missing" | "archived"; captured?: { object_id: string; kind: string; title: string; payload: Record<string, unknown>; captured_at: string; archived?: boolean } };
 
 export type SharedReportObject = {

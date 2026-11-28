@@ -714,6 +714,9 @@ export function SharedReportView({
           <section key={i} className="rounded-[10px] bg-surface p-4 shadow-hairline">
             {section.heading && <h2 className="text-[13px] font-semibold text-ink">{section.heading}</h2>}
             <p className="mt-1.5 whitespace-pre-line text-[13px] leading-[1.65] text-ink-2">{section.body}</p>
+            {section.authored === "agent" && (
+              <p className="mt-2 text-[11px] leading-[1.5] text-ink-3">Drafted by the analyst.</p>
+            )}
           </section>
         ) : (
           <ReportPinSection key={i} section={section} />
