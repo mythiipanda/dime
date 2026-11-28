@@ -82,3 +82,7 @@ export async function shareCapDraft(team: string, season: string, moves: Scenari
 export function adoptCapDraft(team: string, season: string, objectId: string) {
   retainMapping(team, season, objectId);
 }
+
+export function capDraftObjectFor(team: string, season: string): string | null {
+  return draftMapping(team, season);
+}
