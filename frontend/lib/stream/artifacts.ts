@@ -8,6 +8,7 @@ import type {
   DimeProvenance,
   MemoAnchor,
   MemoArtifactPayload,
+  ReportLinkArtifactPayload,
   TradeVerdictArtifactPayload,
   CapSummaryArtifactPayload,
   TradeVerdictTeamPayload,
@@ -600,7 +601,17 @@ function resolveCapSummary(entry: Record<string, unknown>, title: string, proven
   return out;
 }
 
+function resolveReportLink(
+  entry: Record<string, unknown>,
+  title: string,
+): ReportLinkArtifactPayload | null {
+  const objectId = typeof entry.object_id === "string" && entry.object_id ? entry.object_id : "";
+  if (!objectId) return null;
+  return { kind: "report_link", title, object_id: objectId };
+}
+
 const ARTIFACT_RESOLVERS: Record<string, ArtifactResolver> = {
+  report_link: resolveReportLink,
   chart: resolveChart,
   shot_chart: resolveShotChart,
   table: resolveTable,
