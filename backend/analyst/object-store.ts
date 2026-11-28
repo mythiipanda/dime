@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, createHash, timingSafeEqual } from "node:crypto";
+import { namespacedOwner } from "./product-store.js";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Type, type Static } from "typebox";
@@ -87,6 +88,7 @@ export class ObjectStore {
                 db.exec(ddl);
         }
         db.exec(`CREATE TABLE IF NOT EXISTS object_versions (version_id TEXT PRIMARY KEY, object_id TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL, title TEXT NOT NULL, trigger TEXT NOT NULL, captured_at TEXT NOT NULL, UNIQUE(object_id, seq))`);
+        db.exec("UPDATE objects SET owner='anon:'||owner WHERE instr(owner,':')=0");
         const unmigrated = db.prepare("SELECT o.object_id, o.payload, o.title FROM objects o WHERE NOT EXISTS (SELECT 1 FROM object_versions v WHERE v.object_id = o.object_id)").all() as { object_id: string; payload: string; title: string }[];
         for (const row of unmigrated)
             this.captureVersion(db, row.object_id, row.payload, row.title, "migration");
@@ -145,6 +147,7 @@ export class ObjectStore {
         return value;
     }
     create(input: { kind: ObjectKind; owner: string; title: string; payload: unknown; lineage?: { parent_id: string; root_id: string; forked_from_version: number } }) {
+        input = { ...input, owner: namespacedOwner(input.owner) };
         const objectId = "obj-" + randomUUID().replaceAll("-", "");
         const ownerToken = randomBytes(32).toString("hex");
         const now = new Date().toISOString();
@@ -208,9 +211,10 @@ export class ObjectStore {
     list(owner: string, kind?: string): Omit<StoredObject, "payload" | "owner_token_hash" | "read_token">[] {
         const db = this.connect();
         try {
+            const namespaced = namespacedOwner(owner);
             const rows = kind
-                ? db.prepare("SELECT * FROM objects WHERE owner=? AND kind=? ORDER BY updated_at DESC").all(owner.slice(0, 80), kind)
-                : db.prepare("SELECT * FROM objects WHERE owner=? ORDER BY updated_at DESC").all(owner.slice(0, 80));
+                ? db.prepare("SELECT * FROM objects WHERE owner=? AND kind=? ORDER BY updated_at DESC").all(namespaced, kind)
+                : db.prepare("SELECT * FROM objects WHERE owner=? ORDER BY updated_at DESC").all(namespaced);
             return rows.map(row => {
                 const value = materialize(this.row(db, row));
                 const { payload: _payload, owner_token_hash: _hash, read_token: _read, ...metadata } = value;
