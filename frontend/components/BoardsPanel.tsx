@@ -8,6 +8,8 @@ import { boardShareToken, startBoardSync } from "../lib/board-objects";
 import { shareLink as objectShareLink } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
+import { capDraftObjectFor } from "../lib/cap-draft";
+import { mintReport } from "../lib/report-client";
 import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "../lib/board-report";
 import { BoardsTable } from "./BoardsTable";
 import { SavedBoards } from "./SavedBoards";
@@ -122,6 +124,35 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       }
     } finally { setExporting(false); }
   }
+  async function compileReport() {
+    const current = latest.current;
+    if (!current) return;
+    const sections: { kind: "pin"; object_id: string; note?: string }[] = [];
+    let skipped = 0;
+    for (const pin of current.pins ?? []) {
+      const artifact = pin.artifact as { kind?: string; team?: string; season?: string; title?: string };
+      if (artifact.kind === "cap_scenario" && artifact.team && artifact.season) {
+        const draftId = capDraftObjectFor(artifact.team, artifact.season);
+        if (draftId) {
+          sections.push({ kind: "pin", object_id: draftId, ...(artifact.title ? { note: artifact.title.slice(0, 280) } : {}) });
+          continue;
+        }
+      }
+      skipped += 1;
+    }
+    if (sections.length === 0) {
+      setError(skipped > 0
+        ? "None of this board's pins can be linked to live workbench objects. Re-open the scenario in the cap sheet so it exists as a live object, then compile again."
+        : "This board has no pins yet. Save a scenario to the board first, then compile it into a report.");
+      return;
+    }
+    const minted = await mintReport(`${current.title} report`, { season: current.season, sections });
+    if (!minted) {
+      setError("The report could not be created. The board is unchanged; try again.");
+      return;
+    }
+    window.location.href = `/compose?id=${encodeURIComponent(minted.object_id)}${skipped > 0 ? `&skipped=${skipped}` : ""}`;
+  }
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean } | { phase: "error" }>({ phase: "idle" });
   useEffect(() => { startBoardSync(); }, []);
   useEffect(() => { setShare({ phase: "idle" }); }, [boardId]);
@@ -155,7 +186,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     <div className="mb-6 flex flex-wrap items-end justify-between gap-5"><div className="w-full max-w-sm"><label htmlFor="board-title" className="mb-2 block text-xs text-ink-3">Board title</label><TextField id="board-title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} /></div>
       <div><p className="mb-2 text-xs text-ink-3">Season</p><SegmentedControl label="Board season" options={[...new Set([board.season, "2025-26", "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
     </div>
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2"><AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} /><MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} /></div><div className="flex flex-wrap gap-2">{board.rows.length > 0 && board.columns.length > 0 && share.phase !== "minted" && <Button size="sm" loading={share.phase === "minting"} onClick={mintBoardShare}><Share2 size={13} />Share</Button>}<Button size="sm" loading={busy || seeding} onClick={refresh}><RefreshCw size={13} />Refresh</Button><Button size="sm" onClick={exportCsv}><Download size={13} />Export CSV</Button><Button size="sm" loading={exporting} onClick={() => void exportReport(false)}>Report (.md)</Button><Button size="sm" loading={exporting} onClick={() => void exportReport(true)}>Report (PDF)</Button><Button size="sm" onClick={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</Button></div></div>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2"><AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} /><MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} /></div><div className="flex flex-wrap gap-2">{board.rows.length > 0 && board.columns.length > 0 && share.phase !== "minted" && <Button size="sm" loading={share.phase === "minting"} onClick={mintBoardShare}><Share2 size={13} />Share</Button>}<Button size="sm" loading={busy || seeding} onClick={refresh}><RefreshCw size={13} />Refresh</Button><Button size="sm" onClick={exportCsv}><Download size={13} />Export CSV</Button><Button size="sm" onClick={() => void compileReport()}>Compile report</Button><Button size="sm" loading={exporting} onClick={() => void exportReport(false)}>Report (.md)</Button><Button size="sm" loading={exporting} onClick={() => void exportReport(true)}>Report (PDF)</Button><Button size="sm" onClick={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</Button></div></div>
     {share.phase === "minted" && (
       <div className="mb-5 max-w-xl">
         <MintedLink
