@@ -39,7 +39,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
         {fork ? (
           <>
             <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
-              Copy this {fork.kind === "cap_scenario" ? "scenario" : "trade"} into your own workspace and take it from here — your copy, your edits, nothing sent back. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
+              Copy this {fork.kind === "cap_scenario" ? "scenario" : "trade"} into your own workspace and take it from here. Your copy, your edits, nothing sent back. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
             </p>
             <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
           </>
@@ -178,10 +178,10 @@ export function SharedScenarioView({
                 )}
                 {((season.dead_money ?? 0) > 0 || (season.dead_money_players ?? []).some((d) => d.amount_unknown)) && (
                   <div className="flex justify-between">
-                    <span title={(season.dead_money_players ?? []).map((d) => d.amount_unknown ? `${d.player}: amount unknown — ${deadMoneyBasisWords(d.basis)}` : `${d.player} ${money(d.salary)}`).join(" · ")}>
+                    <span title={(season.dead_money_players ?? []).map((d) => d.amount_unknown ? `${d.player}: amount unknown, ${deadMoneyBasisWords(d.basis)}` : `${d.player} ${money(d.salary)}`).join(" · ")}>
                       dead money{(season.dead_money_players ?? []).length > 0 ? ` (${(season.dead_money_players ?? []).map((d) => d.player.split(" ").slice(-1)[0]).join(", ")})` : ""}
                     </span>
-                    <span title={(season.dead_money_players ?? []).some((d) => d.amount_unknown) ? "excludes obligations of unknown amount — this figure is a floor, not an exact total" : undefined}>
+                    <span title={(season.dead_money_players ?? []).some((d) => d.amount_unknown) ? "excludes obligations of unknown amount; this figure is a floor, not an exact total" : undefined}>
                       {money(season.dead_money)}{(season.dead_money_players ?? []).some((d) => d.amount_unknown) ? "+" : ""}
                     </span>
                   </div>

@@ -152,7 +152,7 @@ function PayrollMathPopover({ team, season, totals, lines, includePending, child
               ))}
               {totals.base.dead_money_detail.some((row) => row.amount_unknown) && (
                 <p className="pt-1 text-[10.5px] leading-snug text-ink-3">
-                  dead money excludes {totals.base.dead_money_detail.filter((row) => row.amount_unknown).length} obligation(s) of unknown amount — totals are a floor, not an exact figure
+                  dead money excludes {totals.base.dead_money_detail.filter((row) => row.amount_unknown).length} obligations of unknown amount; totals are a floor, not an exact figure
                 </p>
               )}
             </div>
@@ -648,7 +648,7 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                         const isFloor = deadMoneyHasUnknown(totals?.base);
                         return (
                           <td key={season} className={`border-t border-line px-2 py-1.5 text-right font-mono tabular-nums ${row === "payroll" ? "font-medium text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
-                            title={isFloor ? "excludes dead-money obligations of unknown amount — this figure is a floor, not an exact total" : undefined}
+                            title={isFloor ? "excludes dead-money obligations of unknown amount; this figure is a floor, not an exact total" : undefined}
                           >
                             {row === "payroll" && totals ? (
                               <PayrollMathPopover team={sheet.team} season={season} totals={totals} lines={lines} includePending={includePending}>
@@ -761,7 +761,7 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                       onCopy={copyShareLink}
                       note={
                         <>
-                          The link shows exactly what you last shared — a fixed capture, evaluated live.
+                          The link shows exactly what you last shared: a fixed capture, evaluated live.
                           {JSON.stringify(moves) !== JSON.stringify(share.moves)
                             ? " You've edited since the last share; the link still shows the earlier capture. Share updated moves the same link to your current moves."
                             : " Editing here never changes what recipients see until you Share updated."}
