@@ -21,13 +21,17 @@ test("first sync mints a draft object keyed per team+season; reload restores the
       stored.payload = JSON.parse(String(init.body)).payload;
       return Response.json({ object_id: "obj-draft-1", read_token: "rt", owner_token: "ot" }, { status: 201 });
     }
+    if (url.includes("/api/warehouse/basis")) return Response.json({ ok: true, warehouse_revision: "2026-11-28T15:00:00.000Z" });
     if ((init?.method ?? "GET") === "GET") return Response.json({ object_id: "obj-draft-1", payload: stored.payload, archived: false, read_token: "rt" });
     return Response.json({ ok: true });
   };
   try {
     const { syncCapDraft, loadCapDraft } = await import("./lib/cap-draft");
     await syncCapDraft("DAL", "2026-27", moves);
-    assert.equal(calls[0].method, "POST", "first sync mints");
+    assert.equal(calls.find(call => call.url.includes("/api/objects") && call.method === "POST")?.method, "POST", "first sync mints");
+    const mintBody = calls.find(call => call.method === "POST")?.body as { payload?: { basis?: { warehouse_revision?: string; evaluated_at?: string } } };
+    assert.equal(mintBody?.payload?.basis?.warehouse_revision, "2026-11-28T15:00:00.000Z", "the mint stamps the warehouse basis it was evaluated against");
+    assert.ok(mintBody?.payload?.basis?.evaluated_at, "the basis carries arithmetic provenance only");
     assert.equal(window.localStorage.getItem("dime_cap_draft:DAL:2026-27"), "obj-draft-1");
     const restored = await loadCapDraft("DAL", "2026-27");
     assert.deepEqual(restored?.moves, moves, "reload recovery restores the working draft exactly");
@@ -52,7 +56,7 @@ test("edits update the same object in place — the draft is one live document",
   try {
     const { syncCapDraft } = await import("./lib/cap-draft");
     await syncCapDraft("DAL", "2026-27", [...moves, { kind: "trade_in" as const, player: "Player Two" }]);
-    assert.deepEqual(methods, ["PATCH"], "update in place, never a duplicate object");
+    assert.deepEqual(methods.filter(method => method !== "GET"), ["PATCH"], "update in place, never a duplicate object");
   } finally {
     globalThis.fetch = previousFetch;
   }

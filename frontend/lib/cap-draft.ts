@@ -1,6 +1,7 @@
 import type { ScenarioMove } from "./capsheet-fixture";
 import type { MoveGroupsMap } from "./move-groups";
 import { mintObject, updateObject, fetchOwnedObject, pinShare, readTokenFor, shareLink } from "./objects-client";
+import { BACKEND } from "./chat";
 
 const mappingKey = (team: string, season: string) => `dime_cap_draft:${team}:${season}`;
 
@@ -24,8 +25,18 @@ function clearMapping(team: string, season: string) {
   } catch {}
 }
 
-function payloadFor(team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap) {
-  return { team, season, moves, ...(groups && Object.keys(groups).length > 0 ? { groups } : {}) };
+function payloadFor(team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap, basis?: { warehouse_revision: string; evaluated_at: string }) {
+  return { team, season, moves, ...(groups && Object.keys(groups).length > 0 ? { groups } : {}), ...(basis ? { basis } : {}) };
+}
+
+export async function fetchWarehouseBasis(): Promise<string | null> {
+  try {
+    const response = await fetch(`${BACKEND}/api/warehouse/basis`);
+    const body = await response.json().catch(() => null);
+    return response.ok && body?.warehouse_revision ? String(body.warehouse_revision) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function syncCapDraft(team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap): Promise<boolean> {
@@ -38,7 +49,9 @@ export async function syncCapDraft(team: string, season: string, moves: Scenario
     }
     return true;
   }
-  const payload = payloadFor(team, season, moves, groups);
+  const revision = await fetchWarehouseBasis();
+  const basis = revision ? { warehouse_revision: revision, evaluated_at: new Date().toISOString() } : undefined;
+  const payload = payloadFor(team, season, moves, groups, basis);
   if (existing) {
     const updated = await updateObject(existing, { payload });
     if (updated) return true;
@@ -53,14 +66,18 @@ export async function syncCapDraft(team: string, season: string, moves: Scenario
   }
 }
 
-export async function loadCapDraft(team: string, season: string): Promise<{ moves: ScenarioMove[]; groups?: MoveGroupsMap } | null> {
+export async function loadCapDraft(team: string, season: string): Promise<{ moves: ScenarioMove[]; groups?: MoveGroupsMap; basis?: { warehouse_revision?: string; evaluated_at?: string } } | null> {
   const objectId = draftMapping(team, season);
   if (!objectId) return null;
   const owned = await fetchOwnedObject(objectId);
   const payload = owned && typeof owned === "object" ? (owned as Record<string, unknown>).payload as Record<string, unknown> | undefined : undefined;
   if (!payload || !Array.isArray(payload.moves) || payload.moves.length === 0) return null;
   if ((owned as Record<string, unknown>).archived === true) return null;
-  return { moves: payload.moves as ScenarioMove[], ...(payload.groups && typeof payload.groups === "object" ? { groups: payload.groups as MoveGroupsMap } : {}) };
+  return {
+    moves: payload.moves as ScenarioMove[],
+    ...(payload.groups && typeof payload.groups === "object" ? { groups: payload.groups as MoveGroupsMap } : {}),
+    ...(payload.basis && typeof payload.basis === "object" ? { basis: payload.basis as { warehouse_revision?: string; evaluated_at?: string } } : {}),
+  };
 }
 
 export async function shareCapDraft(team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap): Promise<{ link: string } | null> {
