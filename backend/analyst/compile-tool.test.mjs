@@ -150,3 +150,33 @@ test("authored marker survives payload validation in the store", async () => {
     assert.equal(stored.payload.sections[0].authored, "agent");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test("onCompiled fires on successful mint and stays silent on rejection", async () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const calls = [];
+    const tool = createCompileReportTool(
+      () => identity,
+      store,
+      (id, runId) => id.owner === identity.owner && id.thread === identity.thread ? (runArtifacts[runId] ?? null) : null,
+      () => [makeSourceRecord("s1", { rows: [{ pts: 33.9 }] })],
+      "who led the league",
+      (compiled) => calls.push(compiled)
+    );
+    await callCompile(tool, {
+      title: "Scoring brief",
+      sections: [{ kind: "text", body: "Luka averaged 33.9 points." }],
+    });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].title, "Scoring brief");
+    assert.ok(calls[0].object_id.startsWith("obj-"));
+    await callCompile(tool, {
+      title: "Bad refs",
+      sections: [{ kind: "artifact", run_id: "run-9", artifact_index: 0 }],
+    });
+    assert.equal(calls.length, 1, "rejections never mint, so the callback never fires");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

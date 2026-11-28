@@ -16,6 +16,7 @@ import ArtifactShotChart from "@/components/dime/ArtifactShotChart";
 import ArtifactTable from "@/components/dime/ArtifactTable";
 import ArtifactMemo from "@/components/dime/ArtifactMemo";
 import ArtifactPlayerCard from "@/components/dime/ArtifactPlayerCard";
+import { ReportLinkCard } from "@/components/dime/ReportLinkCard";
 import ArtifactTeamCard from "@/components/dime/ArtifactTeamCard";
 import OpenInViewButton from "@/components/dime/OpenInViewButton";
 import { WorkbenchOpenButton } from "@/components/dime/WorkbenchOpenButton";
@@ -354,11 +355,13 @@ export function StreamArtifacts({ artifacts, shareContext }: { artifacts: DimeAr
   return (
     <div className="mt-5 flex flex-col gap-4">
       {artifacts.map((artifact, i) => (
-        <ShareableArtifact
-          key={i}
-          artifact={artifact}
-          shareContext={shareContext ? { ...shareContext, index: i } : undefined}
-        />
+        artifact.kind === "report_link"
+          ? <ReportLinkCard key={i} artifact={artifact} />
+          : <ShareableArtifact
+              key={i}
+              artifact={artifact}
+              shareContext={shareContext ? { ...shareContext, index: i } : undefined}
+            />
       ))}
     </div>
   );

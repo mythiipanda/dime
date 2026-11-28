@@ -1225,6 +1225,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const compileContext = compileInput && compileInput.identity && compileInput.objects && typeof compileInput.readRunArtifacts === "function"
                         ? compileInput as { identity: CompileIdentity; objects: import("./object-store.js").ObjectStore; readRunArtifacts: (identity: CompileIdentity, runId: string) => unknown[] | null }
                         : undefined;
+                    let compiledReportLink: { object_id: string; title: string } | undefined;
                     bridgeCwd = start.bridge.cwd;
                     modelApiKey = objectValue(start.model)?.apiKey as string | undefined;
                     const { runtime, model } = await resolveRuntime(start.model);
@@ -1265,6 +1266,13 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                         omitted: [...(rejected.omitted ?? []), "restored the richer audit-rejected draft: the accepted submission was strictly smaller in both prose and artifacts"]
                                     };
                                 }
+                            }
+                            if (compiledReportLink) {
+                                const link = compiledReportLink;
+                                const artifacts = [...(submission.artifacts ?? [])];
+                                if (!artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
+                                    artifacts.push({ kind: "report_link", title: link.title, object_id: link.object_id });
+                                submission = { ...submission, artifacts };
                             }
                             acceptedSubmission = submission;
                             if (submission.artifacts && submission.artifacts.length > 0)
@@ -1371,7 +1379,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 compileContext.objects,
                                 compileContext.readRunArtifacts,
                                 () => [...(start.sources ?? []), ...connected.results.values()],
-                                start.q
+                                start.q,
+                                (compiled) => {
+                                    compiledReportLink = compiled;
+                                }
                             ), tracker)] : []),
                         ],
                         onSkillLoad: () => {
