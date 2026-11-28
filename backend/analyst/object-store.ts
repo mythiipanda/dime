@@ -201,6 +201,9 @@ export class ObjectStore {
         };
         const db = this.connect();
         try {
+            const payloadChanged = input.payload !== undefined && updated.payload !== JSON.stringify(object.payload);
+            if (payloadChanged)
+                this.captureVersion(db, object.object_id, JSON.stringify(object.payload), object.title, "edit");
             db.prepare("UPDATE objects SET title=?, payload=?, archived=?, updated_at=? WHERE object_id=?").run(updated.title, updated.payload, updated.archived, updated.updated_at, object.object_id);
         }
         finally {
@@ -208,11 +211,23 @@ export class ObjectStore {
         }
         return updated;
     }
+    pinShare(object: StoredObject): number {
+        const db = this.connect();
+        try {
+            const seq = this.captureVersion(db, object.object_id, JSON.stringify(object.payload), object.title, "share");
+            db.prepare("UPDATE objects SET shared_version_seq=? WHERE object_id=?").run(seq, object.object_id);
+            return seq;
+        }
+        finally {
+            db.close();
+        }
+    }
     rotateShare(object: StoredObject) {
         const token = readToken();
         const db = this.connect();
         try {
-            db.prepare("UPDATE objects SET read_token=? WHERE object_id=?").run(token, object.object_id);
+            const seq = this.captureVersion(db, object.object_id, JSON.stringify(object.payload), object.title, "share");
+            db.prepare("UPDATE objects SET read_token=?, shared_version_seq=? WHERE object_id=?").run(token, seq, object.object_id);
         }
         finally {
             db.close();
