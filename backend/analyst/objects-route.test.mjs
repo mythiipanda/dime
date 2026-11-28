@@ -578,3 +578,27 @@ test("fork route: read_token fork copies pinned state; kinds error honestly; obj
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("share resolution serves the pinned capture with newer_exists disclosure", async () => {
+  const { server, root } = fixture();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const post = (path, payload, headers = {}) => fetch(url + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(payload) });
+  try {
+    const created = await (await post("/api/objects", { kind: "cap_scenario", title: "t", payload: scenario }, { "x-dime-owner": "author" })).json();
+    const unpinned = await (await fetch(`${url}/s/${created.read_token}`)).json();
+    assert.equal(unpinned.pinned, undefined, "unpinned shares resolve live without pin markers");
+    await post(`/api/objects/${created.object_id}/pin-share`, {}, { "x-owner-token": created.owner_token, "x-dime-owner": "author" });
+    const pinned1 = await (await fetch(`${url}/s/${created.read_token}`)).json();
+    assert.equal(pinned1.pinned, true);
+    assert.ok(typeof pinned1.pinned_at === "string");
+    assert.equal(pinned1.newer_exists, false);
+    await fetch(`${url}/api/objects/${created.object_id}`, { method: "PATCH", headers: { "content-type": "application/json", "x-owner-token": created.owner_token }, body: JSON.stringify({ payload: { ...scenario, moves: [...scenario.moves, { kind: "sign", label: "later", amount: 1 }] } }) });
+    const pinned2 = await (await fetch(`${url}/s/${created.read_token}`)).json();
+    assert.equal(pinned2.newer_exists, true, "edits after the pin are disclosed");
+    assert.equal(pinned2.payload.moves.length, scenario.moves.length, "the link still serves the pinned capture");
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
