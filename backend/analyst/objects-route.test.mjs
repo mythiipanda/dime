@@ -612,6 +612,8 @@ test("report kind validates sections and pin ownership at write time", async () 
     const scen = await (await post("/api/objects", { kind: "cap_scenario", title: "s", payload: scenario }, { "x-dime-owner": "author" })).json();
     const valid = await post("/api/objects", { kind: "report", title: "r", payload: { sections: [{ kind: "text", body: "the plan" }, { kind: "pin", object_id: scen.object_id, note: "base case" }] } }, { "x-dime-owner": "author" });
     assert.equal(valid.status, 201, "valid report mints");
+    const sincePin = await post("/api/objects", { kind: "report", title: "r2", payload: { sections: [{ kind: "pin", object_id: scen.object_id, since: "2026-11-28T15:00:00.000Z" }] } }, { "x-dime-owner": "author" });
+    assert.equal(sincePin.status, 201, "pin sections accept the since provenance stamp");
     for (const bad of [
       { sections: [] },
       { sections: [{ kind: "pin" }] },

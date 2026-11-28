@@ -21,6 +21,7 @@ export function ComposerClient() {
   const [title, setTitle] = useState("");
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean } | { phase: "error" }>({ phase: "idle" });
   const [syncNote, setSyncNote] = useState("");
+  const [stalePins, setStalePins] = useState<Record<number, boolean>>({});
   const dirty = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -52,6 +53,25 @@ export function ComposerClient() {
     }, 600);
     return () => clearTimeout(handle);
   }, [state, objectId]);
+
+  useEffect(() => {
+    if (state.phase !== "ready") return;
+    let cancelled = false;
+    const pins = state.payload.sections
+      .map((section, index) => ({ section, index }))
+      .filter((entry): entry is { section: ReportSection & { kind: "pin" }; index: number } => entry.section.kind === "pin" && Boolean(entry.section.since));
+    void Promise.all(pins.map(async ({ section, index }) => {
+      const object = await fetchOwnedObject(section.object_id);
+      const stale = Boolean(object?.updated_at && section.since && object.updated_at > section.since);
+      return [index, stale] as const;
+    })).then((entries) => {
+      if (cancelled) return;
+      setStalePins(Object.fromEntries(entries));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [state]);
 
   function commit(next: ReportPayload) {
     if (state.phase !== "ready") return;
@@ -144,7 +164,7 @@ export function ComposerClient() {
 
       <div className="mt-6 space-y-3">
         {sections.map((section, index) => (
-          <div key={index} className="rounded-[10px] bg-surface p-4 shadow-hairline">
+          <div key={index} className={section.kind === "pin" ? "rounded-[10px] bg-surface p-4 shadow-hairline" : "px-1 py-2"}>
             <div className="flex items-start justify-between gap-3">
               <span className="font-mono text-[10px] uppercase tracking-wide text-ink-3">
                 {section.kind === "pin" ? "pinned object" : "text"}
@@ -165,6 +185,9 @@ export function ComposerClient() {
                   value={section.note ?? ""}
                   onChange={(event) => commit({ ...payload, sections: updatePinNote(sections, index, event.target.value) })}
                 />
+                {stalePins[index] && (
+                  <p className="mt-1.5 text-[11px] leading-[1.5] text-ink-3">The source has been edited since this section was added. Sharing captures its current state.</p>
+                )}
               </div>
             ) : (
               <div className="mt-2 space-y-1.5">
