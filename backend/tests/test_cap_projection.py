@@ -112,8 +112,8 @@ def test_multi_year_signing_carries_salary_across_the_term():
     assert block(out, "2028-29")["pay_after"] == 30_000_000
     first_year = block(out, "2026-27")
     second_year = block(out, "2027-28")
-    mle_first = next(e for e in first_year["exceptions"] if e["exception"] == "mle")
-    mle_second = next(e for e in second_year["exceptions"] if e["exception"] == "mle")
+    mle_first = next(e for e in first_year["exceptions"] if e["exception"] == "ntmle")
+    mle_second = next(e for e in second_year["exceptions"] if e["exception"] == "ntmle")
     assert mle_first["used"] == 12_000_000
     assert mle_second["used"] == 0
     assert first_year["roster_after"] == first_year["roster_before"] + 1
@@ -527,8 +527,8 @@ def test_mle_signing_skips_room_check_and_triggers_hard_cap_state():
         con.close()
     y1 = block(out, "2026-27")
     assert y1["ordering_notes"] == [], "exception signings are not room-checked"
-    assert y1["hard_cap"] == "mle apron"
-    assert y1["exception_usage"] == ["mle"]
+    assert y1["hard_cap"] == "ntmle apron"
+    assert y1["exception_usage"] == ["ntmle"]
     assert y1["hard_cap_violation"] == "" or "hard-capped" in y1["hard_cap_violation"]
 
 
@@ -677,10 +677,10 @@ def test_exceptions_block_tracks_usage_and_remaining():
     finally:
         con.close()
     rows = {r["exception"]: r for r in block(out, "2026-27")["exceptions"]}
-    assert rows["mle"]["amount"] == 15_044_000
-    assert rows["mle"]["used"] == 10_000_000
-    assert rows["mle"]["remaining"] == 5_044_000
-    assert rows["mle"]["hard_caps"] is True
+    assert rows["ntmle"]["amount"] == 15_044_000
+    assert rows["ntmle"]["used"] == 10_000_000
+    assert rows["ntmle"]["remaining"] == 5_044_000
+    assert rows["ntmle"]["hard_caps"] is True
     assert rows["bae"]["used"] == 0
     assert rows["bae"]["hard_caps"] is False
     assert any("scenario moves only" in d for d in out["disclosures"])
@@ -693,8 +693,8 @@ def test_signing_above_exception_amount_is_flagged_not_spilled():
     finally:
         con.close()
     rows = {r["exception"]: r for r in block(out, "2026-27")["exceptions"]}
-    assert rows["mle"]["exceeds"] == 20_000_000
-    assert rows["mle"]["remaining"] == 0
+    assert rows["ntmle"]["exceeds"] == 20_000_000
+    assert rows["ntmle"]["remaining"] == 0
 
 
 def test_exceptions_scale_with_forward_cap_growth():
@@ -707,8 +707,8 @@ def test_exceptions_scale_with_forward_cap_growth():
     forward_rows = {r["exception"]: r for r in block(out, "2027-28")["exceptions"]}
     base = block(out, "2026-27")
     forward = block(out, "2027-28")
-    ratio = forward["lines"]["cap"] / base["lines"]["cap"]
-    assert abs(forward_rows["mle"]["amount"] - round(base_rows["mle"]["amount"] * ratio, -3)) <= 1000
+    expected = int(15_044_000 * forward["lines"]["cap"] / 164_961_000)
+    assert forward_rows["ntmle"]["amount"] == expected
 
 
 def test_over_apron_marks_ntmle_unavailable():
@@ -718,9 +718,89 @@ def test_over_apron_marks_ntmle_unavailable():
     finally:
         con.close()
     rows = {r["exception"]: r for r in block(out, "2026-27")["exceptions"]}
-    assert rows["mle"]["unavailable"] is True
+    assert rows["ntmle"]["unavailable"] is True
     assert rows["bae"]["unavailable"] is True
-    assert rows["room"]["unavailable"] is False
+    assert rows["room_exception"]["unavailable"] is False
+
+def test_ntmle_signing_accepted_and_tracked_canonically():
+    con = memory_con()
+    try:
+        out = project(con, [{"kind": "signing", "amount": 10_000_000, "exception": "ntmle"}])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    rows = {r["exception"]: r for r in block(out, "2026-27")["exceptions"]}
+    assert rows["ntmle"]["used"] == 10_000_000
+    assert rows["ntmle"]["remaining"] == 15_044_000 - 10_000_000
+    assert block(out, "2026-27")["exception_usage"] == ["ntmle"]
+
+
+def test_legacy_mle_alias_normalizes_to_ntmle():
+    con = memory_con()
+    try:
+        out = project(con, [{"kind": "signing", "amount": 10_000_000, "exception": "mle"}])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    rows = {r["exception"]: r for r in block(out, "2026-27")["exceptions"]}
+    assert rows["ntmle"]["used"] == 10_000_000
+    assert block(out, "2026-27")["exception_usage"] == ["ntmle"]
+
+
+def test_tmle_signing_tracked_and_hard_caps_at_second_apron_only():
+    rows = [
+        ("Alpha", "TST", 1, 60_000_000,
+         195_000_000, 195_000_000, 195_000_000, None, None, None, None, None),
+        ("Maxed", "TST", 2, 500_000_000,
+         15_000_000, 15_000_000, 15_000_000, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [{"kind": "signing", "amount": 5_000_000,
+                             "exception": "tmle", "season": "2026-27"}])
+    finally:
+        con.close()
+    y1 = block(out, "2026-27")
+    assert y1["pay_after"] == 215_000_000
+    exc = {r["exception"]: r for r in y1["exceptions"]}
+    assert exc["tmle"]["used"] == 5_000_000
+    assert exc["tmle"]["unavailable"] is False, "tmle survives between the aprons"
+    assert exc["ntmle"]["unavailable"] is True, "ntmle dies above the first apron"
+    assert y1["hard_cap_violation"] == "", "no violation while below the second apron"
+
+
+def test_tmle_violation_fires_over_second_apron():
+    rows = [
+        ("Alpha", "TST", 1, 60_000_000,
+         210_000_000, 210_000_000, 210_000_000, None, None, None, None, None),
+        ("Maxed", "TST", 2, 500_000_000,
+         10_000_000, 10_000_000, 10_000_000, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [{"kind": "signing", "amount": 5_000_000,
+                             "exception": "tmle", "season": "2026-27"}])
+    finally:
+        con.close()
+    y1 = block(out, "2026-27")
+    assert y1["pay_after"] == 225_000_000
+    assert "hard-capped at the second apron" in y1["hard_cap_violation"]
+    exc = {r["exception"]: r for r in y1["exceptions"]}
+    assert exc["tmle"]["unavailable"] is True
+
+
+def test_exception_amounts_carry_scaling_basis():
+    con = memory_con()
+    try:
+        out = project(con, [])
+    finally:
+        con.close()
+    rows = {r["exception"]: r for r in block(out, "2026-27")["exceptions"]}
+    assert rows["ntmle"]["amount_basis"]
+    assert rows["ntmle"]["amount"] == 15_044_000
+    assert rows["tmle"]["amount"] == 6_064_000
+    assert rows["room_exception"]["amount"] == 9_366_000
+
 
 def test_trade_exceptions_disclosed_per_season_with_no_payroll_effect():
     con = memory_con()
