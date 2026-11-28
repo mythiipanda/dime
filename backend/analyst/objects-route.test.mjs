@@ -602,3 +602,61 @@ test("share resolution serves the pinned capture with newer_exists disclosure", 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("report kind validates sections and pin ownership at write time", async () => {
+  const { server, root } = fixture();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const post = (path, payload, headers = {}) => fetch(url + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(payload) });
+  try {
+    const scen = await (await post("/api/objects", { kind: "cap_scenario", title: "s", payload: scenario }, { "x-dime-owner": "author" })).json();
+    const valid = await post("/api/objects", { kind: "report", title: "r", payload: { sections: [{ kind: "text", body: "the plan" }, { kind: "pin", object_id: scen.object_id, note: "base case" }] } }, { "x-dime-owner": "author" });
+    assert.equal(valid.status, 201, "valid report mints");
+    for (const bad of [
+      { sections: [] },
+      { sections: [{ kind: "pin" }] },
+      { sections: [{ kind: "text" }] },
+      { sections: [{ kind: "text", body: "x", bogus: 1 }] },
+      { sections: [{ kind: "pin", object_id: "obj-nonexistent0000000000000000000a" }] },
+    ]) {
+      const response = await post("/api/objects", { kind: "report", title: "r", payload: bad }, { "x-dime-owner": "author" });
+      assert.equal(response.status, 422, JSON.stringify(bad));
+    }
+    const otherOwner = await post("/api/objects", { kind: "report", title: "r", payload: { sections: [{ kind: "pin", object_id: scen.object_id }] } }, { "x-dime-owner": "someone-else" });
+    assert.equal(otherOwner.status, 422, "cross-owner pin composition rejected");
+    const forkable = await post("/api/fork", { read_token: scen.read_token }, { "x-dime-owner": "recipient" });
+    assert.equal(forkable.status, 201);
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("report share resolution: pinned serves the transitive capture, unpinned resolves live", async () => {
+  const { server, root } = fixture();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const post = (path, payload, headers = {}) => fetch(url + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(payload) });
+  const patch = (id, payload, token) => fetch(`${url}/api/objects/${id}`, { method: "PATCH", headers: { "content-type": "application/json", "x-owner-token": token }, body: JSON.stringify({ payload }) });
+  try {
+    const scen = await (await post("/api/objects", { kind: "cap_scenario", title: "s", payload: scenario }, { "x-dime-owner": "author" })).json();
+    const report = await (await post("/api/objects", { kind: "report", title: "r", payload: { sections: [{ kind: "text", body: "intro" }, { kind: "pin", object_id: scen.object_id }] } }, { "x-dime-owner": "author" })).json();
+    const unpinned = await (await fetch(`${url}/s/${report.read_token}`)).json();
+    const liveSection = unpinned.payload.sections[1];
+    assert.equal(liveSection.status, "ok", "unpinned reports resolve pin sections live");
+    assert.equal(liveSection.captured.kind, "cap_scenario");
+    const edited = { ...scenario, moves: [...scenario.moves, { kind: "sign", label: "late", amount: 7 }] };
+    await patch(scen.object_id, edited, scen.owner_token);
+    await post(`/api/objects/${report.object_id}/pin-share`, {}, { "x-owner-token": report.owner_token, "x-dime-owner": "author" });
+    const pinned1 = await (await fetch(`${url}/s/${report.read_token}`)).json();
+    assert.equal(pinned1.payload.sections[1].captured.payload.moves.length, edited.moves.length, "the capture embeds share-time state");
+    const edited2 = { ...scenario, moves: [...edited.moves, { kind: "sign", label: "later", amount: 8 }] };
+    await patch(scen.object_id, edited2, scen.owner_token);
+    const pinned2 = await (await fetch(`${url}/s/${report.read_token}`)).json();
+    assert.equal(pinned2.payload.sections[1].captured.payload.moves.length, edited.moves.length, "the pinned capture does not follow post-share edits");
+    assert.equal(pinned2.newer_exists, false, "the report itself has not edited — scenario edits do not dirty the report's own chain");
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

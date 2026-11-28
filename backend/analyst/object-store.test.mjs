@@ -134,3 +134,22 @@ test("fork copies the pinned state, records lineage, and traces ancestry to the 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("report share capture is transitive — pin sections embed current target state", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const scen = store.create({ kind: "cap_scenario", owner: "author", title: "s", payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 1 }] } });
+    const report = store.create({ kind: "report", owner: "author", title: "r", payload: { sections: [{ kind: "text", body: "intro" }, { kind: "pin", object_id: scen.object_id }] } });
+    store.update(store.get(scen.object_id), { payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 2 }] } });
+    const seq = store.pinShare(store.get(report.object_id));
+    const capture = store.versionAt(report.object_id, seq);
+    const pinSection = capture.payload.sections[1];
+    assert.equal(pinSection.captured.kind, "cap_scenario");
+    assert.equal(pinSection.captured.payload.moves[0].amount, 2, "the capture embeds the target state at share time, not compose time");
+    assert.equal(capture.payload.sections[0].body, "intro", "text sections pass through untouched");
+    assert.equal(store.get(report.object_id).payload.sections[1].captured, undefined, "the live composition stays live — capture lives only in the version");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
