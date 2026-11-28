@@ -322,7 +322,7 @@ def test_renounce_then_resign_does_not_subtract_extinguished_hold_twice():
             signing_move("Veteran FA", amount)])
         assert out["errors"] == []
         assert [event["kind"] for event in out["cap_hold_events"]] \
-            == ["renounced", "signed"]
+            == ["renounced"]
         assert out["roster_charges_after"] == 2_987_078
         assert_boundary(out, amount, legal, room, indices)
 

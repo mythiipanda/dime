@@ -808,6 +808,17 @@ def _prepare_signing_exception_state(raw: dict[str, Any], move_index: int,
     return stripped, normalization_failed
 
 
+def _hold_lifecycle_status(hold: dict[str, Any], sequence: dict[str, Any]) -> str:
+    key = normalize_name(hold.get("player"))
+    if key in sequence["extinguished_holds"]:
+        event = next((item for item in reversed(sequence["cap_hold_events"])
+                      if normalize_name(item.get("player")) == key), {})
+        return str(event.get("kind") or "extinguished")
+    if bool(hold.get("active_in_baseline")) or key in sequence["declined_holds"]:
+        return "active"
+    return "inactive"
+
+
 def _extinguish_hold(hold: dict[str, Any], sequence: dict[str, Any],
                      kind: str) -> None:
     key = normalize_name(hold.get("player"))
@@ -886,7 +897,7 @@ def _process_signing(raw: dict[str, Any], move_index: int, team: str,
         _activate_hard_caps(sequence, validation["hard_cap_trigger"])
     sequence["running_payroll"] += int(move["amount"])
     sequence["roster_delta"] += 1
-    if hold_match is not None:
+    if hold_match is not None and _hold_lifecycle_status(hold_match, sequence) == "active":
         _extinguish_hold(hold_match, sequence, "signed")
 
 
@@ -1028,6 +1039,15 @@ def _process_renounce(raw: dict[str, Any], move_index: int, team: str,
     if option_error is not None:
         _add_move_error(sequence, move_index, option_error)
         return
+    status = _hold_lifecycle_status(hold_match, sequence)
+    if status == "renounced":
+        _add_move_error(sequence, move_index,
+                        f"{player} is already renounced in this scenario")
+        return
+    if status != "active":
+        _add_move_error(sequence, move_index,
+                        f"{player} has no active cap hold to renounce")
+        return
     _extinguish_hold(hold_match, sequence, "renounced")
 
 
@@ -1152,6 +1172,7 @@ def _scenario_result(con, team: str, season: str, requested_season: str,
                      "signing_proxy_disclosure": SIGNING_PROXY_DISCLOSURE,
                      "hard_cap_state_basis": "caller-order scenario sequence",
                      "cap_hold_derivation": sequence.get("cap_hold_meta") or {},
+                     "cap_hold_lifecycle": "the evaluator tracks one in-scenario free-agency instance chronologically: renunciation is permanent for that instance, signing an active hold extinguishes it once, and re-signing after renunciation emits no extinction event",
                      "illegal_move_state_disclosure": "payroll, roster, cap-hold, team-salary, and cap-room state chronologically applies syntactically valid moves even when validation rejects them as illegal, cannot establish their legality, or a trade is prohibited; includes_illegal_moves/illegal_move_indices and includes_unvalidated_moves/unvalidated_move_indices disclose that state contamination, while input errors are rejected before mutation",
                      "sign_and_trade_scope": "a signing followed by trade_out of that player in the same scenario is explicitly rejected as unsupported sign-and-trade sequencing; atomic sign-and-trade, BYC, and coupled hard-cap treatment are outside validation v1",
                      "team_salary_note": "team_salary and cap_room include active cap holds plus dynamic incomplete-roster charges; pay_before/pay_after remain committed payroll proxies used for tax/apron comparisons",

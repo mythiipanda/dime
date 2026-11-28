@@ -150,6 +150,16 @@ social profile was inspected when only its link was available.
 
 ## Architecture and verification boundaries
 
+### Cap scenario hold lifecycle
+
+Cap projections treat static free-agent rows as seeds, not as season-by-season truth.
+An unsigned hold persists across league-year boundaries until that free-agency instance
+is signed or renounced. Renunciation is permanent for the instance; a later re-signing
+adds salary without a second extinction. Signing extinguishes only a hold active in
+that season and suppresses repeated static seed rows for the contract term. When a
+scenario contract ends inside the horizon, the player re-enters free agency and a new
+hold is disclosed as a proxy rather than presented as a fresh rights-aware derivation.
+
 ### Generative answers: a bounded component catalog
 
 The agent chooses small, useful inline views through `submit_answer.artifacts`:

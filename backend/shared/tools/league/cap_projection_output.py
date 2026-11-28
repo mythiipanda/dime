@@ -1,0 +1,235 @@
+from typing import Any
+
+from ..cap_rules import apron_state, roster_issues
+from .cap_hold_derivation import hold_amount
+from .cap_sheet import cap_lines_for_season
+
+_EXCEPTION_AMOUNTS_2026_27 = {"mle": 15_044_000, "bae": 5_477_000, "room": 9_366_000}
+_CAP_BASE_2026_27 = 164_961_000
+
+
+def _fmt_money(value: float | int) -> str:
+    v = float(value)
+    sign = "-" if v < 0 else ""
+    return f"{sign}${abs(v) / 1_000_000:.1f}M"
+
+
+def _exceptions_block(lines: dict[str, Any], effects: list[dict[str, Any]],
+                      pay_after: int) -> list[dict[str, Any]]:
+    ratio = lines["cap"] / _CAP_BASE_2026_27
+    rows = []
+    for name, base in _EXCEPTION_AMOUNTS_2026_27.items():
+        amount = int(round(base * ratio, -3))
+        signings = [e for e in effects
+                    if e["kind"] == "signing" and e.get("exception") == name]
+        used = sum(int(e["delta"]) for e in signings)
+        over = next((int(e["delta"]) for e in signings if int(e["delta"]) > amount), 0)
+        rows.append({
+            "exception": name,
+            "amount": amount,
+            "used": used,
+            "remaining": max(0, amount - used),
+            "hard_caps": bool(signings) and name in ("mle", "bae"),
+            "exceeds": over or None,
+            "unavailable": pay_after > lines["apron1"] and name in ("mle", "bae"),
+        })
+    return rows
+
+
+def _tpe_disclosures(rows: list, season: str, team: str,
+                     default_origin: int | None = None) -> list[dict[str, Any]]:
+    try:
+        start = int(str(season)[:4])
+    except (TypeError, ValueError):
+        return []
+    out = []
+    for raw in rows:
+        if not isinstance(raw, dict):
+            continue
+        if str(raw.get("team") or "").strip().upper() != team:
+            continue
+        amount = raw.get("amount")
+        if not isinstance(amount, int) or amount <= 0:
+            continue
+        origin = raw.get("origin_year")
+        origin = int(origin) if isinstance(origin, int) else (default_origin or start)
+        if origin + 1 < start:
+            status = "expired"
+        elif origin > start:
+            status = "not yet available"
+        else:
+            status = "active"
+        out.append({
+            "amount": amount,
+            "kind": str(raw.get("kind") or "ordinary"),
+            "exactness": str(raw.get("exactness") or "user_declared"),
+            "status": status,
+            "note": ("exception disclosure only, no payroll effect; season-grain expiry is "
+                     "approximate, exact dates are not carried"),
+        })
+    return out
+
+
+def adjusted_rows(season: str, base_rows: list[dict[str, Any]],
+                  removals: list[tuple[str, str, int]],
+                  row_additions: dict[str, list[dict[str, Any]]],
+                  salary_overrides: dict[tuple[str, str], int]) -> list[dict[str, Any]]:
+    removed = {name for name, from_season, _contract_id in removals if season >= from_season}
+    terminated_ids = {contract_id for _name, from_season, contract_id in removals
+                      if season >= from_season}
+    rows = []
+    for row in base_rows:
+        key = str(row.get("player") or "").lower()
+        if key in removed:
+            continue
+        override = salary_overrides.get((key, season))
+        if override is not None:
+            rows.append({**row, "salary": override})
+        else:
+            rows.append(row)
+    present = {str(r.get("player") or "").lower() for r in rows}
+    for (name, override_season), amount in salary_overrides.items():
+        if override_season == season and name not in present and name not in removed:
+            canonical = next((str(r.get("player")) for r in base_rows
+                              if str(r.get("player") or "").lower() == name), name)
+            rows.append({"player": canonical, "salary": amount, "option": None})
+    for added in row_additions.get(season, []):
+        if added.get("contract_id") in terminated_ids:
+            continue
+        rows.append({key: value for key, value in added.items() if key != "contract_id"})
+    rows.sort(key=lambda r: -int(r.get("salary") or 0))
+    return rows
+
+
+def _serialized_effects(effects: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{"move": e["move"], "kind": e["kind"], "detail": e["detail"],
+             "delta": int(e["delta"]), "exactness": e.get("exactness", "exact"),
+             **({"disclosure": e["disclosure"]} if e.get("disclosure") else {})}
+            for e in sorted(effects, key=lambda e: e["move"])]
+
+
+def _hold_details(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{"player": str(r.get("PLAYER_NAME") or r.get("player") or ""),
+             "amount": hold_amount(r) or None,
+             "fa_type": str(r.get("FA_TYPE") or ""),
+             **({"re_free_agency": True} if r.get("re_free_agency") else {}),
+             **({"assumption": r.get("re_free_agency_assumption")}
+                if r.get("re_free_agency_assumption") else {})}
+            for r in rows]
+
+
+def _ordering_notes(effects: list[dict[str, Any]], pay_before: int, cap: int) -> list[str]:
+    notes = []
+    signings = [e for e in effects if e["kind"] == "signing" and not e.get("continuation")
+                and e.get("exception", "cap_room") == "cap_room"]
+    for effect in signings:
+        prior_deltas = sum(int(e["delta"]) for e in effects if e["move"] < effect["move"])
+        simultaneous_hold_delta = sum(int(e["delta"]) for e in effects
+                                      if e["move"] == effect["move"]
+                                      and e["kind"] == "cap_hold_extinguished")
+        running_pay = pay_before + prior_deltas + simultaneous_hold_delta
+        room_at_signing = cap - running_pay
+        if effect["delta"] > room_at_signing:
+            notes.append(
+                f"move {effect['move']}: signing {_fmt_money(effect['delta'])} exceeds the "
+                f"{_fmt_money(room_at_signing)} of cap room available at that point. "
+                "This is order-dependent: renouncing or waiving earlier in the sequence changes this")
+    return notes
+
+
+def _hard_cap_fields(effects: list[dict[str, Any]], pay_after: int,
+                     lines: dict[str, Any], team: str) -> dict[str, Any]:
+    triggers = sorted({e.get("exception") for e in effects
+                       if e.get("exception") in ("mle", "bae")})
+    violation = ""
+    if triggers and pay_after > lines["apron1"]:
+        violation = (f"{team} is hard-capped at the first apron after using "
+                     f"the {'/'.join(t.upper() for t in triggers)}. "
+                     f"Payroll {_fmt_money(pay_after)} exceeds {_fmt_money(lines['apron1'])}")
+    return {"hard_cap_triggers": triggers,
+            "hard_cap_violation": violation,
+            "exception_usage": sorted({e["exception"] for e in effects
+                                       if e.get("exception") and e["exception"] != "cap_room"})}
+
+
+def _hold_output_fields(start_holds: dict[str, Any], end_holds: dict[str, Any],
+                        hold_source: dict[str, Any],
+                        lifecycle_events: list[dict[str, Any]]) -> dict[str, Any]:
+    fields = {"cap_holds": int(start_holds["total"]),
+              "cap_holds_after": int(end_holds["total"])}
+    if not start_holds["rows"] and not end_holds["rows"] and not lifecycle_events:
+        return fields
+    fields.update({
+        "cap_holds_exactness": hold_source.get("exactness", "unvalidated"),
+        "cap_hold_details": _hold_details(start_holds["rows"]),
+        "cap_hold_details_after": _hold_details(end_holds["rows"]),
+        "cap_hold_lifecycle_events": lifecycle_events,
+        "cap_hold_disclosure": ("unsigned cap holds persist across league-year boundaries until signed "
+                                "or renounced; re-free-agency amounts after scenario contracts use "
+                                "the disclosed salary proxy, not a fresh rights-aware derivation")})
+    return fields
+
+
+def render_projection_blocks(con, team: str, base_season: str, seasons: list[str],
+                             baseline: dict[str, dict[str, Any]],
+                             processor, holds,
+                             holds_by_season: dict[str, dict[str, Any]],
+                             moves_by_season: dict[str, list[tuple[int, dict[str, Any]]]],
+                             tpes_in: list[dict[str, Any]]) -> tuple[list[dict[str, Any]] | None, str | None]:
+    season_blocks: list[dict[str, Any]] = []
+    for season in seasons:
+        lines_res = cap_lines_for_season(con, season)
+        if not lines_res["ok"]:
+            return None, str(lines_res["error"])
+        lines = lines_res["lines"]
+        base = baseline.get(season, {"payroll": 0, "players": [], "roster_count": 0})
+        start_holds = holds.start_snapshot(season)
+        end_holds = holds.end_snapshot(season)
+        pay_before = int(base["payroll"]) + int(start_holds["total"])
+        effects = processor.carried.get(season, [])
+        pay_after = pay_before + sum(int(e["delta"]) for e in effects)
+        player_rows = adjusted_rows(season, base["players"], processor.removals,
+                                    processor.row_additions, processor.salary_overrides)
+        roster_after = len(player_rows)
+        state = apron_state(pay_after, lines)
+        hard_cap = _hard_cap_fields(effects, pay_after, lines, team)
+        hard_cap_triggers = hard_cap["hard_cap_triggers"]
+        hold_source = holds_by_season.get(season) or {}
+        lifecycle_events = [dict(event) for event in holds.re_free_agency_events
+                            if event.get("season") == season]
+        season_blocks.append({
+            "season": season,
+            "pay_before": pay_before,
+            "pay_after": pay_after,
+            "roster_payroll": int(base.get("roster_payroll") or 0),
+            "dead_money": int(base.get("dead_money") or 0),
+            "dead_money_detail": list(base.get("dead_money_detail") or []),
+            **({"dead_money_players": [{"player": p["player"], "salary": p["salary"]}
+                                       for p in base.get("dead_money_detail", [])]}
+               if base.get("dead_money_detail") else {}),
+            "cap_room": lines["cap"] - pay_after,
+            "state": state,
+            "lines": lines,
+            "lines_projected": bool(lines_res["projected"]),
+            "cap_lines_source": lines_res["source"],
+            "cap_lines_exact": bool(lines_res["exact"]),
+            "cap_lines_approximation_basis": lines_res["approximation_basis"],
+            "players": player_rows,
+            "roster_before": int(base["roster_count"]),
+            "roster_after": roster_after,
+            "roster_count_exact": roster_after,
+            "roster_issues": roster_issues(roster_after),
+            "hard_cap": hard_cap_triggers[0] + " apron" if hard_cap_triggers else "",
+            "hard_cap_violation": hard_cap["hard_cap_violation"],
+            "exception_usage": hard_cap["exception_usage"],
+            "effects": _serialized_effects(effects),
+            "moves_in_season": len(moves_by_season.get(season, [])),
+            "ordering_notes": _ordering_notes(effects, pay_before, lines["cap"]),
+            "exceptions": _exceptions_block(lines, effects, pay_after),
+            **({"trade_exceptions": disclosed}
+               if (disclosed := _tpe_disclosures(
+                       tpes_in, season, team,
+                       default_origin=int(str(base_season)[:4]))) else {}),
+            **_hold_output_fields(start_holds, end_holds, hold_source, lifecycle_events),
+        })
+    return season_blocks, None
