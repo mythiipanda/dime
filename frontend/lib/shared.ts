@@ -110,8 +110,29 @@ function isMetricList(value: unknown): value is { ok: true; metrics: BoardMetric
   return !!value && typeof value === "object" && Array.isArray((value as Record<string, unknown>).metrics);
 }
 
+export type SharedReportSection =
+  | { kind: "text"; heading?: string; body: string }
+  | { kind: "pin"; object_id: string; note?: string; status?: "ok" | "missing" | "archived"; captured?: { object_id: string; kind: string; title: string; payload: Record<string, unknown>; captured_at: string } };
+
+export type SharedReportObject = {
+  kind: string;
+  title: string;
+  payload: {
+    season?: string;
+    intro?: string;
+    sections: SharedReportSection[];
+  };
+  schema_version: number;
+  updated_at: string;
+  archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+};
+
 export type SharedScenarioState =
   | { status: "ok"; object: SharedObject; evaluation: ProjectionResponse | null }
+  | { status: "ok-report"; object: SharedReportObject }
   | { status: "ok-trade"; object: SharedTradeObject; evaluation: TradeLegsEvaluation | null }
   | { status: "ok-thread"; object: SharedThreadObject; transcript: TranscriptEntry[] }
   | { status: "ok-board"; object: SharedBoardObject; board: Board | null; metrics: BoardMetric[]; pins: SharedBoardPin[] }
@@ -222,6 +243,24 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
     return { status: "unavailable" };
   }
   if (envelope.archived) return { status: "archived", object: envelope };
+
+  if (envelope.kind === "report") {
+    const payload = envelope.payload;
+    if (!payload || !Array.isArray(payload.sections)) return { status: "unavailable" };
+    const body3 = envelope as unknown as Record<string, unknown>;
+    const object: SharedReportObject = {
+      kind: envelope.kind,
+      title: envelope.title,
+      payload: payload as SharedReportObject["payload"],
+      schema_version: typeof body3.schema_version === "number" ? body3.schema_version : 1,
+      updated_at: envelope.updated_at,
+      archived: envelope.archived,
+      ...(body3.pinned === true ? { pinned: true } : {}),
+      ...(typeof body3.pinned_at === "string" ? { pinned_at: body3.pinned_at } : {}),
+      ...(body3.newer_exists === true ? { newer_exists: true } : {}),
+    };
+    return { status: "ok-report", object };
+  }
 
   if (envelope.kind === "trade_scenario") {
     if (!isTradeObject(envelope)) return { status: "unavailable" };

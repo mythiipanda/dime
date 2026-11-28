@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { describeScenarioMove, deadMoneyBasisWords } from "@/lib/capsheet-fixture";
 import type { MoveGroupsMap } from "@/lib/move-groups";
 import { ReadOnlyMoveList } from "@/components/dime/ScenarioMoveList";
-import type { SharedArtifactEvidence, SharedArtifactObject, SharedObject, SharedThreadObject, SharedTradeLeg, SharedTradeObject, TradeLegsEvaluation, TranscriptEntry } from "@/lib/shared";
+import type { SharedArtifactEvidence, SharedArtifactObject, SharedObject, SharedReportObject, SharedReportSection, SharedThreadObject, SharedTradeLeg, SharedTradeObject, TradeLegsEvaluation, TranscriptEntry } from "@/lib/shared";
 import { ArtifactBody, ProvenancePanel } from "@/components/site/harness/ArtifactsView";
 import { undeclaredProvenance } from "@/lib/stream/provenance";
 import { RecordsTable } from "@/components/ds/RecordsTable";
@@ -610,6 +610,106 @@ export function SharedArtifactView({
             This artifact is pinned to the exact evidence rows it was built from, captured when the analysis ran. Where the warehouse has been refreshed since, the numbers reflect the capture-time snapshot; the pinned evidence above shows what the figures rest on. This is a read-only view.
           </p>
         </section>
+      </div>
+    </SharedFrame>
+  );
+}
+
+function reportPinSummary(captured: { kind: string; title: string; payload: Record<string, unknown> }): string {
+  if (captured.kind === "cap_scenario") {
+    const moves = Array.isArray(captured.payload.moves) ? captured.payload.moves.length : 0;
+    return `${captured.payload.team ?? ""} cap scenario · ${captured.payload.season ?? ""} · ${moves} move${moves === 1 ? "" : "s"}`;
+  }
+  if (captured.kind === "trade_scenario") {
+    const legs = Array.isArray(captured.payload.legs) ? captured.payload.legs : [];
+    return `trade construction · ${legs.map((leg) => (leg as { from?: string }).from ?? "").filter(Boolean).join(" · ")} · ${captured.payload.season ?? ""}`;
+  }
+  if (captured.kind === "board")
+    return "player board";
+  if (captured.kind === "artifact_ref")
+    return "analysis artifact";
+  return captured.kind;
+}
+
+function ReportPinSection({ section }: { section: Extract<SharedReportSection, { kind: "pin" }> }) {
+  if (section.status === "missing" || (!section.captured && section.status !== "archived")) {
+    return (
+      <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
+        <p className="text-[12.5px] leading-[1.6] text-ink-3">This section referenced material that no longer exists. The rest of the document is unaffected.</p>
+      </section>
+    );
+  }
+  if (section.status === "archived") {
+    return (
+      <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
+        <p className="text-[12.5px] leading-[1.6] text-ink-3">This section&apos;s source material was archived by its owner after the report was composed.</p>
+      </section>
+    );
+  }
+  const captured = section.captured!;
+  const moves = captured.kind === "cap_scenario" && Array.isArray(captured.payload.moves) ? captured.payload.moves as { kind: string }[] : [];
+  const legs = captured.kind === "trade_scenario" && Array.isArray(captured.payload.legs) ? captured.payload.legs as SharedTradeLeg[] : [];
+  return (
+    <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-[13px] font-semibold text-ink">{captured.title}</h2>
+        <span className="font-mono text-[10px] uppercase tracking-wide text-ink-3">{reportPinSummary(captured)}</span>
+      </div>
+      {section.note && <p className="mt-1.5 text-[12.5px] leading-[1.6] text-ink-2">{section.note}</p>}
+      {moves.length > 0 && (
+        <ul className="mt-2 space-y-1">
+          {moves.map((move, i) => (
+            <li key={i} className="text-[12.5px] leading-[1.55] text-ink-2">{describeScenarioMove(move as never)}</li>
+          ))}
+        </ul>
+      )}
+      {legs.length > 0 && (
+        <ol className="mt-2 space-y-1.5">
+          {legs.map((leg, i) => (
+            <li key={i} className="text-[12.5px] leading-[1.55]">
+              <span className="mr-1.5 font-mono text-[10.5px] text-ink-3">{i + 1}.</span>
+              <span className="text-ink-2">
+                <span className="font-medium text-ink">{leg.from}</span>
+                <span className="text-ink-3"> sends </span>
+                {describeLeg(leg)}
+                <span className="text-ink-3"> to </span>
+                <span className="font-medium text-ink">{leg.to}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="mt-2.5 font-mono text-[10px] leading-[1.5] text-ink-3">captured {sharedDate(captured.captured_at)}</p>
+    </section>
+  );
+}
+
+export function SharedReportView({
+  object,
+}: {
+  object: SharedReportObject;
+}) {
+  const sections = object.payload.sections;
+  return (
+    <SharedFrame label="shared report" disclosure={captureDisclosure(object)}>
+      <div className="mt-6">
+        <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
+        <p className="mt-1 text-[12.5px] text-ink-3">
+          {object.payload.season ? `${object.payload.season} · ` : ""}shared {sharedDate(object.updated_at)}
+        </p>
+        {object.payload.intro && (
+          <p className="mt-4 max-w-[640px] text-[13.5px] leading-[1.65] text-ink-2">{object.payload.intro}</p>
+        )}
+      </div>
+      <div className="mt-6 space-y-4">
+        {sections.map((section, i) => section.kind === "text" ? (
+          <section key={i} className="rounded-[10px] bg-surface p-4 shadow-hairline">
+            {section.heading && <h2 className="text-[13px] font-semibold text-ink">{section.heading}</h2>}
+            <p className="mt-1.5 whitespace-pre-line text-[13px] leading-[1.65] text-ink-2">{section.body}</p>
+          </section>
+        ) : (
+          <ReportPinSection key={i} section={section} />
+        ))}
       </div>
     </SharedFrame>
   );
