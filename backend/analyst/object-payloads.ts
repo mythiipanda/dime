@@ -36,9 +36,15 @@ export const capScenarioMoveSchema = Type.Object({
     group: Type.Optional(Type.String({ maxLength: 48 }))
 }, { additionalProperties: false });
 
+export const evaluationBasisSchema = Type.Object({
+    warehouse_revision: Type.Optional(Type.String({ maxLength: 60 })),
+    evaluated_at: Type.Optional(Type.String({ maxLength: 40 }))
+}, { additionalProperties: false });
+
 export const capScenarioPayloadSchema = Type.Object({
     team: Type.String({ minLength: 1, maxLength: 12 }),
     season: Type.String({ minLength: 1, maxLength: 12 }),
+    basis: Type.Optional(evaluationBasisSchema),
     waiver_date: Type.Optional(Type.String({ maxLength: 16 })),
     exception_state: Type.Optional(signingExceptionStateSchema),
     moves: Type.Array(capScenarioMoveSchema, { minItems: 1, maxItems: 40 }),
@@ -64,6 +70,7 @@ export const tradeScenarioPayloadSchema = Type.Object({
         picks: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()), { maxItems: 12 }))
     }, { additionalProperties: false }), { minItems: 1, maxItems: 8 }),
     season: Type.String({ minLength: 1, maxLength: 12 }),
+    basis: Type.Optional(evaluationBasisSchema),
     tpes: Type.Optional(Type.Array(Type.Object({
         team: Type.String({ minLength: 2, maxLength: 4 }),
         amount: Type.Integer({ minimum: 1 }),
