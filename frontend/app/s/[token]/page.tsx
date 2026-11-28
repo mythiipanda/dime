@@ -50,9 +50,9 @@ export default async function SharedScenarioPage({ params }: Params) {
   const state = await loadSharedScenario(BACKEND, token);
   switch (state.status) {
     case "ok":
-      return <SharedScenarioView object={state.object} evaluation={state.evaluation} />;
+      return <SharedScenarioView object={state.object} evaluation={state.evaluation} token={token} />;
     case "ok-trade":
-      return <SharedTradeView object={state.object} evaluation={state.evaluation} />;
+      return <SharedTradeView object={state.object} evaluation={state.evaluation} token={token} />;
     case "ok-thread":
       return <SharedThreadView object={state.object} transcript={state.transcript} />;
     case "ok-board":
