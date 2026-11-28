@@ -52,7 +52,7 @@ export default async function SharedScenarioPage({ params }: Params) {
     case "ok":
       return <SharedScenarioView object={state.object} evaluation={state.evaluation} token={token} />;
     case "ok-report":
-      return <SharedReportView object={state.object} />;
+      return <SharedReportView object={state.object} token={token} />;
     case "ok-trade":
       return <SharedTradeView object={state.object} evaluation={state.evaluation} token={token} />;
     case "ok-thread":

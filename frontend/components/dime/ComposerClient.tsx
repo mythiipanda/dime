@@ -179,7 +179,10 @@ export function ComposerClient() {
             </div>
             {section.kind === "pin" ? (
               <div className="mt-2">
-                <p className="text-[12.5px] font-medium text-ink">{pinTitles[index] ?? "Shared object"}</p>
+                <p className="text-[12.5px] font-medium text-ink">{section.captured ? section.captured.title : pinTitles[index] ?? "Shared object"}</p>
+                {section.captured && (
+                  <p className="mt-1 text-[11px] leading-[1.5] text-ink-3">Frozen capture from {new Date(section.captured.captured_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}. The original belongs to the author, so this section always shows what you evaluated.</p>
+                )}
                 <input
                   className="mt-1.5 w-full rounded-[7px] border border-line bg-field px-2 py-1 text-[12px] text-ink-2"
                   placeholder="A note the recipient reads with this section"

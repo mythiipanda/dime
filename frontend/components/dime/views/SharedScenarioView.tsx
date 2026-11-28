@@ -23,7 +23,7 @@ function sharedDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
+export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -686,12 +686,14 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
 
 export function SharedReportView({
   object,
+  token,
 }: {
   object: SharedReportObject;
+  token: string;
 }) {
   const sections = object.payload.sections;
   return (
-    <SharedFrame label="shared report" disclosure={captureDisclosure(object)}>
+    <SharedFrame label="shared report" fork={{ readToken: token, kind: "report", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
         <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
         <p className="mt-1 text-[12.5px] text-ink-3">
