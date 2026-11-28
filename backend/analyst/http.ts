@@ -321,6 +321,24 @@ export function createProductServer(options: {
             throw new HttpError(422, [validationDetail("artifact_index_out_of_range", ["body", "payload", "artifact_index"], "artifact index out of range for the run submission", null)]);
         return { run_id: runId, artifact_index: index, thread, owner };
     };
+    const validateReportPins = (store: ObjectStore, owner: string, payload: unknown): string | null => {
+        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+        if (!Array.isArray(shape.sections))
+            return null;
+        for (const section of shape.sections) {
+            const s = section && typeof section === "object" ? section as Record<string, unknown> : {};
+            if (s.kind !== "pin")
+                continue;
+            const target = typeof s.object_id === "string" ? store.get(s.object_id) : undefined;
+            if (!target)
+                return `pin section target does not exist`;
+            if (target.owner !== owner)
+                return `pin section target is owned by someone else — cross-owner composition is not supported`;
+            if (target.archived)
+                return `pin section target is archived`;
+        }
+        return null;
+    };
     const validateBoardPins = (store: ObjectStore, owner: string, payload: unknown): string | null => {
         const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
         if (!Array.isArray(shape.pins))
@@ -346,7 +364,7 @@ export function createProductServer(options: {
         const invalid = validateObjectPayload(input.kind, payload);
         if (invalid)
             throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], invalid, null)]);
-        const pinInvalid = input.kind === "board" ? validateBoardPins(objects, owner, payload) : null;
+        const pinInvalid = input.kind === "board" ? validateBoardPins(objects, owner, payload) : input.kind === "report" ? validateReportPins(objects, owner, payload) : null;
         if (pinInvalid)
             throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], pinInvalid, null)]);
         const created = objects.create({ kind: input.kind as ObjectKind, owner, title: input.title, payload });
@@ -384,7 +402,7 @@ export function createProductServer(options: {
             const invalid = validateObjectPayload(value.kind, input.payload);
             if (invalid)
                 throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], invalid, null)]);
-            const pinInvalid = value.kind === "board" ? validateBoardPins(objects, value.owner, input.payload) : null;
+            const pinInvalid = value.kind === "board" ? validateBoardPins(objects, value.owner, input.payload) : value.kind === "report" ? validateReportPins(objects, value.owner, input.payload) : null;
             if (pinInvalid)
                 throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], pinInvalid, null)]);
         }
@@ -397,13 +415,24 @@ export function createProductServer(options: {
     route("POST", /^\/api\/objects\/([^/]+)\/pin-share$/, async ({ req, res, params }) => {
         objectWriteRate(req);
         const value = authorizedObject(req, params[0]);
-        const seq = objects.pinShare(value);
+        let seq: number;
+        try {
+            seq = objects.pinShare(value);
+        }
+        catch (error) {
+            throw new HttpError(422, [validationDetail("capture_failed", ["body"], error instanceof Error ? error.message : "capture failed", null)]);
+        }
         json(res, { object_id: value.object_id, shared_version_seq: seq });
     });
     route("POST", /^\/api\/objects\/([^/]+)\/rotate-share$/, async ({ req, res, params }) => {
         objectWriteRate(req);
         const value = authorizedObject(req, params[0]);
-        json(res, { object_id: value.object_id, read_token: objects.rotateShare(value) });
+        try {
+            json(res, { object_id: value.object_id, read_token: objects.rotateShare(value) });
+        }
+        catch (error) {
+            throw new HttpError(422, [validationDetail("capture_failed", ["body"], error instanceof Error ? error.message : "capture failed", null)]);
+        }
     });
     route("POST", /^\/api\/fork$/, async ({ req, res }) => {
         objectWriteRate(req);
@@ -425,8 +454,8 @@ export function createProductServer(options: {
             throw new HttpError(404, "object not found");
         if (source.archived)
             throw new HttpError(410, "object archived");
-        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario")
-            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects yet — v1 covers cap and trade scenarios`, source.kind)]);
+        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report")
+            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects — fork covers cap scenarios, trade constructions and reports`, source.kind)]);
         const created = objects.fork(source, objectOwner(req));
         json(res, { object_id: created.object_id, owner_token: created.owner_token, forked_from: source.object_id }, 201);
     });

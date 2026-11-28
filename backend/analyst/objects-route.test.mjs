@@ -602,3 +602,32 @@ test("share resolution serves the pinned capture with newer_exists disclosure", 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("report kind validates sections and pin ownership at write time", async () => {
+  const { server, root } = fixture();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const post = (path, payload, headers = {}) => fetch(url + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(payload) });
+  try {
+    const scen = await (await post("/api/objects", { kind: "cap_scenario", title: "s", payload: scenario }, { "x-dime-owner": "author" })).json();
+    const valid = await post("/api/objects", { kind: "report", title: "r", payload: { sections: [{ kind: "text", body: "the plan" }, { kind: "pin", object_id: scen.object_id, note: "base case" }] } }, { "x-dime-owner": "author" });
+    assert.equal(valid.status, 201, "valid report mints");
+    for (const bad of [
+      { sections: [] },
+      { sections: [{ kind: "pin" }] },
+      { sections: [{ kind: "text" }] },
+      { sections: [{ kind: "text", body: "x", bogus: 1 }] },
+      { sections: [{ kind: "pin", object_id: "obj-nonexistent0000000000000000000a" }] },
+    ]) {
+      const response = await post("/api/objects", { kind: "report", title: "r", payload: bad }, { "x-dime-owner": "author" });
+      assert.equal(response.status, 422, JSON.stringify(bad));
+    }
+    const otherOwner = await post("/api/objects", { kind: "report", title: "r", payload: { sections: [{ kind: "pin", object_id: scen.object_id }] } }, { "x-dime-owner": "someone-else" });
+    assert.equal(otherOwner.status, 422, "cross-owner pin composition rejected");
+    const forkable = await post("/api/fork", { read_token: scen.read_token }, { "x-dime-owner": "recipient" });
+    assert.equal(forkable.status, 201);
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
