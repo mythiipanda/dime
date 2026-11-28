@@ -15,6 +15,10 @@ export type SharedObject = {
   schema_version: number;
   updated_at: string;
   archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+  warehouse_moved?: boolean;
 };
 
 export type SharedTradeLeg = {
@@ -35,6 +39,10 @@ export type SharedTradeObject = {
   schema_version: number;
   updated_at: string;
   archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+  warehouse_moved?: boolean;
 };
 
 export type TradeLegTeamRow = {
@@ -104,8 +112,37 @@ function isMetricList(value: unknown): value is { ok: true; metrics: BoardMetric
   return !!value && typeof value === "object" && Array.isArray((value as Record<string, unknown>).metrics);
 }
 
+
+export function captureDisclosureText(object: { pinned?: boolean; pinned_at?: string; newer_exists?: boolean; warehouse_moved?: boolean }): string | null {
+  if (!object.pinned || !object.pinned_at) return null;
+  const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(object.pinned_at));
+  return `captured ${date}${object.newer_exists ? " · the author has continued editing since this capture" : ""}${object.warehouse_moved ? " · the warehouse has been updated since this capture; the figures are the capture's, not current" : ""}`;
+}
+
+export type SharedReportSection =
+  | { kind: "text"; heading?: string; body: string; authored?: "agent" }
+  | { kind: "pin"; object_id: string; note?: string; status?: "ok" | "missing" | "archived"; captured?: { object_id: string; kind: string; title: string; payload: Record<string, unknown>; captured_at: string; archived?: boolean } };
+
+export type SharedReportObject = {
+  kind: string;
+  title: string;
+  payload: {
+    season?: string;
+    intro?: string;
+    sections: SharedReportSection[];
+  };
+  schema_version: number;
+  updated_at: string;
+  archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+  warehouse_moved?: boolean;
+};
+
 export type SharedScenarioState =
   | { status: "ok"; object: SharedObject; evaluation: ProjectionResponse | null }
+  | { status: "ok-report"; object: SharedReportObject }
   | { status: "ok-trade"; object: SharedTradeObject; evaluation: TradeLegsEvaluation | null }
   | { status: "ok-thread"; object: SharedThreadObject; transcript: TranscriptEntry[] }
   | { status: "ok-board"; object: SharedBoardObject; board: Board | null; metrics: BoardMetric[]; pins: SharedBoardPin[] }
@@ -216,6 +253,35 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
     return { status: "unavailable" };
   }
   if (envelope.archived) return { status: "archived", object: envelope };
+
+  let warehouseMoved = false;
+  const basis = envelope.payload && typeof envelope.payload === "object" ? (envelope.payload as Record<string, unknown>).basis as { warehouse_revision?: string } | undefined : undefined;
+  if (basis?.warehouse_revision) {
+    try {
+      const basisResponse = await fetchImpl(`${backend}/api/warehouse/basis`, { cache: "no-store" });
+      const basisBody = await basisResponse.json().catch(() => null);
+      if (basisResponse.ok && basisBody?.warehouse_revision && basisBody.warehouse_revision !== basis.warehouse_revision) warehouseMoved = true;
+    } catch {}
+  }
+
+  if (envelope.kind === "report") {
+    const payload = envelope.payload;
+    if (!payload || !Array.isArray(payload.sections)) return { status: "unavailable" };
+    const body3 = envelope as unknown as Record<string, unknown>;
+    const object: SharedReportObject = {
+      kind: envelope.kind,
+      title: envelope.title,
+      payload: payload as SharedReportObject["payload"],
+      schema_version: typeof body3.schema_version === "number" ? body3.schema_version : 1,
+      updated_at: envelope.updated_at,
+      archived: envelope.archived,
+      ...(body3.pinned === true ? { pinned: true } : {}),
+      ...(typeof body3.pinned_at === "string" ? { pinned_at: body3.pinned_at } : {}),
+      ...(body3.newer_exists === true ? { newer_exists: true } : {}),
+      ...(warehouseMoved ? { warehouse_moved: true } : {}),
+    };
+    return { status: "ok-report", object };
+  }
 
   if (envelope.kind === "trade_scenario") {
     if (!isTradeObject(envelope)) return { status: "unavailable" };
@@ -387,5 +453,6 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
   } catch {
     evaluation = null;
   }
+  if (warehouseMoved) (object as { warehouse_moved?: boolean }).warehouse_moved = true;
   return { status: "ok", object, evaluation };
 });

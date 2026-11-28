@@ -81,6 +81,8 @@ def run():
         owned_warehouse(env)
         node_suite(env, suite, "--test")
 
+    node_suite(environment("object-store"), "object-store.test.mjs", "--test")
+    node_suite(environment("compile-tool"), "compile-tool.test.mjs", "--test")
     node_suite(environment("boards-routes"), "boards-route.test.mjs", "--test")
     node_suite(environment("objects-routes"), "objects-route.test.mjs", "--test")
     node_suite(environment("route-table"), "route-table.test.mjs", "--test")

@@ -81,7 +81,7 @@ if sys.argv[1] == 'prepare':
     }))
 else:
     expected = json.loads((root / 'cross-expected.json').read_text())
-    assert _read_turns('fixture', 'thread') == ['old question', 'old answer', 'Node question', 'Node answer']
+    assert _read_turns('anon:fixture', 'thread') == ['old question', 'old answer', 'Node question', 'Node answer']
     assert _read_turns('wrong', 'thread') == []
     assert _get_project(expected['project']['id'])['goal'] == 'Old Python project'
     workspace = workspaces.get(expected['workspace']['id'])

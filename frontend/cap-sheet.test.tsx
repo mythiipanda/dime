@@ -58,7 +58,7 @@ async function mountCapSheet(seededMoves?: ScenarioMove[]) {
   const previousFetch = globalThis.fetch;
   const previousStorage = globalThis.localStorage;
   const scenarioRequests: ScenarioRequest[] = [];
-  const objectRequests: { body: { kind: string; title: string; payload: { team: string; season: string; moves: ScenarioMove[] } }; headers: unknown }[] = [];
+  const objectRequests: { body: { kind: string; title: string; payload: { team: string; season: string; moves: ScenarioMove[] } }; headers: unknown; url: string; method: string }[] = [];
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     if (url.includes("/api/cap/sheet")) return Response.json(capSheetFixture);
@@ -69,7 +69,7 @@ async function mountCapSheet(seededMoves?: ScenarioMove[]) {
     }
     if (url.includes("/api/objects")) {
       const body = JSON.parse(String(init?.body));
-      objectRequests.push({ body, headers: init?.headers });
+      objectRequests.push({ body, headers: init?.headers, url, method: init?.method ?? "GET" });
       if (forceObjectError.value) return new Response("x", { status: 503 });
       return Response.json({
         object_id: "obj-" + "ab".repeat(16),
@@ -184,15 +184,16 @@ test("share minting creates a persistent object and surfaces the copyable link",
     const share = [...mounted.host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Share");
     assert.ok(share, "share entry point renders once moves exist");
     await click(share);
-    assert.equal(mounted.objectRequests.length, 1);
-    const mint = mounted.objectRequests[0];
+    const mint = mounted.objectRequests.find((request) => request.method === "POST" && !request.url.includes("pin-share"));
+    assert.ok(mint, "the scenario object is minted");
     assert.equal(mint.body.kind, "cap_scenario");
     assert.equal(mint.body.payload.team, "BOS");
     assert.equal(mint.body.payload.moves.length, 1);
     assert.equal(mint.body.payload.moves[0].kind, "option_decision");
     assert.equal(mint.body.payload.moves[0].player, "Jayson Tatum");
     assert.ok(JSON.stringify(mint.headers).includes("x-dime-owner"), "owner header sent");
-    assert.match(mounted.host.textContent!, /Snapshot link minted/, "confirmation copy rendered");
+    assert.ok(mounted.objectRequests.some((request) => request.url.includes("pin-share")), "the share pins a capture on the object");
+    assert.match(mounted.host.textContent!, /exactly what you last shared/, "confirmation copy rendered");
     const link = [...mounted.host.querySelectorAll("input[readonly],textarea")].find((el) => (el as HTMLInputElement).value.includes("/s/testreadtoken"));
     assert.ok(link, "copyable link field present");
     const stored = mounted.host.ownerDocument?.defaultView?.localStorage ?? globalThis.localStorage;
@@ -211,7 +212,6 @@ test("share minting failure is honest and in-place", async () => {
     const share = [...mounted.host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Share")!;
     forceObjectError.value = true;
     await click(share);
-    assert.equal(mounted.objectRequests.length, 1);
     assert.match(mounted.host.textContent!, /couldn'?t be shared|share failed|try again/i);
     assert.equal((mounted.host.textContent ?? "").includes("/s/testreadtoken"), false, "no phantom link on failure");
   } finally {
@@ -223,17 +223,21 @@ test("share minting failure is honest and in-place", async () => {
 test("post-mint edits surface Share updated instead of a dead end", async () => {
   const mounted = await mountCapSheet();
   try {
-    await clickOption(mounted.host, "Jayson Tatum", "2028-29");
+    await clickOption(mounted.host, "Jaylen Brown", "2029-30");
     const share = [...mounted.host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Share")!;
     await click(share);
-    assert.equal(mounted.objectRequests.length, 1);
-    assert.equal([...mounted.host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Share"), false, "share hidden while snapshot matches");
-    await clickOption(mounted.host, "Jaylen Brown", "2029-30");
+    const pinsAtFirstShare = mounted.objectRequests.filter((request) => request.url.includes("pin-share")).length;
+    assert.ok(pinsAtFirstShare >= 1, "first share pins a capture");
+    const mintsAtFirstShare = mounted.objectRequests.filter((request) => request.method === "POST" && !request.url.includes("pin-share")).length;
+    assert.equal([...mounted.host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Share"), false, "share hidden while capture matches");
+    await clickOption(mounted.host, "Sam Hauser", "2029-30");
     const again = [...mounted.host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Share updated");
     assert.ok(again, "Share updated appears once moves diverge");
-    assert.match(mounted.host.textContent!, /changed since this link was minted/);
+    assert.match(mounted.host.textContent!, /edited since the last share/);
     await click(again);
-    assert.equal(mounted.objectRequests.length, 2, "second mint creates a new object");
+    const mintsAfter = mounted.objectRequests.filter((request) => request.method === "POST" && !request.url.includes("pin-share")).length;
+    assert.equal(mintsAfter, mintsAtFirstShare, "Share updated re-pins the same object instead of minting a fresh copy");
+    assert.ok(mounted.objectRequests.filter((request) => request.url.includes("pin-share")).length > pinsAtFirstShare, "the re-pin captures the updated state");
   } finally {
     await mounted.cleanup();
   }
@@ -353,6 +357,23 @@ test("per-season non-standard cells are quieted and disclose their exclusion", a
     assert.ok(quieted.every((cell) => cell.className.includes("opacity-60")), "non-standard cells render quieted");
     const counting = cells.filter((cell) => !(cell.getAttribute("title") ?? "").includes("does not count"));
     assert.ok(counting.length >= 1, "counting seasons render without the disclosure");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("unknown dead-money obligations read as disclosed unknowns, never as absent", async () => {
+  const mounted = await mountCapSheet();
+  try {
+    const payrollTrigger = [...mounted.host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label")?.startsWith("Payroll math"));
+    assert.ok(payrollTrigger, "payroll popover trigger renders");
+    const floorCells = [...mounted.host.querySelectorAll("td")].filter((cell) => (cell.getAttribute("title") ?? "").includes("floor, not an exact total"));
+    assert.ok(floorCells.length >= 1, "first-season totals admit their floor");
+    await click(payrollTrigger);
+    const popoverText = mounted.host.ownerDocument.body.textContent ?? "";
+    assert.ok(popoverText.includes("amount unknown"), "unknown obligation reads as amount unknown, not a dash");
+    assert.ok(popoverText.includes("totals are a floor"), "popover footnote discloses the floor");
+    assert.ok(!popoverText.includes("waived_standard_contract"), "machine basis strings never render");
   } finally {
     await mounted.cleanup();
   }

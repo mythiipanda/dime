@@ -29,7 +29,7 @@ function retainReadToken(objectId: string, readToken: string) {
   } catch {}
 }
 
-export async function fetchOwnedObject(objectId: string): Promise<{ read_token?: string } | null> {
+export async function fetchOwnedObject(objectId: string): Promise<{ read_token?: string; title?: string; updated_at?: string; created_at?: string } | null> {
   const token = ownerTokenFor(objectId);
   if (!token) return null;
   try {
@@ -75,6 +75,44 @@ export async function updateObject(objectId: string, patch: { title?: string; pa
   } catch {
     return false;
   }
+}
+
+export async function pinShare(objectId: string): Promise<boolean> {
+  const token = ownerTokenFor(objectId);
+  if (!token) return false;
+  try {
+    const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}/pin-share`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dime-owner": getClientId(), "x-owner-token": token },
+      body: "{}",
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export interface ForkedObject {
+  object_id: string;
+  owner_token: string;
+  forked_from: string;
+}
+
+export async function forkObject(input: { read_token?: string; object_id?: string }): Promise<ForkedObject> {
+  const headers: Record<string, string> = { "content-type": "application/json", "x-dime-owner": getClientId() };
+  if (input.object_id) {
+    const token = ownerTokenFor(input.object_id);
+    if (token) headers["x-owner-token"] = token;
+  }
+  const response = await fetch(`${BACKEND}/api/fork`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(input),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body?.object_id || !body?.owner_token) throw new Error("fork failed");
+  retainOwnerToken(body.object_id, body.owner_token);
+  return body as ForkedObject;
 }
 
 export function shareLink(readToken: string): string {

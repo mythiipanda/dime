@@ -1,0 +1,41 @@
+"use client";
+
+import { useState } from "react";
+import { forkObject } from "@/lib/objects-client";
+import { landCapFork, landTradeFork } from "@/lib/fork-landing";
+import { Button } from "@/components/ds/Button";
+
+export function ForkButton({ readToken, kind, payload }: {
+  readToken: string;
+  kind: "cap_scenario" | "trade_scenario" | "report";
+  payload: Record<string, unknown>;
+}) {
+  const [state, setState] = useState<"idle" | "forking" | "error">("idle");
+  const label = kind === "cap_scenario" ? "Fork this scenario" : kind === "report" ? "Fork this report" : "Fork this trade";
+  const click = async () => {
+    if (state === "forking") return;
+    setState("forking");
+    try {
+      const forked = await forkObject({ read_token: readToken });
+      if (kind === "cap_scenario") {
+        landCapFork(forked.object_id, payload as never);
+      } else if (kind === "report") {
+        window.location.href = `/compose?id=${encodeURIComponent(forked.object_id)}`;
+      } else {
+        landTradeFork(payload as never, forked.object_id);
+      }
+    } catch {
+      setState("error");
+    }
+  };
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <Button variant="accent" size="sm" onClick={click} disabled={state === "forking"}>
+        {state === "forking" ? "Forking…" : label}
+      </Button>
+      {state === "error" && (
+        <span className="text-[11px] text-red">The fork didn't go through. Your link is unaffected; try again.</span>
+      )}
+    </span>
+  );
+}

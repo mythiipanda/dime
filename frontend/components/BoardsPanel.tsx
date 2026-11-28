@@ -8,6 +8,8 @@ import { boardShareToken, startBoardSync } from "../lib/board-objects";
 import { shareLink as objectShareLink } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
+import { capDraftObjectFor } from "../lib/cap-draft";
+import { mintReport } from "../lib/report-client";
 import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "../lib/board-report";
 import { BoardsTable } from "./BoardsTable";
 import { SavedBoards } from "./SavedBoards";
@@ -59,6 +61,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const [catalogError, setCatalogError] = useState("");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [error, setError] = useState("");
+  const [staleValues, setStaleValues] = useState(false);
   const [busy, setBusy] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -68,7 +71,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const latest = useRef<Board | null>(null);
   const seedAbort = useRef<AbortController | null>(null);
   const commit = useCallback((next: Board) => { const saved = saveBoard(next, metrics); latest.current = saved; setBoard(saved); }, [metrics]);
-  useEffect(() => { if (latest.current?.id !== boardId) { seedAbort.current?.abort(); setSeeding(false); setError(""); } const next = boardId ? getBoard(boardId) : null; latest.current = next; setBoard(next); setTitleDraft(next?.title || ""); setSort(null); }, [boardId]);
+  useEffect(() => { if (latest.current?.id !== boardId) { seedAbort.current?.abort(); setSeeding(false); setError(""); setStaleValues(false); } const next = boardId ? getBoard(boardId) : null; latest.current = next; setBoard(next); setTitleDraft(next?.title || ""); setSort(null); }, [boardId]);
   useEffect(() => { const ctrl = new AbortController(); setCatalogError(""); getBoardMetrics(ctrl.signal).then(setMetrics).catch((e) => { if (!ctrl.signal.aborted) setCatalogError(e instanceof Error ? e.message : "Metric catalog unavailable."); }); return () => ctrl.abort(); }, [catalogAttempt]);
   useEffect(() => () => seedAbort.current?.abort(), []);
   useEffect(() => { if (latest.current && metrics.length) commit(latest.current); }, [metrics, boardId, commit]);
@@ -76,18 +79,18 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   useEffect(() => {
     const current = latest.current;
     if (!current?.rows.length || !current.columns.length) { setBusy(false); return; }
-    const ctrl = new AbortController(); setBusy(true); setError("");
+    const ctrl = new AbortController(); setBusy(true); setError(""); setStaleValues(false);
     fillBoardCells(current.season, current.rows.map((r) => r.player_id), current.columns.map((c) => c.metric_id), ctrl.signal).then((data) => {
       if (ctrl.signal.aborted || !latest.current || boardShape(latest.current) !== boardShape(current)) return;
       const active = latest.current;
       commit({ ...active, cells: data.cells, rows: active.rows.map((r) => ({ ...r, name: data.players[r.player_id]?.name || r.name, team: data.players[r.player_id]?.team || "" })) });
-    }).catch((e) => { if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : "Could not fill this board."); }).finally(() => { if (!ctrl.signal.aborted) setBusy(false); });
+    }).catch((e) => { if (!ctrl.signal.aborted) { setError(e instanceof Error ? e.message : "Could not fill this board."); setStaleValues(true); } }).finally(() => { if (!ctrl.signal.aborted) setBusy(false); });
     return () => ctrl.abort();
   }, [signature, retry, commit]);
   async function populate(current: Board, template: BoardTemplate) {
     if (!template.seed) return;
     seedAbort.current?.abort(); const ctrl = new AbortController(); seedAbort.current = ctrl;
-    setSeeding(true); setError("");
+    setSeeding(true); setError(""); setStaleValues(false);
     try {
       const result = await seedBoardRows(current.season, template.seed, ctrl.signal);
       if (ctrl.signal.aborted || latest.current?.id !== current.id || latest.current.season !== current.season) return;
@@ -95,7 +98,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       const seeded = result.player_ids.filter((id) => !active.rows.some((r) => r.player_id === id)).map((id) => ({ player_id: id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "" }));
       commit({ ...active, rows: [...active.rows, ...seeded].slice(0, 50), cells: {} });
       if (!result.player_ids.length) setError("No players matched this template in the selected season. Try another season or add players manually.");
-    } catch (e) { if (!ctrl.signal.aborted && latest.current?.id === current.id) setError(e instanceof Error ? e.message : "Could not populate this template."); }
+    } catch (e) { if (!ctrl.signal.aborted && latest.current?.id === current.id) { setError(e instanceof Error ? e.message : "Could not populate this template."); setStaleValues(true); } }
     finally { if (!ctrl.signal.aborted) setSeeding(false); }
   }
   function create(template: BoardTemplate) { const next = saveBoard(newBoard(template), metrics); latest.current = next; setBoard(next); setError(""); onOpen(next.id); if (template.seed) void populate(next, template); }
@@ -121,6 +124,47 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         const a = document.createElement("a"); a.href = url; a.download = `${base}-report.md`; a.click(); URL.revokeObjectURL(url);
       }
     } finally { setExporting(false); }
+  }
+  function boardReportId(): string | null {
+    if (!boardId) return null;
+    try {
+      return window.localStorage.getItem(`dime_board_report:${boardId}`);
+    } catch {
+      return null;
+    }
+  }
+  async function compileReport() {
+    setStaleValues(false);
+    const current = latest.current;
+    if (!current) return;
+    const sections: { kind: "pin"; object_id: string; note?: string; since?: string }[] = [];
+    let skipped = 0;
+    for (const pin of current.pins ?? []) {
+      const artifact = pin.artifact as { kind?: string; team?: string; season?: string; title?: string };
+      if (artifact.kind === "cap_scenario" && artifact.team && artifact.season) {
+        const draftId = capDraftObjectFor(artifact.team, artifact.season);
+        if (draftId) {
+          sections.push({ kind: "pin", object_id: draftId, since: new Date().toISOString(), ...(artifact.title ? { note: artifact.title.slice(0, 280) } : {}) });
+          continue;
+        }
+      }
+      skipped += 1;
+    }
+    if (sections.length === 0) {
+      setStaleValues(false); setError(skipped > 0
+        ? "None of this board's pins can be linked to live workbench objects. Re-open the scenario in the cap sheet so it exists as a live object, then compile again."
+        : "This board has no pins yet. Save a scenario to the board first, then compile it into a report.");
+      return;
+    }
+    const minted = await mintReport(`${current.title} report`, { season: current.season, sections });
+    if (!minted) {
+      setStaleValues(false); setError("The report could not be created. The board is unchanged; try again.");
+      return;
+    }
+    try {
+      window.localStorage.setItem(`dime_board_report:${current.id}`, minted.object_id);
+    } catch {}
+    window.location.href = `/compose?id=${encodeURIComponent(minted.object_id)}${skipped > 0 ? `&skipped=${skipped}` : ""}`;
   }
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean } | { phase: "error" }>({ phase: "idle" });
   useEffect(() => { startBoardSync(); }, []);
@@ -155,7 +199,13 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     <div className="mb-6 flex flex-wrap items-end justify-between gap-5"><div className="w-full max-w-sm"><label htmlFor="board-title" className="mb-2 block text-xs text-ink-3">Board title</label><TextField id="board-title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} /></div>
       <div><p className="mb-2 text-xs text-ink-3">Season</p><SegmentedControl label="Board season" options={[...new Set([board.season, "2025-26", "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
     </div>
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2"><AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} /><MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} /></div><div className="flex flex-wrap gap-2">{board.rows.length > 0 && board.columns.length > 0 && share.phase !== "minted" && <Button size="sm" loading={share.phase === "minting"} onClick={mintBoardShare}><Share2 size={13} />Share</Button>}<Button size="sm" loading={busy || seeding} onClick={refresh}><RefreshCw size={13} />Refresh</Button><Button size="sm" onClick={exportCsv}><Download size={13} />Export CSV</Button><Button size="sm" loading={exporting} onClick={() => void exportReport(false)}>Report (.md)</Button><Button size="sm" loading={exporting} onClick={() => void exportReport(true)}>Report (PDF)</Button><Button size="sm" onClick={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</Button></div></div>
+    {boardReportId() && (
+      <p className="mb-3 text-[12px] text-ink-3">
+        <a className="underline decoration-line underline-offset-2 hover:text-ink" href={`/compose?id=${encodeURIComponent(boardReportId() ?? "")}`}>Report draft</a>
+        {" "}compiled from this board&apos;s pins.
+      </p>
+    )}
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2"><AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} /><MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} /></div><div className="flex flex-wrap gap-2">{board.rows.length > 0 && board.columns.length > 0 && share.phase !== "minted" && <Button size="sm" loading={share.phase === "minting"} onClick={mintBoardShare}><Share2 size={13} />Share</Button>}<Button size="sm" loading={busy || seeding} onClick={refresh}><RefreshCw size={13} />Refresh</Button><Button size="sm" onClick={exportCsv}><Download size={13} />Export CSV</Button><Button size="sm" onClick={() => void compileReport()}>Compile report</Button><Button size="sm" loading={exporting} onClick={() => void exportReport(false)}>Report (.md)</Button><Button size="sm" loading={exporting} onClick={() => void exportReport(true)}>Report (PDF)</Button><Button size="sm" onClick={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</Button></div></div>
     {share.phase === "minted" && (
       <div className="mb-5 max-w-xl">
         <MintedLink
@@ -167,7 +217,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       </div>
     )}
     {share.phase === "error" && <p role="alert" className="mb-5 text-sm text-red">The share link could not be created. The board itself is unchanged. Try again.</p>}
-    {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-red">{notice}{board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
+    {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-red">{notice}{staleValues && board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
     {(busy || seeding) && <p role="status" className="mb-4 text-xs text-ink-3">{seeding ? "Finding the starting player pool…" : "Filling from the warehouse…"}</p>}
     {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <Panel title={seeding ? "Building your starting pool" : !board.rows.length ? "Make room for a better decision." : "Choose what to compare."} description={!board.rows.length ? "Add a player, then choose your metrics. Dime fills the grid from the warehouse." : "Add a metric to see warehouse-backed values."}>{!seeding && !board.rows.length && template?.seed && <Button onClick={() => void populate(board, template)}>Populate template</Button>}</Panel>}
     <BoardPins board={board} onCommit={commit} />

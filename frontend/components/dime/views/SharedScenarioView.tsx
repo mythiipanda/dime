@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
-import { describeScenarioMove } from "@/lib/capsheet-fixture";
+import { describeScenarioMove, deadMoneyBasisWords } from "@/lib/capsheet-fixture";
 import type { MoveGroupsMap } from "@/lib/move-groups";
 import { ReadOnlyMoveList } from "@/components/dime/ScenarioMoveList";
-import type { SharedArtifactEvidence, SharedArtifactObject, SharedObject, SharedThreadObject, SharedTradeLeg, SharedTradeObject, TradeLegsEvaluation, TranscriptEntry } from "@/lib/shared";
+import type { SharedArtifactEvidence, SharedArtifactObject, SharedObject, SharedReportObject, SharedReportSection, SharedThreadObject, SharedTradeLeg, SharedTradeObject, TradeLegsEvaluation, TranscriptEntry } from "@/lib/shared";
+import { captureDisclosureText } from "@/lib/shared";
 import { ArtifactBody, ProvenancePanel } from "@/components/site/harness/ArtifactsView";
 import { undeclaredProvenance } from "@/lib/stream/provenance";
 import { RecordsTable } from "@/components/ds/RecordsTable";
 import { Button } from "@/components/ds/Button";
+import { ForkButton } from "@/components/dime/ForkButton";
+import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
 
@@ -22,7 +25,7 @@ function sharedDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-export function SharedFrame({ children, label }: { children: ReactNode; label?: string }) {
+export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -31,15 +34,27 @@ export function SharedFrame({ children, label }: { children: ReactNode; label?: 
         <span className="rounded-full border border-line px-2 py-px font-mono text-[9.5px] uppercase tracking-wide text-ink-3">
           read-only
         </span>
+        {disclosure}
       </header>
       <div className="flex-1">{children}</div>
       <section className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] bg-surface px-5 py-4 shadow-hairline">
-        <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
-          Explore the full analysis in the workbench. Ask follow-up questions, adjust the moves, run the scenarios yourself.
-        </p>
-        <Button asChild variant="accent" size="sm">
-          <a href="/">Open in Dime</a>
-        </Button>
+        {fork ? (
+          <>
+            <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
+              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : "trade"} into your own workspace and take it from here. Your copy, your edits, nothing sent back. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
+            </p>
+            <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
+          </>
+        ) : (
+          <>
+            <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
+              Explore the full analysis in the workbench. Ask follow-up questions, adjust the moves, run the scenarios yourself.
+            </p>
+            <Button asChild variant="accent" size="sm">
+              <a href="/">Open in Dime</a>
+            </Button>
+          </>
+        )}
       </section>
       <footer className="mt-6 border-t border-line pt-4 text-[12px] leading-[1.6] text-ink-3">
         <p>dime is an AI analyst workbench for NBA data.</p>
@@ -85,12 +100,24 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
   );
 }
 
+function captureDisclosure(object: { pinned?: boolean; pinned_at?: string; newer_exists?: boolean; warehouse_moved?: boolean; updated_at: string }) {
+  const text = captureDisclosureText(object);
+  if (!text) return null;
+  return (
+    <span className="w-full text-[11px] leading-[1.5] text-ink-3">
+      {text}
+    </span>
+  );
+}
+
 export function SharedScenarioView({
   object,
   evaluation,
+  token,
 }: {
   object: SharedObject;
   evaluation: ProjectionResponse | null;
+  token: string;
 }) {
   const moves = object.payload.moves;
   const groupsMeta = (object.payload as { groups?: MoveGroupsMap }).groups ?? {};
@@ -100,7 +127,7 @@ export function SharedScenarioView({
   const baseSeason = seasons[0];
 
   return (
-    <SharedFrame>
+    <SharedFrame fork={{ readToken: token, kind: "cap_scenario", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
         <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
         <p className="mt-1 text-[12.5px] text-ink-3">
@@ -152,12 +179,14 @@ export function SharedScenarioView({
                     <span>{money(season.cap_holds)}</span>
                   </div>
                 )}
-                {(season.dead_money ?? 0) > 0 && (
+                {((season.dead_money ?? 0) > 0 || (season.dead_money_players ?? []).some((d) => d.amount_unknown)) && (
                   <div className="flex justify-between">
-                    <span title={(season.dead_money_players ?? []).map((d) => `${d.player} ${money(d.salary)}`).join(" · ")}>
+                    <span title={(season.dead_money_players ?? []).map((d) => d.amount_unknown ? `${d.player}: amount unknown, ${deadMoneyBasisWords(d.basis)}` : `${d.player} ${money(d.salary)}`).join(" · ")}>
                       dead money{(season.dead_money_players ?? []).length > 0 ? ` (${(season.dead_money_players ?? []).map((d) => d.player.split(" ").slice(-1)[0]).join(", ")})` : ""}
                     </span>
-                    <span>{money(season.dead_money)}</span>
+                    <span title={(season.dead_money_players ?? []).some((d) => d.amount_unknown) ? "excludes obligations of unknown amount; this figure is a floor, not an exact total" : undefined}>
+                      {money(season.dead_money)}{(season.dead_money_players ?? []).some((d) => d.amount_unknown) ? "+" : ""}
+                    </span>
                   </div>
                 )}
               </div>
@@ -290,9 +319,11 @@ function describeLeg(leg: SharedTradeLeg): string {
 export function SharedTradeView({
   object,
   evaluation,
+  token,
 }: {
   object: SharedTradeObject;
   evaluation: TradeLegsEvaluation | null;
+  token: string;
 }) {
   const legs = object.payload.legs;
   const rows = evaluation?.rows ?? [];
@@ -301,7 +332,7 @@ export function SharedTradeView({
   const evaluationFailed = evaluation !== null && (evaluation.ok === false || typeof evaluation.error === "string");
 
   return (
-    <SharedFrame label="shared trade construction">
+    <SharedFrame label="shared trade construction" fork={{ readToken: token, kind: "trade_scenario", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
         <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
         <p className="mt-1 text-[12.5px] text-ink-3">
@@ -582,6 +613,114 @@ export function SharedArtifactView({
             This artifact is pinned to the exact evidence rows it was built from, captured when the analysis ran. Where the warehouse has been refreshed since, the numbers reflect the capture-time snapshot; the pinned evidence above shows what the figures rest on. This is a read-only view.
           </p>
         </section>
+      </div>
+    </SharedFrame>
+  );
+}
+
+function reportPinSummary(captured: { kind: string; title: string; payload: Record<string, unknown> }): string {
+  if (captured.kind === "cap_scenario") {
+    const moves = Array.isArray(captured.payload.moves) ? captured.payload.moves.length : 0;
+    return `${captured.payload.team ?? ""} cap scenario · ${captured.payload.season ?? ""} · ${moves} move${moves === 1 ? "" : "s"}`;
+  }
+  if (captured.kind === "trade_scenario") {
+    const legs = Array.isArray(captured.payload.legs) ? captured.payload.legs : [];
+    return `trade construction · ${legs.map((leg) => (leg as { from?: string }).from ?? "").filter(Boolean).join(" · ")} · ${captured.payload.season ?? ""}`;
+  }
+  if (captured.kind === "board")
+    return "player board";
+  if (captured.kind === "artifact_ref")
+    return "analysis artifact";
+  return captured.kind;
+}
+
+function ReportPinSection({ section }: { section: Extract<SharedReportSection, { kind: "pin" }> }) {
+  if (section.status === "missing" || (!section.captured && section.status !== "archived")) {
+    return (
+      <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
+        <p className="text-[12.5px] leading-[1.6] text-ink-3">This section referenced material that no longer exists. The rest of the document is unaffected.</p>
+      </section>
+    );
+  }
+  if (section.status === "archived") {
+    return (
+      <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
+        <p className="text-[12.5px] leading-[1.6] text-ink-3">This section&apos;s source material was archived by its owner after the report was composed.</p>
+      </section>
+    );
+  }
+  const captured = section.captured!;
+  const moves = captured.kind === "cap_scenario" && Array.isArray(captured.payload.moves) ? captured.payload.moves as { kind: string }[] : [];
+  const legs = captured.kind === "trade_scenario" && Array.isArray(captured.payload.legs) ? captured.payload.legs as SharedTradeLeg[] : [];
+  return (
+    <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-[13px] font-semibold text-ink">{captured.title}</h2>
+        <span className="font-mono text-[10px] uppercase tracking-wide text-ink-3">{reportPinSummary(captured)}</span>
+      </div>
+      {section.note && <p className="mt-1.5 text-[12.5px] leading-[1.6] text-ink-2">{section.note}</p>}
+      {moves.length > 0 && (
+        <ul className="mt-2 space-y-1">
+          {moves.map((move, i) => (
+            <li key={i} className="text-[12.5px] leading-[1.55] text-ink-2">{describeScenarioMove(move as never)}</li>
+          ))}
+        </ul>
+      )}
+      {legs.length > 0 && (
+        <ol className="mt-2 space-y-1.5">
+          {legs.map((leg, i) => (
+            <li key={i} className="text-[12.5px] leading-[1.55]">
+              <span className="mr-1.5 font-mono text-[10.5px] text-ink-3">{i + 1}.</span>
+              <span className="text-ink-2">
+                <span className="font-medium text-ink">{leg.from}</span>
+                <span className="text-ink-3"> sends </span>
+                {describeLeg(leg)}
+                <span className="text-ink-3"> to </span>
+                <span className="font-medium text-ink">{leg.to}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="mt-2.5 font-mono text-[10px] leading-[1.5] text-ink-3">captured {sharedDate(captured.captured_at)}</p>
+    </section>
+  );
+}
+
+export function SharedReportView({
+  object,
+  token,
+}: {
+  object: SharedReportObject;
+  token: string;
+}) {
+  const sections = object.payload.sections;
+  return (
+    <SharedFrame label="shared report" fork={{ readToken: token, kind: "report", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
+      <div className="mt-6">
+        <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
+        <p className="mt-1 text-[12.5px] text-ink-3">
+          {object.payload.season ? `${object.payload.season} · ` : ""}shared {sharedDate(object.updated_at)}
+        </p>
+        <div className="mt-2">
+          <ReportExportActions object={object} />
+        </div>
+        {object.payload.intro && (
+          <p className="mt-4 max-w-[640px] text-[13.5px] leading-[1.65] text-ink-2">{object.payload.intro}</p>
+        )}
+      </div>
+      <div className="mt-6 space-y-4">
+        {sections.map((section, i) => section.kind === "text" ? (
+          <section key={i} className="rounded-[10px] bg-surface p-4 shadow-hairline">
+            {section.heading && <h2 className="text-[13px] font-semibold text-ink">{section.heading}</h2>}
+            <p className="mt-1.5 whitespace-pre-line text-[13px] leading-[1.65] text-ink-2">{section.body}</p>
+            {section.authored === "agent" && (
+              <p className="mt-2 text-[11px] leading-[1.5] text-ink-3">Drafted by the analyst.</p>
+            )}
+          </section>
+        ) : (
+          <ReportPinSection key={i} section={section} />
+        ))}
       </div>
     </SharedFrame>
   );

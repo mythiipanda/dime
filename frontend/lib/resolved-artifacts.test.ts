@@ -381,3 +381,31 @@ test("a memo with no valid sections is dropped", () => {
 
   assert.deepEqual(chunks, []);
 });
+
+test("a report_link artifact resolves with its composer object id", () => {
+  const chunks = reduceBackendEvent("custom_data", {
+    tables: [],
+    artifacts: [
+      { kind: "report_link", title: "Scoring brief", object_id: "obj-abc123" },
+    ],
+  });
+
+  assert.equal(chunks.length, 1);
+  const only = chunks[0];
+  assert.equal(only.type, "artifact");
+  if (only.type !== "artifact") return;
+  assert.equal(only.artifact.kind, "report_link");
+  if (only.artifact.kind !== "report_link") return;
+  assert.equal(only.artifact.object_id, "obj-abc123");
+  assert.equal(only.artifact.title, "Scoring brief");
+});
+
+test("a report_link without an object id is dropped", () => {
+  const chunks = reduceBackendEvent("custom_data", {
+    tables: [],
+    artifacts: [
+      { kind: "report_link", title: "Scoring brief" },
+    ],
+  });
+  assert.equal(chunks.length, 0);
+});

@@ -1,11 +1,11 @@
 from typing import Any
 
 from ..cap_rules import apron_state, roster_issues
+from ..signing_rules import EXCEPTION_RULES, scaled_exception_rules
 from .cap_hold_derivation import hold_amount
 from .cap_sheet import cap_lines_for_season
 
-_EXCEPTION_AMOUNTS_2026_27 = {"mle": 15_044_000, "bae": 5_477_000, "room": 9_366_000}
-_CAP_BASE_2026_27 = 164_961_000
+_EXCEPTION_HARD_CAP_LINE = {"first apron": "apron1", "second apron": "apron2"}
 
 
 def _fmt_money(value: float | int) -> str:
@@ -15,23 +15,25 @@ def _fmt_money(value: float | int) -> str:
 
 
 def _exceptions_block(lines: dict[str, Any], effects: list[dict[str, Any]],
-                      pay_after: int) -> list[dict[str, Any]]:
-    ratio = lines["cap"] / _CAP_BASE_2026_27
+                      pay_after: int, season: str) -> list[dict[str, Any]]:
+    rules = scaled_exception_rules(lines, season)
     rows = []
-    for name, base in _EXCEPTION_AMOUNTS_2026_27.items():
-        amount = int(round(base * ratio, -3))
+    for name, rule in rules.items():
+        amount = int(rule["amount"])
         signings = [e for e in effects
                     if e["kind"] == "signing" and e.get("exception") == name]
         used = sum(int(e["delta"]) for e in signings)
         over = next((int(e["delta"]) for e in signings if int(e["delta"]) > amount), 0)
+        apron_line = _EXCEPTION_HARD_CAP_LINE.get(str(rule.get("apron") or ""))
         rows.append({
             "exception": name,
             "amount": amount,
+            "amount_basis": str(rule.get("amount_basis") or ""),
             "used": used,
             "remaining": max(0, amount - used),
-            "hard_caps": bool(signings) and name in ("mle", "bae"),
+            "hard_caps": bool(signings) and bool(apron_line),
             "exceeds": over or None,
-            "unavailable": pay_after > lines["apron1"] and name in ("mle", "bae"),
+            "unavailable": bool(apron_line) and pay_after > lines[apron_line],
         })
     return rows
 
@@ -139,15 +141,21 @@ def _ordering_notes(effects: list[dict[str, Any]], pay_before: int, cap: int) ->
 
 def _hard_cap_fields(effects: list[dict[str, Any]], pay_after: int,
                      lines: dict[str, Any], team: str) -> dict[str, Any]:
-    triggers = sorted({e.get("exception") for e in effects
-                       if e.get("exception") in ("mle", "bae")})
-    violation = ""
-    if triggers and pay_after > lines["apron1"]:
-        violation = (f"{team} is hard-capped at the first apron after using "
-                     f"the {'/'.join(t.upper() for t in triggers)}. "
-                     f"Payroll {_fmt_money(pay_after)} exceeds {_fmt_money(lines['apron1'])}")
+    hard_cap_by_apron: dict[str, set[str]] = {}
+    for effect in effects:
+        rule = EXCEPTION_RULES.get(str(effect.get("exception") or ""))
+        if rule and rule.get("apron"):
+            hard_cap_by_apron.setdefault(str(rule["apron"]), set()).add(str(effect["exception"]))
+    triggers = sorted({name for names in hard_cap_by_apron.values() for name in names})
+    violations = []
+    for apron, names in sorted(hard_cap_by_apron.items()):
+        line_key = _EXCEPTION_HARD_CAP_LINE[apron]
+        if pay_after > lines[line_key]:
+            violations.append(f"{team} is hard-capped at the {apron} after using "
+                              f"the {'/'.join(t.upper() for t in sorted(names))}. "
+                              f"Payroll {_fmt_money(pay_after)} exceeds {_fmt_money(lines[line_key])}")
     return {"hard_cap_triggers": triggers,
-            "hard_cap_violation": violation,
+            "hard_cap_violation": " ".join(violations),
             "exception_usage": sorted({e["exception"] for e in effects
                                        if e.get("exception") and e["exception"] != "cap_room"})}
 
@@ -225,7 +233,7 @@ def render_projection_blocks(con, team: str, base_season: str, seasons: list[str
             "effects": _serialized_effects(effects),
             "moves_in_season": len(moves_by_season.get(season, [])),
             "ordering_notes": _ordering_notes(effects, pay_before, lines["cap"]),
-            "exceptions": _exceptions_block(lines, effects, pay_after),
+            "exceptions": _exceptions_block(lines, effects, pay_after, season),
             **({"trade_exceptions": disclosed}
                if (disclosed := _tpe_disclosures(
                        tpes_in, season, team,

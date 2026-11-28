@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { BACKEND } from "@/lib/chat";
 import { loadSharedScenario } from "@/lib/shared";
-import { SharedArtifactView, SharedScenarioNotice, SharedScenarioView, SharedThreadView, SharedTradeView } from "@/components/dime/views/SharedScenarioView";
+import { SharedArtifactView, SharedReportView, SharedScenarioNotice, SharedScenarioView, SharedThreadView, SharedTradeView } from "@/components/dime/views/SharedScenarioView";
 import { SharedBoardView } from "@/components/dime/views/SharedBoardView";
 
 export const dynamic = "force-dynamic";
@@ -50,9 +50,11 @@ export default async function SharedScenarioPage({ params }: Params) {
   const state = await loadSharedScenario(BACKEND, token);
   switch (state.status) {
     case "ok":
-      return <SharedScenarioView object={state.object} evaluation={state.evaluation} />;
+      return <SharedScenarioView object={state.object} evaluation={state.evaluation} token={token} />;
+    case "ok-report":
+      return <SharedReportView object={state.object} token={token} />;
     case "ok-trade":
-      return <SharedTradeView object={state.object} evaluation={state.evaluation} />;
+      return <SharedTradeView object={state.object} evaluation={state.evaluation} token={token} />;
     case "ok-thread":
       return <SharedThreadView object={state.object} transcript={state.transcript} />;
     case "ok-board":

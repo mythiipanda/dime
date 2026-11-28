@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref"] as const;
+export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report"] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export const signingExceptionStateSchema = Type.Object({
@@ -36,9 +36,15 @@ export const capScenarioMoveSchema = Type.Object({
     group: Type.Optional(Type.String({ maxLength: 48 }))
 }, { additionalProperties: false });
 
+export const evaluationBasisSchema = Type.Object({
+    warehouse_revision: Type.Optional(Type.String({ maxLength: 60 })),
+    evaluated_at: Type.Optional(Type.String({ maxLength: 40 }))
+}, { additionalProperties: false });
+
 export const capScenarioPayloadSchema = Type.Object({
     team: Type.String({ minLength: 1, maxLength: 12 }),
     season: Type.String({ minLength: 1, maxLength: 12 }),
+    basis: Type.Optional(evaluationBasisSchema),
     waiver_date: Type.Optional(Type.String({ maxLength: 16 })),
     exception_state: Type.Optional(signingExceptionStateSchema),
     moves: Type.Array(capScenarioMoveSchema, { minItems: 1, maxItems: 40 }),
@@ -64,6 +70,7 @@ export const tradeScenarioPayloadSchema = Type.Object({
         picks: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()), { maxItems: 12 }))
     }, { additionalProperties: false }), { minItems: 1, maxItems: 8 }),
     season: Type.String({ minLength: 1, maxLength: 12 }),
+    basis: Type.Optional(evaluationBasisSchema),
     tpes: Type.Optional(Type.Array(Type.Object({
         team: Type.String({ minLength: 2, maxLength: 4 }),
         amount: Type.Integer({ minimum: 1 }),
@@ -102,4 +109,32 @@ export const boardPayloadSchema = Type.Object({
         metric_id: Type.String({ minLength: 1, maxLength: 64 })
     }, { additionalProperties: false }), { minItems: 1, maxItems: 30 }),
     template_id: Type.Optional(Type.String({ maxLength: 64 }))
+}, { additionalProperties: false });
+
+export const reportSectionSchema = Type.Union([
+    Type.Object({
+        kind: Type.Literal("pin"),
+        object_id: Type.String({ minLength: 1, maxLength: 120 }),
+        note: Type.Optional(Type.String({ maxLength: 280 })),
+        since: Type.Optional(Type.String({ maxLength: 40 })),
+        captured: Type.Optional(Type.Object({
+            object_id: Type.String({ maxLength: 120 }),
+            kind: Type.String({ maxLength: 40 }),
+            title: Type.String({ maxLength: 300 }),
+            payload: Type.Unknown(),
+            captured_at: Type.String({ maxLength: 40 }),
+            archived: Type.Optional(Type.Boolean())
+        }, { additionalProperties: false }))
+    }, { additionalProperties: false }),
+    Type.Object({
+        kind: Type.Literal("text"),
+        heading: Type.Optional(Type.String({ maxLength: 200 })),
+        body: Type.String({ minLength: 1, maxLength: 4000 }),
+        authored: Type.Optional(Type.Literal("agent"))
+    }, { additionalProperties: false })
+]);
+export const reportPayloadSchema = Type.Object({
+    season: Type.Optional(Type.String({ minLength: 1, maxLength: 12 })),
+    intro: Type.Optional(Type.String({ maxLength: 2000 })),
+    sections: Type.Array(reportSectionSchema, { minItems: 1, maxItems: 40 })
 }, { additionalProperties: false });

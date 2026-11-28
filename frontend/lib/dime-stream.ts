@@ -18,6 +18,7 @@ export type {
   MemoSectionPayload,
   ProvenanceEvidence,
   ProvenanceOrigin,
+  ReportLinkArtifactPayload,
   PlayerCardArtifactPayload,
   PlayerCardSectionPayload,
   TeamCardArtifactPayload,

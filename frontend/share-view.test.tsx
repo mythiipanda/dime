@@ -81,7 +81,7 @@ async function mountView(element: React.ReactNode) {
 
 test("shared cap scenario renders title, moves, evaluation and provenance read-only", async () => {
   const { SharedScenarioView } = await import("./components/dime/views/SharedScenarioView");
-  const mounted = await mountView(<SharedScenarioView object={sharedObject} evaluation={evaluation} />);
+  const mounted = await mountView(<SharedScenarioView object={sharedObject} evaluation={evaluation} token="testtoken" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /Waiver wire plan/);
@@ -96,7 +96,9 @@ test("shared cap scenario renders title, moves, evaluation and provenance read-o
     assert.match(text, /second apron/);
     assert.match(text, /evaluated live/i);
     assert.match(text, /read-only/i);
-    assert.equal(mounted.host.querySelectorAll("button").length, 0);
+    const buttons = [...mounted.host.querySelectorAll("button")];
+    assert.ok(buttons.length <= 1, "no editing controls; at most the fork conversion affordance");
+    if (buttons.length === 1) assert.match(buttons[0].textContent ?? "", /fork/i, "the one allowed button is the fork conversion");
     assert.equal(mounted.host.querySelectorAll("input").length, 0);
     assert.equal(mounted.host.querySelectorAll("form").length, 0);
     const home = [...mounted.host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "/");
@@ -136,7 +138,7 @@ test("evaluation failure renders the stored moves with an honest evaluation noti
     ok: false,
     errors: [{ move: "0", error: "Player One is not on the BOS roster" }],
   };
-  const mounted = await mountView(<SharedScenarioView object={sharedObject} evaluation={failed} />);
+  const mounted = await mountView(<SharedScenarioView object={sharedObject} evaluation={failed} token="testtoken" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /waive Player One/);
@@ -223,7 +225,7 @@ const tradeEvaluation = {
 
 test("shared trade construction renders legs, verdict, matching math and apron state read-only", async () => {
   const { SharedTradeView } = await import("./components/dime/views/SharedScenarioView");
-  const mounted = await mountView(<SharedTradeView object={tradeObject} evaluation={tradeEvaluation} />);
+  const mounted = await mountView(<SharedTradeView object={tradeObject} evaluation={tradeEvaluation} token="testtoken" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /DAL\/NYK construction/);
@@ -235,7 +237,8 @@ test("shared trade construction renders legs, verdict, matching math and apron s
     assert.match(text, /incoming salary exceeds apron matching/);
     assert.match(text, /hard cap/);
     const controls = [...mounted.host.querySelectorAll("button, input, select, textarea")].filter(el => !/download/i.test(el.getAttribute("aria-label") || ""));
-    assert.equal(controls.length, 0);
+    assert.ok(controls.length <= 1, "no editing controls; at most the fork conversion affordance");
+    if (controls.length === 1) assert.match(controls[0].textContent ?? "", /fork/i, "the one allowed control is the fork conversion");
   }
   finally {
     await mounted.cleanup();
@@ -244,7 +247,7 @@ test("shared trade construction renders legs, verdict, matching math and apron s
 
 test("shared trade construction without evaluation shows legs honestly labeled", async () => {
   const { SharedTradeView } = await import("./components/dime/views/SharedScenarioView");
-  const mounted = await mountView(<SharedTradeView object={tradeObject} evaluation={null} />);
+  const mounted = await mountView(<SharedTradeView object={tradeObject} evaluation={null} token="testtoken" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /Daniel Gafford/);
@@ -520,5 +523,64 @@ test("loadSharedScenario board dispatch parses pins and evaluates cap and trade 
     assert.equal(result.pins[0].capEvaluation !== null && result.pins[0].capEvaluation !== undefined, true);
     assert.equal(result.pins[1].tradeEvaluation?.rows?.length, 1);
     assert.equal(result.pins[2].status, "missing");
+  }
+});
+
+test("shared report renders as a composed document with per-section provenance and honest absences", async () => {
+  const { SharedReportView } = await import("./components/dime/views/SharedScenarioView");
+  const reportObject = {
+    kind: "report",
+    title: "Offseason plan",
+    payload: {
+      season: "2026-27",
+      intro: "The three moves that define the summer.",
+      sections: [
+        { kind: "text", heading: "Thesis", body: "Cap flexibility first, everything else second." },
+        { kind: "pin", object_id: "obj-a", note: "base case", status: "ok", captured: { object_id: "obj-a", kind: "cap_scenario", title: "BOS scenario", captured_at: "2026-11-28T10:00:00.000Z", payload: { team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Player One", stretch: true }] } } },
+        { kind: "pin", object_id: "obj-gone", status: "missing" },
+      ],
+    },
+    schema_version: 1,
+    updated_at: "2026-11-28T12:00:00.000Z",
+    archived: false,
+    pinned: true,
+    pinned_at: "2026-11-28T11:00:00.000Z",
+  };
+  const mounted = await mountView(<SharedReportView object={reportObject as never} token="rtok-test" />);
+  try {
+    const text = mounted.host.textContent!;
+    assert.match(text, /Offseason plan/);
+    assert.match(text, /The three moves that define the summer/);
+    assert.match(text, /Cap flexibility first/);
+    assert.match(text, /BOS scenario/);
+    assert.match(text, /base case/);
+    assert.match(text, /waive Player One/, "captured scenario moves render");
+    assert.match(text, /no longer exists/, "missing sections read as honest absences");
+    assert.match(text, /captured/, "per-section provenance present");
+    assert.match(text, /read-only/i);
+    const editingControls = [...mounted.host.querySelectorAll("input, textarea, form, select")];
+    assert.equal(editingControls.length, 0, "no editing controls on the recipient document");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("loadSharedScenario dispatches report kind to the document shape", async () => {
+  const { loadSharedScenario } = await import("./lib/shared");
+  const result = await loadSharedScenario("http://backend", "tok", async () => Response.json({
+    kind: "report",
+    title: "r",
+    payload: { sections: [{ kind: "text", body: "x" }] },
+    schema_version: 1,
+    updated_at: "2026-11-28T12:00:00.000Z",
+    archived: false,
+    pinned: true,
+    pinned_at: "2026-11-28T11:00:00.000Z",
+    newer_exists: true,
+  }));
+  assert.equal(result.status, "ok-report");
+  if (result.status === "ok-report") {
+    assert.equal(result.object.pinned, true);
+    assert.equal(result.object.newer_exists, true, "edit disclosure carries through");
   }
 });

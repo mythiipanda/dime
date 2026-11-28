@@ -1,9 +1,18 @@
 from typing import Any
 
 from ...contracts import canonical_team_abbr, normalize_name
+from ..signing_rules import EXCEPTION_RULES
 from .cap_projection_state import CapHoldLifecycleLedger, ContractLedger, shift_season
 from .cba_cap import _locate_player_team, _match_trade_players
 from .waivers import player_contract_tail, waiver_dead_money
+
+_EXCEPTION_ALIASES = {"mle": "ntmle", "room": "room_exception"}
+_ACCEPTED_EXCEPTIONS = (("cap_room", "minimum", "bird")
+                        + tuple(EXCEPTION_RULES) + tuple(_EXCEPTION_ALIASES))
+
+
+def _canonical_exception(name: str) -> str:
+    return _EXCEPTION_ALIASES.get(name, name)
 
 
 def _signing_effect(raw: dict[str, Any], index: int, target: str) -> tuple[dict[str, Any] | None, str | None]:
@@ -259,9 +268,9 @@ class ProjectionMoveProcessor:
         if error is None:
             error = _contracted_signing_error(self.contracts, player, target, term_len)
         exception = str(raw.get("exception") or "cap_room").strip().lower() or "cap_room"
-        if error is None and exception not in ("cap_room", "mle", "bae", "minimum", "bird"):
+        if error is None and exception not in _ACCEPTED_EXCEPTIONS:
             error = f"unknown exception '{exception}'"
-        return error, exception
+        return error, _canonical_exception(exception)
 
     def _add_signing_contract_rows(self, effect: dict[str, Any], target: str,
                                    term_len: int, contract_id: int) -> None:

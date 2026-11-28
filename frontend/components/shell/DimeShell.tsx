@@ -21,6 +21,7 @@ import { BoardsPanel } from "../BoardsPanel";
 import { NotebooksPanel } from "../NotebooksPanel";
 import { parseShellTab, shellNavigation, shellUrl, validThread, type ShellTab } from "../../lib/shell-navigation";
 import { WORKBENCH_EVENT, type CapScenarioSeed, type TradeConstructionSeed, type WorkbenchSeed } from "../../lib/workbench-navigation";
+import { consumeTradeSeed } from "../../lib/fork-landing";
 import { replayName } from "../../lib/replay";
 import { createWorkflowDraft, saveWorkflowDraft } from "../../lib/workflow-drafts";
 
@@ -73,6 +74,11 @@ export function DimeShell() {
         navigateRef.current("cap");
       }
     };
+    const seeded = consumeTradeSeed();
+    if (seeded) {
+      setTradeSeed(seeded as never);
+      navigateRef.current("trades");
+    }
     window.addEventListener("dime:navigate", external);
     window.addEventListener(WORKBENCH_EVENT, workbench);
     return () => { window.removeEventListener("popstate", read); window.removeEventListener("keydown", key); window.removeEventListener("dime:navigate", external); window.removeEventListener(WORKBENCH_EVENT, workbench); };
