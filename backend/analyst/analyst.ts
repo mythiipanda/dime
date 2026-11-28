@@ -6,6 +6,7 @@ import { Type, type Static } from "typebox";
 import { viewContextSchema, withViewContext, type ViewContext } from "./view-context.js";
 import { Value } from "typebox/value";
 import { createPiExecution, type AnalystEvent } from "./pi-execution.js";
+import { ObjectStore } from "./object-store.js";
 import { ProductStore, type Identity } from "./product-store.js";
 import { providerPolicy } from "./providers.js";
 import type { SourceRecord } from "./python-tools.js";
@@ -259,6 +260,7 @@ function resolveAnalystModel(resolveModel: ReturnType<typeof providerPolicy>["re
 
 export function createAnalyst(options: AnalystOptions) {
     const paths = productPaths(options.env), store = options.store ?? new ProductStore(paths.conversations, paths.sources);
+    const objects = new ObjectStore(options.env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"));
     const policy = providerPolicy(options.env), execution = options.execution ?? createPiExecution();
     return {
         store,
@@ -284,7 +286,16 @@ export function createAnalyst(options: AnalystOptions) {
                 if (identity)
                     await options.saveChat(identity.thread, "human", turnText.slice(0, MAX_TURN_CHARS), identity.owner.slice(0, 80));
                 const bridgeEnv = dataEnvironment(options.env, directory, workspace.workspaceDir);
-                for await (const event of execution.stream({ q: turnText, history, model, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv } }, signal)) {
+                for await (const event of execution.stream({ q: turnText, history, model, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
+                        try {
+                            const resolved = store.readSources(compileIdentity, runId);
+                            const submission = (resolved as { submission?: unknown }).submission;
+                            return submission && Array.isArray((submission as Record<string, unknown>).artifacts) ? (submission as Record<string, unknown>).artifacts as unknown[] : null;
+                        }
+                        catch {
+                            return null;
+                        }
+                    } } } : {}) }, signal)) {
                     const mapped = mapExecutionEvent(event, state);
                     if (mapped)
                         yield mapped;
