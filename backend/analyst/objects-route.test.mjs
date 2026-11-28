@@ -632,6 +632,10 @@ test("report kind validates sections and pin ownership at write time", async () 
     }
     const otherOwner = await post("/api/objects", { kind: "report", title: "r", payload: { sections: [{ kind: "pin", object_id: scen.object_id }] } }, { "x-dime-owner": "someone-else" });
     assert.equal(otherOwner.status, 422, "cross-owner pin composition rejected");
+    const frozenPin = await post("/api/objects", { kind: "report", title: "fr", payload: { sections: [{ kind: "pin", object_id: scen.object_id, captured: { object_id: scen.object_id, kind: "cap_scenario", title: "summer sheet", payload: { team: "BOS" }, captured_at: "2026-11-28T15:00:00.000Z" } }] } }, { "x-dime-owner": "someone-else" });
+    assert.equal(frozenPin.status, 201, "self-contained frozen pins compose across ownership");
+    const frozenMissing = await post("/api/objects", { kind: "report", title: "fr2", payload: { sections: [{ kind: "pin", object_id: "obj-gone000000000000000000000000a", captured: { object_id: "obj-gone000000000000000000000000a", kind: "cap_scenario", title: "summer sheet", payload: { team: "BOS" }, captured_at: "2026-11-28T15:00:00.000Z" } }] } }, { "x-dime-owner": "someone-else" });
+    assert.equal(frozenMissing.status, 201, "frozen pins survive the source disappearing entirely");
     const forkable = await post("/api/fork", { read_token: scen.read_token }, { "x-dime-owner": "recipient" });
     assert.equal(forkable.status, 201);
   } finally {

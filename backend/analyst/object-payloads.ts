@@ -116,7 +116,14 @@ export const reportSectionSchema = Type.Union([
         kind: Type.Literal("pin"),
         object_id: Type.String({ minLength: 1, maxLength: 120 }),
         note: Type.Optional(Type.String({ maxLength: 280 })),
-        since: Type.Optional(Type.String({ maxLength: 40 }))
+        since: Type.Optional(Type.String({ maxLength: 40 })),
+        captured: Type.Optional(Type.Object({
+            object_id: Type.String({ maxLength: 120 }),
+            kind: Type.String({ maxLength: 40 }),
+            title: Type.String({ maxLength: 300 }),
+            payload: Type.Unknown(),
+            captured_at: Type.String({ maxLength: 40 })
+        }, { additionalProperties: false }))
     }, { additionalProperties: false }),
     Type.Object({
         kind: Type.Literal("text"),
