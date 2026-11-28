@@ -346,7 +346,30 @@ The evaluator-side compatibility path:
   `RESURRECTED=true` receives the same treatment even when transaction evidence
   is absent. The original amount is normally unavailable in the warehouse, so
   the evidence is a null-salary `amount_unknown` detail unless explicit dead
-  rows already carry a corrected amount.
+  rows already carry a corrected amount;
+- finalizes durable terminated-contract evidence from every eligible unclaimed
+  standard or unknown-kind waive after the transaction scan. The evidence does
+  not depend on a later two-way formation. Claimed waives, waives known to end
+  a two-way contract, and unknown waives contradicted by another reconstructed
+  contract active at the waive time are not standard termination evidence;
+- binds standard-roster inclusion to the row instance's team. When
+  reconstruction has a live standard-contract team, rows for other teams are
+  stale transferred inventory: they neither count as roster payroll nor create
+  dead-money rows unless that row's own team has termination evidence;
+- treats reconstruction with no contract evidence as unknown rather than
+  confidently roster when the salary row also lacks positive live-contract
+  evidence. In a season-column schema, positive evidence starts with a positive
+  salary for the classified season. When base `SALARY` and the current
+  `_season` salary column are both present, they must agree; that equality
+  distinguishes a fresh current contract row from carried-forward inventory
+  whose base salary is merely the first year of an older scrape. If either
+  input is absent, the positive season-column amount is the strongest available
+  fallback. Legacy rows without season columns keep the older positive-`SALARY`
+  fallback so pre-window long-term contracts in older warehouses continue to
+  count as roster;
+- lets a later waive of the contract that resurrected a player supersede that
+  resurrection. The final state is no standard roster and honest dead-money
+  evidence rather than continued roster payroll.
 
 The dead-money inference is deliberately narrow. It infers the current salary as
 Memphis-style dead money only when the warehouse shows a preceding unclaimed
@@ -401,6 +424,11 @@ semantics contract and names the per-season field for consumers.
 - One-year midseason two-way term precision remains season-grained. The
   compatibility bound uses league years and does not calculate exact day-count
   expiry for a one-year two-way contract formed midseason.
+- Fresh-row detection for otherwise empty reconstruction is heuristic when the
+  warehouse only has salary columns. A carried flat-rate row, or a row carried
+  within the same salary season, can have a base salary equal to the current
+  season column even though the player is no longer current. Explicit seeder
+  row annotation is required to close that residue.
 - The frontend TypeScript contract does not yet render the `amount_unknown`
   dead-money marker as a first-class presentation state. Backend payloads carry
   the honest-unknown evidence; frontend rendering alignment remains a separate
@@ -466,3 +494,20 @@ Minimum seeder/evaluator regression cases:
     names whenever both sides carry IDs.
 24. Cap-sheet `players` inventory exposes `years[].counts_as_standard` and the
     `meta.players_inventory` semantics contract for per-season consumers.
+25. A standard-contract waive with no later two-way signing creates durable
+    termination evidence: the waiving team's row is not roster payroll and the
+    dead-money amount is exact only under the deterministic protection rules,
+    otherwise null with `amount_unknown`.
+26. An in-window waive followed by a cross-team standard signing does not
+    create a resurrection; the waiving row remains terminated evidence and the
+    new team's row is unaffected.
+27. For a player signed by one team and traded to another, a null-salary stale
+    row on the old team is excluded as row/team mismatched inventory without
+    fabricating dead money, while the live new-team row counts as roster.
+28. A fresh current row with positive current-season salary and no negative
+    in-window events remains roster when its formation is older than the
+    transaction window; a carried row whose base salary is stale and whose
+    current-season salary is absent is unknown-excluded instead.
+29. When the same-team contract that resurrected a player is itself later
+    waived, the later termination supersedes the resurrection and the row is
+    not roster payroll.

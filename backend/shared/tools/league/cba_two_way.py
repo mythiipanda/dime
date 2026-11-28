@@ -35,7 +35,8 @@ def _empty_contract_state() -> dict:
     return {"active_team": "", "active_date": "", "active_season": "",
             "evidence": "", "waives": [], "terminations": [],
             "standard_team": "", "standard_date": "", "two_way_end": None,
-            "standard_signings": [], "resurrections": []}
+            "standard_end": None, "standard_signings": [], "resurrections": [],
+            "two_way_formations": []}
 
 
 def _state_entries(index: dict) -> list[dict]:
@@ -249,26 +250,93 @@ def _transaction_two_way_rows(rows: list[dict], season: str | None) -> list[dict
     return sorted(rows, key=_transaction_sort_key)
 
 
-def _link_terminations(state: dict, formation_team: str, formation_date: str) -> None:
-    latest: dict[str, dict] = {}
-    for waive in state.get("waives") or []:
-        if waive.get("claimed") or waive.get("contract_kind") not in {"", "standard"}:
-            continue
-        waive_date = str(waive.get("date") or "")
-        if formation_date and waive_date and waive_date > formation_date:
-            continue
-        team = canonical_team_abbr(waive.get("team"))
-        if team and (team not in latest or waive_date >= str(latest[team].get("date") or "")):
-            latest[team] = waive
-    for waive in latest.values():
+def _event_order_value(value: object) -> int | None:
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _event_follows(later: dict, earlier: dict) -> bool:
+    later_order = _event_order_value(later.get("order"))
+    earlier_order = _event_order_value(earlier.get("order"))
+    if later_order is not None and earlier_order is not None:
+        return later_order > earlier_order
+    later_date = str(later.get("date") or "")
+    earlier_date = str(earlier.get("date") or "")
+    if later_date and earlier_date:
+        return later_date >= earlier_date
+    return True
+
+
+def _first_later_two_way_formation(state: dict, waive: dict) -> dict:
+    formations = [formation for formation in state.get("two_way_formations") or []
+                  if _event_follows(formation, waive)]
+    if not formations:
+        return {"team": "", "date": ""}
+    return min(formations, key=lambda formation: (
+        _event_order_value(formation.get("order")) if _event_order_value(formation.get("order")) is not None else 10**12,
+        str(formation.get("date") or ""), canonical_team_abbr(formation.get("team"))))
+
+
+def _waive_after_known_contract_formation(waive: dict) -> bool:
+    waive_date = str(waive.get("date") or "")
+    formation_date = str(waive.get("formation_date") or "")
+    if not (_orderable_event_date(waive_date) and _orderable_event_date(formation_date)):
+        return True
+    return waive_date >= formation_date
+
+
+def _termination_eligible_waive(waive: dict) -> bool:
+    if waive.get("claimed") or waive.get("contract_kind") not in {"", "standard"}:
+        return False
+    if waive.get("active_contract_elsewhere"):
+        return False
+    return _waive_after_known_contract_formation(waive)
+
+
+def _eligible_termination_waives(state: dict) -> list[dict]:
+    return [waive for waive in state.get("waives") or []
+            if _termination_eligible_waive(waive)]
+
+
+def _termination_facts(state: dict, waives: list[dict]) -> list[dict]:
+    facts = []
+    seen = set()
+    for waive in waives:
         team = canonical_team_abbr(waive.get("team"))
         date = str(waive.get("date") or "")
-        exists = any(item.get("team") == team and item.get("waive_date") == date
-                     for item in state.get("terminations") or [])
-        if not exists:
-            state["terminations"].append({
-                "team": team, "waive_date": date,
-                "formation_team": formation_team, "formation_date": formation_date})
+        if not team or (team, date) in seen:
+            continue
+        seen.add((team, date))
+        formation = _first_later_two_way_formation(state, waive)
+        facts.append({"team": team, "waive_date": date,
+                      "formation_team": canonical_team_abbr(formation.get("team")),
+                      "formation_date": str(formation.get("date") or "")})
+    return facts
+
+
+def _latest_standard_end(waives: list[dict]) -> dict | None:
+    if not waives:
+        return None
+    waive = max(waives, key=lambda item: (
+        str(item.get("date") or ""),
+        _event_order_value(item.get("order")) if _event_order_value(item.get("order")) is not None else -1,
+        canonical_team_abbr(item.get("team"))))
+    return {"kind": "waive", "team": canonical_team_abbr(waive.get("team")),
+            "date": str(waive.get("date") or ""),
+            "contract_kind": str(waive.get("contract_kind") or "unknown"),
+            "formation_date": str(waive.get("formation_date") or ""),
+            "order": _event_order_value(waive.get("order"))}
+
+
+def _finalize_terminations(state: dict) -> None:
+    waives = _eligible_termination_waives(state)
+    state["terminations"] = _termination_facts(state, waives)
+    if state.get("standard_team"):
+        state["standard_end"] = None
+    else:
+        state["standard_end"] = _latest_standard_end(waives)
 
 
 def _latest_unclaimed_waive(state: dict, date: str) -> dict | None:
@@ -279,9 +347,9 @@ def _latest_unclaimed_waive(state: dict, date: str) -> dict | None:
     return None
 
 
-def _record_standard_start(state: dict, team: str, date: str) -> None:
+def _record_standard_start(state: dict, team: str, date: str, order: int | None = None) -> None:
     state.setdefault("standard_signings", []).append(
-        {"team": canonical_team_abbr(team), "date": str(date or "")})
+        {"team": canonical_team_abbr(team), "date": str(date or ""), "order": order})
 
 
 def _orderable_event_date(value: object) -> bool:
@@ -323,97 +391,128 @@ def _finalize_resurrections(state: dict) -> None:
             "resign_date": resign_date,
             "contract_kind": str(waive.get("contract_kind") or "unknown"),
             "formation_date": str(waive.get("formation_date") or ""),
+            "order": signing.get("order"),
         })
 
 
-def _apply_contract_transaction(state: dict, row: dict) -> None:
+def _record_two_way_formation(state: dict, team: str, date: str, order: int | None) -> None:
+    state.setdefault("two_way_formations", []).append(
+        {"team": canonical_team_abbr(team), "date": str(date or ""), "order": order})
+
+
+def _apply_waive_transaction(state: dict, team: str, date: str, order: int | None) -> None:
+    contract_kind = ""
+    formation_date = ""
+    if state.get("active_team") == team:
+        contract_kind = "two_way"
+        formation_date = str(state.get("active_date") or "")
+    elif state.get("standard_team") == team:
+        contract_kind = "standard"
+        formation_date = str(state.get("standard_date") or "")
+    active_elsewhere = (not contract_kind
+                        and bool(state.get("active_team") or state.get("standard_team")))
+    state["waives"].append({"team": team, "date": date,
+                            "contract_kind": contract_kind,
+                            "formation_date": formation_date,
+                            "active_contract_elsewhere": active_elsewhere,
+                            "order": order})
+    if contract_kind == "two_way":
+        state["active_team"] = ""
+        state["active_date"] = ""
+        state["two_way_end"] = {"kind": "waive", "team": team, "date": date,
+                                "formation_date": formation_date}
+    if contract_kind == "standard":
+        state["standard_team"] = ""
+        state["standard_date"] = ""
+
+
+def _apply_trade_transaction(state: dict, team: str) -> None:
+    if state.get("active_team"):
+        state["active_team"] = team
+    if state.get("standard_team"):
+        state["standard_team"] = team
+
+
+def _resume_claimed_two_way(state: dict, team: str, date: str, waive: dict) -> None:
+    state["active_team"] = team
+    state["active_date"] = str(waive.get("formation_date") or "") or date
+    state["standard_team"] = ""
+    state["standard_date"] = ""
+    state["two_way_end"] = None
+
+
+def _resume_claimed_standard(state: dict, team: str, date: str) -> None:
+    state["active_team"] = ""
+    state["active_date"] = ""
+    state["standard_team"] = team
+    state["standard_date"] = date
+    state["two_way_end"] = None
+
+
+def _apply_waiver_claim_transaction(state: dict, team: str, date: str) -> None:
+    waive = _latest_unclaimed_waive(state, date)
+    if waive is None:
+        return
+    waive["claimed"] = True
+    if waive.get("contract_kind") == "two_way":
+        _resume_claimed_two_way(state, team, date, waive)
+    elif waive.get("contract_kind") == "standard":
+        _resume_claimed_standard(state, team, date)
+
+
+def _start_two_way_contract(state: dict, team: str, date: str,
+                            evidence: str, order: int | None) -> None:
+    _record_two_way_formation(state, team, date, order)
+    state["active_team"] = team
+    state["active_date"] = date
+    state["evidence"] = evidence
+    state["standard_team"] = ""
+    state["standard_date"] = ""
+    state["two_way_end"] = None
+
+
+def _start_standard_contract(state: dict, team: str, date: str, order: int | None = None) -> None:
+    _record_standard_start(state, team, date, order)
+    state["active_team"] = ""
+    state["active_date"] = ""
+    state["standard_team"] = team
+    state["standard_date"] = date
+    state["two_way_end"] = None
+
+
+def _apply_contract_transaction(state: dict, row: dict, order: int | None = None) -> None:
     team = _transaction_team_abbr(row.get("team"))
     txn_type = str(row.get("txn_type") or "").lower()
     detail = str(row.get("detail") or "").lower()
     date = str(row.get("txn_date") or "")[:10]
     if txn_type == "waive":
-        contract_kind = ""
-        formation_date = ""
-        if state["active_team"] == team:
-            contract_kind = "two_way"
-            formation_date = str(state.get("active_date") or "")
-        elif state["standard_team"] == team:
-            contract_kind = "standard"
-        state["waives"].append({"team": team, "date": date,
-                                "contract_kind": contract_kind,
-                                "formation_date": formation_date})
-        if contract_kind == "two_way":
-            state["active_team"] = ""
-            state["active_date"] = ""
-            state["two_way_end"] = {"kind": "waive", "team": team, "date": date,
-                                    "formation_date": formation_date}
-        if contract_kind == "standard":
-            state["standard_team"] = ""
-            state["standard_date"] = ""
+        _apply_waive_transaction(state, team, date, order)
         return
     if txn_type == "trade":
-        if state["active_team"]:
-            state["active_team"] = team
-        if state["standard_team"]:
-            state["standard_team"] = team
+        _apply_trade_transaction(state, team)
         return
     if txn_type in {"awardonwaivers", "awardedonwaivers"}:
-        waive = _latest_unclaimed_waive(state, date)
-        if waive is None:
-            return
-        waive["claimed"] = True
-        waive_team = canonical_team_abbr(waive.get("team"))
-        waive_date = str(waive.get("date") or "")
-        state["terminations"] = [item for item in state.get("terminations") or []
-                                 if not (canonical_team_abbr(item.get("team")) == waive_team
-                                         and str(item.get("waive_date") or "") == waive_date)]
-        if waive.get("contract_kind") == "two_way":
-            state["active_team"] = team
-            state["active_date"] = str(waive.get("formation_date") or "") or date
-            state["standard_team"] = ""
-            state["standard_date"] = ""
-            state["two_way_end"] = None
-        elif waive.get("contract_kind") == "standard":
-            state["active_team"] = ""
-            state["active_date"] = ""
-            state["standard_team"] = team
-            state["standard_date"] = date
-            state["two_way_end"] = None
+        _apply_waiver_claim_transaction(state, team, date)
         return
     if "to a two-way contract" in detail:
-        _link_terminations(state, team, date)
-        state["active_team"] = team
-        state["active_date"] = date
-        state["evidence"] = str(row.get("detail") or "")
-        state["standard_team"] = ""
-        state["standard_date"] = ""
-        state["two_way_end"] = None
+        _start_two_way_contract(state, team, date, str(row.get("detail") or ""), order)
         return
     if txn_type == "contractconverted" and "to an nba contract" in detail:
-        _record_standard_start(state, team, date)
-        state["active_team"] = ""
-        state["active_date"] = ""
-        state["standard_team"] = team
-        state["standard_date"] = date
-        state["two_way_end"] = None
+        _start_standard_contract(state, team, date, order)
         return
     if txn_type == "signing" and "two-way" not in detail:
-        _record_standard_start(state, team, date)
-        state["active_team"] = ""
-        state["active_date"] = ""
-        state["standard_team"] = team
-        state["standard_date"] = date
-        state["two_way_end"] = None
+        _start_standard_contract(state, team, date, order)
 
 
 def two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
     index: dict = {}
     all_rows = _all_transaction_rows(con, tables)
     _seed_contract_two_way_states(index, con, season, tables, all_rows)
-    for row in _transaction_two_way_rows(all_rows, season):
+    for order, row in enumerate(_transaction_two_way_rows(all_rows, season)):
         state = _contract_state(index, row.get("player"), row.get("player_id"))
-        _apply_contract_transaction(state, row)
+        _apply_contract_transaction(state, row, order)
     for entry in index.get(_STATE_ENTRIES_KEY) or []:
+        _finalize_terminations(entry["state"])
         _finalize_resurrections(entry["state"])
     return index
 
@@ -451,9 +550,16 @@ def _has_positive_future_salary(row: dict, season: str | None) -> bool:
     return False
 
 
+def _season_row_salary(row: dict, season: str | None) -> object:
+    key = _seasonal_salary_key(season)
+    if key in row:
+        return row.get(key)
+    return row.get("salary")
+
+
 def _deterministic_dead_amount(row: dict, season: str | None) -> int | None:
     try:
-        salary = int(row.get("salary") or 0)
+        salary = int(_season_row_salary(row, season) or 0)
         guaranteed = int(row.get("GUARANTEED"))
     except (TypeError, ValueError):
         return None
@@ -495,6 +601,23 @@ def _resurrection_matches_termination(fact: dict | None, resurrection: dict | No
             and str(fact.get("waive_date") or "") == str(resurrection.get("waive_date") or ""))
 
 
+def _resurrection_superseded(state: dict | None, resurrection: dict | None) -> bool:
+    if not state or resurrection is None:
+        return False
+    end = state.get("standard_end")
+    if not end:
+        return False
+    end_order = _event_order_value(end.get("order"))
+    resign_order = _event_order_value(resurrection.get("order"))
+    if end_order is not None and resign_order is not None:
+        return end_order > resign_order
+    end_date = str(end.get("date") or "")
+    resign_date = str(resurrection.get("resign_date") or "")
+    if not (_orderable_event_date(end_date) and _orderable_event_date(resign_date)):
+        return False
+    return end_date >= resign_date
+
+
 def _dead_fact_for_inference(state: dict | None, row_team: str) -> dict | None:
     fact = terminated_contract_fact(state, row_team)
     if fact is None:
@@ -506,7 +629,7 @@ def _dead_fact_for_inference(state: dict | None, row_team: str) -> dict | None:
 
 def _dead_amount_unknown(row: dict, season: str | None) -> bool:
     try:
-        salary = int(row.get("salary") or 0)
+        salary = int(_season_row_salary(row, season) or 0)
     except (TypeError, ValueError):
         return False
     if salary <= 0:
@@ -566,20 +689,30 @@ def _attach_dead_player_id(entry: dict | None, row: dict) -> dict | None:
     return entry
 
 
+def _inferred_dead_basis(fact: dict, amount_unknown: bool) -> str:
+    stem = "waived_standard_contract"
+    if fact.get("formation_team") or fact.get("formation_date"):
+        stem += "_before_two_way"
+    if amount_unknown:
+        stem += "_protection_unknown"
+    return stem
+
+
 def inferred_dead_entry(row: dict, state: dict | None, row_team: str,
                         season: str | None) -> dict | None:
-    if _dead_fact_for_inference(state, row_team) is None:
+    fact = _dead_fact_for_inference(state, row_team)
+    if fact is None:
         return None
     amount = _deterministic_dead_amount(row, season)
     entry = None
     if amount is not None:
         entry = {"player": row.get('PLAYER_NAME'), "salary": amount, "team": row_team,
                  "row_kind": "dead_money",
-                 "basis": "waived_standard_contract_before_two_way"}
+                 "basis": _inferred_dead_basis(fact, False)}
     elif _dead_amount_unknown(row, season):
         entry = {"player": row.get('PLAYER_NAME'), "salary": None, "team": row_team,
                  "row_kind": "dead_money",
-                 "basis": "waived_standard_contract_before_two_way_protection_unknown",
+                 "basis": _inferred_dead_basis(fact, True),
                  "amount_unknown": True}
     return _attach_dead_player_id(entry, row)
 
@@ -602,6 +735,61 @@ def unknown_row_kind_dead_entry(row: dict, row_team: str) -> dict:
     return _attach_dead_player_id(entry, row)
 
 
+def _numeric_amount(value: object) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _positive_amount(value: object) -> bool:
+    amount = _numeric_amount(value)
+    return amount is not None and amount > 0
+
+
+def _seasonal_salary_key(season: object) -> str:
+    match = re.fullmatch(r"(\d{4})-(\d{2})", str(season or ""))
+    return f"SALARY_{match.group(1)}_{match.group(2)}" if match else ""
+
+
+def _fresh_current_row_evidence(row: dict) -> bool | None:
+    current_key = _seasonal_salary_key(row.get("_season"))
+    if not current_key or current_key not in row or "SALARY" not in row:
+        return None
+    base = _numeric_amount(row.get("SALARY"))
+    current = _numeric_amount(row.get(current_key))
+    return bool(base is not None and base > 0 and current == base)
+
+
+def _positive_row_salary(row: dict, season: str | None) -> bool:
+    target_key = _seasonal_salary_key(season)
+    if target_key in row:
+        if not _positive_amount(row.get(target_key)):
+            return False
+        fresh = _fresh_current_row_evidence(row)
+        return True if fresh is None else fresh
+    if any(re.fullmatch(r"SALARY_\d{4}_\d{2}", str(key)) for key in row):
+        return False
+    return _positive_amount(row.get("salary"))
+
+
+def _reconstruction_has_contract_evidence(state: dict | None) -> bool:
+    if not state:
+        return False
+    return bool(state.get("active_team") or state.get("active_date")
+                or state.get("standard_team") or state.get("standard_date")
+                or state.get("waives") or state.get("terminations")
+                or state.get("standard_signings") or state.get("two_way_formations")
+                or state.get("two_way_end") or state.get("standard_end"))
+
+
+def _standard_team_mismatch(state: dict | None, row_team: str) -> bool:
+    if not state:
+        return False
+    live_team = canonical_team_abbr(state.get("standard_team"))
+    return bool(live_team and canonical_team_abbr(row_team) != live_team)
+
+
 def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
                           season: str | None) -> dict:
     explicit = explicit_two_way_record(row)
@@ -613,15 +801,23 @@ def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
     unknown = reconstruct and active_state is None
     termination = terminated_contract_fact(state, row_team)
     resurrection = resurrected_contract_fact(state, row_team)
-    termination_overridden = _resurrection_matches_termination(termination, resurrection)
-    resurrection_applies = termination_overridden or (termination is None and resurrection is not None)
-    resurrected = resurrection_applies or explicit_resurrected_record(row)
+    superseded = _resurrection_superseded(state, resurrection)
+    termination_overridden = (_resurrection_matches_termination(termination, resurrection)
+                              and not superseded)
+    resurrection_applies = not superseded and (
+        termination_overridden or (termination is None and resurrection is not None))
+    resurrected = (resurrection_applies
+                   or (explicit_resurrected_record(row) and not superseded))
     terminated = (reconstruct and termination is not None
                   and not termination_overridden)
-    no_standard = reconstruct and bool(state and state.get("two_way_end")
-                                       and not state.get("standard_team"))
+    no_standard = reconstruct and bool(
+        state and (state.get("two_way_end") or state.get("standard_end"))
+        and not state.get("standard_team"))
+    team_mismatch = reconstruct and _standard_team_mismatch(state, row_team)
+    missing_evidence = (reconstruct and not _positive_row_salary(row, season)
+                        and not _reconstruction_has_contract_evidence(state))
     counts = not (explicit or explicit_dead or active or terminated or no_standard
-                  or undeclared_unknown)
+                  or undeclared_unknown or team_mismatch or missing_evidence)
     dead_entry = None
     if not explicit_dead and resurrected:
         dead_entry = resurrected_dead_entry(row, state, row_team)
@@ -636,6 +832,8 @@ def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
             "terminated_standard": terminated,
             "no_standard_roster": no_standard,
             "resurrected_standard": bool(resurrected),
+            "standard_team_mismatch": team_mismatch,
+            "standard_contract_classification_unknown": missing_evidence,
             "counts_as_standard": counts,
             "dead_entry": dead_entry}
 
