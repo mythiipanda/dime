@@ -122,7 +122,8 @@ export const reportSectionSchema = Type.Union([
             kind: Type.String({ maxLength: 40 }),
             title: Type.String({ maxLength: 300 }),
             payload: Type.Unknown(),
-            captured_at: Type.String({ maxLength: 40 })
+            captured_at: Type.String({ maxLength: 40 }),
+            archived: Type.Optional(Type.Boolean())
         }, { additionalProperties: false }))
     }, { additionalProperties: false }),
     Type.Object({
