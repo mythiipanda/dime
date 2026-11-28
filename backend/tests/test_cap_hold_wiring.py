@@ -76,6 +76,17 @@ def wiring_con():
     return con
 
 
+def add_wiring_eto(con):
+    con.execute("INSERT INTO silver_free_agents VALUES (?,?,?,?,?,?,?)",
+                ["ETO Player", "BOS", "etopl01", 2027, "early_termination",
+                 20_000_000, 30_000_000])
+    con.execute("INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+                ["ETO Player", "BOS", 6, "etopl01", 42_000_000,
+                 20_000_000, 22_000_000, None, "early-termination"])
+    con.executemany("INSERT INTO silver_hist_player_seasons VALUES (?,?,?,?)",
+                    [(6, "ETO Player", "BOS", year) for year in range(2023, 2028)])
+
+
 def add_transaction_case(con, player, slug, player_id, txns):
     con.execute("INSERT INTO silver_free_agents VALUES (?,?,?,?,?,?,?)",
                 [player, "BOS", slug, 2027, "ufa", 20_000_000, 30_000_000])
@@ -415,3 +426,37 @@ def test_legacy_get_cap_scenario_preserves_active_hold_resigning(monkeypatch):
     assert out["summary"]["cap_holds_before"] == 60_000_000
     assert out["summary"]["cap_holds_after"] == 30_000_000
     assert out["summary"]["team_salary_after"] - out["summary"]["team_salary_before"] == -18_000_000
+
+
+def test_legacy_get_cap_scenario_rejects_pending_early_termination_signing(monkeypatch):
+    con = wiring_con()
+    try:
+        add_wiring_eto(con)
+        out = legacy_cap_scenario(con, {
+            "team": "BOS", "season": "2027-28",
+            "signings": "ETO Player=12000000"}, monkeypatch)
+    finally:
+        con.close()
+    assert out["ok"] is False
+    assert "signing ETO Player requires a prior option decision decline" in out["error"]
+    assert "option salary is still committed" in out["error"]
+
+
+def test_early_termination_decline_activates_hold_in_typed_scenario():
+    con = wiring_con()
+    try:
+        add_wiring_eto(con)
+        out = evaluate_cap_scenario(con, {
+            "team": "BOS", "season": "2027-28",
+            "moves": [{"kind": "option_decision", "player": "ETO Player",
+                       "exercise": False}]})
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert out["team_salary_after"] - out["team_salary_before"] == 8_000_000
+    row = next(row for row in out["cap_hold_details"] if row["player"] == "ETO Player")
+    assert row["scenario_dependency"] == "option_decision_required"
+    assert row["included_in_team_salary_before"] is False
+    assert row["included_in_team_salary_after"] is True
+    assert any(event["kind"] == "option_declined" and event["player"] == "ETO Player"
+               for event in out["cap_hold_events"])

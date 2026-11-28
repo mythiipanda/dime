@@ -139,8 +139,8 @@ def _option_decline_move(con, team: str, season: str, player: str) -> tuple[dict
     year = _player_option_year(con, matched[0], team, season)
     if not year.get("ok"):
         return None, str(year.get("error") or "option year unavailable")
-    if year.get("option") not in ("player", "team"):
-        return None, f"{matched[0]} has no player or team option scheduled for {season}"
+    if year.get("option") not in ("player", "team", "early-termination"):
+        return None, f"{matched[0]} has no player, team, or early-termination option scheduled for {season}"
     amount = year.get("salary")
     if not isinstance(amount, int) or amount <= 0:
         return None, f"{matched[0]} has no salary scheduled for {season}"

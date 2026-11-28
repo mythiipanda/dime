@@ -798,6 +798,54 @@ def memory_probe_hold_con(team="TST"):
     return con
 
 
+def add_probe_eto(con, team="TST"):
+    con.execute(
+        "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?)",
+        ["ETO Player", team, 5, "etopl01", 42_000_000, 22_000_000, "early-termination"])
+    con.execute(
+        "INSERT INTO silver_free_agents VALUES (?,?,?,?,?,?,?)",
+        ["ETO Player", team, "etopl01", 2027, "early_termination", 20_000_000, 30_000_000])
+    con.executemany(
+        "INSERT INTO silver_hist_player_seasons VALUES (?,?,?,?)",
+        [(5, "ETO Player", team, year) for year in range(2023, 2028)])
+
+
+def memory_extension_hold_con():
+    import duckdb
+    con = duckdb.connect(":memory:")
+    con.execute(
+        "CREATE TABLE silver_salaries ("
+        "PLAYER_NAME VARCHAR, TEAM VARCHAR, PLAYER_ID BIGINT, BREF_SLUG VARCHAR, "
+        "GUARANTEED BIGINT, SALARY_2027_28 BIGINT, SALARY_2028_29 BIGINT, "
+        "OPTION_2027_28 VARCHAR, OPTION_2028_29 VARCHAR)")
+    con.execute(
+        "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+        ["Extend Me", "TST", 1, "extme01", 10_000_000, 10_000_000, None, None, None])
+    con.execute(
+        "CREATE TABLE silver_free_agents ("
+        "PLAYER_NAME VARCHAR, TEAM VARCHAR, BREF_SLUG VARCHAR, FA_YEAR BIGINT, "
+        "FA_TYPE VARCHAR, PRIOR_SALARY BIGINT, CAP_HOLD_EST BIGINT)")
+    con.execute(
+        "INSERT INTO silver_free_agents VALUES (?,?,?,?,?,?,?)",
+        ["Extend Me", "TST", "extme01", 2028, "ufa", 10_000_000, 15_000_000])
+    con.execute(
+        "CREATE TABLE silver_cap_room ("
+        "TEAM VARCHAR, CAP_SEASON VARCHAR, PROJECTED_CAP BIGINT, PROJECTED_TAX BIGINT, "
+        "PROJECTED_APRON1 BIGINT, PROJECTED_APRON2 BIGINT, PLAYERS_UNDER_CONTRACT BIGINT, "
+        "ROSTER_CHARGE_MINIMUM BIGINT)")
+    con.executemany(
+        "INSERT INTO silver_cap_room VALUES (?,?,?,?,?,?,?,?)",
+        [("TST", "2027-28", 181_457_100, 220_470_800, 229_916_500, 243_854_600, 8, 1_493_539),
+         ("TST", "2028-29", 199_602_810, 242_517_880, 252_908_150, 268_240_060, 8, 1_642_893)])
+    con.execute(
+        "CREATE TABLE silver_hist_player_seasons ("
+        "player_id BIGINT, player_name VARCHAR, team_abbreviation VARCHAR, season INTEGER)")
+    con.executemany(
+        "INSERT INTO silver_hist_player_seasons VALUES (?,?,?,?)",
+        [(1, "Extend Me", "TST", year) for year in range(2024, 2029)])
+    return con
+
+
 def test_probe_baseline_uses_exact_active_hold_total_without_roster_charges():
     con = memory_probe_hold_con()
     try:
@@ -893,3 +941,152 @@ def test_single_season_projection_discloses_missing_incomplete_roster_charges():
     assert len(out["seasons"]) == 1
     assert any("incomplete-roster minimum charges are not yet projected" in d
                for d in out["disclosures"])
+
+
+def test_probe_early_termination_uses_pending_option_semantics():
+    from shared.tools.league.cap_hold_derivation import derive_cap_holds
+    con = memory_probe_hold_con()
+    try:
+        add_probe_eto(con)
+        derived = derive_cap_holds(con, 2027, "TST")
+        decline = project(con, [{"kind": "option_decision", "player": "ETO Player",
+                                 "exercise": False}], season="2027-28")
+        sign = project(con, [{"kind": "signing", "player": "ETO Player",
+                              "label": "ETO Player", "amount": 12_000_000}],
+                       season="2027-28")
+    finally:
+        con.close()
+    row = next(row for row in derived["rows"] if row["player"] == "ETO Player")
+    assert row["scenario_dependency"] == "option_decision_required"
+    assert row["active_in_baseline"] is False
+    declined = block(decline, "2027-28")
+    assert decline["errors"] == []
+    assert declined["pay_before"] == 177_509_985
+    assert declined["pay_after"] == 185_509_985
+    assert declined["pay_after"] - declined["pay_before"] == 8_000_000
+    assert any(effect["kind"] == "option_cap_hold" and effect["delta"] == 30_000_000
+               for effect in declined["effects"])
+    unsigned = block(sign, "2027-28")
+    assert unsigned["pay_after"] == unsigned["pay_before"]
+    assert any("prior option decision decline" in error["error"]
+               for error in sign["errors"])
+
+
+def test_probe_ambiguous_short_name_signing_extinguishes_no_hold():
+    con = memory_probe_hold_con()
+    try:
+        out = project(con, [{"kind": "signing", "player": "FA",
+                             "label": "FA", "amount": 1_000_000}],
+                      season="2027-28")
+    finally:
+        con.close()
+    base = block(out, "2027-28")
+    assert out["errors"] == []
+    assert base["pay_after"] == 156_509_985
+    assert not any(effect["kind"] == "cap_hold_extinguished"
+                   for effect in base["effects"])
+
+
+def test_probe_duplicate_option_decline_is_rejected_without_double_subtraction():
+    con = memory_probe_hold_con()
+    try:
+        out = project(con, [
+            {"kind": "option_decision", "player": "Option Player", "exercise": False},
+            {"kind": "option_decision", "player": "Option Player", "exercise": False},
+        ], season="2027-28")
+    finally:
+        con.close()
+    base = block(out, "2027-28")
+    assert base["pay_after"] == 163_509_985
+    assert sum(1 for effect in base["effects"] if effect["kind"] == "option_decision") == 1
+    assert sum(1 for effect in base["effects"] if effect["kind"] == "option_cap_hold") == 1
+    assert any("already declined" in error["error"] for error in out["errors"])
+
+
+def test_option_decline_removes_forward_contract_salary_with_the_player_row():
+    rows = [
+        ("Alpha", "TST", 1, 60_000_000,
+         20_000_000, 20_000_000, 20_000_000, None, None, None, None, None),
+        ("Opt", "TST", 2, 30_000_000,
+         None, 10_000_000, 10_000_000, None, None, "team", None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [{"kind": "option_decision", "player": "Opt",
+                             "exercise": False, "season": "2027-28"}])
+    finally:
+        con.close()
+    assert block(out, "2027-28")["pay_after"] == 20_000_000
+    forward = block(out, "2028-29")
+    assert forward["pay_after"] == 20_000_000
+    assert [row["player"] for row in forward["players"]] == ["Alpha"]
+
+
+def test_extension_extinguishes_the_matching_future_active_hold_once():
+    con = memory_extension_hold_con()
+    try:
+        out = project(con, [{"kind": "extend", "player": "Extend Me", "years": 1,
+                             "first_year_amount": 20_000_000, "season": "2027-28"}],
+                      season="2027-28")
+    finally:
+        con.close()
+    future = block(out, "2028-29")
+    assert out["errors"] == []
+    assert future["cap_holds"] == 19_000_000
+    extinctions = [effect for effect in future["effects"]
+                   if effect["kind"] == "cap_hold_extinguished"]
+    assert len(extinctions) == 1
+    assert extinctions[0]["delta"] == -19_000_000
+    assert future["pay_after"] == 20_000_000
+
+
+def test_signing_player_already_under_contract_is_rejected_as_incoherent():
+    con = memory_probe_hold_con()
+    try:
+        out = project(con, [{"kind": "signing", "player": "Contracted Player",
+                             "label": "Contracted Player", "amount": 5_000_000}],
+                      season="2027-28")
+    finally:
+        con.close()
+    base = block(out, "2027-28")
+    assert base["pay_after"] == base["pay_before"]
+    assert [row["player"] for row in base["players"]].count("Contracted Player") == 1
+    assert any("incoherent move" in error["error"]
+               and "already under contract" in error["error"]
+               for error in out["errors"])
+
+
+def test_probe_decline_then_resign_extinguishes_option_hold_exactly_once():
+    con = memory_probe_hold_con()
+    try:
+        out = project(con, [
+            {"kind": "option_decision", "player": "Option Player", "exercise": False},
+            {"kind": "signing", "player": "Option Player",
+             "label": "Option Player", "amount": 12_000_000},
+        ], season="2027-28")
+    finally:
+        con.close()
+    base = block(out, "2027-28")
+    assert out["errors"] == []
+    assert base["pay_after"] == 145_509_985
+    activated = [effect for effect in base["effects"] if effect["kind"] == "option_cap_hold"]
+    extinguished = [effect for effect in base["effects"]
+                    if effect["kind"] == "cap_hold_extinguished"]
+    assert [effect["delta"] for effect in activated] == [30_000_000]
+    assert [effect["delta"] for effect in extinguished] == [-30_000_000]
+
+
+def test_probe_renounce_then_resign_does_not_release_the_hold_twice():
+    con = memory_probe_hold_con()
+    try:
+        out = project(con, [
+            {"kind": "renounce", "player": "Veteran FA"},
+            {"kind": "signing", "player": "Veteran FA",
+             "label": "Veteran FA", "amount": 12_000_000},
+        ], season="2027-28")
+    finally:
+        con.close()
+    base = block(out, "2027-28")
+    assert out["errors"] == []
+    assert base["pay_after"] == 137_509_985
+    assert [effect["kind"] for effect in base["effects"]] == ["renounce", "signing"]

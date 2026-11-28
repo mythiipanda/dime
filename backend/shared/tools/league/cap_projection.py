@@ -356,6 +356,7 @@ def _extend_effects(raw: dict[str, Any], index: int, target: str,
             continue
         effects.append({"move": index, "kind": "extend",
                         "detail": f"{schedule['player']} extension year {offset + 1}",
+                        "player": schedule["player"],
                         "delta": int(first_amount), "roster_delta": 1 if season == start else 0,
                         "exactness": "unvalidated", "season": season,
                         "disclosure": "extension amounts are flat and unvalidated against max-extension rules; validation depth is a later slice"})
@@ -392,10 +393,6 @@ def _match_hold(rows: list[dict[str, Any]], player: object) -> dict[str, Any] | 
         return None
     for row in rows:
         if _hold_key(row) == wanted:
-            return row
-    for row in rows:
-        key = _hold_key(row)
-        if key and (wanted in key or key in wanted):
             return row
     return None
 
@@ -455,15 +452,13 @@ def _renounce_effect(holds: dict[str, Any], raw: dict[str, Any], index: int,
             "player_key": key}, None
 
 
-def _signing_hold_effect(holds: dict[str, Any], raw: dict[str, Any], index: int,
-                         state: dict[str, set[str]]) -> tuple[dict[str, Any] | None, str | None]:
-    player = raw.get("player") or raw.get("label")
-    if not player:
-        return None, None
+def _hold_extinguish_effect(holds: dict[str, Any], player: object, index: int,
+                            state: dict[str, set[str]], detail_prefix: str,
+                            error_action: str) -> tuple[dict[str, Any] | None, str | None]:
     match = _match_hold(list(holds.get("all_rows") or holds["rows"]), player)
     if match is None:
         return None, None
-    option_error = _option_dependency_error(match, state["declined"], "signing")
+    option_error = _option_dependency_error(match, state["declined"], error_action)
     if option_error is not None:
         return None, option_error
     key = _hold_key(match)
@@ -475,10 +470,46 @@ def _signing_hold_effect(holds: dict[str, Any], raw: dict[str, Any], index: int,
         return None, None
     name = str(match.get("PLAYER_NAME") or match.get("player"))
     return {"move": index, "kind": "cap_hold_extinguished",
-            "detail": f"signing {name}: cap hold extinguished",
+            "detail": f"{detail_prefix} {name}: cap hold extinguished",
             "delta": -amount, "roster_delta": 0,
             "exactness": holds["exactness"] if holds["exactness"] in ("estimated", "partially_unknown") else "unvalidated",
             "player_key": key}, None
+
+
+def _signing_hold_effect(holds: dict[str, Any], raw: dict[str, Any], index: int,
+                         state: dict[str, set[str]]) -> tuple[dict[str, Any] | None, str | None]:
+    player = raw.get("player") or raw.get("label")
+    if not player:
+        return None, None
+    return _hold_extinguish_effect(
+        holds, player, index, state, "signing", "signing")
+
+
+def _schedule_for_player(schedules: dict[str, dict[str, Any]], player: object) -> dict[str, Any] | None:
+    wanted = normalize_name(player)
+    if not wanted:
+        return None
+    for entry in schedules.values():
+        if normalize_name(entry.get("player")) == wanted:
+            return entry
+    return None
+
+
+def _contracted_signing_error(schedules: dict[str, dict[str, Any]], player: object,
+                              target: str, declined: set[str]) -> str | None:
+    schedule = _schedule_for_player(schedules, player)
+    if schedule is None:
+        return None
+    canonical = str(schedule.get("player") or player)
+    key = normalize_name(canonical)
+    if key in declined:
+        return None
+    salary = int((schedule.get("salary_by_season") or {}).get(target) or 0)
+    if not salary:
+        return None
+    team = canonical_team_abbr(schedule.get("team") or "")
+    return (f"signing {canonical} is an incoherent move: {canonical} is already "
+            f"under contract with {team} for {target}")
 
 
 def _option_hold_effect(holds: dict[str, Any], player: str, index: int,
@@ -622,7 +653,8 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
         if season in row_additions:
             row_additions[season].append(row)
 
-    def remove_player_forward(name: str, from_season: str, move_index: int, kind: str) -> None:
+    def remove_player_forward(name: str, from_season: str, move_index: int, kind: str,
+                              detail: str | None = None) -> None:
         remove_roster_row(name, from_season)
         schedule = schedules.get(name.lower())
         for season in seasons:
@@ -631,7 +663,7 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
             salary = int((schedule or {}).get("salary_by_season", {}).get(season) or 0)
             if salary:
                 add_effect(season, {"move": move_index, "kind": kind,
-                                    "detail": f"{name} off the books",
+                                    "detail": detail or f"{name} off the books",
                                     "delta": -salary, "roster_delta": -1,
                                     "exactness": "exact" if schedule else "unresolved"})
 
@@ -646,12 +678,17 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
             effect, error = _signing_effect(raw, i, target)
             hold_effect = None
             hold_error = None
+            contract_error = None
             if effect:
                 hold_effect, hold_error = _signing_hold_effect(
                     holds_by_season.get(target) or {"rows": [], "exactness": "unknown"},
                     raw, i, hold_states[target])
-            if error or hold_error:
-                errors.append({"move": str(i), "error": error or hold_error})
+                if hold_error is None:
+                    contract_error = _contracted_signing_error(
+                        schedules, raw.get("player") or raw.get("label"), target,
+                        hold_states[target]["declined"])
+            if error or hold_error or contract_error:
+                errors.append({"move": str(i), "error": error or hold_error or contract_error})
             elif effect:
                 exception = str(raw.get("exception") or "cap_room").strip().lower() or "cap_room"
                 if exception not in ("cap_room", "mle", "bae", "minimum", "bird"):
@@ -681,14 +718,31 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
                         warnings.append(f"{effect['detail']} continues beyond the projection horizon")
         elif kind == "extend":
             effects, error = _extend_effects(raw, i, target, seasons, schedules, team)
+            hold_effects: list[tuple[str, dict[str, Any]]] = []
+            if not error:
+                for effect in effects:
+                    season_key = str(effect.get("season") or target)
+                    hold_effect, hold_error = _hold_extinguish_effect(
+                        holds_by_season.get(season_key) or {"rows": [], "exactness": "unknown"},
+                        effect.get("player"), i, hold_states[season_key],
+                        "extension", "extending")
+                    if hold_error:
+                        error = hold_error
+                        break
+                    if hold_effect is not None:
+                        hold_effects.append((season_key, hold_effect))
             if error:
                 errors.append({"move": str(i), "error": error})
-            for effect in effects:
-                season_key = effect.pop("season")
-                player_key = str(effect.get("detail") or "").split(" extension year")[0].strip()
-                if player_key:
-                    salary_overrides[(player_key.lower(), season_key)] = int(effect["delta"])
-                add_effect(season_key, effect)
+            else:
+                for effect in effects:
+                    season_key = effect.pop("season")
+                    player_key = str(effect.get("detail") or "").split(" extension year")[0].strip()
+                    if player_key:
+                        salary_overrides[(player_key.lower(), season_key)] = int(effect["delta"])
+                    add_effect(season_key, effect)
+                for season_key, hold_effect in hold_effects:
+                    add_effect(season_key, hold_effect)
+                    hold_states[season_key]["extinguished"].add(hold_effect["player_key"])
         elif kind == "trade_out":
             player = str(raw.get("player") or "").strip()
             total, matched, unknown = _match_trade_players(team, player, con, target)
@@ -728,18 +782,19 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
             if not schedule:
                 errors.append({"move": str(i), "error": f"could not match {player} on {team}"})
                 continue
-            salary_x = int(schedule.get("salary_by_season", {}).get(target) or 0)
-            if salary_x:
-                remove_roster_row(schedule["player"], target)
-                add_effect(target, {"move": i, "kind": "option_decision",
-                                    "detail": f"{schedule['player']} option declined",
-                                    "delta": -salary_x, "roster_delta": -1,
-                                    "exactness": "exact"})
+            option_key = normalize_name(schedule["player"])
+            if option_key in hold_states[target]["declined"]:
+                errors.append({"move": str(i), "error":
+                               f"{schedule['player']} option is already declined in this scenario"})
+                continue
+            remove_player_forward(schedule["player"], target, i, "option_decision",
+                                  f"{schedule['player']} option declined")
             hold_effect = _option_hold_effect(
                 holds_by_season.get(target) or {"rows": [], "exactness": "unknown"},
                 schedule["player"], i, hold_states[target])
             if hold_effect is not None:
                 add_effect(target, hold_effect)
+            hold_states[target]["declined"].add(option_key)
         elif kind == "renounce":
             effect, error = _renounce_effect(
                 holds_by_season.get(target) or {"rows": [], "exactness": "unknown"},

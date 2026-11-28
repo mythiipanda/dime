@@ -33,7 +33,7 @@ _MINIMUM_SCALE_2026_27 = [
     3_876_529,
 ]
 _ACTIVE_FA_TYPES = {"ufa", "rfa", "two_way"}
-_OPTION_FA_TYPES = {"player_option", "team_option"}
+_OPTION_FA_TYPES = {"player_option", "team_option", "early_termination"}
 
 
 def _tables(con) -> set[str]:
@@ -850,7 +850,7 @@ def _result(rows: list[dict[str, Any]], cap_season: str, status: str,
                 "warehouse_facts": "warehouse-derived inputs are marked estimated and carry table/column provenance",
                 "inference": "rights, rookie-scale status, service time, ordinary max tier and two-way/RFA state are approximate inferences; each row discloses its inference rule",
                 "unknowns": "rights-unknown and missing essential-service rows are not guessed; cap_hold is null and those rows are excluded from totals",
-                "option_players": "player/team-option rows are option-dependent potential holds, excluded from active baseline totals until an explicit option decline",
+                "option_players": "player/team-option and early-termination rows are option-dependent potential holds, excluded from active baseline totals until an explicit option decline",
                 "excluded": "unsigned first-round draft-rights holds and RFA qualifying-offer comparison amounts are not fabricated",
             },
             "derivation_note": note,
