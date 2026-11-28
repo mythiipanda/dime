@@ -16,7 +16,7 @@ const TEAMS = [
 ];
 
 const BASE_SEASON = "2026-27";
-const EXCEPTIONS = ["cap_room", "mle", "bae", "minimum", "bird"] as const;
+const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
 
 function cellTone(value: number, cap: number): string {
   if (value > cap) return "text-red";
@@ -422,7 +422,7 @@ export default function PlannerView() {
 
           <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline">
             <h2 className="text-[13px] font-semibold text-ink">Exceptions</h2>
-            <p className="mt-1 text-[11px] leading-[1.5] text-ink-3">Usage reflects scenario moves only; league-wide exception consumption isn&apos;t derivable from seeded transactions. MLE/BAE usage hard-caps at the first apron.</p>
+            <p className="mt-1 text-[11px] leading-[1.5] text-ink-3">Usage reflects scenario moves only; league-wide exception consumption isn&apos;t derivable from seeded transactions. Non-taxpayer MLE and BAE usage hard-cap at the first apron; taxpayer MLE hard-caps at the second.</p>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full border-collapse text-[12.5px]">
                 <thead>
@@ -434,9 +434,9 @@ export default function PlannerView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {["mle", "bae", "room"].map(name => (
+                  {["ntmle", "tmle", "bae", "room_exception"].map(name => (
                     <tr key={name} className="border-b border-line/60 last:border-0">
-                      <td className="py-2 pr-3 font-medium text-ink">{name === "mle" ? "Non-taxpayer MLE" : name === "bae" ? "Bi-annual" : "Room"}</td>
+                      <td className="py-2 pr-3 font-medium text-ink">{name === "ntmle" ? "Non-taxpayer MLE" : name === "tmle" ? "Taxpayer MLE" : name === "bae" ? "Bi-annual" : "Room"}</td>
                       {projection.seasons.map(block => {
                         const row = (block.exceptions ?? []).find(e => e.exception === name);
                         if (!row) return <td key={block.season} className="px-3 py-2 text-right text-ink-3">—</td>;

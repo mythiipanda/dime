@@ -14,6 +14,7 @@ from .cba_two_way import (
     two_way_state_for_record,
     two_way_states,
 )
+from ..signing_rules import EXCEPTION_RULES, scaled_exception_rules
 from .waivers import player_contract_tail, waiver_dead_money
 
 _SEASON_RE = _re.compile(r"^(\d{4})-(\d{2})$")
@@ -412,28 +413,35 @@ def _renounce_effect(holds: dict[str, Any], raw: dict[str, Any], index: int) -> 
             "player_key": name.lower()}, None
 
 
-_EXCEPTION_AMOUNTS_2026_27 = {"mle": 15_044_000, "bae": 5_477_000, "room": 9_366_000}
-_CAP_BASE_2026_27 = 164_961_000
+_EXCEPTION_HARD_CAP_LINE = {"first apron": "apron1", "second apron": "apron2"}
+_EXCEPTION_ALIASES = {"mle": "ntmle", "room": "room_exception"}
+_ACCEPTED_EXCEPTIONS = ("cap_room", "minimum", "bird") + tuple(EXCEPTION_RULES) + tuple(_EXCEPTION_ALIASES)
+
+
+def _canonical_exception(name: str) -> str:
+    return _EXCEPTION_ALIASES.get(name, name)
 
 
 def _exceptions_block(lines: dict[str, Any], effects: list[dict[str, Any]],
-                      pay_after: int) -> list[dict[str, Any]]:
-    ratio = lines["cap"] / _CAP_BASE_2026_27
+                      pay_after: int, season: str) -> list[dict[str, Any]]:
+    rules = scaled_exception_rules(lines, season)
     rows = []
-    for name, base in _EXCEPTION_AMOUNTS_2026_27.items():
-        amount = int(round(base * ratio, -3))
+    for name, rule in rules.items():
+        amount = int(rule["amount"])
         signings = [e for e in effects
                     if e["kind"] == "signing" and e.get("exception") == name]
         used = sum(int(e["delta"]) for e in signings)
         over = next((int(e["delta"]) for e in signings if int(e["delta"]) > amount), 0)
+        apron_line = _EXCEPTION_HARD_CAP_LINE.get(str(rule.get("apron") or ""))
         rows.append({
             "exception": name,
             "amount": amount,
+            "amount_basis": str(rule.get("amount_basis") or ""),
             "used": used,
             "remaining": max(0, amount - used),
-            "hard_caps": bool(signings) and name in ("mle", "bae"),
+            "hard_caps": bool(signings) and bool(apron_line),
             "exceeds": over or None,
-            "unavailable": pay_after > lines["apron1"] and name in ("mle", "bae"),
+            "unavailable": bool(apron_line) and pay_after > lines[apron_line],
         })
     return rows
 
@@ -558,10 +566,10 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
                 errors.append({"move": str(i), "error": error})
             elif effect:
                 exception = str(raw.get("exception") or "cap_room").strip().lower() or "cap_room"
-                if exception not in ("cap_room", "mle", "bae", "minimum", "bird"):
+                if exception not in _ACCEPTED_EXCEPTIONS:
                     errors.append({"move": str(i), "error": f"unknown exception '{exception}'"})
                     continue
-                effect["exception"] = exception
+                effect["exception"] = _canonical_exception(exception)
                 term_years = raw.get("years")
                 if isinstance(term_years, int) and term_years > 1:
                     effect["term"] = f"{term_years}_year_flat_disclosed"
@@ -685,13 +693,20 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
         pay_after = int(base["payroll"]) + sum(int(e["delta"]) for e in effects)
         roster_after = int(base["roster_count"]) + sum(int(e.get("roster_delta") or 0) for e in effects)
         state = apron_state(pay_after, lines)
-        hard_cap_triggers = sorted({e.get("exception") for e in effects
-                                    if e.get("exception") in ("mle", "bae")})
-        hard_cap_violation = ""
-        if hard_cap_triggers and pay_after > lines["apron1"]:
-            hard_cap_violation = (f"{team} is hard-capped at the first apron after using "
-                                  f"the {'/'.join(t.upper() for t in hard_cap_triggers)}. "
-                                  f"Payroll {_fmt_money(pay_after)} exceeds {_fmt_money(lines['apron1'])}")
+        hard_cap_by_apron: dict[str, set[str]] = {}
+        for e in effects:
+            rule = EXCEPTION_RULES.get(str(e.get("exception") or ""))
+            if rule and rule.get("apron"):
+                hard_cap_by_apron.setdefault(str(rule["apron"]), set()).add(str(e["exception"]))
+        hard_cap_triggers = sorted({name for names in hard_cap_by_apron.values() for name in names})
+        violations = []
+        for apron, names in sorted(hard_cap_by_apron.items()):
+            line_key = _EXCEPTION_HARD_CAP_LINE[apron]
+            if pay_after > lines[line_key]:
+                violations.append(f"{team} is hard-capped at the {apron} after using "
+                                  f"the {'/'.join(t.upper() for t in sorted(names))}. "
+                                  f"Payroll {_fmt_money(pay_after)} exceeds {_fmt_money(lines[line_key])}")
+        hard_cap_violation = " ".join(violations)
         exception_usage = sorted({e["exception"] for e in effects
                                   if e.get("exception") and e["exception"] != "cap_room"})
         season_moves = moves_by_season.get(season, [])
@@ -740,7 +755,7 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
                         for e in sorted(effects, key=lambda e: e["move"])],
             "moves_in_season": len(season_moves),
             "ordering_notes": ordering_notes,
-            "exceptions": _exceptions_block(lines, effects, pay_after),
+            "exceptions": _exceptions_block(lines, effects, pay_after, season),
             **({"trade_exceptions": disclosed}
                if (disclosed := _tpe_disclosures(
                        tpes_in, season, team,
