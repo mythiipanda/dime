@@ -1,6 +1,8 @@
 import re as _re
+from datetime import date, datetime
 from fractions import Fraction
 from typing import Any
+from zoneinfo import ZoneInfo
 
 CAP = {"cap": 164_961_000, "tax": 200_428_000,
        "apron1": 209_015_000, "apron2": 221_686_000}
@@ -60,6 +62,38 @@ _TRIGGER_LABELS = {
 }
 _NO_AVAILABLE_MATCH_RULE = ("no available salary-matching structure "
                             "(no outgoing player salary)")
+
+
+def league_today() -> date:
+    return datetime.now(ZoneInfo("America/New_York")).date()
+
+
+def parse_league_evaluation_date(value: Any) -> tuple[date | None, str | None]:
+    if value in (None, ""):
+        return league_today(), None
+    if not isinstance(value, str) or not _re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}", value):
+        return None, "evaluation_date must be YYYY-MM-DD"
+    try:
+        return date.fromisoformat(value), None
+    except ValueError:
+        return None, "evaluation_date must be YYYY-MM-DD"
+
+
+def transition_tpe_active(season: str, evaluation_day: date | None) -> bool:
+    return (str(season or "") == "2023-24" and evaluation_day is not None
+            and date(2023, 7, 1) <= evaluation_day <= date(2024, 4, 14))
+
+
+def transition_matching_state(season: str, evaluation_day: date | None,
+                              incoming: int, outgoing: int,
+                              over_apron1: bool) -> dict[str, Any]:
+    active = transition_tpe_active(season, evaluation_day)
+    applicable = (active and over_apron1 and outgoing > 0
+                  and incoming <= outgoing * 11 // 10)
+    return {"active": active,
+            "apron_match_percent": 110 if active else 100,
+            "applicable": applicable}
 
 
 def payroll_proxy_meta() -> dict[str, Any]:
@@ -151,11 +185,12 @@ def allowed_incoming(outgoing: int, over_apron1: bool,
 
 def outgoing_needed(incoming: int, over_apron1: bool,
                     cap_room: int = 0, *, season: str = "2026-27",
-                    lines: dict[str, Any] | None = None) -> int:
+                    lines: dict[str, Any] | None = None,
+                    apron_match_percent: int = 100) -> int:
     if incoming <= 0:
         return 0
     if over_apron1:
-        return incoming
+        return -(-incoming * 100 // apron_match_percent)
     if cap_room > 0 and incoming <= cap_room + 250_000:
         return 0
     band = expanded_tpe_band(season, lines)
@@ -370,9 +405,11 @@ def active_hard_cap_failure(payroll_after: int, active_hard_caps: list[str],
 
 def matching_band(outgoing: int, over_apron1: bool,
                   cap_room: int = 0, *, season: str = "2026-27",
-                  lines: dict[str, Any] | None = None) -> dict[str, Any]:
+                  lines: dict[str, Any] | None = None,
+                  apron_match_percent: int = 100) -> dict[str, Any]:
     amount, rule = allowed_incoming(
-        outgoing, over_apron1, cap_room, season=season, lines=lines)
+        outgoing, over_apron1, cap_room, season=season, lines=lines,
+        apron_match_percent=apron_match_percent)
     return {"allowed_incoming": amount, "match_rule": rule}
 
 

@@ -13,6 +13,11 @@ from ...contracts import (
     row_kind_column,
     salary_records,
 )
+from ..cap_rules import (
+    parse_league_evaluation_date as _parse_evaluation_date,
+    transition_matching_state as _transition_matching_state,
+    transition_tpe_active as _transition_tpe_active,
+)
 from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money, declare_units
 from .cap_lines import resolve_cap_lines
 from .cba_cap import (
@@ -255,14 +260,18 @@ def _tpe_creation_block(outgoing: int, incoming: int, pay_before: int,
                  f"execution date. Executed simultaneously, it generates nothing."),
     }
 
-@tool(description='Trade legality check. Player names comma separated per side.\nExact cap/tax/apron lines are resolved for the requested season; missing\ncoverage is reported as unavailable rather than substituted.\n\n2023 CBA matching below the first apron: 200 percent plus\n250k when outgoing is up to the low band, outgoing plus the mid cushion up\nto the high band, 125 percent plus 250k above that. 100 percent above the\nfirst apron, no aggregation above the second apron. Expanded matching use\nhard-caps at the first apron; cap-room absorption does not. Cash and\nexceptions stay out.')
+@tool(description='Trade legality check. Player names comma separated per side.\nExact cap/tax/apron lines are resolved for the requested season; missing\ncoverage is reported as unavailable rather than substituted. Optional\nevaluation_date is ISO YYYY-MM-DD; blank uses the current league date.\n\n2023 CBA matching below the first apron: 200 percent plus\n250k when outgoing is up to the low band, outgoing plus the mid cushion up\nto the high band, 125 percent plus 250k above that. 100 percent above the\nfirst apron, no aggregation above the second apron. Expanded matching use\nhard-caps at the first apron; cap-room absorption does not. Cash and\nexceptions stay out.')
 
 def get_trade_check(
     team_a: str = "", players_a: str = "", team_b: str = "", players_b: str = "",
-    season: str | None = None,
+    season: str | None = None, evaluation_date: str = "",
 ) -> dict[str, Any]:
     season = (str(season or "").strip() or _pkg().current_season()
               or _pkg().resolve_season(None))
+    evaluation_day, evaluation_error = _parse_evaluation_date(evaluation_date)
+    if evaluation_error:
+        return {"tool": "get_trade_check", "ok": False,
+                "error": evaluation_error}
     if not players_a and not players_b:
         return {"tool": "get_trade_check", "ok": False,
                 "error": "two teams needed"}
@@ -324,24 +333,40 @@ def get_trade_check(
     state_b = _apron_state(pay_after_b, lines)
     room_a = max(0, lines["cap"] - pay_a)
     room_b = max(0, lines["cap"] - pay_b)
+    transition_a = _transition_matching_state(
+        season, evaluation_day, out_b, out_a, bool(state_a["over_apron1"]))
+    transition_b = _transition_matching_state(
+        season, evaluation_day, out_a, out_b, bool(state_b["over_apron1"]))
+    percent_a = int(transition_a["apron_match_percent"])
+    percent_b = int(transition_b["apron_match_percent"])
     allow_a, rule_a = _allowed_incoming(
-        out_a, bool(state_a["over_apron1"]), room_a, season=season, lines=lines)
+        out_a, bool(state_a["over_apron1"]), room_a, season=season, lines=lines,
+        apron_match_percent=percent_a)
     allow_b, rule_b = _allowed_incoming(
-        out_b, bool(state_b["over_apron1"]), room_b, season=season, lines=lines)
+        out_b, bool(state_b["over_apron1"]), room_b, season=season, lines=lines,
+        apron_match_percent=percent_b)
     need_a = _outgoing_needed(
-        out_b, bool(state_a["over_apron1"]), room_a, season=season, lines=lines)
+        out_b, bool(state_a["over_apron1"]), room_a, season=season, lines=lines,
+        apron_match_percent=percent_a)
     need_b = _outgoing_needed(
-        out_a, bool(state_b["over_apron1"]), room_b, season=season, lines=lines)
+        out_a, bool(state_b["over_apron1"]), room_b, season=season, lines=lines,
+        apron_match_percent=percent_b)
     cushion_a = 0 if state_a["over_apron1"] else 250_000
     cushion_b = 0 if state_b["over_apron1"] else 250_000
     expanded_a = _used_expanded_matching(
         out_b, out_a, room_a, cushion=cushion_a)
     expanded_b = _used_expanded_matching(
         out_a, out_b, room_b, cushion=cushion_b)
+    if transition_a["applicable"]:
+        expanded_a = False
+    if transition_b["applicable"]:
+        expanded_b = False
     election_a = _matching_election(
-        out_b, out_a, room_a, cushion_a, len(names_a), expanded_a)
+        out_b, out_a, room_a, cushion_a, len(names_a), expanded_a,
+        transition_tpe=bool(transition_a["applicable"]))
     election_b = _matching_election(
-        out_a, out_b, room_b, cushion_b, len(names_b), expanded_b)
+        out_a, out_b, room_b, cushion_b, len(names_b), expanded_b,
+        transition_tpe=bool(transition_b["applicable"]))
     rule_a = _operative_match_rule(rule_a, election_a)
     rule_b = _operative_match_rule(rule_b, election_b)
     hard_cap_a = _hard_cap_consequences(
@@ -379,6 +404,8 @@ def get_trade_check(
                      "Confirm with a cap specialist."},
             "meta": {"source": source, "rules": "v1-simplified",
                      "salary_date": salary_date, "season": season,
+                     "evaluation_date": evaluation_day.isoformat(),
+                     "transition_tpe_active": _transition_tpe_active(season, evaluation_day),
                      "cap_lines": lines,
                      "cap_lines_source": cap_resolution["source"],
                      "cap_lines_projected": cap_resolution["projected"],
@@ -397,7 +424,7 @@ _TRADE_PARTNER_DISCLAIMER = (
 def _partner_package_rows(team: str, roster: list[dict], incoming: int,
                           pay_a: int, room_a: int, pay_b: int, room_b: int,
                           limit: int, lines: dict[str, Any],
-                          season: str) -> list[dict]:
+                          season: str, apron_match_percent: int) -> list[dict]:
     paid = [p for p in roster
             if isinstance(p.get("salary"), (int, float)) and p["salary"] > 0]
     paid.sort(key=lambda p: int(p["salary"]))
@@ -411,10 +438,10 @@ def _partner_package_rows(team: str, roster: list[dict], incoming: int,
                 continue
             allow_a, _ = _allowed_incoming(
                 incoming, bool(state_a["over_apron1"]), room_a,
-                season=season, lines=lines)
+                season=season, lines=lines, apron_match_percent=apron_match_percent)
             allow_b, rule_b = _allowed_incoming(
                 total, bool(state_b["over_apron1"]), room_b,
-                season=season, lines=lines)
+                season=season, lines=lines, apron_match_percent=apron_match_percent)
             if total > allow_a or allow_b < incoming:
                 continue
             fits.append((total, list(combo), size, rule_b, state_b))
@@ -433,13 +460,19 @@ def _partner_package_rows(team: str, roster: list[dict], incoming: int,
       'exact cap/tax/apron lines are resolved for the requested season and '
       'missing coverage is reported as unavailable rather than substituted; teams '
       'optionally restricts partners (comma-separated abbreviations); '
-      'max_packages caps rows per team (default 3). Each row is a roster '
+      'max_packages caps rows per team (default 3); evaluation_date is ISO '
+      'YYYY-MM-DD, blank uses the current league date. Each row is a roster '
       'package (up to 3 players) whose salary satisfies both sides\' matching '
       'rules under the same simplified 2023 CBA as get_trade_check.')
 def get_trade_partners(player: str = "", season: str | None = None,
-                       teams: str = "", max_packages: int = 3) -> dict[str, Any]:
+                       teams: str = "", max_packages: int = 3,
+                       evaluation_date: str = "") -> dict[str, Any]:
     season = (str(season or "").strip() or _pkg().current_season()
               or _pkg().resolve_season(None))
+    evaluation_day, evaluation_error = _parse_evaluation_date(evaluation_date)
+    if evaluation_error:
+        return {"tool": "get_trade_partners", "ok": False,
+                "error": evaluation_error}
     if not str(player or "").strip():
         return {"tool": "get_trade_partners", "ok": False,
                 "error": "player needed"}
@@ -479,8 +512,11 @@ def get_trade_partners(player: str = "", season: str | None = None,
         room_a = max(0, lines["cap"] - pay_a)
         expanded_a, rule_expanded_a = _allowed_incoming(
             incoming, False, room_a, season=season, lines=lines)
+        apron_match_percent = (110 if _transition_tpe_active(season, evaluation_day)
+                               else 100)
         strict_a, rule_strict_a = _allowed_incoming(
-            incoming, True, room_a, season=season, lines=lines)
+            incoming, True, room_a, season=season, lines=lines,
+            apron_match_percent=apron_match_percent)
         below_apron_max = lines["apron1"] - pay_a + incoming
         if min(expanded_a, below_apron_max) >= strict_a:
             allow_a = min(expanded_a, below_apron_max)
@@ -498,7 +534,7 @@ def get_trade_partners(player: str = "", season: str | None = None,
             room_b = max(0, lines["cap"] - pay_b)
             packages = _partner_package_rows(
                 team, roster, incoming, pay_a, room_a, pay_b, room_b, limit,
-                lines, season)
+                lines, season, apron_match_percent)
             if packages:
                 rows.extend(packages)
             else:
@@ -509,6 +545,8 @@ def get_trade_partners(player: str = "", season: str | None = None,
             "rows": rows,
             "meta": {"source": source, "salary_date": salary_date,
                      "season": season, "rules": "v1-simplified",
+                     "evaluation_date": evaluation_day.isoformat(),
+                     "transition_tpe_active": _transition_tpe_active(season, evaluation_day),
                      "cap_lines": lines,
                      "cap_lines_source": cap_resolution["source"],
                      "cap_lines_projected": cap_resolution["projected"],

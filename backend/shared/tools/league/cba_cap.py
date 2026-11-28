@@ -409,9 +409,11 @@ def _payroll(team: str, con: object = None,
 
 def _outgoing_needed(incoming: int, over_apron1: bool,
                      cap_room: int = 0, *, season: str = "2026-27",
-                     lines: dict[str, Any] | None = None) -> int:
+                     lines: dict[str, Any] | None = None,
+                     apron_match_percent: int = 100) -> int:
     return _seasoned_outgoing_needed(
-        incoming, over_apron1, cap_room, season=season, lines=lines)
+        incoming, over_apron1, cap_room, season=season, lines=lines,
+        apron_match_percent=apron_match_percent)
 
 
 def _season_player_team(con: object, name: str, season: str,

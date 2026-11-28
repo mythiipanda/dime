@@ -30,6 +30,23 @@ def memory_salary_con():
     return con
 
 
+def memory_transition_con():
+    import duckdb
+    con = duckdb.connect(":memory:")
+    con.execute(
+        "CREATE TABLE silver_salaries ("
+        "PLAYER_NAME VARCHAR, TEAM VARCHAR, PLAYER_ID BIGINT, GUARANTEED BIGINT, "
+        "SALARY_2023_24 BIGINT)")
+    rows = [("Alpha One", "BOS", 1, 20_000_000, 20_000_000),
+            ("Gamma Two", "MIA", 2, 22_000_000, 22_000_000)]
+    rows += [(f"BOS Filler {index}", "BOS", 100 + index,
+              15_500_000, 15_500_000) for index in range(10)]
+    rows += [(f"MIA Filler {index}", "MIA", 200 + index,
+              12_800_000, 12_800_000) for index in range(10)]
+    con.executemany("INSERT INTO silver_salaries VALUES (?, ?, ?, ?, ?)", rows)
+    return con
+
+
 def memory_dead_money_con():
     import duckdb
     con = duckdb.connect(":memory:")
@@ -63,6 +80,33 @@ def memory_component_probe_con(column_name="ROW_KIND", dead_kind="dead_money"):
     con.execute(
         "INSERT INTO silver_cap_room VALUES ('TST', '2026-27', 3000000, 9000000)")
     return con
+
+
+def test_cap_sheet_scenario_evaluation_date_controls_transition_matching():
+    from shared.tools.league.cap_sheet import evaluate_cap_scenario
+
+    payload = {
+        "team": "BOS", "season": "2023-24",
+        "moves": [{"kind": "trade_out", "player": "Alpha One"},
+                  {"kind": "trade_in", "player": "Gamma Two"}]}
+    con = memory_transition_con()
+    try:
+        in_window = evaluate_cap_scenario(
+            con, {**payload, "evaluation_date": "2024-01-15"})
+        after_cutoff = evaluate_cap_scenario(
+            con, {**payload, "evaluation_date": "2024-04-15"})
+        omitted = evaluate_cap_scenario(con, payload)
+    finally:
+        con.close()
+    assert in_window["matching"]["legal"] is True
+    assert in_window["matching"]["allowed_incoming"] == 22_000_000
+    assert in_window["matching"]["matching_structure"] == "transition_tpe"
+    assert in_window["meta"]["transition_tpe_active"] is True
+    assert after_cutoff["matching"]["legal"] is False
+    assert after_cutoff["matching"]["allowed_incoming"] == 20_000_000
+    assert after_cutoff["meta"]["transition_tpe_active"] is False
+    assert omitted["matching"]["legal"] is False
+    assert omitted["meta"]["transition_tpe_active"] is False
 
 
 def test_future_option_decision_uses_option_year_salary_and_baseline():

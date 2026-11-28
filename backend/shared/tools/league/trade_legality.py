@@ -11,7 +11,10 @@ from langchain_core.tools import tool
 from ...contracts import canonical_team_abbr
 from ..cap_rules import (
     matching_election as _matching_election,
+    parse_league_evaluation_date as _parse_evaluation_date,
     payroll_proxy_meta as _payroll_proxy_meta,
+    transition_matching_state as _transition_matching_state,
+    transition_tpe_active as _transition_tpe_active,
 )
 from ._helpers import _owned_connection, _pkg, declare_money
 from .cap_lines import resolve_cap_lines
@@ -146,12 +149,6 @@ def _iso_date(value: Any) -> date | None:
     except ValueError:
         return None
 
-
-def _today() -> date:
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-
-    return datetime.now(ZoneInfo("America/New_York")).date()
 
 
 def _nth_weekday(year: int, month: int, weekday: int,
@@ -545,10 +542,6 @@ def _salary_season_start(season: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def _transition_tpe_active(season: str, evaluation_day: date | None) -> bool:
-    return (str(season or "") == "2023-24" and evaluation_day is not None
-            and date(2023, 7, 1) <= evaluation_day <= date(2024, 4, 14))
-
 
 def _trade_error(error: str, reason: str | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"tool": "get_trade_legality", "ok": False,
@@ -569,14 +562,6 @@ def _parse_trade_args(legs: str, cash: str, tpe: str,
         parsed.append(value)
     return parsed, None
 
-
-def _parse_evaluation_date(value: Any) -> tuple[date | None, str | None]:
-    if value in (None, ""):
-        return _today(), None
-    parsed = _iso_date(value)
-    if parsed is None:
-        return None, "evaluation_date must be YYYY-MM-DD"
-    return parsed, None
 
 
 def _parse_moves(rows: Any) -> tuple[list[dict[str, Any]], str | None]:
@@ -849,6 +834,21 @@ def _future_pick_issues(team: str, picks_out: list[dict[str, Any]],
             if pick["year"] > season_start + _STEPIEN_WINDOW]
 
 
+def _side_movement(team: str, moves: list[dict[str, Any]],
+                   cash_moves: list[dict[str, Any]]) -> tuple[int, int, list[dict[str, Any]], list[dict[str, Any]]]:
+    cash_out = sum(cash["amount"] for cash in cash_moves
+                   if canonical_team_abbr(cash["from"]) == team)
+    cash_in = sum(cash["amount"] for cash in cash_moves
+                  if canonical_team_abbr(cash["to"]) == team)
+    picks_out = [pick for move in moves
+                 if canonical_team_abbr(move["from"]) == team
+                 for pick in move["picks"]]
+    picks_in = [pick for move in moves
+                if canonical_team_abbr(move["to"]) == team
+                for pick in move["picks"]]
+    return cash_out, cash_in, picks_out, picks_in
+
+
 def _evaluate_team(team: str, side: dict[str, Any],
                    moves: list[dict[str, Any]],
                    cash_moves: list[dict[str, Any]],
@@ -867,8 +867,11 @@ def _evaluate_team(team: str, side: dict[str, Any],
     state_after = _apron_state(pay_after, lines)
     state_before = _apron_state(side["pay_before"], lines)
     room_before = max(0, lines["cap"] - side["pay_before"])
-    transition_active = _transition_tpe_active(season, evaluation_day)
-    apron_match_percent = 110 if transition_active else 100
+    transition = _transition_matching_state(
+        season, evaluation_day, side["in_total"], out_eff,
+        bool(state_after["over_apron1"]))
+    transition_active = bool(transition["active"])
+    apron_match_percent = int(transition["apron_match_percent"])
     allow, rule = _allowed_incoming(
         out_eff, bool(state_after["over_apron1"]), room_before,
         season=season, lines=lines, apron_match_percent=apron_match_percent)
@@ -888,23 +891,11 @@ def _evaluate_team(team: str, side: dict[str, Any],
     salary_fit = (elected is not None) and _placement_fits(
         incoming_salaries, [allow] + elected_capacities, required_tpe_bins)
     aggregates = len(side["out_names"]) > 1
-    cash_out = sum(cash["amount"] for cash in cash_moves
-                   if canonical_team_abbr(cash["from"]) == team)
-    cash_in = sum(cash["amount"] for cash in cash_moves
-                  if canonical_team_abbr(cash["to"]) == team)
-    picks_out = [pick for move in moves
-                 if canonical_team_abbr(move["from"]) == team
-                 for pick in move["picks"]]
-    picks_in = [pick for move in moves
-                if canonical_team_abbr(move["to"]) == team
-                for pick in move["picks"]]
+    cash_out, cash_in, picks_out, picks_in = _side_movement(
+        team, moves, cash_moves)
     is_snt_receiver = team == canonical_team_abbr(snt_receiver)
     cushion = 0 if state_after["over_apron1"] else _TPE_CUSHION
-    transition_limit = out_eff * 11 // 10
-    transition_applicable = (transition_active
-                             and bool(state_after["over_apron1"])
-                             and out_eff > 0
-                             and side["in_total"] <= transition_limit)
+    transition_applicable = bool(transition["applicable"])
     expanded_matching = _expanded_matching_use(
         incoming_salaries, side["in_total"], out_eff, room_before,
         elected_capacities, required_tpe_bins, cushion)

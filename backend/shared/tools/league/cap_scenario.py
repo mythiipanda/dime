@@ -1,4 +1,5 @@
 import re as _re
+from datetime import date
 from typing import Any
 
 from langchain_core.tools import tool
@@ -32,8 +33,11 @@ from .cba_cap import (
 from ..cap_rules import (
     apron_state as _apron_state_for_lines,
     cba_restrictions as _scenario_restrictions,
+    parse_league_evaluation_date as _parse_evaluation_date,
     roster_issues as _roster_issues,
     scenario_trace,
+    transition_matching_state as _transition_matching_state,
+    transition_tpe_active as _transition_tpe_active,
 )
 from ..signing_rules import (
     SIGNING_PROXY_DISCLOSURE,
@@ -159,6 +163,51 @@ def _validate_legacy_signings(team: str, moves: list[dict[str, Any]],
             "advisory": advisory, "hard_cap": _merge_cap_labels(*triggers)}
 
 
+def _trade_matching_result(team: str, trade_names: list[str],
+                           in_names: list[str], trade_total: int,
+                           in_total: int, pay_after: int,
+                           state_after: dict[str, Any], room_before: int,
+                           season: str, evaluation_day: date | None,
+                           lines: dict[str, Any]) -> tuple[dict[str, Any], str, list[str]]:
+    aggregates = len(trade_names) > 1
+    cushion = 0 if state_after["over_apron1"] else 250_000
+    transition = _transition_matching_state(
+        season, evaluation_day, in_total, trade_total,
+        bool(state_after["over_apron1"]))
+    expanded_matching = _used_expanded_matching(
+        in_total, trade_total, room_before, cushion=cushion)
+    if transition["applicable"]:
+        expanded_matching = False
+    election = _matching_election(
+        in_total, trade_total, room_before, cushion,
+        len(trade_names), expanded_matching,
+        transition_tpe=bool(transition["applicable"]))
+    consequence = _hard_cap_consequences(
+        team.upper(), pay_after, aggregates=aggregates,
+        expanded_matching=expanded_matching, lines=lines)
+    hard_cap = consequence["hard_cap"]
+    issues = list(consequence["issues"])
+    if state_after["over_apron2"] and aggregates:
+        issues.append("cannot aggregate salaries above the second apron")
+        matching = {"incoming": in_total, "outgoing": trade_total,
+                    "legal": False, "match_rule": "no aggregation (above the second apron)",
+                    "allowed_incoming": 0, **election}
+        return matching, hard_cap, issues
+    allow, rule = _allowed_incoming(
+        trade_total, bool(state_after["over_apron1"]), room_before,
+        season=season, lines=lines,
+        apron_match_percent=int(transition["apron_match_percent"]))
+    rule = _operative_match_rule(rule, election)
+    matching = {"incoming": in_total, "outgoing": trade_total,
+                "allowed_incoming": allow, "match_rule": rule,
+                "legal": in_total <= allow, **election}
+    if not matching["legal"]:
+        issues.append(
+            f"{team.upper()} takes back too much "
+            f"(${in_total:,} vs {allow:,} allowed under {rule})")
+    return matching, hard_cap, issues
+
+
 @tool(description='Cap-scenario arithmetic for one team. "signings" takes '
     'comma-separated amounts or name=amount pairs like "Player=12M, 3000000"; '
     'this compatibility grammar is validated as mechanism auto with a one-year '
@@ -182,12 +231,13 @@ def _validate_legacy_signings(team: str, moves: list[dict[str, Any]],
     'for $12M?", "what happens to Phoenix payroll if they waive Beal?", '
     '"does taking back $30M push DEN over the second apron?" It computes '
     'post-move apron status and CBA restrictions directly - do not rebuild '
-    'that arithmetic from get_cap_ledger rows.')
+    'that arithmetic from get_cap_ledger rows. Optional evaluation_date is ISO '
+    'YYYY-MM-DD; blank uses the current league date.')
 def get_cap_scenario(team: str = "", signings: str = "",
                      in_players: str = "", trade_out_players: str = "",
                      waive_players: str = "", season: str | None = None,
                      stretch: bool = False, waiver_date: str = "",
-                     out_players: str = "") -> dict[str, Any]:
+                     out_players: str = "", evaluation_date: str = "") -> dict[str, Any]:
     team = str(team or "").strip()
     trade_out_players = str(trade_out_players or "").strip()
     waive_players = str(waive_players or "").strip()
@@ -203,6 +253,10 @@ def get_cap_scenario(team: str = "", signings: str = "",
         return {"tool": "get_cap_scenario", "ok": False,
                 "error": "no moves given - pass signings, in_players, "
                          "trade_out_players or waive_players"}
+    evaluation_day, evaluation_error = _parse_evaluation_date(evaluation_date)
+    if evaluation_error:
+        return {"tool": "get_cap_scenario", "ok": False,
+                "error": evaluation_error}
     if stretch and not waive_players:
         return {"tool": "get_cap_scenario", "ok": False,
                 "error": "stretch requires waive_players"}
@@ -352,34 +406,10 @@ def get_cap_scenario(team: str = "", signings: str = "",
     matching: dict[str, Any] | None = None
     hard_cap = ""
     if trade_names and in_names:
-        aggregates = len(trade_names) > 1
-        cushion = 0 if state_after["over_apron1"] else 250_000
-        expanded_matching = _used_expanded_matching(
-            in_total, trade_total, room_before, cushion=cushion)
-        election = _matching_election(
-            in_total, trade_total, room_before, cushion,
-            len(trade_names), expanded_matching)
-        consequence = _hard_cap_consequences(
-            team.upper(), pay_after, aggregates=aggregates,
-            expanded_matching=expanded_matching, lines=lines)
-        hard_cap = consequence["hard_cap"]
-        issues.extend(consequence["issues"])
-        if state_after["over_apron2"] and aggregates:
-            issues.append("cannot aggregate salaries above the second apron")
-            matching = {"incoming": in_total, "outgoing": trade_total,
-                        "legal": False, "match_rule": "no aggregation (above the second apron)",
-                        "allowed_incoming": 0, **election}
-        else:
-            allow, rule = _allowed_incoming(
-                trade_total, bool(state_after["over_apron1"]), room_before)
-            rule = _operative_match_rule(rule, election)
-            matching = {"incoming": in_total, "outgoing": trade_total,
-                        "allowed_incoming": allow, "match_rule": rule,
-                        "legal": in_total <= allow, **election}
-            if not matching["legal"]:
-                issues.append(
-                    f"{team.upper()} takes back too much "
-                    f"(${in_total:,} vs {allow:,} allowed under {rule})")
+        matching, hard_cap, matching_issues = _trade_matching_result(
+            team, trade_names, in_names, trade_total, in_total, pay_after,
+            state_after, room_before, season, evaluation_day, lines)
+        issues.extend(matching_issues)
     hard_cap = _merge_cap_labels(hard_cap, signing_validation["hard_cap"])
     issues.extend(signing_validation["blocking"])
     roster_before = len(roster)
@@ -438,6 +468,8 @@ def get_cap_scenario(team: str = "", signings: str = "",
         "advisory_issues": signing_validation["advisory"],
         "meta": {"source": source, "rules": "v2-2023cba",
                  "salary_date": salary_date, "season": season,
+                 "evaluation_date": evaluation_day.isoformat(),
+                 "transition_tpe_active": _transition_tpe_active(season, evaluation_day),
                  "signing_validation_version": SIGNING_VALIDATION_VERSION,
                  "signing_proxy_disclosure": SIGNING_PROXY_DISCLOSURE,
                  "cap_lines": lines,

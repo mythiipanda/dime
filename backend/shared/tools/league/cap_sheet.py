@@ -9,9 +9,12 @@ from ..cap_rules import (
     matching_band,
     matching_election,
     operative_match_rule,
+    parse_league_evaluation_date,
     payroll_proxy_meta,
     roster_issues,
     scenario_trace,
+    transition_matching_state,
+    transition_tpe_active,
     used_expanded_matching,
 )
 from ..signing_rules import (
@@ -694,6 +697,7 @@ def _ensure_trade_group(sequence: dict[str, Any], move_index: int,
             "cap_room_before": int(lines["cap"]) - team_salary,
             "in_names": [], "out_names": [],
             "in_total": 0, "out_total": 0,
+            "evaluation_day": sequence.get("evaluation_day"),
         }
         sequence["trade_group"] = group
     return group
@@ -715,11 +719,17 @@ def _trade_matching_verdict(team: str, group: dict[str, Any],
     room_before = max(0, int(group.get("cap_room_before", lines["cap"] - payroll_before)))
     aggregates = len(group["out_names"]) > 1
     cushion = 0 if post_state["over_apron1"] else 250_000
+    transition = transition_matching_state(
+        season, group.get("evaluation_day"), in_total, out_total,
+        bool(post_state["over_apron1"]))
     expanded_matching = used_expanded_matching(
         in_total, out_total, room_before, cushion=cushion)
+    if transition["applicable"]:
+        expanded_matching = False
     election = matching_election(
         in_total, out_total, room_before, cushion,
-        len(group["out_names"]), expanded_matching)
+        len(group["out_names"]), expanded_matching,
+        transition_tpe=bool(transition["applicable"]))
     issues: list[str] = []
     if post_state["over_apron2"] and aggregates:
         issues.append("cannot aggregate salaries above the second apron")
@@ -729,7 +739,8 @@ def _trade_matching_verdict(team: str, group: dict[str, Any],
     else:
         band = matching_band(
             out_total, bool(post_state["over_apron1"]), room_before,
-            season=season, lines=lines)
+            season=season, lines=lines,
+            apron_match_percent=int(transition["apron_match_percent"]))
         rule = operative_match_rule(band["match_rule"], election)
         matching = {"incoming": in_total, "outgoing": out_total,
                     "allowed_incoming": band["allowed_incoming"],
@@ -1124,6 +1135,10 @@ def _scenario_result(con, team: str, season: str, requested_season: str,
             "advisory_issues": sequence["signing_advisory"],
             "meta": {"source": _payroll_source(con), "salary_date": _salary_date(con),
                      "requested_season": requested_season,
+                     "evaluation_date": (sequence.get("evaluation_day").isoformat()
+                                          if sequence.get("evaluation_day") else None),
+                     "transition_tpe_active": transition_tpe_active(
+                         season, sequence.get("evaluation_day")),
                      "signing_validation_version": SIGNING_VALIDATION_VERSION,
                      "signing_proxy_disclosure": SIGNING_PROXY_DISCLOSURE,
                      "hard_cap_state_basis": "caller-order scenario sequence",
@@ -1152,6 +1167,10 @@ def evaluate_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
         payload.get("waiver_date"), season)
     if waiver_timing_error:
         return {"ok": False, "error": waiver_timing_error}
+    evaluation_day, evaluation_error = parse_league_evaluation_date(
+        payload.get("evaluation_date"))
+    if evaluation_error:
+        return {"ok": False, "error": evaluation_error}
     lines_res = cap_lines_for_season(con, season)
     if not lines_res["ok"]:
         return {"ok": False, "error": lines_res["error"],
@@ -1170,6 +1189,7 @@ def evaluate_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
     sequence = _initial_sequence_state(
         payload, pay_before, initial_errors,
         list(hold_payload.get("rows") or []), charge_inputs, len(roster))
+    sequence["evaluation_day"] = evaluation_day
     sequence["cap_hold_meta"] = hold_payload.get("meta") or {}
     sequence["exception_amounts"] = exception_amounts_for_season(con, season)
     for move_index, raw in enumerate(moves_in):

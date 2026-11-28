@@ -94,24 +94,57 @@ def _seed_trade(monkeypatch, tmp_path, rows):
 def _season_roster(team, payroll, stars):
     rows = [(name, team, salary) for name, salary in stars]
     filler = payroll - sum(salary for _, salary in stars)
-    per = filler // 10
+    per, remainder = divmod(filler, 10)
     rows += [(f"{team} Filler {index}", team, per) for index in range(10)]
+    name, row_team, salary = rows[-10]
+    rows[-10] = (name, row_team, salary + remainder)
     return rows
+
+
+def _seed_swap(monkeypatch, tmp_path, bos_payroll, alpha_salary,
+               mia_payroll, gamma_salary):
+    _seed_trade(
+        monkeypatch, tmp_path,
+        _season_roster("BOS", bos_payroll, [("Alpha One", alpha_salary)])
+        + _season_roster("MIA", mia_payroll, [("Gamma Two", gamma_salary)]))
 
 
 def _swap_result(monkeypatch, tmp_path, season, bos_payroll, alpha_salary,
                  mia_payroll, gamma_salary, evaluation_date=""):
     from shared.tools import get_trade_legality
 
-    _seed_trade(
-        monkeypatch, tmp_path,
-        _season_roster("BOS", bos_payroll, [("Alpha One", alpha_salary)])
-        + _season_roster("MIA", mia_payroll, [("Gamma Two", gamma_salary)]))
+    _seed_swap(monkeypatch, tmp_path, bos_payroll, alpha_salary,
+               mia_payroll, gamma_salary)
     return get_trade_legality.invoke({
         "legs": ('[{"from":"BOS","to":"MIA","players":"Alpha One"},'
                  '{"from":"MIA","to":"BOS","players":"Gamma Two"}]'),
         "season": season,
         "evaluation_date": evaluation_date,
+    })
+
+
+def _trade_check_swap(monkeypatch, tmp_path, season, bos_payroll, alpha_salary,
+                      mia_payroll, gamma_salary, evaluation_date=""):
+    from shared.tools import get_trade_check
+
+    _seed_swap(monkeypatch, tmp_path, bos_payroll, alpha_salary,
+               mia_payroll, gamma_salary)
+    return get_trade_check.invoke({
+        "team_a": "BOS", "players_a": "Alpha One",
+        "team_b": "MIA", "players_b": "Gamma Two",
+        "season": season, "evaluation_date": evaluation_date,
+    })
+
+
+def _cap_scenario_swap(monkeypatch, tmp_path, season, bos_payroll,
+                       alpha_salary, mia_payroll, gamma_salary):
+    from shared.tools import get_cap_scenario
+
+    _seed_swap(monkeypatch, tmp_path, bos_payroll, alpha_salary,
+               mia_payroll, gamma_salary)
+    return get_cap_scenario.invoke({
+        "team": "BOS", "trade_out_players": "Alpha One",
+        "in_players": "Gamma Two", "season": season,
     })
 
 
@@ -179,6 +212,69 @@ def test_2023_24_transition_100_percent_after_regular_season(
     assert bos["matching_ok"] is False
     assert out["legal"] is False
     assert out["meta"]["transition_tpe_active"] is False
+
+
+def test_cap_scenario_uses_2023_24_seasonal_expanded_maximum(
+        monkeypatch, tmp_path):
+    lines = CAP_LINES["2023-24"]
+    bos_payroll = lines["apron1"] - 7_500_000 - 50_000
+    exact = _cap_scenario_swap(
+        monkeypatch, tmp_path, "2023-24", bos_payroll, 20_000_000,
+        150_000_000, 27_500_000)
+    assert exact["ok"] is True
+    assert exact["matching"]["allowed_incoming"] == 27_500_000
+    assert exact["matching"]["legal"] is True, exact["issues"]
+    over_one = _cap_scenario_swap(
+        monkeypatch, tmp_path, "2023-24", bos_payroll, 20_000_000,
+        150_000_000, 27_500_001)
+    assert over_one["matching"]["allowed_incoming"] == 27_500_000
+    assert over_one["matching"]["legal"] is False
+    over_band = _cap_scenario_swap(
+        monkeypatch, tmp_path, "2023-24", bos_payroll, 20_000_000,
+        150_000_000, 28_000_000)
+    assert over_band["matching"]["legal"] is False
+
+
+def test_trade_check_evaluation_date_matches_trade_legality_transition(
+        monkeypatch, tmp_path):
+    legality = _swap_result(
+        monkeypatch, tmp_path, "2023-24", 175_000_000, 20_000_000,
+        150_000_000, 22_000_000, evaluation_date="2024-01-15")
+    check = _trade_check_swap(
+        monkeypatch, tmp_path, "2023-24", 175_000_000, 20_000_000,
+        150_000_000, 22_000_000, evaluation_date="2024-01-15")
+    assert legality["legal"] is True, legality["issues"]
+    assert check["rows"]["legal"] is True, check["rows"]["issues"]
+    side = check["rows"]["team_a"]
+    assert side["allowed_in"] == 22_000_000
+    assert side["matching_structure"] == "transition_tpe"
+    assert "110%" in side["match_rule"]
+    assert check["meta"]["transition_tpe_active"] is True
+
+    legality_after = _swap_result(
+        monkeypatch, tmp_path, "2023-24", 175_000_000, 20_000_000,
+        150_000_000, 22_000_000, evaluation_date="2024-04-15")
+    check_after = _trade_check_swap(
+        monkeypatch, tmp_path, "2023-24", 175_000_000, 20_000_000,
+        150_000_000, 22_000_000, evaluation_date="2024-04-15")
+    assert legality_after["legal"] is False
+    assert check_after["rows"]["legal"] is False
+    assert check_after["rows"]["team_a"]["allowed_in"] == 20_000_000
+    assert check_after["meta"]["transition_tpe_active"] is False
+
+    check_default = _trade_check_swap(
+        monkeypatch, tmp_path, "2023-24", 175_000_000, 20_000_000,
+        150_000_000, 22_000_000)
+    assert check_default["rows"]["legal"] is False
+    assert check_default["rows"]["team_a"]["allowed_in"] == 20_000_000
+
+
+def test_trade_check_rejects_invalid_evaluation_date(monkeypatch, tmp_path):
+    out = _trade_check_swap(
+        monkeypatch, tmp_path, "2023-24", 175_000_000, 20_000_000,
+        150_000_000, 22_000_000, evaluation_date="01/15/2024")
+    assert out["ok"] is False
+    assert out["error"] == "evaluation_date must be YYYY-MM-DD"
 
 
 @pytest.mark.parametrize(("season", "mechanism", "amount"), EXCEPTION_CASES)
