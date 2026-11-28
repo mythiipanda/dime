@@ -79,8 +79,19 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
     ];
   },
   custom_data: (d) => {
+    const raw = Array.isArray(d.artifacts) ? d.artifacts : [];
+    for (const entry of raw) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const grant = entry as Record<string, unknown>;
+      if (grant.kind === "object_grant" && typeof grant.object_id === "string" && typeof grant.owner_token === "string") {
+        try {
+          window.localStorage.setItem(`dime_object_token:${grant.object_id}`, grant.owner_token);
+        } catch {}
+      }
+    }
+    const visible = raw.filter((entry) => !(typeof entry === "object" && entry !== null && (entry as Record<string, unknown>).kind === "object_grant"));
     const derived = deriveArtifacts(d.tables);
-    const resolved = asResolvedArtifacts(d.artifacts);
+    const resolved = asResolvedArtifacts(visible);
     return [...derived, ...resolved].map((artifact) => ({
       type: "artifact",
       artifact,
