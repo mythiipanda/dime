@@ -22,6 +22,7 @@ export function ComposerClient() {
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean } | { phase: "error" }>({ phase: "idle" });
   const [syncNote, setSyncNote] = useState("");
   const [stalePins, setStalePins] = useState<Record<number, boolean>>({});
+  const [pinTitles, setPinTitles] = useState<Record<number, string>>({});
   const dirty = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -63,10 +64,11 @@ export function ComposerClient() {
     void Promise.all(pins.map(async ({ section, index }) => {
       const object = await fetchOwnedObject(section.object_id);
       const stale = Boolean(object?.updated_at && section.since && object.updated_at > section.since);
-      return [index, stale] as const;
+      return [index, stale, object?.title ?? null] as const;
     })).then((entries) => {
       if (cancelled) return;
-      setStalePins(Object.fromEntries(entries));
+      setStalePins(Object.fromEntries(entries.map(([index, stale]) => [index, stale])));
+      setPinTitles(Object.fromEntries(entries.filter((entry) => Boolean(entry[2])).map(([index, , objectTitle]) => [index, objectTitle as string])));
     });
     return () => {
       cancelled = true;
@@ -177,7 +179,7 @@ export function ComposerClient() {
             </div>
             {section.kind === "pin" ? (
               <div className="mt-2">
-                <p className="font-mono text-[11px] text-ink-2">{section.object_id}</p>
+                <p className="text-[12.5px] font-medium text-ink">{pinTitles[index] ?? "Shared object"}</p>
                 <input
                   className="mt-1.5 w-full rounded-[7px] border border-line bg-field px-2 py-1 text-[12px] text-ink-2"
                   placeholder="A note the recipient reads with this section"
