@@ -98,11 +98,11 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
   );
 }
 
-function captureDisclosure(object: { pinned?: boolean; pinned_at?: string; newer_exists?: boolean; updated_at: string }) {
+function captureDisclosure(object: { pinned?: boolean; pinned_at?: string; newer_exists?: boolean; warehouse_moved?: boolean; updated_at: string }) {
   if (!object.pinned || !object.pinned_at) return null;
   return (
     <span className="w-full text-[11px] leading-[1.5] text-ink-3">
-      captured {sharedDate(object.pinned_at)}{object.newer_exists ? " · the author has continued editing since this capture" : ""}
+      captured {sharedDate(object.pinned_at)}{object.newer_exists ? " · the author has continued editing since this capture" : ""}{object.warehouse_moved ? " · the warehouse has been updated since this capture — the figures are the capture's, not current" : ""}
     </span>
   );
 }

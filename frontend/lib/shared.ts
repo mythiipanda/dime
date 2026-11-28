@@ -18,6 +18,7 @@ export type SharedObject = {
   pinned?: boolean;
   pinned_at?: string;
   newer_exists?: boolean;
+  warehouse_moved?: boolean;
 };
 
 export type SharedTradeLeg = {
@@ -41,6 +42,7 @@ export type SharedTradeObject = {
   pinned?: boolean;
   pinned_at?: string;
   newer_exists?: boolean;
+  warehouse_moved?: boolean;
 };
 
 export type TradeLegTeamRow = {
@@ -128,6 +130,7 @@ export type SharedReportObject = {
   pinned?: boolean;
   pinned_at?: string;
   newer_exists?: boolean;
+  warehouse_moved?: boolean;
 };
 
 export type SharedScenarioState =
@@ -244,6 +247,16 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
   }
   if (envelope.archived) return { status: "archived", object: envelope };
 
+  let warehouseMoved = false;
+  const basis = envelope.payload && typeof envelope.payload === "object" ? (envelope.payload as Record<string, unknown>).basis as { warehouse_revision?: string } | undefined : undefined;
+  if (basis?.warehouse_revision) {
+    try {
+      const basisResponse = await fetchImpl(`${backend}/api/warehouse/basis`, { cache: "no-store" });
+      const basisBody = await basisResponse.json().catch(() => null);
+      if (basisResponse.ok && basisBody?.warehouse_revision && basisBody.warehouse_revision !== basis.warehouse_revision) warehouseMoved = true;
+    } catch {}
+  }
+
   if (envelope.kind === "report") {
     const payload = envelope.payload;
     if (!payload || !Array.isArray(payload.sections)) return { status: "unavailable" };
@@ -258,6 +271,7 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
       ...(body3.pinned === true ? { pinned: true } : {}),
       ...(typeof body3.pinned_at === "string" ? { pinned_at: body3.pinned_at } : {}),
       ...(body3.newer_exists === true ? { newer_exists: true } : {}),
+      ...(warehouseMoved ? { warehouse_moved: true } : {}),
     };
     return { status: "ok-report", object };
   }
@@ -432,5 +446,6 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
   } catch {
     evaluation = null;
   }
+  if (warehouseMoved) (object as { warehouse_moved?: boolean }).warehouse_moved = true;
   return { status: "ok", object, evaluation };
 });
