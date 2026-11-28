@@ -226,7 +226,12 @@ export function getClientId(): string {
   if (typeof window === "undefined") return "";
   let id = window.localStorage.getItem("dime_client");
   if (!id) {
-    id = (window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`).slice(0, 64);
+    id = (window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`).slice(0, 58);
+    window.localStorage.setItem("dime_client", `anon:${id}`);
+    return `anon:${id}`;
+  }
+  if (!id.includes(":")) {
+    id = `anon:${id}`.slice(0, 64);
     window.localStorage.setItem("dime_client", id);
   }
   return id;
