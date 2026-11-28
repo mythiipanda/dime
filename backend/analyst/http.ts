@@ -8,6 +8,7 @@ import { validationDetails, validationDetail } from "./http-validation.js";
 import { createAnalyst, analystRequestSchema, backendRoot, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
 import { ObjectStore, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
+import { namespacedOwner } from "./product-store.js";
 import { providerPolicy } from "./providers.js";
 import { objectValue, sourceResult } from "./python-tools.js";
 import type { DirectData } from "./direct-data.js";
@@ -322,6 +323,7 @@ export function createProductServer(options: {
         return { run_id: runId, artifact_index: index, thread, owner };
     };
     const validateReportPins = (store: ObjectStore, owner: string, payload: unknown): string | null => {
+        owner = namespacedOwner(owner);
         const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
         if (!Array.isArray(shape.sections))
             return null;
@@ -340,6 +342,7 @@ export function createProductServer(options: {
         return null;
     };
     const validateBoardPins = (store: ObjectStore, owner: string, payload: unknown): string | null => {
+        owner = namespacedOwner(owner);
         const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
         if (!Array.isArray(shape.pins))
             return null;
