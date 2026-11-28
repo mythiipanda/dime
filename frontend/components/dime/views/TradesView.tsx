@@ -13,6 +13,7 @@ import { listBoards } from "@/lib/boards";
 import { nbaTeams } from "../../../lib/dime-data-trades";
 import PinButton from "../PinButton";
 import { syncTradeDraft, loadLastTradeDraft } from "@/lib/trade-draft";
+import { fetchWarehouseBasis } from "@/lib/cap-draft";
 
 const money = (v: number) => `$${v.toFixed(1)}M`;
 
@@ -171,6 +172,7 @@ export default function TradesView({ onAsk, seed }: { onAsk?: (text: string, con
   const [inventory, setInventory] = useState<TpeRow[]>([]);
   const [manualEntry, setManualEntry] = useState<{ side: number; amount: string } | null>(null);
   const [loadNote, setLoadNote] = useState<string | null>(null);
+  const [basisNote, setBasisNote] = useState("");
   const checkSeq = useRef(0);
 
   const multi = teams.length > 2;
@@ -211,6 +213,11 @@ export default function TradesView({ onAsk, seed }: { onAsk?: (text: string, con
       if (!active || !restored) return;
       const hydrated = hydrateLegs(restored.legs as never);
       if (hydrated.teams.length < 2) return;
+      if (restored.basis?.warehouse_revision) {
+        void fetchWarehouseBasis().then((current) => {
+          if (current && current !== restored.basis?.warehouse_revision) setBasisNote("The warehouse has been updated since this construction was last evaluated. The evaluation shown is current.");
+        });
+      }
       setPkgs((current) => {
         const hasWork = current.some(pkg => pkg.players.length > 0 || pkg.picks.length > 0);
         if (hasWork) return current;
@@ -866,6 +873,7 @@ export default function TradesView({ onAsk, seed }: { onAsk?: (text: string, con
       </div>
 
       {loadNote && <div className="text-[11px] text-ink-2">{loadNote}</div>}
+      {basisNote && <p className="text-[11px] leading-[1.45] text-ink-3">{basisNote}</p>}
 
       <div className="flex flex-col gap-3 md:flex-row">
         {teams.map((_, index) => renderColumn(index))}
