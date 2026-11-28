@@ -39,7 +39,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
         {fork ? (
           <>
             <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
-              Copy this {fork.kind === "cap_scenario" ? "scenario" : "trade"} into your own workspace and take it from here. Your copy, your edits, nothing sent back. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
+              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : "trade"} into your own workspace and take it from here. Your copy, your edits, nothing sent back. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
             </p>
             <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
           </>
@@ -102,7 +102,7 @@ function captureDisclosure(object: { pinned?: boolean; pinned_at?: string; newer
   if (!object.pinned || !object.pinned_at) return null;
   return (
     <span className="w-full text-[11px] leading-[1.5] text-ink-3">
-      captured {sharedDate(object.pinned_at)}{object.newer_exists ? " · the author has continued editing since this capture" : ""}{object.warehouse_moved ? " · the warehouse has been updated since this capture — the figures are the capture's, not current" : ""}
+      captured {sharedDate(object.pinned_at)}{object.newer_exists ? " · the author has continued editing since this capture" : ""}{object.warehouse_moved ? " · the warehouse has been updated since this capture; the figures are the capture's, not current" : ""}
     </span>
   );
 }
