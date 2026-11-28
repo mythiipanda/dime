@@ -61,6 +61,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const [catalogError, setCatalogError] = useState("");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [error, setError] = useState("");
+  const [staleValues, setStaleValues] = useState(false);
   const [busy, setBusy] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -78,18 +79,18 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   useEffect(() => {
     const current = latest.current;
     if (!current?.rows.length || !current.columns.length) { setBusy(false); return; }
-    const ctrl = new AbortController(); setBusy(true); setError("");
+    const ctrl = new AbortController(); setBusy(true); setError(""); setStaleValues(false);
     fillBoardCells(current.season, current.rows.map((r) => r.player_id), current.columns.map((c) => c.metric_id), ctrl.signal).then((data) => {
       if (ctrl.signal.aborted || !latest.current || boardShape(latest.current) !== boardShape(current)) return;
       const active = latest.current;
       commit({ ...active, cells: data.cells, rows: active.rows.map((r) => ({ ...r, name: data.players[r.player_id]?.name || r.name, team: data.players[r.player_id]?.team || "" })) });
-    }).catch((e) => { if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : "Could not fill this board."); }).finally(() => { if (!ctrl.signal.aborted) setBusy(false); });
+    }).catch((e) => { if (!ctrl.signal.aborted) { setError(e instanceof Error ? e.message : "Could not fill this board."); setStaleValues(true); } }).finally(() => { if (!ctrl.signal.aborted) setBusy(false); });
     return () => ctrl.abort();
   }, [signature, retry, commit]);
   async function populate(current: Board, template: BoardTemplate) {
     if (!template.seed) return;
     seedAbort.current?.abort(); const ctrl = new AbortController(); seedAbort.current = ctrl;
-    setSeeding(true); setError("");
+    setSeeding(true); setError(""); setStaleValues(false);
     try {
       const result = await seedBoardRows(current.season, template.seed, ctrl.signal);
       if (ctrl.signal.aborted || latest.current?.id !== current.id || latest.current.season !== current.season) return;
@@ -97,7 +98,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       const seeded = result.player_ids.filter((id) => !active.rows.some((r) => r.player_id === id)).map((id) => ({ player_id: id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "" }));
       commit({ ...active, rows: [...active.rows, ...seeded].slice(0, 50), cells: {} });
       if (!result.player_ids.length) setError("No players matched this template in the selected season. Try another season or add players manually.");
-    } catch (e) { if (!ctrl.signal.aborted && latest.current?.id === current.id) setError(e instanceof Error ? e.message : "Could not populate this template."); }
+    } catch (e) { if (!ctrl.signal.aborted && latest.current?.id === current.id) { setError(e instanceof Error ? e.message : "Could not populate this template."); setStaleValues(true); } }
     finally { if (!ctrl.signal.aborted) setSeeding(false); }
   }
   function create(template: BoardTemplate) { const next = saveBoard(newBoard(template), metrics); latest.current = next; setBoard(next); setError(""); onOpen(next.id); if (template.seed) void populate(next, template); }
@@ -133,6 +134,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     }
   }
   async function compileReport() {
+    setStaleValues(false);
     const current = latest.current;
     if (!current) return;
     const sections: { kind: "pin"; object_id: string; note?: string; since?: string }[] = [];
@@ -149,14 +151,14 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       skipped += 1;
     }
     if (sections.length === 0) {
-      setError(skipped > 0
+      setStaleValues(false); setError(skipped > 0
         ? "None of this board's pins can be linked to live workbench objects. Re-open the scenario in the cap sheet so it exists as a live object, then compile again."
         : "This board has no pins yet. Save a scenario to the board first, then compile it into a report.");
       return;
     }
     const minted = await mintReport(`${current.title} report`, { season: current.season, sections });
     if (!minted) {
-      setError("The report could not be created. The board is unchanged; try again.");
+      setStaleValues(false); setError("The report could not be created. The board is unchanged; try again.");
       return;
     }
     try {
@@ -215,7 +217,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       </div>
     )}
     {share.phase === "error" && <p role="alert" className="mb-5 text-sm text-red">The share link could not be created. The board itself is unchanged. Try again.</p>}
-    {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-red">{notice}{board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
+    {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-red">{notice}{staleValues && board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
     {(busy || seeding) && <p role="status" className="mb-4 text-xs text-ink-3">{seeding ? "Finding the starting player pool…" : "Filling from the warehouse…"}</p>}
     {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <Panel title={seeding ? "Building your starting pool" : !board.rows.length ? "Make room for a better decision." : "Choose what to compare."} description={!board.rows.length ? "Add a player, then choose your metrics. Dime fills the grid from the warehouse." : "Add a metric to see warehouse-backed values."}>{!seeding && !board.rows.length && template?.seed && <Button onClick={() => void populate(board, template)}>Populate template</Button>}</Panel>}
     <BoardPins board={board} onCommit={commit} />
