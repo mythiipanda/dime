@@ -174,3 +174,166 @@ test("owner strings normalize into the anon: scheme and legacy rows migrate", ()
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function cap(team, amount) {
+  return { team, season: "2026-27", moves: [{ kind: "signing", amount }] };
+}
+test("adversarial: rapid edit sequences capture every prior state exactly", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const obj = store.create({ kind: "cap_scenario", owner: "o", title: "t", payload: cap("BOS", 0) });
+    for (let i = 1; i <= 20; i++) {
+      store.update(store.get(obj.object_id), { payload: cap("BOS", i) });
+    }
+    const versions = store.versions(obj.object_id);
+    assert.equal(versions.length, 21, `expected 21 versions, got ${versions.length}`);
+    for (let seq = 1; seq <= 21; seq++) {
+      const v = store.versionAt(obj.object_id, seq);
+      const expected = seq === 1 ? 0 : seq - 2;
+      assert.equal(v.payload.moves[0].amount, expected, `seq ${seq} should hold amount ${expected}`);
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("adversarial: fork chains across generations keep root ancestry", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const a = store.create({ kind: "cap_scenario", owner: "o", title: "a", payload: cap("BOS", 1) });
+    store.pinShare(store.get(a.object_id));
+    const fa = store.get(a.object_id);
+    const b = store.fork(fa, "o2");
+    store.pinShare(store.get(b.object_id));
+    const c = store.fork(store.get(b.object_id), "o3");
+    const gc = store.get(c.object_id);
+    assert.equal(gc.parent_id, b.object_id);
+    assert.equal(gc.root_id, a.object_id, `root should be ${a.object_id}, got ${gc.root_id}`);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("adversarial: frozen pins survive transitive re-capture unchanged", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const target = store.create({ kind: "cap_scenario", owner: "other", title: "tgt", payload: cap("ATL", 5) });
+    const frozenCaptured = { object_id: target.object_id, kind: "cap_scenario", title: "tgt", payload: cap("ATL", 5), captured_at: "2026-01-01T00:00:00.000Z" };
+    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { kind: "report", season: "2026-27", sections: [{ kind: "pin", object_id: target.object_id, note: null, since: null, captured: frozenCaptured }] } });
+    store.update(store.get(target.object_id), { payload: cap("ATL", 99) });
+    store.pinShare(store.get(report.object_id));
+    const pinSeq = store.get(report.object_id).shared_version_seq;
+    const pinned = store.versionAt(report.object_id, pinSeq);
+    const section = pinned.payload.sections[0];
+    assert.equal(section.captured.payload.moves[0].amount, 5, `frozen capture must stay 5, got ${section.captured.payload.moves[0].amount}`);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("adversarial: archived targets disclose honestly in transitive capture", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const target = store.create({ kind: "cap_scenario", owner: "o", title: "tgt", payload: cap("ATL", 5) });
+    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { kind: "report", season: "2026-27", sections: [{ kind: "pin", object_id: target.object_id, note: null, since: null }] } });
+    store.update(store.get(target.object_id), { archived: true });
+    let err = null;
+    try {
+      store.pinShare(store.get(report.object_id));
+    } catch (e) { err = e; }
+    if (err) {
+      return;
+    }
+    const pinSeq = store.get(report.object_id).shared_version_seq;
+    const pinned = store.versionAt(report.object_id, pinSeq);
+    const section = pinned.payload.sections[0];
+    assert.equal(section.captured.archived, true, "archived status must be disclosed in the capture");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("adversarial: pinShare never freezes a stale handle's superseded state", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const obj = store.create({ kind: "cap_scenario", owner: "o", title: "t", payload: cap("BOS", 1) });
+    const staleHandle = store.get(obj.object_id);
+    store.update(store.get(obj.object_id), { payload: cap("BOS", 2) });
+    store.pinShare(staleHandle);
+    const seq = store.get(obj.object_id).shared_version_seq;
+    const pinned = store.versionAt(obj.object_id, seq);
+    assert.equal(pinned.payload.moves[0].amount, 2, "pin must capture the latest committed state, not the caller's stale handle");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("adversarial: report capture over 256KB refuses honestly", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const target = store.create({ kind: "cap_scenario", owner: "o", title: "tgt", payload: cap("ATL", 1) });
+    const big = "x".repeat(300 * 1024);
+    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { kind: "report", season: "2026-27", sections: [{ kind: "pin", object_id: target.object_id, note: big, since: null }] } });
+    assert.throws(() => store.pinShare(store.get(report.object_id)), /256|large|size/i);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("adversarial: re-pin after edit advances the pin to the latest state", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const obj = store.create({ kind: "cap_scenario", owner: "o", title: "t", payload: cap("BOS", 1) });
+    store.pinShare(store.get(obj.object_id));
+    const seq1 = store.get(obj.object_id).shared_version_seq;
+    store.update(store.get(obj.object_id), { payload: cap("BOS", 2) });
+    store.pinShare(store.get(obj.object_id));
+    const seq2 = store.get(obj.object_id).shared_version_seq;
+    assert.ok(seq2 > seq1, `seq should advance: ${seq1} -> ${seq2}`);
+    assert.equal(store.versionAt(obj.object_id, seq2).payload.moves[0].amount, 2);
+    assert.equal(store.versionAt(obj.object_id, seq1).payload.moves[0].amount, 1);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("adversarial: a report of text-only sections captures trivially", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { kind: "report", season: "2026-27", sections: [{ kind: "text", body: "narrative" }] } });
+    store.pinShare(store.get(report.object_id));
+    const seq = store.get(report.object_id).shared_version_seq;
+    const pinned = store.versionAt(report.object_id, seq);
+    assert.equal(pinned.payload.sections[0].kind, "text");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("adversarial: missing pin targets refuse capture with an honest error", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { kind: "report", season: "2026-27", sections: [{ kind: "pin", object_id: "obj-doesnotexist", note: null, since: null }] } });
+    assert.throws(() => store.pinShare(store.get(report.object_id)), /no longer exists/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("adversarial: edit immediately after pin leaves the frozen pin intact", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const obj = store.create({ kind: "cap_scenario", owner: "o", title: "t", payload: cap("BOS", 1) });
+    store.pinShare(store.get(obj.object_id));
+    const seq = store.get(obj.object_id).shared_version_seq;
+    store.update(store.get(obj.object_id), { payload: cap("BOS", 2) });
+    const pinned = store.versionAt(obj.object_id, seq);
+    assert.equal(pinned.payload.moves[0].amount, 1, "the pin is immutable against later edits");
+    assert.equal(store.get(obj.object_id).shared_version_seq, seq, "the pin pointer is unmoved by edits");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("adversarial: fork of an unpinned object copies live state with honest lineage", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const a = store.create({ kind: "cap_scenario", owner: "o", title: "a", payload: cap("BOS", 1) });
+    store.update(store.get(a.object_id), { payload: cap("BOS", 7) });
+    const b = store.fork(store.get(a.object_id), "o2");
+    const gb = store.get(b.object_id);
+    assert.equal(gb.payload.moves[0].amount, 7, "unpinned fork copies the live state");
+    assert.equal(gb.parent_id, a.object_id);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
