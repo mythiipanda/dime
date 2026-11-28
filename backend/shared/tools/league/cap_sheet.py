@@ -706,7 +706,7 @@ def _activate_hard_caps(sequence: dict[str, Any], hard_cap: str) -> None:
 
 
 def _trade_matching_verdict(team: str, group: dict[str, Any],
-                            lines: dict[str, Any]) -> tuple[dict[str, Any], list[str], bool, dict[str, Any]]:
+                            lines: dict[str, Any], season: str) -> tuple[dict[str, Any], list[str], bool, dict[str, Any]]:
     in_total = int(group["in_total"])
     out_total = int(group["out_total"])
     payroll_after = int(group["payroll_after"])
@@ -727,7 +727,9 @@ def _trade_matching_verdict(team: str, group: dict[str, Any],
                     "match_rule": "no aggregation (above the second apron)",
                     "allowed_incoming": 0, **election}
     else:
-        band = matching_band(out_total, bool(post_state["over_apron1"]), room_before)
+        band = matching_band(
+            out_total, bool(post_state["over_apron1"]), room_before,
+            season=season, lines=lines)
         rule = operative_match_rule(band["match_rule"], election)
         matching = {"incoming": in_total, "outgoing": out_total,
                     "allowed_incoming": band["allowed_incoming"],
@@ -741,7 +743,7 @@ def _trade_matching_verdict(team: str, group: dict[str, Any],
 
 
 def _close_trade_group(sequence: dict[str, Any], team: str,
-                       lines: dict[str, Any]) -> None:
+                       lines: dict[str, Any], season: str) -> None:
     group = sequence.get("trade_group")
     if group is None:
         return
@@ -749,7 +751,7 @@ def _close_trade_group(sequence: dict[str, Any], team: str,
     if not group["out_names"] or not group["in_names"]:
         return
     matching, matching_issues, expanded_matching, _post_state = _trade_matching_verdict(
-        team, group, lines)
+        team, group, lines, season)
     matching["evaluation_move_index"] = group["end_index"]
     matching["post_trade_payroll"] = int(group["payroll_after"])
     consequence = hard_cap_consequences(
@@ -1016,7 +1018,7 @@ def _process_scenario_move(con, raw: Any, move_index: int, team: str,
         return
     kind = str(raw.get("kind") or "").strip()
     if kind not in ("trade_out", "trade_in"):
-        _close_trade_group(sequence, team, lines)
+        _close_trade_group(sequence, team, lines, season)
     if kind == "signing":
         _process_signing(raw, move_index, team, season, lines, sequence)
     elif kind == "trade_out":
@@ -1174,7 +1176,7 @@ def evaluate_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
         _process_scenario_move(
             con, raw, move_index, team, season, lines, roster,
             waiver_timing, rejected_options, sequence)
-    _close_trade_group(sequence, team, lines)
+    _close_trade_group(sequence, team, lines, season)
     return _scenario_result(
         con, team, season, requested_season, pay_before, roster,
         lines, lines_projected, waiver_timing, sequence,

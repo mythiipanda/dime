@@ -545,6 +545,11 @@ def _salary_season_start(season: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def _transition_tpe_active(season: str, evaluation_day: date | None) -> bool:
+    return (str(season or "") == "2023-24" and evaluation_day is not None
+            and date(2023, 7, 1) <= evaluation_day <= date(2024, 4, 14))
+
+
 def _trade_error(error: str, reason: str | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"tool": "get_trade_legality", "ok": False,
                            "error": error}
@@ -852,7 +857,9 @@ def _evaluate_team(team: str, side: dict[str, Any],
                    snt: dict[str, Any] | None,
                    snt_salary_prior: int,
                    season_start: int | None,
-                   lines: dict[str, Any]
+                   lines: dict[str, Any],
+                   season: str = "2026-27",
+                   evaluation_day: date | None = None
                    ) -> tuple[dict[str, Any], list[str]]:
     team = canonical_team_abbr(team)
     out_eff, byc_note = _byc_adjustment(side, snt, snt_salary_prior, lines)
@@ -860,8 +867,11 @@ def _evaluate_team(team: str, side: dict[str, Any],
     state_after = _apron_state(pay_after, lines)
     state_before = _apron_state(side["pay_before"], lines)
     room_before = max(0, lines["cap"] - side["pay_before"])
+    transition_active = _transition_tpe_active(season, evaluation_day)
+    apron_match_percent = 110 if transition_active else 100
     allow, rule = _allowed_incoming(
-        out_eff, bool(state_after["over_apron1"]), room_before)
+        out_eff, bool(state_after["over_apron1"]), room_before,
+        season=season, lines=lines, apron_match_percent=apron_match_percent)
     usage = _tpe_usage(team_tpes, bool(state_after["over_apron1"]))
     incoming_salaries = [row["salary"] for row in side["in_rows"]]
     elected = _elect_tpe_subset(incoming_salaries, allow, usage["capacities"])
@@ -890,15 +900,22 @@ def _evaluate_team(team: str, side: dict[str, Any],
                 for pick in move["picks"]]
     is_snt_receiver = team == canonical_team_abbr(snt_receiver)
     cushion = 0 if state_after["over_apron1"] else _TPE_CUSHION
+    transition_limit = out_eff * 11 // 10
+    transition_applicable = (transition_active
+                             and bool(state_after["over_apron1"])
+                             and out_eff > 0
+                             and side["in_total"] <= transition_limit)
     expanded_matching = _expanded_matching_use(
         incoming_salaries, side["in_total"], out_eff, room_before,
         elected_capacities, required_tpe_bins, cushion)
+    if transition_applicable:
+        expanded_matching = False
     tpe_in_structure = (bool(elected_active)
                         or (elected is None and bool(usage["capacities"])))
     election = _matching_election(
         side["in_total"], out_eff, room_before, cushion,
         len(side["out_names"]), expanded_matching,
-        tpe_in_structure)
+        tpe_in_structure, transition_applicable)
     rule = _operative_match_rule(rule, election)
     hard_cap = _hard_cap_consequences(
         team, pay_after, aggregates=aggregates, cash_out=cash_out,
@@ -1180,7 +1197,7 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
             team, state["side"][team], moves, cash_moves,
             tpe_by_team.get(team, []), receiver, snt,
             state["snt_salary_prior"], state["season_start"],
-            state["cap_lines"])
+            state["cap_lines"], state["season"], evaluation_day)
         team_rows[team] = row
         issues.extend(team_issues)
 
@@ -1200,6 +1217,9 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
         "cap_lines": state["cap_lines"],
         "cap_lines_source": state["cap_lines_source"],
         "cap_lines_projected": state["cap_lines_projected"],
+        "evaluation_date": evaluation_day.isoformat() if evaluation_day else None,
+        "transition_tpe_active": _transition_tpe_active(
+            state["season"], evaluation_day),
         **_payroll_proxy_meta(),
         "disclaimer": "Estimate only. Covers matching, apron "
         "aggregation, hard caps, typed TPE restrictions, cash "

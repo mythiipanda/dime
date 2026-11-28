@@ -324,10 +324,14 @@ def get_trade_check(
     state_b = _apron_state(pay_after_b, lines)
     room_a = max(0, lines["cap"] - pay_a)
     room_b = max(0, lines["cap"] - pay_b)
-    allow_a, rule_a = _allowed_incoming(out_a, bool(state_a["over_apron1"]), room_a)
-    allow_b, rule_b = _allowed_incoming(out_b, bool(state_b["over_apron1"]), room_b)
-    need_a = _outgoing_needed(out_b, bool(state_a["over_apron1"]), room_a)
-    need_b = _outgoing_needed(out_a, bool(state_b["over_apron1"]), room_b)
+    allow_a, rule_a = _allowed_incoming(
+        out_a, bool(state_a["over_apron1"]), room_a, season=season, lines=lines)
+    allow_b, rule_b = _allowed_incoming(
+        out_b, bool(state_b["over_apron1"]), room_b, season=season, lines=lines)
+    need_a = _outgoing_needed(
+        out_b, bool(state_a["over_apron1"]), room_a, season=season, lines=lines)
+    need_b = _outgoing_needed(
+        out_a, bool(state_b["over_apron1"]), room_b, season=season, lines=lines)
     cushion_a = 0 if state_a["over_apron1"] else 250_000
     cushion_b = 0 if state_b["over_apron1"] else 250_000
     expanded_a = _used_expanded_matching(
@@ -392,7 +396,8 @@ _TRADE_PARTNER_DISCLAIMER = (
 
 def _partner_package_rows(team: str, roster: list[dict], incoming: int,
                           pay_a: int, room_a: int, pay_b: int, room_b: int,
-                          limit: int, lines: dict[str, Any]) -> list[dict]:
+                          limit: int, lines: dict[str, Any],
+                          season: str) -> list[dict]:
     paid = [p for p in roster
             if isinstance(p.get("salary"), (int, float)) and p["salary"] > 0]
     paid.sort(key=lambda p: int(p["salary"]))
@@ -405,9 +410,11 @@ def _partner_package_rows(team: str, roster: list[dict], incoming: int,
             if size > 1 and state_b["over_apron2"]:
                 continue
             allow_a, _ = _allowed_incoming(
-                incoming, bool(state_a["over_apron1"]), room_a)
+                incoming, bool(state_a["over_apron1"]), room_a,
+                season=season, lines=lines)
             allow_b, rule_b = _allowed_incoming(
-                total, bool(state_b["over_apron1"]), room_b)
+                total, bool(state_b["over_apron1"]), room_b,
+                season=season, lines=lines)
             if total > allow_a or allow_b < incoming:
                 continue
             fits.append((total, list(combo), size, rule_b, state_b))
@@ -470,8 +477,10 @@ def get_trade_partners(player: str = "", season: str | None = None,
         incoming = int(record["salary"])
         pay_a, _roster_a, _dead_a = _payroll(team_a, con, season)
         room_a = max(0, lines["cap"] - pay_a)
-        expanded_a, rule_expanded_a = _allowed_incoming(incoming, False, room_a)
-        strict_a, rule_strict_a = _allowed_incoming(incoming, True, room_a)
+        expanded_a, rule_expanded_a = _allowed_incoming(
+            incoming, False, room_a, season=season, lines=lines)
+        strict_a, rule_strict_a = _allowed_incoming(
+            incoming, True, room_a, season=season, lines=lines)
         below_apron_max = lines["apron1"] - pay_a + incoming
         if min(expanded_a, below_apron_max) >= strict_a:
             allow_a = min(expanded_a, below_apron_max)
@@ -489,7 +498,7 @@ def get_trade_partners(player: str = "", season: str | None = None,
             room_b = max(0, lines["cap"] - pay_b)
             packages = _partner_package_rows(
                 team, roster, incoming, pay_a, room_a, pay_b, room_b, limit,
-                lines)
+                lines, season)
             if packages:
                 rows.extend(packages)
             else:

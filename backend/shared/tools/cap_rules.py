@@ -1,4 +1,5 @@
 import re as _re
+from fractions import Fraction
 from typing import Any
 
 CAP = {"cap": 164_961_000, "tax": 200_428_000,
@@ -7,6 +8,22 @@ CAP_GROWTH_ASSUMPTION = 0.07
 EXPANDED_TPE_CUSHION = 9_096_000
 EXPANDED_TPE_LOW_MAX = EXPANDED_TPE_CUSHION - 250_000
 EXPANDED_TPE_MID_MAX = 4 * EXPANDED_TPE_LOW_MAX
+EXPANDED_TPE_CUSHION_BY_SEASON = {
+    "2023-24": 7_500_000,
+    "2024-25": 7_752_000,
+    "2025-26": 8_527_000,
+    "2026-27": 9_096_000,
+}
+EXPANDED_TPE_PROVENANCE = {
+    "rule": ("2023 CBA Article VII Section 6(j)(1)(iv): $7.5 million "
+             "multiplied by the current Salary Cap divided by the 2023-24 "
+             "Salary Cap"),
+    "rule_source": "https://ak-static.cms.nba.com/wp-content/uploads/sites/4/2024/06/2023-NBA-Collective-Bargaining-Agreement-Final.pdf",
+    "rounding": ("seasonal operational values rounded to the nearest $1,000, "
+                 "consistent with league-published exception amounts"),
+    "2024-25_formula_source": "https://official.nba.com/wp-content/uploads/sites/4/2024/11/2024-25-CBA-101.pdf",
+    "2026-27_amount_source": "https://www.hoopsrumors.com/2026/06/salary-cap-tax-line-set-for-2026-27-nba-season.html",
+}
 FROZEN_PICK_OFFSET = 7
 TPE_CUSHION = 250_000
 PAYROLL_PROXY_DISCLOSURE = (
@@ -64,25 +81,99 @@ def apron_state(payroll: int, lines: dict) -> dict[str, object]:
     }
 
 
+def _season_start(season: str) -> int | None:
+    match = _re.fullmatch(r"(\d{4})-(\d{2})", str(season or ""))
+    if not match:
+        return None
+    start = int(match.group(1))
+    return start if int(match.group(2)) == (start + 1) % 100 else None
+
+
+def _nearest_thousand(value: Fraction) -> int:
+    return int((value + 500) / 1000) * 1000
+
+
+def expanded_tpe_cushion(season: str = "2026-27",
+                         lines: dict[str, Any] | None = None) -> int:
+    season = str(season or "").strip()
+    exact = EXPANDED_TPE_CUSHION_BY_SEASON.get(season)
+    if exact is not None:
+        return exact
+    start = _season_start(season)
+    cap_amount = (lines or {}).get("cap")
+    if start is None or start <= 2023 or not isinstance(cap_amount, int) or cap_amount <= 0:
+        raise ValueError(
+            f"expanded TPE constants unavailable for {season or 'unknown season'}; "
+            "exact season or season cap line required")
+    scaled = (Fraction(7_500_000, 1) * Fraction(cap_amount, 1)
+              / Fraction(136_021_000, 1))
+    return _nearest_thousand(scaled)
+
+
+def expanded_tpe_band(season: str = "2026-27",
+                      lines: dict[str, Any] | None = None) -> dict[str, int]:
+    cushion = expanded_tpe_cushion(season, lines)
+    low_max = cushion - TPE_CUSHION
+    return {"cushion": cushion, "low_max": low_max, "mid_max": 4 * low_max}
+
+
+def _million_label(amount: int) -> str:
+    value = amount / 1_000_000
+    return f"{value:.3f}".rstrip("0").rstrip(".")
+
+
 def allowed_incoming(outgoing: int, over_apron1: bool,
-                     cap_room: int = 0) -> tuple[int, str]:
+                     cap_room: int = 0, *, season: str = "2026-27",
+                     lines: dict[str, Any] | None = None,
+                     apron_match_percent: int = 100) -> tuple[int, str]:
     if outgoing <= 0 and cap_room <= 0:
         return 0, _NO_AVAILABLE_MATCH_RULE
     if over_apron1:
-        return outgoing, "100% (above the first apron)"
+        matched = outgoing * apron_match_percent // 100
+        transition = ", 2023-24 transitional" if apron_match_percent == 110 else ""
+        return matched, f"{apron_match_percent}% (above the first apron{transition})"
+    band = expanded_tpe_band(season, lines)
     low = outgoing * 2 + 250_000
-    middle = outgoing + EXPANDED_TPE_CUSHION
-    high = outgoing * 1.25 + 250_000
+    middle = outgoing + band["cushion"]
+    high = outgoing * 5 // 4 + 250_000
     matched = int(max(min(low, middle), high))
-    if outgoing <= EXPANDED_TPE_LOW_MAX:
+    if outgoing <= band["low_max"]:
         rule = "200% plus $250k (below the first apron)"
-    elif outgoing <= EXPANDED_TPE_MID_MAX:
-        rule = "outgoing salary plus $9.096M (below the first apron)"
+    elif outgoing <= band["mid_max"]:
+        rule = (f"outgoing salary plus ${_million_label(band['cushion'])}M "
+                "(below the first apron)")
     else:
         rule = "125% plus $250k (below the first apron)"
     if cap_room > 0 and outgoing + cap_room + 250_000 > matched:
         return outgoing + cap_room + 250_000, "cap room plus outgoing salary plus $250k (under the cap)"
     return matched, rule
+
+
+def outgoing_needed(incoming: int, over_apron1: bool,
+                    cap_room: int = 0, *, season: str = "2026-27",
+                    lines: dict[str, Any] | None = None) -> int:
+    if incoming <= 0:
+        return 0
+    if over_apron1:
+        return incoming
+    if cap_room > 0 and incoming <= cap_room + 250_000:
+        return 0
+    band = expanded_tpe_band(season, lines)
+    candidates: list[int] = []
+    tier1 = max(1, -(-(incoming - 250_000) // 2))
+    if tier1 <= band["low_max"]:
+        candidates.append(tier1)
+    tier2 = incoming - band["cushion"]
+    if band["low_max"] < tier2 <= band["mid_max"]:
+        candidates.append(tier2)
+    tier3 = -(-(incoming - 250_000) * 4 // 5)
+    if tier3 > band["mid_max"]:
+        candidates.append(tier3)
+    needed = min(candidates) if candidates else 0
+    if cap_room > 0:
+        room_needed = max(1, incoming - cap_room - 250_000)
+        needed = min(needed, room_needed) if needed else room_needed
+    return needed
 
 
 def used_expanded_matching(incoming: int, outgoing: int,
@@ -100,7 +191,8 @@ def used_expanded_matching(incoming: int, outgoing: int,
 def matching_election(incoming: int, outgoing: int, cap_room: int = 0,
                       cushion: int = TPE_CUSHION, outgoing_count: int = 1,
                       expanded_matching: bool = False,
-                      uses_declared_tpe: bool = False) -> dict[str, Any]:
+                      uses_declared_tpe: bool = False,
+                      transition_tpe: bool = False) -> dict[str, Any]:
     if incoming <= 0:
         base = "no_salary_matching"
     elif expanded_matching:
@@ -110,6 +202,8 @@ def matching_election(incoming: int, outgoing: int, cap_room: int = 0,
     elif outgoing > 0 and incoming <= outgoing + cushion:
         base = ("aggregated_standard" if outgoing_count > 1
                 else "standard_simultaneous")
+    elif transition_tpe and outgoing > 0:
+        base = "transition_tpe"
     elif uses_declared_tpe and outgoing > 0:
         base = ("aggregated_standard" if outgoing_count > 1
                 else "standard_simultaneous")
@@ -146,6 +240,10 @@ def matching_election(incoming: int, outgoing: int, cap_room: int = 0,
         "declared_tpe": (
             "inferred structure: declared standard TPE use supplies the "
             "matching capacity as a separate non-combined bin"),
+        "transition_tpe": (
+            "inferred 2023-24 transitional structure: teams above either "
+            "apron may take back up to 110% of outgoing salary through the "
+            "last day of the 2023-24 regular season"),
         "no_available_structure": (
             "no inferred simultaneous matching structure absorbs the "
             "incoming player salary under the current inputs"),
@@ -175,6 +273,9 @@ def operative_match_rule(rule: str, election: dict[str, Any]) -> str:
         return "cap room plus outgoing salary plus $250k (under the cap)"
     if selected == "declared_tpe":
         return "declared TPE capacity: separate non-combined exception bin"
+    if selected == "transition_tpe":
+        return ("transition TPE matching: 110% of outgoing salary "
+                "(2023-24 transitional)")
     if selected == "no_salary_matching":
         return "no salary matching required (no incoming player salary)"
     if selected == "no_available_structure":
@@ -268,8 +369,10 @@ def active_hard_cap_failure(payroll_after: int, active_hard_caps: list[str],
 
 
 def matching_band(outgoing: int, over_apron1: bool,
-                  cap_room: int = 0) -> dict[str, Any]:
-    amount, rule = allowed_incoming(outgoing, over_apron1, cap_room)
+                  cap_room: int = 0, *, season: str = "2026-27",
+                  lines: dict[str, Any] | None = None) -> dict[str, Any]:
+    amount, rule = allowed_incoming(
+        outgoing, over_apron1, cap_room, season=season, lines=lines)
     return {"allowed_incoming": amount, "match_rule": rule}
 
 

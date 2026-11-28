@@ -48,6 +48,28 @@ WAREHOUSE_EXCEPTION_AMOUNT_BASIS = (
 FALLBACK_EXCEPTION_AMOUNT_BASIS = (
     "warehouse-style exact cap-growth projection; not official cba amounts")
 OFFICIAL_EXCEPTION_AMOUNT_BASIS = "2026-27 official cba amounts"
+OFFICIAL_EXCEPTION_AMOUNTS = {
+    "2023-24": {"room_exception": 7_723_000, "ntmle": 12_405_000,
+                "tmle": 5_000_000, "bae": 4_516_000},
+    "2024-25": {"room_exception": 7_983_000, "ntmle": 12_822_000,
+                "tmle": 5_168_000, "bae": 4_668_000},
+    "2025-26": {"room_exception": 8_781_000, "ntmle": 14_104_000,
+                "tmle": 5_685_000, "bae": 5_134_000},
+    "2026-27": {"room_exception": 9_366_000, "ntmle": 15_044_000,
+                "tmle": 6_064_000, "bae": 5_477_000},
+}
+OFFICIAL_EXCEPTION_AMOUNT_PROVENANCE = {
+    "nba_communications": {
+        "2023-24": "https://pr.nba.com/nba-salary-cap-for-2023-24-season-set-at-136-021-million/",
+        "2024-25": "https://pr.nba.com/2024-25-nba-season-salary-cap/",
+        "2025-26": "https://pr.nba.com/nba-salary-cap-2025-26-season/",
+        "2026-27": "https://pr.nba.com/2026-27-salary-cap/",
+    },
+    "bae_cross_checks": {
+        "2024-25": "https://official.nba.com/wp-content/uploads/sites/4/2024/11/2024-25-CBA-101.pdf",
+        "all_seasons": "https://www.spotrac.com/nba/cba/exceptions",
+    },
+}
 MECHANISM_REFS = {
     "cap_room": ["Art. VII §2(b)(2)", "Art. IX §1"],
     "minimum": ["Art. II §6(a)", "Art. VII §6(i)"],
@@ -143,11 +165,12 @@ def scaled_exception_rules(lines: dict[str, Any], season: str = "2026-27",
     overrides = exception_amounts or {}
     override_basis = exception_amounts_source
     scaled: dict[str, dict[str, Any]] = {}
+    official = OFFICIAL_EXCEPTION_AMOUNTS.get(str(season))
     for mechanism, base in EXCEPTION_RULES.items():
         rule = dict(base)
-        if season == "2026-27":
-            rule["amount"] = int(base["amount"])
-            rule["amount_basis"] = OFFICIAL_EXCEPTION_AMOUNT_BASIS
+        if official and mechanism in official:
+            rule["amount"] = int(official[mechanism])
+            rule["amount_basis"] = f"{season} official cba amounts"
         elif mechanism in overrides:
             rule["amount"] = int(overrides[mechanism])
             rule["amount_basis"] = override_basis
@@ -732,7 +755,9 @@ def _result(move: dict[str, Any], *, outcome: str, selected: str | None,
     if selected == "minimum" and move["years"] > 1 and not move.get("salary_schedule"):
         advisory.append("later-year exact minimum salary amounts are not represented in signing validation v1")
         missing_inputs.append("later_year_minimum_salary_schedule")
-    if season != "2026-27" and move.get("years_of_service") is not None:
+    season_start = _season_start_year(season)
+    if (season_start is not None and not 2023 <= season_start <= 2026
+            and move.get("years_of_service") is not None):
         advisory.append("future minimum salaries use chained year-over-year cap-ratio scaling rounded half-up to whole dollars; intermediate future caps use Dime's disclosed projection path, not league-official values")
     use_amount = move["amount"] + move["unlikely_bonus"]
     exception_use = None
