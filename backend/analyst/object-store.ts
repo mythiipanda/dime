@@ -260,6 +260,35 @@ export class ObjectStore {
             db.close();
         }
     }
+    resolveReportLive(object: StoredObject): Record<string, unknown> {
+        const payload = object.payload && typeof object.payload === "object" ? object.payload as Record<string, unknown> : {};
+        const sections = Array.isArray(payload.sections) ? payload.sections : [];
+        const db = this.connect();
+        try {
+            const out = sections.map(section => {
+                const shape = section && typeof section === "object" ? section as Record<string, unknown> : {};
+                if (shape.kind !== "pin" || typeof shape.object_id !== "string")
+                    return section;
+                const target = db.prepare("SELECT * FROM objects WHERE object_id=?").get(shape.object_id) as Record<string, unknown> | undefined;
+                if (!target)
+                    return { ...shape, status: "missing" };
+                if (target.archived)
+                    return { ...shape, status: "archived" };
+                let targetPayload: unknown = null;
+                try {
+                    targetPayload = JSON.parse(String(target.payload));
+                }
+                catch {
+                    return { ...shape, status: "missing" };
+                }
+                return { ...shape, status: "ok", captured: { object_id: shape.object_id, kind: target.kind, title: target.title, payload: targetPayload, captured_at: target.updated_at } };
+            });
+            return { ...payload, sections: out };
+        }
+        finally {
+            db.close();
+        }
+    }
     private resolveReportTransitive(db: ReturnType<ObjectStore["connect"]>, object: StoredObject): Record<string, unknown> | string {
         const payload = object.payload && typeof object.payload === "object" ? object.payload as Record<string, unknown> : {};
         const sections = Array.isArray(payload.sections) ? payload.sections : [];

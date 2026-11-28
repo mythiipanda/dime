@@ -564,6 +564,15 @@ export function createProductServer(options: {
             json(res, { ...shared, pins: resolvedPins });
             return;
         }
+        if (value.kind === "report" && !value.archived) {
+            if (!pinnedCapturedAt) {
+                const resolved = objects.resolveReportLive(value);
+                json(res, { ...shared, payload: resolved });
+                return;
+            }
+            json(res, shared);
+            return;
+        }
         if (value.kind === "thread_grant" && !value.archived) {
             const transcript = await resolveThreadTranscript(value.payload);
             json(res, { ...shared, payload: { thread: true }, transcript });
