@@ -507,7 +507,12 @@ export function createProductServer(options: {
                 value = { ...value, payload: pinned.payload, title: pinned.title };
             }
         }
-        const shared = { ...publicObject(value), ...(pinnedCapturedAt ? { pinned: true, pinned_at: pinnedCapturedAt } : {}) };
+        let newerExists = false;
+        if (typeof pinSeq === "number") {
+            const latest = objects.versions(value.object_id)[0];
+            newerExists = latest !== undefined && latest.seq > pinSeq;
+        }
+        const shared = { ...publicObject(value), ...(pinnedCapturedAt ? { pinned: true, pinned_at: pinnedCapturedAt, newer_exists: newerExists } : {}) };
         if (value.kind === "board" && !value.archived) {
             const shape = value.payload && typeof value.payload === "object" ? value.payload as Record<string, unknown> : {};
             const pins = Array.isArray(shape.pins) ? shape.pins as { kind?: string; object_id?: string; note?: string }[] : [];
