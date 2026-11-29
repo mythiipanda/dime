@@ -1721,6 +1721,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         const agent = session.agent;
                         const directiveAtMs = Math.max(5000, runTimeoutMs * 0.5);
                         compositionDirective = setTimeout(() => {
+                            if (true)
+                                return;
                             if (acceptedSubmission)
                                 return;
                             if (!compositionGate.fireDirective())
