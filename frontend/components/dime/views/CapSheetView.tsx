@@ -1,5 +1,6 @@
 "use client";
 
+import { contractLabel } from "@/lib/contract-labels";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
@@ -591,7 +592,7 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                     <tr key={player.player_id ?? `unsigned-${player.player}`} className="group">
                       <td className="sticky left-0 z-10 max-w-[220px] border-t border-line bg-surface px-2 py-1.5 leading-snug">
                         <span className="text-[12.5px] text-ink">{player.player}</span>
-                        <span className="ml-1.5 font-mono text-[9.5px] text-ink-3">{player.contract_type}</span>
+                        <span className="ml-1.5 font-mono text-[9.5px] text-ink-3">{contractLabel(player.contract_type)}</span>
                       </td>
                       {seasons.map((season) => {
                         const year = player.years.find((y) => y.season === season);
