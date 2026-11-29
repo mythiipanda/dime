@@ -92,6 +92,30 @@ def _stable_full_file_hexdigest(
     )
 
 
+def _digest_sidecar_read(path: Path, freshness: tuple) -> str | None:
+    import json as _json
+    try:
+        data = _json.loads((path.parent / (path.name + ".sha256cache")).read_text())
+    except Exception:
+        return None
+    if data.get("freshness") == list(freshness):
+        digest = data.get("digest")
+        return str(digest) if digest else None
+    return None
+
+
+def _digest_sidecar_write(path: Path, freshness: tuple, digest: str) -> None:
+    import json as _json
+    try:
+        payload = _json.dumps({"freshness": list(freshness), "digest": digest})
+        sidecar = path.parent / (path.name + ".sha256cache")
+        tmp = path.parent / (path.name + ".sha256cache.tmp")
+        tmp.write_text(payload)
+        os.replace(tmp, sidecar)
+    except Exception:
+        pass
+
+
 def _warehouse_identity_uncached(path: Path) -> dict[str, str]:
     pkg = _pkg()
     digest, _ = pkg._stable_full_file_hexdigest(path)
@@ -124,10 +148,19 @@ def warehouse_identity() -> dict[str, str]:
         entry = _warehouse_identity_cache.get(path)
         if entry is not None and entry[0] == freshness:
             return entry[1]
-    identity = pkg._warehouse_identity_uncached(path)
+    digest = pkg._digest_sidecar_read(path, freshness)
+    if digest is not None:
+        identity = {
+            "warehouse_id": "frozen-eval" if path == pkg.CANONICAL_DB_PATH else "configured-runtime",
+            "warehouse_sha256": digest,
+        }
+    else:
+        identity = pkg._warehouse_identity_uncached(path)
     with _identity_lock:
         if pkg._warehouse_freshness_key(path) == freshness:
             _warehouse_identity_cache[path] = (freshness, identity)
+            if digest is None:
+                pkg._digest_sidecar_write(path, freshness, identity["warehouse_sha256"])
     return identity
 
 

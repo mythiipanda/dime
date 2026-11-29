@@ -1,16 +1,22 @@
 import re
 import unicodedata
+from functools import lru_cache
 
 import polars as pl
 
 
-def normalize_name(value: object) -> str:
-    text = ''.join(c for c in unicodedata.normalize('NFKD', str(value or ''))
-                   if not unicodedata.combining(c)).lower()
-    words = re.sub(r'[^a-z0-9\s]', '', text).split()
+@lru_cache(maxsize=32768)
+def _normalize_name_cached(text: str) -> str:
+    decomposed = ''.join(c for c in unicodedata.normalize('NFKD', text)
+                         if not unicodedata.combining(c)).lower()
+    words = re.sub(r'[^a-z0-9\s]', '', decomposed).split()
     while words and words[-1] in {'jr', 'sr', 'ii', 'iii', 'iv', 'v'}:
         words.pop()
     return ''.join(words)
+
+
+def normalize_name(value: object) -> str:
+    return _normalize_name_cached(str(value or ''))
 
 
 _TEAM_ABBR_CANONICAL = {'WSH': 'WAS', 'BRK': 'BKN', 'CHO': 'CHA', 'PHO': 'PHX'}
