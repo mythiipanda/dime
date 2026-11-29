@@ -365,6 +365,42 @@ export function slimRepeatResult(prior: SourceRecord, notice: string) {
     };
 }
 
+export function slimSchemaHint(hint: Record<string, unknown>, hintedTables: Set<string>): boolean {
+    const refd = hint.referenced_tables;
+    if (!refd || typeof refd !== "object" || Array.isArray(refd))
+        return false;
+    const entries = Object.entries(refd as Record<string, unknown>);
+    const fresh: Record<string, unknown> = {};
+    const already: string[] = [];
+    for (const [tbl, cols] of entries) {
+        if (hintedTables.has(tbl))
+            already.push(tbl);
+        else
+            fresh[tbl] = cols;
+    }
+    for (const tbl of Object.keys(fresh))
+        hintedTables.add(tbl);
+    if (already.length === 0)
+        return false;
+    if (Object.keys(fresh).length > 0)
+        hint.referenced_tables = fresh;
+    else
+        delete hint.referenced_tables;
+    const consts = hint.table_constants;
+    if (consts && typeof consts === "object" && !Array.isArray(consts)) {
+        const freshConsts: Record<string, unknown> = {};
+        for (const [tbl, val] of Object.entries(consts as Record<string, unknown>))
+            if (tbl in fresh)
+                freshConsts[tbl] = val;
+        if (Object.keys(freshConsts).length > 0)
+            hint.table_constants = freshConsts;
+        else
+            delete hint.table_constants;
+    }
+    hint.columns_already_in_context = `the full column lists for ${already.join(", ")} were already injected earlier in this run and never change — reuse them from the earlier hint instead of expecting them here`;
+    return true;
+}
+
 export function canonicalArgsKey(value: unknown): string {
     if (value === null || typeof value !== "object")
         return JSON.stringify(value) ?? "null";
@@ -947,6 +983,7 @@ function wrapBridgeTools(
     const lastErrors = new Map<string, { error: string; count: number }>();
     const failStreaks = new Map<string, number>();
     const tripped = new Set<string>();
+    const hintedSchemaTables = new Set<string>();
     const poolSigs = new Map<string, Set<string>>();
     const poolSteered = new Set<string>();
     let capWarehouseSteered = false;
@@ -1149,6 +1186,10 @@ function wrapBridgeTools(
                 const domain = objectValue(result.structuredContent.result);
                 if (domain && tracker.budgetMs !== undefined)
                     domain.budget_remaining_ms = Math.max(0, Math.round(tracker.budgetMs - (Date.now() - tracker.startedAt)));
+                if (tool.name === "sql_exec" && domain && typeof domain.schema_hint === "object" && domain.schema_hint !== null) {
+                    if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
+                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                }
                 const failed = result.structuredContent.isError;
                 const error = domain?.error;
                 if (!failed) {
