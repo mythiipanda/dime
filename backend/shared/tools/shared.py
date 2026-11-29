@@ -109,8 +109,41 @@ from pathlib import Path
 os.environ["MPLBACKEND"] = "Agg"
 
 import duckdb
-import numpy as np
-import polars as pl
+
+
+class _LazyMod:
+    def __init__(self, name):
+        object.__setattr__(self, "_lname", name)
+        object.__setattr__(self, "_lmod", None)
+
+    def _load(self):
+        m = object.__getattribute__(self, "_lmod")
+        if m is None:
+            import importlib
+            m = importlib.import_module(object.__getattribute__(self, "_lname"))
+            object.__setattr__(self, "_lmod", m)
+        return m
+
+    def __getattr__(self, item):
+        return getattr(self._load(), item)
+
+
+np = _LazyMod("numpy")
+pl = _LazyMod("polars")
+
+
+def _np_type(value, cls_name):
+    if not type(value).__module__.startswith("numpy"):
+        return False
+    import numpy as _np
+    return isinstance(value, getattr(_np, cls_name))
+
+
+def _is_pl_df(value):
+    if type(value).__name__ != "DataFrame" or not type(value).__module__.startswith("polars"):
+        return False
+    import polars as _pl
+    return isinstance(value, _pl.DataFrame)
 
 
 def _json_safe(value, depth=0):
@@ -118,9 +151,9 @@ def _json_safe(value, depth=0):
         return str(value)[:2000]
     if value is None or isinstance(value, (bool, str)):
         return value
-    if isinstance(value, (int, np.integer)):
+    if isinstance(value, int) or (not isinstance(value, bool) and _np_type(value, "integer")):
         return int(value)
-    if isinstance(value, (float, np.floating)):
+    if isinstance(value, float) or _np_type(value, "floating"):
         num = float(value)
         return num if math.isfinite(num) else None
     if isinstance(value, decimal.Decimal):
@@ -128,7 +161,7 @@ def _json_safe(value, depth=0):
         return num if math.isfinite(num) else None
     if isinstance(value, (datetime.date, datetime.datetime)):
         return value.isoformat()
-    if isinstance(value, np.ndarray):
+    if _np_type(value, "ndarray"):
         return _json_safe(value.tolist(), depth + 1)
     if isinstance(value, dict):
         return {str(k): _json_safe(v, depth + 1) for k, v in value.items()}
@@ -186,7 +219,7 @@ def _code_context(code, lineno):
 
 
 def _serialize_out(out):
-    if isinstance(out, pl.DataFrame):
+    if _is_pl_df(out):
         return _json_safe(out.head(500).to_dicts()), None
     if isinstance(out, list) and all(isinstance(x, dict) for x in out):
         return _json_safe(out[:500]), None
@@ -196,7 +229,7 @@ def _serialize_out(out):
         if len(encoded) > 16000:
             return None, encoded[:16000]
         return None, safe
-    if isinstance(out, (int, float, bool, np.integer, np.floating)):
+    if isinstance(out, (int, float, bool)) or _np_type(out, "integer") or _np_type(out, "floating"):
         return None, _json_safe(out)
     if out is not None:
         return None, str(out)[:16000]
