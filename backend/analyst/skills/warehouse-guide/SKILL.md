@@ -27,6 +27,8 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 | `silver_rosters` | Current roster membership. | Historical rosters (use `silver_boxscores`/`silver_hist_gamelogs` for who played). |
 | `silver_transactions` | Executed moves with dates. | Rumors, agreed-but-unofficial deals. |
 
+| `silver_hist_salaries` | Historical player salaries 1984-85 through 2020-21: PLAYER_NAME/PLAYER_ID, TEAM_ABBREVIATION, SALARY in dollars per season year, one row per player-team-season. SEASON_YEAR is the season start year integer; `_season` is a coverage-range label, not a filterable season — filter on SEASON_YEAR. Coverage ends 2020-21 — later salaries live in `silver_salaries`. | Current/recent contracts (use `silver_salaries`); cap-hold or exception detail. |
+
 ## Injuries & availability
 
 | Table | Can answer | Cannot answer |
@@ -67,6 +69,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 | `silver_wowy_derived` | Canonical pre-aggregated WOWY/on-off surface: one row per player-season (`_season`, player_id, player_name, team_id) with games_on, games_played, on_minutes, on_net_per48, off_net_per48, and wowy_diff_per48 (team net per 48 with the player on minus off — positive is good). Covers 2009-10 through 2025-26; current-season 2026-27 is absent because stint coverage lags — that is a coverage lag, not missing data to retry. Use this table for any WOWY/on-off ask; always filter on on_minutes — tiny-minute players produce extreme noise values. | Anything per-game or per-stint granularity (use `silver_stints`); 2026-27 rows. |
 | `silver_wowy` | Raw unparsed JSON blobs — do not use; query `silver_wowy_derived` instead. | Everything — superseded by `silver_wowy_derived`. |
 | `silver_hist_lineups` | Five-man unit season aggregates (see `lineups-and-rotations` for variant columns). | Per-game lineup minutes (use `silver_stints`). |
+| `silver_lineups` | Lineup dashboard rows 2015-16 through 2026-27: MULTIPLEXED by `GROUP_SET` (lineup sizes and groupings share one table — always filter GROUP_SET, and within it the player-count variant you want, or rows mix units). Uppercase columns: GROUP_ID/GROUP_NAME, TEAM_ABBREVIATION, GP/W/L/W_PCT, MIN, counting stats. | Season-aggregate five-man analysis without GROUP_SET noise — use `silver_hist_lineups`; per-game granularity — `silver_stints`. |
 
 ## Shots, zones & playtypes
 
@@ -95,6 +98,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 | `silver_hist_gamelogs` | TEAM-game rows, one per team per game, 1996-97 through current: `wl` (W/L), full counting stats (`fgm`/`fga`/`fg3m`/`fta`/`tov`/`oreb`/`reb`/`ast`/`stl`/`blk`/`pts`, lowercase), `matchup`, `season_type`. THE source for team-level win/loss diagnostics, pooled shooting/turnover splits by outcome, and any team game log before 2021-22. Filter regular season with `SUBSTR(game_id,1,3)='002'`; group by `wl` for outcome splits. Never reconstruct team games from `silver_boxscores` — those are player rows and pooling them miscounts games. | Player-level lines (use `silver_player_gamelogs`); playoff rows — filter `season_type` or game_id prefix. |
 | `silver_playoff_gamelogs` | Per-player playoff game lines, 2010-11 through 2025-26: uppercase NBA columns (`Player_ID`, `Game_ID`, `MIN`, `PTS`, `FGM`, `FGA`, `FG3M`, `FG3A`, `FTM`, `FTA`, `REB`, `AST`), one row per player per playoff game, `_season` labels the playoff season. Playoff-series or playoff-run totals are aggregations: `SUM(PTS)/COUNT(DISTINCT Game_ID)` for per-game, `SUM(FTM)`-style for counting stats — compose in ONE grouped query; do not probe column names one at a time, they are the standard uppercase NBA boxscore set. | Regular-season games. |
 | `silver_playoffs` | Team-level playoff game results (TEAM_ID, GAME_ID, MATCHUP, PTS, plus/minus) for 2025-26. | Player lines — use `silver_playoff_gamelogs`. |
+| `silver_bbref_gamelogs_2024_25` | Basketball-Reference per-player game lines for the 2024-25 season only (uppercase NBA columns: Player_ID, Game_ID, MIN, FGM/FGA/FG3M/FTM/FTA counting stats, WL) — the bbref cross-check source for reconciliation asks about that season. Single-season table; `_season` is always '2024-25'. | Any other season (use `silver_hist_gamelogs`/`silver_player_gamelogs`). |
 | `silver_team_games` | Team game results with shooting splits, 2021-22 onward. | Player-level lines (use `silver_player_gamelogs`). |
 | `silver_boxscores` | Per-player-per-game boxscores for 2015-16 through 2024-25. THE source for player-game availability/appearance analysis: which games a player appeared in, per-game `minutes`/`points` (camelCase columns: `teamTricode`, `minutes`, `fieldGoalsMade`, `points`; `PLAYER_ID`/`GAME_ID`/`TEAM_ID` uppercase). Win-rate-with/without-player analysis: aggregate team points per game for outcomes, player appearances for with/without splits. Also carries the game-level `position` column (G/F/C, lowercase) — the warehouse's only position listing. Never derive game outcomes from pbp score text — boxscores already carry every game's points. | Current-season rows; the advanced ADV_ columns (use `silver_boxscores_ext`). |
 | `silver_boxscores_ext` | Extended per-player-per-game boxscores including ADV_ advanced columns (offensive/defensive rating, pace, pie) covering 2015-16 through 2024-25 — large table, always filter by season/game; no current-season rows. | Anything needing playtype tags or possession context. |
@@ -105,12 +109,14 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 |---|---|---|
 | `silver_cap_history` | League cap/tax/apron lines by season: season, salary_cap, luxury_tax, apron_1, apron_2, max-salary tier percentages, cba_era — one row per season at league grain. | Team-level cap positions (use `silver_cap_room`/`silver_cap_players`). |
 
+| `silver_rapm_prior` | Player RAPM prior values by season 2021-22 through 2024-25: lowercase `player_id`/`name`/`rapm`/`possessions`, one row per player-season — a prior input for lineup/impact modeling, not a current-rating surface. | Anything current-season (ends 2024-25); per-game impact. |
+
 ## Award voting & category leaderboards
 
 | Table | Can answer | Cannot answer |
 |---|---|---|
 | `silver_bbref_awards` | Historical award voting: SEASON, AWARD, RANK, PLAYER, POINTS_WON, AWARD_SHARE, VOTES_FIRST — 1976-77 onward. | Winners before 1976-77; current-season projections. |
-| `silver_leaders_pts` / `_reb` / `_ast` / `_stl` / `_blk` / `_dreb` / `_fg_pct` | Per-category season leaderboards (RANK, PLAYER, TEAM, counting stats) spanning 2019-20 through 2026-27 including the current season. | Custom per-game floors or blends — compute from `silver_hist_player_seasons` instead. |
+| `silver_leaders_pts` / `silver_leaders_reb` / `silver_leaders_ast` / `silver_leaders_stl` / `silver_leaders_blk` / `silver_leaders_dreb` / `silver_leaders_fg_pct` / `silver_leaders_ft_pct` / `silver_leaders_fta` | Per-category season leaderboards: one row per player per season, uppercase columns (RANK, PLAYER, TEAM, GP, MIN plus the category stat), seasons as `_season` labels. Coverage varies by category (2024-25 through 2026-27 for most; ft_pct/fta current-season only) — check before citing history. | Custom per-game floors or blends — compute from `silver_hist_player_seasons` instead. |
 | `silver_hist_player_seasons` | Per-player-per-season shooting/counting lines for historical seasons — IMPORTANT GRAIN: counting stats (fg3m/fg3a/fgm/fga/ftm/fta) are PER-GAME rates, not season totals, so a season-volume threshold like "FG3A >= 40" means `fg3a * gp >= 40` and season totals are `rate * gp`; keyed by player_id + `_season` with lowercase columns. | Per-possession or playtype detail — use the shot/pbp tables. |
 
 ## Seasons, standings & schedule
@@ -119,10 +125,14 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 |---|---|---|
 | `silver_player_season` | Current/recent-season per-game counting lines: PPG/RPG/APG/SPG/BPG, MPG, GP/GS, AGE, TEAM, FG_PCT/FG3_PCT/FT_PCT/TS_PCT, keyed by PLAYER_ID + `_season`. TS-only current scoring-efficiency screens (PPG with TS_PCT cutoffs, ranks, percentiles, comparisons) are one aggregate query over this table. | Usage and impact columns — USG_PCT/ratings/other advanced-only columns are not here; use `silver_advanced` when the screen needs them. |
 | `silver_advanced` | Season usage/impact metrics per player: USG_PCT, OFF/DEF/NET_RATING, AST_PCT, REB_PCT, EFG_PCT — join to `silver_player_season` on PLAYER_ID + `_season` (same-season rows only) when a screen mixes those columns with production or TS_PCT. Mixed efficiency+usage/ratings screens are ALWAYS this join, one grouped query. | Shot locations, playtypes, salary — those live in their own tables. |
+| `silver_team_ratings` | Team-season advanced ratings 2015-16 through 2026-27 including current: uppercase columns (TEAM_ID, GP, W/L/W_PCT, OFF_RATING/DEF_RATING/NET_RATING plus E_-prefixed estimated variants, pace and four factors), one row per team per season, `_season` label. For multi-season league-wide correlation use `silver_hist_team_seasons` instead (longer coverage, lowercase). | Player-level ratings (use `silver_advanced`); pre-2015 history. |
 | `silver_hist_player_seasons` / `silver_hist_team_seasons` | Multi-season player/team totals and rates — performance stats only, no salary columns. Team rows carry lowercase `w`/`l`/`w_pct`/`net_rating`/`off_rating`/`def_rating`/`pace` per team-season 1996-97 through 2025-26 — the source for league-wide team-season correlation/regression analysis (net rating vs win pct and similar). ENCODING TRAP: `_season` is the label string ('2024-25') while `season` is the integer end-year (2025) — filter on `_season` and never mix the two. | Current-season rows — use `silver_player_season`/`silver_team_ratings`; salaries never live here, use `silver_salaries`. |
 | `silver_standings` / `silver_hist_standings` | Standings snapshots. | Tie-breaker resolution logic — state when tied records need them. |
 | `silver_schedule` / `silver_scoreboard` | Upcoming/recent game slate, results. | Historical full schedules before ingest coverage — check `_season`. |
 | `silver_preseason_projections` | Stored projection inputs. | Actuals vs projections needs a join, not a single table. |
+
+| `silver_news` | League news headlines: HEADLINE/PUBLISHED/URL/SUMMARY plus PLAYERS/TEAMS entity tags, uppercase columns; `_season` is the literal string 'news' — there is no season filtering, sort by PUBLISHED. Small table (dozens of rows). | Anything statistical. |
+| `silver_playoff_inactive` | Playoff inactive-list entries (Player_ID, GAME_DATE, MATCHUP, REASON) for 2025-26 only — very thin coverage, one row per player-game. | Regular-season injuries (use `silver_injury_entries`); any other season. |
 
 ## Leaderboards & qualifying pools
 
