@@ -8,6 +8,7 @@ from .cap_hold_derivation import derive_cap_holds
 from ._helpers import declare_money
 from .cap_projection_moves import ProjectionMoveProcessor
 from .cap_projection_output import render_projection_blocks
+from .cap_projection_rules import row_protection_schedule
 from .cap_projection_state import CapHoldLifecycleLedger, ContractLedger
 from .cba_two_way import (
     merge_dead_rows,
@@ -55,6 +56,28 @@ def _salary_column_seasons(con) -> list[str]:
     return sorted(seasons)
 
 
+def _contract_type_map(con, tables: set[str], season: str) -> dict[str, str]:
+    if "silver_cap_players" not in tables:
+        return {}
+    try:
+        rows = con.execute(
+            "SELECT PLAYER_NAME, CONTRACT_TYPE, _season FROM silver_cap_players "
+            "WHERE _season = ? AND CONTRACT_TYPE IS NOT NULL", [season]).fetchall()
+    except Exception:
+        try:
+            rows = con.execute(
+                "SELECT PLAYER_NAME, CONTRACT_TYPE FROM silver_cap_players "
+                "WHERE CONTRACT_TYPE IS NOT NULL").fetchall()
+            rows = [(row[0], row[1], None) for row in rows]
+        except Exception:
+            return {}
+    out = {}
+    for name, contract_type, _row_season in rows:
+        if name:
+            out[str(name).lower()] = str(contract_type)
+    return out
+
+
 def _player_schedules(con, salary_season: str,
                       seasons: list[str] | None = None) -> dict[str, dict[str, Any]]:
     schedules: dict[str, dict[str, Any]] = {}
@@ -63,6 +86,7 @@ def _player_schedules(con, salary_season: str,
     except Exception:
         tables = set()
     states = two_way_states(con, salary_season, tables)
+    contract_types = _contract_type_map(con, tables, salary_season)
     classification_seasons = seasons or [salary_season]
     for row in salary_records(con, salary_season=salary_season):
         name = str(row.get("PLAYER_NAME") or "")
@@ -100,6 +124,9 @@ def _player_schedules(con, salary_season: str,
             "cap_status_by_season": status_by_season,
             "classification_unknown_seasons": unknown_seasons,
             "evidence_season": salary_season,
+            "contract_type": contract_types.get(name.lower()),
+            "protection_schedule": row_protection_schedule(row),
+            "source_row": dict(row),
         }
     return schedules
 
@@ -233,10 +260,19 @@ def _dead_candidates(entries: list[dict[str, Any]], season: str,
             if (item := _dead_candidate(entry, season, inferred)) is not None]
 
 
+def _row_kind_declared(con) -> bool:
+    try:
+        cols = {r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()}
+    except Exception:
+        return False
+    return row_kind_column(cols) is not None
+
+
 def _team_baseline(con, team: str, schedules: dict[str, dict[str, Any]], seasons: list[str]) -> dict[str, dict[str, Any]]:
     team_code = canonical_team_abbr(team)
     explicit_dead = _dead_money_schedules(con, team_code)
     inferred_dead = _inferred_dead_schedules(schedules, team_code)
+    row_kind_declared = _row_kind_declared(con)
     baseline: dict[str, dict[str, Any]] = {}
     for season in seasons:
         players, roster_total = _baseline_players(schedules, team_code, season)
@@ -245,12 +281,21 @@ def _team_baseline(con, team: str, schedules: dict[str, dict[str, Any]], seasons
         dead_detail = merge_dead_rows(explicit_candidates, inferred_candidates, team_code)
         dead_total = sum(int(row.get("salary") or 0) for row in dead_detail)
         dead_detail.sort(key=lambda row: -int(row.get("salary") or 0))
+        dead_unknown = any(bool(row.get("amount_unknown")) for row in dead_detail)
         baseline[season] = {"payroll": roster_total + dead_total,
                             "roster_payroll": roster_total,
                             "dead_money": dead_total,
                             "dead_money_detail": dead_detail,
                             "players": players,
-                            "roster_count": len(players)}
+                            "roster_count": len(players),
+                            "component_availability": {
+                                "committed": True,
+                                "roster_payroll": row_kind_declared,
+                                "pending_option": True,
+                                "dead_money": row_kind_declared and not dead_unknown,
+                                "cap_holds": True,
+                                "incomplete_roster_charges": False,
+                            }}
     return baseline
 
 
@@ -438,6 +483,12 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
         return {"ok": False, "error": "team needed"}
     if not isinstance(moves_in, list):
         return {"ok": False, "error": "moves must be a list"}
+    payload_waiver_date = payload.get("waiver_date")
+    if payload_waiver_date:
+        moves_in = [dict(move, waiver_date=payload_waiver_date)
+                    if isinstance(move, dict) and str(move.get("kind") or "") == "waive"
+                    and not (move.get("waiver_date") or move.get("date"))
+                    else move for move in moves_in]
     requested, _unused, _forward = _projection_horizon(payload, base_season)
     available = set(_salary_column_seasons(con))
     coverage = [s for s in requested if s in available]
@@ -452,6 +503,17 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
     contracts = _contract_ledger(schedules)
     holds = CapHoldLifecycleLedger(seasons, holds_by_season)
     processor = ProjectionMoveProcessor(con, team, seasons, schedules, contracts, holds, warnings)
+    for season in seasons:
+        for row in (baseline.get(season) or {}).get("dead_money_detail") or []:
+            amount = row.get("salary")
+            player_key = normalize_name(row.get("player"))
+            if not player_key or not isinstance(amount, int) or amount <= 0:
+                continue
+            record = processor.waiver_allocations.setdefault(
+                player_key, {"player": str(row.get("player") or ""),
+                             "termination_season": base_season,
+                             "allocation": {}})
+            record["allocation"][season] = int(amount)
     processor.process(moves_by_season)
     errors.extend(processor.errors)
     season_blocks, render_error = render_projection_blocks(
