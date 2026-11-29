@@ -100,6 +100,10 @@ export function BoardClient() {
 
   return (
     <main className="mx-auto max-w-[760px] px-5 py-8">
+      <header className="mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <a href="/" className="text-[15px] font-semibold tracking-tight text-ink">dime</a>
+        <span className="text-[11px] uppercase tracking-[0.08em] text-ink-3">ranked board</span>
+      </header>
       <div className="flex items-baseline justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[11px] uppercase tracking-wide text-ink-3">{POPULATION_LABELS[payload.population]} · {payload.season}</p>
@@ -232,7 +236,7 @@ function CreateBoard({ onCreated }: { onCreated: (objectId: string, title: strin
     const payload: RankedBoardPayload = {
       population,
       season: season.trim() || "2026",
-      entries: [{ name: "First entry — rename me", tier: 1 }],
+      entries: [{ name: "First entry, rename me", tier: 1 }],
       tiers: [{ label: "franchise" }, { label: "starter" }, { label: "rotation" }],
     };
     const minted = await mintRankedBoard(finalTitle, payload);
