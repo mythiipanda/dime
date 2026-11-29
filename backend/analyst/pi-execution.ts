@@ -352,6 +352,19 @@ export function normalizeLoopArgs(args: unknown): unknown {
     return normalizeLoopArgValue(null, args);
 }
 
+export function slimRepeatResult(prior: SourceRecord, notice: string) {
+    const full = sourceResult(prior);
+    const base = (full.structuredContent && typeof full.structuredContent === "object"
+        ? { ...(full.structuredContent as Record<string, unknown>) }
+        : { ref: prior.ref, tool: prior.tool }) as Record<string, unknown>;
+    base.result = notice;
+    return {
+        ...full,
+        content: [{ type: "text" as const, text: notice }],
+        structuredContent: base as typeof full.structuredContent
+    };
+}
+
 export function canonicalArgsKey(value: unknown): string {
     if (value === null || typeof value !== "object")
         return JSON.stringify(value) ?? "null";
@@ -1031,8 +1044,9 @@ function wrapBridgeTools(
                             }
                         }
                         if (entry.intercepted === 1) {
-                            emit({ type: "tool_result", name: tool.name, status: "ok", result: `reused result of ${entry.lastSuccessRef} — this identical call already ran and the data is unchanged; do not send it again: reuse ref ${entry.lastSuccessRef}, change the arguments, switch tools, or call submit_answer.${stormNotice}` });
-                            return sourceResult(prior);
+                            const notice = `reused result of ${entry.lastSuccessRef} — this identical call already ran and the data is unchanged; do not send it again: reuse ref ${entry.lastSuccessRef}, change the arguments, switch tools, or call submit_answer.${stormNotice}`;
+                            emit({ type: "tool_result", name: tool.name, status: "ok", result: notice });
+                            return slimRepeatResult(prior, notice);
                         }
                         entry.blocked = (entry.blocked ?? 0) + 1;
                         if (entry.blocked > LOOP_STOP_AFTER_INJECTIONS) {
