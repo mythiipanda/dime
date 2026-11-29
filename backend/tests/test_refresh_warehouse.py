@@ -366,3 +366,18 @@ def test_boxscores_incremental_runs_with_raised_worker_pool():
     assert "--workers" in entry[2]
     idx = entry[2].index("--workers")
     assert int(entry[2][idx + 1]) >= 4
+
+
+def test_dedupe_unique_tables_covers_team_games(tmp_path):
+    import duckdb
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_team_games AS SELECT * FROM "
+                "(VALUES (1, 'g1'), (1, 'g1'), (1, 'g2'), (2, 'g1')) "
+                "t(Team_ID, Game_ID)")
+    con.close()
+    removed = rw.dedupe_unique_tables(db)
+    assert removed == {"silver_team_games": 1}
+    con = duckdb.connect(str(db), read_only=True)
+    assert con.execute("SELECT COUNT(*) FROM silver_team_games").fetchone()[0] == 3
+    con.close()

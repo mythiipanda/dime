@@ -58,3 +58,26 @@ def test_seed_main_materializes_thirty_team_rows(seed_module, monkeypatch):
     assert n == 30
     for column in COLUMNS:
         assert column in names
+
+
+def test_build_rejects_inflated_gp(monkeypatch):
+    module = _load_seed_module()
+
+    class FakeCur:
+        def fetchall(self):
+            return [("OKC", 1, "S", 328, 256, 0.5, 0.1, 0.2, 0.2, 0.5,
+                     0.1, 0.7, 0.2)] * 30
+
+    class FakeCon:
+        description = [(c,) for c in COLUMNS]
+
+        def execute(self, sql, params=None):
+            return FakeCur()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(module.store, "connect",
+                        lambda read_only=False: FakeCon())
+    with pytest.raises(SystemExit, match="82-game cap"):
+        module.build("S")

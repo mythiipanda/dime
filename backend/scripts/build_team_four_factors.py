@@ -55,6 +55,13 @@ def build(season: str) -> tuple[dict, int]:
     finally:
         con.close()
     print(f"computed four factors for {len(rows)} teams ({season})")
+    inflated = [r for r in rows if int(r.get("GP") or 0) > 82]
+    if inflated:
+        names = ", ".join(f"{r['TEAM']} GP={r['GP']}" for r in inflated[:5])
+        raise SystemExit(
+            f"{season}: GP over the 82-game cap ({names}) — "
+            f"silver_team_games carries duplicate team-game rows; "
+            f"refusing to build inflated four factors")
     if len(rows) != LEAGUE_SIZE:
         raise SystemExit(
             f"{season}: expected {LEAGUE_SIZE} teams, got {len(rows)}; "
