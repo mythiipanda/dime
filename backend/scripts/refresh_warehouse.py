@@ -44,6 +44,7 @@ SEEDERS = [
     ("four_factors", "seed_four_factors.py", ["--season"], True),
     ("shots", "seed_shots_2025_26.py", [], False),
     ("repair_shot_names", "repair_shot_names.py", [], False),
+    ("draft", "seed_draft.py", [], False),
     ("draft_capital", "seed_draft_capital.py", [], False),
     ("free_agents", "seed_free_agents.py", [], True),
     ("prospects", "seed_prospects.py", [], True),
