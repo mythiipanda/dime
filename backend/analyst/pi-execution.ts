@@ -912,6 +912,7 @@ function wrapBridgeTools(
     let capWarehouseSteered = false;
     const namedToolSteered = new Set<string>();
     const capAsk = isCapAsk(question);
+    const dataAsk = isDataAsk(question);
     const sqlExecTool = tools.find(t => t.name === "sql_exec");
     const namedToolSqlSteer = async (tool: { name: string }, domain: Record<string, unknown>, result: { content?: unknown }, reason: "failed" | "no_rows", toolArgs: unknown, callArgs: readonly unknown[]) => {
         if (namedToolSteered.has(tool.name) || SQL_STEER_SKIP_TOOLS.has(tool.name))
@@ -1136,9 +1137,11 @@ function wrapBridgeTools(
                         emit({ type: "tool_call", name: "repeated_tool_steer", args: { tool: tool.name, count: total } });
                         emit({ type: "tool_result", name: "repeated_tool_steer", status: "ok" });
                     }
-                    if (!capWarehouseSteered && capAsk && WEB_TOOLS.has(tool.name)) {
+                    if (!capWarehouseSteered && (capAsk || dataAsk) && WEB_TOOLS.has(tool.name)) {
                         capWarehouseSteered = true;
-                        domain.warehouse_steer = "This is a cap/trade question the warehouse answers directly — never answer it from web results, which reflect the real world rather than this warehouse. Current-season cap tools: get_cap_scenario, get_trade_legality, get_fa_plan, get_draft_capital, get_cap_ledger, get_cap_table, or sql_exec over silver_salaries, silver_cap_room, silver_contracts, silver_future_picks. Cap or salary HISTORY by season (cap growth, what-was-the-cap-in-year asks, pre-2022 salaries): get_salary_history for 1984-85 through 2020-21, or sql_exec over silver_cap_history (season, salary_cap, luxury_tax, apron_1, apron_2 — every season 1985 on, including current). Web search is a fallback only when the warehouse lacks the input (e.g. a live news claim); cite the warehouse figures for the numbers.";
+                        domain.warehouse_steer = capAsk
+                            ? "This is a cap/trade question the warehouse answers directly — never answer it from web results, which reflect the real world rather than this warehouse. Current-season cap tools: get_cap_scenario, get_trade_legality, get_fa_plan, get_draft_capital, get_cap_ledger, get_cap_table, or sql_exec over silver_salaries, silver_cap_room, silver_contracts, silver_future_picks. Cap or salary HISTORY by season (cap growth, what-was-the-cap-in-year asks, pre-2022 salaries): get_salary_history for 1984-85 through 2020-21, or sql_exec over silver_cap_history (season, salary_cap, luxury_tax, apron_1, apron_2 — every season 1985 on, including current). Web search is a fallback only when the warehouse lacks the input (e.g. a live news claim); cite the warehouse figures for the numbers."
+                            : "This question's numbers live in the warehouse, and web results reflect the real world rather than this universe — a figure taken from a web page never matches the warehouse tables, and the submission audit does not accept web-sourced numbers as evidence. Use the web only for what the warehouse cannot carry (breaking news, injury timing, rule text); pull every statistic from the warehouse tools — sql_exec over the silver tables the ask names, or the named tools in the routing map — and cite those figures for the numbers.";
                         result.content = [{ type: "text", text: JSON.stringify(domain) }];
                         emit({ type: "tool_call", name: "cap_warehouse_steer", args: { tool: tool.name } });
                         emit({ type: "tool_result", name: "cap_warehouse_steer", status: "ok" });

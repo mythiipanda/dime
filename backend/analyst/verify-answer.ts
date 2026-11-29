@@ -751,9 +751,10 @@ export function auditAnswerNumbers(
     const artifactClaims: NumericClaim[] = [];
     const artifactSeen = new Set<string>();
     (input.artifacts ?? []).forEach((artifact, index) => collectArtifactClaims(artifact, artifactClaims, artifactSeen, `artifacts[${index}]`));
+    const numericEvidenceSources = sources.filter(record => record.tool !== "web_search" && record.tool !== "web_fetch");
     const evidenceColumns = new Map<string, number[]>();
     const evidenceRowCounts: number[] = [];
-    for (const record of sources) {
+    for (const record of numericEvidenceSources) {
         try {
             const result = sourceResult(record);
             if (result.isError)
@@ -772,7 +773,7 @@ export function auditAnswerNumbers(
         const high = Math.max(...values);
         derivedEvidence.push(sum, sum / values.length, low, high, high - low);
     }
-    const evidence = collectEvidenceNumbers(sources).concat(derivedEvidence);
+    const evidence = collectEvidenceNumbers(numericEvidenceSources).concat(derivedEvidence);
     const claims = [...proseClaims, ...artifactClaims];
     const supportedBy = (claim: NumericClaim, values: number[]) =>
         claim.values.some(value => values.some(other => numbersCloseScaled(value, other)));
