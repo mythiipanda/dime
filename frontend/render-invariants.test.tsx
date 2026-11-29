@@ -21,6 +21,9 @@ const NEVER_RENDER: { name: string; pattern: RegExp }[] = [
   { name: "iso machine timestamps", pattern: /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/ },
   { name: "object-in-text leakage", pattern: /\[object Object\]/ },
   { name: "screaming machine enum keys", pattern: /\b(DVET-EXT|DRK-EXT|RK-2ND|rookie-maximum-extension|free_agency|ranked_board|cap_scenario|trade_draft|report_link)\b/ },
+  { name: "via-grammar provenance", pattern: /\bvia (silver_\w+|salary_records|dime warehouse)/ },
+  { name: "Source-prefix provenance grammar", pattern: /\bSource:\s/ },
+  { name: "tool function references", pattern: /\b(get_trade_check|get_cap_scenario|rotation_check|get_trade_legality)\b/ },
 ];
 
 function proseText(host: HTMLElement): string {
