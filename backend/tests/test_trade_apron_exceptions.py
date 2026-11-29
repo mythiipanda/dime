@@ -701,7 +701,7 @@ def test_second_apron_receiver_multiple_incoming_is_not_aggregation(
     assert not any("aggregate incoming" in issue for issue in out["issues"])
 
 
-def test_multiple_outgoing_players_remain_aggregation(
+def test_multiple_outgoing_players_do_not_trigger_aggregation_when_cap_room_fits(
         monkeypatch, tmp_path):
     from shared.tools import get_trade_legality
 
@@ -717,8 +717,8 @@ def test_multiple_outgoing_players_remain_aggregation(
     })
     assert out["ok"] is True
     rows = _team_rows(out)
-    assert rows["MIA"]["aggregates"] is True
-    assert rows["MIA"]["hard_cap"] == "second apron"
+    assert rows["MIA"]["aggregates"] is False
+    assert rows["MIA"]["hard_cap"] == ""
 
 
 def test_sign_and_trade_byc_reduces_outgoing_and_stays_legal(
@@ -747,16 +747,16 @@ def test_sign_and_trade_byc_reduces_outgoing_and_stays_legal(
     assert bos["matching_ok"] is True
     assert mia["incoming"] == 30_000_000
     assert mia["matching_ok"] is True
-    assert mia["hard_cap"] == "first apron"
+    assert mia["hard_cap"] == "second apron+first apron"
 
 
-def test_sign_and_trade_receiver_cannot_finish_above_first_apron(
+def test_sign_and_trade_receiver_cannot_finish_above_second_apron(
         monkeypatch, tmp_path):
     from shared.tools import get_trade_legality
 
     _seed(monkeypatch, tmp_path,
           _roster("BOS", 170_000_000, [("Alpha One", 25_000_000)])
-          + _roster("MIA", 215_000_000, [("Beta Two", 30_000_000)]))
+          + _roster("MIA", 225_000_000, [("Beta Two", 30_000_000)]))
     out = get_trade_legality.invoke({
         "legs": '[{"from":"BOS","to":"MIA","players":"Alpha One"},'
                 '{"from":"MIA","to":"BOS","players":"Beta Two"}]',
@@ -768,8 +768,8 @@ def test_sign_and_trade_receiver_cannot_finish_above_first_apron(
     assert out["legal"] is False
     rows = _team_rows(out)
     assert rows["MIA"]["matching_ok"] is True
-    assert rows["MIA"]["payroll_after"] == 215_000_000
-    assert rows["MIA"]["hard_cap"] == "first apron"
+    assert rows["MIA"]["payroll_after"] == 225_000_000
+    assert rows["MIA"]["hard_cap"] == "second apron"
     assert any("cannot use a sign-and-trade acquisition" in issue
                and "transaction is prohibited" in issue
                for issue in out["issues"])

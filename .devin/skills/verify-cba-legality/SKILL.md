@@ -19,8 +19,10 @@ strictly above the triggered apron. Standard simultaneous matching covers 100% o
 outgoing salary plus the applicable cushion: $250,000 at or below the first apron
 and $0 above it. Cap-room absorption is elected before that simultaneous band,
 expanded matching is required only after the standard band is exceeded, and
-aggregated standard matching is a second-apron trigger rather than an expanded
-or first-apron trigger.
+aggregated standard matching is a second-apron trigger only when aggregation is
+actually required by the elected construction; cap-room absorption, expanded
+matching, and single-player standard matching do not trigger it merely because
+multiple players leave.
 
 Harm: a break can tell an analyst that an illegal trade is legal, reject a legal
 trade, or hide a first/second-apron hard cap that changes the team's subsequent
@@ -50,7 +52,7 @@ stdlib seeded generation instead of adding a runtime or CI-only dependency.
 
 ## Coverage record
 
-Sync commit: `e1787a87fd02eeded1a1f9f3e6025cd01a352ff4`
+Sync commit: `1025a091db827639679011c73678b6460f3b30a4`
 
 Covered files and functions at that commit:
 
@@ -67,8 +69,8 @@ season-keyed expanded-TPE bands for 2023-24 through 2026-27, and 2023-24
 in-season transition-TPE evaluation dates.
 Generated integration inputs satisfy the internal `_evaluate_team` shape produced
 by `_team_side`: incoming totals equal the sum of incoming row salaries, outgoing
-totals are nonnegative, zero-outgoing sides have no outgoing player names, and no
-sign-and-trade/BYC input is present.
+totals equal the sum of detailed outgoing row salaries, zero-outgoing sides have
+no outgoing player names or rows, and no sign-and-trade/BYC input is present.
 
 The exhaustive core checks all 23,360 combinations of up to three salaries in
 `{0,1,2}`, one to three bins with capacities in `{0,1,2,3}`, and every
@@ -131,7 +133,7 @@ Before relying on the harness after pulling new work, compare the covered files
 with the sync commit:
 
 ```sh
-git diff e1787a87fd02eeded1a1f9f3e6025cd01a352ff4 -- backend/shared/tools/cap_rules.py backend/shared/tools/league/cba_cap.py backend/shared/tools/league/trade_legality.py
+git diff 1025a091db827639679011c73678b6460f3b30a4 -- backend/shared/tools/cap_rules.py backend/shared/tools/league/cba_cap.py backend/shared/tools/league/trade_legality.py
 ```
 
 If the diff is empty, the coverage record is current. If it is not empty, inspect

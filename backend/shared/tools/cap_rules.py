@@ -227,7 +227,12 @@ def matching_election(incoming: int, outgoing: int, cap_room: int = 0,
                       cushion: int = TPE_CUSHION, outgoing_count: int = 1,
                       expanded_matching: bool = False,
                       uses_declared_tpe: bool = False,
-                      transition_tpe: bool = False) -> dict[str, Any]:
+                      transition_tpe: bool = False,
+                      aggregation_used: bool | None = None) -> dict[str, Any]:
+    aggregated = (outgoing_count > 1 if aggregation_used is None
+                  else aggregation_used)
+    simultaneous = ("aggregated_standard" if aggregated
+                    else "standard_simultaneous")
     if incoming <= 0:
         base = "no_salary_matching"
     elif expanded_matching:
@@ -235,13 +240,11 @@ def matching_election(incoming: int, outgoing: int, cap_room: int = 0,
     elif cap_room > 0 and incoming <= outgoing + cap_room + cushion:
         base = "cap_room"
     elif outgoing > 0 and incoming <= outgoing + cushion:
-        base = ("aggregated_standard" if outgoing_count > 1
-                else "standard_simultaneous")
+        base = simultaneous
     elif transition_tpe and outgoing > 0:
         base = "transition_tpe"
     elif uses_declared_tpe and outgoing > 0:
-        base = ("aggregated_standard" if outgoing_count > 1
-                else "standard_simultaneous")
+        base = simultaneous
     elif uses_declared_tpe:
         base = "declared_tpe"
     elif outgoing > 0 and incoming > outgoing + cushion:
@@ -322,6 +325,7 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
                           aggregates: bool = False, cash_out: int = 0,
                           prior_tpe: bool = False, snt_tpe: bool = False,
                           is_snt_receiver: bool = False,
+                          snt_receiver_apron: str = "first apron",
                           expanded_matching: bool = False,
                           used_ntmle: bool = False,
                           used_bae: bool = False,
@@ -338,7 +342,7 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
     if snt_tpe:
         triggers.append(("second apron", "a sign-and-trade generated exception"))
     if is_snt_receiver:
-        triggers.append(("first apron", "the sign-and-trade"))
+        triggers.append((snt_receiver_apron, "the sign-and-trade"))
     if expanded_matching:
         triggers.append(("first apron", "expanded salary matching"))
     if used_ntmle:
@@ -361,6 +365,7 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
     issues: list[str] = []
     if "second apron" in violations:
         second_order = ("aggregation", "sending cash",
+                        "the sign-and-trade",
                         "a sign-and-trade generated exception",
                         "the taxpayer mid-level exception")
         second_causes = causes.get("second apron", [])
