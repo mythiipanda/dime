@@ -2905,3 +2905,24 @@ test("byte-identical resubmission short-circuits with a slim rejection", async (
 
   await rm(cwd, { recursive: true, force: true });
 });
+
+test("validateAnswerSubmission coerces string blocks into text blocks", () => {
+  const submission = {
+    blocks: [
+      "First analysis paragraph with the answer.",
+      { text: "Second block already shaped.", anchors: [] },
+    ],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  assert.equal(validated.blocks.length, 2);
+  assert.equal(validated.blocks[0].text, "First analysis paragraph with the answer.");
+  assert.equal(validated.blocks[1].text, "Second block already shaped.");
+});
+
+test("submit_answer tool accepts string blocks through the input schema", async () => {
+  let accepted = null;
+  const tool = createSubmitAnswerTool(() => [], submission => { accepted = submission; });
+  const result = await tool.execute("call-1", { blocks: ["The whole answer in one string block."] });
+  assert.match(result.content[0].text, /Answer submitted with 1 block/);
+  assert.equal(accepted.blocks[0].text, "The whole answer in one string block.");
+});
