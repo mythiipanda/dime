@@ -52,3 +52,27 @@ def test_incremental_correction_window_counts_against_cap(monkeypatch):
     assert info["corrections"] == 5
     assert len(picked) == 8
     assert sum(1 for g in picked if g in present) == 5
+
+
+def test_stale_missing_counts_only_old_unwatermarked(monkeypatch):
+    dated = [("0022600001", "2026-10-01"), ("0022600002", "2026-10-02"),
+             ("0022600003", "2026-11-28"), ("0022600004", "2026-10-03")]
+    monkeypatch.setattr(backfill, "season_games_dated", lambda s, sl: _fake_dated(dated))
+    monkeypatch.setattr(backfill, "watermarked_entities", lambda t, s: {"0022600001"})
+    assert backfill.stale_missing_count("2026-27", 0, days=14) == 2
+
+
+def test_stale_missing_zero_when_all_watermarked(monkeypatch):
+    dated = [("0022600001", "2026-10-01"), ("0022600002", "2026-10-02")]
+    monkeypatch.setattr(backfill, "season_games_dated", lambda s, sl: _fake_dated(dated))
+    monkeypatch.setattr(backfill, "watermarked_entities", lambda t, s: {"0022600001", "0022600002"})
+    assert backfill.stale_missing_count("2026-27", 0, days=14) == 0
+
+
+def test_stale_missing_ignores_recent_games(monkeypatch):
+    from datetime import date, timedelta
+    recent = (date.today() - timedelta(days=2)).isoformat()
+    dated = [("0022600001", recent)]
+    monkeypatch.setattr(backfill, "season_games_dated", lambda s, sl: _fake_dated(dated))
+    monkeypatch.setattr(backfill, "watermarked_entities", lambda t, s: set())
+    assert backfill.stale_missing_count("2026-27", 0, days=14) == 0
