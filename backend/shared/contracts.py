@@ -227,18 +227,144 @@ def warehouse_player_ids(con) -> list[dict]:
     return records
 
 
-def resolve_player_ids(frame, con):
-    index = {}
-    for row in warehouse_player_ids(con):
-        index.setdefault(normalize_name(row['PLAYER_NAME']), []).append(row)
+@lru_cache(maxsize=1)
+def _static_player_index():
+    from nba_api.stats.static import players as _static_players
+    exact = {}
+    tokens = {}
+    actives = {}
+    for entry in _static_players.get_players():
+        full = entry['full_name']
+        key = normalize_name(full)
+        exact.setdefault(key, set()).add(entry['id'])
+        actives[entry['id']] = bool(entry.get('is_active'))
+        parts = full.lower().split()
+        if len(parts) >= 2:
+            first = ''.join(c for c in parts[0] if c.isalpha())
+            last = ''.join(c for c in parts[-1] if c.isalpha())
+            first = ''.join(c for c in unicodedata.normalize('NFKD', first)
+                            if not unicodedata.combining(c))
+            last = ''.join(c for c in unicodedata.normalize('NFKD', last)
+                           if not unicodedata.combining(c))
+            tokens.setdefault(last, []).append((entry['id'], first, full))
+    return exact, tokens, actives
+
+
+def _edit_distance_leq(a: str, b: str, limit: int) -> bool:
+    if abs(len(a) - len(b)) > limit:
+        return False
+    row = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        best = row[0]
+        for j, cb in enumerate(b, 1):
+            cur = row[j]
+            row[j] = min(row[j] + 1, row[j - 1] + 1, prev + (ca != cb))
+            prev = cur
+            best = min(best, row[j])
+        if best > limit:
+            return False
+    return row[len(b)] <= limit
+
+
+def _first_name_close(a: str, b: str) -> bool:
+    return bool(a) and bool(b) and (a == b or _edit_distance_leq(a, b, 1))
+
+
+def _first_name_compatible(a: str, b: str) -> bool:
+    if not a or not b:
+        return False
+    if a == b or _edit_distance_leq(a, b, 2):
+        return True
+    prefix = 0
+    for ca, cb in zip(a, b):
+        if ca != cb:
+            break
+        prefix += 1
+    return prefix >= 4 or (len(a) <= 3 and a == b[:len(a)]) or (len(b) <= 3 and b == a[:len(b)])
+
+
+def _fuzzy_static_candidates(name: str, tokens) -> set:
+    parts = re.sub(r'[^a-z\s]', '', unicodedata.normalize(
+        'NFKD', str(name or '')).lower()).split()
+    parts = [p for p in parts if p not in {'jr', 'sr', 'ii', 'iii', 'iv', 'v'}]
+    if len(parts) < 2:
+        return set()
+    first, last = parts[0], parts[-1]
+    exact_last_close = set()
+    exact_last_loose = set()
+    for pid, cand_first, full in tokens.get(last) or []:
+        if _first_name_close(first, cand_first):
+            exact_last_close.add(pid)
+        elif first and cand_first and first[0] == cand_first[0]:
+            exact_last_loose.add(pid)
+    if exact_last_close:
+        return exact_last_close, set()
+    if exact_last_loose:
+        return set(), exact_last_loose
+    close = set()
+    loose = set()
+    for cand_last, entries in tokens.items():
+        if cand_last == last or not _edit_distance_leq(last, cand_last, 1):
+            continue
+        for pid, cand_first, full in entries:
+            if _first_name_close(first, cand_first):
+                close.add(pid)
+            elif _first_name_compatible(first, cand_first):
+                loose.add(pid)
+    return close, loose
+
+
+def resolve_player_ids(frame, con=None):
+    exact_index, tokens, actives = _static_player_index()
+    warehouse_index = {}
+    warehouse_rows_all = []
+    if con is not None:
+        for row in warehouse_player_ids(con):
+            warehouse_index.setdefault(normalize_name(row['PLAYER_NAME']), []).append(row)
+            warehouse_rows_all.append(row)
     ids = []
     for row in frame.to_dicts():
-        candidates = index.get(normalize_name(row['PLAYER_NAME']), [])
-        unique = {r['PLAYER_ID'] for r in candidates}
-        if len(unique) > 1:
-            latest = {pid: max(r['_season'] for r in candidates if r['PLAYER_ID'] == pid) for pid in unique}
+        key = normalize_name(row['PLAYER_NAME'])
+        candidates = warehouse_index.get(key, [])
+        wh_unique = {r['PLAYER_ID'] for r in candidates}
+        if len(wh_unique) > 1:
             team_code = canonical_team_abbr(row['TEAM'])
-            unique = {r['PLAYER_ID'] for r in candidates if r['_season'] == latest[r['PLAYER_ID']]
-                      and canonical_team_abbr(r['TEAM']) == team_code}
+            latest = {pid: max(r['_season'] for r in candidates if r['PLAYER_ID'] == pid) for pid in wh_unique}
+            narrowed = {r['PLAYER_ID'] for r in candidates
+                        if r['_season'] == latest[r['PLAYER_ID']]
+                        and canonical_team_abbr(r['TEAM']) == team_code}
+            if narrowed:
+                wh_unique = narrowed
+        if len(wh_unique) == 1:
+            ids.append(next(iter(wh_unique)))
+            continue
+        unique = set(exact_index.get(key) or set())
+        if len(unique) > 1 and candidates:
+            latest = {pid: max(r['_season'] for r in candidates if r['PLAYER_ID'] == pid) for pid in unique if any(r['PLAYER_ID'] == pid for r in candidates)}
+            team_code = canonical_team_abbr(row['TEAM'])
+            narrowed = {r['PLAYER_ID'] for r in candidates if r['PLAYER_ID'] in latest
+                        and r['_season'] == latest[r['PLAYER_ID']]
+                        and canonical_team_abbr(r['TEAM']) == team_code}
+            if narrowed:
+                unique = narrowed
+        if not unique:
+            close, loose = _fuzzy_static_candidates(row['PLAYER_NAME'], tokens)
+            unique = close
+            if not unique and loose and warehouse_rows_all:
+                team_code = canonical_team_abbr(row['TEAM'])
+                season = str(row.get('_season') or '')
+                evidenced = set()
+                for pid in loose:
+                    rows_for = [r for r in warehouse_rows_all if r['PLAYER_ID'] == pid]
+                    if season and any(canonical_team_abbr(r['TEAM']) == team_code and r['_season'] == season for r in rows_for):
+                        evidenced.add(pid)
+                    elif not season and any(canonical_team_abbr(r['TEAM']) == team_code for r in rows_for):
+                        evidenced.add(pid)
+                unique = evidenced
+        if len(unique) > 1:
+            active = {pid for pid in unique if actives.get(pid)}
+            if len(active) == 1:
+                unique = active
         ids.append(next(iter(unique)) if len(unique) == 1 else None)
     return frame.with_columns(pl.Series('PLAYER_ID', ids, dtype=pl.Int64))
