@@ -33,8 +33,8 @@
       "sha256": "780ad944950151b8113c818198326c89b13bed083f90f908cfa27d68c07edfba"
     },
     "backend/analyst/skills/player-evaluation/SKILL.md": {
-      "bytes": 13313,
-      "sha256": "25e59f733eeca06f9990230c6823607bb67f525c1af728d6eba8cbf7fe778ec4"
+      "bytes": 13328,
+      "sha256": "83f72e00224f5e1985ea9ba77882c9926554b0fd8e9d6ce45f263af48f048e81"
     },
     "backend/analyst/skills/shot-diet-and-spatial/SKILL.md": {
       "bytes": 5408,
@@ -57,8 +57,8 @@
       "sha256": "9225a3b39b3763570d263d0ed5e026bccdd4f974791a75fc9092f1be6889c4a5"
     },
     "backend/analyst/skills/warehouse-guide/SKILL.md": {
-      "bytes": 26682,
-      "sha256": "ac61332c885e66b7cadb031a1d8de369ac4b1748ca229a262969e11a4014d9ac"
+      "bytes": 26915,
+      "sha256": "f98cc67c3f440c16c81314462f8f775b65b0a0cda3a373ba2dfd810743ce7e48"
     },
     "backend/analyst/skills/warehouse-reconciliation/SKILL.md": {
       "bytes": 11255,
