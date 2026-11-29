@@ -207,6 +207,60 @@ STATIC_PROVIDER_URLS = {
 }
 
 
+PROVIDER_KEY_ENV = {
+    "gemini": "GEMINI_API_KEY",
+    "nvidia": "NVIDIA_NIM_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "mistral": "MISTRAL_API_KEY",
+    "cerebras": "CEREBRAS_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "agnes": "AGNES_API_KEY",
+    "reflection": "REFLECTION_API_KEY",
+    "inception": "INCEPTION_API_KEY",
+    "zai": "ZAI_API_KEY",
+    "amd": "AMD_API_KEY",
+    "novapis": "NOVAPIS_API_KEY",
+    "numes": "NUMES_API_KEY",
+    "coarena": "COARENA_API_KEY",
+    "packet": "PACKET_API_KEY",
+    "kilo": "KILO_API_KEY",
+    "seek100m": "SEEK100M_API_KEY",
+    "uvarc": "UVARC_RELAY_API_KEY",
+}
+KEYLESS_PROVIDERS = {"kilo"}
+
+
+def preflight_model_form(model: str, parsed: dict[str, str]) -> list[str]:
+    errors: list[str] = []
+    if ":" not in model:
+        errors.append(
+            f"pinned model '{model}' carries no provider prefix — pass the full "
+            "'<provider>:<model-id>' form (e.g. kilo:nvidia/nemotron-3.5-lightning:free); "
+            "a bare provider name resolves to nothing host-side and every task fails in "
+            "milliseconds with 'model configuration is unavailable'"
+        )
+        return errors
+    provider, _, model_id = model.partition(":")
+    if provider not in PROVIDER_KEY_ENV:
+        errors.append(
+            f"pinned provider '{provider}' is not a known provider "
+            f"(known: {', '.join(sorted(PROVIDER_KEY_ENV))})"
+        )
+        return errors
+    if not model_id.strip():
+        errors.append(f"pinned model '{model}' carries an empty model id after the provider prefix")
+    key_name = PROVIDER_KEY_ENV[provider]
+    if provider not in KEYLESS_PROVIDERS and not (parsed.get(key_name) or os.environ.get(key_name)):
+        errors.append(
+            f"pinned provider '{provider}' requires {key_name} — absent from backend/.env and the "
+            "process environment; the host would boot with the provider unavailable and every task "
+            "would fail in milliseconds. Copy the key into backend/.env (or the worktree's copy) and relaunch."
+        )
+    if provider == "uvarc" and not (parsed.get("UVARC_RELAY_BASE_URL") or os.environ.get("UVARC_RELAY_BASE_URL")):
+        errors.append("pinned provider 'uvarc' requires UVARC_RELAY_BASE_URL — absent from backend/.env")
+    return errors
+
+
 def preflight_lane(model: str, parsed: dict[str, str]) -> None:
     provider = provider_of(model)
     if not provider:
@@ -292,6 +346,37 @@ def wait_health(port: int, host: subprocess.Popen | None, log_file: Path) -> dic
     print("host health deadline exceeded (120s)", file=sys.stderr)
     tail_log(log_file)
     return None
+
+
+CATALOG_DEFAULT_ONLY = {"groq", "mistral", "reflection", "inception"}
+
+
+def catalog_model_check(port: int, model: str) -> str | None:
+    try:
+        with httpx.Client(timeout=5.0) as client:
+            payload = client.get(f"http://127.0.0.1:{port}/api/models").json()
+    except Exception as exc:
+        print(f"catalog check skipped: /api/models unreadable ({exc})", file=sys.stderr)
+        return None
+    entries = payload.get("models") or []
+    match = next((entry for entry in entries if entry.get("id") == model), None)
+    if match is not None:
+        if match.get("available"):
+            return None
+        return (
+            f"pinned model '{model}' is in the host catalog but its provider is unavailable — "
+            "the run would fail every task in milliseconds; check the provider key and gate env"
+        )
+    provider = provider_of(model)
+    if provider in CATALOG_DEFAULT_ONLY:
+        print(f"catalog check inconclusive for '{model}': provider {provider} exposes only its default model in the catalog", file=sys.stderr)
+        return None
+    visible = sorted(entry.get("id", "") for entry in entries if entry.get("engine") == provider)
+    shown = ", ".join(visible[:8]) or "(none)"
+    return (
+        f"pinned model '{model}' is not in the host catalog — the host would reject it at resolution time. "
+        f"Catalog entries for provider '{provider}': {shown}"
+    )
 
 
 def eval_command(args: argparse.Namespace) -> list[str]:
@@ -477,6 +562,12 @@ def main(argv: list[str] | None = None) -> int:
     if provider:
         env[f"DIME_ENABLE_{provider.upper()}"] = "true"
 
+    form_errors = preflight_model_form(model, parsed)
+    if form_errors:
+        for problem in form_errors:
+            print(f"FAILED: {problem}", file=sys.stderr)
+        return 1
+
     preflight_lane(model, parsed)
 
     reuse_pid: int | None = None
@@ -539,6 +630,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"provider {provider} is not enabled in health providers map", file=sys.stderr)
             return 1
         print(f"provider {provider}: true")
+        catalog_problem = catalog_model_check(args.port, model)
+        if catalog_problem:
+            print(f"FAILED: {catalog_problem}", file=sys.stderr)
+            return 1
         if run_eval(eval_command(args), env) != 0:
             print("eval subprocess failed", file=sys.stderr)
             ok = False
