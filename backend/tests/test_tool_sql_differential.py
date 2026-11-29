@@ -156,6 +156,31 @@ def test_leaders_completed_season_totals_match_gamelog_sums(con):
                     f"{pseason}: tool total matches the playoff-INCLUSIVE sum — the playoff-mix bug is back")
 
 
+def test_completed_seasons_have_full_regular_season_coverage(con):
+    seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_boxscores ORDER BY 1").fetchall()]
+    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    has_logs = "silver_player_gamelogs" in tables
+    checked = []
+    for season in seasons:
+        if season >= "2026-27" or season < "2021-22":
+            continue
+        box = con.execute(
+            "SELECT COUNT(DISTINCT GAME_ID) FROM silver_boxscores "
+            "WHERE _season = ? AND GAME_ID LIKE '002%'", [season]).fetchone()[0]
+        logs = 0
+        if has_logs:
+            logs = con.execute(
+                "SELECT COUNT(DISTINCT Game_ID) FROM silver_player_gamelogs "
+                "WHERE _season = ? AND Game_ID LIKE '002%'", [season]).fetchone()[0]
+        checked.append((season, box, logs))
+        assert max(box, logs) >= 1200, (
+            f"{season}: completed season has only max({box} boxscores, {logs} gamelogs) "
+            "distinct regular-season games — leaders totals would be partial-window sums; "
+            "backfill the full season before publishing it as completed")
+    assert checked, "no completed seasons found in boxscores"
+
+
 def test_lineup_leaders_matches_measure_joined_table(con):
     seasons = [r[0] for r in con.execute(
         "SELECT DISTINCT _season FROM silver_lineups WHERE MEASURE = 'advanced' "
