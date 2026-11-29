@@ -132,3 +132,36 @@ def test_two_way_completion_hold_uses_one_year_minimum():
         "with 1 Year of Service'); the zero-year basis understates the hold")
     assert "_scaled_minimum(0, target_cap) if two_way else None" not in src
     assert scaled != zero_yos
+
+
+def test_stepien_consecutive_firsts_vectors():
+    from shared.tools.league.trade_legality import _stepien_issues
+    start = 2026
+    consecutive_gap = _stepien_issues("BOS", {2028, 2031}, start)
+    assert any("Stepien" in i for i in consecutive_gap), (
+        "missing firsts in 2029+2030 must trigger the Stepien rule")
+    spaced = _stepien_issues("BOS", {2027, 2028, 2029, 2030, 2031, 2032}, start)
+    assert spaced == [], f"full inventory should be clean, got {spaced}"
+    alternating = _stepien_issues("BOS", {2027, 2029, 2031, 2033}, start)
+    assert alternating == [], (
+        f"firsts covering every consecutive pair never violate Stepien: {alternating}")
+    edge_pair = _stepien_issues("BOS", {2027, 2029, 2031}, start)
+    assert any("2032 or 2033" in i for i in edge_pair), (
+        "missing both 2032 and 2033 is itself a consecutive gap and must fire")
+
+
+def test_stepien_window_is_seven_years():
+    from shared.tools.league.trade_legality import _in_stepien_window, _STEPIEN_WINDOW
+    assert _STEPIEN_WINDOW == 7
+    assert _in_stepien_window(2033, 2026)
+    assert not _in_stepien_window(2034, 2026)
+    assert not _in_stepien_window(2026, 2026)
+
+
+def test_future_pick_seven_year_limit():
+    from shared.tools.league.trade_legality import _future_pick_issues
+    bad = _future_pick_issues("BOS", [{"year": 2034, "round": 1}], 2026)
+    assert any("7 drafts out" in i for i in bad), (
+        "a 2034 pick traded in the 2026-27 league year is more than 7 drafts out")
+    edge = _future_pick_issues("BOS", [{"year": 2033, "round": 1}], 2026)
+    assert edge == [], f"2033 is exactly 7 drafts out from 2026 and must be legal: {edge}"
