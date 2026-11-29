@@ -59,7 +59,7 @@ function SeasonSummary({ block }: { block: ProjectionSeason }) {
       {block.hard_cap_violation && (
         <p className="mt-1.5 text-[11px] leading-[1.5] text-red">{block.hard_cap_violation}</p>
       )}
-      {block.ordering_notes.map((note, i) => (
+      {(block.ordering_notes ?? []).map((note, i) => (
         <p key={i} className="mt-1.5 text-[11px] leading-[1.5] text-amber-700 dark:text-amber-400">{note}</p>
       ))}
     </div>
@@ -496,15 +496,15 @@ export default function PlannerView() {
             </div>
           )}
 
-          {projection.seasons.some(block => block.effects.length > 0) && (
+          {projection.seasons.some(block => (block.effects ?? []).length > 0) && (
             <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline">
               <h2 className="text-[13px] font-semibold text-ink">Scenario effects by season</h2>
               <div className="mt-3 space-y-3">
-                {projection.seasons.filter(block => block.effects.length > 0).map(block => (
+                {projection.seasons.filter(block => (block.effects ?? []).length > 0).map(block => (
                   <div key={block.season}>
                     <p className="font-mono text-[11px] text-ink-3">{block.season}</p>
                     <ul className="mt-1 space-y-1">
-                      {block.effects.map((effect, i) => (
+                      {(block.effects ?? []).map((effect, i) => (
                         <li key={i} className="flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
                           <span className="text-ink-2">{effect.detail}</span>
                           <span className={`tabular-nums ${effect.delta >= 0 ? "text-ink" : "text-ink-2"}`}>
