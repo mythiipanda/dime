@@ -28,11 +28,10 @@ def _identity_keys(name: object, player_id: object = None) -> list[tuple[str, ob
     return keys
 
 def _empty_contract_state() -> dict:
-    return {"active_team": "", "active_date": "", "active_season": "",
-            "evidence": "", "waives": [], "terminations": [],
-            "standard_team": "", "standard_date": "", "two_way_end": None,
-            "standard_end": None, "standard_signings": [], "resurrections": [],
-            "two_way_formations": [], "contract_events": [],
+    return {"active_team": "", "active_date": "", "active_season": "", "evidence": "",
+            "waives": [], "terminations": [], "standard_team": "", "standard_date": "",
+            "two_way_end": None, "standard_end": None, "standard_signings": [],
+            "resurrections": [], "two_way_formations": [], "contract_events": [],
             "standard_expiry": "", "standard_expired": None}
 
 def _state_entries(index: dict) -> list[dict]:
@@ -200,14 +199,37 @@ def _transaction_sort_key(row: dict) -> tuple:
     waiver_claim = txn_type in {"awardonwaivers", "awardedonwaivers"}
     date = str(row.get("txn_date") or "")
     date_order = date if league_year_for_date(date) is not None else "9999-99-99"
-    return (date_order,
-            _group_order(group),
-            _numeric_order(additional),
-            1 if waiver_claim else 0,
-            txn_type,
-            _transaction_team_abbr(row.get("team")),
-            str(row.get("player") or "").lower(),
-            str(row.get("detail") or "").lower())
+    return (date_order, _group_order(group), _numeric_order(additional),
+            1 if waiver_claim else 0, txn_type, _transaction_team_abbr(row.get("team")),
+            str(row.get("player") or "").lower(), str(row.get("detail") or "").lower())
+
+def _same_day_player_team_key(row: dict) -> tuple[str, str, str]:
+    player = str(row.get("player") or "").lower()
+    if not player:
+        player = str(_player_id_value(row.get("player_id")) or "")
+    return (str(row.get("txn_date") or "")[:10], player,
+            _transaction_team_abbr(row.get("team")))
+
+def _trade_before_waive_order(rows: list[dict]) -> list[dict]:
+    groups = {}
+    for index, row in enumerate(rows):
+        if league_year_for_date(row.get("txn_date")) is None:
+            continue
+        if not str(row.get("player") or "") and _player_id_value(row.get("player_id")) is None:
+            continue
+        groups.setdefault(_same_day_player_team_key(row), []).append(index)
+    ordered = list(rows)
+    for indices in groups.values():
+        involved = [index for index in indices
+                    if str(rows[index].get("txn_type") or "").lower() in {"trade", "waive"}]
+        kinds = {str(rows[index].get("txn_type") or "").lower() for index in involved}
+        if kinds != {"trade", "waive"}:
+            continue
+        reordered = sorted(involved, key=lambda index: (
+            str(rows[index].get("txn_type") or "").lower() == "waive", index))
+        for target, source in zip(involved, reordered):
+            ordered[target] = rows[source]
+    return ordered
 
 def _all_transaction_rows(con: object, tables: set[str]) -> list[dict]:
     if "silver_transactions" not in tables:
@@ -235,7 +257,7 @@ def _transaction_two_way_rows(rows: list[dict], season: str | None) -> list[dict
                 if league_year_for_date(row.get("txn_date")) in evidence_years
                 or (league_year_for_date(row.get("txn_date")) is None
                     and _contract_state_transaction(row))]
-    return sorted(rows, key=_transaction_sort_key)
+    return _trade_before_waive_order(sorted(rows, key=_transaction_sort_key))
 
 def _event_order_value(value: object) -> int | None:
     try:
@@ -422,13 +444,8 @@ def _record_two_way_formation(state: dict, team: str, date: str, order: int | No
 def _record_contract_event(state: dict, event_type: str, team: str, date: str,
                            order: int | None, kind: str = "", detail: str = "") -> None:
     state.setdefault("contract_events", []).append({
-        "type": event_type,
-        "team": canonical_team_abbr(team),
-        "date": str(date or ""),
-        "order": order,
-        "kind": kind,
-        "detail": detail,
-    })
+        "type": event_type, "team": canonical_team_abbr(team), "date": str(date or ""),
+        "order": order, "kind": kind, "detail": detail})
 
 def _apply_waive_transaction(state: dict, team: str, date: str, order: int | None,
                              detail: str = "") -> None:
@@ -443,11 +460,9 @@ def _apply_waive_transaction(state: dict, team: str, date: str, order: int | Non
     active_elsewhere = (not contract_kind
                         and bool(state.get("active_team") or state.get("standard_team")))
     _record_contract_event(state, "waive", team, date, order, contract_kind, detail)
-    state["waives"].append({"team": team, "date": date,
-                            "contract_kind": contract_kind,
+    state["waives"].append({"team": team, "date": date, "contract_kind": contract_kind,
                             "formation_date": formation_date,
-                            "active_contract_elsewhere": active_elsewhere,
-                            "order": order})
+                            "active_contract_elsewhere": active_elsewhere, "order": order})
     if contract_kind == "two_way":
         state["active_team"] = ""
         state["active_date"] = ""
@@ -465,20 +480,13 @@ def _apply_trade_transaction(state: dict, team: str) -> None:
         state["standard_team"] = team
 
 def _resume_claimed_two_way(state: dict, team: str, date: str, waive: dict) -> None:
-    state["active_team"] = team
-    state["active_date"] = str(waive.get("formation_date") or "") or date
-    state["standard_team"] = ""
-    state["standard_date"] = ""
-    state["two_way_end"] = None
+    state.update({"active_team": team, "active_date": str(waive.get("formation_date") or "") or date,
+                  "standard_team": "", "standard_date": "", "two_way_end": None})
 
 def _resume_claimed_standard(state: dict, team: str, date: str) -> None:
-    state["active_team"] = ""
-    state["active_date"] = ""
-    state["standard_team"] = team
-    state["standard_date"] = date
-    state["standard_expiry"] = ""
-    state["standard_expired"] = None
-    state["two_way_end"] = None
+    state.update({"active_team": "", "active_date": "", "standard_team": team,
+                  "standard_date": date, "standard_expiry": "",
+                  "standard_expired": None, "two_way_end": None})
 
 def _apply_waiver_claim_transaction(state: dict, team: str, date: str) -> None:
     waive = _latest_unclaimed_waive(state, date)
@@ -493,14 +501,9 @@ def _apply_waiver_claim_transaction(state: dict, team: str, date: str) -> None:
 def _start_two_way_contract(state: dict, team: str, date: str,
                             evidence: str, order: int | None) -> None:
     _record_two_way_formation(state, team, date, order)
-    state["active_team"] = team
-    state["active_date"] = date
-    state["evidence"] = evidence
-    state["standard_team"] = ""
-    state["standard_date"] = ""
-    state["standard_expiry"] = ""
-    state["standard_expired"] = None
-    state["two_way_end"] = None
+    state.update({"active_team": team, "active_date": date, "evidence": evidence,
+                  "standard_team": "", "standard_date": "", "standard_expiry": "",
+                  "standard_expired": None, "two_way_end": None})
 
 def _standard_contract_expiry(date: str, detail: str) -> str:
     try:
@@ -521,13 +524,9 @@ def _standard_contract_expiry(date: str, detail: str) -> str:
 def _start_standard_contract(state: dict, team: str, date: str, order: int | None = None,
                              detail: str = "") -> None:
     _record_standard_start(state, team, date, order)
-    state["active_team"] = ""
-    state["active_date"] = ""
-    state["standard_team"] = team
-    state["standard_date"] = date
-    state["standard_expiry"] = _standard_contract_expiry(date, detail)
-    state["standard_expired"] = None
-    state["two_way_end"] = None
+    state.update({"active_team": "", "active_date": "", "standard_team": team,
+                  "standard_date": date, "standard_expiry": _standard_contract_expiry(date, detail),
+                  "standard_expired": None, "two_way_end": None})
 
 def _contract_event_kind(txn_type: str, detail: str) -> str:
     if "to a two-way contract" in detail:
@@ -594,10 +593,11 @@ def _finalize_standard_expiration(state: dict, season: str | None) -> None:
 
 def two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
     index: dict = {}
-    index[_TRANSACTION_COVERAGE_KEY] = "present" if "silver_transactions" in tables else "absent"
     all_rows = _all_transaction_rows(con, tables)
+    ordered_rows = _transaction_two_way_rows(all_rows, season)
+    index[_TRANSACTION_COVERAGE_KEY] = "present" if ordered_rows else "absent"
     _seed_contract_two_way_states(index, con, season, tables, all_rows)
-    for order, row in enumerate(_transaction_two_way_rows(all_rows, season)):
+    for order, row in enumerate(ordered_rows):
         state = _contract_state(index, row.get("player"), row.get("player_id"))
         _apply_contract_transaction(state, row, order)
     for entry in index.get(_STATE_ENTRIES_KEY) or []:
