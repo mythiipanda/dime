@@ -50,7 +50,7 @@ export const worstcaseFixtures: DimeArtifact[] = [
   ], footnote: "One-game sample. Degenerate axes are the probe." },
   { kind: "chart", title: "Worst-case scoring trend", unit: "points/game", xLabels: ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar"], series: [
     { name: "Nikola Jokić", values: [0, null, 48.2, 0, 100, 3.1], tone: "accent" },
-  ], footnote: "Extreme values probe: zero is real zero, null is missing." },
+  ], footnote: "Extreme values probe: zero is real zero, and missing stays missing." },
   { kind: "shot_chart", title: "Worst-case shot profile", zones: [
     { x: 0, y: 0, att: 1, makes: 1, pct: 100, label: "Rim", delta: 34.2 },
     { x: -220, y: 230, att: 9, makes: 0, pct: 0, label: "Left three", delta: -38.9 },

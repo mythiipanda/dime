@@ -1,5 +1,6 @@
 "use client";
 
+import { contractLabel } from "@/lib/contract-labels";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
@@ -577,7 +578,7 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                       player
                     </th>
                     {seasons.map((season) => (
-                      <th key={season} className="px-2 py-1.5 text-right font-mono text-[10px] font-normal uppercase tracking-wide text-ink-3">
+                      <th key={season} className="whitespace-nowrap px-2 py-1.5 text-right font-mono text-[10px] font-normal uppercase tracking-wide text-ink-3">
                         ’{season.slice(2)}
                         {sheet.lines[season]?.projected && (
                           <span className="ml-1 text-[9px] text-ink-3">proj</span>
@@ -590,8 +591,8 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                   {sheet.players.map((player) => (
                     <tr key={player.player_id ?? `unsigned-${player.player}`} className="group">
                       <td className="sticky left-0 z-10 max-w-[220px] border-t border-line bg-surface px-2 py-1.5 leading-snug">
-                        <span className="text-[12.5px] text-ink">{player.player}</span>
-                        <span className="ml-1.5 font-mono text-[9.5px] text-ink-3">{player.contract_type}</span>
+                        <span className="block text-[12.5px] text-ink">{player.player}</span>
+                        <span className="block font-mono text-[9.5px] text-ink-3">{contractLabel(player.contract_type)}</span>
                       </td>
                       {seasons.map((season) => {
                         const year = player.years.find((y) => y.season === season);

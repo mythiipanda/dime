@@ -125,6 +125,7 @@ from .clutch import (
     get_situational_splits,
 )
 from .draft_capital import get_draft_capital
+from .pick_value import get_pick_value
 from .expectations import get_expectations
 from .draft_contracts import (
     _CONTRACT_WEIGHTS,
