@@ -24,14 +24,19 @@ function cellTone(value: number, cap: number): string {
 }
 
 function SeasonSummary({ block }: { block: ProjectionSeason }) {
-  const over = block.cap_room < 0;
+  const over = (block.cap_room ?? 0) < 0;
+  const beyondCoverage = block.lines == null;
   return (
     <div className="rounded-[10px] bg-surface p-3 shadow-hairline">
-      <p className="font-mono text-[11px] text-ink-3">{block.season}{block.lines_projected ? " · projected" : ""}</p>
+      <p className="font-mono text-[11px] text-ink-3">{block.season}{beyondCoverage ? " · beyond coverage" : block.lines_projected ? " · projected" : ""}</p>
       <p className="mt-1 text-[15px] font-semibold text-ink">{formatMoney(block.pay_after)}</p>
-      <p className={`mt-0.5 text-[12px] font-medium ${over ? "text-red" : "text-ink-2"}`}>
-        {over ? `${formatMoney(Math.abs(block.cap_room))} over the cap` : `${formatMoney(block.cap_room)} room`}
-      </p>
+      {beyondCoverage ? (
+        <p className="mt-0.5 text-[12px] font-medium text-ink-3" title={block.coverage_disclosure}>line math not shown — beyond projection coverage</p>
+      ) : (
+        <p className={`mt-0.5 text-[12px] font-medium ${over ? "text-red" : "text-ink-2"}`}>
+          {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
+        </p>
+      )}
       <div className="mt-1.5 flex flex-wrap gap-1">
         {block.hard_cap && (
           <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]">
@@ -259,7 +264,7 @@ export default function PlannerView() {
                   <tr key={row.player} className="group border-b border-line/60 last:border-0">
                     <td className="px-4 py-2 font-medium text-ink">{row.player}</td>
                     {row.cells.map((cell, i) => (
-                      <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? cellTone(cell.salary, grid.seasons[i].lines.cap) : "text-ink-3"}`}>
+                      <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? cellTone(cell.salary, grid.seasons[i].lines?.cap ?? Number.POSITIVE_INFINITY) : "text-ink-3"}`}>
                         {cell ? formatMoney(cell.salary) : "—"}
                         {cell?.option && <span className="ml-1 text-[10px] text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                       </td>
