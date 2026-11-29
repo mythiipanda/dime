@@ -11,6 +11,26 @@ function fixture() {
   return { root, path: join(root, "objects.sqlite") };
 }
 
+test("cap scenarios preserve projection protection set-off and extension inputs", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const move = {
+      kind: "waive", player: "Example Player", stretch: true,
+      protection_schedule: { "2026-27": 10000000 },
+      subsequent_compensation_by_season: { "2026-27": 4185116 },
+      subsequent_contract_years: 1, years_of_service_at_termination: 3,
+      termination_season: "2026-27", extension_type: "veteran",
+      higher_max_criteria_met: true, max_percentage: 30, years_of_service: 8,
+      original_contract_end: "2027-28"
+    };
+    const created = store.create({ kind: "cap_scenario", owner: "owner", title: "scenario", payload: { team: "BOS", season: "2026-27", moves: [move] } });
+    assert.deepEqual(store.get(created.object_id).payload.moves[0], move);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("fresh objects capture a create version at birth", () => {
   const { root, path } = fixture();
   try {

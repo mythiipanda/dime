@@ -91,7 +91,7 @@ export type SigningExceptionState = {
 };
 
 export type ScenarioMove = {
-  kind: "signing" | "trade_in" | "trade_out" | "waive" | "option_decision" | "extend" | "renounce";
+  kind: "signing" | "trade_in" | "trade_out" | "waive" | "option_decision" | "extend" | "renounce" | "setoff" | "set_off";
   label?: string;
   amount?: number;
   player?: string;
@@ -102,6 +102,18 @@ export type ScenarioMove = {
   mechanism?: string;
   unlikely_bonus?: number;
   years_of_service?: number;
+  protection_schedule?: Record<string, number>;
+  subsequent_compensation?: number;
+  subsequent_compensation_by_season?: Record<string, number>;
+  subsequent_contract_years?: number;
+  years_of_service_at_termination?: number;
+  termination_season?: string;
+  extension_type?: string;
+  higher_max_criteria_met?: boolean;
+  max_percentage?: number;
+  waiver_date?: string;
+  date?: string;
+  original_contract_end?: string;
   prior_salary?: number;
   signing_date?: string;
   prior_team?: string;
