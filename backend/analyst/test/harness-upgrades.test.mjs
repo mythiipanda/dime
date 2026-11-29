@@ -3159,3 +3159,116 @@ test("composition gate: directive is one-shot even if ignored", async () => {
   assert.equal(gate.fireDirective(), true);
   assert.equal(gate.fireDirective(), false);
 });
+
+function makeSingleToolBridge(toolName, resultsMap, execCounter) {
+  return {
+    tools: [
+      {
+        name: toolName,
+        label: toolName,
+        description: toolName,
+        parameters: Type.Object({}),
+        async execute(callId) {
+          execCounter.n++;
+          const ref = `src-${toolName}-${execCounter.n}`;
+          const payload = { rows: [{ x: 1 }] };
+          const record = {
+            ref,
+            callId,
+            tool: toolName,
+            response: {
+              content: [{ type: "text", text: JSON.stringify(payload) }],
+              structuredContent: payload,
+              isError: false,
+            },
+          };
+          resultsMap.set(ref, record);
+          return {
+            content: [],
+            details: undefined,
+            structuredContent: { ref, tool: toolName, result: payload, isError: false },
+            isError: false,
+          };
+        },
+      },
+    ],
+    results: resultsMap,
+    pid: 1006,
+    close: async () => {},
+  };
+}
+
+function makeRepeatingRuntime(agentDir, toolName, calls) {
+  let seqIdx = 0;
+  return makeFixtureRuntime(agentDir, (model) => {
+    if (seqIdx < calls) {
+      seqIdx++;
+      const code = `return await tools.${toolName}({ season: "2024-25", slice: ${seqIdx} });`;
+      const msg = {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "toolCall", id: `rep-${seqIdx}`, name: "codemode", arguments: { code } }],
+        stopReason: "toolUse", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "toolUse", message: msg });
+      stream.end();
+      return stream;
+    }
+    const msg = {
+      role: "assistant", api: model.api, provider: model.provider, model: model.id,
+      content: [{ type: "text", text: "final answer" }],
+      stopReason: "stop", timestamp: Date.now(),
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: "stop", message: msg });
+    stream.end();
+    return stream;
+  });
+}
+
+async function driveFixture(toolName, calls) {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-replay-mech-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const runtime = await makeRepeatingRuntime(agentDir, toolName, calls);
+  const execCounter = { n: 0 };
+  const resultsMap = new Map();
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => makeSingleToolBridge(toolName, resultsMap, execCounter),
+  });
+  const events = [];
+  try {
+    for await (const event of pi.stream({
+      q: "fixture sweep question",
+      history: [],
+      model: "fixture:fixture",
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd, env: {} },
+    })) {
+      events.push(event);
+    }
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+  return { events, execCount: execCounter.n };
+}
+
+test("repeated_tool_steer actually fires on the fourth same-tool call", async () => {
+  const { events } = await driveFixture("get_tracking_profile", 5);
+  assert.ok(
+    events.some((e) => e.type === "tool_call" && e.name === "repeated_tool_steer"),
+    "repeated_tool_steer fires on a real same-tool fan-out trigger"
+  );
+});
+
+test("data_pull_synth_steer actually fires at the data-pull threshold", async () => {
+  const { events } = await driveFixture("sql_exec", 13);
+  assert.ok(
+    events.some((e) => e.type === "tool_call" && e.name === "data_pull_synth_steer"),
+    "data_pull_synth_steer fires on a real data-pull trigger"
+  );
+});
