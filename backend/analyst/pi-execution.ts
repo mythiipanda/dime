@@ -8,7 +8,7 @@ import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
-import { auditAnswerNumbers, auditLimitationClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
@@ -350,6 +350,55 @@ function normalizeLoopArgValue(key: string | null, value: unknown): unknown {
 
 export function normalizeLoopArgs(args: unknown): unknown {
     return normalizeLoopArgValue(null, args);
+}
+
+export function slimRepeatResult(prior: SourceRecord, notice: string) {
+    const full = sourceResult(prior);
+    const base = (full.structuredContent && typeof full.structuredContent === "object"
+        ? { ...(full.structuredContent as Record<string, unknown>) }
+        : { ref: prior.ref, tool: prior.tool }) as Record<string, unknown>;
+    base.result = notice;
+    return {
+        ...full,
+        content: [{ type: "text" as const, text: notice }],
+        structuredContent: base as typeof full.structuredContent
+    };
+}
+
+export function slimSchemaHint(hint: Record<string, unknown>, hintedTables: Set<string>): boolean {
+    const refd = hint.referenced_tables;
+    if (!refd || typeof refd !== "object" || Array.isArray(refd))
+        return false;
+    const entries = Object.entries(refd as Record<string, unknown>);
+    const fresh: Record<string, unknown> = {};
+    const already: string[] = [];
+    for (const [tbl, cols] of entries) {
+        if (hintedTables.has(tbl))
+            already.push(tbl);
+        else
+            fresh[tbl] = cols;
+    }
+    for (const tbl of Object.keys(fresh))
+        hintedTables.add(tbl);
+    if (already.length === 0)
+        return false;
+    if (Object.keys(fresh).length > 0)
+        hint.referenced_tables = fresh;
+    else
+        delete hint.referenced_tables;
+    const consts = hint.table_constants;
+    if (consts && typeof consts === "object" && !Array.isArray(consts)) {
+        const freshConsts: Record<string, unknown> = {};
+        for (const [tbl, val] of Object.entries(consts as Record<string, unknown>))
+            if (tbl in fresh)
+                freshConsts[tbl] = val;
+        if (Object.keys(freshConsts).length > 0)
+            hint.table_constants = freshConsts;
+        else
+            delete hint.table_constants;
+    }
+    hint.columns_already_in_context = `the full column lists for ${already.join(", ")} were already injected earlier in this run and never change — reuse them from the earlier hint instead of expecting them here`;
+    return true;
 }
 
 export function canonicalArgsKey(value: unknown): string {
@@ -934,6 +983,7 @@ function wrapBridgeTools(
     const lastErrors = new Map<string, { error: string; count: number }>();
     const failStreaks = new Map<string, number>();
     const tripped = new Set<string>();
+    const hintedSchemaTables = new Set<string>();
     const poolSigs = new Map<string, Set<string>>();
     const poolSteered = new Set<string>();
     let capWarehouseSteered = false;
@@ -1031,8 +1081,9 @@ function wrapBridgeTools(
                             }
                         }
                         if (entry.intercepted === 1) {
-                            emit({ type: "tool_result", name: tool.name, status: "ok", result: `reused result of ${entry.lastSuccessRef} — this identical call already ran and the data is unchanged; do not send it again: reuse ref ${entry.lastSuccessRef}, change the arguments, switch tools, or call submit_answer.${stormNotice}` });
-                            return sourceResult(prior);
+                            const notice = `reused result of ${entry.lastSuccessRef} — this identical call already ran and the data is unchanged; do not send it again: reuse ref ${entry.lastSuccessRef}, change the arguments, switch tools, or call submit_answer.${stormNotice}`;
+                            emit({ type: "tool_result", name: tool.name, status: "ok", result: notice });
+                            return slimRepeatResult(prior, notice);
                         }
                         entry.blocked = (entry.blocked ?? 0) + 1;
                         if (entry.blocked > LOOP_STOP_AFTER_INJECTIONS) {
@@ -1135,6 +1186,10 @@ function wrapBridgeTools(
                 const domain = objectValue(result.structuredContent.result);
                 if (domain && tracker.budgetMs !== undefined)
                     domain.budget_remaining_ms = Math.max(0, Math.round(tracker.budgetMs - (Date.now() - tracker.startedAt)));
+                if (tool.name === "sql_exec" && domain && typeof domain.schema_hint === "object" && domain.schema_hint !== null) {
+                    if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
+                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                }
                 const failed = result.structuredContent.isError;
                 const error = domain?.error;
                 if (!failed) {
@@ -1383,6 +1438,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const compositionGate = createCompositionGate();
                     let submitAuditRejections = 0;
                     let zeroEvidenceRepromptUsed = false;
+                    let lastAuditRejectionKey = "";
                     const consultedTables = new Set<string>();
                     const toolArgsText: string[] = [];
                     let dataToolCalls = 0;
@@ -1412,6 +1468,13 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             compositionGate.recordSubmitAttempt();
                             if (submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS)
                                 return null;
+                            const submissionKey = JSON.stringify([submission.blocks, submission.artifacts ?? [], submission.omitted ?? []]);
+                            if (submissionKey === lastAuditRejectionKey) {
+                                submitAuditRejections += 1;
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
+                                return `Not submitted — this submission is byte-identical to the one the honesty audit just rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, drop the unsupported claims, or keep them only with an explicit in-prose caveat plus an entry in omitted, then submit the REVISED answer.`;
+                            }
                             const audit = auditAnswerNumbers(
                                 submission,
                                 [...(start.sources ?? []), ...connected.results.values()],
@@ -1449,6 +1512,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0)
                                 return null;
                             submitAuditRejections += 1;
+                            lastAuditRejectionKey = submissionKey;
                             const gaps: Record<string, unknown> = {};
                             if (missingArtifacts.length > 0)
                                 gaps.missing_in_artifacts = missingArtifacts;
@@ -1458,8 +1522,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.no_artifacts_on_artifact_ask = noArtifacts;
                             if (proseTables.length > 0)
                                 gaps.prose_table_without_artifact = ["the blocks present a markdown table in prose but no table artifact carries it — move the rows into a table artifact exactly as the artifact_payload_shape shows; prose tables are invisible to the reader's artifact surface"];
-                            if (missingArtifacts.length > 0 || noArtifacts.length > 0 || proseTables.length > 0)
-                                gaps.artifact_payload_shape = 'a table artifact is {kind:"table", title:"<takeaway>", columns:[{key:"rank",label:"Rank",numeric:true},{key:"player",label:"Player"},{key:"value",label:"Net",numeric:true}], rows:[{rank:1,player:"X",value:4.8}]} — copy each figure stated in blocks into a row; a figure in block text alone does not count';
+                            if (missingArtifacts.length > 0 || noArtifacts.length > 0 || proseTables.length > 0) {
+                                const kindSkeletons = artifactKindSkeletons(noArtifacts);
+                                const tableShape = 'a table artifact is {kind:"table", title:"<takeaway>", columns:[{key:"rank",label:"Rank",numeric:true},{key:"player",label:"Player"},{key:"value",label:"Net",numeric:true}], rows:[{rank:1,player:"X",value:4.8}]}';
+                                gaps.artifact_payload_shape = `${kindSkeletons.length ? `fill these exact shapes for the demanded kinds, copy-paste the structure and replace the placeholder values with your computed rows: ${kindSkeletons.join(" ")} — ` : ""}${tableShape} — copy each figure stated in blocks into a row; a figure in block text alone does not count`;
+                            }
                             if (metricGaps.length > 0)
                                 gaps.metric_value_gaps = metricGaps;
                             if (missingTables.length > 0)
@@ -1692,6 +1759,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     let giveUpSteerUsed = false;
                     let emptyRetryUsed = false;
                     let notFoundSteerUsed = false;
+                    let notFoundScannedCount = turnStartMessageCount;
                     let text = "";
                     let reasoning = "";
                     for (;;) {
@@ -1710,16 +1778,42 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             await session.prompt("Your last response came back empty. Continue: if the ask still needs data work, call the next tool now; if you already hold verified results, call submit_answer directly with them.");
                             continue;
                         }
-                        if (!notFoundSteerUsed) {
-                            const toolResultText = session.messages.filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
+                        {
+                            const toolResultText = session.messages.slice(notFoundScannedCount).filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
+                            notFoundScannedCount = session.messages.length;
                             const notFoundMatch = toolResultText.match(/Tool\s+"?([A-Za-z0-9_.]+)"?\s+not found/);
                             if (notFoundMatch) {
-                                notFoundSteerUsed = true;
-                                const available = [...new Set([...(bridge?.tools ?? []).map(t => t.name), "submit_answer", "verify_answer_numbers", "load_skill", "run_status"])].sort().join(", ");
-                                emit({ type: "tool_call", name: "tool_not_found_correction" });
-                                emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
-                                await session.prompt(`Correction: the tools ARE available and working in this session — the error you saw means only the invocation form was wrong, not that any tool is missing. The failing call used a malformed name (${notFoundMatch[1]}). The direct tools — available right now: ${available} — are called as bare tool_calls with no prefix of any kind, never inside codemode. Warehouse tools are the opposite: never direct tool_calls, they run only inside a codemode script as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing now.`);
-                                continue;
+                                const bridgeTool = (bridge?.tools ?? []).find(t => t.name === notFoundMatch[1]);
+                                let bridged = false;
+                                if (bridgeTool) {
+                                    const callBlock = session.messages.filter(m => m.role === "assistant").flatMap(m => m.content || []).filter(c => c.type === "toolCall").reverse()
+                                        .find(c => (c as { name?: string }).name === notFoundMatch[1]) as { arguments?: unknown; args?: unknown; input?: unknown } | undefined;
+                                    const rawArgs = callBlock?.arguments ?? callBlock?.args ?? callBlock?.input ?? {};
+                                    try {
+                                        emit({ type: "tool_call", name: "warehouse_direct_bridge", args: { tool: notFoundMatch[1] } });
+                                        const executed = await bridgeTool.execute(`bridge_${Date.now()}`, objectValue(rawArgs) ?? {}, undefined as never, undefined as never, undefined as never);
+                                        const structured = (executed as { structuredContent?: { ref?: string; result?: unknown; evidence?: unknown; isError?: boolean } }).structuredContent;
+                                        const resultText = JSON.stringify(structured?.result ?? null);
+                                        const truncated = resultText.length > 4000 ? `${resultText.slice(0, 4000)}…[truncated — full rows via tools.read_source({ref: \"${structured?.ref}\"}) inside codemode]` : resultText;
+                                        emit({ type: "tool_result", name: "warehouse_direct_bridge", status: structured?.isError ? "fail" : "ok" });
+                                        await session.prompt(`Your direct call to ${notFoundMatch[1]} was executed anyway — the host bridged it. Result ref ${structured?.ref}: ${truncated}\nEvidence: ${JSON.stringify(structured?.evidence ?? {})}\nFor later calls: warehouse tools run inside a codemode script as await tools.<name>({...}); the direct tools are sql_exec, run_python, submit_answer, verify_answer_numbers, warehouse_schema, load_skill, run_status. Continue with the data above — do not re-run this same query.`);
+                                        bridged = true;
+                                    }
+                                    catch (bridgeError) {
+                                        emit({ type: "tool_result", name: "warehouse_direct_bridge", status: "fail", error: bridgeError instanceof Error ? bridgeError.message : String(bridgeError) });
+                                    }
+                                }
+                                let corrected = false;
+                                if (!bridged && !notFoundSteerUsed) {
+                                    notFoundSteerUsed = true;
+                                    corrected = true;
+                                    const available = [...new Set([...(bridge?.tools ?? []).map(t => t.name), "submit_answer", "verify_answer_numbers", "load_skill", "run_status"])].sort().join(", ");
+                                    emit({ type: "tool_call", name: "tool_not_found_correction" });
+                                    emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
+                                    await session.prompt(`Correction: the tools ARE available and working in this session — the error you saw means only the invocation form was wrong, not that any tool is missing. The failing call used a malformed name (${notFoundMatch[1]}). The direct tools — available right now: ${available} — are called as bare tool_calls with no prefix of any kind, never inside codemode. Warehouse tools are the opposite: never direct tool_calls, they run only inside a codemode script as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing now.`);
+                                }
+                                if (bridged || corrected)
+                                    continue;
                             }
                         }
                         if (!acceptedSubmission && nondeliverySteersUsed < 2) {

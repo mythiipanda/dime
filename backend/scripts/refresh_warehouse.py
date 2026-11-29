@@ -231,6 +231,17 @@ def resolve_seeder_arg(arg: str, season: str, completed: str) -> str:
     return arg
 
 
+DEFAULT_SEEDER_TIMEOUT_S = 3600
+
+SEEDER_TIMEOUTS = {
+    "current_season": 7500,
+}
+
+
+def seeder_timeout_for(name: str) -> int:
+    return SEEDER_TIMEOUTS.get(name, DEFAULT_SEEDER_TIMEOUT_S)
+
+
 def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 dry_run: bool, env_extra: dict | None = None) -> list[str]:
     failures = []
@@ -256,9 +267,9 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
         try:
             proc = subprocess.run(cmd, env=env, cwd=str(SCRIPTS_DIR.parent),
                                   capture_output=True, text=True,
-                                  timeout=3600)
+                                  timeout=seeder_timeout_for(name))
         except subprocess.TimeoutExpired:
-            print(f"seeder {name} timed out after 3600s")
+            print(f"seeder {name} timed out after {seeder_timeout_for(name)}s")
             failures.append(name)
             continue
         tail = "\n".join((proc.stdout + proc.stderr).splitlines()[-8:])
@@ -354,6 +365,54 @@ def check_currency(warehouse: Path, season: str, completed: str) -> tuple[bool, 
             if p.split(":")[0] in UPSTREAM_BLOCKED_WARN:
                 print(f"  currency warn: {p}")
         return hard, problems
+    finally:
+        con.close()
+
+
+UNIQUENESS_KEYS = {
+    "silver_shots": "(GAME_ID, GAME_EVENT_ID)",
+}
+
+
+def dedupe_unique_tables(warehouse: Path) -> dict[str, int]:
+    import duckdb
+    con = duckdb.connect(str(warehouse))
+    try:
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        removed: dict[str, int] = {}
+        for table, key in sorted(UNIQUENESS_KEYS.items()):
+            if table not in present:
+                continue
+            dupes = con.execute(
+                f'SELECT COUNT(*) - COUNT(DISTINCT {key}) FROM "{table}"'
+            ).fetchone()[0]
+            if dupes:
+                con.execute(
+                    f'DELETE FROM "{table}" WHERE rowid NOT IN ('
+                    f"SELECT MIN(rowid) FROM \"{table}\" GROUP BY {key[1:-1]})")
+                removed[table] = dupes
+        return removed
+    finally:
+        con.close()
+
+
+def check_uniqueness(warehouse: Path) -> list[str]:
+    import duckdb
+    keys = UNIQUENESS_KEYS
+    con = duckdb.connect(str(warehouse), read_only=True)
+    try:
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        problems = []
+        for table, key in sorted(keys.items()):
+            if table not in present:
+                continue
+            dupes = con.execute(
+                f'SELECT COUNT(*) - COUNT(DISTINCT {key}) FROM "{table}"'
+            ).fetchone()[0]
+            if dupes:
+                problems.append(
+                    f"{table}: {dupes} duplicate rows on {key}")
+        return problems
     finally:
         con.close()
 
@@ -482,6 +541,9 @@ def main(argv: list[str] | None = None) -> int:
         completed = completed_season_for_date(date.today()) or ""
         curr_hard, _ = check_currency(warehouse, args.season, completed)
         fresh_hard = fresh_hard + curr_hard
+        for table, dupes in dedupe_unique_tables(warehouse).items():
+            print(f"  dedupe removed {dupes} duplicate rows from {table}")
+        fresh_hard = fresh_hard + check_uniqueness(warehouse)
 
     from build_data_dictionary import write_dictionary
     dictionary_path = write_dictionary(warehouse)

@@ -52,14 +52,14 @@ test("canonical tool map steers five-zone frequency distributions to silver_zone
   assert.match(runtimeSource, /FGA_PCT as the zone's attempt share/);
   assert.match(runtimeSource, /different zone binning/);
 });
-test("canonical tool map routes season-lineup asks to silver_hist_lineups variant-filtered, never the estimated-minutes named tools", () => {
+test("canonical tool map routes lineup history asks to label-keyed silver_lineups for 2015-16 onward, hist only pre-2015 with end-year encoding stated", () => {
+  assert.match(runtimeSource, /any season from 2015-16 onward, completed or running/);
+  assert.match(runtimeSource, /_season = the season label exactly as the ask phrases it/);
+  assert.match(runtimeSource, /silver_lineups covers 2015-16 through the running season/);
+  assert.match(runtimeSource, /only seasons before 2015-16 -> sql_exec over silver_hist_lineups/);
+  assert.match(runtimeSource, /season=2025 means 2024-25 — never the label string/);
   assert.match(runtimeSource, /season_type='regular-season' AND measure_type='advanced' AND per_mode='totals'/);
   assert.match(runtimeSource, /Never answer minutes-or-rating lineup asks from get_lineup_stats/);
-});
-
-test("canonical tool map routes running-season lineup asks to silver_lineups MEASURE-filtered — hist coverage ends at the last completed season", () => {
-  assert.match(runtimeSource, /running-season|current-season lineup/);
-  assert.match(runtimeSource, /MEASURE='advanced'/);
 });
 
 test("canonical tool map steers combine-measurement asks to silver_combine", () => {

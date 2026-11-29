@@ -46,6 +46,15 @@ def main() -> None:
         except Exception:
             pass
     with store.connect() as con:
+        dupes = con.execute(
+            "SELECT COUNT(*) - COUNT(DISTINCT (GAME_ID, GAME_EVENT_ID)) "
+            "FROM silver_shots").fetchone()[0]
+        if dupes:
+            con.execute(
+                "DELETE FROM silver_shots WHERE rowid NOT IN ("
+                "SELECT MIN(rowid) FROM silver_shots "
+                "GROUP BY GAME_ID, GAME_EVENT_ID)")
+            print(f"dedupe removed {dupes} duplicate shot rows", flush=True)
         n = con.execute("SELECT COUNT(*) FROM silver_shots").fetchone()[0]
         p = con.execute(
             "SELECT COUNT(DISTINCT _entity) FROM silver_shots").fetchone()[0]
