@@ -470,8 +470,8 @@ export function createProductServer(options: {
             throw new HttpError(404, "object not found");
         if (source.archived)
             throw new HttpError(410, "object archived");
-        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report")
-            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects — fork covers cap scenarios, trade constructions and reports`, source.kind)]);
+        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board")
+            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects — fork covers cap scenarios, trade constructions, reports and ranked boards`, source.kind)]);
         const created = objects.fork(source, objectOwner(req));
         json(res, { object_id: created.object_id, owner_token: created.owner_token, forked_from: source.object_id }, 201);
     });

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { ObjectStore } from "./dist/object-store.js";
+import { ObjectStore, validateObjectPayload } from "./dist/object-store.js";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "dime-objectstore-"));
@@ -356,4 +356,34 @@ test("adversarial: fork of an unpinned object copies live state with honest line
     assert.equal(gb.payload.moves[0].amount, 7, "unpinned fork copies the live state");
     assert.equal(gb.parent_id, a.object_id);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("ranked boards round-trip entries tiers and population; malformed payloads reject", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const payload = {
+      population: "draft",
+      season: "2026",
+      entries: [
+        { name: "Ace Prospect", tier: 1, note: "franchise ceiling" },
+        { name: "Second Prospect", tier: 1 },
+        { name: "Steal Candidate", tier: 3, note: "shooting variance" }
+      ],
+      tiers: [{ label: "franchise" }, { label: "starter" }, { label: "rotation" }]
+    };
+    const created = store.create({ kind: "ranked_board", owner: "owner", title: "2026 big board", payload });
+    const loaded = store.get(created.object_id);
+    assert.deepEqual(loaded.payload, payload);
+    assert.equal(loaded.payload.entries[0].name, "Ace Prospect");
+    assert.equal(typeof validateObjectPayload, "function");
+    const badPopulation = validateObjectPayload("ranked_board", { population: "mock", season: "2026", entries: [{ name: "x", tier: 1 }] });
+    assert.ok(badPopulation, "unknown populations reject");
+    const badTier = validateObjectPayload("ranked_board", { population: "draft", season: "2026", entries: [{ name: "x", tier: 0 }] });
+    assert.ok(badTier, "tier zero rejects");
+    const good = validateObjectPayload("ranked_board", payload);
+    assert.equal(good, null, "the valid payload passes validation");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
