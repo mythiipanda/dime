@@ -95,6 +95,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 | `silver_playoff_gamelogs` | Same shape for playoff games, 2010-11 onward. | Regular-season games. |
 | `silver_playoffs` | Team-level playoff game results (TEAM_ID, GAME_ID, MATCHUP, PTS, plus/minus) for 2025-26. | Player lines — use `silver_playoff_gamelogs`. |
 | `silver_team_games` | Team game results with shooting splits, 2021-22 onward. | Player-level lines (use `silver_player_gamelogs`). |
+| `silver_boxscores` | Per-player-per-game boxscores for 2015-16 through 2024-25 carrying the game-level `position` column (G/F/C, lowercase) — the warehouse's only position listing. | Current-season rows; the advanced ADV_ columns (use `silver_boxscores_ext`). |
 | `silver_boxscores_ext` | Extended per-player-per-game boxscores including ADV_ advanced columns (offensive/defensive rating, pace, pie) covering 2015-16 through 2024-25 — large table, always filter by season/game; no current-season rows. | Anything needing playtype tags or possession context. |
 
 ## Cap history & league financials
@@ -125,6 +126,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 
 - A "top N" or "how many qualify" ask resolves in ONE aggregate query — `GROUP BY` the entity over the full table with `HAVING` on the cutoff — never per-player loops or sampled subsets. The qualifying pool size is `COUNT(*)` of qualifying rows in that same query; report it exactly.
 - Shot-zone cuts (`silver_hist_shots`) aggregate at league scale — group on the zone geometry (e.g. corner-3 `ABS(x_legacy)>=220 AND y_legacy<=92.5`) rather than enumerating players.
+- Positions are game-level, not player-level: `silver_boxscores.position` is the position the player was listed at for that one game. "Players listed at position X" means the cohort of players with ANY game row at that position (a DISTINCT PLAYER_ID subquery), and the cohort's counting stats span all of their games unless the ask restricts to in-position games. Never join shots or other event tables to `silver_boxscores` on player alone — each player has one boxscore row per game, so a player-only join multiplies every event by their games played and inflates all counts; filter with the DISTINCT-cohort subquery or join on both PLAYER_ID and GAME_ID.
 
 ## When a table can't answer
 
