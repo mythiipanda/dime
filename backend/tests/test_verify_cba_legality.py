@@ -1,5 +1,6 @@
 import os
 import random
+from datetime import date
 from itertools import combinations
 from collections import Counter
 from itertools import product
@@ -23,6 +24,18 @@ MATCHING_CUSHION = 250_000
 EXPANDED_MATCHING_CUSHION = 9_096_000
 EXPANDED_LOW_MAX = 8_846_000
 EXPANDED_MID_MAX = 35_384_000
+SEASONAL_EXPANDED_BANDS = {
+    "2023-24": (7_500_000, 7_250_000, 29_000_000,
+                {"cap": 136_021_000}),
+    "2024-25": (7_752_000, 7_502_000, 30_008_000,
+                {"cap": 140_588_000}),
+    "2025-26": (8_527_000, 8_277_000, 33_108_000,
+                {"cap": 154_647_000}),
+    "2026-27": (9_096_000, 8_846_000, 35_384_000,
+                {"cap": 164_961_000}),
+}
+TRANSITION_CAP_LINES = {"cap": 136_021_000, "tax": 165_294_000,
+                        "apron1": 172_346_000, "apron2": 182_794_000}
 STANDARD_MATCH_RULE = ("standard TPE matching: 100% of outgoing salary plus "
                        "applicable cushion")
 AGGREGATED_STANDARD_MATCH_RULE = (
@@ -285,6 +298,52 @@ def test_generated_outgoing_needed_is_exact_matching_inverse():
                         f"cap_room={room!r} needed={needed!r} "
                         f"lower_outgoing={needed - 1!r} lower_allow={lower!r} "
                         f"rule={lower_rule!r}")
+
+
+def _expected_seasonal_allowed(outgoing, cushion, low_max, mid_max):
+    if outgoing <= low_max:
+        return outgoing * 2 + MATCHING_CUSHION
+    if outgoing <= mid_max:
+        return outgoing + cushion
+    return outgoing * 5 // 4 + MATCHING_CUSHION
+
+
+def test_seasonal_expanded_bands_match_independent_exact_tables():
+    for season, (cushion, low_max, mid_max, lines) in SEASONAL_EXPANDED_BANDS.items():
+        boundary_values = {1, low_max - 1, low_max, low_max + 1,
+                           mid_max - 1, mid_max, mid_max + 1, 20_000_000}
+        for outgoing in sorted(value for value in boundary_values if value > 0):
+            expected = _expected_seasonal_allowed(
+                outgoing, cushion, low_max, mid_max)
+            actual, _rule = allowed_incoming(
+                outgoing, False, season=season, lines=lines)
+            assert actual == expected, (
+                f"season={season!r} outgoing={outgoing!r} "
+                f"actual={actual!r} expected={expected!r}")
+            assert actual + 1 > expected
+
+
+def test_seasonal_outgoing_needed_is_exact_inverse():
+    rng = random.Random(SEED + 5)
+    for season, (_cushion, _low_max, _mid_max, lines) in SEASONAL_EXPANDED_BANDS.items():
+        incoming_values = [rng.randint(1, 90_000_000) for _ in range(CASES // 6)]
+        incoming_values += [27_500_000, 27_500_001, 27_752_000,
+                            27_752_001, 28_527_000, 28_527_001,
+                            29_096_000, 29_096_001]
+        for incoming in incoming_values:
+            needed = _outgoing_needed(
+                incoming, False, season=season, lines=lines)
+            allow, _rule = allowed_incoming(
+                needed, False, season=season, lines=lines)
+            assert allow >= incoming, (
+                f"season={season!r} incoming={incoming!r} "
+                f"needed={needed!r} allow={allow!r}")
+            if needed:
+                lower, _lower_rule = allowed_incoming(
+                    needed - 1, False, season=season, lines=lines)
+                assert lower < incoming, (
+                    f"season={season!r} incoming={incoming!r} "
+                    f"needed={needed!r} lower={lower!r}")
 
 
 def test_hard_cap_trigger_truth_table_at_apron_boundaries():
@@ -573,6 +632,50 @@ def _evaluate_vector(pay_before, outgoing, incoming_salaries, outgoing_count=1,
     return _evaluate_team(
         "BOS", side, [], [], team_tpes or [], None, None, 0, 2026,
         dict(CAP))
+
+
+def _evaluate_transition_vector(outgoing, incoming, evaluation_day):
+    side = _vector_side(175_000_000, outgoing, [incoming])
+    return _evaluate_team(
+        "BOS", side, [], [], [], None, None, 0, 2023,
+        dict(TRANSITION_CAP_LINES), "2023-24", evaluation_day)
+
+
+def test_transition_tpe_exact_110_percent_window_and_cutoff():
+    row, issues = _evaluate_transition_vector(
+        20_000_000, 22_000_000, date(2024, 1, 15))
+    assert row["payroll_after"] == 177_000_000
+    assert row["over_apron1"] is True
+    assert row["over_apron2"] is False
+    assert row["allowed_incoming"] == 22_000_000
+    assert row["matching_ok"] is True
+    assert row["matching_structure"] == "transition_tpe"
+    assert row["expanded_required"] is False
+    assert row["hard_cap"] == ""
+    assert not issues
+    over, over_issues = _evaluate_transition_vector(
+        20_000_000, 22_000_001, date(2024, 1, 15))
+    assert over["allowed_incoming"] == 22_000_000
+    assert over["matching_ok"] is False
+    assert any("takes back too much" in issue for issue in over_issues)
+    after, after_issues = _evaluate_transition_vector(
+        20_000_000, 22_000_000, date(2024, 4, 15))
+    assert after["allowed_incoming"] == 20_000_000
+    assert after["matching_ok"] is False
+    assert any("takes back too much" in issue for issue in after_issues)
+
+
+def test_transition_tpe_fractional_percentage_floors_to_whole_dollars():
+    exact, exact_issues = _evaluate_transition_vector(
+        20_000_001, 22_000_001, date(2024, 1, 15))
+    assert exact["allowed_incoming"] == 22_000_001
+    assert exact["matching_ok"] is True
+    assert not exact_issues
+    over, over_issues = _evaluate_transition_vector(
+        20_000_001, 22_000_002, date(2024, 1, 15))
+    assert over["allowed_incoming"] == 22_000_001
+    assert over["matching_ok"] is False
+    assert any("takes back too much" in issue for issue in over_issues)
 
 
 def _active_tpe_vector(amount, status="current_year"):

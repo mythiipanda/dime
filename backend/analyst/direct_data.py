@@ -93,10 +93,10 @@ def product_resolve(query: str) -> dict:
     return _stamp_ok(resolve_entity.invoke({'query': query}))
 
 @tool(description='Check a trade using the existing Python domain implementation.')
-def product_trade(team_a: str, players_a: str, team_b: str, players_b: str, season: str = '2025-26') -> dict:
+def product_trade(team_a: str, players_a: str, team_b: str, players_b: str, season: str = '2025-26', evaluation_date: str = '') -> dict:
     from shared.tools import get_trade_check
     try:
-        return get_trade_check.invoke(dict(team_a=team_a,players_a=players_a,team_b=team_b,players_b=players_b,season=season))
+        return get_trade_check.invoke(dict(team_a=team_a,players_a=players_a,team_b=team_b,players_b=players_b,season=season,evaluation_date=evaluation_date))
     except ValueError as error:
         return {'ok': False, 'error': str(error)}
 
@@ -170,7 +170,7 @@ def product_history_leaders(season: str, category: str = 'pts') -> dict:
                      'normalization': 'z = (value - pool mean) / pool stdev within the season'}}
 
 @tool(description='Evaluate a multi-team trade construction through the CBA legality engine.')
-def product_trade_legs(legs: str, season: str = '2026-27', tpes: str = '') -> dict:
+def product_trade_legs(legs: str, season: str = '2026-27', tpes: str = '', evaluation_date: str = '') -> dict:
     import json as _json
     from shared.tools import get_trade_legality
     if not legs:
@@ -185,7 +185,7 @@ def product_trade_legs(legs: str, season: str = '2026-27', tpes: str = '') -> di
         if not isinstance(leg, dict) or not leg.get('from') or not leg.get('to'):
             return {'ok': False, 'error': 'each leg needs from/to teams'}
     try:
-        args = {'legs': _json.dumps(parsed), 'season': season}
+        args = {'legs': _json.dumps(parsed), 'season': season, 'evaluation_date': evaluation_date}
         if tpes:
             args['tpe'] = tpes if isinstance(tpes, str) else _json.dumps(tpes)
         return get_trade_legality.invoke(args)
@@ -193,10 +193,10 @@ def product_trade_legs(legs: str, season: str = '2026-27', tpes: str = '') -> di
         return {'ok': False, 'error': str(error)}
 
 @tool(description='Find salary-matching packages for a player via the existing domain implementation.')
-def product_trade_partners(player: str, season: str = '2026-27', teams: str = '', max_packages: int = 3) -> dict:
+def product_trade_partners(player: str, season: str = '2026-27', teams: str = '', max_packages: int = 3, evaluation_date: str = '') -> dict:
     from shared.tools import get_trade_partners
     try:
-        return get_trade_partners.invoke(dict(player=player, season=season, teams=teams, max_packages=max_packages))
+        return get_trade_partners.invoke(dict(player=player, season=season, teams=teams, max_packages=max_packages, evaluation_date=evaluation_date))
     except ValueError as error:
         return {'ok': False, 'error': str(error)}
 

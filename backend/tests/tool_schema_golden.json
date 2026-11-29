@@ -1266,7 +1266,7 @@
     },
     "get_cap_scenario": {
       "name": "get_cap_scenario",
-      "description": "Cap-scenario arithmetic for one team. \"signings\" takes comma-separated amounts or name=amount pairs like \"Player=12M, 3000000\"; this compatibility grammar is validated as mechanism auto with a one-year term and cannot represent chronological ordering or declared exception state. \"in_players\" adds real contracts by name (league-wide lookup). \"trade_out_players\" removes roster salary only when those players are actually traded away. \"waive_players\" waives roster players; guaranteed money remains as estimated dead cap. \"stretch\" uses the CBA two-times-years-plus-one estimate; player-option years count and team-option years do not. Optional \"waiver_date\" (YYYY-MM-DD inside the scenario league year) selects the timing branch; blank uses the July 1-Aug 31 pre-Sep-1 branch and discloses that default. In the Sep 1-Jun 30 branch the current-season allocation is unchanged and only future-season salary is stretched. The retired \"out_players\" input is rejected because it hid that distinction. Guarantee data is a remaining-contract pool, not per-year allocations. Returns the arithmetic trace, post-move payroll vs cap/tax/first/second apron, the 2023 CBA restrictions that trigger, and the matching verdict when a trade portion is present. REACH FOR THIS for any \"can X afford/sign Y\" or \"what if they waive/trade for Z\" ask: \"can the Warriors sign Player for $12M?\", \"what happens to Phoenix payroll if they waive Beal?\", \"does taking back $30M push DEN over the second apron?\" It computes post-move apron status and CBA restrictions directly - do not rebuild that arithmetic from get_cap_ledger rows. Payroll/apron values use the warehouse salary ledger as a proxy for exact Apron Team Salary; bonus, dead-money, roster-status, exception-inventory, free-agent/tender, and offseason adjustments are not computable, so apron and hard-cap conclusions are screening estimates near either apron. Legality rows expose matching_structure, matching_mechanisms, expanded_required, and a matching_note inferred as the least restrictive available simultaneous structure; they do not model actual trade-call exception elections or prior hard-cap history.",
+      "description": "Cap-scenario arithmetic for one team. \"signings\" takes comma-separated amounts or name=amount pairs like \"Player=12M, 3000000\"; this compatibility grammar is validated as mechanism auto with a one-year term and cannot represent chronological ordering or declared exception state. \"in_players\" adds real contracts by name (league-wide lookup). \"trade_out_players\" removes roster salary only when those players are actually traded away. \"waive_players\" waives roster players; guaranteed money remains as estimated dead cap. \"stretch\" uses the CBA two-times-years-plus-one estimate; player-option years count and team-option years do not. Optional \"waiver_date\" (YYYY-MM-DD inside the scenario league year) selects the timing branch; blank uses the July 1-Aug 31 pre-Sep-1 branch and discloses that default. In the Sep 1-Jun 30 branch the current-season allocation is unchanged and only future-season salary is stretched. The retired \"out_players\" input is rejected because it hid that distinction. Guarantee data is a remaining-contract pool, not per-year allocations. Returns the arithmetic trace, post-move payroll vs cap/tax/first/second apron, the 2023 CBA restrictions that trigger, and the matching verdict when a trade portion is present. REACH FOR THIS for any \"can X afford/sign Y\" or \"what if they waive/trade for Z\" ask: \"can the Warriors sign Player for $12M?\", \"what happens to Phoenix payroll if they waive Beal?\", \"does taking back $30M push DEN over the second apron?\" It computes post-move apron status and CBA restrictions directly - do not rebuild that arithmetic from get_cap_ledger rows. Payroll/apron values use the warehouse salary ledger as a proxy for exact Apron Team Salary; bonus, dead-money, roster-status, exception-inventory, free-agent/tender, and offseason adjustments are not computable, so apron and hard-cap conclusions are screening estimates near either apron. Legality rows expose matching_structure, matching_mechanisms, expanded_required, and a matching_note inferred as the least restrictive available simultaneous structure; they do not model actual trade-call exception elections or prior hard-cap history. Optional evaluation_date is ISO YYYY-MM-DD; blank uses the current league date.",
       "args_schema": {
         "description": "Cap-scenario arithmetic: post-move payroll vs cap/tax/aprons plus the 2023 CBA restrictions that trigger, for hypothetical signings and player moves on one team. Signing validation is mechanism-aware but approximate, not exact CBA legality. Payroll/apron values are a salary-ledger proxy for exact Apron Team Salary, so apron and hard-cap conclusions are screening estimates near either apron. Rows expose the inferred least-restrictive simultaneous matching structure and whether expanded matching is required.",
         "properties": {
@@ -1329,6 +1329,12 @@
             "default": "",
             "description": "Retired ambiguous input; do not use. Use trade_out_players or waive_players. Default: ''.",
             "title": "Out Players",
+            "type": "string"
+          },
+          "evaluation_date": {
+            "default": "",
+            "description": "Exact evaluation date ISO YYYY-MM-DD; blank uses the league date in America/New_York. Default: ''.",
+            "title": "Evaluation Date",
             "type": "string"
           }
         },
@@ -1732,7 +1738,7 @@
     },
     "get_trade_check": {
       "name": "get_trade_check",
-      "description": "Trade legality check. Player names comma separated per side.\n\n2023 CBA simultaneous salary matching: standard matching covers up to 100 percent of outgoing salary plus a $250k cushion, with the cushion reduced to $0 over the first apron. Above that standard band, expanded matching uses 200 percent plus 250k when outgoing is up to 8.846M, outgoing plus 9.096M up to 35.384M, or 125 percent plus 250k above that. 100 percent exact matching applies above the first apron, with no aggregation above the second apron. Expanded matching use hard-caps at the first apron and cannot finish above it; cap-room absorption does not. Cash and exceptions stay out. Payroll/apron values use the warehouse salary ledger as a proxy for exact Apron Team Salary; bonus, dead-money, roster-status, exception-inventory, free-agent/tender, and offseason adjustments are not computable, so apron and hard-cap conclusions are screening estimates near either apron. Legality rows expose matching_structure, matching_mechanisms, expanded_required, and a matching_note inferred as the least restrictive available simultaneous structure; they do not model actual trade-call exception elections or prior hard-cap history.",
+      "description": "Trade legality check. Player names comma separated per side.\n\n2023 CBA simultaneous salary matching: standard matching covers up to 100 percent of outgoing salary plus a $250k cushion, with the cushion reduced to $0 over the first apron. Above that standard band, expanded matching uses 200 percent plus 250k when outgoing is up to 8.846M, outgoing plus 9.096M up to 35.384M, or 125 percent plus 250k above that. 100 percent exact matching applies above the first apron, with no aggregation above the second apron. Expanded matching use hard-caps at the first apron and cannot finish above it; cap-room absorption does not. Cash and exceptions stay out. Payroll/apron values use the warehouse salary ledger as a proxy for exact Apron Team Salary; bonus, dead-money, roster-status, exception-inventory, free-agent/tender, and offseason adjustments are not computable, so apron and hard-cap conclusions are screening estimates near either apron. Legality rows expose matching_structure, matching_mechanisms, expanded_required, and a matching_note inferred as the least restrictive available simultaneous structure; they do not model actual trade-call exception elections or prior hard-cap history. Optional evaluation_date is ISO YYYY-MM-DD; blank uses the current league date.",
       "args_schema": {
         "description": "CBA trade legality check under 2023 CBA apron and salary matching rules. Payroll/apron values are a salary-ledger proxy for exact Apron Team Salary, so apron and hard-cap conclusions are screening estimates near either apron. Rows expose the inferred least-restrictive simultaneous matching structure and whether expanded matching is required.",
         "properties": {
@@ -1772,6 +1778,12 @@
             "default": null,
             "description": "Season id 'YYYY-YY' (e.g. '2026-27'); omit for the latest season.",
             "title": "Season"
+          },
+          "evaluation_date": {
+            "default": "",
+            "description": "Exact evaluation date ISO YYYY-MM-DD; blank uses the league date in America/New_York. Default: ''.",
+            "title": "Evaluation Date",
+            "type": "string"
           }
         },
         "title": "get_trade_check",
@@ -1917,7 +1929,7 @@
     },
     "get_trade_partners": {
       "name": "get_trade_partners",
-      "description": "Find CBA-legal salary-matching trade packages for one player across the league. Player name; season defaults to 2026-27; teams optionally restricts partners (comma-separated abbreviations); max_packages caps rows per team (default 3). Each row is a roster package (up to 3 players) whose salary satisfies both sides' matching rules under the same simplified 2023 CBA as get_trade_check. Payroll/apron values use the warehouse salary ledger as a proxy for exact Apron Team Salary; bonus, dead-money, roster-status, exception-inventory, free-agent/tender, and offseason adjustments are not computable, so apron and hard-cap conclusions are screening estimates near either apron.",
+      "description": "Find CBA-legal salary-matching trade packages for one player across the league. Player name; season defaults to 2026-27; teams optionally restricts partners (comma-separated abbreviations); max_packages caps rows per team (default 3). Each row is a roster package (up to 3 players) whose salary satisfies both sides' matching rules under the same simplified 2023 CBA as get_trade_check. Payroll/apron values use the warehouse salary ledger as a proxy for exact Apron Team Salary; bonus, dead-money, roster-status, exception-inventory, free-agent/tender, and offseason adjustments are not computable, so apron and hard-cap conclusions are screening estimates near either apron. Optional evaluation_date is ISO YYYY-MM-DD; blank uses the current league date.",
       "args_schema": {
         "properties": {
           "player": {
@@ -1950,6 +1962,12 @@
             "description": "Maximum trade packages returned. Default: 3.",
             "title": "Max Packages",
             "type": "integer"
+          },
+          "evaluation_date": {
+            "default": "",
+            "description": "Exact evaluation date ISO YYYY-MM-DD; blank uses the league date in America/New_York. Default: ''.",
+            "title": "Evaluation Date",
+            "type": "string"
           }
         },
         "title": "get_trade_partners",
@@ -5125,6 +5143,12 @@
             "description": "Season id 'YYYY-YY' (e.g. '2026-27'). Default: '2025-26'.",
             "title": "Season",
             "type": "string"
+          },
+          "evaluation_date": {
+            "default": "",
+            "description": "Exact evaluation date ISO YYYY-MM-DD; blank uses the league date in America/New_York. Default: ''.",
+            "title": "Evaluation Date",
+            "type": "string"
           }
         },
         "required": [
@@ -5165,6 +5189,12 @@
             "description": "Maximum trade packages returned. Default: 3.",
             "title": "Max Packages",
             "type": "integer"
+          },
+          "evaluation_date": {
+            "default": "",
+            "description": "Exact evaluation date ISO YYYY-MM-DD; blank uses the league date in America/New_York. Default: ''.",
+            "title": "Evaluation Date",
+            "type": "string"
           }
         },
         "required": [
@@ -5584,6 +5614,12 @@
             "default": "",
             "description": "JSON array of traded-player-exception rows: [{'team','amount','kind','origin_year'}]; amount integer dollars, kind ordinary or sign_and_trade. Rows represent exceptions the user explicitly carries into the evaluation — never auto-derived league state. Default: ''.",
             "title": "Tpes",
+            "type": "string"
+          },
+          "evaluation_date": {
+            "default": "",
+            "description": "Exact evaluation date ISO YYYY-MM-DD; blank uses the league date in America/New_York. Default: ''.",
+            "title": "Evaluation Date",
             "type": "string"
           }
         },
