@@ -265,3 +265,25 @@ def test_sql_exec_propagates_duplicate_column_failure(memory_warehouse):
         {"sql": "SELECT 1 AS n, 2 AS n FROM silver_standings"}))
     assert out["ok"] is False
     assert "duplicate output column name" in out["error"]
+
+
+def test_rerun_sql_capped_result_carries_total_rows(memory_warehouse):
+    con = store.connect()
+    try:
+        con.execute(
+            "INSERT INTO silver_standings "
+            "SELECT 'T' || i::TEXT, i, '2025-26' FROM range(2, 260) AS t(i)")
+    finally:
+        con.close()
+    out = asyncio.run(rerun_sql("SELECT TEAM, WINS FROM silver_standings"))
+    assert out["ok"] is True
+    assert out["capped"] is True
+    assert len(out["rows"]) == 200
+    assert out["total_rows"] == 259
+
+
+def test_rerun_sql_uncapped_result_total_rows_matches(memory_warehouse):
+    out = asyncio.run(rerun_sql("SELECT TEAM, WINS FROM silver_standings"))
+    assert out["ok"] is True
+    assert out["capped"] is False
+    assert out["total_rows"] == 1
