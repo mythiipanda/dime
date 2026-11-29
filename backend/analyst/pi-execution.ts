@@ -1778,7 +1778,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     kind = "model";
                     const turnStartMessageCount = session.messages.length;
                     await session.prompt(start.q);
-                    let nondeliverySteersUsed = 0;
+                    let nondeliverySteersUsed = 2;
                     let submitSteerUsed = false;
                     let giveUpSteerUsed = false;
                     let emptyRetryUsed = false;
