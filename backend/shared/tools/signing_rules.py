@@ -125,12 +125,21 @@ BASE_MISSING_INPUTS = [
     "official_team_salary_reconciliation",
 ]
 UNSUPPORTED_V1_MECHANISMS = {
-    "bird": "Bird rights classification and prior-team evidence are outside signing validation v1",
-    "early_bird": "Early Bird classification and average-player-salary inputs are outside signing validation v1",
-    "non_bird": "non-Bird prior-team and prior-salary evidence are outside signing validation v1",
     "rookie_scale": "rookie scale and draft-rights inputs are outside signing validation v1",
     "second_round_pick": "second-round pick exception inputs are outside signing validation v1",
 }
+BIRD_REFS = {
+    "bird": ["Art. VII §6(b)", "Art. VII §1(b)"],
+    "early_bird": ["Art. VII §6(c)", "Art. VII §1(c)"],
+    "non_bird": ["Art. VII §6(d)", "Art. VII §1(d)"],
+}
+BIRD_MECHANISMS = ("bird", "early_bird", "non_bird")
+_PRIOR_YEAR_EAPS = {
+    "2026-27": 14_510_000,
+}
+_EAPS_PROVENANCE = ("prior-season estimated average player salary: 2025-26 "
+                    "EAPS $14,510,000 (105% = $15,235,500 early-Bird ceiling, "
+                    "matching the league-released 2026-27 figure)")
 
 
 def _strict_integer(value: Any) -> int | None:
@@ -399,9 +408,13 @@ def _generic_checks(move: dict[str, Any], lines: dict[str, Any],
     missing: list[str] = []
     amount = move["amount"]
     move["unresolved_dependencies"] = []
-    if move["years"] > 4:
+    term_limit = 5 if move.get("mechanism") == "bird" else 4
+    if move["years"] > term_limit:
         checks["term"] = "failed"
-        failures.append("new external signing term cannot exceed four seasons")
+        failures.append(
+            "new bird-rights signing term cannot exceed five seasons"
+            if term_limit == 5 else
+            "new external signing term cannot exceed four seasons")
     else:
         checks["term"] = "passed"
     maximum = maximum_salary_check(move, lines)
@@ -710,6 +723,8 @@ def _candidate_map(move: dict[str, Any], team: str, payroll_before: int,
         candidates[mechanism] = _exception_candidate(
             mechanism, move, team, payroll_before, lines, state, season,
             exception_amounts, team_salary_before=room_basis)
+    for mechanism in BIRD_MECHANISMS:
+        candidates[mechanism] = _bird_candidate(mechanism, move, lines, season)
     if active_failure:
         for mechanism, candidate in candidates.items():
             if candidate["ok"]:
@@ -720,6 +735,89 @@ def _candidate_map(move: dict[str, Any], team: str, payroll_before: int,
                     refs=candidate["refs"],
                     exception_amount=candidate["exception_amount"])
     return candidates
+
+
+def _bird_candidate(mechanism: str, move: dict[str, Any],
+                    lines: dict[str, Any], season: str) -> dict[str, Any]:
+    refs = list(BIRD_REFS.get(mechanism) or [])
+    context = dict(move.get("free_agent_context") or {})
+    status = str(context.get("free_agent_status") or "")
+    prior_match = context.get("prior_team_matches_signing_team")
+    amount = int(move.get("amount") or 0)
+    years = int(move.get("years") or 0)
+    violations: list[str] = []
+    missing: list[str] = []
+    if prior_match is not True or not status:
+        missing.extend(
+            name for name, absent in (
+                ("prior_team_matches_signing_team", prior_match is not True),
+                ("free_agent_status", not status)) if absent)
+        return _candidate(
+            mechanism, False,
+            "rights evidence missing: declare free_agent_context with "
+            "prior_team_matches_signing_team and free_agent_status "
+            "(qualifying_veteran/early_qualifying_veteran/non_qualifying_veteran)",
+            unknown=True, refs=refs, violations=violations)
+    if prior_match is not True:
+        return _candidate(
+            mechanism, False,
+            f"{mechanism} rights require signing with the prior team",
+            refs=refs)
+    eligible = {
+        "bird": status == "qualifying_veteran",
+        "early_bird": status in ("qualifying_veteran", "early_qualifying_veteran"),
+        "non_bird": True,
+    }[mechanism]
+    if not eligible:
+        return _candidate(
+            mechanism, False,
+            f"declared status '{status}' does not carry {mechanism} rights",
+            refs=refs)
+    term_limit = {"bird": 5, "early_bird": 4, "non_bird": 4}[mechanism]
+    if years > term_limit:
+        violations.append(
+            f"{mechanism} contract term {years} exceeds the {term_limit}-year limit")
+    if mechanism == "early_bird" and years == 1:
+        violations.append(
+            "early-Bird contracts must cover at least two seasons")
+    ceiling: int | None = None
+    if mechanism in ("early_bird", "non_bird"):
+        prior = context.get("prior_salary")
+        if prior is None:
+            prior = move.get("prior_salary")
+        if prior is None:
+            missing.append("prior_salary")
+        else:
+            prior = int(prior)
+            if mechanism == "early_bird":
+                eaps = _PRIOR_YEAR_EAPS.get(str(season))
+                if eaps is None:
+                    ceiling = int(Fraction(prior * 175, 100))
+                    missing.append("prior_year_eaps")
+                else:
+                    ceiling = max(int(Fraction(prior * 175, 100)),
+                                  int(Fraction(int(eaps) * 105, 100)))
+            else:
+                ceiling = int(Fraction(prior * 120, 100))
+                yos = move.get("years_of_service")
+                if yos is not None:
+                    floor = minimum_salary(int(yos), season, lines)
+                    if floor is not None:
+                        ceiling = max(ceiling, int(floor))
+    if ceiling is not None and amount > ceiling:
+        violations.append(
+            f"{mechanism} starting salary ${amount:,} exceeds the "
+            f"${ceiling:,} ceiling")
+    if violations:
+        return _candidate(mechanism, False, "; ".join(violations),
+                          refs=refs, violations=violations)
+    if missing:
+        return _candidate(
+            mechanism, True, "",
+            unknown=True, refs=refs,
+            violations=["amount ceiling unverified: missing "
+                        + ", ".join(missing)])
+    return _candidate(mechanism, True, "", refs=refs)
 
 
 def _unsupported_candidate(mechanism: str) -> dict[str, Any]:
