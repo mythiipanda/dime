@@ -325,3 +325,75 @@ def test_cap_table_payroll_matches_salary_sums(con):
                 f"{team}: payroll tool {row.get('payroll')} vs roster+dead {want['roster'] + want['dead_money']}")
             checked += 1
     assert checked >= 20, f"only {checked} teams cross-checked"
+
+
+def _independent_clutch_pts(con, season):
+    rows = con.execute(
+        "SELECT game_id, action_number, clock, period, person_id, player_name,"
+        " score_home, score_away, action_type, description, shot_value"
+        " FROM silver_hist_pbp WHERE _season = ? AND period >= 4"
+        " AND substr(game_id, 1, 3) = '002'"
+        " ORDER BY game_id, action_number", [season]).fetchall()
+
+    def clock_left(c):
+        t = str(c or "")
+        if not t.startswith("PT") or not t.endswith("S"):
+            return None
+        try:
+            m = t.index("M")
+            return int(t[2:m]) * 60.0 + float(t[m + 1:-1])
+        except Exception:
+            return None
+
+    pts, names = {}, {}
+    cur, fill = None, None
+    for r in rows:
+        gid = r[0]
+        if gid != cur:
+            cur, fill = gid, None
+        sh, sa = r[6], r[7]
+        try:
+            if sh is not None and sa is not None:
+                fill = (int(sh), int(sa))
+        except Exception:
+            pass
+        left = clock_left(r[2])
+        if fill is None or left is None:
+            continue
+        if left <= 300 and abs(fill[0] - fill[1]) <= 5:
+            act, desc = str(r[8] or ""), str(r[9] or "")
+            val = 0
+            if act == "Made Shot":
+                try:
+                    val = int(r[10] or 0)
+                except Exception:
+                    val = 0
+            elif act == "Free Throw" and not desc.startswith("MISS"):
+                val = 1
+            if val:
+                pid = r[4]
+                pts[pid] = pts.get(pid, 0) + val
+                names[pid] = r[5]
+    return pts, names
+
+
+def test_clutch_pbp_derivation_matches_independent_count(con):
+    seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_hist_pbp ORDER BY 1 DESC LIMIT 1").fetchall()]
+    if not seasons:
+        pytest.skip("no pbp rows")
+    season = seasons[0]
+    pts, names = _independent_clutch_pts(con, season)
+    if not pts:
+        pytest.skip("no clutch events derivable")
+    top = sorted(pts.items(), key=lambda kv: -kv[1])[:3]
+    from shared.tools.league.clutch import get_clutch
+    result = get_clutch.invoke({"scope": "player", "season": season})
+    rows = _tool_rows(result)
+    tool_by_name = {r.get("PLAYER_NAME"): r for r in rows}
+    for pid, want_pts in top:
+        last = str(names[pid] or "")
+        match = next((r for n, r in tool_by_name.items() if n and n.endswith(last)), None)
+        assert match is not None, f"independent clutch leader {last} missing from tool output"
+        assert int(match.get("PTS")) == int(want_pts), (
+            f"{last}: tool clutch PTS {match.get('PTS')} vs independent derivation {want_pts}")
