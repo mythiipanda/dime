@@ -18,6 +18,7 @@ export type NumericAudit = {
     missing_in_artifacts: NumericClaim[];
     uncovered_asks: string[];
     no_artifacts_on_artifact_ask: string[];
+    prose_table_without_artifact: string[];
     metric_value_gaps: string[];
     unsupported_claims: string[];
     unevidenced_asks: string[];
@@ -869,7 +870,15 @@ export function auditAnswerNumbers(
         ? auditEvidenceCoverage(question, input, (collectEvidenceText(sources) + " " + (extraEvidenceText ?? "")).toLowerCase()).slice(0, 10)
         : [];
     const missing_entities = question ? auditEntityRecall(question, input) : [];
-    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities };
+    const blocksTextForTables = (input.blocks ?? []).map(block => block.text ?? "").join("\n");
+    const prose_table_without_artifact = (() => {
+        const tableRows = blocksTextForTables.split("\n").filter(line => /^\s*\|.*\|.*\|/.test(line));
+        if (tableRows.length < 2)
+            return [];
+        const kinds = new Set(((input.artifacts ?? []) as Record<string, unknown>[]).map(artifact => String(artifact.kind ?? "").toLowerCase()));
+        return kinds.has("table") ? [] : ["table"];
+    })();
+    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities };
 }
 
 export function createVerifyAnswerNumbersTool(getContextSources: () => SourceRecord[], question?: string) {
