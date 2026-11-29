@@ -8,7 +8,7 @@ import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
-import { auditAnswerNumbers, auditLimitationClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { auditAnswerNumbers, auditLimitationClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
@@ -1294,6 +1294,26 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 controller.abort();
             async function run() {
                 let session: Awaited<ReturnType<typeof createAnalystSession>> | undefined;
+                const withSalvageAudit = <S extends AnswerSubmission>(submission: S): S => {
+                    try {
+                        const runInput = input as { sources?: readonly SourceRecord[]; q?: string };
+                        const audit = auditAnswerNumbers(
+                            submission,
+                            [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])],
+                            runInput.q
+                        );
+                        const omitted = [...(submission.omitted ?? [])];
+                        const disclosures = unauditedGapDisclosures(audit, flag => flagAcknowledgedByOmissions(flag, omitted));
+                        if (disclosures.length === 0)
+                            return submission;
+                        emit({ type: "tool_call", name: "submit_answer_audit" });
+                        emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ salvaged_submission_unverified: disclosures }) });
+                        return { ...submission, omitted: [...omitted, ...disclosures] };
+                    }
+                    catch {
+                        return submission;
+                    }
+                };
                 let bridge: Awaited<ReturnType<typeof connectPythonTools>> | undefined;
                 let bridgeClosePromise: Promise<unknown> | undefined;
                 const closeBridge = () => {
@@ -1655,7 +1675,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     ...(resolved.dropped ? { omitted: [...(salvaged.omitted ?? []), `${resolved.dropped} draft artifact(s) could not be resolved against this run's sources and were dropped`] } : {})
                                 };
                             }
-                            acceptedSubmission = salvaged;
+                            acceptedSubmission = withSalvageAudit(salvaged);
                             if (!drafted) {
                                 emittedFromNarration = true;
                                 narrationSubmissionRef = salvaged;
@@ -1781,7 +1801,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd))
                             ?? (session.messages.some(message => message.role === "toolResult") ? salvageNarrationSubmission(session.messages, validateSalvaged) : undefined);
                         if (drafted)
-                            acceptedSubmission = drafted;
+                            acceptedSubmission = withSalvageAudit(drafted);
                     }
                     if (acceptedSubmission) {
                         if (!answerEmitted) {
@@ -1817,14 +1837,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (!answerEmitted && !acceptedSubmission && session) {
                         const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd));
                         if (drafted) {
-                            acceptedSubmission = drafted;
+                            acceptedSubmission = withSalvageAudit(drafted);
                             emitAcceptedAnswer();
                         }
                     }
                     if (!answerEmitted && !acceptedSubmission && session && session.messages.some(message => message.role === "toolResult")) {
                         const narrated = salvageNarrationSubmission(session.messages);
                         if (narrated) {
-                            acceptedSubmission = narrated;
+                            acceptedSubmission = withSalvageAudit(narrated);
                             emittedFromNarration = true;
                             narrationSubmissionRef = narrated;
                             emitAcceptedAnswer();
@@ -1833,7 +1853,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (emittedFromNarration && acceptedSubmission === narrationSubmissionRef && session) {
                         const upgrade = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd));
                         if (upgrade && upgrade.blocks.map(block => block.text).join("\n\n") !== acceptedSubmission?.blocks.map(block => block.text).join("\n\n")) {
-                            acceptedSubmission = upgrade;
+                            acceptedSubmission = withSalvageAudit(upgrade);
                             emittedFromNarration = false;
                             emit({ type: "answer", text: upgrade.blocks.map(block => block.text).join("\n\n"), submission: withCompiledLink(upgrade) });
                         }
