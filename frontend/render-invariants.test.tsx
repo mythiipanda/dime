@@ -35,10 +35,8 @@ function proseText(host: HTMLElement): string {
   return clone.textContent ?? "";
 }
 
-const PROVENANCE_TOOL_REFERENCES = /(evaluated by|resolved server-side from|resolved server-side|from) (get_trade_check|get_cap_scenario)/gi;
-
 function scanForNeverRender(host: HTMLElement, surface: string) {
-  const text = proseText(host).replace(PROVENANCE_TOOL_REFERENCES, "$1 tool");
+  const text = proseText(host);
   for (const { name, pattern } of NEVER_RENDER) {
     const match = text.match(pattern);
     assert.equal(match, null, `${surface}: never-render invariant violated — ${name} rendered as ${JSON.stringify(match?.[0])} in context ${JSON.stringify(text.slice(Math.max(0, (match?.index ?? 0) - 40), (match?.index ?? 0) + 60))}`);
