@@ -1474,7 +1474,21 @@ def _build_checks(team_rows: dict[str, Any],
     'REACH FOR THIS for any trade-legality ask beyond a trivial two-team '
     'player swap: sign-and-trade, multi-team, picks/Stepien, apron '
     'aggregation, TPE or cash involved. For a simple two-team salary '
-    'match get_trade_check is enough.')
+    'match get_trade_check is enough. Payroll/apron values use the '
+    'warehouse salary ledger as a proxy for exact Apron Team Salary; '
+    'bonus, dead-money, roster-status, exception-inventory, '
+    'free-agent/tender, and offseason adjustments are not computable, so '
+    'apron and hard-cap conclusions are screening estimates near either '
+    'apron. Legality rows expose matching_structure, matching_mechanisms, '
+    'expanded_required, and a matching_note inferred as the least '
+    'restrictive available simultaneous structure; they do not model '
+    'actual trade-call exception elections or prior hard-cap history. '
+    'TPE kind is optional: ordinary accepts the standard alias, and '
+    'sign_and_trade accepts sign_and_trade_generated, snt and '
+    'snt_generated. TPEs cannot combine with player salary or each other '
+    'for one acquisition. At season grain, current and prior season '
+    'origins are active, older entries expire, and future entries are '
+    'unavailable.')
 def get_trade_legality(legs: str = "", sign_and_trade: str = "",
                        cash: str = "", tpe: str = "",
                        season: str | None = None,

@@ -260,7 +260,7 @@ def _tpe_creation_block(outgoing: int, incoming: int, pay_before: int,
                  f"execution date. Executed simultaneously, it generates nothing."),
     }
 
-@tool(description='Trade legality check. Player names comma separated per side.\nExact cap/tax/apron lines are resolved for the requested season; missing\ncoverage is reported as unavailable rather than substituted. Optional\nevaluation_date is ISO YYYY-MM-DD; blank uses the current league date.\n\n2023 CBA matching below the first apron: 200 percent plus\n250k when outgoing is up to the low band, outgoing plus the mid cushion up\nto the high band, 125 percent plus 250k above that. 100 percent above the\nfirst apron, no aggregation above the second apron. Expanded matching use\nhard-caps at the first apron; cap-room absorption does not. Cash and\nexceptions stay out.')
+@tool(description='Trade legality check. Player names comma separated per side.\nExact cap/tax/apron lines are resolved for the requested season; missing\ncoverage is reported as unavailable rather than substituted. Optional\nevaluation_date is ISO YYYY-MM-DD; blank uses the current league date.\n\n2023 CBA simultaneous salary matching: standard matching covers up to\n100 percent of outgoing salary plus a $250k cushion, with the cushion\nreduced to $0 over the first apron. Above that standard band, expanded\nmatching uses 200 percent plus 250k when outgoing is up to 8.846M,\noutgoing plus 9.096M up to 35.384M, or 125 percent plus 250k above that.\n100 percent exact matching applies above the first apron, with no\naggregation above the second apron. Expanded matching use hard-caps at\nthe first apron and cannot finish above it; cap-room absorption does not.\nCash and exceptions stay out. Payroll/apron values use the warehouse\nsalary ledger as a proxy for exact Apron Team Salary; bonus, dead-money,\nroster-status, exception-inventory, free-agent/tender, and offseason\nadjustments are not computable, so apron and hard-cap conclusions are\nscreening estimates near either apron. Legality rows expose\nmatching_structure, matching_mechanisms, expanded_required, and a\nmatching_note inferred as the least restrictive available simultaneous\nstructure; they do not model actual trade-call exception elections or\nprior hard-cap history.')
 
 def get_trade_check(
     team_a: str = "", players_a: str = "", team_b: str = "", players_b: str = "",
@@ -463,7 +463,12 @@ def _partner_package_rows(team: str, roster: list[dict], incoming: int,
       'max_packages caps rows per team (default 3); evaluation_date is ISO '
       'YYYY-MM-DD, blank uses the current league date. Each row is a roster '
       'package (up to 3 players) whose salary satisfies both sides\' matching '
-      'rules under the same simplified 2023 CBA as get_trade_check.')
+      'rules under the same simplified 2023 CBA as get_trade_check. '
+      'Payroll/apron values use the warehouse salary ledger as a proxy '
+      'for exact Apron Team Salary; bonus, dead-money, roster-status, '
+      'exception-inventory, free-agent/tender, and offseason adjustments '
+      'are not computable, so apron and hard-cap conclusions are '
+      'screening estimates near either apron.')
 def get_trade_partners(player: str = "", season: str | None = None,
                        teams: str = "", max_packages: int = 3,
                        evaluation_date: str = "") -> dict[str, Any]:
