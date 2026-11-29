@@ -2508,7 +2508,7 @@ test("cap-ask web_search gets one warehouse steer, never blocks the call", async
   }
 });
 
-test("cap-ask does not steer web calls on non-cap questions", async () => {
+test("warehouse steer does not fire on web calls for non-data questions", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "dime-cap-steer-off-"));
   const agentDir = join(cwd, "agent");
   await mkdir(agentDir, { recursive: true });
@@ -2554,10 +2554,65 @@ test("cap-ask does not steer web calls on non-cap questions", async () => {
   });
   try {
     const events = [];
-    for await (const event of pi.stream({ q: "What did the coach say about the rotation?", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd, env: {} } }))
+    for await (const event of pi.stream({ q: "What did the coach say after the game?", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd, env: {} } }))
       events.push(event);
     assert.equal(execCount, 1);
-    assert.equal(events.filter((e) => e.name === "cap_warehouse_steer").length, 0, "no steer on non-cap asks");
+    assert.equal(events.filter((e) => e.name === "cap_warehouse_steer").length, 0, "no steer on non-data asks");
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("warehouse steer fires on web calls for stat data asks", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-data-steer-on-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  let execCount = 0;
+  let turn = 0;
+  const runtime = await makeFixtureRuntime(agentDir, (model) => {
+    turn++;
+    const msg = turn === 1
+      ? {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "toolCall", id: "call-web", name: "codemode", arguments: { code: 'await tools.web_search({ q: "nba news" })' } }],
+        stopReason: "toolUse", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      }
+      : {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: msg.stopReason === "toolUse" ? "toolUse" : "stop", message: msg });
+    stream.end();
+    return stream;
+  });
+
+  const resultsMap = new Map();
+  const webTool = {
+    name: "web_search", label: "web_search", description: "search the web",
+    parameters: Type.Object({ q: Type.String() }),
+    async execute(callId) {
+      execCount++;
+      const ref = `src-web-${execCount}`;
+      const payload = { rows: [{ title: "hit" }] };
+      resultsMap.set(ref, { ref, callId, tool: "web_search", response: { content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent: payload, isError: false } });
+      return { content: [], details: undefined, structuredContent: { ref, tool: "web_search", result: payload, isError: false }, isError: false };
+    },
+  };
+  const mockBridge = { tools: [webTool], results: resultsMap, pid: 1006, close: async () => {} };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+  try {
+    const events = [];
+    for await (const event of pi.stream({ q: "How many points per game did Wembanyama average this season?", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd, env: {} } }))
+      events.push(event);
+    assert.equal(execCount, 1);
+    assert.equal(events.filter((e) => e.type === "tool_result" && e.name === "cap_warehouse_steer").length, 1, "steer fires once per run on data asks");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
