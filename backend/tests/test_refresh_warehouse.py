@@ -331,6 +331,39 @@ def test_shot_dedupe_sql_keeps_one_row_per_event(tmp_path):
     n = con.execute("SELECT COUNT(*) FROM silver_shots").fetchone()[0]
     con.close()
     assert n == 2
+def test_check_uniqueness_flags_duplicate_combine_rows(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_combine (PLAYER_NAME VARCHAR, _season VARCHAR)")
+    con.execute("INSERT INTO silver_combine VALUES ('Cooper Flagg', '2025'), ('Cooper Flagg', '2025'), ('Ace Bailey', '2025')")
+    con.close()
+    problems = rw.check_uniqueness(db)
+    assert any("silver_combine" in p for p in problems)
+
+
+def test_check_uniqueness_passes_when_combine_unique(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_combine (PLAYER_NAME VARCHAR, _season VARCHAR)")
+    con.execute("INSERT INTO silver_combine VALUES ('Cooper Flagg', '2025'), ('Cooper Flagg', '2024'), ('Ace Bailey', '2025')")
+    con.close()
+    assert not any("silver_combine" in p for p in rw.check_uniqueness(db))
+
+
+def test_combine_dedupe_sql_keeps_one_row_per_player_season(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_combine (PLAYER_NAME VARCHAR, _season VARCHAR, _entity VARCHAR)")
+    con.execute("INSERT INTO silver_combine VALUES "
+                "('Cooper Flagg', '2025', ''), ('Cooper Flagg', '2025', 'season:2025'), ('Ace Bailey', '2025', 'season:2025')")
+    con.execute(
+        "DELETE FROM silver_combine WHERE rowid NOT IN ("
+        "SELECT MIN(rowid) FROM silver_combine GROUP BY PLAYER_NAME, _season)")
+    n = con.execute("SELECT COUNT(*) FROM silver_combine").fetchone()[0]
+    con.close()
+    assert n == 2
+
+
 def test_seeder_timeout_defaults_and_override():
     assert rw.seeder_timeout_for("current_season") == 7500
     assert rw.seeder_timeout_for("shots") == rw.DEFAULT_SEEDER_TIMEOUT_S
