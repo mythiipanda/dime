@@ -236,3 +236,64 @@ def test_non_bird_ceiling_vectors():
         "NB ceiling is the GREATER of 120% prior or the applicable minimum: "
         "a 5-YOS player at exactly their minimum must pass despite 120% of "
         "the 1,000,000 prior being far lower")
+
+
+def _signing_full(move, **kw):
+    from shared.tools.signing_rules import validate_signing
+    args = dict(team="BOS", payroll_before=150_000_000,
+                lines=dict(LINES_2026_27), season="2026-27")
+    args.update(kw)
+    return validate_signing(move, **args)
+
+
+def test_exception_hard_cap_triggers():
+    from shared.tools.signing_rules import _exception_candidate
+    base_state = {"ntmle_used": 0, "tmle_used": 0, "bae_used": 0, "room_used": 0}
+    for mechanism, want, payroll, mode in (("ntmle", "first apron", 150_000_000, "over_cap"),
+                                           ("bae", "first apron", 150_000_000, "over_cap"),
+                                           ("tmle", "second apron", 212_000_000, "over_cap"),
+                                           ("room_exception", "", 100_000_000, "below_cap")):
+        move = {"mechanism": mechanism, "amount": 5_000_000, "years": 2,
+                "years_of_service": 6, "unlikely_bonus": 0}
+        state = dict(base_state, operating_mode=mode)
+        cand = _exception_candidate(
+            mechanism, move, "BOS", payroll, dict(LINES_2026_27),
+            state, "2026-27", {})
+        assert cand["ok"] is True, f"{mechanism} should be legal here: {cand}"
+        assert str(cand.get("hard_cap_trigger") or "") == want, (
+            f"{mechanism}: hard_cap_trigger '{cand.get('hard_cap_trigger')}' "
+            f"vs authoritative '{want}'")
+
+
+def test_bae_consecutive_year_ban():
+    move = {"mechanism": "bae", "amount": 5_000_000, "years": 2,
+            "years_of_service": 6}
+    state = {"bae_used_prior_cap_year": True}
+    res = _signing_full(move, exception_state=state)
+    assert "bae" not in (res.get("legal_candidates") or []), (
+        "BAE may not be used in consecutive cap years")
+
+
+def test_room_mle_mutual_exclusion():
+    move = {"mechanism": "room_exception", "amount": 5_000_000, "years": 2,
+            "years_of_service": 6}
+    res = _signing_full(move, exception_state={"ntmle_used": 1})
+    assert "room_exception" not in (res.get("legal_candidates") or []), (
+        "room exception unavailable after NTMLE use in the same cap year")
+
+
+def test_sign_and_trade_contract_rules():
+    base = {"mechanism": "sign_and_trade", "amount": 20_000_000,
+            "years_of_service": 7, "prior_team": "BOS",
+            "free_agent_status": "qualifying_veteran"}
+    two_year = _signing_full({**base, "years": 2})
+    assert "sign_and_trade" not in (two_year.get("legal_candidates") or []), (
+        "S&T contracts require at least 3 seasons")
+    three_year = _signing_full({**base, "years": 3})
+    assert "sign_and_trade" in (three_year.get("legal_candidates") or []), (
+        f"3-year S&T must be legal: {three_year.get('blocking_issues')}")
+    four_year = _signing_full({**base, "years": 4})
+    assert "sign_and_trade" in (four_year.get("legal_candidates") or [])
+    five_year = _signing_full({**base, "years": 5})
+    assert "sign_and_trade" not in (five_year.get("legal_candidates") or []), (
+        "S&T contracts cap at 4 seasons even with full Bird rights")
