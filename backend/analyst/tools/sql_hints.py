@@ -372,3 +372,61 @@ def _filtered_columns(sql: str, columns: dict[str, Any], referenced: list[str]) 
         if col.lower() in known and col not in out:
             out.append(col)
     return out[:8]
+
+
+_AGGREGATE_RE = re.compile(r"\b(sum|avg|count|min|max)\s*\(|\bgroup\s+by\b", re.IGNORECASE)
+_MINUTES_MATH_RE = re.compile(
+    r"\b(sum|avg|min|max)\s*\(\s*(?:distinct\s+)?(?:\w+\.)?minutes\b"
+    r"|\bminutes\b\s*[+*/\-]"
+    r"|[+*/\-]\s*\bminutes\b",
+    re.IGNORECASE,
+)
+
+
+def grain_warning_for_sql(sql: str, res: dict[str, Any]) -> dict[str, Any] | None:
+    if not isinstance(res, dict) or not res.get("ok"):
+        return None
+    if not sql:
+        return None
+    low = sql.lower()
+    warnings: list[str] = []
+    if _AGGREGATE_RE.search(sql):
+        uses_hist_lineups = "silver_hist_lineups" in low
+        uses_dash_lineups = bool(re.search(r"\bsilver_lineups\b", low)) and not uses_hist_lineups
+        if uses_hist_lineups:
+            missing = [name for name in ("measure_type", "per_mode") if name not in low]
+            if missing:
+                warnings.append(
+                    "silver_hist_lineups is multiplexed by measure_type x per_mode — this query aggregates "
+                    f"without filtering {' and '.join(missing)}, so rows fan out up to ~7-12x and every "
+                    "minute/possession sum is inflated; the canonical counting slice is "
+                    "measure_type='advanced' AND per_mode='totals' (or per_mode='pergame' for per-game rates), "
+                    "never sum across variants"
+                )
+        if uses_dash_lineups:
+            missing = []
+            if "group_set" not in low:
+                missing.append("GROUP_SET (mixes 2/3/4/5-man units into one pool)")
+            if "measure" not in low:
+                missing.append("MEASURE ('advanced' rows carry the ratings; 'base' rows are mostly NULL ratings)")
+            if missing:
+                warnings.append(
+                    "silver_lineups multiplexes groupings — this query aggregates without filtering "
+                    + " and ".join(missing)
+                    + "; unfiltered results mix incompatible units and measures, so lineup counts, minute sums and rating pools are meaningless"
+                )
+    if "silver_boxscores" in low and _MINUTES_MATH_RE.search(sql):
+        warnings.append(
+            "silver_boxscores.minutes is VARCHAR in 'MM:SS' format — numeric math on it is garbage "
+            "(string comparison or silent junk); parse with CAST(split_part(minutes,':',1) AS INTEGER) "
+            "+ CAST(split_part(minutes,':',2) AS DOUBLE)/60 or similar before aggregating"
+        )
+    if not warnings:
+        return None
+    return {
+        "grain_warning": warnings,
+        "verdict": (
+            "the rows returned are real but the query grain is wrong — recompute with the filters or parsing "
+            "described above before using these numbers in the answer"
+        ),
+    }
