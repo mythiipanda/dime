@@ -33,6 +33,8 @@ from .cba_cap import (
     _payroll_source,
     _resolve_team_abbr,
     _salary_date,
+    _salary_sheet_rows,
+    _stale_candidate_team,
     _used_expanded_matching,
 )
 from .trade_value import _trade_guard_vintage_error
@@ -351,20 +353,51 @@ def _seasonize_tpes(rows: list[dict[str, Any]], season_start: int,
     return grouped
 
 
+class _PlacementSearchError(RuntimeError):
+    pass
+
+
+_PLACEMENT_STEP_BUDGET = 100_000
+
+
 def _placement_fits(salaries: list[int], capacities: list[int],
                     required_bins: int,
                     matching_limit: int | None = None) -> bool:
     ordered = sorted((int(salary or 0) for salary in salaries), reverse=True)
-    bins = tuple(int(capacity or 0) for capacity in capacities)
+    bin_values = [int(capacity or 0) for capacity in capacities]
+    if matching_limit is not None and bin_values:
+        bin_values[0] = min(bin_values[0], int(matching_limit))
+    positive_total = sum(salary for salary in ordered if salary > 0)
+    if positive_total == 0:
+        return required_bins == 0
+    if required_bins >> len(bin_values):
+        return False
+    if positive_total > sum(max(0, capacity) for capacity in bin_values):
+        return False
+    if not bin_values or ordered[0] > max(bin_values):
+        return False
+    if any((required_bins & (1 << index)) and capacity <= 0
+           for index, capacity in enumerate(bin_values)):
+        return False
+    bins = tuple(bin_values)
+    steps = 0
 
     @lru_cache(maxsize=None)
     def place(index: int, remaining: tuple[int, ...], used: int,
               matching_total: int) -> bool:
+        nonlocal steps
+        steps += 1
+        if steps > _PLACEMENT_STEP_BUDGET:
+            raise _PlacementSearchError(
+                "salary assignment search exceeded the exact-solver step "
+                "budget; reduce simultaneous player or exception bins")
         if index == len(ordered):
             return (used & required_bins) == required_bins
         salary = ordered[index]
         if salary <= 0:
             return place(index + 1, remaining, used, matching_total)
+        if all(capacity < salary for capacity in remaining):
+            return False
         seen: set[tuple[int, bool, bool, bool]] = set()
         for position, capacity in enumerate(remaining):
             marker = (capacity, position == 0,
@@ -629,6 +662,28 @@ def _snt_names_match(want: str, candidate: str) -> bool:
     return _snt_match_rank(want, candidate) is not None
 
 
+def _same_player_name(left: str, right: str) -> bool:
+    return str(left or "").strip().lower() == str(right or "").strip().lower()
+
+
+def _exact_roster_identity_rows(player: str, con: Any, season: str
+                                ) -> list[dict[str, Any]]:
+    rows = _salary_sheet_rows(con, season) or []
+    exact: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for candidate in rows:
+        name = str(candidate[0])
+        if not _same_player_name(name, player):
+            continue
+        team = canonical_team_abbr(_stale_candidate_team(candidate, con))
+        key = (name.lower(), team)
+        if key in seen:
+            continue
+        seen.add(key)
+        exact.append({"player": name, "team": team})
+    return exact
+
+
 def _snt_in_moves(snt: dict[str, Any], moves: list[dict[str, Any]]) -> bool:
     return any(_snt_names_match(snt["player"], player)
                for move in moves for player in move["players"])
@@ -648,7 +703,7 @@ def _snt_receiver(snt: dict[str, Any] | None,
 
 def _resolve_snt_identity(
         snt: dict[str, Any], moves: list[dict[str, Any]],
-        side: dict[str, dict[str, Any]]
+        side: dict[str, dict[str, Any]], con: Any, season: str
         ) -> tuple[dict[str, Any] | None, str | None]:
     player = snt["player"]
     leg_rows = [(move, raw) for move in moves for raw in move["players"]]
@@ -659,6 +714,11 @@ def _resolve_snt_identity(
     if not leg_matches or not roster_matches:
         return None, (f"sign_and_trade player {player} does not resolve to "
                       "an outgoing player in the legs")
+    exact_rows = _exact_roster_identity_rows(player, con, season)
+    if len(exact_rows) > 1:
+        teams = ", ".join(sorted(row["team"] for row in exact_rows))
+        return None, (f"sign_and_trade player {player} is ambiguous across "
+                      f"exact roster rows on {teams}")
     names = {name.lower() for _team, name in roster_matches}
     teams = {canonical_team_abbr(team) for team, _name in roster_matches}
     if (len(leg_matches) != 1 or len(roster_matches) != 1
@@ -668,6 +728,15 @@ def _resolve_snt_identity(
     move, _raw = leg_matches[0]
     team, name = roster_matches[0]
     team_code = canonical_team_abbr(team)
+    if exact_rows:
+        exact = exact_rows[0]
+        if (not _same_player_name(exact["player"], name)
+                or exact["team"] != team_code):
+            return None, (
+                f"sign_and_trade player {player} exactly matches "
+                f"{exact['player']} on {exact['team']}, not resolved "
+                f"outgoing player {name} on {team_code}; refusing to "
+                "evaluate a similarly named player")
     if canonical_team_abbr(move["from"]) != team_code:
         return None, (f"sign_and_trade player {player} could not be "
                       "reconciled with the outgoing leg")
@@ -703,7 +772,7 @@ def _incoming_player_row(team: str, player: str, con: Any, season: str,
     if hit is None:
         return None, f"cannot resolve incoming player {player} to {team}"
     cname, _cteam, csal = hit
-    if snt and _snt_names_match(cname, snt["player"]) and snt["new_salary"]:
+    if snt and _same_player_name(cname, snt["player"]) and snt["new_salary"]:
         salary = snt["new_salary"]
     else:
         salary = int(csal or 0)
@@ -761,6 +830,19 @@ def _team_side(team: str, moves: list[dict[str, Any]], con: Any,
             "in_total": in_total, "pay_before": pay_before}, None
 
 
+def _load_team_sides(teams: list[str], moves: list[dict[str, Any]], con: Any,
+                     season: str, snt: dict[str, Any] | None
+                     ) -> tuple[dict[str, dict[str, Any]] | None,
+                                dict[str, Any] | None]:
+    side: dict[str, dict[str, Any]] = {}
+    for team in teams:
+        row, err = _team_side(team, moves, con, season, snt)
+        if err or row is None:
+            return None, err or _trade_error("could not build team side")
+        side[team] = row
+    return side, None
+
+
 def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
                       snt: dict[str, Any] | None,
                       tpe_rows: list[dict[str, Any]]
@@ -774,12 +856,10 @@ def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
         return None, _trade_error(cap_resolution["error"], "cap_lines_unavailable")
     teams = sorted({canonical_team_abbr(move["from"]) for move in moves} |
                    {canonical_team_abbr(move["to"]) for move in moves})
-    side: dict[str, dict[str, Any]] = {}
-    for team in teams:
-        row, err = _team_side(team, moves, con, resolved_season, snt)
-        if err or row is None:
-            return None, err or _trade_error("could not build team side")
-        side[team] = row
+    side, side_error = _load_team_sides(
+        teams, moves, con, resolved_season, None)
+    if side_error or side is None:
+        return None, side_error or _trade_error("could not build team side")
     season_start = _salary_season_start(resolved_season)
     if tpe_rows and season_start is None:
         return None, _trade_error("season must be YYYY-YY when tpe is used")
@@ -791,13 +871,18 @@ def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
     snt_receiver = None
     snt_salary_prior = 0
     if snt:
-        identity, identity_error = _resolve_snt_identity(snt, moves, side)
+        identity, identity_error = _resolve_snt_identity(
+            snt, moves, side, con, resolved_season)
         if identity_error or identity is None:
             return None, _trade_error(
                 identity_error or "sign_and_trade player resolution failed")
         canonical_snt = {**snt, "player": identity["player"]}
         snt_receiver = identity["receiver"]
         snt_salary_prior = identity["prior_salary"]
+        side, side_error = _load_team_sides(
+            teams, moves, con, resolved_season, canonical_snt)
+        if side_error or side is None:
+            return None, side_error or _trade_error("could not build team side")
     return {"season": resolved_season, "teams": teams, "side": side,
             "salary_date": _salary_date(con),
             "source": _payroll_source(con),
@@ -813,7 +898,7 @@ def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
 def _snt_matching_amount(player: str, prior_salary: int,
                          side: dict[str, Any], snt: dict[str, Any],
                          lines: dict[str, Any]) -> tuple[int, str | None]:
-    if not _snt_names_match(player, snt["player"]):
+    if not _same_player_name(player, snt["player"]):
         return prior_salary, None
     new_salary = int(snt["new_salary"])
     if prior_salary <= 0:
@@ -855,7 +940,7 @@ def _byc_adjustment(side: dict[str, Any], snt: dict[str, Any] | None,
         return sum(int(row["matching_salary"] or 0) for row in rows), note
     if not snt or not snt["new_salary"]:
         return out_total, None
-    if not any(_snt_names_match(player, snt["player"])
+    if not any(_same_player_name(player, snt["player"])
                for player in side["out_names"]):
         return out_total, None
     amount, note = _snt_matching_amount(
@@ -891,13 +976,22 @@ def _tpe_election_key(rows: list[dict[str, Any]], payroll_after: int,
             sum(int(item["amount"]) for item in rows), identity)
 
 
-def _elect_tpe_subset(incoming_salaries: list[int], allow: int,
-                      capacities: list[int],
-                      active_rows: list[dict[str, Any]] | None = None,
-                      payroll_after: int = 0,
-                      lines: dict[str, Any] | None = None
-                      ) -> tuple[int, ...] | None:
-    if _placement_fits(incoming_salaries, [allow], 0):
+def _combo_tpe_fit(incoming_salaries: list[int],
+                   base_capacities: list[int], capacities: list[int],
+                   combo: tuple[int, ...]) -> bool:
+    bins = list(base_capacities) + [capacities[index] for index in combo]
+    required = sum(1 << (len(base_capacities) + position)
+                   for position in range(len(combo)))
+    return _placement_fits(incoming_salaries, bins, required)
+
+
+def _best_tpe_subset(incoming_salaries: list[int],
+                     base_capacities: list[int], capacities: list[int],
+                     active_rows: list[dict[str, Any]] | None = None,
+                     payroll_after: int = 0,
+                     lines: dict[str, Any] | None = None
+                     ) -> tuple[int, ...] | None:
+    if _placement_fits(incoming_salaries, base_capacities, 0):
         return ()
     if not capacities:
         return None
@@ -905,9 +999,8 @@ def _elect_tpe_subset(incoming_salaries: list[int], allow: int,
     best_key: tuple[Any, ...] | None = None
     for size in range(1, len(capacities) + 1):
         for combo in combinations(range(len(capacities)), size):
-            bins = [capacities[index] for index in combo]
-            required = sum(1 << (position + 1) for position in range(len(bins)))
-            if not _placement_fits(incoming_salaries, [allow] + bins, required):
+            if not _combo_tpe_fit(
+                    incoming_salaries, base_capacities, capacities, combo):
                 continue
             if active_rows is None or lines is None:
                 key = (len(combo), sum(capacities[index] for index in combo), combo)
@@ -918,6 +1011,16 @@ def _elect_tpe_subset(incoming_salaries: list[int], allow: int,
                 best = combo
                 best_key = key
     return best
+
+
+def _elect_tpe_subset(incoming_salaries: list[int], allow: int,
+                      capacities: list[int],
+                      active_rows: list[dict[str, Any]] | None = None,
+                      payroll_after: int = 0,
+                      lines: dict[str, Any] | None = None
+                      ) -> tuple[int, ...] | None:
+    return _best_tpe_subset(incoming_salaries, [allow], capacities,
+                            active_rows, payroll_after, lines)
 
 
 def _inactive_tpe_issue(team: str, item: dict[str, Any]) -> str:
@@ -954,11 +1057,18 @@ def _frozen_pick_issues(team: str, picks_out: list[dict[str, Any]],
             and pick["year"] == frozen_year]
 
 
+def _outgoing_standard_capacities(rows: list[dict[str, Any]],
+                                  cushion: int) -> list[int]:
+    return [int(row.get("matching_salary") or 0) + cushion
+            for row in rows
+            if int(row.get("matching_salary") or 0) > 0]
+
+
 def _separate_standard_fit(incoming_salaries: list[int],
-                           rows: list[dict[str, Any]], cushion: int) -> bool:
-    capacities = [int(row.get("matching_salary") or 0) + cushion
-                  for row in rows
-                  if int(row.get("matching_salary") or 0) > 0]
+                           rows: list[dict[str, Any]], cushion: int,
+                           tpe_capacities: list[int] | None = None) -> bool:
+    capacities = (_outgoing_standard_capacities(rows, cushion)
+                  + list(tpe_capacities or []))
     return bool(capacities) and _placement_fits(
         incoming_salaries, capacities, 0)
 
@@ -967,13 +1077,15 @@ def _aggregation_used(incoming: int, incoming_salaries: list[int],
                       rows: list[dict[str, Any]],
                       outgoing_count: int, cushion: int,
                       expanded_matching: bool, transition_tpe: bool,
-                      cap_room_used: bool) -> bool:
+                      cap_room_used: bool,
+                      tpe_capacities: list[int] | None = None) -> bool:
     if (incoming <= 0 or outgoing_count <= 1 or expanded_matching
             or transition_tpe or cap_room_used):
         return False
     if not rows:
         return outgoing_count > 1
-    return not _separate_standard_fit(incoming_salaries, rows, cushion)
+    return not _separate_standard_fit(
+        incoming_salaries, rows, cushion, tpe_capacities)
 
 
 def _apron2_issues(team: str, aggregates: bool, cash_out: int,
@@ -1064,8 +1176,24 @@ def _evaluate_team(team: str, side: dict[str, Any],
         season=season, lines=lines, apron_match_percent=apron_match_percent)
     usage = _tpe_usage(team_tpes, bool(state_after["over_apron1"]))
     incoming_salaries = [row["salary"] for row in side["in_rows"]]
-    elected = _elect_tpe_subset(incoming_salaries, allow, usage["capacities"],
-                                usage["active"], pay_after, lines)
+    cushion = 0 if state_after["over_apron1"] else _TPE_CUSHION
+    transition_applicable = bool(transition["applicable"])
+    cap_room_used = (room_before > 0 and side["in_total"] > 0
+                     and side["in_total"] <= out_eff + room_before + cushion)
+    player_capacities = _outgoing_standard_capacities(
+        effective_out_rows, cushion)
+    separate_elected = None
+    if not transition_applicable and not cap_room_used:
+        separate_elected = _best_tpe_subset(
+            incoming_salaries, player_capacities, usage["capacities"],
+            usage["active"], pay_after, lines)
+    nonaggregated_assignment = separate_elected is not None
+    if nonaggregated_assignment:
+        elected = separate_elected
+    else:
+        elected = _elect_tpe_subset(
+            incoming_salaries, allow, usage["capacities"],
+            usage["active"], pay_after, lines)
     elected_active = [usage["active"][index] for index in elected] if elected else []
     usage["used"] = sum(item["amount"] for item in elected_active)
     usage["prior"] = any(item["status"] == "prior_year" for item in elected_active)
@@ -1076,24 +1204,31 @@ def _evaluate_team(team: str, side: dict[str, Any],
         elected_capacities = usage["capacities"]
     required_tpe_bins = sum(1 << (index + 1)
                             for index in range(len(elected_capacities)))
+    if nonaggregated_assignment:
+        fit_capacities = player_capacities + elected_capacities
+        required_fit_bins = sum(
+            1 << (len(player_capacities) + index)
+            for index in range(len(elected_capacities)))
+    else:
+        fit_capacities = [allow] + elected_capacities
+        required_fit_bins = required_tpe_bins
     salary_fit = (elected is not None) and _placement_fits(
-        incoming_salaries, [allow] + elected_capacities, required_tpe_bins)
+        incoming_salaries, fit_capacities, required_fit_bins)
     cash_out, cash_in, picks_out, picks_in = _side_movement(
         team, moves, cash_moves)
     is_snt_receiver = team == canonical_team_abbr(snt_receiver)
-    cushion = 0 if state_after["over_apron1"] else _TPE_CUSHION
-    transition_applicable = bool(transition["applicable"])
-    expanded_matching = _expanded_matching_use(
-        incoming_salaries, side["in_total"], out_eff, room_before,
-        elected_capacities, required_tpe_bins, cushion)
+    if nonaggregated_assignment:
+        expanded_matching = False
+    else:
+        expanded_matching = _expanded_matching_use(
+            incoming_salaries, side["in_total"], out_eff, room_before,
+            elected_capacities, required_tpe_bins, cushion)
     if transition_applicable:
         expanded_matching = False
-    cap_room_used = (room_before > 0 and side["in_total"] > 0
-                     and side["in_total"] <= out_eff + room_before + cushion)
     aggregates = _aggregation_used(
         side["in_total"], incoming_salaries, effective_out_rows,
         len(side["out_names"]), cushion, expanded_matching,
-        transition_applicable, cap_room_used)
+        transition_applicable, cap_room_used, usage["capacities"])
     tpe_in_structure = (bool(elected_active)
                         or (elected is None and bool(usage["capacities"])))
     election = _matching_election(
@@ -1384,11 +1519,14 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
     receiver = state["snt_receiver"]
     canonical_snt = state["snt"]
     for team in state["teams"]:
-        row, team_issues = _evaluate_team(
-            team, state["side"][team], moves, cash_moves,
-            tpe_by_team.get(team, []), receiver, canonical_snt,
-            state["snt_salary_prior"], state["season_start"],
-            state["cap_lines"], state["season"], evaluation_day)
+        try:
+            row, team_issues = _evaluate_team(
+                team, state["side"][team], moves, cash_moves,
+                tpe_by_team.get(team, []), receiver, canonical_snt,
+                state["snt_salary_prior"], state["season_start"],
+                state["cap_lines"], state["season"], evaluation_day)
+        except _PlacementSearchError as exc:
+            return _trade_error(str(exc), "salary_assignment_search_exhausted")
         team_rows[team] = row
         issues.extend(team_issues)
 

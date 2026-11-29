@@ -1618,3 +1618,59 @@ def test_trade_partners_dropping_below_second_apron_allows_aggregation(
     assert pair[0]["package_salary"] == 30_000_000
     assert pair[0]["over_apron2"] is False
     assert pair[0]["legal"] is True
+
+
+def _mixed_tpe_trade(monkeypatch, tmp_path, payroll_before):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", payroll_before,
+                  [("Out 1", 10_000_000), ("Out 2", 6_000_000)])
+          + _roster("MIA", 150_000_000,
+                    [("In 1", 9_000_000), ("In 2", 6_000_000),
+                     ("In 3", 7_000_000)]))
+    return get_trade_legality.invoke({
+        "legs": json.dumps([
+            {"from": "BOS", "to": "MIA", "players": "Out 1, Out 2"},
+            {"from": "MIA", "to": "BOS", "players": "In 1, In 2, In 3"},
+        ]),
+        "tpe": json.dumps([{"team": "BOS", "amount": 7_000_000,
+                            "kind": "ordinary",
+                            "origin_season": "2026-27"}]),
+        "season": "2026-27",
+    })
+
+
+def test_mixed_player_and_tpe_assignment_is_not_aggregation_above_first_apron(
+        monkeypatch, tmp_path):
+    out = _mixed_tpe_trade(monkeypatch, tmp_path, 205_000_000)
+    assert out["ok"] is True
+    row = _team_rows(out)["BOS"]
+    assert row["payroll_after"] == 211_000_000
+    assert row["matching_ok"] is True
+    assert row["tpe_used"] == 7_000_000
+    assert row["aggregates"] is False
+    assert row["expanded_required"] is False
+    assert row["hard_cap"] == ""
+    assert row["hard_cap_causes"] == {}
+    assert row["matching_structure"] == "standard_simultaneous+declared_tpe"
+    assert row["matching_mechanisms"] == [
+        "standard_simultaneous", "declared_tpe"]
+    assert row["match_rule"] == STANDARD_MATCH_RULE
+    assert out["legal"] is True, out["issues"]
+
+
+def test_mixed_player_and_tpe_assignment_prevents_false_expanded_election(
+        monkeypatch, tmp_path):
+    out = _mixed_tpe_trade(monkeypatch, tmp_path, 190_000_000)
+    assert out["ok"] is True
+    row = _team_rows(out)["BOS"]
+    assert row["payroll_after"] == 196_000_000
+    assert row["matching_ok"] is True
+    assert row["tpe_used"] == 7_000_000
+    assert row["aggregates"] is False
+    assert row["expanded_required"] is False
+    assert row["hard_cap"] == ""
+    assert row["matching_structure"] == "standard_simultaneous+declared_tpe"
+    assert row["match_rule"] == STANDARD_MATCH_RULE
+    assert out["legal"] is True, out["issues"]
