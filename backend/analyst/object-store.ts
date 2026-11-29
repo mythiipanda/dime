@@ -148,6 +148,9 @@ export class ObjectStore {
         return value;
     }
     create(input: { kind: ObjectKind; owner: string; title: string; payload: unknown; lineage?: { parent_id: string; root_id: string; forked_from_version: number } }) {
+        const invalid = validateObjectPayload(input.kind, input.payload);
+        if (invalid)
+            throw new Error(`object payload rejected at the store boundary: ${invalid}`);
         input = { ...input, owner: namespacedOwner(input.owner) };
         const objectId = "obj-" + randomUUID().replaceAll("-", "");
         const ownerToken = randomBytes(32).toString("hex");
@@ -227,6 +230,11 @@ export class ObjectStore {
         }
     }
     update(object: StoredObject, input: { title?: string; payload?: unknown; archived?: boolean }) {
+        if (input.payload !== undefined) {
+            const invalid = validateObjectPayload(object.kind, input.payload);
+            if (invalid)
+                throw new Error(`object payload rejected at the store boundary: ${invalid}`);
+        }
         const updated = {
             title: input.title !== undefined ? input.title.trim().slice(0, 256) : object.title,
             payload: input.payload !== undefined ? JSON.stringify(input.payload) : JSON.stringify(object.payload),

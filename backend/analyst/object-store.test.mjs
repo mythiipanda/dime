@@ -187,7 +187,7 @@ test("owner strings normalize into the anon: scheme and legacy rows migrate", ()
     const store = new ObjectStore(path);
     const migrated = store.get("obj-legacyns00000000000000000000000a");
     assert.equal(migrated.owner, "anon:barebrowserid", "legacy bare owners gain the anon: scheme");
-    const created = store.create({ kind: "cap_scenario", owner: "freshbrowser", title: "new", payload: { team: "BOS", season: "2026-27", moves: [] } });
+    const created = store.create({ kind: "cap_scenario", owner: "freshbrowser", title: "new", payload: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", amount: 1 }] } });
     assert.equal(store.get(created.object_id).owner, "anon:freshbrowser", "new creates normalize at the boundary");
     assert.equal(store.list("freshbrowser").length, 1, "bare-owner list queries match the namespaced row");
   } finally {
@@ -238,7 +238,7 @@ test("adversarial: frozen pins survive transitive re-capture unchanged", () => {
     const store = new ObjectStore(path);
     const target = store.create({ kind: "cap_scenario", owner: "other", title: "tgt", payload: cap("ATL", 5) });
     const frozenCaptured = { object_id: target.object_id, kind: "cap_scenario", title: "tgt", payload: cap("ATL", 5), captured_at: "2026-01-01T00:00:00.000Z" };
-    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { kind: "report", season: "2026-27", sections: [{ kind: "pin", object_id: target.object_id, note: null, since: null, captured: frozenCaptured }] } });
+    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { season: "2026-27", sections: [{ kind: "pin", object_id: target.object_id, captured: frozenCaptured }] } });
     store.update(store.get(target.object_id), { payload: cap("ATL", 99) });
     store.pinShare(store.get(report.object_id));
     const pinSeq = store.get(report.object_id).shared_version_seq;
@@ -253,7 +253,7 @@ test("adversarial: archived targets disclose honestly in transitive capture", ()
   try {
     const store = new ObjectStore(path);
     const target = store.create({ kind: "cap_scenario", owner: "o", title: "tgt", payload: cap("ATL", 5) });
-    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { kind: "report", season: "2026-27", sections: [{ kind: "pin", object_id: target.object_id, note: null, since: null }] } });
+    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { season: "2026-27", sections: [{ kind: "pin", object_id: target.object_id }] } });
     store.update(store.get(target.object_id), { archived: true });
     let err = null;
     try {
@@ -288,8 +288,9 @@ test("adversarial: report capture over 256KB refuses honestly", () => {
   try {
     const store = new ObjectStore(path);
     const target = store.create({ kind: "cap_scenario", owner: "o", title: "tgt", payload: cap("ATL", 1) });
-    const big = "x".repeat(300 * 1024);
-    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { kind: "report", season: "2026-27", sections: [{ kind: "pin", object_id: target.object_id, note: big, since: null }] } });
+    const fatMoves = Array.from({ length: 40 }, (_, i) => ({ kind: "signing", amount: 1000 + i, label: "fattening-label-".repeat(10) + i }));
+    const fat = store.create({ kind: "cap_scenario", owner: "o", title: "fat", payload: { team: "ATL", season: "2026-27", moves: fatMoves } });
+    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { season: "2026-27", sections: Array.from({ length: 40 }, () => ({ kind: "pin", object_id: fat.object_id })) } });
     assert.throws(() => store.pinShare(store.get(report.object_id)), /256|large|size/i);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -314,7 +315,7 @@ test("adversarial: a report of text-only sections captures trivially", () => {
   const { root, path } = fixture();
   try {
     const store = new ObjectStore(path);
-    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { kind: "report", season: "2026-27", sections: [{ kind: "text", body: "narrative" }] } });
+    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { season: "2026-27", sections: [{ kind: "text", body: "narrative" }] } });
     store.pinShare(store.get(report.object_id));
     const seq = store.get(report.object_id).shared_version_seq;
     const pinned = store.versionAt(report.object_id, seq);
@@ -326,7 +327,7 @@ test("adversarial: missing pin targets refuse capture with an honest error", () 
   const { root, path } = fixture();
   try {
     const store = new ObjectStore(path);
-    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { kind: "report", season: "2026-27", sections: [{ kind: "pin", object_id: "obj-doesnotexist", note: null, since: null }] } });
+    const report = store.create({ kind: "report", owner: "o", title: "r", payload: { season: "2026-27", sections: [{ kind: "pin", object_id: "obj-doesnotexist" }] } });
     assert.throws(() => store.pinShare(store.get(report.object_id)), /no longer exists/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
