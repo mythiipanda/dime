@@ -174,6 +174,18 @@ def season_games_dated(season: str, sleep_s: float) -> list[tuple[str, str]]:
         time.sleep(sleep_s)
     return out
 
+def stale_missing_count(season: str, sleep_s: float, days: int = 14) -> int:
+    from datetime import date as _date, timedelta
+    try:
+        dated = season_games_dated(season, sleep_s)
+    except RuntimeError:
+        return -1
+    done = watermarked_entities(GAME_TABLE, season)
+    cutoff = (_date.today() - timedelta(days=days)).isoformat()
+    return sum(1 for g, d in dated
+               if g not in done and d and d[:10] <= cutoff)
+
+
 def incremental_game_list(season: str, sleep_s: float, max_games: int,
                           correction_days: int = 3) -> tuple[list[str], dict]:
     dated = season_games_dated(season, sleep_s)
@@ -513,6 +525,7 @@ def main(argv=None) -> int:
     t0 = time.time()
 
     if args.incremental:
+        stale_failures: list[str] = []
         for season in seasons:
             try:
                 picked, info = incremental_game_list(
@@ -525,19 +538,31 @@ def main(argv=None) -> int:
                   f"{info['present']} present, {info['missing']} missing, "
                   f"{info['corrections']} in correction window, picking "
                   f"{info['picked']}", flush=True)
+            stale_before = stale_missing_count(season, args.sleep)
             if args.dry_run:
                 for g in picked[:10]:
                     print(f"  would fetch {g}", flush=True)
                 if len(picked) > 10:
                     print(f"  ... and {len(picked) - 10} more", flush=True)
                 continue
-            if not picked:
-                continue
-            with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-                futs = [pool.submit(backfill_game, g, season, views,
-                                    args.sleep, ctr) for g in picked]
-                for f in futs:
-                    f.result()
+            if picked:
+                with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+                    futs = [pool.submit(backfill_game, g, season, views,
+                                        args.sleep, ctr) for g in picked]
+                    for f in futs:
+                        f.result()
+            stale_after = stale_missing_count(season, args.sleep)
+            print(f"[{season}] coverage guard: {stale_after} played games "
+                  f"older than 14 days still missing (was {stale_before})",
+                  flush=True)
+            if stale_after > 0 and stale_before >= 0 and stale_after >= stale_before:
+                stale_failures.append(
+                    f"{season}: {stale_after} played games older than 14 days "
+                    f"missing with no progress — coverage stalled")
+        if stale_failures:
+            for line in stale_failures:
+                print(f"coverage guard FAILURE: {line}", flush=True)
+            return 2
     else:
         for season in seasons:
             _backfill_season(season, args, views, state, ctr, t0)
