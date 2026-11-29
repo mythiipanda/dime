@@ -819,6 +819,19 @@ export function createProviderRetryStormGuard(
 }
 
 const WEB_TOOLS = new Set(["web_search", "web_fetch"]);
+export const FANOUT_BLOCK_AT = 8;
+export const FANOUT_EXEMPT_TOOLS = new Set(["sql_exec", "run_python", "web_search", "web_fetch", "warehouse_schema", "get_warehouse_freshness", "load_skill", "run_status", "codemode", "submit_answer", "verify_answer_numbers"]);
+export function createFanoutGuard() {
+    const attempts = new Map<string, number>();
+    return {
+        check(toolName: string): { blocked: boolean; count: number } {
+            if (FANOUT_EXEMPT_TOOLS.has(toolName)) return { blocked: false, count: 0 };
+            const count = (attempts.get(toolName) ?? 0) + 1;
+            attempts.set(toolName, count);
+            return { blocked: count >= FANOUT_BLOCK_AT, count };
+        }
+    };
+}
 const SQL_STEER_SKIP_TOOLS = new Set(["sql_exec", "run_python", "web_search", "web_fetch", "warehouse_schema", "get_warehouse_freshness", "load_skill", "run_status"]);
 const DATA_PULL_TOOLS = new Set(["sql_exec", "run_python"]);
 const DATA_PULL_SYNTH_AT = 12;
@@ -902,6 +915,7 @@ function wrapBridgeTools(
     let sqlInterceptions = 0;
     let stormFired = false;
     const toolTotals = new Map<string, number>();
+    const fanoutGuard = createFanoutGuard();
     let dataPulls = 0;
     const repeatedToolSteered = new Set<string>();
     const lastErrors = new Map<string, { error: string; count: number }>();
@@ -1059,6 +1073,41 @@ function wrapBridgeTools(
                 results.set(record.ref, record);
                 emit({ type: "source", record });
                 emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                return sourceResult(record);
+            }
+            const fanout = fanoutGuard.check(tool.name);
+            if (fanout.blocked) {
+                const spec = TOOL_FALLBACK_TABLE[tool.name];
+                const sweep = spec
+                    ? `one sql_exec over ${spec.table} with the sweep dimension in WHERE/GROUP BY returns the whole frame in a single round trip`
+                    : "one sql_exec over the relevant silver table with the sweep dimension in WHERE/GROUP BY returns the whole frame in a single round trip";
+                const error = `${tool.name} fan-out blocked at ${fanout.count} calls this run — the ask was being answered one slice per call. Further ${tool.name} calls are rejected for the rest of this run: ${sweep}; rows already fetched are in your context refs — synthesize them with run_python, or finish with submit_answer.`;
+                const parsedArgs = objectValue(args[1]);
+                const payload = {
+                    ok: false,
+                    loop_detected: true,
+                    fanout_blocked: true,
+                    error,
+                    summary: error,
+                    args: parsedArgs ? JSON.parse(canonicalArgsKey(parsedArgs)) : {},
+                    recovery_hint: sweep,
+                    next_actions: ["one sql_exec sweep query", "run_python over fetched refs", "submit_answer"]
+                };
+                const record: SourceRecord = {
+                    ref: `fanout_${fanout.count}_${tool.name.replace(/[^a-zA-Z0-9_]/g, "_")}`,
+                    callId,
+                    tool: tool.name as SourceRecord["tool"],
+                    ...(parsedArgs ? { args: parsedArgs } : {}),
+                    response: {
+                        isError: true,
+                        structuredContent: payload,
+                        content: [{ type: "text", text: JSON.stringify(payload) }]
+                    }
+                };
+                results.set(record.ref, record);
+                emit({ type: "source", record });
+                emit({ type: "tool_call", name: "fanout_block", args: { tool: tool.name, count: fanout.count } });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error, ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             try {
