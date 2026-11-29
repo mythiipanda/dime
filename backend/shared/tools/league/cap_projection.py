@@ -503,17 +503,27 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
     contracts = _contract_ledger(schedules)
     holds = CapHoldLifecycleLedger(seasons, holds_by_season)
     processor = ProjectionMoveProcessor(con, team, seasons, schedules, contracts, holds, warnings)
+    preexisting_dead: dict[str, dict[str, Any]] = {}
     for season in seasons:
         for row in (baseline.get(season) or {}).get("dead_money_detail") or []:
             amount = row.get("salary")
             player_key = normalize_name(row.get("player"))
             if not player_key or not isinstance(amount, int) or amount <= 0:
                 continue
-            record = processor.waiver_allocations.setdefault(
+            record = preexisting_dead.setdefault(
                 player_key, {"player": str(row.get("player") or ""),
                              "termination_season": base_season,
                              "allocation": {}})
             record["allocation"][season] = int(amount)
+    for player_key, record in preexisting_dead.items():
+        allocation = dict(record["allocation"])
+        record["original_allocation"] = dict(allocation)
+        record["original_end"] = max(allocation or [base_season])
+        record["stretched"] = False
+        record["stretch_pool_seasons"] = []
+        record["stretch_charge_seasons"] = []
+        record["direct_charge_seasons"] = sorted(allocation)
+        processor.register_waiver_record(player_key, record)
     processor.process(moves_by_season)
     errors.extend(processor.errors)
     season_blocks, render_error = render_projection_blocks(

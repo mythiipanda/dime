@@ -180,7 +180,10 @@ def _component_availability(base: dict[str, Any], effects: list[dict[str, Any]],
     proxy_dead = any(str(effect.get("kind") or "").startswith("waive")
                      and str(effect.get("exactness") or "") in ("proxy", "unresolved")
                      for effect in effects)
-    if proxy_dead:
+    zero_or_unknown_dead = any(
+        row.get("amount_unknown") or row.get("salary") is None or int(row.get("salary") or 0) == 0
+        for row in (base.get("dead_money_detail") or []))
+    if proxy_dead or zero_or_unknown_dead:
         component["dead_money"] = False
     unknown_holds = int(hold_source.get("unknown_count") or 0) > 0
     hold_error = str((hold_source.get("meta") or {}).get("derivation_status") or "") == "error"
