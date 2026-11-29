@@ -209,6 +209,7 @@ def _run(args, target) -> int:
         return 0
     failed = 0
     done = 0
+    todo = []
     for unit in units:
         table = unit_table(unit)
         entity = unit_entity(unit)
@@ -216,10 +217,14 @@ def _run(args, target) -> int:
             print(f"skip {table} {unit.season} {entity}", flush=True)
             done += 1
             continue
-        if run_unit(unit):
-            done += 1
-        else:
-            failed += 1
+        todo.append(unit)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for unit, ok in zip(todo, pool.map(run_unit, todo)):
+            if ok:
+                done += 1
+            else:
+                failed += 1
     for table in (PT_STATS_TABLE, PT_DEFEND_TABLE, PT_SHOT_TABLE):
         print(f"{table}: {table_count(table)} rows")
     print(f"done units={done} failed={failed}")
