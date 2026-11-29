@@ -335,6 +335,72 @@ def _column_semantics(table: str, name: str) -> tuple[str, str]:
         }
         if upper in per_game_units:
             return per_game_units[upper]
+    per_game_min_tables = {
+        "silver_advanced", "silver_hist_player_seasons", "silver_hist_hustle",
+        "silver_bbref_gamelogs",
+    }
+    total_min_tables = {
+        "silver_leaders_pts", "silver_leaders_reb", "silver_leaders_ast",
+        "silver_leaders_stl", "silver_leaders_blk", "silver_clutch",
+        "silver_hist_gamelogs", "silver_hist_lineups",
+        "silver_hist_team_seasons", "silver_hustle_player", "silver_hustle_team",
+    }
+    if upper == "MIN":
+        if table_key in per_game_min_tables or table_key.startswith("silver_bbref_gamelogs"):
+            return (
+                "minutes_per_game",
+                "minutes per game, not total minutes — multiply by GP for a "
+                "season total; the leaders/clutch/lineups tables carry totals "
+                "in MIN instead, so never compare or join MIN across tables",
+            )
+        if table_key in total_min_tables:
+            return (
+                "total_minutes",
+                "total minutes across the season, not per game — divide by GP "
+                "for a per-game rate; silver_advanced and silver_hist_player_seasons "
+                "carry per-game minutes in MIN instead, so never compare or join "
+                "MIN across tables",
+            )
+    cent_pct_tables = {"silver_hist_lineups", "silver_hist_player_seasons"}
+    if upper == "TS_PCT":
+        if table_key in cent_pct_tables:
+            return (
+                "pct_0_100",
+                "true shooting on a 0-100 percentage-point scale, not a 0-1 "
+                "fraction — silver_hist_team_seasons carries ts_pct as a 0-1 "
+                "fraction instead, so never compare ts_pct across tables "
+                "without rescaling",
+            )
+        if table_key == "silver_hist_team_seasons":
+            return (
+                "fraction_0_1",
+                "true shooting as a 0-1 fraction, not 0-100 — silver_hist_lineups "
+                "and silver_hist_player_seasons carry ts_pct on a 0-100 scale "
+                "instead, so never compare ts_pct across tables without rescaling",
+            )
+    if table_key in cent_pct_tables and upper.endswith("_PCT") and not upper.endswith("_RANK"):
+        return (
+            "pct_0_100",
+            "percentage points on a 0-100 scale, not a 0-1 fraction — the "
+            "matching columns in other warehouse tables are often 0-1 fractions, "
+            "so check the scale before comparing across tables",
+        )
+    if upper == "SEASON" and table_key in {
+        "silver_cap_history", "silver_hist_player_seasons",
+    }:
+        return (
+            "season_end_year",
+            "season as the end-year integer (2026 means the 2025-26 season) — "
+            "report the season_label column when one exists and never relabel "
+            "from the integer; tables keyed by _season use the '2025-26' label "
+            "string instead",
+        )
+    if upper == "SEASON_LABEL":
+        return (
+            "season_label",
+            "human-readable season label like '2025-26' — report this verbatim "
+            "rather than relabeling from the end-year integer",
+        )
     if any(upper.startswith(prefix) for prefix in _PROVENANCE_PREFIXES):
         return ("provenance", "provenance column; never filter or group on it")
     if upper.startswith("_PROV") or upper in {"_SOURCE", "_FETCHED_AT", "_ENTITY"}:
