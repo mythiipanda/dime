@@ -178,3 +178,150 @@ def test_lineup_leaders_matches_measure_joined_table(con):
         if key in sql_by_key:
             assert float(row.get("NET_RATING")) == pytest.approx(sql_by_key[key], abs=0.05), (
                 f"{key}: tool net rating {row.get('NET_RATING')} vs sql {sql_by_key[key]}")
+
+
+def test_shot_zone_corner3_matches_coordinate_math(con):
+    from shared.tools.shots.leaders import get_shot_zone_leaders
+    seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_hist_shots ORDER BY 1 DESC LIMIT 2").fetchall()]
+    if not seasons:
+        pytest.skip("no shot rows")
+    season = seasons[-1]
+    result = get_shot_zone_leaders.invoke(
+        {"zone": "corner_3", "season": season, "min_attempts": 40, "limit": 10})
+    rows = _tool_rows(result)
+    sql = con.execute(
+        "SELECT player_name, COUNT(*) att, "
+        "COUNT(*) FILTER (shot_result = 'Made') makes "
+        "FROM silver_hist_shots "
+        "WHERE _season = ? AND shot_value = 3 AND ABS(x_legacy) >= 220 AND y_legacy <= 92.5 "
+        "AND (season_type_id = 2 OR SUBSTR(game_id, 1, 3) = '002') "
+        "GROUP BY person_id, player_name HAVING COUNT(*) >= 40 "
+        "ORDER BY att DESC LIMIT 3", [season]).fetchall()
+    for row, (name, att, makes) in zip(rows[:3], sql):
+        assert row.get("player") == name, f"corner_3 leader mismatch: tool {row.get('player')} vs sql {name}"
+        assert int(row.get("att")) == int(att), f"{name}: att tool {row.get('att')} vs sql {att}"
+        assert int(row.get("makes")) == int(makes), f"{name}: makes tool {row.get('makes')} vs sql {makes}"
+
+
+def test_clutch_table_path_matches_silver_clutch(con):
+    seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_clutch ORDER BY 1 DESC LIMIT 1").fetchall()]
+    if not seasons:
+        pytest.skip("no clutch rows")
+    season = seasons[0]
+    from shared.tools.league.clutch import get_clutch
+    result = get_clutch.invoke({"scope": "player", "season": season})
+    rows = _tool_rows(result)
+    sql = con.execute(
+        "SELECT PLAYER_NAME, PTS, GP, W, L FROM silver_clutch "
+        "WHERE _season = ? AND GROUP_SET = 'Players' ORDER BY PTS DESC LIMIT 5",
+        [season]).fetchall()
+    for row, (name, pts, gp, w, l) in zip(rows[:5], sql):
+        assert row.get("PLAYER_NAME") == name, f"clutch leader mismatch: tool {row.get('PLAYER_NAME')} vs sql {name}"
+        assert int(row.get("PTS")) == int(pts), f"{name}: PTS tool {row.get('PTS')} vs sql {pts}"
+        assert int(row.get("GP")) == int(gp)
+
+
+def test_draft_capital_first_round_matches_future_picks(con):
+    from shared.tools.league.draft_capital import get_draft_capital
+    result = get_draft_capital.invoke({"team": "OKC"})
+    rows = result.get("rows") or []
+    firsts = [r for r in rows if int(r.get("round") or 0) == 1]
+    sql = con.execute(
+        "SELECT DRAFT_YEAR, ORIG_TEAM, HELD_BY, PROTECTION FROM silver_future_picks "
+        "WHERE ROUND = 1 AND UPPER(HELD_BY) LIKE '%OKC%' ORDER BY DRAFT_YEAR").fetchall()
+    sql_keys = {(int(r[0]), str(r[1])) for r in sql}
+    tool_keys = {(int(r.get("draft_year")), str(r.get("orig_team")))
+                 for r in firsts if "OKC" in str(r.get("held_by") or "")}
+    assert tool_keys == sql_keys, (
+        f"draft-capital first-round ownership diverges: tool-only {sorted(tool_keys - sql_keys)[:3]} "
+        f"sql-only {sorted(sql_keys - tool_keys)[:3]}")
+
+
+def test_leaders_rate_boards_match_tables(con):
+    from shared.tools.league.leaders import get_leaders
+    current = con.execute(
+        "SELECT DISTINCT _season FROM silver_leaders_fg_pct ORDER BY 1 DESC LIMIT 1").fetchone()
+    if not current:
+        pytest.skip("no rate-board rows")
+    season = current[0]
+    for cat, table, valcol in (("FG_PCT", "silver_leaders_fg_pct", "FG_PCT"),
+                               ("FT_PCT", "silver_leaders_ft_pct", "FT_PCT")):
+        result = get_leaders.invoke({"stat_category": cat, "season": season})
+        rows = _tool_rows(result)
+        if not rows:
+            continue
+        sql = con.execute(
+            f"SELECT PLAYER, {valcol} FROM {table} WHERE _season = ? "
+            f"ORDER BY RANK LIMIT 5", [season]).fetchall()
+        if not sql:
+            continue
+        tool_val = rows[0].get(cat) or rows[0].get(valcol)
+        sql_top = sql[0]
+        assert rows[0].get("PLAYER") == sql_top[0] or rows[0].get("PLAYER_NAME") == sql_top[0], (
+            f"{cat} leader mismatch: tool {rows[0].get('PLAYER')} vs sql {sql_top[0]}")
+        if tool_val is not None:
+            assert float(tool_val) == pytest.approx(float(sql_top[1]), abs=0.005)
+
+
+def _col_exists(con, table, col):
+    return bool(con.execute(
+        "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = ? AND column_name = ?",
+        [table, col]).fetchone()[0])
+
+
+def test_on_off_matches_entity_rows(con):
+    from shared.tools.player.on_off_wowy import get_on_off
+    ent = con.execute(
+        "SELECT DISTINCT _entity, _season FROM silver_on_off ORDER BY 2 DESC LIMIT 1").fetchone()
+    if not ent:
+        pytest.skip("no on_off rows")
+    pid = ent[0].split(":")[-1]
+    result = get_on_off.invoke({"player_id": int(pid), "team_id": 1610612738, "season": ent[1]})
+    rows = result.get("rows") or []
+    if not rows:
+        pytest.skip("tool returned no rows for sampled player/team")
+    sql = {r[0]: (r[1], r[2], r[3]) for r in con.execute(
+        "SELECT Stat, \"On\", \"Off\", \"On-Off\" FROM silver_on_off WHERE _entity = ? AND _season = ?",
+        [ent[0], ent[1]]).fetchall()}
+    mism = []
+    for row in rows:
+        stat = row.get("Stat")
+        if stat in sql:
+            want = sql[stat]
+            got = (str(row.get("On")), str(row.get("Off")), str(row.get("On-Off")))
+            if got != tuple(str(v) for v in want):
+                mism.append((stat, got, want))
+    assert not mism, f"on_off rows diverge from entity rows: {mism[:3]}"
+
+
+def test_cap_table_payroll_matches_salary_sums(con):
+    from shared.tools.league.cba_cap import get_cap_table
+    result = get_cap_table.invoke({})
+    rows = result.get("rows") or []
+    if not rows:
+        pytest.skip(f"cap table unavailable: {result.get('error')}")
+    season = (result.get("meta") or {}).get("season") or "2026-27"
+    salcol = "SALARY_" + season.replace("-", "_")
+    if not _col_exists(con, "silver_salaries", salcol):
+        pytest.skip(f"no salary column {salcol}")
+    agg = {r[0]: {"roster": 0.0, "dead_money": 0.0} for r in con.execute(
+        "SELECT DISTINCT TEAM FROM silver_salaries").fetchall()}
+    for team, kind, total in con.execute(
+            f"SELECT TEAM, ROW_KIND, SUM({salcol}) FROM silver_salaries GROUP BY 1, 2").fetchall():
+        agg.setdefault(team, {"roster": 0.0, "dead_money": 0.0})[kind] = float(total or 0)
+    checked = 0
+    for row in rows:
+        team = row.get("team")
+        if team in agg and agg[team]["roster"] > 0:
+            want = agg[team]
+            assert float(row.get("roster_payroll")) == pytest.approx(want["roster"], abs=1.0), (
+                f"{team}: roster_payroll tool {row.get('roster_payroll')} vs sql {want['roster']}")
+            assert float(row.get("dead_money")) == pytest.approx(want["dead_money"], abs=1.0), (
+                f"{team}: dead_money tool {row.get('dead_money')} vs sql {want['dead_money']}")
+            assert float(row.get("payroll")) == pytest.approx(
+                want["roster"] + want["dead_money"], abs=1.0), (
+                f"{team}: payroll tool {row.get('payroll')} vs roster+dead {want['roster'] + want['dead_money']}")
+            checked += 1
+    assert checked >= 20, f"only {checked} teams cross-checked"
