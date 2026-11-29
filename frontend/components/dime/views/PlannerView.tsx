@@ -43,7 +43,7 @@ function SeasonSummary({ block }: { block: ProjectionSeason }) {
             hard-capped · {block.hard_cap}
           </span>
         )}
-        {block.exception_usage.map(ex => (
+        {(block.exception_usage ?? []).map(ex => (
           <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-ink-2">{ex.toUpperCase()}</span>
         ))}
         {(block.trade_exceptions ?? []).map((tpe, i) => (

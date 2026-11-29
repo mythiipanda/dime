@@ -32,6 +32,17 @@ const PROJECTION = {
       lines: { cap: 176_000_000, tax: 214_000_000, apron1: 223_000_000, apron2: 237_000_000 },
       lines_projected: true,
     },
+    {
+      season: "2028-29", pay_before: 130_000_000, pay_after: 130_000_000, cap_room: null,
+      coverage_status: "beyond_coverage",
+      coverage_disclosure: "cap, tax and apron lines for this season are not carried in the warehouse",
+      players: [{ player: "Fixture Wing", salary: 30_000_000 }],
+      roster_before: 8, roster_after: 8, roster_issues: [],
+      hard_cap: "", hard_cap_violation: null, exception_usage: null,
+      effects: [], moves_in_season: 0, ordering_notes: [],
+      lines: null,
+      lines_projected: false,
+    },
   ],
   errors: [],
   warnings: [],
@@ -68,6 +79,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /\$30\.0M/);
     assert.match(text, /over the cap/);
     assert.match(text, /\$14\.0M room/);
+    assert.match(text, /line math not shown — beyond projection coverage/);
     assert.match(text, /hard-capped/);
     assert.match(text, /projected/);
     assert.match(text, /proxy/);

@@ -43,8 +43,8 @@ export type ProjectionSeason = {
   roster_after: number;
   roster_issues: string[];
   hard_cap: string;
-  hard_cap_violation: string;
-  exception_usage: string[];
+  hard_cap_violation: string | null;
+  exception_usage: string[] | null;
   trade_exceptions?: { amount: number; kind: string; exactness: string; status: string; note: string }[];
   effects: ProjectionEffect[];
   moves_in_season: number;
