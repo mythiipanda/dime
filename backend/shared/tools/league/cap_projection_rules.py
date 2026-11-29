@@ -249,6 +249,41 @@ def rookie_max_percentage(raw: dict[str, Any]) -> tuple[int, str]:
                                       if criteria else "higher max criteria not declared; ordinary 25% rookie-scale ceiling")
 
 
+def _extension_service_years(con, raw: dict[str, Any], player: object, start: str) -> tuple[int, bool]:
+    for key in ("years_of_service_at_extension", "years_of_service", "service_years"):
+        value = raw.get(key)
+        if isinstance(value, int) and value >= 0:
+            return value, False
+    derived = service_years_at_termination(con, str(player or ""), start)
+    if derived is not None:
+        return derived, False
+    return 10, True
+
+
+def _articleII_extension_ceiling(con, raw: dict[str, Any], base: dict[str, Any],
+                                 start: str, final_salary: int) -> dict[str, Any]:
+    lines_result = cap_lines_for_season(con, start)
+    if not lines_result.get("ok"):
+        return {"error": str(lines_result.get("error"))}
+    years, service_assumed = _extension_service_years(con, raw, base.get("player"), start)
+    percentage = 25 if years < 7 else 30 if years < 10 else 35
+    cap = int(lines_result["lines"]["cap"])
+    percentage_ceiling = _half_up(cap * percentage / 100)
+    final_salary_ceiling = _half_up(final_salary * 1.05)
+    maximum = max(percentage_ceiling, final_salary_ceiling)
+    service_note = ("years of service were not derivable, so the least restrictive 35% tier bounds validation; "
+                    if service_assumed else "")
+    return {"maximum": maximum, "percentage": percentage, "years_of_service": years,
+            "service_assumed": service_assumed, "cap": cap,
+            "percentage_ceiling": percentage_ceiling,
+            "final_salary_ceiling": final_salary_ceiling,
+            "cap_lines_exact": bool(lines_result.get("exact")),
+            "cap_lines_source": lines_result.get("source"),
+            "basis": (f"Article II greater of {percentage}% of the {start} salary cap "
+                      f"({percentage_ceiling:,}) and 105% of final original-term salary "
+                      f"({final_salary_ceiling:,}); {service_note}")}
+
+
 def extension_maximum(con, raw: dict[str, Any], base: dict[str, Any], start: str,
                       target: str, contract_type: object = "") -> dict[str, Any]:
     family = extension_family(raw, contract_type)
@@ -266,13 +301,23 @@ def extension_maximum(con, raw: dict[str, Any], base: dict[str, Any], start: str
                 "cap_season": start, "cap_lines_exact": bool(lines_result.get("exact")),
                 "cap_lines_source": lines_result.get("source")}
     eaps, eaps_basis = estimated_average_player_salary(target)
+    articleII = _articleII_extension_ceiling(con, raw, base, start, final_salary)
+    if articleII.get("error"):
+        return {"family": family, "error": str(articleII["error"])}
     salary_max = _half_up(final_salary * 1.4)
     eaps_max = _half_up(eaps * 1.4)
-    maximum = max(salary_max, eaps_max)
-    controlling = "final-year salary" if salary_max >= eaps_max else "estimated average player salary"
+    article_vii_max = max(salary_max, eaps_max)
+    maximum = min(article_vii_max, int(articleII["maximum"]))
+    controlling = ("Article II maximum-salary ceiling" if int(articleII["maximum"]) < article_vii_max
+                   else "Article VII 140% extension formula")
     return {"family": family, "maximum": maximum,
-            "basis": (f"greater of 140% of final-year salary {final_salary:,} "
-                      f"and 140% of estimated average player salary {eaps:,}; "
+            "basis": (f"lesser of the Article VII greater of 140% of final-year salary "
+                      f"{final_salary:,} and 140% of estimated average player salary {eaps:,} "
+                      f"({article_vii_max:,}) and the {articleII['basis']}"
                       f"{controlling} controls; {eaps_basis}"),
             "final_year_salary": final_salary, "eaps": eaps,
-            "cap_lines_exact": False, "cap_lines_source": "eaps_projection"}
+            "articleII_maximum": int(articleII["maximum"]),
+            "articleII_percentage": int(articleII["percentage"]),
+            "years_of_service": int(articleII["years_of_service"]),
+            "cap_lines_exact": bool(articleII.get("cap_lines_exact")) and not articleII.get("service_assumed"),
+            "cap_lines_source": articleII.get("cap_lines_source")}
