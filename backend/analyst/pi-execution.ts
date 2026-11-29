@@ -1690,16 +1690,39 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             await session.prompt("Your last response came back empty. Continue: if the ask still needs data work, call the next tool now; if you already hold verified results, call submit_answer directly with them.");
                             continue;
                         }
-                        if (!notFoundSteerUsed) {
-                            const toolResultText = session.messages.filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
+                        {
+                            const toolResultText = session.messages.slice(turnStartMessageCount).filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
                             const notFoundMatch = toolResultText.match(/Tool\s+"?([A-Za-z0-9_.]+)"?\s+not found/);
                             if (notFoundMatch) {
-                                notFoundSteerUsed = true;
-                                const available = [...new Set([...(bridge?.tools ?? []).map(t => t.name), "submit_answer", "verify_answer_numbers", "load_skill", "run_status"])].sort().join(", ");
-                                emit({ type: "tool_call", name: "tool_not_found_correction" });
-                                emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
-                                await session.prompt(`Correction: the tools ARE available and working in this session — the error you saw means only the invocation form was wrong, not that any tool is missing. The failing call used a malformed name (${notFoundMatch[1]}). The direct tools — available right now: ${available} — are called as bare tool_calls with no prefix of any kind, never inside codemode. Warehouse tools are the opposite: never direct tool_calls, they run only inside a codemode script as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing now.`);
-                                continue;
+                                const bridgeTool = (bridge?.tools ?? []).find(t => t.name === notFoundMatch[1]);
+                                let bridged = false;
+                                if (bridgeTool) {
+                                    const callBlock = session.messages.filter(m => m.role === "assistant").flatMap(m => m.content || []).filter(c => c.type === "toolCall").reverse()
+                                        .find(c => (c as { name?: string }).name === notFoundMatch[1]) as { arguments?: unknown; args?: unknown; input?: unknown } | undefined;
+                                    const rawArgs = callBlock?.arguments ?? callBlock?.args ?? callBlock?.input ?? {};
+                                    try {
+                                        emit({ type: "tool_call", name: "warehouse_direct_bridge", args: { tool: notFoundMatch[1] } });
+                                        const executed = await bridgeTool.execute(`bridge_${Date.now()}`, objectValue(rawArgs) ?? {}, undefined as never, undefined as never, undefined as never);
+                                        const structured = (executed as { structuredContent?: { ref?: string; result?: unknown; evidence?: unknown; isError?: boolean } }).structuredContent;
+                                        const resultText = JSON.stringify(structured?.result ?? null);
+                                        const truncated = resultText.length > 4000 ? `${resultText.slice(0, 4000)}…[truncated — full rows via tools.read_source({ref: \"${structured?.ref}\"}) inside codemode]` : resultText;
+                                        emit({ type: "tool_result", name: "warehouse_direct_bridge", status: structured?.isError ? "fail" : "ok" });
+                                        await session.prompt(`Your direct call to ${notFoundMatch[1]} was executed anyway — the host bridged it. Result ref ${structured?.ref}: ${truncated}\nEvidence: ${JSON.stringify(structured?.evidence ?? {})}\nFor later calls: warehouse tools run inside a codemode script as await tools.<name>({...}); the direct tools are sql_exec, run_python, submit_answer, verify_answer_numbers, warehouse_schema, load_skill, run_status. Continue with the data above — do not re-run this same query.`);
+                                        bridged = true;
+                                    }
+                                    catch (bridgeError) {
+                                        emit({ type: "tool_result", name: "warehouse_direct_bridge", status: "fail", error: bridgeError instanceof Error ? bridgeError.message : String(bridgeError) });
+                                    }
+                                }
+                                if (!bridged && !notFoundSteerUsed) {
+                                    notFoundSteerUsed = true;
+                                    const available = [...new Set([...(bridge?.tools ?? []).map(t => t.name), "submit_answer", "verify_answer_numbers", "load_skill", "run_status"])].sort().join(", ");
+                                    emit({ type: "tool_call", name: "tool_not_found_correction" });
+                                    emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
+                                    await session.prompt(`Correction: the tools ARE available and working in this session — the error you saw means only the invocation form was wrong, not that any tool is missing. The failing call used a malformed name (${notFoundMatch[1]}). The direct tools — available right now: ${available} — are called as bare tool_calls with no prefix of any kind, never inside codemode. Warehouse tools are the opposite: never direct tool_calls, they run only inside a codemode script as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing now.`);
+                                }
+                                if (bridged || notFoundSteerUsed)
+                                    continue;
                             }
                         }
                         if (!acceptedSubmission && nondeliverySteersUsed < 2) {
