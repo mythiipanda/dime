@@ -3,6 +3,7 @@ from typing import Any
 
 from langchain_core.tools import tool
 
+from .._core import apply_row_cap
 from ._helpers import _owned_connection, _pkg, _warehouse_tables
 
 
@@ -82,5 +83,6 @@ def get_news_feed(team: str = "", player: str = "",
     if not rows:
         meta["warning"] = ("no news items matched; feed coverage ends at "
                            "the last ingest")
+    rows_out, meta = apply_row_cap(rows, limit, meta, table_hint="silver_news")
     return {"tool": "get_news_feed", "ok": True,
-            "rows": rows[:limit], "meta": meta}
+            "rows": rows_out, "row_count": len(rows_out), "meta": meta}

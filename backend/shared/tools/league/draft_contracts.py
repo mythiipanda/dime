@@ -48,8 +48,9 @@ def get_draft_board(season: str = "2025") -> dict[str, Any]:
             meta = dict(meta)
             meta["note"] = ("college production stats unavailable; "
                             "combine measurements only")
+            rows_out, meta = pkg.apply_row_cap(rows, 30, meta, table_hint="silver_combine")
             return {"tool": "get_draft_board", "ok": True,
-                    "rows": rows[:30], "meta": meta}
+                    "rows": rows_out, "row_count": len(rows_out), "meta": meta}
         return {"tool": "get_draft_board", "ok": False,
                 "error": (f"{season} college stats are unavailable "
                           "(upstream source blocked). Draft data covers "
@@ -76,9 +77,12 @@ def get_draft_board(season: str = "2025") -> dict[str, Any]:
                       "WINGSPAN": m.get("WINGSPAN_FT_IN"),
                       "SCORE": round(score, 1)})
     board.sort(key=lambda d: d["SCORE"], reverse=True)
-    return {"tool": "get_draft_board", "ok": True, "rows": board[:30],
+    rows_out, meta30 = pkg.apply_row_cap(board, 30, {}, table_hint="silver_draft_boards")
+    return {"tool": "get_draft_board", "ok": True, "rows": rows_out,
+            "row_count": len(rows_out),
             "meta": {"source": "barttorvik+nba_api", "season": season,
-                     "matched_measurements": sum(1 for b in board[:30]
+                     **meta30,
+                     "matched_measurements": sum(1 for b in rows_out
                                                  if b["HEIGHT"]),
                      "formula": "2*PTS + 50*TS + USG"}}
 
@@ -121,14 +125,9 @@ def get_combine(season: str = "2025") -> dict[str, Any]:
     if not rows:
         return {"tool": "get_combine", "ok": False,
                 "error": meta.get("error") or "empty upstream response"}
-    if len(rows) > 25:
-        meta = dict(meta)
-        meta["truncation"] = (f"showing 25 of {len(rows)} rows; for "
-                              "cohort-wide rankings, counts or means query "
-                              "silver_combine via sql_exec; the full class "
-                              "is there")
-    return {"tool": "get_combine", "ok": True, "rows": rows[:25],
-            "meta": meta}
+    rows_out, meta = pkg.apply_row_cap(rows, 25, meta, table_hint="silver_combine")
+    return {"tool": "get_combine", "ok": True, "rows": rows_out,
+            "row_count": len(rows_out), "meta": meta}
 
 
 _CONTRACT_WEIGHTS = {"PTS": 1.0, "REB": 1.2, "AST": 1.5,

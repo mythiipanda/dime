@@ -5,6 +5,7 @@ from .._core import (
     TTL_LEADERS,
     TTL_PBPSTATS,
     _warehouse_or_live,
+    apply_row_cap,
     coerce_player_id,
     coerce_team_id,
     last_completed_season,

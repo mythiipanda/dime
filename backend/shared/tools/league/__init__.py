@@ -14,6 +14,7 @@ from .._core import (
     TTL_LEADERS,
     TTL_SCOREBOARD_PAST,
     _warehouse_or_live,
+    apply_row_cap,
     clamp_stat,
     current_season,
     is_past_game_date,

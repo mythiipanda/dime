@@ -3,7 +3,7 @@ from typing import Any
 
 from langchain_core.tools import tool
 
-from .._core import coerce_team_id, team_error_message
+from .._core import apply_row_cap, coerce_team_id, team_error_message
 from ..sim import run_playoff_sim
 from ._helpers import _pkg
 
@@ -425,7 +425,9 @@ def get_elo_standings(season: str | None = None, opponent: str | None = None,
     except (TypeError, ValueError):
         limit = 30
     n_games = sum(wins.values())
-    return {"tool": "get_elo_standings", "ok": True, "rows": table[:limit],
+    rows_out, cap_meta = apply_row_cap(table, limit, {}, table_hint=None)
+    return {"tool": "get_elo_standings", "ok": True, "rows": rows_out,
+            "row_count": len(rows_out),
             "anchor": {"abbr": anchor_abbr, "elo": anchor_elo},
             "meta": {
                 "source": "warehouse", "season": season,

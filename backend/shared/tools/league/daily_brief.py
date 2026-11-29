@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from langchain_core.tools import tool
 
-from .._core import coerce_team_id
+from .._core import apply_row_cap, coerce_team_id
 from ._helpers import _owned_connection, _warehouse_tables
 from .news import _news_fetch, _news_match
 from .standings import _injury_rows, _injury_team_rows
@@ -91,9 +91,12 @@ def _news_section(con, tables, abbr: str, since: str) -> dict[str, Any]:
     for r in items:
         r["date"] = str(r.get("published") or "")
         r["source"] = r.get("source_feed")
-    return {"ok": True, "rows": items[:_NEWS_LIMIT],
-            "meta": {"table": "silver_news", "source": "warehouse",
-                     "matched": len(items)}}
+    rows_out, meta = apply_row_cap(items, _NEWS_LIMIT,
+                                   {"table": "silver_news", "source": "warehouse",
+                                    "matched": len(items)},
+                                   table_hint="silver_news")
+    return {"ok": True, "rows": rows_out, "row_count": len(rows_out),
+            "meta": meta}
 
 
 def _transactions_section(con, tables, abbr: str, team_id: int,
@@ -114,9 +117,12 @@ def _transactions_section(con, tables, abbr: str, team_id: int,
     items = [{"date": str(r[0] or ""), "type": r[1], "player": r[2],
               "detail": r[3], "source": "warehouse:silver_transactions"}
              for r in rows]
-    return {"ok": True, "rows": items[:_TXN_LIMIT],
-            "meta": {"table": "silver_transactions", "source": "warehouse",
-                     "matched": len(items)}}
+    rows_out, meta = apply_row_cap(items, _TXN_LIMIT,
+                                   {"table": "silver_transactions", "source": "warehouse",
+                                    "matched": len(items)},
+                                   table_hint="silver_transactions")
+    return {"ok": True, "rows": rows_out, "row_count": len(rows_out),
+            "meta": meta}
 
 
 def _last_result_section(con, tables, team_id: int) -> dict[str, Any]:
