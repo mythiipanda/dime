@@ -252,13 +252,14 @@ def shot_chart(player_id: int, season: str, team_id: int = 0) -> FetchResult:
 
     return safe(SOURCE, season, run)
 
-def lineups(team_id: int, season: str) -> FetchResult:
+def lineups(team_id: int, season: str, measure_type_detailed: str | None = None) -> FetchResult:
     from nba_api.stats.endpoints import LeagueDashLineups
 
     def run() -> pl.DataFrame:
+        kw = {"measure_type_detailed_defense": measure_type_detailed} if measure_type_detailed else {}
         frames = _frames(
             LeagueDashLineups(
-                team_id_nullable=team_id, season=season or None, timeout=_t()
+                team_id_nullable=team_id, season=season or None, timeout=_t(), **kw
             )
         )
         frame = _pl(frames[0])
