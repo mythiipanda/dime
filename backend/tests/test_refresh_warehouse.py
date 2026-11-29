@@ -331,3 +331,31 @@ def test_shot_dedupe_sql_keeps_one_row_per_event(tmp_path):
     n = con.execute("SELECT COUNT(*) FROM silver_shots").fetchone()[0]
     con.close()
     assert n == 2
+def test_seeder_timeout_defaults_and_override():
+    assert rw.seeder_timeout_for("current_season") == 7500
+    assert rw.seeder_timeout_for("shots") == rw.DEFAULT_SEEDER_TIMEOUT_S
+    assert rw.seeder_timeout_for("nonexistent") == 3600
+
+
+def test_run_seeders_passes_per_seeder_timeout(tmp_path, monkeypatch):
+    seen = {}
+
+    class FakeProc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, env=None, cwd=None, capture_output=None, text=None,
+                 timeout=None):
+        script = Path(cmd[1]).name
+        seen[script] = timeout
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    seeders = [("current_season", "seed_current_season.py", [], True),
+               ("shots", "seed_shots.py", [], True)]
+    monkeypatch.setattr(rw, "SEEDERS", seeders)
+    failures = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False)
+    assert failures == []
+    assert seen["seed_current_season.py"] == 7500
+    assert seen["seed_shots.py"] == 3600
