@@ -182,3 +182,52 @@ test("onCompiled fires on successful mint and stays silent on rejection", async 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("pinless compile rejects with guidance when the thread has pinnable artifacts", async () => {
+  const { root, path } = fixture();
+  const store = new ObjectStore(path);
+  try {
+    const tool = createCompileReportTool(
+      () => identity,
+      store,
+      (id, runId) => (runArtifacts[runId] ?? null),
+      () => [],
+      "who led the league",
+      undefined,
+      () => [{ run_id: "run-1", artifact_index: 0, title: "Leaders table" }]
+    );
+    const text = await callCompile(tool, {
+      title: "Narrative only",
+      sections: [{ kind: "text", body: "Just prose about the analysis." }],
+    });
+    assert.match(text, /Compile rejected — no artifact pins/);
+    assert.match(text, /run-1#0/);
+  } finally {
+    store.close?.();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("pinless compile stands when the thread produced no artifacts", async () => {
+  const { root, path } = fixture();
+  const store = new ObjectStore(path);
+  try {
+    const tool = createCompileReportTool(
+      () => identity,
+      store,
+      () => null,
+      () => [],
+      "a pure narrative ask",
+      undefined,
+      () => []
+    );
+    const text = await callCompile(tool, {
+      title: "Pure narrative brief",
+      sections: [{ kind: "text", body: "Prose with no figures." }],
+    });
+    assert.match(text, /compiled|report|obj-/i);
+  } finally {
+    store.close?.();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

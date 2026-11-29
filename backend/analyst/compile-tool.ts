@@ -34,7 +34,8 @@ export function createCompileReportTool(
     readRunArtifacts: (identity: CompileIdentity, runId: string) => unknown[] | null,
     getContextSources: () => SourceRecord[],
     question: string | undefined,
-    onCompiled?: (compiled: { object_id: string; title: string; owner_token: string }) => void
+    onCompiled?: (compiled: { object_id: string; title: string; owner_token: string }) => void,
+    getPinnableRefs?: () => { run_id: string; artifact_index: number; title: string }[]
 ) {
     return defineTool({
         name: "compile_report",
@@ -63,6 +64,14 @@ export function createCompileReportTool(
             }
             if (badRefs.length > 0)
                 return { content: [{ type: "text", text: `Compile rejected — artifact references that do not resolve in this thread: ${badRefs.join(", ")}. Use only run_id/artifact_index pairs from the prior-submission specs in your context.` }], details: undefined };
+            const artifactSections = input.sections.filter(section => section.kind === "artifact");
+            if (artifactSections.length === 0 && getPinnableRefs) {
+                const refs = getPinnableRefs();
+                if (refs.length > 0) {
+                    const examples = refs.slice(0, 6).map(ref => `${ref.run_id}#${ref.artifact_index} (${ref.title})`).join("; ");
+                    return { content: [{ type: "text", text: `Compile rejected — no artifact pins, but this thread has ${refs.length} artifact(s) from prior turns that a report should embed rather than narrate around: ${examples}. Pin the artifacts the analysis is built on as {kind:"artifact"} sections (a report carrying only prose is warranted only when the thread produced no artifacts), then compile again.` }], details: undefined };
+                }
+            }
             const textSections = input.sections.filter((section): section is { kind: "text"; heading?: string; body: string } => section.kind === "text");
             const audit = auditAnswerNumbers(
                 { blocks: textSections.map(section => ({ text: section.body, anchors: [] as [] })), artifacts: [] },
