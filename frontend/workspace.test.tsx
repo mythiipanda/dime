@@ -221,7 +221,7 @@ test("Compare view renders cited sections for two players", async () => {
     assert.match(host.textContent!, /32\.7/);
     assert.match(host.textContent!, /RAPTOR 8\.4 · #1 of 450 · WAR 17\.2/);
     assert.match(host.textContent!, /no impact row for 2025-26/);
-    assert.match(host.textContent!, /\$52\.0M · MAX/);
+    assert.match(host.textContent!, /\$52\.0M · contract/);
     assert.match(host.textContent!, /silver_hist_player_seasons/);
     assert.match(host.textContent!, /silver_shots/);
     assert.match(host.textContent!, /Points per game by age/);
