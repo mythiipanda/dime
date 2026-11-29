@@ -55,12 +55,14 @@ export type DirectOperations = {
         team_b: string;
         players_b: string;
         season: string;
+        evaluation_date: string;
     };
     product_trade_partners: {
         player: string;
         season: string;
         teams: string;
         max_packages: number;
+        evaluation_date: string;
     };
     product_trade_assets: {
         team: string;
@@ -107,6 +109,7 @@ export type DirectOperations = {
         legs: string;
         season: string;
         tpes: string;
+        evaluation_date: string;
     };
     product_history_career: {
         player: string;

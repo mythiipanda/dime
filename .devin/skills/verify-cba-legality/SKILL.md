@@ -50,7 +50,7 @@ stdlib seeded generation instead of adding a runtime or CI-only dependency.
 
 ## Coverage record
 
-Sync commit: `063198ce83744bc8b8ee8511fe0d3718c9397c03`
+Sync commit: `e1787a87fd02eeded1a1f9f3e6025cd01a352ff4`
 
 Covered files and functions at that commit:
 
@@ -58,11 +58,13 @@ Covered files and functions at that commit:
 | --- | --- |
 | `backend/shared/tools/league/trade_legality.py` | `_placement_fits`, `_expanded_matching_use`, `_tpe_usage`, `_public_tpe`, `_evaluate_team` |
 | `backend/shared/tools/league/cba_cap.py` | `_outgoing_needed` |
-| `backend/shared/tools/cap_rules.py` | `allowed_incoming`, `used_expanded_matching`, `matching_election`, `operative_match_rule`, `apron_state`, `hard_cap_consequences` |
+| `backend/shared/tools/cap_rules.py` | `allowed_incoming`, `outgoing_needed`, `expanded_tpe_band`, `used_expanded_matching`, `matching_election`, `operative_match_rule`, `apron_state`, `hard_cap_consequences` |
 
 The covered input domain is nonnegative integer salaries, TPE amounts, capacities,
 cap room, payrolls, active current-year/prior-year TPE rows, cash-out presence,
-outgoing-player aggregation, and the first/second-apron lines encoded in `CAP`.
+outgoing-player aggregation, the first/second-apron lines encoded in `CAP`,
+season-keyed expanded-TPE bands for 2023-24 through 2026-27, and 2023-24
+in-season transition-TPE evaluation dates.
 Generated integration inputs satisfy the internal `_evaluate_team` shape produced
 by `_team_side`: incoming totals equal the sum of incoming row salaries, outgoing
 totals are nonnegative, zero-outgoing sides have no outgoing player names, and no
@@ -73,16 +75,19 @@ The exhaustive core checks all 23,360 combinations of up to three salaries in
 required-bin mask. Randomized checks extend that to as many as five salaries,
 four bins, larger small-integer capacities, optional strict matching limits,
 direct expanded-matching detection, exact 2026-27 matching-band arithmetic and
-rule identity at the $8,846,000 and $35,384,000 scaled-band boundaries, a fixed
-least-restrictive matching-election vector matrix, matching inverse/monotonicity
-cases, all 64 hard-cap trigger boolean combinations at six apron-boundary
-payrolls, deterministic propagated `match_rule` vectors, fixed first-apron
-exact/$1-over expanded-matching cushion vectors, fixed zero-outgoing `$1`,
-`$250,000`, and `$250,001` no-capacity vectors, positive-minimum versus
-zero-salary outgoing-slot vectors, cap-room and declared-TPE absorption vectors,
-and 600 seeded `_evaluate_team` team-side cases including sub-`$1M` incoming
-salaries across zero-outgoing cap-room, declared-TPE, and
-no-available-structure paths.
+rule identity at the $8,846,000 and $35,384,000 scaled-band boundaries,
+independent seasonal band tables for 2023-24 through 2026-27 at their exact
+low/mid boundaries, seasonal matching-inverse checks, fixed 2023-24 transition
+vectors at exactly/$1-over 110% before and after the April 14, 2024 regular-season
+endpoint including fractional-dollar flooring, a fixed least-restrictive
+matching-election vector matrix, matching inverse/monotonicity cases, all 64
+hard-cap trigger boolean combinations at six apron-boundary payrolls,
+deterministic propagated `match_rule` vectors, fixed first-apron exact/$1-over
+expanded-matching cushion vectors, fixed zero-outgoing `$1`, `$250,000`, and
+`$250,001` no-capacity vectors, positive-minimum versus zero-salary outgoing-slot
+vectors, cap-room and declared-TPE absorption vectors, and 600 seeded
+`_evaluate_team` team-side cases including sub-`$1M` incoming salaries across
+zero-outgoing cap-room, declared-TPE, and no-available-structure paths.
 
 ## Read a failure
 
@@ -126,7 +131,7 @@ Before relying on the harness after pulling new work, compare the covered files
 with the sync commit:
 
 ```sh
-git diff 063198ce83744bc8b8ee8511fe0d3718c9397c03 -- backend/shared/tools/cap_rules.py backend/shared/tools/league/cba_cap.py backend/shared/tools/league/trade_legality.py
+git diff e1787a87fd02eeded1a1f9f3e6025cd01a352ff4 -- backend/shared/tools/cap_rules.py backend/shared/tools/league/cba_cap.py backend/shared/tools/league/trade_legality.py
 ```
 
 If the diff is empty, the coverage record is current. If it is not empty, inspect
