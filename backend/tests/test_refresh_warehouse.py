@@ -250,3 +250,42 @@ def test_check_counts_exempt_exact_tolerance_boundary(tmp_path):
     ok, _ = rw.check_counts({"silver_leaders_ft_pct": 100}, {"silver_leaders_ft_pct": 95}, False)
     assert ok
 
+def test_check_freshness_current_season_table_missing_current_fails(tmp_path):
+    db = _make_db(tmp_path / "w.duckdb", {"silver_boxscores": 3})
+    con = duckdb.connect(str(db))
+    con.execute('ALTER TABLE "silver_boxscores" ADD COLUMN _season VARCHAR')
+    con.execute("UPDATE silver_boxscores SET _season = '2025-26'")
+    con.close()
+    hard, _ = rw.check_currency(db, "2026-27", "2025-26")
+    assert any("silver_boxscores" in p for p in hard)
+
+
+def test_check_currency_passes_when_current_present(tmp_path):
+    db = _make_db(tmp_path / "w.duckdb", {"silver_boxscores": 3})
+    con = duckdb.connect(str(db))
+    con.execute('ALTER TABLE "silver_boxscores" ADD COLUMN _season VARCHAR')
+    con.execute("UPDATE silver_boxscores SET _season = '2026-27'")
+    con.close()
+    hard, _ = rw.check_currency(db, "2026-27", "2025-26")
+    assert not any("silver_boxscores" in p for p in hard)
+
+
+def test_check_currency_completed_table_needs_completed_not_current(tmp_path):
+    db = _make_db(tmp_path / "w.duckdb", {"silver_hist_player_seasons": 3})
+    con = duckdb.connect(str(db))
+    con.execute('ALTER TABLE "silver_hist_player_seasons" ADD COLUMN _season VARCHAR')
+    con.execute("UPDATE silver_hist_player_seasons SET _season = '2025-26'")
+    con.close()
+    hard, _ = rw.check_currency(db, "2026-27", "2025-26")
+    assert not any("silver_hist_player_seasons" in p for p in hard)
+
+
+def test_check_currency_completed_table_lagging_fails(tmp_path):
+    db = _make_db(tmp_path / "w.duckdb", {"silver_hist_player_seasons": 3})
+    con = duckdb.connect(str(db))
+    con.execute('ALTER TABLE "silver_hist_player_seasons" ADD COLUMN _season VARCHAR')
+    con.execute("UPDATE silver_hist_player_seasons SET _season = '2024-25'")
+    con.close()
+    hard, _ = rw.check_currency(db, "2026-27", "2025-26")
+    assert any("silver_hist_player_seasons" in p for p in hard)
+
