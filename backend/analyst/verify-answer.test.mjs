@@ -651,3 +651,39 @@ test("entity recall does not treat the minutes stat MIN as the Minnesota tricode
     ["MIN"]
   );
 });
+
+test("ask coverage ignores declarative stipulations, injunctions and pool labels", async () => {
+  const { auditAskCoverage } = await import("./dist/verify-answer.js");
+  const input = { blocks: [{ text: "The answer discusses nothing relevant at all, plain filler." }], artifacts: [] };
+  const stipulations = [
+    "The line is projected at $221,152,800.",
+    "Don't confuse swap rights with picks owed outright.",
+    "Pool: groups with at least 120 regular-season minutes.",
+    "Cohort: players with at least 500 minutes.",
+  ];
+  for (const clause of stipulations)
+    assert.deepEqual(auditAskCoverage(clause, input), [], `stipulation flagged: ${clause}`);
+  const asks = [
+    "For every 2027 pick where a swap right exists: which team's pick is it?",
+    "Explain how garbage-time filtering changes each team's apparent offensive rating.",
+  ];
+  for (const clause of asks)
+    assert.ok(auditAskCoverage(clause, input).length > 0, `real ask missed: ${clause}`);
+});
+
+test("unauditedGapDisclosures narrates unsupported figures and skips acknowledged flags", async () => {
+  const { unauditedGapDisclosures } = await import("./dist/verify-answer.js");
+  const audit = {
+    checked: 5, supported: 3, unsupported: [], evidence_count: 10,
+    missing_in_artifacts: [], uncovered_asks: [], no_artifacts_on_artifact_ask: [],
+    prose_table_without_artifact: [], metric_value_gaps: [],
+    unsupported_claims: ["250 | deficit:not-in-tool-results | fix:drop-claim — no tool output contains this figure"],
+    unevidenced_asks: ["Report every metric side by side."],
+    missing_entities: [],
+  };
+  const none = unauditedGapDisclosures(audit, () => false);
+  assert.ok(none.some(line => line.includes("1 figure(s)")));
+  assert.ok(none.some(line => line.includes("narrated ask facet")));
+  const acknowledged = unauditedGapDisclosures(audit, () => true);
+  assert.deepEqual(acknowledged, []);
+});

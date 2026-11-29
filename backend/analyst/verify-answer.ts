@@ -320,6 +320,7 @@ const ASK_SKIP_RE = /\b(?:cite|source|verify_answer|submit_answer|footnote|prove
 const ASK_TIEBREAK_RE = /\bties\s+(?:go|goes|by|to|in|are\s+broken)|\btie-?breaks?\b|\btied\b[^.?!]*\branks?\s+ahead|\bascending\s+ties|\bties\s+(?:person_id|player_id|alphabetically)|\bties\s+on\s+\w+\s+go\b|\blexicographic\s+ties\b/i;
 const ASK_FORMAT_DIRECTIVE_RE = /\bone[- ]line\b|\bbottom[ -]line\b|\bsingle\s+sentence\b|\bin\s+one\s+sentence\b|\bone-liner\b|\bto\s+(?:one|two|three|\d)\s+decimals?\b|\bdecimals?\s+places?\b|\bround(?:ed)?\s+to\b/i;
 const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|applying|use|using|exclude|excluding|include|including|count|counting|weight|weighting|prorate|prorating|blend|blending|cap|capping|limit|limiting|restrict|restricting|filter|filtering|normalize|normalizing|scale|scaling|regress|shrink|smooth|project|projecting|stipulate|stipulating)\b/i;
+const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
 const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;
 const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?|scatters?|shot_?charts?|memos?|cards?|visualizations?|visualisations?|deliverables?|dashboards?|payloads?|artifacts?|artefacts?|specs?)\b/gi;
 const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
@@ -675,7 +676,7 @@ function askClauses(question: string): string[] {
     return question
         .split(/[?;!\n]+|(?<=\.)\s+(?=[A-Z])/)
         .map(clause => clause.trim())
-        .filter(clause => clause.length >= 12 && !ASK_SKIP_RE.test(clause) && !ASK_TIEBREAK_RE.test(clause) && !ASK_CONSTRAINT_RE.test(clause)
+        .filter(clause => clause.length >= 12 && !ASK_SKIP_RE.test(clause) && !ASK_TIEBREAK_RE.test(clause) && !ASK_CONSTRAINT_RE.test(clause) && !ASK_STIPULATION_RE.test(clause)
             && !(clause.length <= ASK_FORMAT_DIRECTIVE_MAX_CHARS && ASK_FORMAT_DIRECTIVE_RE.test(clause)));
 }
 
@@ -916,6 +917,30 @@ export function auditAnswerNumbers(
         return kinds.has("table") ? [] : ["table"];
     })();
     return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities };
+}
+
+export function unauditedGapDisclosures(
+    audit: NumericAudit,
+    isAcknowledged: (flag: string) => boolean
+): string[] {
+    const disclosures: string[] = [];
+    const live = (flags: readonly string[]) => flags.filter(flag => !isAcknowledged(flag));
+    const unsupported = live(audit.unsupported_claims);
+    if (unsupported.length > 0)
+        disclosures.push(`closed-out audit: ${unsupported.length} figure(s) in this answer trace to no tool output and the run ended before they could be verified — treat them as unverified`);
+    const unevidenced = live(audit.unevidenced_asks);
+    if (unevidenced.length > 0)
+        disclosures.push(`closed-out audit: ${unevidenced.length} narrated ask facet(s) had no backing tool evidence when the run ended: ${unevidenced.slice(0, 2).join("; ")}`);
+    const uncovered = live(audit.uncovered_asks);
+    if (uncovered.length > 0)
+        disclosures.push(`closed-out audit: ${uncovered.length} asked sub-question(s) are not covered in this answer: ${uncovered.slice(0, 2).join("; ")}`);
+    const metricGaps = live(audit.metric_value_gaps);
+    if (metricGaps.length > 0)
+        disclosures.push(`closed-out audit: requested metric(s) never got a stated value: ${metricGaps.slice(0, 3).join("; ")}`);
+    const entities = live(audit.missing_entities);
+    if (entities.length > 0)
+        disclosures.push(`closed-out audit: asked entities not named in the answer: ${entities.join(", ")}`);
+    return disclosures;
 }
 
 export function createVerifyAnswerNumbersTool(getContextSources: () => SourceRecord[], question?: string) {
