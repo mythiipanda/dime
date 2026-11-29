@@ -185,6 +185,37 @@ def snapshot_counts(warehouse: Path) -> dict[str, int]:
         con.close()
 
 
+CHECKPOINT_NAME = "refresh-checkpoint.json"
+
+
+def checkpoint_fingerprint(dataset: str, season: str, only: set[str] | None,
+                           from_local: bool) -> dict:
+    return {
+        "dataset": dataset,
+        "season": season,
+        "seeders": sorted(only) if only else None,
+        "from_local": from_local,
+    }
+
+
+def write_checkpoint(work_dir: Path, payload: dict) -> Path:
+    path = work_dir / CHECKPOINT_NAME
+    tmp = work_dir / (CHECKPOINT_NAME + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True))
+    tmp.replace(path)
+    return path
+
+
+def read_checkpoint(work_dir: Path) -> dict | None:
+    path = work_dir / CHECKPOINT_NAME
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError):
+        return None
+
+
 SHRINK_TOLERANCE = {
     "silver_injuries": 0.05,
     "silver_leaders_fg_pct": 0.05,
@@ -243,7 +274,10 @@ def seeder_timeout_for(name: str) -> int:
 
 
 def run_seeders(warehouse: Path, season: str, only: set[str] | None,
-                dry_run: bool, env_extra: dict | None = None) -> list[str]:
+                dry_run: bool, env_extra: dict | None = None,
+                resume_done: set[str] | None = None,
+                checkpoint: dict | None = None,
+                work_dir: Path | None = None) -> list[str]:
     failures = []
     env = dict(os.environ)
     env["DIME_WAREHOUSE"] = str(warehouse)
@@ -255,6 +289,9 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
     completed = completed_season_for_date(date.today()) or ""
     for name, script, args, supports_dry in SEEDERS:
         if only and name not in only:
+            continue
+        if resume_done and name in resume_done:
+            print(f"=== seeder {name}: skipped (completed before interruption)", flush=True)
             continue
         cmd = [sys.executable, str(SCRIPTS_DIR / script)]
         if "--season" in args:
@@ -271,12 +308,16 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
         except subprocess.TimeoutExpired:
             print(f"seeder {name} timed out after {seeder_timeout_for(name)}s")
             failures.append(name)
-            continue
+            break
         tail = "\n".join((proc.stdout + proc.stderr).splitlines()[-8:])
         print(tail)
         if proc.returncode != 0:
             print(f"seeder {name} failed rc={proc.returncode}")
             failures.append(name)
+            break
+        if checkpoint is not None and work_dir is not None and not dry_run:
+            checkpoint.setdefault("completed", []).append(name)
+            write_checkpoint(work_dir, checkpoint)
     return failures
 
 
@@ -371,6 +412,7 @@ def check_currency(warehouse: Path, season: str, completed: str) -> tuple[bool, 
 
 UNIQUENESS_KEYS = {
     "silver_shots": "(GAME_ID, GAME_EVENT_ID)",
+    "silver_team_games": "(Team_ID, Game_ID)",
 }
 
 
@@ -476,6 +518,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-publish", action="store_true")
     parser.add_argument("--allow-shrink", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--resume", action="store_true",
+                        help="resume an interrupted run from its checkpoint in "
+                             "--work-dir instead of starting over; seeders that "
+                             "completed before the interruption are skipped")
     args = parser.parse_args(argv)
     if not args.season:
         args.season = default_season()
@@ -484,39 +530,82 @@ def main(argv: list[str] | None = None) -> int:
                 else Path(tempfile.mkdtemp(prefix="dime-refresh-")))
     work_dir.mkdir(parents=True, exist_ok=True)
     token = os.environ.get("HF_TOKEN")
+    only = {s.strip() for s in args.seeders.split(",") if s.strip()} or None
+    fingerprint = checkpoint_fingerprint(args.dataset, args.season, only,
+                                         args.from_local)
 
-    if args.from_local:
-        warehouse = work_dir / "warehouse.duckdb"
-        if not LOCAL_WAREHOUSE.is_file():
-            print(f"FAILED: local warehouse missing: {LOCAL_WAREHOUSE}")
-            return 2
-        shutil.copy2(LOCAL_WAREHOUSE, warehouse)
-        print(f"copied local warehouse -> {warehouse}")
+    warehouse = work_dir / "warehouse.duckdb"
+    backup = work_dir / "warehouse.rollback.duckdb"
+    resume_done: set[str] = set()
+    checkpoint: dict | None = None
+    if args.resume:
+        checkpoint = read_checkpoint(work_dir)
+        if checkpoint is None:
+            print(f"FAILED: --resume given but no checkpoint in {work_dir}")
+            return 7
+        if checkpoint.get("fingerprint") != fingerprint:
+            print(f"FAILED: checkpoint fingerprint mismatch — the interrupted "
+                  f"run used different dataset/season/seeder args; cannot resume")
+            return 7
+        if not warehouse.is_file() or not backup.is_file():
+            print(f"FAILED: --resume given but warehouse files missing in {work_dir}")
+            return 7
+        try:
+            ensure_writable_workdir(work_dir, warehouse)
+        except RuntimeError as exc:
+            print(f"FAILED: {exc}")
+            return 7
+        resume_done = set(checkpoint.get("completed") or [])
+        before = {k: int(v) for k, v in (checkpoint.get("before") or {}).items()}
+        if not before:
+            print("FAILED: checkpoint carries no baseline counts; cannot resume")
+            return 7
+        print(f"resuming: {len(resume_done)} seeders already complete: "
+              f"{', '.join(checkpoint.get('completed') or []) or '(none)'}")
         manifest = {}
     else:
-        warehouse = pull_warehouse(args.dataset, work_dir, token)
-        manifest = pull_manifest(args.dataset, token)
-    if manifest:
-        print(f"previous publish: sha256={manifest.get('sha256', '')[:12]} "
-              f"size={manifest.get('size')}")
-    try:
-        ensure_writable_workdir(work_dir, warehouse)
-    except RuntimeError as exc:
-        print(f"FAILED: {exc}")
-        return 6
-    backup = work_dir / "warehouse.rollback.duckdb"
-    shutil.copy2(warehouse, backup)
-    before = snapshot_counts(backup)
-    print(f"baseline: {len(before)} tables, "
-          f"{sum(before.values()):,} rows")
+        if args.from_local:
+            if not LOCAL_WAREHOUSE.is_file():
+                print(f"FAILED: local warehouse missing: {LOCAL_WAREHOUSE}")
+                return 2
+            shutil.copy2(LOCAL_WAREHOUSE, warehouse)
+            print(f"copied local warehouse -> {warehouse}")
+            manifest = {}
+        else:
+            warehouse = pull_warehouse(args.dataset, work_dir, token)
+            manifest = pull_manifest(args.dataset, token)
+        if manifest:
+            print(f"previous publish: sha256={manifest.get('sha256', '')[:12]} "
+                  f"size={manifest.get('size')}")
+        try:
+            ensure_writable_workdir(work_dir, warehouse)
+        except RuntimeError as exc:
+            print(f"FAILED: {exc}")
+            return 6
+        shutil.copy2(warehouse, backup)
+        before = snapshot_counts(backup)
+        print(f"baseline: {len(before)} tables, "
+              f"{sum(before.values()):,} rows")
+        checkpoint = {
+            "fingerprint": fingerprint,
+            "completed": [],
+            "before": before,
+        }
+        if not args.dry_run:
+            write_checkpoint(work_dir, checkpoint)
 
-    only = {s.strip() for s in args.seeders.split(",") if s.strip()} or None
     failures = [] if args.skip_seed else run_seeders(
-        warehouse, args.season, only, args.dry_run)
+        warehouse, args.season, only, args.dry_run,
+        resume_done=resume_done, checkpoint=checkpoint, work_dir=work_dir)
     if failures:
-        rollback_copy(warehouse, backup)
+        if args.dry_run:
+            rollback_copy(warehouse, backup)
+            print(f"FAILED: seeders failed: {', '.join(failures)}")
+            return 3
         print(f"FAILED: seeders failed: {', '.join(failures)}; "
-              "restored pre-seed copy, nothing published")
+              f"partial state kept at {work_dir} — fix the cause and rerun "
+              f"with --resume --work-dir {work_dir} to continue from "
+              f"{len(checkpoint.get('completed') or [])} completed seeders")
         return 3
 
     if not args.dry_run:
