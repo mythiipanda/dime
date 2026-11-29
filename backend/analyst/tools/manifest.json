@@ -525,7 +525,11 @@
       "name": "get_pick_value",
       "description": "Draft-pick trade-value comparison on the empirical draft-value curve: is this package of picks fair value for that one. Each side is comma-separated slots; returns per-pick curve index and dollar-anchored value, side totals, ratio, a balanced/heavier verdict inside a declared fairness band, and the single slot that best closes a lopsided gap.",
       "namespace": "cba",
-      "schema_description": "Draft-pick trade-value comparison on the empirical draft-value curve. Pass each side as comma-separated slots (side_a=\"5,18\", side_b=\"3\"); with only side_a, valuation without comparison. Returns per-pick index and dollar value, side totals, ratio, verdict, and the evening slot for lopsided packages."
+      "schema_description": "Draft-pick trade-value comparison on the empirical draft-value curve. Pass each side as comma-separated slots (side_a=\"5,18\", side_b=\"3\"); with only side_a, valuation without comparison. Returns per-pick index and dollar value, side totals, ratio, verdict, and the evening slot for lopsided packages.",
+      "params": {
+        "side_a": "Comma-separated draft slots for one side of the comparison, e.g. \"5,18\". Pass at least one side; with only side_a the result is valuation without comparison. Default: ''.",
+        "side_b": "Comma-separated draft slots for the opposing package, e.g. \"3\". Omit for single-side valuation. Default: ''."
+      }
     },
     {
       "name": "get_trade_partners",
