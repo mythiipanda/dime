@@ -3,6 +3,7 @@
 import { SourceLine } from "@/components/ds/SourceLine";
 import { useEffect, useState } from "react";
 import { apiPath } from "@/lib/api";
+import { humanDate } from "@/lib/provenance";
 import { Button } from "@/components/ds/Button";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
@@ -110,13 +111,13 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
     return [
       ["result", `${game.result} ${game.away_pts}–${game.home_pts}`],
       ["line", `${game.away} @ ${game.home}`],
-      ["date", game.date],
+      ["date", humanDate(String(game.date))],
     ];
   };
   const nextRows = (): (string | number)[][] => {
     const game = blocks?.next_game.game;
     const opp = blocks?.opponent.row;
-    const rows: (string | number)[][] = game ? [["game", game.name], ["date", String(game.date).slice(0, 10)], ["type", game.season_type]] : [["status", "no scheduled game found"]];
+    const rows: (string | number)[][] = game ? [["game", game.name], ["date", humanDate(String(game.date))], ["type", game.season_type]] : [["status", "no scheduled game found"]];
     if (opp) rows.push(["opponent form", `${opp.wins}-${opp.losses} · ${opp.conference} ${opp.playoff_rank} · L10 ${opp.l10}`]);
     return rows;
   };

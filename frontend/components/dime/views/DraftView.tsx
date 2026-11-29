@@ -21,6 +21,7 @@ type Block<T> = { ok?: boolean; error?: string; provenance?: Provenance } & T;
 
 type BoardRow = { board_order?: number; pick: number; name: string; position: string | null; school: string | null; gp: number | null; pts: number | null; reb: number | null; ast: number | null; ts_pct: number | null; usg: number | null };
 import { faTypeLabel } from "@/lib/contract-labels";
+import { provenanceLine } from "@/lib/provenance";
 
 type AgentRow = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null };
 type RoomRow = { team: string; committed: number | null; option_salary: number | null; fa_holds: number | null; roster_charges: number | null; projected_room: number | null };
@@ -148,17 +149,17 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       heading: boardTitle,
       meta: [`season ${blocks?.board.season ?? "—"}`, boardIsMock ? "mock-draft picks" : boardKind === "big_board" ? "big-board ranks" : "board identity unavailable"],
       table: { columns: [boardOrderLabel, "Player", "Pos", "School", "PTS", "REB", "AST", "TS%"], rows: boardRows.map(row => [String(boardOrder(row)), row.name, row.position ?? "—", row.school ?? "—", row.pts != null ? String(row.pts) : "—", row.reb != null ? String(row.reb) : "—", row.ast != null ? String(row.ast) : "—", fractionPct(row.ts_pct)]) },
-      lines: [boardSemantics, `Source: ${blocks?.board.provenance?.table ?? "unknown"}${blocks?.board.provenance?.as_of ? ` · as of ${String(blocks.board.provenance.as_of).slice(0, 10)}` : ""}`],
+      lines: [boardSemantics, `${provenanceLine(blocks?.board.provenance?.table, blocks?.board.provenance?.as_of)}`],
     });
     report.push({
       heading: "2027 free agents",
       table: { columns: ["Player", "Team", "Type", "Prior salary", "Cap hold"], rows: agentRows.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), money(row.cap_hold)]) },
-      lines: [`Source: ${blocks?.free_agents.provenance?.table ?? "unknown"}${blocks?.free_agents.provenance?.as_of ? ` · as of ${String(blocks.free_agents.provenance.as_of).slice(0, 10)}` : ""}`],
+      lines: [`${provenanceLine(blocks?.free_agents.provenance?.table, blocks?.free_agents.provenance?.as_of)}`],
     });
     report.push({
       heading: "2027 cap room",
       table: { columns: ["Team", "Committed", "Options", "FA holds", "Charges", "Projected room"], rows: roomRows.map(row => [row.team, money(row.committed), money(row.option_salary), money(row.fa_holds), money(row.roster_charges), money(row.projected_room)]) },
-      lines: [`Source: ${blocks?.cap_room.provenance?.table ?? "unknown"}${blocks?.cap_room.provenance?.as_of ? ` · as of ${String(blocks.cap_room.provenance.as_of).slice(0, 10)}` : ""}`],
+      lines: [`${provenanceLine(blocks?.cap_room.provenance?.table, blocks?.cap_room.provenance?.as_of)}`],
     });
     if (fit) {
       const lines: string[] = [];
@@ -168,7 +169,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       report.push({
         heading: `${teamName} fit`,
         table: { columns: ["Player", "Team", "Type", "Prior salary", "PPG", "RPG", "APG"], rows: fit.targets.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), row.ppg != null ? String(row.ppg) : "—", row.rpg != null ? String(row.rpg) : "—", row.apg != null ? String(row.apg) : "—"]) },
-        lines: [...lines, `Source: ${fit.provenance?.table ?? "unknown"}${fit.provenance?.as_of ? ` · as of ${String(fit.provenance.as_of).slice(0, 10)}` : ""}`],
+        lines: [...lines, `${provenanceLine(fit.provenance?.table, fit.provenance?.as_of)}`],
       });
     }
     return { title: `Draft & free agency · ${teamName}`, subtitle: "Dime draft workspace", generated: new Date().toISOString(), blocks: report };
