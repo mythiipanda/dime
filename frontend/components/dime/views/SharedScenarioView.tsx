@@ -36,7 +36,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
         </span>
         {disclosure}
       </header>
-      <div className="flex-1">{children}</div>
+      <div>{children}</div>
       <section className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] bg-surface px-5 py-4 shadow-hairline">
         {fork ? (
           <>
