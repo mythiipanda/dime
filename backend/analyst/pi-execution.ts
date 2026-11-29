@@ -1382,6 +1382,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     };
                     const compositionGate = createCompositionGate();
                     let submitAuditRejections = 0;
+                    let finalRepairOffered = false;
                     let zeroEvidenceRepromptUsed = false;
                     const consultedTables = new Set<string>();
                     const toolArgsText: string[] = [];
@@ -1410,7 +1411,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         },
                         (submission) => {
                             compositionGate.recordSubmitAttempt();
-                            if (submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS)
+                            const capped = submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS;
+                            if (capped && finalRepairOffered)
                                 return null;
                             const audit = auditAnswerNumbers(
                                 submission,
@@ -1448,6 +1450,31 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 && isDataAsk(start.q);
                             if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0)
                                 return null;
+                            if (capped) {
+                                finalRepairOffered = true;
+                                submitAuditRejections += 1;
+                                const finalGaps: Record<string, unknown> = {};
+                                if (missingArtifacts.length > 0)
+                                    finalGaps.missing_in_artifacts = missingArtifacts;
+                                if (uncoveredAsks.length > 0)
+                                    finalGaps.uncovered_asks = uncoveredAsks;
+                                if (metricGaps.length > 0)
+                                    finalGaps.metric_value_gaps = metricGaps;
+                                if (missingTables.length > 0)
+                                    finalGaps.missing_required_tables = missingTables;
+                                if (unsupportedClaims.length > 0)
+                                    finalGaps.unsupported_claims = unsupportedClaims;
+                                if (unevidencedAsks.length > 0)
+                                    finalGaps.unevidenced_asks = unevidencedAsks;
+                                if (missingEntities.length > 0)
+                                    finalGaps.missing_entities = missingEntities;
+                                if (noArtifacts.length > 0)
+                                    finalGaps.no_artifacts_on_artifact_ask = noArtifacts;
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify(finalGaps) });
+                                lastRejectedSubmission = submission;
+                                return `Not submitted — audit corrections are exhausted and this is the final submission; it will be accepted regardless of what remains unresolved. The honesty audit still finds these unacknowledged gaps: ${JSON.stringify(finalGaps)}. Ship the most honest version of the answer you can: for every flagged item either (a) correct it now if you already have the evidence in hand — do not run new analysis, or (b) drop the unsupported figure, claim or facet from the answer entirely, or (c) keep it only with an explicit in-prose caveat stating it is unverified, approximate or incomplete and why it could not be verified, and record it in the omitted field. A shorter honest answer is always better than a longer one carrying silently wrong or unsupported claims — never ship a flagged claim without either backing it or caveating it.`;
+                            }
                             submitAuditRejections += 1;
                             const gaps: Record<string, unknown> = {};
                             if (missingArtifacts.length > 0)
