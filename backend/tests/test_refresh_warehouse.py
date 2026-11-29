@@ -366,3 +366,155 @@ def test_boxscores_incremental_runs_with_raised_worker_pool():
     assert "--workers" in entry[2]
     idx = entry[2].index("--workers")
     assert int(entry[2][idx + 1]) >= 4
+
+
+def test_dedupe_unique_tables_covers_team_games(tmp_path):
+    import duckdb
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_team_games AS SELECT * FROM "
+                "(VALUES (1, 'g1'), (1, 'g1'), (1, 'g2'), (2, 'g1')) "
+                "t(Team_ID, Game_ID)")
+    con.close()
+    removed = rw.dedupe_unique_tables(db)
+    assert removed == {"silver_team_games": 1}
+    con = duckdb.connect(str(db), read_only=True)
+    assert con.execute("SELECT COUNT(*) FROM silver_team_games").fetchone()[0] == 3
+    con.close()
+
+
+def test_checkpoint_roundtrip(tmp_path):
+    payload = {"fingerprint": {"dataset": "d", "season": "2026-27"},
+               "completed": ["current_season"], "before": {"t": 4}}
+    rw.write_checkpoint(tmp_path, payload)
+    assert rw.read_checkpoint(tmp_path) == payload
+
+
+def test_read_checkpoint_missing_or_corrupt(tmp_path):
+    assert rw.read_checkpoint(tmp_path) is None
+    (tmp_path / rw.CHECKPOINT_NAME).write_text("{not json")
+    assert rw.read_checkpoint(tmp_path) is None
+
+
+def test_run_seeders_skips_completed_and_marks_success(tmp_path, monkeypatch):
+    ran = []
+
+    class FakeProc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, env=None, cwd=None, capture_output=None, text=None,
+                 timeout=None):
+        ran.append(Path(cmd[1]).name)
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    seeders = [("alpha", "seed_alpha.py", [], True),
+               ("beta", "seed_beta.py", [], True),
+               ("gamma", "seed_gamma.py", [], True)]
+    monkeypatch.setattr(rw, "SEEDERS", seeders)
+    checkpoint = {"fingerprint": {}, "completed": ["alpha"], "before": {"t": 1}}
+    failures = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False,
+                              resume_done={"alpha"}, checkpoint=checkpoint,
+                              work_dir=tmp_path)
+    assert failures == []
+    assert ran == ["seed_beta.py", "seed_gamma.py"]
+    assert checkpoint["completed"] == ["alpha", "beta", "gamma"]
+    on_disk = rw.read_checkpoint(tmp_path)
+    assert on_disk["completed"] == ["alpha", "beta", "gamma"]
+
+
+def test_run_seeders_fail_fast_stops_after_first_failure(tmp_path, monkeypatch):
+    ran = []
+
+    class FakeProc:
+        def __init__(self, rc):
+            self.returncode = rc
+            self.stdout = ""
+            self.stderr = ""
+
+    def fake_run(cmd, env=None, cwd=None, capture_output=None, text=None,
+                 timeout=None):
+        name = Path(cmd[1]).name
+        ran.append(name)
+        return FakeProc(1 if name == "seed_beta.py" else 0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    seeders = [("alpha", "seed_alpha.py", [], True),
+               ("beta", "seed_beta.py", [], True),
+               ("gamma", "seed_gamma.py", [], True)]
+    monkeypatch.setattr(rw, "SEEDERS", seeders)
+    checkpoint = {"fingerprint": {}, "completed": [], "before": {"t": 1}}
+    failures = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False,
+                              checkpoint=checkpoint, work_dir=tmp_path)
+    assert failures == ["beta"]
+    assert ran == ["seed_alpha.py", "seed_beta.py"]
+    assert checkpoint["completed"] == ["alpha"]
+
+
+def test_failed_run_keeps_state_and_writes_checkpoint(tmp_path, monkeypatch):
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "run_seeders", lambda *a, **k: ["fake_seeder"])
+    work = tmp_path / "work"
+    rc = rw.main(["--from-local", "--work-dir", str(work), "--skip-publish"])
+    assert rc == 3
+    checkpoint = rw.read_checkpoint(work)
+    assert checkpoint is not None
+    assert checkpoint["before"] == {"t": 4}
+    assert checkpoint["completed"] == []
+
+
+def test_resume_requires_checkpoint(tmp_path, monkeypatch):
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    work = tmp_path / "work"
+    work.mkdir()
+    rc = rw.main(["--from-local", "--work-dir", str(work), "--resume"])
+    assert rc == 7
+
+
+def test_resume_rejects_fingerprint_mismatch(tmp_path, monkeypatch):
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    work = tmp_path / "work"
+    work.mkdir()
+    _make_db(work / "warehouse.duckdb", {"t": 4})
+    _make_db(work / "warehouse.rollback.duckdb", {"t": 4})
+    rw.write_checkpoint(work, {
+        "fingerprint": rw.checkpoint_fingerprint("other/dataset", "2026-27", None, True),
+        "completed": [], "before": {"t": 4}})
+    rc = rw.main(["--from-local", "--work-dir", str(work), "--resume"])
+    assert rc == 7
+
+
+def test_resume_skips_completed_seeders(tmp_path, monkeypatch, capsys):
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    work = tmp_path / "work"
+    work.mkdir()
+    _make_db(work / "warehouse.duckdb", {"t": 4})
+    _make_db(work / "warehouse.rollback.duckdb", {"t": 4})
+    fp = rw.checkpoint_fingerprint(rw.DEFAULT_DATASET, "2026-27", None, True)
+    rw.write_checkpoint(work, {
+        "fingerprint": fp,
+        "completed": ["alpha"], "before": {"t": 4}})
+    seen = {}
+
+    def fake_seeders(warehouse, season, only, dry_run, env_extra=None,
+                     resume_done=None, checkpoint=None, work_dir=None):
+        seen["resume_done"] = resume_done
+        seen["before"] = (checkpoint or {}).get("before")
+        return []
+
+    monkeypatch.setattr(rw, "run_seeders", fake_seeders)
+    monkeypatch.setattr(rw, "check_freshness", lambda *a, **k: ([], []))
+    monkeypatch.setattr(rw, "check_currency", lambda *a, **k: ([], []))
+    monkeypatch.setattr(rw, "dedupe_unique_tables", lambda *a, **k: {})
+    monkeypatch.setattr(rw, "check_uniqueness", lambda *a, **k: [])
+    rc = rw.main(["--from-local", "--work-dir", str(work), "--resume",
+                  "--skip-publish", "--season", "2026-27"])
+    assert rc == 0
+    assert seen["resume_done"] == {"alpha"}
+    assert seen["before"] == {"t": 4}
