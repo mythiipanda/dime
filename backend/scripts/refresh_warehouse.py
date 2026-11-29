@@ -231,6 +231,17 @@ def resolve_seeder_arg(arg: str, season: str, completed: str) -> str:
     return arg
 
 
+DEFAULT_SEEDER_TIMEOUT_S = 3600
+
+SEEDER_TIMEOUTS = {
+    "current_season": 7500,
+}
+
+
+def seeder_timeout_for(name: str) -> int:
+    return SEEDER_TIMEOUTS.get(name, DEFAULT_SEEDER_TIMEOUT_S)
+
+
 def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 dry_run: bool, env_extra: dict | None = None) -> list[str]:
     failures = []
@@ -256,9 +267,9 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
         try:
             proc = subprocess.run(cmd, env=env, cwd=str(SCRIPTS_DIR.parent),
                                   capture_output=True, text=True,
-                                  timeout=3600)
+                                  timeout=seeder_timeout_for(name))
         except subprocess.TimeoutExpired:
-            print(f"seeder {name} timed out after 3600s")
+            print(f"seeder {name} timed out after {seeder_timeout_for(name)}s")
             failures.append(name)
             continue
         tail = "\n".join((proc.stdout + proc.stderr).splitlines()[-8:])
