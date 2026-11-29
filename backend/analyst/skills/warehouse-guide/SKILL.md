@@ -43,7 +43,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 | `silver_combine` | ~72-column anthropometrics (heights, wingspan, agility). | Shooting drills context; position-group percentiles need computing in SQL. |
 | `silver_future_picks` | Traded picks: owner, protection, conditional status, summary text. | Pick odds before standings resolve; swap-conveyance needs scenario logic. |
 | `silver_draft_value_curve` | Expected value by slot for trade math. | Class-depth adjustment — pair with `silver_hist_draft` outcomes. |
-| `silver_hist_draft` | Historical draft results by pick. | Prospect-level college profiles. |
+| `silver_hist_draft` | Historical draft results by pick — one row per pick, `_season` IS the draft season, covering drafts 1996-97 through 2023-24. `ORGANIZATION_TYPE` carries the pre-draft pipeline bucket (College/University, Other Team/Club, High School, blank). | Prospect-level college profiles; drafts after 2023-24 — the window ends there, disclose the boundary rather than completing recent drafts from memory. |
 
 ## Player tracking & hustle
 
@@ -125,6 +125,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 ## Leaderboards & qualifying pools
 
 - A "top N" or "how many qualify" ask resolves in ONE aggregate query — `GROUP BY` the entity over the full table with `HAVING` on the cutoff — never per-player loops or sampled subsets. The qualifying pool size is `COUNT(*)` of qualifying rows in that same query; report it exactly.
+- Coverage windows are part of every answer: historical tables carry fixed windows (e.g. `silver_hist_draft` ends at the 2023-24 draft, `silver_boxscores` at 2024-25). When an ask spans beyond the window, answer what the warehouse carries and disclose the boundary in the answer — never complete missing seasons or years from memory, real-world knowledge, or the web; figures the warehouse does not carry are fabrications even when they match the real world.
 - Shot-zone cuts (`silver_hist_shots`) aggregate at league scale — group on the zone geometry (e.g. corner-3 `ABS(x_legacy)>=220 AND y_legacy<=92.5`) rather than enumerating players.
 - Positions are game-level, not player-level: `silver_boxscores.position` is the position the player was listed at for that one game. "Players listed at position X" means the cohort of players with ANY game row at that position (a DISTINCT PLAYER_ID subquery), and the cohort's counting stats span all of their games unless the ask restricts to in-position games. Never join shots or other event tables to `silver_boxscores` on player alone — each player has one boxscore row per game, so a player-only join multiplies every event by their games played and inflates all counts; filter with the DISTINCT-cohort subquery or join on both PLAYER_ID and GAME_ID.
 
