@@ -370,24 +370,24 @@ def test_minimum_salary_schedule_enforces_exact_second_year_minimum():
     assert good["outcome"] == "legal_approximation"
 
 
-def test_unsupported_typed_free_agent_inputs_are_errors_not_silently_ignored():
+def test_declared_free_agent_inputs_are_consumed_and_unsupported_hold_input_errors():
     base = {"player": "Own Free Agent", "amount": 10_000_000, "years": 1,
-            "mechanism": "ntmle", "prior_team": "TST"}
+            "mechanism": "ntmle", "prior_team": "TST",
+            "free_agent_status": "non_bird"}
     out = validate_signing(base, team="TST", payroll_before=190_000_000)
-    assert out["input_errors"]
-    assert "prior_team cannot be consumed" in out["input_errors"][0]
-    base = {"player": "Own Free Agent", "amount": 10_000_000, "years": 1,
-            "mechanism": "ntmle", "free_agent_status": "non_bird"}
-    out = validate_signing(base, team="TST", payroll_before=190_000_000)
-    assert "free_agent_status cannot be consumed" in out["input_errors"][0]
+    assert out["input_errors"] == []
+    assert out["free_agent_context"]["prior_team_matches_signing_team"] is True
+    assert out["free_agent_context"]["free_agent_status"] == "non_qualifying_veteran"
     base = {"player": "Own Free Agent", "amount": 10_000_000, "years": 1,
             "mechanism": "ntmle", "replaces_cap_hold": True}
     out = validate_signing(base, team="TST", payroll_before=190_000_000)
     assert "replaces_cap_hold requires exact cap-hold ledger state" in out["input_errors"][0]
     base = {"player": "Exception Signing", "amount": 10_000_000, "years": 2,
-            "mechanism": "ntmle", "salary_schedule": [10_000_000, 10_500_000]}
+            "mechanism": "ntmle", "prior_team": "OTH",
+            "salary_schedule": [10_000_000, 10_500_000]}
     out = validate_signing(base, team="TST", payroll_before=190_000_000)
-    assert "supported only for mechanism=minimum" in out["input_errors"][0]
+    assert out["input_errors"] == []
+    assert out["validation_checks"]["annual_salary_change"] == "passed"
 
 
 def test_future_season_exceptions_scale_from_season_cap_line_or_require_lines():
@@ -783,3 +783,174 @@ def test_top_level_exception_state_rejects_malformed_input_explicitly():
     assert any(row["move"] == "scenario"
                and "exception_state.ntmle_used" in row["error"]
                for row in out["errors"])
+
+
+def test_one_year_minimum_reimbursement_uses_two_yos_cap_hit_exactly():
+    out = validate_signing(
+        {"player": "Veteran", "amount": 3_876_529, "years": 1,
+         "mechanism": "minimum", "years_of_service": 10},
+        team="TST", payroll_before=206_015_000,
+        active_hard_caps=["first apron"])
+    assert out["outcome"] == "legal_approximation"
+    assert out["team_salary_hit"] == 2_449_421
+    assert out["post_move_payroll"] == 208_464_421
+    assert out["post_move_apron_room"] == 550_579
+    reimbursement = out["minimum_reimbursement"]
+    assert reimbursement["applies"] is True
+    assert reimbursement["cash_salary"] == 3_876_529
+    assert reimbursement["cap_hit"] == 2_449_421
+    assert reimbursement["reimbursement_amount"] == 1_427_108
+    assert reimbursement["threshold_years_of_service"] == 3
+
+
+def test_minimum_reimbursement_threshold_and_multiyear_exclusion_are_exact():
+    two_yos = validate_signing(
+        {"player": "Two YOS", "amount": 2_449_421, "years": 1,
+         "mechanism": "minimum", "years_of_service": 2},
+        team="TST", payroll_before=100_000_000)
+    assert two_yos["minimum_reimbursement"]["applies"] is False
+    three_yos = validate_signing(
+        {"player": "Three YOS", "amount": 2_537_526, "years": 1,
+         "mechanism": "minimum", "years_of_service": 3},
+        team="TST", payroll_before=100_000_000)
+    assert three_yos["minimum_reimbursement"]["applies"] is True
+    assert three_yos["team_salary_hit"] == 2_449_421
+    multiyear = validate_signing(
+        {"player": "Multi Year", "amount": 3_876_529, "years": 2,
+         "mechanism": "cap_room", "years_of_service": 10, "prior_team": "OTH",
+         "salary_schedule": [3_876_529, 3_876_529]},
+        team="TST", payroll_before=100_000_000)
+    assert multiyear["outcome"] == "legal_approximation"
+    assert multiyear["minimum_reimbursement"]["applies"] is False
+    assert multiyear["team_salary_hit"] == 3_876_529
+
+
+def test_non_bird_raise_boundaries_validate_exactly_by_first_year_salary():
+    base = {"player": "Raise Case", "amount": 10_000_000, "years": 2,
+            "mechanism": "cap_room", "prior_team": "OTH"}
+    five = dict(base, salary_schedule=[10_000_000, 10_500_000])
+    six = dict(base, salary_schedule=[10_000_000, 10_600_000])
+    five_out = validate_signing(five, team="TST", payroll_before=100_000_000)
+    six_out = validate_signing(six, team="TST", payroll_before=100_000_000)
+    assert five_out["outcome"] == "legal_approximation"
+    assert five_out["validation_checks"]["annual_salary_change"] == "passed"
+    assert six_out["outcome"] == "illegal"
+    assert six_out["validation_checks"]["annual_salary_change"] == "failed"
+    assert "$600,000 exceeds the 5% non-Bird annual limit of $500,000" in six_out["blocking_issues"][0]
+
+
+def test_bird_eight_and_nine_percent_raise_boundaries_are_exact():
+    base = {"player": "Bird Raise", "amount": 10_000_000, "years": 2,
+            "mechanism": "cap_room", "prior_team": "TST",
+            "free_agent_status": "qualifying_veteran"}
+    eight = dict(base, salary_schedule=[10_000_000, 10_800_000])
+    nine = dict(base, salary_schedule=[10_000_000, 10_900_000])
+    eight_out = validate_signing(eight, team="TST", payroll_before=100_000_000)
+    nine_out = validate_signing(nine, team="TST", payroll_before=100_000_000)
+    assert eight_out["outcome"] == "legal_approximation"
+    assert eight_out["annual_salary_change"]["basis"] == "bird"
+    assert eight_out["annual_salary_change"]["eight_percent_limit"] == 800_000
+    assert nine_out["outcome"] == "illegal"
+    assert "$900,000 exceeds the maximum 8% annual limit of $800,000" in nine_out["blocking_issues"][0]
+
+
+def test_raise_validation_surfaces_missing_schedule_and_unresolved_basis_machine_readably():
+    missing = validate_signing(
+        {"player": "No Schedule", "amount": 10_000_000, "years": 2,
+         "mechanism": "cap_room", "prior_team": "OTH"},
+        team="TST", payroll_before=100_000_000)
+    assert missing["validation_checks"]["annual_salary_change"] == "not_represented"
+    assert "salary_schedule" in missing["missing_inputs"]
+    unknown = validate_signing(
+        {"player": "Unknown Rights", "amount": 10_000_000, "years": 2,
+         "mechanism": "cap_room", "salary_schedule": [10_000_000, 10_600_000]},
+        team="TST", payroll_before=100_000_000)
+    assert unknown["validation_checks"]["annual_salary_change"] == "unknown"
+    assert any(row["key"] == "raise_basis" for row in unknown["unresolved_dependencies"])
+
+
+def test_one_year_rfa_offer_sheet_is_illegal_and_two_year_is_accepted():
+    base = {"player": "Restricted", "amount": 5_000_000, "mechanism": "cap_room",
+            "offer_sheet": True, "maximum_qualifying_offer_received": False}
+    one = validate_signing(dict(base, years=1), team="TST", payroll_before=100_000_000)
+    two = validate_signing(dict(base, years=2), team="TST", payroll_before=100_000_000)
+    assert one["outcome"] == "illegal"
+    assert one["validation_checks"]["offer_sheet_term"] == "failed"
+    assert "more than one season" in one["blocking_issues"][0]
+    assert two["outcome"] == "legal_approximation"
+    assert two["validation_checks"]["offer_sheet_term"] == "passed"
+    inferred = validate_signing(
+        {"player": "Restricted", "amount": 5_000_000, "years": 1,
+         "mechanism": "cap_room", "free_agent_status": "restricted", "prior_team": "OTH"},
+        team="TST", payroll_before=100_000_000)
+    assert inferred["free_agent_context"]["offer_sheet"] is True
+    assert inferred["validation_checks"]["offer_sheet_term"] == "failed"
+
+
+def test_maximum_qualifying_offer_requires_more_than_two_offer_sheet_seasons():
+    base = {"player": "Restricted", "amount": 5_000_000, "mechanism": "cap_room",
+            "offer_sheet": True, "maximum_qualifying_offer": 6_000_000}
+    two = validate_signing(dict(base, years=2), team="TST", payroll_before=100_000_000)
+    three = validate_signing(dict(base, years=3), team="TST", payroll_before=100_000_000)
+    assert two["free_agent_context"]["maximum_qualifying_offer_amount"] == 6_000_000
+    assert two["validation_checks"]["offer_sheet_term"] == "failed"
+    assert "required minimum (3 seasons)" in two["blocking_issues"][0]
+    assert three["validation_checks"]["offer_sheet_term"] == "passed"
+    assert three["outcome"] == "legal_approximation"
+
+
+def test_option_dependency_is_enforced_or_surfaced_machine_readably():
+    base = {"player": "Option Player", "amount": 5_000_000, "years": 1,
+            "mechanism": "cap_room", "option_dependency": "player_option"}
+    declined = validate_signing(dict(base, option_decision="declined"), team="TST", payroll_before=100_000_000)
+    exercised = validate_signing(dict(base, option_decision="exercised"), team="TST", payroll_before=100_000_000)
+    pending = validate_signing(dict(base, option_decision="pending"), team="TST", payroll_before=100_000_000)
+    assert declined["validation_checks"]["option_dependency"] == "satisfied"
+    assert exercised["outcome"] == "illegal"
+    assert "player option was exercised" in exercised["blocking_issues"][0]
+    assert pending["validation_checks"]["option_dependency"] == "unknown"
+    assert any(row["key"] == "option_decision" for row in pending["unresolved_dependencies"])
+
+
+def test_unknown_signing_input_keys_are_strict_input_errors():
+    out = validate_signing(
+        {"player": "Typo", "amount": 5_000_000, "years": 1,
+         "mechanism": "cap_room", "ammount": 5_000_000},
+        team="TST", payroll_before=100_000_000)
+    assert out["outcome"] == "unknown"
+    assert out["mechanism_inference"] == "input_error"
+    assert out["unknown_input_keys"] == ["ammount"]
+    assert "unknown signing input key(s): ammount" in out["input_errors"]
+
+
+def test_scenario_wrapper_keys_are_surfaced_instead_of_confused_with_unknown_keys():
+    out = validate_signing(
+        {"kind": "signing", "label": "Wrapped", "season": "2028-29",
+         "amount": 5_000_000, "years": 1, "mechanism": "cap_room"},
+        team="TST", payroll_before=100_000_000)
+    assert out["input_errors"] == []
+    assert out["scenario_wrapper_keys"] == ["kind", "label", "season"]
+    assert out["unconsumed_wrapper_keys"] == ["season"]
+
+
+def test_special_thirty_percent_max_tier_exact_boundary_and_dependency():
+    base = {"player": "Special Max", "amount": 49_488_300, "years": 4,
+            "mechanism": "cap_room", "years_of_service": 4,
+            "higher_max_criteria_met": True, "prior_team": "TST",
+            "free_agent_status": "qualifying_veteran",
+            "salary_schedule": [49_488_300, 49_488_300, 49_488_300, 49_488_300]}
+    eligible = validate_signing(base, team="TST", payroll_before=100_000_000)
+    assert eligible["outcome"] == "legal_approximation"
+    assert eligible["maximum_salary_validation"]["higher_max_criteria_applied"] is True
+    assert eligible["maximum_salary_validation"]["ordinary_maximum"] == 41_240_250
+    assert eligible["maximum_salary_validation"]["special_maximum"] == 49_488_300
+    ineligible = validate_signing(dict(base, higher_max_criteria_met=False), team="TST", payroll_before=100_000_000)
+    assert ineligible["validation_checks"]["maximum_salary"] == "failed"
+    unknown = validate_signing({key: value for key, value in base.items() if key != "higher_max_criteria_met"},
+                               team="TST", payroll_before=100_000_000)
+    assert unknown["validation_checks"]["maximum_salary"] == "unknown"
+    assert "higher_max_criteria_met" in unknown["missing_inputs"]
+    short = dict(base, years=3, salary_schedule=[49_488_300, 49_488_300, 49_488_300])
+    short_out = validate_signing(short, team="TST", payroll_before=100_000_000)
+    assert short_out["validation_checks"]["maximum_salary"] == "failed"
+    assert "at least four seasons" in short_out["maximum_salary_validation"]["failure"]
