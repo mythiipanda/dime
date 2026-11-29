@@ -22,7 +22,9 @@ test("load_skill returns full content once, then an already-loaded notice", asyn
     assert(second.structuredContent.content.includes("already loaded"));
     assert(second.structuredContent.ok === true);
     const third = await tool.execute("c3", { name: "Warehouse-Guide" });
-    assert(third.structuredContent.content.includes("full skill body"));
+    assert(!third.structuredContent.content.includes("full skill body"), (
+        "third and later loads must stay slim — the notice states skill results are never elided, so re-injection is pure context cost"));
+    assert(third.structuredContent.content.includes("already loaded"));
 });
 
 test("load_skill unknown-skill path is unaffected by the idempotence cache", async () => {

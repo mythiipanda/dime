@@ -1397,6 +1397,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const compositionGate = createCompositionGate();
                     let submitAuditRejections = 0;
                     let zeroEvidenceRepromptUsed = false;
+                    let lastAuditRejectionKey = "";
                     const consultedTables = new Set<string>();
                     const toolArgsText: string[] = [];
                     let dataToolCalls = 0;
@@ -1426,6 +1427,13 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             compositionGate.recordSubmitAttempt();
                             if (submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS)
                                 return null;
+                            const submissionKey = JSON.stringify([submission.blocks, submission.artifacts ?? [], submission.omitted ?? []]);
+                            if (submissionKey === lastAuditRejectionKey) {
+                                submitAuditRejections += 1;
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
+                                return `Not submitted — this submission is byte-identical to the one the honesty audit just rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, drop the unsupported claims, or keep them only with an explicit in-prose caveat plus an entry in omitted, then submit the REVISED answer.`;
+                            }
                             const audit = auditAnswerNumbers(
                                 submission,
                                 [...(start.sources ?? []), ...connected.results.values()],
@@ -1463,6 +1471,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0)
                                 return null;
                             submitAuditRejections += 1;
+                            lastAuditRejectionKey = submissionKey;
                             const gaps: Record<string, unknown> = {};
                             if (missingArtifacts.length > 0)
                                 gaps.missing_in_artifacts = missingArtifacts;

@@ -322,7 +322,7 @@ export function loadSkillTool(skills: readonly Skill[], onLoad?: (name: string) 
             const key = skill.name.toLowerCase();
             const priorLoads = loadCounts.get(key) ?? 0;
             loadCounts.set(key, priorLoads + 1);
-            if (priorLoads === 1) {
+            if (priorLoads >= 1) {
                 onLoad?.(skill.name);
                 const notice = `Skill '${skill.name}' is already loaded — its full content is still in context above (skill results are never elided). Proceed with it; re-loading changes nothing.`;
                 return {
