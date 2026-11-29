@@ -140,12 +140,20 @@ def test_leaders_completed_season_totals_match_gamelog_sums(con):
         f"tool {[n for n, _ in tool_top][:4]} vs sql {[n for n, _ in sql_top][:4]}")
     for (tn, tv), (sn, sv) in zip(tool_top, sql_top):
         assert float(tv) == pytest.approx(float(sv), abs=1.0), f"{tn}: tool {tv} vs sql {sv}"
-    playoff_inflated = con.execute(
-        "SELECT firstName||' '||familyName nm, SUM(points) tp FROM silver_boxscores "
-        "WHERE _season = ? GROUP BY nm ORDER BY tp DESC LIMIT 1", [season]).fetchone()
-    if playoff_inflated and sql_top:
-        assert float(tool_top[0][1]) < float(playoff_inflated[1]) or playoff_inflated[0] != tool_top[0][0], (
-            "tool total matches the playoff-INCLUSIVE sum — the playoff-mix bug is back")
+    playoff_seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_boxscores "
+        "WHERE GAME_ID LIKE '004%' ORDER BY 1 DESC").fetchall()]
+    if playoff_seasons and sql_top:
+        pseason = playoff_seasons[0]
+        presult = get_leaders.invoke({"stat_category": "PTS", "season": pseason})
+        prows = _tool_rows(presult)
+        if prows:
+            playoff_inflated = con.execute(
+                "SELECT firstName||' '||familyName nm, SUM(points) tp FROM silver_boxscores "
+                "WHERE _season = ? GROUP BY nm ORDER BY tp DESC LIMIT 1", [pseason]).fetchone()
+            if playoff_inflated:
+                assert float(prows[0].get("PTS")) < float(playoff_inflated[1]) or playoff_inflated[0] != prows[0].get("PLAYER"), (
+                    f"{pseason}: tool total matches the playoff-INCLUSIVE sum — the playoff-mix bug is back")
 
 
 def test_lineup_leaders_matches_measure_joined_table(con):
