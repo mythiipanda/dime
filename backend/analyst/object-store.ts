@@ -5,17 +5,18 @@ import { dirname, join } from "node:path";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { openProductDatabase } from "./product-store.js";
-import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
-export { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, boardPinSchema, capScenarioMoveSchema, capScenarioPayloadSchema, reportPayloadSchema, signingExceptionStateSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
+import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
+export { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, boardPinSchema, capScenarioMoveSchema, capScenarioPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, signingExceptionStateSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
 
 
-const payloadValidators: Record<ObjectKind, typeof capScenarioPayloadSchema | typeof tradeScenarioPayloadSchema | typeof threadGrantPayloadSchema | typeof artifactRefPayloadSchema | typeof boardPayloadSchema | typeof reportPayloadSchema> = {
+const payloadValidators: Record<ObjectKind, typeof capScenarioPayloadSchema | typeof tradeScenarioPayloadSchema | typeof threadGrantPayloadSchema | typeof artifactRefPayloadSchema | typeof boardPayloadSchema | typeof reportPayloadSchema | typeof rankedBoardPayloadSchema> = {
     cap_scenario: capScenarioPayloadSchema,
     trade_scenario: tradeScenarioPayloadSchema,
     thread_grant: threadGrantPayloadSchema,
     board: boardPayloadSchema,
     artifact_ref: artifactRefPayloadSchema,
-    report: reportPayloadSchema
+    report: reportPayloadSchema,
+    ranked_board: rankedBoardPayloadSchema
 };
 
 export function validateObjectPayload(kind: string, payload: unknown): string | null {
