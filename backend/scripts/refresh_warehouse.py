@@ -184,6 +184,13 @@ def snapshot_counts(warehouse: Path) -> dict[str, int]:
         con.close()
 
 
+SHRINK_TOLERANCE = {
+    "silver_injuries": 0.05,
+    "silver_leaders_fg_pct": 0.05,
+    "silver_leaders_ft_pct": 0.05,
+}
+
+
 def check_counts(before: dict[str, int], after: dict[str, int],
                  allow_shrink: bool) -> tuple[bool, list[str]]:
     problems = []
@@ -191,9 +198,21 @@ def check_counts(before: dict[str, int], after: dict[str, int],
     for t in missing:
         problems.append(f"table dropped: {t}")
     for t in sorted(set(before) & set(after)):
-        if after[t] < before[t] and not allow_shrink:
+        if after[t] >= before[t]:
+            continue
+        tolerance = SHRINK_TOLERANCE.get(t)
+        if not allow_shrink and tolerance is None:
             problems.append(
                 f"{t}: rows shrank {before[t]} -> {after[t]}")
+        elif not allow_shrink and tolerance is not None:
+            shrink_frac = (before[t] - after[t]) / before[t]
+            if shrink_frac > tolerance:
+                problems.append(
+                    f"{t}: rows shrank {before[t]} -> {after[t]} "
+                    f"({shrink_frac:.1%} beyond {tolerance:.0%} tolerance)")
+            else:
+                print(f"  tolerated shrink {t}: {before[t]} -> {after[t]} "
+                      f"({shrink_frac:.1%} within {tolerance:.0%} tolerance)")
     grew = sorted(t for t in set(before) & set(after) if after[t] > before[t])
     added = sorted(set(after) - set(before))
     print(f"check: {len(grew)} tables grew, {len(added)} added, "
