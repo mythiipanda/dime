@@ -2,17 +2,35 @@ from typing import Any
 
 from ...contracts import canonical_team_abbr, normalize_name
 from ..signing_rules import EXCEPTION_RULES
+from .cap_projection_rules import (compensation_map, equal_installments,
+                                   extension_maximum, normalize_protection_schedule,
+                                   protection_allocation, row_protection_schedule,
+                                   service_years_at_termination, setoff_amount)
 from .cap_projection_state import CapHoldLifecycleLedger, ContractLedger, shift_season
+from .cap_sheet import cap_lines_for_season
 from .cba_cap import _locate_player_team, _match_trade_players
-from .waivers import player_contract_tail, waiver_dead_money
+from .waivers import resolve_waiver_timing
 
-_EXCEPTION_ALIASES = {"mle": "ntmle", "room": "room_exception"}
+_EXCEPTION_ALIASES = {
+    "mle": "ntmle", "midlevel": "ntmle", "mid_level": "ntmle",
+    "mid_level_exception": "ntmle", "nt_mle": "ntmle",
+    "non_taxpayer_mle": "ntmle", "non_taxpayer_mid_level": "ntmle",
+    "non_taxpayer_mid_level_exception": "ntmle",
+    "non_taxpayer_midlevel": "ntmle", "ntml": "ntmle",
+    "taxpayer_mle": "tmle", "taxpayer_mid_level": "tmle",
+    "taxpayer_mid_level_exception": "tmle",
+    "taxpayer_midlevel": "tmle", "tp_mle": "tmle",
+    "room": "room_exception", "room_mle": "room_exception",
+    "room_mid_level": "room_exception", "room_mid_level_exception": "room_exception",
+    "bi_annual": "bae", "biannual": "bae", "biennial": "bae",
+}
 _ACCEPTED_EXCEPTIONS = (("cap_room", "minimum", "bird")
                         + tuple(EXCEPTION_RULES) + tuple(_EXCEPTION_ALIASES))
 
 
 def _canonical_exception(name: str) -> str:
-    return _EXCEPTION_ALIASES.get(name, name)
+    normalized = str(name or "cap_room").strip().lower().replace("-", "_").replace(" ", "_")
+    return _EXCEPTION_ALIASES.get(normalized, normalized)
 
 
 def _signing_effect(raw: dict[str, Any], index: int, target: str) -> tuple[dict[str, Any] | None, str | None]:
@@ -28,49 +46,105 @@ def _signing_effect(raw: dict[str, Any], index: int, target: str) -> tuple[dict[
             "term": "one_year_disclosed", "season": target}, None
 
 
+def _declared_protection(raw: dict[str, Any], schedule: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    declared = normalize_protection_schedule(raw.get("protection_schedule")
+                                             or raw.get("protection")
+                                             or raw.get("guarantee_schedule"))
+    if declared:
+        return declared
+    stored = schedule.get("protection_schedule") or {}
+    if stored:
+        return normalize_protection_schedule(stored)
+    return row_protection_schedule(schedule.get("source_row") or {})
+
+
+def _waiver_timing_error(con, team: str, target: str, raw: dict[str, Any]) -> tuple[str, str | None]:
+    waiver_date = raw.get("waiver_date") or raw.get("date")
+    timing, error = resolve_waiver_timing(waiver_date, target)
+    if error:
+        return "pre_sep1", str(error)
+    return str((timing or {}).get("window") or "pre_sep1"), None
+
+
+def _stretch_installment_effects(name: str, index: int, target: str, seasons: list[str],
+                                 allocation: dict[str, int], counted: list[str],
+                                 window: str, exactness: str,
+                                 disclosure: str) -> tuple[list[dict[str, Any]], int]:
+    future_counted = [season for season in counted if season > target]
+    if window == "post_sep1":
+        pool = sum(int(allocation.get(season) or 0) for season in future_counted)
+        stretch_years = 2 * len(future_counted) + 1 if future_counted else 0
+        current = int(allocation.get(target) or 0)
+    else:
+        pool = sum(int(allocation.get(season) or 0) for season in counted)
+        stretch_years = 2 * len(counted) + 1 if counted else 0
+        current = 0
+    if not stretch_years:
+        return [], current
+    installment = equal_installments(pool, stretch_years)
+    effects = []
+    first_delta = installment if window != "post_sep1" else current
+    if first_delta:
+        effects.append({"move": index, "kind": "waive", "detail": f"{name} stretched dead money",
+                        "delta": first_delta, "roster_delta": 0,
+                        "exactness": exactness, "season": target,
+                        "disclosure": disclosure})
+    remaining_count = stretch_years - (1 if window != "post_sep1" else 0)
+    spread = [season for season in seasons if season > target][:remaining_count]
+    for season in spread:
+        effects.append({"move": index, "kind": "waive_stretch",
+                        "detail": f"{name} stretched installment",
+                        "delta": installment, "roster_delta": 0,
+                        "exactness": exactness, "season": season,
+                        "disclosure": disclosure})
+    return effects, remaining_count - len(spread)
+
+
 def _waive_effects(con, team: str, raw: dict[str, Any], index: int, target: str,
                    seasons: list[str], schedules: dict[str, dict[str, Any]],
-                   warnings: list[str]) -> tuple[list[dict[str, Any]], str | None, str | None]:
+                   warnings: list[str]) -> tuple[list[dict[str, Any]], str | None, str | None, dict[str, int]]:
     player = str(raw.get("player") or "").strip()
     stretch = bool(raw.get("stretch"))
     total, matched, unknown = _match_trade_players(team, player, con, target)
     if unknown or not matched:
-        return [], None, f"could not match {player} on {team}"
+        return [], None, f"could not match {player} on {team}", {}
     name = matched[0]
-    schedule = schedules.get(name.lower())
-    salary_x = int((schedule or {}).get("salary_by_season", {}).get(target) or 0)
-    tail = player_contract_tail(con, name, team, target)
-    amounts = waiver_dead_money(
-        salary_x, (tail or {}).get("guaranteed"),
-        (tail or {}).get("years_remaining"), stretch,
-        (tail or {}).get("future_years_remaining"), "pre_sep1")
-    effects = [{"move": index, "kind": "waive", "detail": f"{name} dead money",
-                "delta": int(amounts["dead_cap"]), "roster_delta": 0,
-                "exactness": "derived", "season": target,
-                "disclosure": "waiver dead money uses the remaining guaranteed pool"}]
-    if stretch and amounts["stretch_years"]:
-        installment = int(amounts["stretched_dead_cap"])
-        spread = [s for s in seasons if s > target][:max(0, int(amounts["stretch_years"]) - 1)]
-        for season in spread:
-            effects.append({"move": index, "kind": "waive_stretch",
-                            "detail": f"{name} stretched installment",
-                            "delta": installment, "roster_delta": 0,
-                            "exactness": "derived", "season": season})
-        if int(amounts["stretch_years"]) - 1 > len(spread):
+    schedule = schedules.get(name.lower()) or {}
+    window, timing_error = _waiver_timing_error(con, team, target, raw)
+    if timing_error:
+        return [], None, timing_error, {}
+    declared = _declared_protection(raw, schedule)
+    result = protection_allocation(schedule.get("salary_by_season") or {},
+                                   schedule.get("option_years") or {},
+                                   schedule.get("guaranteed"), target,
+                                   declared, raw.get("waiver_date") or raw.get("date"))
+    allocation = {str(season): int(amount) for season, amount in result["allocation"].items()}
+    exactness = "exact" if result["exact"] else "proxy"
+    disclosure = str(result["basis"])
+    counted = list(result["counted_seasons"])
+    effects: list[dict[str, Any]] = []
+    if stretch:
+        effects, missing = _stretch_installment_effects(
+            name, index, target, seasons, allocation, counted, window, exactness, disclosure)
+        if missing > 0:
             warnings.append(f"{name}'s stretch installments continue beyond the projection horizon")
-    elif not stretch:
-        remaining = max(0, int(amounts["guaranteed"]) - int(amounts["dead_cap"]))
-        future = [s for s in seasons if s > target
-                  and (schedule or {}).get("salary_by_season", {}).get(s)]
-        if remaining and future:
-            per_year = int(round(remaining / len(future)))
-            for season in future:
-                effects.append({"move": index, "kind": "waive_dead",
-                                "detail": f"{name} dead money (approximate allocation)",
-                                "delta": per_year, "roster_delta": 0,
-                                "exactness": "proxy", "season": season,
-                                "disclosure": "per-year guarantee allocations unavailable; remaining guaranteed spread evenly across the contract's listed years"})
-    return effects, name, None
+    else:
+        effects.append({"move": index, "kind": "waive", "detail": f"{name} dead money",
+                        "delta": int(allocation.get(target) or 0), "roster_delta": 0,
+                        "exactness": exactness, "season": target,
+                        "disclosure": disclosure})
+        for season in counted:
+            if season <= target or season not in seasons:
+                continue
+            amount = int(allocation.get(season) or 0)
+            if not amount:
+                continue
+            effects.append({"move": index, "kind": "waive_dead",
+                            "detail": f"{name} dead money",
+                            "delta": amount, "roster_delta": 0,
+                            "exactness": exactness, "season": season,
+                            "disclosure": disclosure})
+    return effects, name, None, allocation
 
 
 def _trade_in_effects(con, team: str, raw: dict[str, Any], index: int, target: str,
@@ -144,9 +218,9 @@ def _extension_input_error(raw: dict[str, Any]) -> str | None:
     return None
 
 
-def _extend_effects(raw: dict[str, Any], index: int, target: str,
+def _extend_effects(con, raw: dict[str, Any], index: int, target: str,
                     seasons: list[str], contracts: ContractLedger,
-                    team: str) -> tuple[dict[str, Any] | None, str | None]:
+                    team: str, schedule: dict[str, Any] | None = None) -> tuple[dict[str, Any] | None, str | None]:
     input_error = _extension_input_error(raw)
     if input_error:
         return None, input_error
@@ -168,6 +242,20 @@ def _extend_effects(raw: dict[str, Any], index: int, target: str,
         return None, (f"{canonical} extension would overlap an existing contract "
                       f"running {overlap.get('start')} through {overlap.get('end')}")
     first_amount = int(raw.get("first_year_amount") or 0)
+    validation = extension_maximum(con, raw, base, start, target,
+                                   (schedule or {}).get("contract_type"))
+    if validation.get("error"):
+        return None, str(validation["error"])
+    maximum = int(validation.get("maximum") or 0)
+    if maximum and first_amount > maximum:
+        family = "rookie-scale" if validation.get("family") == "rookie_scale" else "veteran"
+        return None, (f"{canonical} {family} extension first-year salary ${first_amount:,} "
+                      f"exceeds the maximum ${maximum:,} for {start} "
+                      f"by ${first_amount - maximum:,}")
+    exactness = "exact" if validation.get("cap_lines_exact") else "derived"
+    disclosure = (f"first-year maximum validated as ${maximum:,} ({validation.get('basis')}); "
+                  "extension years are flat; eligibility windows, timing, raises, and incentive "
+                  "treatment remain outside projection validation")
     effects = []
     for offset in range(years):
         season = shift_season(start, offset)
@@ -177,8 +265,8 @@ def _extend_effects(raw: dict[str, Any], index: int, target: str,
                         "detail": f"{canonical} extension year {offset + 1}",
                         "player": canonical,
                         "delta": first_amount, "roster_delta": 1 if season == start else 0,
-                        "exactness": "unvalidated", "season": season,
-                        "disclosure": "extension amounts are flat and unvalidated against max-extension rules; validation depth is a later slice"})
+                        "exactness": exactness, "season": season,
+                        "disclosure": disclosure})
     return {"player": canonical, "start": start, "end": end, "effects": effects}, None
 
 
@@ -244,6 +332,8 @@ class ProjectionMoveProcessor:
         self.removals: list[tuple[str, str, int]] = []
         self.row_additions: dict[str, list[dict[str, Any]]] = {s: [] for s in self.seasons}
         self.declined_options: set[str] = set()
+        self.waiver_allocations: dict[str, dict[str, Any]] = {}
+        self.setoff_applied: dict[tuple[str, str], int] = {}
 
     def add_error(self, index: int, error: str) -> None:
         self.errors.append({"move": str(index), "error": error})
@@ -299,6 +389,8 @@ class ProjectionMoveProcessor:
             self._trade_in(raw, index, target)
         elif kind == "waive":
             self._waive(raw, index, target)
+        elif kind in ("setoff", "set_off"):
+            self._setoff(raw, index, target)
         elif kind == "option_decision":
             self._option_decision(raw, index, target)
         elif kind == "renounce":
@@ -313,9 +405,11 @@ class ProjectionMoveProcessor:
         if error is None:
             error = _contracted_signing_error(self.contracts, player, target, term_len)
         exception = str(raw.get("exception") or "cap_room").strip().lower() or "cap_room"
-        if error is None and exception not in _ACCEPTED_EXCEPTIONS:
+        normalized = exception.replace("-", "_").replace(" ", "_")
+        canonical = _canonical_exception(exception)
+        if error is None and normalized not in _ACCEPTED_EXCEPTIONS and canonical not in _ACCEPTED_EXCEPTIONS:
             error = f"unknown exception '{exception}'"
-        return error, _canonical_exception(exception)
+        return error, canonical
 
     def _add_signing_contract_rows(self, effect: dict[str, Any], target: str,
                                    term_len: int, contract_id: int) -> None:
@@ -366,8 +460,10 @@ class ProjectionMoveProcessor:
         self._add_signing_continuations(effect, target, term_years)
 
     def _extend(self, raw: dict[str, Any], index: int, target: str) -> None:
-        plan, error = _extend_effects(raw, index, target, self.seasons,
-                                      self.contracts, self.team)
+        player = str(raw.get("player") or "").strip()
+        schedule = _schedule_for_player(self.schedules, player)
+        plan, error = _extend_effects(self.con, raw, index, target, self.seasons,
+                                      self.contracts, self.team, schedule)
         if error or plan is None:
             self.add_error(index, str(error))
             return
@@ -422,15 +518,99 @@ class ProjectionMoveProcessor:
             self.add_effect(season_key, effect)
 
     def _waive(self, raw: dict[str, Any], index: int, target: str) -> None:
-        effects, waived_name, error = _waive_effects(
+        effects, waived_name, error, allocation = _waive_effects(
             self.con, self.team, raw, index, target, self.seasons, self.schedules, self.warnings)
         if error:
             self.add_error(index, error)
             return
         self.remove_player_forward(waived_name, target, index, "waive")
+        player_key = normalize_name(waived_name)
+        charge_allocation: dict[str, int] = {}
+        for effect in effects:
+            if str(effect.get("kind") or "").startswith("waive") and int(effect.get("delta") or 0) > 0:
+                season_key = str(effect.get("season") or "")
+                charge_allocation[season_key] = (int(charge_allocation.get(season_key) or 0)
+                                                 + int(effect["delta"]))
+        self.waiver_allocations[player_key] = {
+            "player": waived_name, "termination_season": target,
+            "allocation": charge_allocation or dict(allocation)}
         for effect in effects:
             season_key = effect.pop("season")
             self.add_effect(season_key, effect)
+        self._apply_setoff(raw, index, player_key, target)
+
+    def _service_years(self, raw: dict[str, Any], player: str, target: str) -> tuple[int, bool]:
+        for key in ("years_of_service_at_termination", "years_of_service",
+                    "service_years_at_termination"):
+            value = raw.get(key)
+            if isinstance(value, int) and value >= 0:
+                return value, False
+        derived = service_years_at_termination(self.con, player, target)
+        if derived is not None:
+            return derived, False
+        return 1, True
+
+    def _setoff_effects(self, raw: dict[str, Any], index: int, player_key: str,
+                        record: dict[str, Any], start_season: str) -> list[dict[str, Any]]:
+        player = str(record.get("player") or player_key)
+        termination = str(record.get("termination_season") or "")
+        allocation = {str(k): int(v) for k, v in (record.get("allocation") or {}).items()}
+        seasons = sorted(season for season in allocation
+                         if season in self.seasons and season >= start_season)
+        term_years = raw.get("subsequent_contract_years", raw.get("years"))
+        if isinstance(term_years, int) and term_years > 0:
+            seasons = seasons[:term_years]
+        compensation = compensation_map(raw, seasons)
+        if not compensation:
+            return []
+        years, service_assumed = self._service_years(raw, player, termination)
+        lines_result = cap_lines_for_season(self.con, termination)
+        lines = lines_result.get("lines") if lines_result.get("ok") else None
+        effects = []
+        for season in seasons:
+            amount = int(compensation.get(season) or 0)
+            if not amount:
+                continue
+            calculated, minimum = setoff_amount(amount, years, termination, lines)
+            applied_key = (player_key, season)
+            remaining = max(0, int(allocation.get(season) or 0)
+                            - int(self.setoff_applied.get(applied_key) or 0))
+            reduction = min(calculated, remaining)
+            if reduction <= 0:
+                continue
+            self.setoff_applied[applied_key] = int(self.setoff_applied.get(applied_key) or 0) + reduction
+            service_note = ("years of service were not derivable and are treated as one or more; "
+                            if service_assumed else "")
+            effects.append({"move": index, "kind": "setoff",
+                            "detail": f"{player} set-off reduction",
+                            "delta": -reduction, "roster_delta": 0,
+                            "exactness": "derived" if service_assumed else "exact",
+                            "season": season,
+                            "disclosure": (f"50% of subsequent compensation ${amount:,} above the "
+                                           f"termination-season minimum-salary offset ${minimum:,}; "
+                                           f"{service_note}the offset uses the {'zero' if years == 0 else 'one'}-year "
+                                           "minimum for the termination season and is capped by that season's dead-money allocation")})
+        return effects
+
+    def _apply_setoff(self, raw: dict[str, Any], index: int, player_key: str,
+                      start_season: str) -> None:
+        record = self.waiver_allocations.get(player_key)
+        if record is None:
+            return
+        record = dict(record)
+        if raw.get("termination_season"):
+            record["termination_season"] = str(raw.get("termination_season"))
+        for effect in self._setoff_effects(raw, index, player_key, record, start_season):
+            season = effect.pop("season")
+            self.add_effect(season, effect)
+
+    def _setoff(self, raw: dict[str, Any], index: int, target: str) -> None:
+        player = str(raw.get("player") or "").strip()
+        player_key = normalize_name(player)
+        if player_key not in self.waiver_allocations:
+            self.add_error(index, f"{player} has no in-scenario waiver allocation to set off")
+            return
+        self._apply_setoff(raw, index, player_key, target)
 
     def _option_decision(self, raw: dict[str, Any], index: int, target: str) -> None:
         player = str(raw.get("player") or "").strip()
