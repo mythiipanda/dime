@@ -40,7 +40,7 @@ SEEDERS = [
     ("stints", "seed_stints.py", ["--budget-seconds", "2700"], True),
     ("wowy_derived", "seed_wowy_derived.py", [], False),
     ("scoreboard", "seed_scoreboard_2025_26.py", [], False),
-    ("boxscores_incremental", "backfill.py", ["--seasons", "2026-27", "--incremental", "--no-lineups"], True),
+    ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "150", "--no-lineups"], True),
     ("four_factors", "seed_four_factors.py", ["--season"], True),
     ("shots", "seed_shots_2025_26.py", [], False),
     ("repair_shot_names", "repair_shot_names.py", [], False),
@@ -224,6 +224,12 @@ def check_counts(before: dict[str, int], after: dict[str, int],
     return not problems, problems
 
 
+def resolve_seeder_arg(arg: str, season: str, completed: str) -> str:
+    if arg == "{PRIOR_AND_CURRENT}":
+        return f"{completed},{season}" if completed and completed != season else season
+    return arg
+
+
 def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 dry_run: bool, env_extra: dict | None = None) -> list[str]:
     failures = []
@@ -232,13 +238,17 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
     env.setdefault("DIME_ENV", "dev")
     if env_extra:
         env.update(env_extra)
+    from datetime import date
+    from shared.tools._core import completed_season_for_date
+    completed = completed_season_for_date(date.today()) or ""
     for name, script, args, supports_dry in SEEDERS:
         if only and name not in only:
             continue
         cmd = [sys.executable, str(SCRIPTS_DIR / script)]
         if "--season" in args:
             cmd += ["--season", season]
-        cmd += [a for a in args if a != "--season"]
+        cmd += [resolve_seeder_arg(a, season, completed)
+                for a in args if a != "--season"]
         if dry_run and supports_dry:
             cmd.append("--dry-run")
         print(f"=== seeder {name}: {' '.join(cmd)}", flush=True)

@@ -289,3 +289,13 @@ def test_check_currency_completed_table_lagging_fails(tmp_path):
     hard, _ = rw.check_currency(db, "2026-27", "2025-26")
     assert any("silver_hist_player_seasons" in p for p in hard)
 
+def test_resolve_seeder_arg_prior_and_current():
+    assert rw.resolve_seeder_arg("{PRIOR_AND_CURRENT}", "2026-27", "2025-26") == "2025-26,2026-27"
+    assert rw.resolve_seeder_arg("{PRIOR_AND_CURRENT}", "2026-27", "2026-27") == "2026-27"
+    assert rw.resolve_seeder_arg("--incremental", "2026-27", "2025-26") == "--incremental"
+
+
+def test_boxscores_seeder_covers_completed_season():
+    entry = [s for s in rw.SEEDERS if s[0] == "boxscores_incremental"][0]
+    assert "{PRIOR_AND_CURRENT}" in entry[2]
+
