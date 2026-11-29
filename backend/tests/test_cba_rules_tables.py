@@ -165,3 +165,74 @@ def test_future_pick_seven_year_limit():
         "a 2034 pick traded in the 2026-27 league year is more than 7 drafts out")
     edge = _future_pick_issues("BOS", [{"year": 2033, "round": 1}], 2026)
     assert edge == [], f"2033 is exactly 7 drafts out from 2026 and must be legal: {edge}"
+
+
+def _signing(move):
+    from shared.tools.signing_rules import validate_signing
+    return validate_signing(move, team="BOS", payroll_before=150_000_000,
+                            lines=dict(LINES_2026_27), season="2026-27")
+
+
+def _bird_move(mechanism, amount, years, status="qualifying_veteran",
+               prior=10_000_000, eaps=15_163_000, yos=8):
+    return {
+        "mechanism": mechanism, "amount": amount, "years": years,
+        "years_of_service": yos,
+        "prior_team": "BOS",
+        "free_agent_status": status,
+        "prior_salary": prior,
+    }
+
+
+def test_bird_rights_signing_vectors():
+    ok = _signing(_bird_move("bird", 30_000_000, 5))
+    assert "bird" in (ok.get("legal_candidates") or []), (
+        f"5-year bird re-signing must be legal: {ok.get('outcome')}")
+    over_term = _signing(_bird_move("bird", 30_000_000, 6))
+    assert over_term["outcome"] == "illegal", "6-year bird contract must fail"
+    wrong_status = _signing(_bird_move("bird", 30_000_000, 4, status="non_qualifying_veteran"))
+    assert "bird" not in (wrong_status.get("legal_candidates") or []), (
+        "non-qualifying veterans carry no full Bird rights")
+    missing = _signing({"mechanism": "bird", "amount": 30_000_000,
+                        "years": 4, "years_of_service": 8})
+    assert missing.get("legal") is not True or missing.get("outcome") in (
+        "unknown", "legal_approximation"), (
+        "undeclared rights evidence must not validate as clean legal")
+
+
+def test_early_bird_ceiling_vectors():
+    ceiling_high_prior = max(int(10_000_000 * 175 / 100), int(14_510_000 * 105 / 100))
+    assert ceiling_high_prior == 17_500_000
+    at = _signing(_bird_move("early_bird", ceiling_high_prior, 2,
+                             status="early_qualifying_veteran"))
+    assert "early_bird" in (at.get("legal_candidates") or []), (
+        f"exact EB ceiling {ceiling_high_prior} must pass: {at.get('outcome')}")
+    over = _signing(_bird_move("early_bird", ceiling_high_prior + 1, 2,
+                               status="early_qualifying_veteran"))
+    assert "early_bird" not in (over.get("legal_candidates") or []), (
+        "one dollar over the EB ceiling must fail")
+    eaps_bound = max(int(5_000_000 * 175 / 100), int(14_510_000 * 105 / 100))
+    assert eaps_bound == 15_235_500
+    at_eaps = _signing(_bird_move("early_bird", eaps_bound, 3, prior=5_000_000,
+                                  status="early_qualifying_veteran"))
+    assert "early_bird" in (at_eaps.get("legal_candidates") or []), (
+        "EB ceiling is the GREATER of 175% prior or 105% EAPS")
+    one_year = _signing(_bird_move("early_bird", 10_000_000, 1,
+                                   status="early_qualifying_veteran"))
+    assert "early_bird" not in (one_year.get("legal_candidates") or []), (
+        "EB contracts must cover at least two seasons")
+
+
+def test_non_bird_ceiling_vectors():
+    ceiling = int(10_000_000 * 120 / 100)
+    assert ceiling == 12_000_000
+    at = _signing(_bird_move("non_bird", ceiling, 4, status="non_qualifying_veteran"))
+    assert "non_bird" in (at.get("legal_candidates") or [])
+    over = _signing(_bird_move("non_bird", ceiling + 1, 4, status="non_qualifying_veteran"))
+    assert "non_bird" not in (over.get("legal_candidates") or [])
+    min_floor = _signing(_bird_move("non_bird", 2_845_883, 2, prior=1_000_000,
+                                    status="non_qualifying_veteran", yos=5))
+    assert "non_bird" in (min_floor.get("legal_candidates") or []), (
+        "NB ceiling is the GREATER of 120% prior or the applicable minimum: "
+        "a 5-YOS player at exactly their minimum must pass despite 120% of "
+        "the 1,000,000 prior being far lower")
