@@ -299,3 +299,63 @@ def test_boxscores_seeder_covers_completed_season():
     entry = [s for s in rw.SEEDERS if s[0] == "boxscores_incremental"][0]
     assert "{PRIOR_AND_CURRENT}" in entry[2]
 
+
+
+def test_check_uniqueness_flags_duplicate_shot_events(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_shots (GAME_ID VARCHAR, GAME_EVENT_ID INTEGER)")
+    con.execute("INSERT INTO silver_shots VALUES ('0022500012', 478), ('0022500012', 478), ('0022500059', 45)")
+    con.close()
+    problems = rw.check_uniqueness(db)
+    assert any("silver_shots" in p for p in problems)
+
+
+def test_check_uniqueness_passes_when_events_unique(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_shots (GAME_ID VARCHAR, GAME_EVENT_ID INTEGER)")
+    con.execute("INSERT INTO silver_shots VALUES ('0022500012', 478), ('0022500059', 45)")
+    con.close()
+    assert rw.check_uniqueness(db) == []
+
+
+def test_shot_dedupe_sql_keeps_one_row_per_event(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_shots (GAME_ID VARCHAR, GAME_EVENT_ID INTEGER)")
+    con.execute("INSERT INTO silver_shots VALUES ('0022500012', 478), ('0022500012', 478), ('0022500059', 45)")
+    con.execute(
+        "DELETE FROM silver_shots WHERE rowid NOT IN ("
+        "SELECT MIN(rowid) FROM silver_shots GROUP BY GAME_ID, GAME_EVENT_ID)")
+    n = con.execute("SELECT COUNT(*) FROM silver_shots").fetchone()[0]
+    con.close()
+    assert n == 2
+def test_seeder_timeout_defaults_and_override():
+    assert rw.seeder_timeout_for("current_season") == 7500
+    assert rw.seeder_timeout_for("shots") == rw.DEFAULT_SEEDER_TIMEOUT_S
+    assert rw.seeder_timeout_for("nonexistent") == 3600
+
+
+def test_run_seeders_passes_per_seeder_timeout(tmp_path, monkeypatch):
+    seen = {}
+
+    class FakeProc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, env=None, cwd=None, capture_output=None, text=None,
+                 timeout=None):
+        script = Path(cmd[1]).name
+        seen[script] = timeout
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    seeders = [("current_season", "seed_current_season.py", [], True),
+               ("shots", "seed_shots.py", [], True)]
+    monkeypatch.setattr(rw, "SEEDERS", seeders)
+    failures = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False)
+    assert failures == []
+    assert seen["seed_current_season.py"] == 7500
+    assert seen["seed_shots.py"] == 3600

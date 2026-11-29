@@ -687,3 +687,19 @@ test("unauditedGapDisclosures narrates unsupported figures and skips acknowledge
   const acknowledged = unauditedGapDisclosures(audit, () => true);
   assert.deepEqual(acknowledged, []);
 });
+
+test("artifactKindSkeletons map demand tokens to validator-passing skeletons", async () => {
+  const { artifactKindSkeletons } = await import("./dist/verify-answer.js");
+  const { artifactRejectionReason } = await import("./dist/submit-tool.js");
+  for (const token of ["table", "compare", "chart", "scatter", "shot_chart", "memo", "card"]) {
+    const skeletons = artifactKindSkeletons([token]);
+    assert.ok(skeletons.length === 1, `${token} yields one skeleton`);
+    assert.equal(artifactRejectionReason(JSON.parse(skeletons[0])), null, `${token} skeleton passes artifact validation`);
+  }
+});
+
+test("artifactKindSkeletons ignores non-kind noise tokens and caps at three", async () => {
+  const { artifactKindSkeletons } = await import("./dist/verify-answer.js");
+  assert.deepEqual(artifactKindSkeletons(["visualization", "payload", "deliverable"]), []);
+  assert.ok(artifactKindSkeletons(["table", "compare", "chart", "scatter"]).length === 3);
+});
