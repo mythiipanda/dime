@@ -130,22 +130,32 @@ def summarize_team(
         "sensitivity": sensitivity,
     }
 
-def _resolve_team_abbr(raw: object) -> str | None:
-    from nba_api.stats.static import teams
+_STATIC_TEAMS: list | None = None
 
+
+def _static_teams() -> list:
+    global _STATIC_TEAMS
+    if _STATIC_TEAMS is None:
+        from nba_api.stats.static import teams
+
+        _STATIC_TEAMS = teams.get_teams()
+    return _STATIC_TEAMS
+
+
+def _resolve_team_abbr(raw: object) -> str | None:
     s = str(raw or "").strip().lower()
     if not s:
         return None
-    for t in teams.get_teams():
+    for t in _static_teams():
         if s == str(t.get("abbreviation") or "").lower():
             return str(t.get("abbreviation")).upper()
-    for t in teams.get_teams():
+    for t in _static_teams():
         if s == str(t.get("full_name") or "").lower():
             return str(t.get("abbreviation")).upper()
-    for t in teams.get_teams():
+    for t in _static_teams():
         if s == str(t.get("nickname") or "").lower():
             return str(t.get("abbreviation")).upper()
-    for t in teams.get_teams():
+    for t in _static_teams():
         if s == str(t.get("city") or "").lower():
             return str(t.get("abbreviation")).upper()
     return None

@@ -591,7 +591,22 @@ def _finalize_standard_expiration(state: dict, season: str | None) -> None:
     if expiry_start is not None and target_start is not None and expiry_start < target_start:
         _expire_standard_contract(state)
 
+_TWO_WAY_STATES_CACHE: dict = {}
+
+
 def two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
+    key = (id(con), str(season or ""))
+    cached = _TWO_WAY_STATES_CACHE.get(key)
+    if cached is not None:
+        return cached[1]
+    index = _compute_two_way_states(con, season, tables)
+    if len(_TWO_WAY_STATES_CACHE) > 64:
+        _TWO_WAY_STATES_CACHE.clear()
+    _TWO_WAY_STATES_CACHE[key] = (con, index)
+    return index
+
+
+def _compute_two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
     index: dict = {}
     all_rows = _all_transaction_rows(con, tables)
     ordered_rows = _transaction_two_way_rows(all_rows, season)
