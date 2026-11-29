@@ -60,6 +60,8 @@ from .schema import (
     _descriptor_freshness,
     _descriptor_shape,
     _digest_descriptor,
+    _digest_sidecar_read,
+    _digest_sidecar_write,
     _identity_lock,
     _stable_full_file_hexdigest,
     _tables_cache,

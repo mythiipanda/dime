@@ -142,23 +142,28 @@ def _static_teams() -> list:
     return _STATIC_TEAMS
 
 
+def _team_abbr_lookup() -> dict[str, str]:
+    teams = _static_teams()
+    lookup: dict[str, str] = {}
+    for key in ("abbreviation", "full_name", "nickname", "city"):
+        for t in teams:
+            value = str(t.get(key) or "").strip().lower()
+            if value and value not in lookup:
+                lookup[value] = str(t.get("abbreviation")).upper()
+    return lookup
+
+
+_TEAM_ABBR_LOOKUP: dict[str, str] | None = None
+
+
 def _resolve_team_abbr(raw: object) -> str | None:
+    global _TEAM_ABBR_LOOKUP
     s = str(raw or "").strip().lower()
     if not s:
         return None
-    for t in _static_teams():
-        if s == str(t.get("abbreviation") or "").lower():
-            return str(t.get("abbreviation")).upper()
-    for t in _static_teams():
-        if s == str(t.get("full_name") or "").lower():
-            return str(t.get("abbreviation")).upper()
-    for t in _static_teams():
-        if s == str(t.get("nickname") or "").lower():
-            return str(t.get("abbreviation")).upper()
-    for t in _static_teams():
-        if s == str(t.get("city") or "").lower():
-            return str(t.get("abbreviation")).upper()
-    return None
+    if _TEAM_ABBR_LOOKUP is None:
+        _TEAM_ABBR_LOOKUP = _team_abbr_lookup()
+    return _TEAM_ABBR_LOOKUP.get(s)
 
 def _read(row: dict[str, Any], margin: float) -> str | None:
     if row.get("low_sample"):
