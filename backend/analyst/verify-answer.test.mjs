@@ -617,3 +617,37 @@ test("isDataAsk precision table — positive and negative example asks", async (
       failures.push(`negative snagged (${name}): ${q}`);
   assert.deepEqual(failures, []);
 });
+
+test("ask coverage ignores constraint stipulations and format directives but keeps real asks", async () => {
+  const { auditAskCoverage } = await import("./dist/verify-answer.js");
+  const input = { blocks: [{ text: "The answer discusses nothing relevant at all, plain filler." }], artifacts: [] };
+  const stipulations = [
+    "Treat raw row sums as the stipulated team salary, ignoring holds, bonuses, dead money, roster charges and all other transactions.",
+    "Assume both restrictions apply throughout this transaction.",
+    "Use silver_hist_possessions for possession counts.",
+    "Count only regular-season games in the pool.",
+    "Report per-100 numbers to one decimal.",
+  ];
+  for (const clause of stipulations)
+    assert.deepEqual(auditAskCoverage(clause, input), [], `stipulation flagged: ${clause}`);
+  const asks = [
+    "Which five-man lineup dominated the 2025 playoffs?",
+    "Explain how garbage-time filtering changes each team's apparent offensive rating.",
+  ];
+  for (const clause of asks)
+    assert.ok(auditAskCoverage(clause, input).length > 0, `real ask missed: ${clause}`);
+});
+
+test("entity recall does not treat the minutes stat MIN as the Minnesota tricode", async () => {
+  const { auditEntityRecall } = await import("./dist/verify-answer.js");
+  const input = { blocks: [{ text: "LeBron James played 1838 total minutes this season." }], artifacts: [] };
+  assert.deepEqual(
+    auditEntityRecall("Compute the naive inflated MIN leaderboard for 2024-25.", input),
+    []
+  );
+  const noWolves = { blocks: [{ text: "Denver leads the league." }], artifacts: [] };
+  assert.deepEqual(
+    auditEntityRecall("Compare Minnesota and Denver defensive ratings.", noWolves),
+    ["MIN"]
+  );
+});
