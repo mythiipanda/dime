@@ -15,21 +15,20 @@ SEASON = "2025-26"
 
 def _sample_rows():
     return [
-        ("Zero GP Zombie", "ZZZ", 0, 600.0, 115.0, 120.0, "2025-26"),
-        ("Low Floor 499", "XYZ", 40, 499.0, 119.0, 110.0, "2025-26"),
-        ("Hard Floor 500", "ABC", 40, 500.0, 118.0, 111.0, "2025-26"),
-        ("Default 999", "DEF", 40, 999.0, 117.5, 112.0, "2025-26"),
-        ("Default 1000", "GHI", 82, 1000.0, 117.0, 113.0, "2025-26"),
-        ("Caller Floor 1500", "JKL", 60, 1500.0, 116.0, 114.0, "2025-26"),
-        ("Clamp Ceil 4000", "MNO", 82, 4000.0, 110.0, 140.0, "2025-26"),
-        ("Mid 1000 A", "PQR", 80, 1000.0, 112.0, 121.0, "2025-26"),
-        ("Mid 1200 B", "STU", 40, 1200.0, 112.0, 122.0, "2025-26"),
-        ("Def Low", "VWX", 50, 1000.0, 105.0, 95.0, "2025-26"),
-        ("Def High", "YZA", 50, 1100.0, 106.0, 104.0, "2025-26"),
-        ("Other Season", "OLD", 82, 2000.0, 130.0, 130.0, "2024-25"),
-        ("Display Probe", "DSP", 40, 1200.0, 111.0, 123.0, "2025-26"),
+        ("Zero GP Zombie", "ZZZ", 0, 30.0, 115.0, 120.0, "2025-26"),
+        ("Low Floor 499", "XYZ", 40, 12.4, 119.0, 110.0, "2025-26"),
+        ("Hard Floor 500", "ABC", 40, 12.5, 118.0, 111.0, "2025-26"),
+        ("Default 999", "DEF", 40, 24.9, 117.5, 112.0, "2025-26"),
+        ("Default 1000", "GHI", 50, 20.0, 117.0, 113.0, "2025-26"),
+        ("Caller Floor 1500", "JKL", 60, 25.0, 116.0, 114.0, "2025-26"),
+        ("Clamp Ceil 4000", "MNO", 82, 48.8, 110.0, 140.0, "2025-26"),
+        ("Mid 1000 A", "PQR", 80, 12.5, 112.0, 121.0, "2025-26"),
+        ("Mid 1200 B", "STU", 40, 30.0, 112.0, 122.0, "2025-26"),
+        ("Def Low", "VWX", 50, 20.0, 105.0, 95.0, "2025-26"),
+        ("Def High", "YZA", 50, 22.0, 106.0, 104.0, "2025-26"),
+        ("Other Season", "OLD", 82, 24.4, 130.0, 130.0, "2024-25"),
+        ("Display Probe", "DSP", 40, 30.0, 111.0, 123.0, "2025-26"),
     ]
-
 
 @pytest.fixture()
 def warehouse(tmp_path, monkeypatch):
@@ -127,14 +126,11 @@ def test_mpg_and_minutes_display(warehouse):
     assert probe["MINUTES"] == 1200
 
 
-def test_zero_gp_mpg_is_zero(warehouse):
+def test_zero_gp_never_qualifies(warehouse):
     result = _league.get_player_ratings.invoke(
         {"season": SEASON, "metric": "offense", "min_minutes": 500}
     )
-    by_name = {row["PLAYER"]: row for row in result["rows"]}
-    zombie = by_name["Zero GP Zombie"]
-    assert zombie["MPG"] == 0
-    assert zombie["MINUTES"] == 600
+    assert "Zero GP Zombie" not in _names(result)
 
 
 def test_limit_preserved(warehouse):

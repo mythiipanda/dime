@@ -234,7 +234,7 @@ def get_player_ratings(
     try:
         raw = con.execute(
             f"SELECT PLAYER_NAME, TEAM_ABBREVIATION, GP, MIN, {column} "
-            "FROM silver_advanced WHERE _season = ? AND MIN >= ? "
+            "FROM silver_advanced WHERE _season = ? AND MIN * GP >= ? "
             f"ORDER BY {column} {direction}, MIN DESC",
             [season, min_minutes],
         ).fetchall()
@@ -242,7 +242,7 @@ def get_player_ratings(
         con.close()
     rows = [
         {"RANK": rank, "PLAYER": row[0], "TEAM": row[1], "GP": row[2],
-         "MPG": (row[3] / row[2]) if row[2] else 0, "MINUTES": round(row[3]), column: row[4]}
+         "MPG": round(row[3], 1), "MINUTES": round((row[3] or 0) * (row[2] or 0)), column: row[4]}
         for rank, row in enumerate(raw, 1)
     ]
     rows, cap_meta = pkg.apply_row_cap(rows, limit, {}, table_hint="silver_advanced")
