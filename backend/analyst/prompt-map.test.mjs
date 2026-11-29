@@ -96,3 +96,7 @@ test("single-player on/off split asks route to silver_on_off, not tracking or sh
   assert.match(runtimeSource, /silver_on_off/);
   assert.match(runtimeSource, /on\/off[^.]{0,200}silver_on_off|silver_on_off[^.]{0,200}on\/off/i);
 });
+
+test("multi-player impact comparisons route to one sql_exec over silver_impact, never per-player get_impact_rank fanout", () => {
+  assert.match(runtimeSource, /silver_impact[^.]{0,300}(comparison|compare|combined|multi)/i);
+});
