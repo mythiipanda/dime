@@ -1,3 +1,6 @@
+import hashlib
+import json
+
 import duckdb
 import pytest
 
@@ -1082,6 +1085,203 @@ def test_two_way_waiver_does_not_feed_standard_termination_inference():
     ], "Two Way Waived", 950005)
     assert state["active_team"] == "BOS"
     assert state["terminations"] == []
+
+
+def _claim_ownership_con(final_waive=False):
+    con = duckdb.connect()
+    _salary_table(con)
+    con.executemany(
+        "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+        [
+            ("Claimed Ownership", "BOS", 950006, 10_000_000, 10_000_000,
+             20_000_000, 10_000_000, "2026-27", "roster"),
+            ("Claimed Ownership", "LAL", 950006, 10_000_000, 10_000_000,
+             20_000_000, 10_000_000, "2026-27", "roster"),
+        ])
+    _transaction_table(con)
+    rows = [
+        ("2026-07-01", "Signing", "claimed-ownership", 950006,
+         "celtics", 1610612738,
+         "Boston Celtics signed forward Claimed Ownership.", "2026-27"),
+        ("2026-10-19", "Waive", "claimed-ownership", 950006,
+         "celtics", 1610612738,
+         "Boston Celtics waived forward Claimed Ownership.", "2026-27"),
+        ("2026-10-21", "AwardOnWaivers", "claimed-ownership", 950006,
+         "lakers", 1610612747,
+         "Los Angeles Lakers claimed forward Claimed Ownership off waivers.", "2026-27"),
+    ]
+    if final_waive:
+        rows.append(
+            ("2026-11-01", "Waive", "claimed-ownership", 950006,
+             "lakers", 1610612747,
+             "Los Angeles Lakers waived forward Claimed Ownership.", "2026-27"))
+    con.executemany("INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)", rows)
+    return con
+
+
+def _claimed_status_row(team):
+    return {"PLAYER_NAME": "Claimed Ownership", "TEAM": team, "PLAYER_ID": 950006,
+            "salary": 10_000_000, "SALARY_2026_27": 10_000_000,
+            "GUARANTEED": 20_000_000, "SALARY_2027_28": 10_000_000,
+            "_season": "2026-27", "ROW_KIND": "roster"}
+
+
+def test_standard_waiver_claim_explicit_roster_rows_follow_claiming_team_ownership():
+    con = _claim_ownership_con()
+    try:
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Claimed Ownership", 950006)
+        stale_status = salary_row_cap_status(_claimed_status_row("BOS"), state, "BOS", "2026-27")
+        live_status = salary_row_cap_status(_claimed_status_row("LAL"), state, "LAL", "2026-27")
+        bos_total, bos_roster, bos_dead = _payroll("BOS", con, "2026-27")
+        lal_total, lal_roster, lal_dead = _payroll("LAL", con, "2026-27")
+    finally:
+        con.close()
+    assert state["standard_team"] == "LAL"
+    assert state["owner_team"] == "LAL"
+    assert stale_status["standard_team_mismatch"] is True
+    assert stale_status["counts_as_standard"] is False
+    assert stale_status["dead_entry"] is None
+    assert live_status["standard_team_mismatch"] is False
+    assert live_status["counts_as_standard"] is True
+    assert bos_total == 0
+    assert bos_roster == []
+    assert bos_dead == []
+    assert lal_total == 10_000_000
+    assert [row["player"] for row in lal_roster] == ["Claimed Ownership"]
+    assert lal_dead == []
+
+
+def test_claimed_contract_later_waived_by_claiming_team_leaves_waiving_team_clean():
+    con = _claim_ownership_con(final_waive=True)
+    try:
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Claimed Ownership", 950006)
+        bos_total, bos_roster, bos_dead = _payroll("BOS", con, "2026-27")
+        lal_total, lal_roster, lal_dead = _payroll("LAL", con, "2026-27")
+    finally:
+        con.close()
+    assert state["owner_team"] == "LAL"
+    assert [(row["team"], row["waive_date"]) for row in state["terminations"]] == [
+        ("LAL", "2026-11-01")]
+    assert bos_total == 0
+    assert bos_roster == []
+    assert bos_dead == []
+    assert lal_total == 0
+    assert lal_roster == []
+    assert len(lal_dead) == 1
+    assert lal_dead[0]["team"] == "LAL"
+    assert lal_dead[0]["salary"] is None
+    assert lal_dead[0]["amount_unknown"] is True
+
+
+@pytest.mark.parametrize(
+    "future,guaranteed,expected_salary,expected_total",
+    [(None, 2_000_000, 2_000_000, 2_000_000),
+     (2_000_000, 4_000_000, None, 0)])
+def test_post_conversion_two_way_waive_uses_standard_dead_money_rules(
+        future, guaranteed, expected_salary, expected_total):
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+            ("Converted Then Waived", "DAL", 950007, 2_000_000, 2_000_000,
+             guaranteed, future, "2026-27", "roster"))
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-07-01", "Signing", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks signed forward Converted Then Waived to a Two-Way Contract.",
+                 "2026-27"),
+                ("2026-10-01", "ContractConverted", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks converted the contract of forward Converted Then Waived to an NBA Contract.",
+                 "2026-27"),
+                ("2026-11-01", "Waive", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks waived forward Converted Then Waived.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Converted Then Waived", 950007)
+        total, roster, dead = _payroll("DAL", con, "2026-27")
+    finally:
+        con.close()
+    assert state["waives"][0]["contract_kind"] == "standard"
+    assert state["terminations"][0]["team"] == "DAL"
+    assert total == expected_total
+    assert roster == []
+    assert len(dead) == 1
+    assert dead[0]["team"] == "DAL"
+    assert dead[0]["salary"] == expected_salary
+    if expected_salary is None:
+        assert dead[0]["amount_unknown"] is True
+    else:
+        assert "amount_unknown" not in dead[0]
+
+
+def _claim_conversion_reconstruction_bytes():
+    con = duckdb.connect()
+    try:
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-07-01", "Signing", "claimed-ownership", 950006,
+                 "celtics", 1610612738,
+                 "Boston Celtics signed forward Claimed Ownership.", "2026-27"),
+                ("2026-10-19", "Waive", "claimed-ownership", 950006,
+                 "celtics", 1610612738,
+                 "Boston Celtics waived forward Claimed Ownership.", "2026-27"),
+                ("2026-10-21", "AwardOnWaivers", "claimed-ownership", 950006,
+                 "lakers", 1610612747,
+                 "Los Angeles Lakers claimed forward Claimed Ownership off waivers.", "2026-27"),
+                ("2026-11-01", "Waive", "claimed-ownership", 950006,
+                 "lakers", 1610612747,
+                 "Los Angeles Lakers waived forward Claimed Ownership.", "2026-27"),
+                ("2026-07-01", "Signing", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks signed forward Converted Then Waived to a Two-Way Contract.",
+                 "2026-27"),
+                ("2026-10-01", "ContractConverted", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks converted the contract of forward Converted Then Waived to an NBA Contract.",
+                 "2026-27"),
+                ("2026-11-01", "Waive", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks waived forward Converted Then Waived.", "2026-27"),
+                ("2026-07-01", "Signing", "traded-chain", 950008,
+                 "hawks", 1610612737,
+                 "Atlanta Hawks signed forward Traded Chain.", "2026-27"),
+                ("2026-09-01", "Trade", "traded-chain", 950008,
+                 "celtics", 1610612738,
+                 "Boston Celtics received forward Traded Chain.", "2026-27"),
+                ("2026-11-01", "Waive", "traded-chain", 950008,
+                 "celtics", 1610612738,
+                 "Boston Celtics waived forward Traded Chain.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        entries = states.get(("meta", "states"), [])
+        payload = {
+            "coverage": states.get(("meta", "transaction_coverage")),
+            "entries": [
+                {"ids": sorted(entry["ids"]), "names": sorted(entry["names"]),
+                 "state": entry["state"]}
+                for entry in entries
+            ],
+        }
+        return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()
+    finally:
+        con.close()
+
+
+def test_transaction_reconstruction_is_byte_identical_under_reseed():
+    first = _claim_conversion_reconstruction_bytes()
+    second = _claim_conversion_reconstruction_bytes()
+    assert first == second
+    assert hashlib.sha256(first).hexdigest() == hashlib.sha256(second).hexdigest()
 
 
 def _horizon_two_way_con():
