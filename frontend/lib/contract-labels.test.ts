@@ -25,3 +25,15 @@ test("unknown machine strings never render raw", () => {
   assert.equal(contractLabel(null), "contract");
   assert.equal(contractLabel(undefined), "contract");
 });
+
+test("faTypeLabel humanizes free-agency status enums and never renders raw keys", async () => {
+  const { faTypeLabel } = await import("./contract-labels");
+  assert.equal(faTypeLabel("ufa"), "unrestricted");
+  assert.equal(faTypeLabel("rfa"), "restricted");
+  assert.equal(faTypeLabel("team_option"), "team option");
+  assert.equal(faTypeLabel("player_option"), "player option");
+  assert.equal(faTypeLabel("two_way"), "two-way");
+  assert.equal(faTypeLabel("some_future_machine_key"), "free agent");
+  assert.equal(faTypeLabel(""), "free agent");
+  assert.equal(faTypeLabel(null), "free agent");
+});

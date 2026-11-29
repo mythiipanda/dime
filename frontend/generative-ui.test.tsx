@@ -344,7 +344,7 @@ test("cap_summary markup renders payroll movement, room rows, issues and restric
   assert.match(html, /over second apron/);
   assert.match(html, /sign Nikola Jokić-Valančiūnas/);
   assert.match(html, /second apron/);
-  assert.match(html, /Resolved server-side/);
+  assert.match(html, /Cap-projection evaluation, resolved server-side/);
 });
 
 test("cap_summary copy text carries payroll, room rows, steps and issues", () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, MotionConfig } from "motion/react";
+import { humanDate } from "@/lib/provenance";
 
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { describeScenarioMove } from "@/lib/capsheet-fixture";
@@ -91,9 +92,9 @@ export default function ScenarioMoveList({
                 {meta?.verdict != null && (
                   <span
                     className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
-                    title={meta.evaluated_at ? `Both teams' states frozen at evaluation · ${meta.evaluated_at.slice(0, 10)}` : "Both teams' states frozen at evaluation"}
+                    title={meta.evaluated_at ? `Both teams' states frozen at evaluation · ${humanDate(meta.evaluated_at)}` : "Both teams' states frozen at evaluation"}
                   >
-                    {meta.verdict ? "legal" : "illegal"} at import{meta.evaluated_at ? ` · ${meta.evaluated_at.slice(0, 10)}` : ""}
+                    {meta.verdict ? "legal" : "illegal"} at import{meta.evaluated_at ? ` · ${humanDate(meta.evaluated_at)}` : ""}
                   </span>
                 )}
               </div>
