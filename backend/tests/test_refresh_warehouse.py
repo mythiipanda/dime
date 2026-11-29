@@ -223,3 +223,30 @@ def test_check_freshness_hard_fail_for_non_blocked_table(tmp_path):
     hard, warnings = check_freshness(path, "2026-27")
     assert any("silver_boxscores" in p for p in hard)
     assert not warnings
+
+def test_check_counts_exempt_table_small_shrink_passes(tmp_path):
+    ok, _ = rw.check_counts({"silver_injuries": 100}, {"silver_injuries": 96}, False)
+    assert ok
+
+
+def test_check_counts_exempt_table_beyond_tolerance_fails(tmp_path):
+    ok, problems = rw.check_counts({"silver_leaders_fg_pct": 100}, {"silver_leaders_fg_pct": 94}, False)
+    assert not ok
+    assert any("silver_leaders_fg_pct" in p for p in problems)
+
+
+def test_check_counts_nonexempt_small_shrink_still_fails(tmp_path):
+    ok, problems = rw.check_counts({"silver_hist_boxscores": 100}, {"silver_hist_boxscores": 99}, False)
+    assert not ok
+
+
+def test_check_counts_exempt_table_drop_still_fails(tmp_path):
+    ok, problems = rw.check_counts({"silver_injuries": 5}, {}, False)
+    assert not ok
+    assert any("dropped" in p for p in problems)
+
+
+def test_check_counts_exempt_exact_tolerance_boundary(tmp_path):
+    ok, _ = rw.check_counts({"silver_leaders_ft_pct": 100}, {"silver_leaders_ft_pct": 95}, False)
+    assert ok
+
