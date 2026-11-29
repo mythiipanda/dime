@@ -189,6 +189,33 @@ def test_materialize_games_skips_completed_entities(dbs):
     assert (done, skipped, failed) == (0, 1, 0)
 
 
+def test_schema_evolution_reprocesses_watermarked_games(dbs):
+    source, target = dbs
+    done, skipped, failed = seed._materialize_games(
+        ["2025-26"], {"2025-26": [GAME]}, str(source))
+    assert (done, skipped, failed) == (1, 0, 0)
+    con = duckdb.connect(str(target))
+    try:
+        con.execute("ALTER TABLE silver_stints DROP COLUMN poss_home")
+        con.execute("ALTER TABLE silver_stints DROP COLUMN poss_away")
+    finally:
+        con.close()
+    store.warehouse_tables_cache_clear() if hasattr(store, "warehouse_tables_cache_clear") else None
+    done, skipped, failed = seed._materialize_games(
+        ["2025-26"], {"2025-26": [GAME]}, str(source))
+    assert (done, skipped, failed) == (1, 0, 0), (
+        "a watermarked game whose rows predate the possession-count schema "
+        "must reprocess instead of skipping")
+    con = duckdb.connect(str(target), read_only=True)
+    try:
+        populated = con.execute(
+            "SELECT COUNT(*) FROM silver_stints WHERE game_id = ? "
+            "AND poss_home IS NOT NULL", [GAME]).fetchone()[0]
+    finally:
+        con.close()
+    assert populated == 2
+
+
 def test_materialize_games_budget_stops_cleanly(dbs):
     source, _ = dbs
     done, skipped, failed = seed._materialize_games(
