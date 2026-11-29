@@ -793,8 +793,11 @@ def _bird_candidate(mechanism: str, move: dict[str, Any],
             if mechanism == "early_bird":
                 eaps = _PRIOR_YEAR_EAPS.get(str(season))
                 if eaps is None:
-                    ceiling = int(Fraction(prior * 175, 100))
-                    missing.append("prior_year_eaps")
+                    ceiling_floor = int(Fraction(prior * 175, 100))
+                    if amount <= ceiling_floor:
+                        ceiling = ceiling_floor
+                    else:
+                        missing.append("prior_year_eaps")
                 else:
                     ceiling = max(int(Fraction(prior * 175, 100)),
                                   int(Fraction(int(eaps) * 105, 100)))
@@ -814,7 +817,8 @@ def _bird_candidate(mechanism: str, move: dict[str, Any],
                           refs=refs, violations=violations)
     if missing:
         return _candidate(
-            mechanism, True, "",
+            mechanism, False,
+            "amount ceiling unverified: missing " + ", ".join(missing),
             unknown=True, refs=refs,
             violations=["amount ceiling unverified: missing "
                         + ", ".join(missing)])

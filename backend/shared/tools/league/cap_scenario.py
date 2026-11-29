@@ -40,6 +40,7 @@ from ..cap_rules import (
     transition_tpe_active as _transition_tpe_active,
 )
 from ..signing_rules import (
+    SIGNING_MECHANISMS,
     SIGNING_PROXY_DISCLOSURE,
     SIGNING_VALIDATION_VERSION,
     WAREHOUSE_EXCEPTION_AMOUNT_BASIS,
@@ -67,19 +68,80 @@ def _parse_amount(text: str) -> int | None:
     return int(round(value))
 
 
-def _parse_signings(text: str) -> tuple[list[tuple[str, int]], list[str]]:
-    signings: list[tuple[str, int]] = []
+_SIGNING_EXTRAS_RE = _re.compile(r"^(?P<amount>[^\[]*?)\s*(?:\[(?P<extras>[^\]]*)\])?$")
+
+
+def _parse_signing_extras(text: str) -> tuple[dict[str, Any], list[str]]:
+    extras: dict[str, Any] = {}
     bad: list[str] = []
-    for i, item in enumerate(
-            [x.strip() for x in _SPLIT_RE.split(str(text or "")) if x.strip()], 1):
+    for part in [p.strip() for p in str(text or "").split(";") if p.strip()]:
+        low = part.lower()
+        if low in SIGNING_MECHANISMS:
+            extras["mechanism"] = low
+        elif low.startswith("years="):
+            try:
+                years = int(low.split("=", 1)[1])
+                if years < 1:
+                    raise ValueError
+                extras["years"] = years
+            except ValueError:
+                bad.append(part)
+        elif low.startswith("prior="):
+            extras["prior_team"] = part.split("=", 1)[1].strip()
+        elif low.startswith("psalary="):
+            amount = _parse_amount(part.split("=", 1)[1])
+            if amount is None:
+                bad.append(part)
+            else:
+                extras["prior_salary"] = amount
+        else:
+            bad.append(part)
+    return extras, bad
+
+
+def _parse_signings(text: str) -> tuple[list[dict[str, Any]], list[str]]:
+    signings: list[dict[str, Any]] = []
+    bad: list[str] = []
+    for item in [x.strip() for x in _SPLIT_RE.split(str(text or "")) if x.strip()]:
         name, amount_text = (item.split("=", 1) + [""])[:2] if "=" in item else ("", item)
-        amount = _parse_amount(amount_text)
+        m = _SIGNING_EXTRAS_RE.fullmatch(amount_text.strip())
+        if m is None:
+            bad.append(item)
+            continue
+        amount = _parse_amount(m.group("amount"))
+        extras, extra_bad = _parse_signing_extras(m.group("extras") or "")
+        bad.extend(f"{item} ({part})" for part in extra_bad)
         if amount is None:
             bad.append(item)
         else:
-            signings.append((str(name).strip()
-                             or f"${amount / 1_000_000:g}M signing", amount))
+            signings.append({"name": str(name).strip()
+                             or f"${amount / 1_000_000:g}M signing",
+                             "amount": amount, **extras})
     return signings, bad
+
+
+def _prior_season_salary(con: Any, player: str, season: str) -> int | None:
+    try:
+        start = int(str(season)[:4]) - 1
+    except (ValueError, TypeError):
+        return None
+    col = f"SALARY_{start}_{str(start + 1)[-2:]}"
+    try:
+        cols = {r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()}
+    except Exception:
+        return None
+    if col not in cols:
+        return None
+    like = "%" + "%".join(str(player).split()[:2]) + "%"
+    try:
+        row = con.execute(
+            f'SELECT "{col}" FROM silver_salaries WHERE PLAYER_NAME ILIKE ? '
+            f'AND "{col}" IS NOT NULL LIMIT 1', [like]).fetchone()
+    except Exception:
+        return None
+    if row is None or row[0] is None:
+        return None
+    return int(row[0])
 
 
 def _legacy_move_delta(move: dict[str, Any]) -> int:
@@ -103,10 +165,11 @@ def _legacy_hold_active_in_baseline(row: dict[str, Any]) -> bool:
 
 
 def _pending_option_signing_error(hold_rows: list[dict[str, Any]],
-                                  sign_rows: list[tuple[str, int]]) -> str | None:
+                                  sign_rows: list[dict[str, Any]]) -> str | None:
     hold_index = {normalize_name(row.get("player") or row.get("PLAYER_NAME")): row
                   for row in hold_rows if row.get("player") or row.get("PLAYER_NAME")}
-    for name, _amount in sign_rows:
+    for sign_row in sign_rows:
+        name = sign_row["name"]
         row = hold_index.get(normalize_name(name))
         if row is None:
             continue
@@ -149,9 +212,15 @@ def _validate_legacy_signings(team: str, moves: list[dict[str, Any]],
         validation_team_salary = running_team_salary
         if hold is not None and normalize_name(hold.get("player")) not in extinguished_holds:
             validation_team_salary -= int(hold.get("cap_hold") or 0)
+        raw_signing: dict[str, Any] = {
+            "kind": "signing", "player": move.get("player"),
+            "amount": move.get("amount"),
+            "mechanism": str(move.get("mechanism") or "auto")}
+        for key in ("years", "prior_team", "prior_salary", "free_agent_status"):
+            if move.get(key) is not None:
+                raw_signing[key] = move[key]
         validation = validate_signing(
-            {"kind": "signing", "player": move.get("player"),
-             "amount": move.get("amount"), "mechanism": "auto"},
+            raw_signing,
             team=team, payroll_before=running, lines=lines,
             exception_state=state, active_hard_caps=active_hard_caps,
             season=season, team_salary_before=validation_team_salary,
@@ -181,7 +250,7 @@ def _validate_legacy_signings(team: str, moves: list[dict[str, Any]],
                 running_team_salary -= int(hold.get("cap_hold") or 0)
     if validations:
         advisory.append(
-            "legacy comma-string signings are grouped compatibility inputs with mechanism auto and one-year terms; caller chronological ordering cannot be represented")
+            "comma-string signings are grouped inputs: undeclared mechanisms validate as auto and undeclared terms as one-year; caller chronological ordering cannot be represented")
     return {"validations": validations, "state": state, "blocking": blocking,
             "advisory": advisory, "hard_cap": _merge_cap_labels(*triggers)}
 
@@ -232,9 +301,15 @@ def _trade_matching_result(team: str, trade_names: list[str],
 
 
 @tool(description='Cap-scenario arithmetic for one team. "signings" takes '
-    'comma-separated amounts or name=amount pairs like "Player=12M, 3000000"; '
-    'this compatibility grammar is validated as mechanism auto with a one-year '
-    'term and cannot represent chronological ordering or declared exception state. '
+    'comma-separated amounts or name=amount pairs like "Player=12M, 3000000". '
+    'A signing may declare its CBA mechanism and terms in square brackets, '
+    'e.g. "Player=40M[bird;years=4]" or "Player=12M[non_bird;prior=BOS;psalary=9M]": '
+    'mechanisms are auto, cap_room, bird, early_bird, non_bird, ntmle, tmle, '
+    'room_exception, bae, minimum, sign_and_trade; bird-family declarations are '
+    'validated against the CBA raise ceilings using the player\'s prior-season '
+    'salary from the warehouse when not overridden with psalary=. Undeclared '
+    'mechanisms validate as auto and undeclared terms as one-year; the grammar '
+    'cannot represent chronological ordering or declared exception state. '
     '"in_players" adds real contracts by name (league-wide lookup). '
     '"trade_out_players" removes roster salary only when those players are '
     'actually traded away. "waive_players" waives roster players; guaranteed '
@@ -382,9 +457,26 @@ def get_cap_scenario(team: str = "", signings: str = "",
             amount = int((row or {}).get("salary") or 0)
             moves.append(waiver_move(con, team, name, amount, season, stretch,
                                      waiver_tails.get(name), waiver_timing))
-        for name, amount in sign_rows:
-            moves.append({"kind": "signing", "detail": f"sign {name}",
-                          "amount": amount, "player": name})
+        for sign_row in sign_rows:
+            name, amount = sign_row["name"], sign_row["amount"]
+            move: dict[str, Any] = {"kind": "signing", "detail": f"sign {name}",
+                                    "amount": amount, "player": name}
+            for key in ("mechanism", "years", "prior_team", "prior_salary"):
+                if sign_row.get(key) is not None:
+                    move[key] = sign_row[key]
+            if move.get("mechanism") in ("bird", "early_bird", "non_bird"):
+                move.setdefault("prior_team", team)
+                move.setdefault("free_agent_status", {
+                    "bird": "qualifying_veteran",
+                    "early_bird": "early_qualifying_veteran",
+                    "non_bird": "non_qualifying_veteran"}[move["mechanism"]])
+                prior = move.get("prior_salary")
+                if prior is None:
+                    prior = _prior_season_salary(con, name, season)
+                    if prior is not None:
+                        move["prior_salary"] = prior
+                        move["prior_salary_basis"] = "warehouse_prior_season_salary"
+            moves.append(move)
         for side in in_sides:
             moves.append({"kind": "trade_in",
                           "detail": f"in {side['player']} (from {side['from']})",
@@ -394,8 +486,8 @@ def get_cap_scenario(team: str = "", signings: str = "",
         charge_inputs = _cap_room_charge_inputs(con, team, season)
     hold_names = {normalize_name(row.get("player") or row.get("PLAYER_NAME"))
                   for row in hold_rows if row.get("player") or row.get("PLAYER_NAME")}
-    signed_holds = {normalize_name(name) for name, _amount in sign_rows
-                    if normalize_name(name) in hold_names}
+    signed_holds = {normalize_name(row["name"]) for row in sign_rows
+                    if normalize_name(row["name"]) in hold_names}
     holds_before_detail, cap_holds_before, hold_count_before = _hold_inclusion(
         hold_rows, set(), set())
     holds_after_detail, cap_holds_after, hold_count_after = _hold_inclusion(
