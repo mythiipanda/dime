@@ -40,7 +40,7 @@ SEEDERS = [
     ("stints", "seed_stints.py", ["--budget-seconds", "2700"], True),
     ("wowy_derived", "seed_wowy_derived.py", [], False),
     ("scoreboard", "seed_scoreboard_2025_26.py", [], False),
-    ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "150", "--no-lineups"], True),
+    ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "150", "--no-lineups", "--workers", "4"], True),
     ("four_factors", "seed_four_factors.py", ["--season"], True),
     ("shots", "seed_shots_2025_26.py", [], False),
     ("repair_shot_names", "repair_shot_names.py", [], False),
