@@ -31,6 +31,16 @@ def main() -> int:
         seasons += 1
         print(f"combine {year}: {n} rows", flush=True)
         time.sleep(1)
+    with store.connect() as con:
+        dupes = con.execute(
+            "SELECT COUNT(*) - COUNT(DISTINCT (PLAYER_NAME, _season)) "
+            "FROM silver_combine").fetchone()[0]
+        if dupes:
+            con.execute(
+                "DELETE FROM silver_combine WHERE rowid NOT IN ("
+                "SELECT MIN(rowid) FROM silver_combine "
+                "GROUP BY PLAYER_NAME, _season)")
+            print(f"dedupe removed {dupes} duplicate combine rows", flush=True)
     print(f"{TABLE}: {seasons} seasons, {total} rows")
     if seasons < MIN_SEASONS:
         print(f"FAIL: only {seasons} seasons seeded")

@@ -413,6 +413,7 @@ def check_currency(warehouse: Path, season: str, completed: str) -> tuple[bool, 
 UNIQUENESS_KEYS = {
     "silver_shots": "(GAME_ID, GAME_EVENT_ID)",
     "silver_team_games": "(Team_ID, Game_ID)",
+    "silver_combine": "(PLAYER_NAME, _season)",
 }
 
 
