@@ -234,6 +234,29 @@ def _completed_entities(season):
         con.close()
 
 
+def _schema_incomplete_games(season, planned):
+    try:
+        con = duckdb.connect(str(store.DB_PATH), read_only=True)
+    except Exception:
+        return set()
+    try:
+        if TABLE not in _tables(con):
+            return set()
+        cols = {r[0] for r in con.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = ?", [TABLE]).fetchall()}
+        if not {"poss_home", "poss_away"} <= cols:
+            return set(planned)
+        return {r[0] for r in con.execute(
+            f"SELECT DISTINCT game_id FROM {TABLE} "
+            "WHERE _season = ? AND (poss_home IS NULL OR poss_away IS NULL)",
+            [season]).fetchall() if r[0]}
+    except Exception:
+        return set()
+    finally:
+        con.close()
+
+
 def _materialize_games(seasons, games, source_db, budget_seconds=0):
     done = skipped = failed = 0
     started = time.monotonic()
@@ -244,7 +267,7 @@ def _materialize_games(seasons, games, source_db, budget_seconds=0):
     con = duckdb.connect(str(source_db), read_only=True)
     try:
         for season in sorted(seasons, reverse=True):
-            completed = _completed_entities(season)
+            completed = _completed_entities(season) - _schema_incomplete_games(season, games.get(season, []))
             for gid in sorted(games.get(season, []), reverse=True):
                 if over_budget():
                     print(f"budget reached after {done} games; "
