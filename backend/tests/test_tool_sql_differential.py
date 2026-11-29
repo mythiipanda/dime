@@ -146,3 +146,35 @@ def test_leaders_completed_season_totals_match_gamelog_sums(con):
     if playoff_inflated and sql_top:
         assert float(tool_top[0][1]) < float(playoff_inflated[1]) or playoff_inflated[0] != tool_top[0][0], (
             "tool total matches the playoff-INCLUSIVE sum — the playoff-mix bug is back")
+
+
+def test_lineup_leaders_matches_measure_joined_table(con):
+    seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_lineups WHERE MEASURE = 'advanced' "
+        "ORDER BY 1 DESC LIMIT 1").fetchall()]
+    if not seasons:
+        pytest.skip("no MEASURE-labeled lineup rows")
+    season = seasons[0]
+    from shared.tools.league.leaderboards import get_lineup_leaders
+    result = get_lineup_leaders.invoke({"min_minutes": 100, "limit": 10, "season": season})
+    rows = _tool_rows(result)
+    sql = con.execute(
+        "SELECT b.TEAM_ABBREVIATION, b.GROUP_NAME, a.NET_RATING "
+        "FROM silver_lineups b "
+        "JOIN silver_lineups a ON a.GROUP_ID = b.GROUP_ID AND a._season = b._season "
+        "AND a.MEASURE = 'advanced' "
+        "WHERE b._season = ? AND b.MEASURE = 'base' AND b.MIN >= 100 "
+        "ORDER BY a.NET_RATING DESC NULLS LAST LIMIT 10", [season]).fetchall()
+    tool_top = [(r.get("TEAM_ABBREVIATION"), r.get("GROUP_NAME")) for r in rows[:10]]
+    sql_top = [(r[0], r[1]) for r in sql]
+    assert tool_top[:2] == sql_top[:2], (
+        f"{season} lineup leaders diverge on distinct-rated top rows: tool {tool_top[:3]} vs sql {sql_top[:3]}")
+    assert sorted(tool_top[:10]) == sorted(sql_top[:10]) or len(set(tool_top[:10]) - set(sql_top[:10])) <= 1, (
+        f"{season} lineup leader sets diverge beyond tie-ordering: "
+        f"tool-only {sorted(set(tool_top[:10]) - set(sql_top[:10]))[:2]}")
+    sql_by_key = {(r[0], r[1]): float(r[2]) for r in sql}
+    for row in rows[:10]:
+        key = (row.get("TEAM_ABBREVIATION"), row.get("GROUP_NAME"))
+        if key in sql_by_key:
+            assert float(row.get("NET_RATING")) == pytest.approx(sql_by_key[key], abs=0.05), (
+                f"{key}: tool net rating {row.get('NET_RATING')} vs sql {sql_by_key[key]}")
