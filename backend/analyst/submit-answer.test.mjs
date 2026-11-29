@@ -833,7 +833,7 @@ test("createPiExecution reprompts once when a sourceless data ask ends in plain 
   assert.ok(repromptContext, "reprompt text reaches the model context");
   
   assert.ok(repromptContext.includes("duckdb_tables"), "reprompt carries the concrete copy-pasteable probe call");
-  assert.ok(repromptContext.includes("nothing has failed"), "reprompt corrects the false-failure belief");
+  assert.ok(repromptContext.includes("Nothing is broken"), "reprompt corrects the false-failure belief");
   const zeIdx = events.findIndex((e) => e.type === "tool_call" && e.name === "zero_evidence_reprompt");
   const steerIdx = events.findIndex((e) => e.type === "tool_call" && e.name === "turn_end_steer");
   if (steerIdx !== -1)

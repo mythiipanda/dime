@@ -1567,3 +1567,22 @@ test("analystEventFrom traces provider retries in the run event stream", () => {
   assert.deepEqual(analystEventFrom({ type: "auto_retry_end", success: true, attempt: 2 }), { type: "tool_result", name: "provider_retry", status: "ok", error: undefined });
   assert.equal(analystEventFrom({ type: "agent_start" }), undefined);
 });
+
+test("delivery steer prompts carry the minimal submit example and the sql_exec anchor", async () => {
+  const {
+    NONDELIVERY_INTERCEPTION_PROMPT,
+    TURN_END_STEER_PROMPT,
+    GIVE_UP_CORRECTION_PROMPT,
+    ZERO_EVIDENCE_REPROMPT_PROMPT,
+  } = await import("./dist/delivery-steers.js");
+  const deliverySteers = [NONDELIVERY_INTERCEPTION_PROMPT, TURN_END_STEER_PROMPT, GIVE_UP_CORRECTION_PROMPT];
+  for (const prompt of deliverySteers) {
+    assert.ok(prompt.includes('{"blocks": [{"text":'), "steer carries the exact minimal submit_answer shape a weak model can copy");
+    assert.ok(/sql_exec/.test(prompt), "steer anchors on the model's own successful sql_exec invocation form");
+    assert.ok(/not as|never|nothing/i.test(prompt), "steer rules out the narration/code-block/codemode forms that produce no submission");
+    assert.ok(!/tools\.submit_answer/.test(prompt), "steer never suggests the prefixed invocation form");
+  }
+  assert.ok(ZERO_EVIDENCE_REPROMPT_PROMPT.includes("duckdb_tables()"), "zero-evidence reprompt keeps the concrete table-listing probe");
+  assert.ok(ZERO_EVIDENCE_REPROMPT_PROMPT.includes('{"blocks": [{"text":'), "zero-evidence reprompt carries the minimal submit shape");
+  assert.ok(/1\./.test(ZERO_EVIDENCE_REPROMPT_PROMPT), "zero-evidence reprompt is imperative steps, not a prose wall");
+});

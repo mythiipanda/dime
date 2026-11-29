@@ -11,6 +11,7 @@ import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js
 import { auditAnswerNumbers, auditLimitationClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
+import { GIVE_UP_CORRECTION_PROMPT, NONDELIVERY_INTERCEPTION_PROMPT, TURN_END_STEER_PROMPT, ZERO_EVIDENCE_REPROMPT_PROMPT } from "./delivery-steers.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 const WORKSPACE_ARTIFACT_EXTENSIONS = new Set([".parquet", ".csv", ".json", ".md", ".png", ".tsv", ".txt"]);
@@ -1611,7 +1612,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     nondeliverySteersUsed++;
                                     emit({ type: "tool_call", name: "nondelivery_interception" });
                                     emit({ type: "tool_result", name: "nondelivery_interception", status: "ok" });
-                                    await session.prompt("Your analysis exists only as narration — the reader receives nothing until it is submitted. Call submit_answer now with the text you already wrote moved verbatim into blocks; do not rewrite or extend it.");
+                                    await session.prompt(NONDELIVERY_INTERCEPTION_PROMPT);
                                     continue;
                                 }
                             }
@@ -1630,7 +1631,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 zeroEvidenceRepromptUsed = true;
                                 emit({ type: "tool_call", name: "zero_evidence_reprompt" });
                                 emit({ type: "tool_result", name: "zero_evidence_reprompt", status: "ok" });
-                                await session.prompt("This is a data question and no data tool has been called yet — nothing has failed: submit_answer, sql_exec and verify_answer_numbers are available and working right now, the warehouse is up and reachable, and there is no tools.xxx invocation form — these are direct tools you call by bare name, so do not answer from memory and do not conclude any tool is missing. First action: run sql_exec with a count probe on the silver table the ask names — {sql: \"SELECT count(*) FROM <the silver table the ask names>\"} — or, if unsure which table, sql_exec with {sql: \"SELECT table_name, estimated_size FROM duckdb_tables() WHERE table_name LIKE 'silver%' ORDER BY table_name\"} to list the real populated tables. Then query the tables your figures rely on and call submit_answer directly with the verified text, its artifacts and source anchors, and anything left out in omitted.");
+                                await session.prompt(ZERO_EVIDENCE_REPROMPT_PROMPT);
                                 continue;
                             }
                         }
@@ -1638,7 +1639,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             submitSteerUsed = true;
                             emit({ type: "tool_call", name: "turn_end_steer" });
                             emit({ type: "tool_result", name: "turn_end_steer", status: "ok" });
-                            await session.prompt("You ended the run with an answer but never called submit_answer. Route it through a direct submit_answer tool call now (plain tool name, no tools. prefix): put that answer's text into blocks, add the artifacts and source anchors it should carry, list anything left out in omitted, and submit. Do not rewrite the answer.");
+                            await session.prompt(TURN_END_STEER_PROMPT);
                             continue;
                         }
                         if (!giveUpSteerUsed && !zeroEvidenceDataAsk) {
@@ -1649,7 +1650,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 giveUpSteerUsed = true;
                                 emit({ type: "tool_call", name: "give_up_correction_steer" });
                                 emit({ type: "tool_result", name: "give_up_correction_steer", status: "ok" });
-                                await session.prompt("submit_answer is available and working — it is a plain direct tool you call by its bare name submit_answer, with no tools. prefix (the prefixed name does not exist and errors), and not something you narrate in the answer text. Any earlier rejection was a content audit, not a tool failure. Call submit_answer now: move your drafted answer into its blocks field, attach the artifacts and source anchors it names, list anything left out in omitted, and submit.");
+                                await session.prompt(GIVE_UP_CORRECTION_PROMPT);
                                 continue;
                             }
                         }
