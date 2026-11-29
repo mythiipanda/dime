@@ -61,3 +61,7 @@ test("canonical tool map steers combine-measurement asks to silver_combine", () 
   assert.match(runtimeSource, /sql_exec over silver_combine/);
   assert.match(runtimeSource, /HEIGHT_WO_SHOES/);
 });
+
+test("canonical tool map steers player-vs-player per-game comparisons to silver_hist_player_seasons", () => {
+  assert.match(runtimeSource, /player-vs-player per-game comparison/);
+});
