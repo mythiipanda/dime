@@ -25,7 +25,7 @@ SIGNING_VALIDATION_VERSION = "v1"
 SIGNING_MECHANISMS = (
     "auto", "cap_room", "bird", "early_bird", "non_bird", "ntmle",
     "tmle", "room_exception", "bae", "minimum", "rookie_scale",
-    "second_round_pick",
+    "second_round_pick", "sign_and_trade",
 )
 SUPPORTED_MECHANISMS = ("minimum", "cap_room", "room_exception", "tmle", "ntmle", "bae")
 AUTO_ORDER = ("minimum", "cap_room", "room_exception", "tmle", "ntmle", "bae")
@@ -408,7 +408,7 @@ def _generic_checks(move: dict[str, Any], lines: dict[str, Any],
     missing: list[str] = []
     amount = move["amount"]
     move["unresolved_dependencies"] = []
-    term_limit = 5 if move.get("mechanism") == "bird" else 4
+    term_limit = {"bird": 5, "sign_and_trade": 4}.get(move.get("mechanism"), 4)
     if move["years"] > term_limit:
         checks["term"] = "failed"
         failures.append(
@@ -725,6 +725,7 @@ def _candidate_map(move: dict[str, Any], team: str, payroll_before: int,
             exception_amounts, team_salary_before=room_basis)
     for mechanism in BIRD_MECHANISMS:
         candidates[mechanism] = _bird_candidate(mechanism, move, lines, season)
+    candidates["sign_and_trade"] = _snt_candidate(move)
     if active_failure:
         for mechanism, candidate in candidates.items():
             if candidate["ok"]:
@@ -818,6 +819,29 @@ def _bird_candidate(mechanism: str, move: dict[str, Any],
             violations=["amount ceiling unverified: missing "
                         + ", ".join(missing)])
     return _candidate(mechanism, True, "", refs=refs)
+
+
+def _snt_candidate(move: dict[str, Any]) -> dict[str, Any]:
+    refs = ["Art. VII §8(b)"]
+    years = int(move.get("years") or 0)
+    violations: list[str] = []
+    if years < 3:
+        violations.append(
+            "sign-and-trade contracts must cover at least three seasons "
+            "excluding options")
+    if years > 4:
+        violations.append(
+            "sign-and-trade contracts may not exceed four seasons")
+    if violations:
+        return _candidate("sign_and_trade", False, "; ".join(violations),
+                          refs=refs, violations=violations)
+    return _candidate(
+        "sign_and_trade", True, "", refs=refs,
+        hard_cap_trigger="first apron",
+        violations=["acquiring team is hard-capped at the first apron for "
+                    "the remainder of the cap year; NTMLE and room MLE may "
+                    "not fund the contract; first season must be fully "
+                    "guaranteed"])
 
 
 def _unsupported_candidate(mechanism: str) -> dict[str, Any]:
