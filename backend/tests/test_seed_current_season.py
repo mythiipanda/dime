@@ -327,3 +327,91 @@ def test_main_dry_run(scratch, capsys):
     assert con.execute("SELECT COUNT(*) FROM silver_hist_gamelogs"
                        ).fetchone()[0] == 0
     con.close()
+
+
+def test_load_on_off_parallel_writes_each_player_once(monkeypatch, scratch):
+    import sys
+    from pathlib import Path as _P
+    sys.path.insert(0, str(_P(__file__).resolve().parent.parent / "scripts"))
+    import seed_current_season as scs
+    import polars as pl
+    from shared.sources.base import FetchMeta, FetchResult
+
+    players = [(1001 + i, f"Player{i}", 2000 + i) for i in range(6)]
+    monkeypatch.setattr(scs.time, "sleep", lambda s: None)
+
+    class FakeCon:
+        def execute(self, q, params=None):
+            class R:
+                def fetchall(self):
+                    if "SHOW TABLES" in q:
+                        return [("silver_leaders_pts",)]
+                    return players
+            return R()
+        def close(self):
+            pass
+
+    monkeypatch.setattr(scs.store, "connect", lambda read_only=True: FakeCon())
+
+    saved = []
+
+    def fake_save(table, res, entity=None):
+        saved.append((table, entity, res.frame.height))
+        return res.frame.height
+
+    monkeypatch.setattr(scs.store, "save_frame", fake_save)
+
+    def fake_on_off(pid, tid, season):
+        frame = pl.DataFrame({"player_id": [pid], "net": [1.5]})
+        return FetchResult(frame=frame, meta=FetchMeta(source="t", season=season))
+
+    import shared.sources.pbpstats as pbp
+    monkeypatch.setattr(pbp, "on_off", fake_on_off)
+    scs.pbpstats = pbp
+
+    total = scs.load_on_off("2026-27", False)
+    assert len(saved) == 6
+    assert {e for _, e, _ in saved} == {f"player:{1001+i}" for i in range(6)}
+    assert total == 6
+
+
+def test_load_on_off_parallel_skips_failures(monkeypatch, scratch):
+    import sys
+    from pathlib import Path as _P
+    sys.path.insert(0, str(_P(__file__).resolve().parent.parent / "scripts"))
+    import seed_current_season as scs
+    import polars as pl
+    from shared.sources.base import FetchMeta, FetchResult
+
+    players = [(1001, "A", 2001), (1002, "B", 2002), (1003, "C", 2003)]
+    monkeypatch.setattr(scs.time, "sleep", lambda s: None)
+
+    class FakeCon:
+        def execute(self, q, params=None):
+            class R:
+                def fetchall(self):
+                    if "SHOW TABLES" in q:
+                        return [("silver_leaders_pts",)]
+                    return players
+            return R()
+        def close(self):
+            pass
+
+    monkeypatch.setattr(scs.store, "connect", lambda read_only=True: FakeCon())
+    saved = []
+    monkeypatch.setattr(scs.store, "save_frame",
+                        lambda table, res, entity=None: saved.append(entity) or 1)
+
+    def fake_on_off(pid, tid, season):
+        if pid == 1002:
+            raise RuntimeError("boom")
+        frame = pl.DataFrame({"player_id": [pid]})
+        return FetchResult(frame=frame, meta=FetchMeta(source="t", season=season))
+
+    import shared.sources.pbpstats as pbp
+    monkeypatch.setattr(pbp, "on_off", fake_on_off)
+    scs.pbpstats = pbp
+
+    total = scs.load_on_off("2026-27", False)
+    assert sorted(saved) == ["player:1001", "player:1003"]
+    assert total == 2
