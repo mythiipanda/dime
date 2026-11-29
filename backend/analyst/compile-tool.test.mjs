@@ -171,6 +171,8 @@ test("onCompiled fires on successful mint and stays silent on rejection", async 
     assert.equal(calls.length, 1);
     assert.equal(calls[0].title, "Scoring brief");
     assert.ok(calls[0].object_id.startsWith("obj-"));
+    assert.equal(typeof calls[0].owner_token, "string");
+    assert.ok(calls[0].owner_token.length >= 32, "the composer capability rides the callback");
     await callCompile(tool, {
       title: "Bad refs",
       sections: [{ kind: "artifact", run_id: "run-9", artifact_index: 0 }],
