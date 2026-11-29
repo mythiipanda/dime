@@ -71,3 +71,8 @@ test("canonical tool map steers spec-shaped asks to inline JSON emission with th
   assert.match(runtimeSource, /embed the spec as a JSON code block/);
   assert.match(runtimeSource, /copy(ing)? the exact kind string/);
 });
+
+test("canonical tool map states the invocation form for named tools up front", () => {
+  assert.match(runtimeSource, /named tools are not direct tool calls/);
+  assert.match(runtimeSource, /await tools\.[A-Za-z]/);
+});
