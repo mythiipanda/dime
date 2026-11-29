@@ -751,7 +751,9 @@ export function auditAnswerNumbers(
     const artifactClaims: NumericClaim[] = [];
     const artifactSeen = new Set<string>();
     (input.artifacts ?? []).forEach((artifact, index) => collectArtifactClaims(artifact, artifactClaims, artifactSeen, `artifacts[${index}]`));
-    const numericEvidenceSources = sources.filter(record => record.tool !== "web_search" && record.tool !== "web_fetch");
+    const numericEvidenceSources = isDataAsk(question)
+        ? sources.filter(record => record.tool !== "web_search" && record.tool !== "web_fetch")
+        : [...sources];
     const evidenceColumns = new Map<string, number[]>();
     const evidenceRowCounts: number[] = [];
     for (const record of numericEvidenceSources) {
