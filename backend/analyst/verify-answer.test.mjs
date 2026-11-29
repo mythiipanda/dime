@@ -578,3 +578,42 @@ test("auditAnswerNumbers accepts web evidence for trade-rumor asks", () => {
   );
   assert.equal(audit.unsupported.length, 0);
 });
+
+test("isDataAsk precision table — positive and negative example asks", async () => {
+  const { isDataAsk } = await import("./dist/verify-answer.js");
+  const positives = [
+    ["stat metric", "Who led the league in true shooting percentage in 2024-25?"],
+    ["stat abbreviation", "Rank the top 10 players by TS% with at least 58 games."],
+    ["rating ask", "What was the Nuggets offensive rating after the All-Star break?"],
+    ["usage-efficiency", "Compute the correlation between usage rate and true shooting for qualified players in 2024-25."],
+    ["named table", "Pull the rows from silver_hist_player_seasons for 2024-25."],
+    ["season anchor", "How deep was Denver's rotation in 2024-25?"],
+    ["inventory frame", "Which players are on the Lakers roster right now?"],
+    ["quantity frame", "How many minutes per game does Jokic play?"],
+    ["ranking frame", "Who has the most wins in the league this season?"],
+    ["comparison frame", "Compare the Thunder and Celtics rotations."],
+    ["cap data", "What is the salary cap for 2025-26 and the first apron line?"],
+    ["entity-possessive rotation", "What does Denver's rotation look like?"],
+    ["per-game frame", "List the lineup minutes per game for the Celtics."],
+  ];
+  const negatives = [
+    ["quoted rotation", "What did the coach mean by \"tightening the rotation\"?"],
+    ["quoted games", "In the interview he said \"games like this define us\" — what was he referring to?"],
+    ["conceptual rotation", "Why do NBA coaches shorten rotations in the playoffs?"],
+    ["conceptual shooting", "Explain why shooting matters more in the modern game."],
+    ["definition ask", "What is a rotation in basketball?"],
+    ["opinion frame", "Do you think lineup continuity matters more than talent?"],
+    ["hypothetical mechanics", "If a team could freeze its rotation at seven players, would that help?"],
+    ["quoted minutes", "When he said \"minutes don't matter in April\", was he right about rest?"],
+    ["coaching philosophy", "How has the philosophy of rotations changed since the 90s — conceptually?"],
+    ["metaphorical wins", "What wins in the long run: process or talent?"],
+  ];
+  const failures = [];
+  for (const [name, q] of positives)
+    if (!isDataAsk(q))
+      failures.push(`positive missed (${name}): ${q}`);
+  for (const [name, q] of negatives)
+    if (isDataAsk(q))
+      failures.push(`negative snagged (${name}): ${q}`);
+  assert.deepEqual(failures, []);
+});
