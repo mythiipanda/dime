@@ -1,3 +1,5 @@
+import inspect
+
 import pytest
 from fractions import Fraction
 
@@ -7,6 +9,7 @@ from shared.tools.cap_rules import (
 )
 from shared.tools.signing_rules import EXCEPTION_RULES
 from shared.tools.signing_contract_rules import maximum_salary_check
+from shared.tools.league import cap_hold_derivation
 from shared.tools.league.cap_hold_derivation import _MINIMUM_SCALE_2026_27, _EAPS_2026_27
 from shared.tools.league.trade_legality import _apron2_issues
 
@@ -114,3 +117,18 @@ def test_cash_limit_behavioral_vector():
         has_limit_issue = any("cash limit" in str(i) for i in issues)
         assert has_limit_issue == expect_issue, (
             f"cash {cash}: limit issue presence {has_limit_issue}, expected {expect_issue}")
+
+
+def test_two_way_completion_hold_uses_one_year_minimum():
+    one_yos = 2_185_116
+    zero_yos = 1_357_763
+    scaled = cap_hold_derivation._scaled_minimum(1, 164_961_000)
+    assert scaled == one_yos, (
+        f"scaled 1-YOS minimum {scaled} != table value {one_yos}")
+    src = inspect.getsource(cap_hold_derivation)
+    assert "_scaled_minimum(1, target_cap) if two_way else None" in src, (
+        "two-way completion hold must derive from the ONE-year minimum per "
+        "the CBA (cbaguide: 'Two-Way Contract → Minimum Salary for Player "
+        "with 1 Year of Service'); the zero-year basis understates the hold")
+    assert "_scaled_minimum(0, target_cap) if two_way else None" not in src
+    assert scaled != zero_yos
