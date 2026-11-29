@@ -364,6 +364,47 @@ def test_combine_dedupe_sql_keeps_one_row_per_player_season(tmp_path):
     assert n == 2
 
 
+def test_check_uniqueness_flags_remaining_table_dupes(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_hist_salaries (_entity VARCHAR, PLAYER_ID VARCHAR, PLAYER_NAME VARCHAR, SEASON_YEAR INTEGER, SEASON VARCHAR, TEAM_NAME VARCHAR, TEAM_ABBREVIATION VARCHAR, SALARY INTEGER)")
+    con.execute("INSERT INTO silver_hist_salaries VALUES ('league','dinwisp01','Spencer Dinwiddie',2019,'2018-19','BKN','BKN',1656092),('league','dinwisp01','Spencer Dinwiddie',2019,'2018-19','BKN','BKN',1656092)")
+    con.execute('CREATE TABLE silver_on_off (_entity VARCHAR, _season VARCHAR, Stat VARCHAR, \"On\" VARCHAR, \"Off\" VARCHAR, \"On-Off\" VARCHAR)')
+    con.execute("INSERT INTO silver_on_off VALUES ('player:1641817','2024-25','Minutes','1','2','-1'),('player:1641817','2024-25','Minutes','1','2','-1')")
+    con.close()
+    problems = rw.check_uniqueness(db)
+    assert any("silver_hist_salaries" in p for p in problems)
+    assert any("silver_on_off" in p for p in problems)
+
+
+def test_uniqueness_gate_passes_clean_remaining_tables(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_hist_salaries (_entity VARCHAR, PLAYER_ID VARCHAR, PLAYER_NAME VARCHAR, SEASON_YEAR INTEGER, SEASON VARCHAR, TEAM_NAME VARCHAR, TEAM_ABBREVIATION VARCHAR, SALARY INTEGER)")
+    con.execute("INSERT INTO silver_hist_salaries VALUES ('league','dinwisp01','Spencer Dinwiddie',2019,'2018-19','BKN','BKN',1656092),('league','dinwisp01','Spencer Dinwiddie',2020,'2019-20','BKN','BKN',1656092)")
+    con.execute('CREATE TABLE silver_on_off (_entity VARCHAR, _season VARCHAR, Stat VARCHAR, \"On\" VARCHAR, \"Off\" VARCHAR, \"On-Off\" VARCHAR)')
+    con.execute("INSERT INTO silver_on_off VALUES ('player:1641817','2024-25','Minutes','1','2','-1'),('player:1111111','2024-25','Minutes','1','2','-1')")
+    con.close()
+    assert rw.check_uniqueness(db) == []
+
+
+def test_dedupe_repairs_remaining_tables(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_zone_splits (_entity VARCHAR, PLAYER_ID INTEGER, ZONE VARCHAR, FGA DOUBLE, FGM DOUBLE, FGA_PCT DOUBLE, FG_PCT DOUBLE, _season VARCHAR)")
+    con.execute("INSERT INTO silver_zone_splits VALUES ('league',1114,'16ft-3P',0.2,0.0,0.004,0.0,'2025-26'),('league',1114,'16ft-3P',0.2,0.0,0.004,0.0,'2025-26'),('league',1114,'rim',5.0,3.0,0.5,0.6,'2025-26')")
+    con.execute("CREATE TABLE silver_injury_entries (PERSON_ID VARCHAR, REPORT_DATE VARCHAR, INJURY VARCHAR)")
+    con.execute("INSERT INTO silver_injury_entries VALUES ('1641757','2026-08-26','x'),('1641757','2026-08-26','x')")
+    con.close()
+    removed = rw.dedupe_unique_tables(db)
+    assert removed.get("silver_zone_splits") == 1
+    assert removed.get("silver_injury_entries") == 1
+    con = duckdb.connect(str(db), read_only=True)
+    assert con.execute("SELECT COUNT(*) FROM silver_zone_splits").fetchone()[0] == 2
+    con.close()
+    assert rw.check_uniqueness(db) == []
+
+
 def test_seeder_timeout_defaults_and_override():
     assert rw.seeder_timeout_for("current_season") == 7500
     assert rw.seeder_timeout_for("shots") == rw.DEFAULT_SEEDER_TIMEOUT_S
