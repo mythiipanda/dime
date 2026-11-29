@@ -91,3 +91,66 @@ def test_standings_records_match_table(con):
                 assert int(row["WINS"]) == int(want[1]), f"{season} {team} wins {row['WINS']} vs {want[1]}"
                 assert int(row["LOSSES"]) == int(want[2]), f"{season} {team} losses"
         assert matched == len(sql), f"{season}: only {matched}/{len(sql)} teams matched"
+
+
+def test_leaders_totals_boards_match_tables(con):
+    from shared.tools.league.leaders import get_leaders
+    season_rows = con.execute(
+        "SELECT DISTINCT _season FROM silver_leaders_pts ORDER BY 1 DESC LIMIT 1").fetchall()
+    assert season_rows, "silver_leaders_pts populated"
+    season = season_rows[0][0]
+    col_idx = {"PTS": 24, "REB": 24, "AST": 24}
+    for cat in ("PTS", "REB", "AST"):
+        table = f"silver_leaders_{cat.lower()}"
+        present = con.execute(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
+            [table]).fetchone()[0]
+        if not present:
+            continue
+        result = get_leaders.invoke({"stat_category": cat, "season": season})
+        rows = _tool_rows(result)
+        cols = [c[0] for c in con.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = ?",
+            [table]).fetchall()]
+        stat_col = cat if cat in cols else "PTS"
+        sql = con.execute(
+            f"SELECT PLAYER, \"{stat_col}\" FROM {table} WHERE _season = ? "
+            f"ORDER BY \"{stat_col}\" DESC LIMIT 10", [season]).fetchall()
+        tool_top = [(r.get("PLAYER"), r.get(cat)) for r in rows[:10]]
+        sql_top = [(r[0], r[1]) for r in sql]
+        assert [n for n, _ in tool_top] == [n for n, _ in sql_top], (
+            f"{cat} {season} top-10 order diverges: "
+            f"tool {[n for n,_ in tool_top][:4]} vs sql {[n for n,_ in sql_top][:4]}")
+        for (tn, tv), (sn, sv) in zip(tool_top, sql_top):
+            assert float(tv) == pytest.approx(float(sv), abs=0.5), f"{cat} {tn}: tool {tv} vs sql {sv}"
+
+
+def test_leaders_completed_season_totals_match_gamelog_sums(con):
+    """The playoff-mix guard: completed-season leaders must be regular-season
+    game-log sums (GAME_ID prefix 002), never playoff-inclusive."""
+    from shared.tools.league.leaders import get_leaders
+    seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_boxscores ORDER BY 1 DESC LIMIT 3").fetchall()]
+    completed = [s for s in seasons if s < "2026"]
+    if not completed:
+        pytest.skip("no completed season in boxscores")
+    season = completed[0]
+    result = get_leaders.invoke({"stat_category": "PTS", "season": season})
+    rows = _tool_rows(result)
+    sql = con.execute(
+        "SELECT firstName||' '||familyName nm, SUM(points) tp FROM silver_boxscores "
+        "WHERE _season = ? AND GAME_ID LIKE '002%' "
+        "GROUP BY nm ORDER BY tp DESC LIMIT 10", [season]).fetchall()
+    tool_top = [(r.get("PLAYER"), r.get("PTS")) for r in rows[:10]]
+    sql_top = [(r[0], r[1]) for r in sql]
+    assert [n for n, _ in tool_top] == [n for n, _ in sql_top], (
+        f"{season} PTS top-10 diverges from regular-season game-log sums: "
+        f"tool {[n for n, _ in tool_top][:4]} vs sql {[n for n, _ in sql_top][:4]}")
+    for (tn, tv), (sn, sv) in zip(tool_top, sql_top):
+        assert float(tv) == pytest.approx(float(sv), abs=1.0), f"{tn}: tool {tv} vs sql {sv}"
+    playoff_inflated = con.execute(
+        "SELECT firstName||' '||familyName nm, SUM(points) tp FROM silver_boxscores "
+        "WHERE _season = ? GROUP BY nm ORDER BY tp DESC LIMIT 1", [season]).fetchone()
+    if playoff_inflated and sql_top:
+        assert float(tool_top[0][1]) < float(playoff_inflated[1]) or playoff_inflated[0] != tool_top[0][0], (
+            "tool total matches the playoff-INCLUSIVE sum — the playoff-mix bug is back")
