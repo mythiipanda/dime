@@ -275,8 +275,10 @@ def get_on_off_leaders(player: str = "", team: str = "", pair: str = "",
             rows.sort(key=lambda r: r["on_poss"], reverse=True)
         else:
             rows.sort(key=lambda r: (r["net_delta"] is None, -(r["net_delta"] or 0)))
-        return {"tool": "get_on_off_leaders", "ok": True, "rows": rows[:limit],
-                "meta": {**meta, "qualifying_pool": len(rows),
+        rows_out, cap_meta = pkg.apply_row_cap(rows, limit, {}, table_hint="silver_stints or silver_boxscores")
+        return {"tool": "get_on_off_leaders", "ok": True, "rows": rows_out,
+                "row_count": len(rows_out),
+                "meta": {**meta, **cap_meta, "qualifying_pool": len(rows),
                          "floors": {"on_possessions": min_on_possessions,
                                     "off_possessions": min_off_possessions}}}
     finally:
