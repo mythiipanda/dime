@@ -77,7 +77,8 @@ def run():
                         ("prompt-map", "prompt-map.test.mjs"),
                         ("view-context", "view-context.test.mjs"),
                         ("construction", "construction.test.mjs"),
-                        ("impact-fallback", "impact-fallback.test.mjs")):
+                        ("impact-fallback", "impact-fallback.test.mjs"),
+                        ("fanout-guard", "fanout-guard.test.mjs")):
         env = environment(name)
         owned_warehouse(env)
         node_suite(env, suite, "--test")
