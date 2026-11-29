@@ -1,6 +1,3 @@
-"""Range-sanity enforcement: fixture rows and pinned expectations in tests must
-stay inside real NBA ranges, and minute-unit semantics differ per table — the
-#1072 bug class (per-game MIN treated as total minutes)."""
 import re
 import sys
 from pathlib import Path
