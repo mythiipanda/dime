@@ -52,7 +52,7 @@ stdlib seeded generation instead of adding a runtime or CI-only dependency.
 
 ## Coverage record
 
-Sync commit: `1025a091db827639679011c73678b6460f3b30a4`
+Sync commit: `bd0ed8652c5d4aaeecd12e1587d2a644dbdae86a`
 
 Covered files and functions at that commit:
 
