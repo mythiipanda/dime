@@ -356,6 +356,26 @@ def schema_hint_for_sql_empty(sql: str, res: dict[str, Any]) -> dict[str, Any] |
                 "season codes), then apply the exact stored value"
             ),
         }
+    like_filters = re.findall(r"(?i)\b(like|ilike)\s+('[^']*')", sql or "")
+    exact_name = re.search(r"(?i)\b\w*name\w*\s*=\s*'[^']+'", sql or "")
+    uses_case_sensitive_like = any(kind.lower() == "like" for kind, _ in like_filters)
+    if (like_filters or exact_name) and re.search(r"(?i)\b\w*name\w*|player", sql or ""):
+        note = (
+            "stored player names carry diacritics and exact casing — 'Nikola Jokić', 'Luka Dončić', "
+            "'Kristaps Porziņģis' — so an unaccented pattern like '%Jokic%' matches nothing, and LIKE "
+            "(unlike ILIKE) is case-sensitive on top"
+        )
+        recipes = (
+            "match a short unaccented lowercase prefix with ILIKE — accents almost never hit the first "
+            "letters: ILIKE '%joki%' matches Jokić, '%donc%' matches Dončić, '%porzi%' matches Porziņģis; "
+            "never include suffixes in the pattern ('Reggie Bullock Jr.', 'Bobby Portis Jr.' — '%portis%' "
+            "matches both); when nothing still matches run SELECT DISTINCT player_name ... ILIKE '%surname%' "
+            "and copy the exact stored spelling"
+        )
+        hint["name_matching"] = {
+            "why_empty": note + (", and this query uses case-sensitive LIKE" if uses_case_sensitive_like else ""),
+            "recipe": recipes,
+        }
     return hint
 
 

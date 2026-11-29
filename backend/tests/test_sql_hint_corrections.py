@@ -197,3 +197,39 @@ def test_grain_warning_fires_on_boxscore_minutes_math():
 def test_grain_warning_never_fires_on_failed_queries():
     sql = "SELECT SUM(min) FROM silver_hist_lineups"
     assert sql_hints.grain_warning_for_sql(sql, {"ok": False, "error": "x"}) is None
+
+
+def _empty():
+    return {"tool": "sql_exec", "ok": True, "rows": [], "row_count": 0}
+
+
+def test_empty_result_name_filter_gets_diacritic_recipe():
+    sql = "SELECT * FROM silver_salaries WHERE PLAYER_NAME LIKE '%Jokic%'"
+    hint = sql_hints.schema_hint_for_sql_empty(sql, _empty())
+    assert hint is not None
+    assert "name_matching" in hint
+    assert "Jokić" in hint["name_matching"]["why_empty"]
+    assert "%joki%" in hint["name_matching"]["recipe"]
+    assert "case-sensitive LIKE" in hint["name_matching"]["why_empty"]
+
+
+def test_empty_result_ilike_usage_drops_case_note():
+    sql = "SELECT * FROM silver_salaries WHERE PLAYER_NAME ILIKE '%jokic%'"
+    hint = sql_hints.schema_hint_for_sql_empty(sql, _empty())
+    assert hint is not None
+    assert "name_matching" in hint
+    assert "case-sensitive LIKE" not in hint["name_matching"]["why_empty"]
+
+
+def test_empty_result_non_name_filters_skip_name_matching():
+    sql = "SELECT * FROM silver_salaries WHERE TEAM = 'ZZZ'"
+    hint = sql_hints.schema_hint_for_sql_empty(sql, _empty())
+    if hint is not None:
+        assert "name_matching" not in hint
+
+
+def test_empty_result_exact_name_equality_gets_recipe():
+    sql = "SELECT * FROM silver_salaries WHERE PLAYER_NAME = 'Nikola Jokic'"
+    hint = sql_hints.schema_hint_for_sql_empty(sql, _empty())
+    assert hint is not None
+    assert "name_matching" in hint
