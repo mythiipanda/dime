@@ -1311,6 +1311,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const noArtifacts = audit.no_artifacts_on_artifact_ask
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const proseTables = (audit.prose_table_without_artifact ?? [])
+                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const metricGaps = audit.metric_value_gaps
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const missingTables = missingRequiredTables(start.q, consultedTables)
@@ -1325,7 +1327,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 && (start.sources?.length ?? 0) === 0
                                 && connected.results.size === 0
                                 && isDataAsk(start.q);
-                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0)
+                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0)
                                 return null;
                             submitAuditRejections += 1;
                             const gaps: Record<string, unknown> = {};
@@ -1335,7 +1337,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.uncovered_asks = uncoveredAsks;
                             if (noArtifacts.length > 0)
                                 gaps.no_artifacts_on_artifact_ask = noArtifacts;
-                            if (missingArtifacts.length > 0 || noArtifacts.length > 0)
+                            if (proseTables.length > 0)
+                                gaps.prose_table_without_artifact = ["the blocks present a markdown table in prose but no table artifact carries it — move the rows into a table artifact exactly as the artifact_payload_shape shows; prose tables are invisible to the reader's artifact surface"];
+                            if (missingArtifacts.length > 0 || noArtifacts.length > 0 || proseTables.length > 0)
                                 gaps.artifact_payload_shape = 'a table artifact is {kind:"table", title:"<takeaway>", columns:[{key:"rank",label:"Rank",numeric:true},{key:"player",label:"Player"},{key:"value",label:"Net",numeric:true}], rows:[{rank:1,player:"X",value:4.8}]} — copy each figure stated in blocks into a row; a figure in block text alone does not count';
                             if (metricGaps.length > 0)
                                 gaps.metric_value_gaps = metricGaps;
