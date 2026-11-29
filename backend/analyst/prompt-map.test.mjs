@@ -65,3 +65,9 @@ test("canonical tool map steers combine-measurement asks to silver_combine", () 
 test("canonical tool map steers player-vs-player per-game comparisons to silver_hist_player_seasons", () => {
   assert.match(runtimeSource, /player-vs-player per-game comparison/);
 });
+
+test("canonical tool map steers spec-shaped asks to inline JSON emission with the ask's exact kind string", () => {
+  assert.match(runtimeSource, /spec-shaped ask|structured JSON (chart )?(payload|spec)/);
+  assert.match(runtimeSource, /embed the spec as a JSON code block/);
+  assert.match(runtimeSource, /copy(ing)? the exact kind string/);
+});
