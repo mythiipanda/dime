@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST_JS = ROOT / "backend" / "analyst" / "dist" / "host.js"
 ENV_FILE = ROOT / "backend" / ".env"
 WAREHOUSE = ROOT / "backend" / "data" / "warehouse-runtime.duckdb"
+CANONICAL = ROOT / "backend" / "data" / "warehouse.duckdb"
 RUNNER = Path("scripts/run_dab.py")
 HEADLINES = (
     "total_tasks",
@@ -457,21 +458,51 @@ def verify_runtime_warehouse() -> tuple[list[str], int]:
             f"{shown}{more}; refresh backend/data/warehouse.duckdb via "
             "scripts/fetch-data.sh and relink warehouse-runtime.duckdb"
         ], len(present)
+    divergence = warehouse_divergence()
+    if divergence.get("stale_snapshot"):
+        return [
+            "runtime warehouse is a stale snapshot: older than canonical "
+            "backend/data/warehouse.duckdb and diverging in content — evals "
+            "against it measure a warehouse that no longer exists (the "
+            "118/147/169 false-surrender class). Copy canonical to "
+            "warehouse-runtime.duckdb or relink it, then rerun"
+        ], len(present)
     return [], len(present)
 
 
-def warehouse_metadata() -> dict[str, object]:
+def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
-    with WAREHOUSE.open("rb") as handle:
+    with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(8 * 1024 * 1024), b""):
             digest.update(chunk)
+    return digest.hexdigest()
+
+
+def warehouse_divergence() -> dict[str, object]:
+    if not WAREHOUSE.is_file() or not CANONICAL.is_file():
+        return {"canonical_present": CANONICAL.is_file()}
+    same = _sha256_file(WAREHOUSE) == _sha256_file(CANONICAL)
+    runtime_mtime = WAREHOUSE.stat().st_mtime
+    canonical_mtime = CANONICAL.stat().st_mtime
+    return {
+        "canonical_present": True,
+        "matches_canonical": same,
+        "stale_snapshot": (not same) and runtime_mtime < canonical_mtime,
+        "canonical_mtime_utc": datetime.datetime.fromtimestamp(
+            canonical_mtime, datetime.timezone.utc).isoformat(),
+    }
+
+
+def warehouse_metadata() -> dict[str, object]:
     stat = WAREHOUSE.stat()
+    divergence = warehouse_divergence()
     return {
         "warehouse_file": WAREHOUSE.name,
-        "warehouse_sha256": digest.hexdigest(),
+        "warehouse_sha256": _sha256_file(WAREHOUSE),
         "warehouse_size_bytes": stat.st_size,
         "warehouse_mtime_utc": datetime.datetime.fromtimestamp(
             stat.st_mtime, datetime.timezone.utc).isoformat(),
+        **{f"warehouse_{k}": v for k, v in divergence.items()},
     }
 
 
@@ -588,6 +619,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"FAILED: {problem}", file=sys.stderr)
         return 1
     print(f"runtime warehouse ok: {WAREHOUSE} ({warehouse_tables} tables)")
+    divergence = warehouse_divergence()
+    if divergence.get("canonical_present") and not divergence.get("matches_canonical", True):
+        print("WARNING: runtime warehouse diverges from canonical warehouse.duckdb "
+              "(runtime is not older, proceeding) — scores compare against a "
+              "non-canonical warehouse; recorded in run metadata", file=sys.stderr)
     run_metadata = {
         "model": model,
         "judge_model": args.judge_model,
