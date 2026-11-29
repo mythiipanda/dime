@@ -44,7 +44,7 @@ def test_repeated_calls_return_one_identity_without_rereading_the_bytes(monkeypa
     assert consumed == after_first
     assert db in store._warehouse_identity_cache
 
-def test_cache_clear_forces_a_full_reread(monkeypatch, tmp_path):
+def test_cache_clear_still_serves_the_current_digest_without_a_reread(monkeypatch, tmp_path):
     db = _point_db_at(monkeypatch, tmp_path)
     consumed = _hash_bytes_read(monkeypatch)
     store.warehouse_identity()
@@ -52,9 +52,13 @@ def test_cache_clear_forces_a_full_reread(monkeypatch, tmp_path):
     assert len(consumed) == 1
     store.warehouse_identity_cache_clear()
     again = store.warehouse_identity()
-    assert len(consumed) == 2
-    assert consumed == [db.stat().st_size, db.stat().st_size]
+    assert len(consumed) == 1
     assert again["warehouse_sha256"] == hashlib.sha256(b"warehouse-bytes-v1").hexdigest()
+    db.write_bytes(b"warehouse-bytes-v1-mutated")
+    store.warehouse_identity_cache_clear()
+    mutated = store.warehouse_identity()
+    assert len(consumed) == 2
+    assert mutated["warehouse_sha256"] == hashlib.sha256(b"warehouse-bytes-v1-mutated").hexdigest()
 
 def test_off_probe_region_byte_mutation_with_restored_mtime_and_size_is_never_stale(monkeypatch, tmp_path):
     db = tmp_path / "wide.bin"
