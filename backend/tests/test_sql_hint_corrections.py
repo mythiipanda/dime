@@ -105,3 +105,53 @@ def test_silver_lineups_constants_document_measure_multiplex_and_group_columns()
     assert "GROUP_ID" in consts
     assert "no lineup_id" in consts["GROUP_ID"]
     assert "multiplexed" in consts["shape"]
+
+
+def test_binder_error_collects_every_invalid_column_at_once():
+    sql = ("select PLAYER_NAME, season_type, fga_total from silver_salaries "
+           "where TEAM = 'ORL'")
+    res = _fail('Binder Error: Referenced column "season_type" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql, res)
+    names = [entry["column"].lower() for entry in hint["unresolved_columns"]]
+    assert "season_type" in names
+    assert "fga_total" in names
+    assert "player_name" not in names
+    assert "team" not in names
+    assert "fix_all_at_once" in hint
+
+
+def test_unresolved_columns_spares_valid_queries_columns():
+    sql = "select PLAYER_NAME, TEAM, SALARY_2026_27 from silver_salaries where TEAM = 'BOS'"
+    res = _fail('Binder Error: Referenced column "zzz" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql + " and zzz = 1", res)
+    names = [entry["column"].lower() for entry in hint["unresolved_columns"]]
+    assert names == ["zzz"]
+
+
+def test_unresolved_columns_case_insensitive_and_alias_aware():
+    sql = ("select s.player_name, s.nope from silver_salaries s")
+    res = _fail('Binder Error: Referenced column "nope" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql, res)
+    entries = hint["unresolved_columns"]
+    assert len(entries) == 1
+    assert entries[0]["column"] == "nope"
+    assert entries[0]["not_in_table"] == "silver_salaries"
+
+
+def test_unresolved_columns_excludes_select_aliases_and_ctes():
+    sql = ("with x as (select PLAYER_NAME as a, TEAM as b from silver_salaries) "
+           "select a, b, zzz from x")
+    res = _fail('Binder Error: Referenced column "zzz" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql, res)
+    if "unresolved_columns" in hint:
+        names = [entry["column"].lower() for entry in hint["unresolved_columns"]]
+        assert "a" not in names
+        assert "b" not in names
+
+
+def test_single_invalid_column_does_not_preach_batch_rewrite():
+    sql = "select shot_made_flag from silver_hist_shots"
+    res = _fail('Binder Error: Referenced column "shot_made_flag" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql, res)
+    assert "unresolved_columns" in hint
+    assert "fix_all_at_once" not in hint
