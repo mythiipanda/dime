@@ -17,7 +17,6 @@ from analyst.tools import (
     LIVE_ONLY_TOOLS,
     NETWORK_TOOL_SOURCES,
     PARAM_SCHEMA_DESCRIPTIONS as _PARAM_DESCRIPTIONS,
-    TOOL_DESCRIPTIONS as _TOOL_DESCRIPTIONS,
     TOOL_ORDER,
     TOOL_PARAM_DESCRIPTIONS as _TOOL_PARAM_DESCRIPTIONS,
     TOOL_SCHEMA_DESCRIPTIONS as _TOOL_SCHEMA_DESCRIPTIONS,
@@ -89,10 +88,6 @@ def _param_doc(tool_name: str, field_name: str, field: Any) -> str | None:
 
 
 def _apply_tool_metadata(registry: dict[str, Any]) -> None:
-    for tool_name, tool in registry.items():
-        manifest_description = _TOOL_DESCRIPTIONS.get(tool_name)
-        if manifest_description:
-            tool.description = manifest_description
     for network_name in NETWORK_TOOL_SOURCES:
         network_tool = registry[network_name].model_copy(deep=True)
         registry[network_name] = network_tool
