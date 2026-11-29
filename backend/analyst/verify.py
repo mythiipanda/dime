@@ -78,7 +78,10 @@ def run():
                         ("view-context", "view-context.test.mjs"),
                         ("construction", "construction.test.mjs"),
                         ("impact-fallback", "impact-fallback.test.mjs"),
-                        ("fanout-guard", "fanout-guard.test.mjs")):
+                        ("fanout-guard", "fanout-guard.test.mjs"),
+                        ("slim-repeat-result", "slim-repeat-result.test.mjs"),
+                        ("loadskill-idem", "loadskill-idem.test.mjs"),
+                        ("schema-hint-slim", "schema-hint-slim.test.mjs")):
         env = environment(name)
         owned_warehouse(env)
         node_suite(env, suite, "--test")
