@@ -1161,10 +1161,18 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let acceptedSubmission: AnswerSubmission | undefined;
             let lastRejectedSubmission: AnswerSubmission | undefined;
             let answerEmitted = false;
+            let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
             const emitAcceptedAnswer = () => {
                 if (answerEmitted || !acceptedSubmission)
                     return;
                 answerEmitted = true;
+                if (compiledReportLink) {
+                    const link = compiledReportLink;
+                    const artifacts = [...(acceptedSubmission.artifacts ?? [])];
+                    if (!artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
+                        artifacts.push({ kind: "report_link", title: link.title, object_id: link.object_id });
+                    acceptedSubmission = { ...acceptedSubmission, artifacts };
+                }
                 const canonicalText = acceptedSubmission.blocks.map(block => block.text).join("\n\n");
                 emit({ type: "answer", text: canonicalText, submission: acceptedSubmission });
             };
@@ -1225,7 +1233,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const compileContext = compileInput && compileInput.identity && compileInput.objects && typeof compileInput.readRunArtifacts === "function"
                         ? compileInput as { identity: CompileIdentity; objects: import("./object-store.js").ObjectStore; readRunArtifacts: (identity: CompileIdentity, runId: string) => unknown[] | null }
                         : undefined;
-                    let compiledReportLink: { object_id: string; title: string } | undefined;
                     bridgeCwd = start.bridge.cwd;
                     modelApiKey = objectValue(start.model)?.apiKey as string | undefined;
                     const { runtime, model } = await resolveRuntime(start.model);
@@ -1266,13 +1273,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                         omitted: [...(rejected.omitted ?? []), "restored the richer audit-rejected draft: the accepted submission was strictly smaller in both prose and artifacts"]
                                     };
                                 }
-                            }
-                            if (compiledReportLink) {
-                                const link = compiledReportLink;
-                                const artifacts = [...(submission.artifacts ?? [])];
-                                if (!artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
-                                    artifacts.push({ kind: "report_link", title: link.title, object_id: link.object_id });
-                                submission = { ...submission, artifacts };
                             }
                             acceptedSubmission = submission;
                             if (submission.artifacts && submission.artifacts.length > 0)
@@ -1382,6 +1382,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 start.q,
                                 (compiled) => {
                                     compiledReportLink = compiled;
+                                    emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
                                 }
                             ), tracker)] : []),
                         ],
