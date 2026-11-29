@@ -1,6 +1,8 @@
 import sys
 from typing import Any
 
+from .._core import season_static
+
 
 def _pkg():
     return sys.modules[__package__]
@@ -62,6 +64,30 @@ def _shots_seasons() -> list[str]:
     except Exception:
         return []
     return sorted(r[0] for r in rows if r and r[0])
+
+
+def in_progress_shots_meta(con, season: str, scanned: int,
+                           shot_seasons: list[str]) -> dict[str, Any]:
+    if season_static(season):
+        return {}
+    prior = sorted(s for s in shot_seasons if s != season and season_static(s))
+    prior_season = prior[-1] if prior else None
+    prior_shots = 0
+    if prior_season:
+        prior_shots = int(con.execute(
+            "SELECT COUNT(*) FROM silver_shots WHERE _season = ?",
+            [prior_season]).fetchone()[0])
+    out: dict[str, Any] = {"season_in_progress": True}
+    if prior_season and prior_shots:
+        out["prior_completed_season"] = {"season": prior_season, "shots": prior_shots}
+        pct = 100.0 * int(scanned) / prior_shots
+        out["in_progress_note"] = (
+            f"{season} is IN PROGRESS: only {int(scanned):,} shots on file so far versus "
+            f"{prior_shots:,} in completed {prior_season} ({pct:.0f}%). League-wide volume and "
+            f"efficiency numbers here are early-season small-sample -- say so explicitly when "
+            f"quoting them, or pass season='{prior_season}' for a full-season answer. "
+        )
+    return out
 
 
 def _team_abbr(team_id: object) -> str | None:

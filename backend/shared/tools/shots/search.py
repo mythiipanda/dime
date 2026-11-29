@@ -1,6 +1,6 @@
 import sys
 
-from .._core import season_static, team_error_message
+from .._core import team_error_message
 from typing import Any
 
 from langchain_core.tools import tool
@@ -22,6 +22,7 @@ from .zones import (
     fold_ot,
     format_clock,
     group_row,
+    in_progress_shots_meta,
     parse_group_by,
     parse_include_ot,
     parse_late_clock,
@@ -149,23 +150,12 @@ def _run_search(
             f"only {aggregate['attempts']} attempts -- percentages are noisy; "
             f"treat fg/efg as illustrative, not quotable"
         )
-    if not season_static(season):
-        prior = sorted(s for s in _shot_seasons if s != season and season_static(s))
-        prior_season = prior[-1] if prior else None
-        prior_shots = 0
-        if prior_season:
-            prior_shots = int(con.execute(
-                "SELECT COUNT(*) FROM silver_shots WHERE _season = ?", [prior_season]).fetchone()[0])
-        meta["season_in_progress"] = True
-        if prior_season and prior_shots:
-            meta["prior_completed_season"] = {"season": prior_season, "shots": prior_shots}
-            pct = 100.0 * int(scanned) / prior_shots
-            meta["data_note"] = (
-                f"{season} is IN PROGRESS: only {int(scanned):,} shots on file so far versus "
-                f"{prior_shots:,} in completed {prior_season} ({pct:.0f}%). League-wide volume and "
-                f"efficiency numbers here are early-season small-sample -- say so explicitly when "
-                f"quoting them, or pass season='{prior_season}' for a full-season answer. "
-            ) + meta["data_note"]
+    disc = in_progress_shots_meta(con, season, scanned, _shot_seasons)
+    if disc:
+        note = disc.pop("in_progress_note", "")
+        meta.update(disc)
+        if note:
+            meta["data_note"] = note + meta["data_note"]
     if aggregate["attempts"] == 0:
         meta["note"] = _empty_note(folded, late_seconds, periods_raw)
     out: dict[str, Any] = {
