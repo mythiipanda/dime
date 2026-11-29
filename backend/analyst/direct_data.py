@@ -736,7 +736,7 @@ def product_scout_dossier(team: str, opponent: str, season: str = '') -> dict:
             sections[key] = section
     rot_rows = rotation.get('rows')
     sections['rotation'] = {
-        'source': 'rotation_check',
+        'source': 'silver_player_season',
         'ok': bool(rotation.get('ok')),
         'error': rotation.get('error'),
         'rows': rot_rows,

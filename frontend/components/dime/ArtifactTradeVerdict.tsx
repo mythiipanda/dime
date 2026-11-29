@@ -85,7 +85,7 @@ export default function ArtifactTradeVerdict({ artifact }: { artifact: TradeVerd
           {artifact.legal ? "Legal" : "Illegal"}
         </StatusPill>
         <span className="text-xs text-ink-3">
-          {artifact.evaluationTool ? `evaluated by ${artifact.evaluationTool}` : "evaluator verdict"}
+          {artifact.evaluationTool ? "salary-matching evaluation" : "evaluator verdict"}
           {artifact.provenance?.season ? ` · ${artifact.provenance.season}` : ""}
         </span>
       </div>
