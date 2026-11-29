@@ -92,6 +92,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 | Table | Can answer | Cannot answer |
 |---|---|---|
 | `silver_player_gamelogs` | Per-player game lines (MIN, PTS, REB, AST, PLUS_MINUS, uppercase columns) for 2024-25 onward. | Older game logs — use `silver_hist_gamelogs`. |
+| `silver_hist_gamelogs` | TEAM-game rows, one per team per game, 1996-97 through current: `wl` (W/L), full counting stats (`fgm`/`fga`/`fg3m`/`fta`/`tov`/`oreb`/`reb`/`ast`/`stl`/`blk`/`pts`, lowercase), `matchup`, `season_type`. THE source for team-level win/loss diagnostics, pooled shooting/turnover splits by outcome, and any team game log before 2021-22. Filter regular season with `SUBSTR(game_id,1,3)='002'`; group by `wl` for outcome splits. Never reconstruct team games from `silver_boxscores` — those are player rows and pooling them miscounts games. | Player-level lines (use `silver_player_gamelogs`); playoff rows — filter `season_type` or game_id prefix. |
 | `silver_playoff_gamelogs` | Same shape for playoff games, 2010-11 onward. | Regular-season games. |
 | `silver_playoffs` | Team-level playoff game results (TEAM_ID, GAME_ID, MATCHUP, PTS, plus/minus) for 2025-26. | Player lines — use `silver_playoff_gamelogs`. |
 | `silver_team_games` | Team game results with shooting splits, 2021-22 onward. | Player-level lines (use `silver_player_gamelogs`). |
