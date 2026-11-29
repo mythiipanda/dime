@@ -94,6 +94,14 @@ export type ProductEvent = {
         };
     };
 } | {
+    type: "usage";
+    data: {
+        input: number;
+        output: number;
+        messages: number;
+        generationMs: number;
+    };
+} | {
     type: "graph_end";
     data: Record<string, never>;
 };
@@ -177,6 +185,8 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
         case "failure":
             state.failed = true;
             return { type: "failure", data: { kind: event.kind, message: event.message } };
+        case "usage":
+            return { type: "usage", data: { input: event.input, output: event.output, messages: event.messages, generationMs: event.generationMs } };
         case "tool_call":
             return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args } } };
         case "tool_result":

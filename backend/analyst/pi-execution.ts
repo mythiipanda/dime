@@ -467,6 +467,12 @@ export type AnalystEvent = {
     kind: string;
     message: string;
 } | {
+    type: "usage";
+    input: number;
+    output: number;
+    messages: number;
+    generationMs: number;
+} | {
     type: "closed";
     pid?: number;
 };
@@ -1617,7 +1623,25 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     let scannedToolResults = 0;
                     let turnCount = 0;
                     const correctedNotFoundNames = new Set<string>();
+                    let usageInput = 0;
+                    let usageOutput = 0;
+                    let usageMessages = 0;
+                    let usageGenMs = 0;
+                    let curMsgStartMs = 0;
                     session.subscribe(event => {
+                        if (event.type === "message_start")
+                            curMsgStartMs = Date.now();
+                        if (event.type === "message_end" && event.message && event.message.role === "assistant") {
+                            const usage = event.message.usage;
+                            if (usage) {
+                                usageInput += Number(usage.input) || 0;
+                                usageOutput += Number(usage.output) || 0;
+                                usageMessages += 1;
+                                if (curMsgStartMs)
+                                    usageGenMs += Date.now() - curMsgStartMs;
+                                emit({ type: "usage", input: usageInput, output: usageOutput, messages: usageMessages, generationMs: usageGenMs });
+                            }
+                        }
                         if (event.type === "turn_start")
                             emit({ type: "status", text: turnCount++ === 0 ? "Reading the question" : "Weighing the evidence" });
                         const mapped = analystEventFrom(event);

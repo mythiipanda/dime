@@ -675,6 +675,20 @@ def main(argv: list[str] | None = None) -> int:
             ok = False
         run_dir = dab_root() / "runs" / args.out_name
         run_dir.mkdir(parents=True, exist_ok=True)
+        usage_summary = {"input": 0, "output": 0, "messages": 0, "generation_ms": 0, "tasks_with_usage": 0}
+        for responses_file in sorted(run_dir.glob("responses_*.jsonl")):
+            for line in responses_file.read_text(encoding="utf-8").splitlines():
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                usage = (row.get("metadata") or {}).get("usage")
+                if not usage:
+                    continue
+                usage_summary["tasks_with_usage"] += 1
+                for key in ("input", "output", "messages", "generation_ms"):
+                    usage_summary[key] += int(usage.get(key) or 0)
+        run_metadata["usage_summary"] = usage_summary
         (run_dir / "run-metadata.json").write_text(
             json.dumps(run_metadata, indent=2) + "\n", encoding="utf-8")
         if not report_results(args):
