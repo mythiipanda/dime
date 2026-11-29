@@ -1162,17 +1162,20 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let lastRejectedSubmission: AnswerSubmission | undefined;
             let answerEmitted = false;
             let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
+            const withCompiledLink = <S extends AnswerSubmission>(submission: S): S => {
+                if (!compiledReportLink)
+                    return submission;
+                const link = compiledReportLink;
+                const artifacts = [...(submission.artifacts ?? [])];
+                if (artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
+                    return submission;
+                return { ...submission, artifacts: [...artifacts, { kind: "report_link", title: link.title, object_id: link.object_id }] as AnswerSubmission["artifacts"] };
+            };
             const emitAcceptedAnswer = () => {
                 if (answerEmitted || !acceptedSubmission)
                     return;
                 answerEmitted = true;
-                if (compiledReportLink) {
-                    const link = compiledReportLink;
-                    const artifacts = [...(acceptedSubmission.artifacts ?? [])];
-                    if (!artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
-                        artifacts.push({ kind: "report_link", title: link.title, object_id: link.object_id });
-                    acceptedSubmission = { ...acceptedSubmission, artifacts };
-                }
+                acceptedSubmission = withCompiledLink(acceptedSubmission);
                 const canonicalText = acceptedSubmission.blocks.map(block => block.text).join("\n\n");
                 emit({ type: "answer", text: canonicalText, submission: acceptedSubmission });
             };
@@ -1651,6 +1654,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     }
                     if (acceptedSubmission) {
                         if (!answerEmitted) {
+                            acceptedSubmission = withCompiledLink(acceptedSubmission);
                             const canonicalText = acceptedSubmission.blocks.map(b => b.text).join("\n\n");
                             emit({ type: "answer", text: canonicalText, submission: acceptedSubmission, ...replayReasoning });
                             answerEmitted = true;
@@ -1666,7 +1670,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             emit({ type: "tool_call", name: "submit_answer_audit" });
                             emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ no_evidence_on_data_ask: [ZERO_EVIDENCE_DATA_ASK_FLAG] }) });
                             answerEmitted = true;
-                            emit({ type: "answer", text, submission: { blocks: [{ text, anchors: [] }], omitted: [ZERO_EVIDENCE_DATA_ASK_FLAG] }, ...replayReasoning });
+                            emit({ type: "answer", text, submission: withCompiledLink({ blocks: [{ text, anchors: [] }], omitted: [ZERO_EVIDENCE_DATA_ASK_FLAG] }), ...replayReasoning });
                         } else {
                             emit({ type: "answer", text, ...replayReasoning });
                         }
@@ -1699,7 +1703,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         if (upgrade && upgrade.blocks.map(block => block.text).join("\n\n") !== acceptedSubmission?.blocks.map(block => block.text).join("\n\n")) {
                             acceptedSubmission = upgrade;
                             emittedFromNarration = false;
-                            emit({ type: "answer", text: upgrade.blocks.map(block => block.text).join("\n\n"), submission: upgrade });
+                            emit({ type: "answer", text: upgrade.blocks.map(block => block.text).join("\n\n"), submission: withCompiledLink(upgrade) });
                         }
                     }
                     if (!answerEmitted && !controller.signal.aborted) {
