@@ -86,3 +86,8 @@ test("canonical tool map steers multi-season team rating trends to one sql_exec,
   assert.match(runtimeSource, /rating trend across several seasons/);
   assert.match(runtimeSource, /never a per-season fanout of get_standings, get_team_hub or get_playoff_team_ratings/);
 });
+
+test("correlation/statistical-relationship asks route to two-column sql_exec over the pool tables, never leaderboard fanout or literature citations", () => {
+    assert.match(runtimeSource, /correlation|CORR\(/);
+    assert.match(runtimeSource, /never (cite|substitute)[^.]{0,80}(literature|research|study|studies|estimate)/i);
+});
