@@ -9,7 +9,7 @@ import { DimeStream } from "./lib/dime-stream";
 import { replayStream } from "./lib/replay";
 import { StreamArtifacts } from "./components/site/harness/ArtifactsView";
 import { SharedRankedBoardView } from "./components/dime/views/SharedRankedBoardView";
-import { SharedFrame } from "./components/dime/views/SharedScenarioView";
+import { SharedFrame, SharedScenarioView } from "./components/dime/views/SharedScenarioView";
 
 const NEVER_RENDER: { name: string; pattern: RegExp }[] = [
   { name: "object ids", pattern: /\bobj-[0-9a-f]{8,}\b/ },
@@ -148,4 +148,32 @@ test("worst-case replay: hostile data still renders within invariant bounds", as
       scanForNeverRender(host, "worst-case artifact catalog");
     } finally { await act(async () => root.unmount()); host.remove(); }
   } finally { Object.assign(process.env, { NODE_ENV: previous }); }
+});
+
+test("scenario recipient surface: conversion affordance, honest incomplete-data disclosure, no machine strings", async () => {
+  const object = {
+    kind: "cap_scenario",
+    title: "Test scenario",
+    payload: {
+      team: "PHX",
+      season: "2026-27",
+      moves: [
+        { kind: "signing" as const, label: "Alex Example", amount: 12000000, years: 2 },
+        { kind: "waive" as const },
+      ],
+    },
+    schema_version: 1,
+    updated_at: "2026-11-29T08:00:00Z",
+    archived: false,
+  };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = await renderInto(host, <SharedScenarioView object={object} evaluation={null} token="tok" />);
+  try {
+    const text = host.textContent ?? "";
+    assert.match(text, /fork/i, "scenario recipient must carry the conversion affordance");
+    assert.match(text, /could not be evaluated live/i, "incomplete data carries its disclosure, never silent absence");
+    scanForNeverRender(host, "scenario recipient");
+    assert.match(text, /Nov 29, 2026/, "shared date renders humanized");
+  } finally { await act(async () => root.unmount()); host.remove(); }
 });
