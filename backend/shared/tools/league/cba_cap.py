@@ -17,6 +17,7 @@ from ..competitive import _resolve_team_abbr
 from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money
 from .cap_lines import resolve_cap_lines
 from .cba_two_way import (
+    _salary_column_season,
     merge_dead_rows,
     payroll_evidence_season,
     salary_row_cap_status,
@@ -177,7 +178,7 @@ def _stale_candidate_team(cand: tuple, con: object) -> str:
 
 
 def _resolve_stale_trade_player(want: str, team: str,
-                                con: object = None) -> tuple[str, int] | None:
+                                con: object = None) -> tuple[str, int | None] | None:
     target = canonical_team_abbr(team)
     w = str(want or "").strip()
     if not w or not target:
@@ -198,7 +199,7 @@ def _resolve_stale_trade_player(want: str, team: str,
                     if not _first_name_compatible(wl_first, c_first):
                         continue
                 if canonical_team_abbr(_stale_candidate_team(cand, live)) == target:
-                    return cname, int(cand[1] or 0)
+                    return cname, int(cand[1]) if cand[1] is not None else None
     except Exception:
         return None
     return None
@@ -219,11 +220,15 @@ def _locate_player_team(name: str, con: object, season: str | None = None) -> tu
     exact, subs, loose = _name_match_tiers(rows, w)
     fuzzy = [r for r in loose
              if _first_name_compatible(_first_token(w), _first_token(str(r[0])))]
-    for cand in (exact + subs + fuzzy)[:1]:
-        cname, csal, cteam = str(cand[0]), int(cand[1] or 0), str(cand[2] or "")
-        cur = _stale_candidate_team(cand, con)
-        return cname, canonical_team_abbr(cur or cteam), csal
-    return None
+    ordered = exact + subs + fuzzy
+    if not ordered:
+        return None
+    cand = ordered[0]
+    if cand[1] is None:
+        return None
+    cname, csal, cteam = str(cand[0]), int(cand[1]), str(cand[2] or "")
+    cur = _stale_candidate_team(cand, con)
+    return cname, canonical_team_abbr(cur or cteam), csal
 
 
 def _norm_trade_teams(team_a: str, team_b: str) -> tuple[str, str] | None:
@@ -291,9 +296,42 @@ def _season_record_team(row: dict, con: object, season: str | None,
     return cache[key]
 
 
+def _known_salary_span(row: dict) -> tuple[str, str] | None:
+    labels = []
+    for key, value in row.items():
+        label = _salary_column_season(str(key))
+        if label and value is not None:
+            labels.append(label)
+    if not labels:
+        return None
+    return min(labels), max(labels)
+
+
+def _null_salary_amount_unknown(row: dict, salary_column: str) -> bool:
+    if row.get("salary") is not None:
+        return False
+    if str(salary_column) == "SALARY":
+        return True
+    label = _salary_column_season(salary_column)
+    if label is None:
+        return True
+    row_season = str(row.get("_season") or "")
+    if row_season == label:
+        return True
+    span = _known_salary_span(row)
+    if span is None:
+        return not row_season
+    return span[0] <= label <= span[1]
+
+
+def _known_amount_sum(values) -> int:
+    return sum(value for value in values if value is not None)
+
+
 def _collect_salary_payroll(records: list[dict], con: object, team_code: str,
                             season: str | None, tables: set[str],
-                            evidence_season: str | None) -> tuple[list, list[dict], list[dict]]:
+                            evidence_season: str | None,
+                            salary_column: str) -> tuple[list, list[dict], list[dict]]:
     states_by_player = two_way_states(con, evidence_season, tables)
     team_cache: dict[str, str] = {}
     rows = []
@@ -311,11 +349,16 @@ def _collect_salary_payroll(records: list[dict], con: object, team_code: str,
             continue
         record_team = _season_record_team(row, con, season, tables, team_cache)
         salary = row.get('salary')
-        if canonical_team_abbr(record_team) != team_code or salary is None:
+        if canonical_team_abbr(record_team) != team_code:
+            continue
+        if salary is None and not _null_salary_amount_unknown(row, salary_column):
             continue
         rows.append((row['PLAYER_NAME'], salary))
-        players.append({"player": row['PLAYER_NAME'], "salary": salary,
-                        "team": record_team, **contract_details(row)})
+        item = {"player": row['PLAYER_NAME'], "salary": salary,
+                "team": record_team, **contract_details(row)}
+        if salary is None:
+            item["amount_unknown"] = True
+        players.append(item)
     return rows, players, inferred_dead
 
 
@@ -341,9 +384,8 @@ def _explicit_dead_rows(con: object, scols: list[str], scol: str,
         if (value is None and any(row.get(key) is not None for key in amount_columns)):
             continue
         if value is None and row.get("_season"):
-            match = _re.fullmatch(r"SALARY_(\d{4})_(\d{2})", str(scol))
-            row_season = f"{match.group(1)}-{match.group(2)}" if match else ""
-            if row_season != str(row.get("_season")):
+            row_season = _salary_column_season(scol)
+            if row_season and row_season != str(row.get("_season")):
                 continue
         item = {"player": str(row.get("PLAYER_NAME") or ""),
                 "salary": value,
@@ -374,11 +416,11 @@ def _silver_salary_payroll(con: object, team_code: str, season: str | None,
         return None
     evidence_season = payroll_evidence_season(records, scol, season)
     rows, players, inferred = _collect_salary_payroll(
-        records, con, team_code, season, tables, evidence_season)
+        records, con, team_code, season, tables, evidence_season, scol)
     explicit = _explicit_dead_rows(con, scols, scol, team_code)
     dead = merge_dead_rows(explicit, inferred, team_code)
-    dead_total = sum(row["salary"] or 0 for row in dead)
-    return sum(row[1] or 0 for row in rows) + dead_total, players, dead
+    dead_total = _known_amount_sum(row["salary"] for row in dead)
+    return _known_amount_sum(row[1] for row in rows) + dead_total, players, dead
 
 
 def _payroll(team: str, con: object = None,
@@ -403,8 +445,13 @@ def _payroll(team: str, con: object = None,
     finally:
         if own:
             con.close()
-    players = [{"player": r[0], "salary": r[1], **contract_details(None)} for r in rows]
-    return sum(r[1] or 0 for r in rows), players, []
+    players = []
+    for r in rows:
+        item = {"player": r[0], "salary": r[1], **contract_details(None)}
+        if r[1] is None:
+            item["amount_unknown"] = True
+        players.append(item)
+    return _known_amount_sum(r[1] for r in rows), players, []
 
 
 def _outgoing_needed(incoming: int, over_apron1: bool,
@@ -517,6 +564,41 @@ def _salary_date(con: object = None) -> str | None:
     return None
 
 
+def _sum_semantics(unknown_count: int) -> str:
+    return "known_amounts_partial_sum" if unknown_count else "exact"
+
+
+def _amount_unknown_count(rows: list[dict]) -> int:
+    return sum(1 for row in rows if row.get("amount_unknown"))
+
+
+def _payroll_amount_status(players: list[dict], dead: list[dict]) -> dict[str, Any]:
+    roster_unknown = _amount_unknown_count(players)
+    dead_unknown = _amount_unknown_count(dead)
+    unknown = roster_unknown + dead_unknown
+    return {"amount_unknown": bool(unknown),
+            "unknown_amount_count": unknown,
+            "roster_unknown_amount_count": roster_unknown,
+            "dead_unknown_amount_count": dead_unknown,
+            "payroll_semantics": _sum_semantics(unknown),
+            "roster_payroll_semantics": _sum_semantics(roster_unknown),
+            "dead_money_semantics": _sum_semantics(dead_unknown)}
+
+
+def _room_amount_fields(key: str, upper_bound: int, partial: bool) -> dict[str, Any]:
+    if not partial:
+        return {key: upper_bound}
+    return {key: None, key + "_upper_bound": upper_bound}
+
+
+def _threshold_state(total: int, line: int, partial: bool) -> bool | None:
+    if total > line:
+        return True
+    if partial:
+        return None
+    return False
+
+
 @tool(description='Payroll plus apron room for one abbreviation, on the salary-ledger basis. Exact cap/tax/apron lines are resolved for the evaluation season; missing coverage is reported as unavailable rather than substituted. Any all-30-teams sweep or league-wide analysis is ONE sql_exec over the warehouse table the ask names (or silver_cap_room for committed-salary audits), never per-team calls of this tool. Never answer a league-wide payroll-tier, committed-salary, over-tax or over-apron audit from this tool: those audits are ONE sql_exec over silver_cap_room unless the ask names a specific table — a named table is authoritative (COMMITTED_SALARY plus the projected cap/tax/apron lines per team), and the payroll basis here differs, so per-team fanout totals produce wrong tier counts — not a data gap. Team-level only, no player salaries: an individual player salary lives in silver_salaries (PLAYER_NAME, TEAM, SALARY for the row-season cap hit; SALARY_YYYY_YY only for that exact contract year), and trade legality or matching-band math for a named swap goes to get_trade_check, which already returns both sides salaries, the ceiling and the verdict.')
 def get_cap_ledger(team: str = "") -> dict[str, Any]:
     if not team:
@@ -549,16 +631,20 @@ def get_cap_ledger(team: str = "") -> dict[str, Any]:
                 "reason": "cap_lines_unavailable",
                 "error": cap_resolution["error"]}
     lines = cap_resolution["lines"]
-    dead_total = sum(d["salary"] or 0 for d in dead)
+    dead_total = _known_amount_sum(d["salary"] for d in dead)
+    amount_status = _payroll_amount_status(players, dead)
+    partial = bool(amount_status["amount_unknown"])
+    row = {"team": team.upper(), "payroll": total,
+           "roster_payroll": total - dead_total,
+           "dead_money": dead_total,
+           "dead_money_detail": sorted(dead, key=lambda d: d["salary"] or 0, reverse=True),
+           "players": sorted(players, key=lambda p: p["salary"] or 0,
+                             reverse=True),
+           **amount_status,
+           **_room_amount_fields("room_under_apron2", lines["apron2"] - total, partial),
+           "over_tax": _threshold_state(total, lines["tax"], partial)}
     result = {"tool": "get_cap_ledger", "ok": True,
-            "rows": {"team": team.upper(), "payroll": total,
-                     "roster_payroll": total - dead_total,
-                     "dead_money": dead_total,
-                     "dead_money_detail": sorted(dead, key=lambda d: d["salary"] or 0, reverse=True),
-                     "players": sorted(players, key=lambda p: p["salary"] or 0,
-                                       reverse=True),
-                     "room_under_apron2": lines["apron2"] - total,
-                     "over_tax": total > lines["tax"]},
+            "rows": row,
             "units": _CAP_ROW_UNITS,
             "meta": {"source": source, "season": season,
                      **warehouse_identity_meta(),
@@ -567,6 +653,7 @@ def get_cap_ledger(team: str = "") -> dict[str, Any]:
                      "cap_lines_projected": cap_resolution["projected"],
                      **_payroll_proxy_meta(),
                      **{k: v for k, v in lines.items()}}}
+    declare_money(result, ["room_under_apron2_upper_bound"])
     return declare_money(result, ["payroll", "room_under_apron2", "salary", "remaining_guaranteed"])
 
 
@@ -596,15 +683,18 @@ def get_cap_table(season: str | None = None) -> dict[str, Any]:
             except Exception as exc:
                 missing.append({"team": abbr, "error": str(exc)[:200]})
                 continue
-            dead_total = sum(d["salary"] or 0 for d in dead)
+            dead_total = _known_amount_sum(d["salary"] for d in dead)
+            amount_status = _payroll_amount_status(_players, dead)
+            partial = bool(amount_status["amount_unknown"])
             rows.append({"team": abbr, "payroll": total,
                          "roster_payroll": total - dead_total,
                          "dead_money": dead_total,
-                         "cap_room": lines["cap"] - total,
-                         "room_under_apron2": lines["apron2"] - total,
-                         "over_tax": total > lines["tax"],
-                         "over_apron1": total > lines["apron1"],
-                         "over_apron2": total > lines["apron2"]})
+                         **amount_status,
+                         **_room_amount_fields("cap_room", lines["cap"] - total, partial),
+                         **_room_amount_fields("room_under_apron2", lines["apron2"] - total, partial),
+                         "over_tax": _threshold_state(total, lines["tax"], partial),
+                         "over_apron1": _threshold_state(total, lines["apron1"], partial),
+                         "over_apron2": _threshold_state(total, lines["apron2"], partial)})
         source = _payroll_source(con)
         salary_date = _salary_date(con)
     finally:
@@ -622,6 +712,7 @@ def get_cap_table(season: str | None = None) -> dict[str, Any]:
                     **{k: v for k, v in lines.items()}}}
     if missing:
         res["meta"]["missing_teams"] = missing
+    declare_money(res, ["cap_room_upper_bound", "room_under_apron2_upper_bound"])
     return declare_money(res, ["payroll", "cap_room", "room_under_apron2"])
 
 
@@ -651,10 +742,10 @@ class _RosterIndex:
 
 
 def _match_trade_player(orig: str, team: str, index: _RosterIndex,
-                        con: object) -> tuple[str, int] | None:
+                        con: object) -> tuple[str, int | None] | None:
     hit = index.close_hit(orig.lower())
     if hit:
-        return hit["player"], hit["salary"] or 0
+        return hit["player"], hit["salary"]
     return _resolve_stale_trade_player(orig, team, con)
 
 
@@ -674,9 +765,11 @@ def _match_trade_players(team: str, names: str,
         total_out = 0
         for orig in [n.strip() for n in names.split(",") if n.strip()]:
             found = _match_trade_player(orig, team, index, live)
-            if found:
+            if found and found[1] is not None:
                 matched.append(found[0])
                 total_out += found[1]
+            elif found:
+                unknown.append(f"{found[0]} (salary amount unknown; trade math unevaluable)")
             else:
                 unknown.append(_unknown_trade_name(orig, index))
     return total_out, matched, unknown
@@ -689,6 +782,8 @@ def _unknown_player_hints(unknown: list[str], con: object = None) -> list[str]:
         con2 = _pkg().store.connect(read_only=True) if own else con
         try:
             for u in unknown:
+                if "salary amount unknown" in u:
+                    continue
                 base = u.split(" (suggestions")[0].strip()
                 bits = [b for b in base.split() if len(b) > 1]
                 like = "%" + "%".join(bits[:2]) + "%" if bits else base
