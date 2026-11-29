@@ -56,3 +56,8 @@ test("canonical tool map routes season-lineup asks to silver_hist_lineups varian
   assert.match(runtimeSource, /season_type='regular-season' AND measure_type='advanced' AND per_mode='totals'/);
   assert.match(runtimeSource, /Never answer minutes-or-rating lineup asks from get_lineup_stats/);
 });
+
+test("canonical tool map steers combine-measurement asks to silver_combine", () => {
+  assert.match(runtimeSource, /sql_exec over silver_combine/);
+  assert.match(runtimeSource, /HEIGHT_WO_SHOES/);
+});
