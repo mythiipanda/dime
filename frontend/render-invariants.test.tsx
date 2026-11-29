@@ -9,7 +9,7 @@ import { DimeStream } from "./lib/dime-stream";
 import { replayStream } from "./lib/replay";
 import { StreamArtifacts } from "./components/site/harness/ArtifactsView";
 import { SharedRankedBoardView } from "./components/dime/views/SharedRankedBoardView";
-import { SharedFrame, SharedScenarioView } from "./components/dime/views/SharedScenarioView";
+import { SharedFrame, SharedScenarioView, SharedTradeView } from "./components/dime/views/SharedScenarioView";
 
 const NEVER_RENDER: { name: string; pattern: RegExp }[] = [
   { name: "object ids", pattern: /\bobj-[0-9a-f]{8,}\b/ },
@@ -175,5 +175,33 @@ test("scenario recipient surface: conversion affordance, honest incomplete-data 
     assert.match(text, /could not be evaluated live/i, "incomplete data carries its disclosure, never silent absence");
     scanForNeverRender(host, "scenario recipient");
     assert.match(text, /Nov 29, 2026/, "shared date renders humanized");
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+test("trade recipient surface: conversion affordance, honest unevaluated disclosure, no machine strings", async () => {
+  const object = {
+    kind: "trade_scenario",
+    title: "Test trade",
+    payload: {
+      season: "2026-27",
+      legs: [
+        { from: "BOS", to: "PHX", players: ["Alex Example"] },
+        { from: "PHX", to: "BOS", players: ["Sam Sample", "Jordan Fixture"] },
+      ],
+    },
+    schema_version: 1,
+    updated_at: "2026-11-29T08:00:00Z",
+    archived: false,
+  };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = await renderInto(host, <SharedTradeView object={object} evaluation={null} token="tok" />);
+  try {
+    const text = host.textContent ?? "";
+    assert.match(text, /fork/i, "trade recipient must carry the conversion affordance");
+    assert.match(text, /could not be evaluated live/i, "unevaluated trades disclose, never silent absence");
+    scanForNeverRender(host, "trade recipient");
+    assert.match(text, /Nov 29, 2026/, "shared date renders humanized");
+    assert.match(text, /Alex Example/, "leg players render");
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
