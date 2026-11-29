@@ -44,6 +44,19 @@ const CODEMODE_STORE_ENTRY_TYPE = "codemode-store";
 const CODEMODE_STORE_FILE = "codemode-store.json";
 const CODEMODE_STORE_MAX_BYTES = 512 * 1024;
 
+export function narratesSubmitAnswer(text: string): boolean {
+    if (!/(^|[^\w])submit_answer([^\w]|$)/.test(text)) return false;
+    const narrationForms = [
+        /\*{1,2}submit_answer\*{1,2}/,
+        /submit_answer\s*\(/,
+        /\bcall(?:ing)?\s+submit_answer\b/i,
+        /\bsubmit_answer\s+(tool|call|invocation)\b/i,
+        /\b(?:the\s+)?submit_answer\s+(?:is\s+)?(?:not\s+found|unavailable|missing)\b/i,
+        /^submit_answer\s*$/m,
+    ];
+    return narrationForms.some(re => re.test(text));
+}
+
 export function codemodeStoreSnapshot(branch: ReadonlyArray<{ type: string }>): Record<string, unknown> {
     const store = new Map<string, unknown>();
     for (const entry of branch) {
@@ -1693,7 +1706,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             const turnText = session.messages.slice(turnStartMessageCount).filter(m => m.role === "assistant").flatMap(m => m.content || []).filter(c => c.type === "text").map(c => c.text).join("");
                             const turnHasToolResults = session.messages.slice(turnStartMessageCount).some(m => m.role === "toolResult");
                             const endsInQuestion = /\?\s*$/.test(text.trim());
-                            if (turnHasToolResults && turnText.trim().length >= TURN_END_STEER_MIN_CHARS && !endsInQuestion) {
+                            const narratedSubmit = narratesSubmitAnswer(turnText) && !session.messages.slice(turnStartMessageCount).some(m => m.role === "toolResult" && (m as { name?: string }).name === "submit_answer");
+                            if ((turnHasToolResults || narratedSubmit) && turnText.trim().length >= TURN_END_STEER_MIN_CHARS && !endsInQuestion) {
                                 const remainingMs = start.runTimeoutMs !== undefined
                                     ? Math.max(0, start.runTimeoutMs - (Date.now() - startedAt))
                                     : undefined;
@@ -1701,7 +1715,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     nondeliverySteersUsed++;
                                     emit({ type: "tool_call", name: "nondelivery_interception" });
                                     emit({ type: "tool_result", name: "nondelivery_interception", status: "ok" });
-                                    await session.prompt("Your analysis exists only as narration — the reader receives nothing until it is submitted. Call submit_answer now with the text you already wrote moved verbatim into blocks; do not rewrite or extend it.");
+                                    await session.prompt(narratedSubmit
+                                        ? "You wrote the name submit_answer as text in your reply — writing a tool's name never invokes it, and the tool is not missing: it is a direct tool call available right now. Emit the actual submit_answer tool_call now with the text you already wrote moved verbatim into blocks; do not rewrite or extend it."
+                                        : "Your analysis exists only as narration — the reader receives nothing until it is submitted. Call submit_answer now with the text you already wrote moved verbatim into blocks; do not rewrite or extend it.");
                                     continue;
                                 }
                             }
