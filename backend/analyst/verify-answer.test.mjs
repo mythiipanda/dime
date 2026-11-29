@@ -497,3 +497,84 @@ test("limitation challenge advisory names the table, season, rowcount and _seaso
   assert.ok(text.includes("233,904"));
   assert.ok(text.includes("_season"));
 });
+
+test("auditAnswerNumbers does not accept web-sourced numbers as numeric evidence", () => {
+  const webSource = {
+    ref: "web-1",
+    callId: "call-web-1",
+    tool: "web_fetch",
+    response: {
+      content: [{ type: "text", text: JSON.stringify({ rows: [{ player: "Victor Wembanyama", pts: 24.3, blk: 3.8 }] }) }],
+      structuredContent: { rows: [{ player: "Victor Wembanyama", pts: 24.3, blk: 3.8 }] },
+      isError: false,
+    },
+  };
+  const audit = auditAnswerNumbers(
+    { blocks: [{ text: "Wembanyama averaged 24.3 points and 3.8 blocks per game." }] },
+    [webSource],
+    "How many points and blocks per game did Wembanyama average this season?"
+  );
+  const unsupported = audit.unsupported.map((claim) => claim.raw);
+  assert.ok(unsupported.includes("24.3"));
+  assert.ok(unsupported.includes("3.8"));
+});
+
+test("auditAnswerNumbers keeps warehouse evidence authoritative when web mirrors it", () => {
+  const warehouse = makeSourceRecord("src-1", { rows: [{ player: "Victor Wembanyama", pts: 24.3 }] });
+  const webSource = {
+    ref: "web-1",
+    callId: "call-web-1",
+    tool: "web_search",
+    response: {
+      content: [{ type: "text", text: JSON.stringify({ rows: [{ pts: 24.3, blk: 3.8 }] }) }],
+      structuredContent: { rows: [{ pts: 24.3, blk: 3.8 }] },
+      isError: false,
+    },
+  };
+  const audit = auditAnswerNumbers(
+    { blocks: [{ text: "Wembanyama averaged 24.3 points and 3.8 blocks per game." }] },
+    [warehouse, webSource],
+    "How many points and blocks per game did Wembanyama average this season?"
+  );
+  const unsupported = audit.unsupported.map((claim) => claim.raw);
+  assert.equal(unsupported.includes("24.3"), false);
+  assert.ok(unsupported.includes("3.8"));
+});
+
+test("auditAnswerNumbers still accepts web evidence for news asks the warehouse doesn't cover", () => {
+  const webSource = {
+    ref: "web-1",
+    callId: "call-web-1",
+    tool: "web_fetch",
+    response: {
+      content: [{ type: "text", text: JSON.stringify({ rows: [{ status: "out", weeks: 4, games_missed: 12 }] }) }],
+      structuredContent: { rows: [{ status: "out", weeks: 4, games_missed: 12 }] },
+      isError: false,
+    },
+  };
+  const audit = auditAnswerNumbers(
+    { blocks: [{ text: "Wembanyama is expected to miss 4 weeks, roughly 12 games." }] },
+    [webSource],
+    "What's the latest injury news on Wembanyama?"
+  );
+  assert.equal(audit.unsupported.length, 0);
+});
+
+test("auditAnswerNumbers accepts web evidence for trade-rumor asks", () => {
+  const webSource = {
+    ref: "web-1",
+    callId: "call-web-1",
+    tool: "web_search",
+    response: {
+      content: [{ type: "text", text: JSON.stringify({ rows: [{ picks: 2, salary_millions: 41.5 }] }) }],
+      structuredContent: { rows: [{ picks: 2, salary_millions: 41.5 }] },
+      isError: false,
+    },
+  };
+  const audit = auditAnswerNumbers(
+    { blocks: [{ text: "The rumored deal sends out 2 first-round picks for a $41.5M salary." }] },
+    [webSource],
+    "What trade rumors are circulating around the Lakers this week?"
+  );
+  assert.equal(audit.unsupported.length, 0);
+});
