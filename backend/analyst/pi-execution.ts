@@ -1386,7 +1386,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 (compiled) => {
                                     compiledReportLink = compiled;
                                     emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
-                                }
+                                },
+                                () => (start.submissions ?? []).flatMap(entry =>
+                                    (entry.submission.artifacts ?? []).map((artifact, index) => ({
+                                        run_id: entry.run_id,
+                                        artifact_index: index,
+                                        title: typeof objectValue(artifact)?.title === "string" ? String(objectValue(artifact)?.title).slice(0, 80) : "analysis artifact"
+                                    }))
+                                )
                             ), tracker)] : []),
                         ],
                         onSkillLoad: () => {
