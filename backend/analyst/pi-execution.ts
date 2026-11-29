@@ -1158,6 +1158,12 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let wake: (() => void) | undefined;
             let finished = false;
             const emit = (event: AnalystEvent) => { events.push(event); wake?.(); };
+            const runStartedAt = Date.now();
+            const hostLog = (event: string, fields: Record<string, unknown> = {}) => {
+                try {
+                    process.stdout.write(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }) + "\n");
+                } catch { }
+            };
             let acceptedSubmission: AnswerSubmission | undefined;
             let lastRejectedSubmission: AnswerSubmission | undefined;
             let answerEmitted = false;
@@ -1177,6 +1183,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 answerEmitted = true;
                 acceptedSubmission = withCompiledLink(acceptedSubmission);
                 const canonicalText = acceptedSubmission.blocks.map(block => block.text).join("\n\n");
+                hostLog("answer", { path: "funnel", chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
                 emit({ type: "answer", text: canonicalText, submission: acceptedSubmission });
             };
             const onAbort = () => { emitAcceptedAnswer(); controller.abort(); };
@@ -1232,6 +1239,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (!Value.Check(analystContextSchema, input) || !input.q.trim())
                         throw new Error("Invalid product context");
                     const start = input;
+                    hostLog("run_start", { question_chars: typeof start?.q === "string" ? start.q.length : 0 });
                     const compileInput = (input as { compile?: { identity?: CompileIdentity; objects?: unknown; readRunArtifacts?: unknown } }).compile;
                     const compileContext = compileInput && compileInput.identity && compileInput.objects && typeof compileInput.readRunArtifacts === "function"
                         ? compileInput as { identity: CompileIdentity; objects: import("./object-store.js").ObjectStore; readRunArtifacts: (identity: CompileIdentity, runId: string) => unknown[] | null }
@@ -1663,6 +1671,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         if (!answerEmitted) {
                             acceptedSubmission = withCompiledLink(acceptedSubmission);
                             const canonicalText = acceptedSubmission.blocks.map(b => b.text).join("\n\n");
+                            hostLog("answer", { path: "accepted", chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
                             emit({ type: "answer", text: canonicalText, submission: acceptedSubmission, ...replayReasoning });
                             answerEmitted = true;
                         }
@@ -1719,6 +1728,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         const failureError = failureKind === "quota" && !isRateLimitEvidence(rawErrorText)
                             ? new Error("the model provider's rate limit or quota was exhausted mid-run")
                             : error;
+                        hostLog("failure", { kind: failureKind, ms: Date.now() - runStartedAt });
                         emit({ type: "failure", kind: failureKind, message: safeFailureMessage(failureKind, failureError, modelApiKey) });
                     }
                 }
