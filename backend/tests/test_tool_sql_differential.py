@@ -44,3 +44,50 @@ def test_young_player_usage_matches_direct_sql(con):
         assert got["TEAM"] == want[1]
         assert got["MINUTES"] == round(want[3] * want[4])
         assert got["USG_PCT"] == pytest.approx(round(float(want[5]) * 100, 1), abs=0.05)
+
+
+def test_combine_first25_rows_match_table(con):
+    seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_combine ORDER BY 1 DESC LIMIT 1").fetchall()]
+    assert seasons, "silver_combine populated"
+    season = seasons[0]
+    from shared.tools.league.draft_contracts import get_combine
+    result = get_combine.invoke({"season": season})
+    rows = _tool_rows(result)
+    assert len(rows) <= 25
+    expected = con.execute(
+        "SELECT PLAYER_NAME, HEIGHT_WO_SHOES, WINGSPAN FROM silver_combine "
+        "WHERE _season = ? LIMIT 25", [season]).fetchall()
+    tool_names = [r.get("PLAYER_NAME") for r in rows]
+    sql_names = [r[0] for r in expected]
+    assert tool_names == sql_names, (
+        f"combine rows diverge from silver_combine slice: "
+        f"{[a for a, b in zip(tool_names, sql_names) if a != b][:3]}")
+    for got, want in zip(rows, expected):
+        if want[1] is not None and got.get("HEIGHT_WO_SHOES") is not None:
+            assert float(got["HEIGHT_WO_SHOES"]) == pytest.approx(float(want[1]), abs=0.01)
+        if want[2] is not None and got.get("WINGSPAN") is not None:
+            assert float(got["WINGSPAN"]) == pytest.approx(float(want[2]), abs=0.01)
+
+
+def test_standings_records_match_table(con):
+    from shared.tools.league.standings import get_standings
+    seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_standings ORDER BY 1 DESC LIMIT 2").fetchall()]
+    assert seasons, "silver_standings populated"
+    for season in seasons:
+        result = get_standings.invoke({"season": season})
+        rows = _tool_rows(result)
+        sql = {(r[0] + " " + r[6]): r for r in con.execute(
+            "SELECT TeamCity, WINS, LOSSES, WinPCT, PointsPG, OppPointsPG, TeamName "
+            "FROM silver_standings WHERE _season = ?", [season]).fetchall()}
+        assert len(rows) == len(sql), f"{season}: tool {len(rows)} rows vs sql {len(sql)}"
+        matched = 0
+        for row in rows:
+            team = row.get("team") or row.get("TeamCity") or row.get("team_city")
+            if team in sql:
+                matched += 1
+                want = sql[team]
+                assert int(row["WINS"]) == int(want[1]), f"{season} {team} wins {row['WINS']} vs {want[1]}"
+                assert int(row["LOSSES"]) == int(want[2]), f"{season} {team} losses"
+        assert matched == len(sql), f"{season}: only {matched}/{len(sql)} teams matched"
