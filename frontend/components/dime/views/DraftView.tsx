@@ -20,6 +20,8 @@ type Provenance = { table?: string; as_of?: string | null };
 type Block<T> = { ok?: boolean; error?: string; provenance?: Provenance } & T;
 
 type BoardRow = { board_order?: number; pick: number; name: string; position: string | null; school: string | null; gp: number | null; pts: number | null; reb: number | null; ast: number | null; ts_pct: number | null; usg: number | null };
+import { faTypeLabel } from "@/lib/contract-labels";
+
 type AgentRow = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null };
 type RoomRow = { team: string; committed: number | null; option_salary: number | null; fa_holds: number | null; roster_charges: number | null; projected_room: number | null };
 type Gap = { factor: string; label: string; value: number; rank: number; of: number };
@@ -125,7 +127,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const agentsPin = () => artifact(
     "2027 free agents",
     ["player", "team", "type", "prior salary", "cap hold"],
-    agentRows.map(row => [row.name, row.team, row.fa_type, money(row.prior_salary), money(row.cap_hold)]),
+    agentRows.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), money(row.cap_hold)]),
     blocks?.free_agents.provenance);
 
   const roomPin = () => artifact(
@@ -137,7 +139,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const fitPin = () => artifact(
     `${team} fit targets`,
     ["player", "team", "type", "prior salary", "ppg", "rpg", "apg"],
-    (fit?.targets ?? []).map(row => [row.name, row.team, row.fa_type, money(row.prior_salary), row.ppg ?? "", row.rpg ?? "", row.apg ?? ""]),
+    (fit?.targets ?? []).map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), row.ppg ?? "", row.rpg ?? "", row.apg ?? ""]),
     fit?.provenance);
 
   const buildReport = (): BoardReport => {
@@ -150,7 +152,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     });
     report.push({
       heading: "2027 free agents",
-      table: { columns: ["Player", "Team", "Type", "Prior salary", "Cap hold"], rows: agentRows.map(row => [row.name, row.team, row.fa_type, money(row.prior_salary), money(row.cap_hold)]) },
+      table: { columns: ["Player", "Team", "Type", "Prior salary", "Cap hold"], rows: agentRows.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), money(row.cap_hold)]) },
       lines: [`Source: ${blocks?.free_agents.provenance?.table ?? "unknown"}${blocks?.free_agents.provenance?.as_of ? ` · as of ${String(blocks.free_agents.provenance.as_of).slice(0, 10)}` : ""}`],
     });
     report.push({
@@ -165,7 +167,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       lines.push(...fit.errors);
       report.push({
         heading: `${teamName} fit`,
-        table: { columns: ["Player", "Team", "Type", "Prior salary", "PPG", "RPG", "APG"], rows: fit.targets.map(row => [row.name, row.team, row.fa_type, money(row.prior_salary), row.ppg != null ? String(row.ppg) : "—", row.rpg != null ? String(row.rpg) : "—", row.apg != null ? String(row.apg) : "—"]) },
+        table: { columns: ["Player", "Team", "Type", "Prior salary", "PPG", "RPG", "APG"], rows: fit.targets.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), row.ppg != null ? String(row.ppg) : "—", row.rpg != null ? String(row.rpg) : "—", row.apg != null ? String(row.apg) : "—"]) },
         lines: [...lines, `Source: ${fit.provenance?.table ?? "unknown"}${fit.provenance?.as_of ? ` · as of ${String(fit.provenance.as_of).slice(0, 10)}` : ""}`],
       });
     }
@@ -273,7 +275,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                           <tr key={row.name}>
                             <td className="py-2 pr-3 text-ink">{row.name}</td>
                             <td className="py-2 pr-3 text-ink-2">{row.team}</td>
-                            <td className="py-2 pr-3 font-mono text-[11px] text-ink-3">{row.fa_type}</td>
+                            <td className="py-2 pr-3 text-[11px] text-ink-3">{faTypeLabel(row.fa_type)}</td>
                             <td className="py-2 pr-3 font-mono tabular-nums">{money(row.prior_salary)}</td>
                             <td className="py-2 pr-3 font-mono tabular-nums">{row.ppg ?? "—"}</td>
                             <td className="py-2 pr-3 font-mono tabular-nums">{row.rpg ?? "—"}</td>
@@ -301,7 +303,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                       <tr key={`${row.name}-${row.team}`}>
                         <td className="py-2 pr-3 text-ink">{row.name}</td>
                         <td className="py-2 pr-3 text-ink-2">{row.team}</td>
-                        <td className="py-2 pr-3 font-mono text-[11px] uppercase text-ink-3">{row.fa_type}</td>
+                        <td className="py-2 pr-3 text-[11px] text-ink-3">{faTypeLabel(row.fa_type)}</td>
                         <td className="py-2 pr-3 font-mono tabular-nums">{money(row.prior_salary)}</td>
                         <td className="py-2 text-right font-mono tabular-nums">{money(row.cap_hold)}</td>
                       </tr>
