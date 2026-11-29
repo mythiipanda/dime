@@ -62,7 +62,7 @@ CAP_HOLD_REQUIRED_AMOUNT_INPUTS = (
     "target_unreimbursed_minimum",
 )
 CAP_HOLD_TWO_WAY_AMOUNT_INPUTS = (
-    "target_zero_yos_minimum",
+    "target_one_yos_minimum",
 )
 CAP_HOLD_DECLINED_OPTION_AMOUNT_INPUTS = (
     "declined_option_amount",
@@ -122,7 +122,7 @@ def _validate_boolean_inputs(values: Mapping[str, bool]) -> None:
 
 
 def _validate_state(completed_two_way_contract: bool,
-                    target_zero_yos_minimum: int | None,
+                    target_one_yos_minimum: int | None,
                     declined: bool, declined_option_amount: int | None,
                     restricted_free_agent: bool,
                     rfa_amounts: Mapping[str, int | None]) -> None:
@@ -134,10 +134,10 @@ def _validate_state(completed_two_way_contract: bool,
         raise ValueError("declined_option_amount is required for a declined rookie-scale option")
     if not declined and declined_option_amount is not None:
         raise ValueError("declined_option_amount requires declined rookie-scale option status")
-    if completed_two_way_contract and target_zero_yos_minimum is None:
-        raise ValueError("target_zero_yos_minimum is required for a completed two-way contract")
-    if not completed_two_way_contract and target_zero_yos_minimum is not None:
-        raise ValueError("target_zero_yos_minimum requires completed_two_way_contract=True")
+    if completed_two_way_contract and target_one_yos_minimum is None:
+        raise ValueError("target_one_yos_minimum is required for a completed two-way contract")
+    if not completed_two_way_contract and target_one_yos_minimum is not None:
+        raise ValueError("target_one_yos_minimum requires completed_two_way_contract=True")
     if not restricted_free_agent and any(value is not None for value in rfa_amounts.values()):
         raise ValueError("restricted free-agent amounts require restricted_free_agent=True")
 
@@ -200,11 +200,11 @@ def _base_percentage(prior_salary: int, prior_year_eaps: int, rights: str,
 
 def _raw_hold_amount(prior_salary: int, prior_year_eaps: int,
                      applicable_minimum: int, target_unreimbursed_minimum: int,
-                     target_zero_yos_minimum: int | None,
+                     target_one_yos_minimum: int | None,
                      completed_two_way_contract: bool, rights: str,
                      rookie_scale_status: str) -> tuple[Fraction, str, str | None, Fraction | None]:
     if completed_two_way_contract:
-        return Fraction(target_zero_yos_minimum), "two_way_completion_zero_yos_minimum", None, None
+        return Fraction(target_one_yos_minimum), "two_way_completion_one_yos_minimum", None, None
     if prior_salary <= applicable_minimum:
         return Fraction(target_unreimbursed_minimum), "minimum_salary_free_agent", None, None
     percentage, rule, band = _base_percentage(
@@ -322,7 +322,7 @@ def calculate_cap_hold(*, prior_salary: int, final_prior_contract_salary: int,
                        target_salary_cap: int, prior_year_eaps: int,
                        applicable_minimum: int, target_unreimbursed_minimum: int,
                        input_exactness: Mapping[str, str], provenance: Mapping[str, str],
-                       target_zero_yos_minimum: int | None = None,
+                       target_one_yos_minimum: int | None = None,
                        completed_two_way_contract: bool = False,
                        declined_option_amount: int | None = None,
                        restricted_free_agent: bool = False,
@@ -338,7 +338,7 @@ def calculate_cap_hold(*, prior_salary: int, final_prior_contract_salary: int,
         "first_refusal_exercise_notice": first_refusal_exercise_notice,
     }
     declined = rookie_scale_status == ROOKIE_SCALE_OPTION_DECLINED
-    _validate_state(completed_two_way_contract, target_zero_yos_minimum, declined,
+    _validate_state(completed_two_way_contract, target_one_yos_minimum, declined,
                     declined_option_amount, restricted_free_agent, rfa_amounts)
     amounts = {
         "prior_salary": prior_salary,
@@ -347,7 +347,7 @@ def calculate_cap_hold(*, prior_salary: int, final_prior_contract_salary: int,
         "prior_year_eaps": prior_year_eaps,
         "applicable_minimum": applicable_minimum,
         "target_unreimbursed_minimum": target_unreimbursed_minimum,
-        "target_zero_yos_minimum": target_zero_yos_minimum,
+        "target_one_yos_minimum": target_one_yos_minimum,
         "declined_option_amount": declined_option_amount,
         **rfa_amounts,
     }
@@ -359,7 +359,7 @@ def calculate_cap_hold(*, prior_salary: int, final_prior_contract_salary: int,
 
     raw, rule, band, percentage = _raw_hold_amount(
         prior_salary, prior_year_eaps, applicable_minimum,
-        target_unreimbursed_minimum, target_zero_yos_minimum,
+        target_unreimbursed_minimum, target_one_yos_minimum,
         completed_two_way_contract, rights_classification, rookie_scale_status)
     maximum, maximum_basis = _maximum_salary(
         target_salary_cap, max_player_tier, final_prior_contract_salary)

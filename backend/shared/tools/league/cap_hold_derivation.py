@@ -598,7 +598,7 @@ def _rookie_status(row: dict[str, Any], salary: dict[str, Any], draft: dict[str,
 def _metadata(prior_salary: int, years: int | None, rights: str, rights_rule: str,
               rookie_status: str, max_tier: int, target_cap: int, eaps: int,
               eaps_exactness: str, eaps_source: str, minimum: int,
-              unreimbursed: int, target_zero: int | None, two_way: bool,
+              unreimbursed: int, target_one: int | None, two_way: bool,
               declined_amount: int | None, restricted: bool) -> tuple[dict[str, str], dict[str, str]]:
     exactness = {
         "years_of_service": EXACTNESS_APPROXIMATE if years is not None else EXACTNESS_UNKNOWN,
@@ -629,8 +629,8 @@ def _metadata(prior_salary: int, years: int | None, rights: str, rights_rule: st
         "target_unreimbursed_minimum": "2026-27 two-year unreimbursed minimum scaled by target-cap growth for veterans; projection convention disclosed",
     }
     if two_way:
-        exactness["target_zero_yos_minimum"] = EXACTNESS_APPROXIMATE
-        provenance["target_zero_yos_minimum"] = "2026-27 zero-year minimum scaled by target-cap growth; projection convention disclosed"
+        exactness["target_one_yos_minimum"] = EXACTNESS_APPROXIMATE
+        provenance["target_one_yos_minimum"] = "2026-27 one-year minimum scaled by target-cap growth; projection convention disclosed"
     if declined_amount is not None:
         exactness["declined_option_amount"] = EXACTNESS_ESTIMATED
         provenance["declined_option_amount"] = "silver_salaries target-season team-option salary column"
@@ -674,12 +674,12 @@ def _compute_row(con, tables: set[str], row: dict[str, Any], salary_index: dict,
     service_for_min = int(years or 0)
     minimum = _scaled_minimum(service_for_min, target_cap)
     unreimbursed = _scaled_minimum(2 if service_for_min >= 2 else service_for_min, target_cap)
-    target_zero = _scaled_minimum(0, target_cap) if two_way else None
+    target_one = _scaled_minimum(1, target_cap) if two_way else None
     max_tier = _ordinary_max_tier(service_for_min)
     exactness, provenance = _metadata(
         prior_salary, years, rights, rights_rule, rookie_status, max_tier,
         target_cap, eaps, eaps_exactness, eaps_source, minimum, unreimbursed,
-        target_zero, two_way, declined_amount, restricted)
+        target_one, two_way, declined_amount, restricted)
     if years is None or not prior_salary:
         result = {"amount": None, "hold_rule": "essential_input_unavailable",
                   "hold_basis": "uncomputed", "hold_exactness": "unknown",
@@ -694,7 +694,7 @@ def _compute_row(con, tables: set[str], row: dict[str, Any], salary_index: dict,
                 rookie_scale_status=rookie_status, max_player_tier=max_tier,
                 target_salary_cap=target_cap, prior_year_eaps=eaps,
                 applicable_minimum=minimum, target_unreimbursed_minimum=unreimbursed,
-                target_zero_yos_minimum=target_zero, completed_two_way_contract=two_way,
+                target_one_yos_minimum=target_one, completed_two_way_contract=two_way,
                 declined_option_amount=declined_amount, restricted_free_agent=restricted,
                 input_exactness=exactness, provenance=provenance,
                 integer_rounding=ROUND_HALF_UP)

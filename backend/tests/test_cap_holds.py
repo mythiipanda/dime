@@ -38,7 +38,7 @@ UNREIMBURSED_TWO_YOS_MINIMUM = 2_694_363
 INPUT_SURFACE_SCENARIOS = (
     {},
     {"completed_two_way_contract": True,
-     "target_zero_yos_minimum": ZERO_YOS_MINIMUM},
+     "target_one_yos_minimum": ZERO_YOS_MINIMUM},
     {"rookie_scale_status": ROOKIE_SCALE_OPTION_DECLINED,
      "declined_option_amount": 10_000_000},
     {"restricted_free_agent": True,
@@ -62,7 +62,7 @@ def input_exactness():
         "prior_year_eaps": EXACTNESS_ESTIMATED,
         "applicable_minimum": EXACTNESS_ESTIMATED,
         "target_unreimbursed_minimum": EXACTNESS_ESTIMATED,
-        "target_zero_yos_minimum": EXACTNESS_ESTIMATED,
+        "target_one_yos_minimum": EXACTNESS_ESTIMATED,
         "declined_option_amount": EXACTNESS_OFFICIAL,
         "qualifying_offer": EXACTNESS_OFFICIAL,
         "maximum_qualifying_offer": EXACTNESS_OFFICIAL,
@@ -85,7 +85,7 @@ def provenance():
         "prior_year_eaps": "probe shared projected-input assumption",
         "applicable_minimum": "probe shared projected-input assumption",
         "target_unreimbursed_minimum": "probe shared projected-input assumption",
-        "target_zero_yos_minimum": "probe shared projected-input assumption",
+        "target_one_yos_minimum": "probe shared projected-input assumption",
         "declined_option_amount": "probe numeric vector",
         "qualifying_offer": "probe numeric vector",
         "maximum_qualifying_offer": "probe numeric vector",
@@ -189,7 +189,7 @@ def test_exactness_and_provenance_are_required_for_every_tracked_input():
           "restricted_free_agent": True, "qualifying_offer": 5_400_000}, 5_400_000),
         ({"prior_salary": 1_200_000, "final_prior_contract_salary": 1_200_000,
           "completed_two_way_contract": True,
-          "target_zero_yos_minimum": ZERO_YOS_MINIMUM}, 1_493_539),
+          "target_one_yos_minimum": ZERO_YOS_MINIMUM}, 1_493_539),
     ],
 )
 def test_probe_numeric_vectors(overrides, expected):
@@ -326,7 +326,7 @@ def test_required_amount_null_fails_validation_before_calculation(name):
 
 def test_optional_dynamic_amounts_may_be_null_when_inactive():
     result = calculate_cap_hold(**base_kwargs(
-        target_zero_yos_minimum=None,
+        target_one_yos_minimum=None,
         declined_option_amount=None,
         qualifying_offer=None,
         maximum_qualifying_offer=None,
@@ -336,7 +336,7 @@ def test_optional_dynamic_amounts_may_be_null_when_inactive():
 
 def test_two_way_amount_requires_completed_two_way_status():
     with pytest.raises(ValueError, match="requires completed_two_way_contract=True"):
-        calculate_cap_hold(**base_kwargs(target_zero_yos_minimum=ZERO_YOS_MINIMUM))
+        calculate_cap_hold(**base_kwargs(target_one_yos_minimum=ZERO_YOS_MINIMUM))
 
 
 def test_declined_option_amount_requires_declined_rookie_status():
