@@ -1,0 +1,270 @@
+import json
+import uuid
+
+import duckdb
+
+CAP_LINES = {
+    "2023-24": (136_021_000, 165_294_000, 172_346_000, 182_794_000),
+    "2026-27": (164_961_000, 200_428_000, 209_015_000, 221_686_000),
+}
+
+
+def _seed(monkeypatch, tmp_path, salaries):
+    from shared import store
+
+    path = tmp_path / f"snt-byc-{uuid.uuid4().hex}.duckdb"
+    con = duckdb.connect(str(path))
+    try:
+        con.execute(
+            "CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR, TEAM VARCHAR, "
+            "SALARY_2023_24 INTEGER, SALARY_2026_27 INTEGER, _season VARCHAR, "
+            "_fetched_at VARCHAR)")
+        for name, team, salary in salaries:
+            con.execute(
+                "INSERT INTO silver_salaries VALUES (?, ?, ?, ?, '2026-27', "
+                "'2026-10-01')", [name, team, salary, salary])
+        con.execute(
+            "CREATE TABLE silver_cap_room (CAP_SEASON VARCHAR, "
+            "PROJECTED_CAP BIGINT, PROJECTED_TAX BIGINT, "
+            "PROJECTED_APRON1 BIGINT, PROJECTED_APRON2 BIGINT)")
+        for season, values in CAP_LINES.items():
+            con.execute("INSERT INTO silver_cap_room VALUES (?, ?, ?, ?, ?)",
+                        [season, *values])
+    finally:
+        con.close()
+    monkeypatch.setattr(store, "DB_PATH", path)
+    monkeypatch.setattr(store, "LOCK_PATH", tmp_path / ".write.lock")
+    store.warehouse_tables_cache_clear()
+    store.warehouse_pool_clear()
+
+
+def _roster(team, payroll, stars):
+    rows = [(name, team, salary) for name, salary in stars]
+    filler = payroll - sum(salary for _, salary in stars)
+    per, remainder = divmod(filler, 10)
+    rows += [(f"{team} Filler {index}", team, per) for index in range(10)]
+    name, row_team, salary = rows[-1]
+    rows[-1] = (name, row_team, salary + remainder)
+    return rows
+
+
+def _team_rows(out):
+    return {row["team"]: row for row in out["rows"]}
+
+
+def _snt_out(monkeypatch, tmp_path, bos_payroll, alpha_prior, alpha_new,
+             mia_payroll, beta_salary, season="2026-27"):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", bos_payroll, [("Alpha One", alpha_prior)])
+          + _roster("MIA", mia_payroll, [("Beta Two", beta_salary)]))
+    return get_trade_legality.invoke({
+        "legs": json.dumps([
+            {"from": "BOS", "to": "MIA", "players": "Alpha One"},
+            {"from": "MIA", "to": "BOS", "players": "Beta Two"},
+        ]),
+        "sign_and_trade": json.dumps(
+            {"player": "Alpha One", "new_salary": alpha_new, "years": 3}),
+        "season": season,
+        "evaluation_date": "2024-01-15" if season == "2023-24" else "",
+    })
+
+
+def test_snt_receiver_second_apron_exact_boundary_2026_27(monkeypatch, tmp_path):
+    apron2 = CAP_LINES["2026-27"][3]
+    exact = _snt_out(monkeypatch, tmp_path, 170_000_000, 30_000_000,
+                     30_000_000, apron2, 30_000_000)
+    assert exact["ok"] is True
+    mia = _team_rows(exact)["MIA"]
+    assert mia["payroll_after"] == apron2
+    assert mia["hard_cap"] == "second apron"
+    assert mia["hard_cap_violations"] == []
+    assert exact["legal"] is True, exact["issues"]
+
+
+def test_snt_receiver_second_apron_plus_one_is_illegal_2026_27(
+        monkeypatch, tmp_path):
+    apron2 = CAP_LINES["2026-27"][3]
+    over = _snt_out(monkeypatch, tmp_path, 170_000_000, 30_000_000,
+                    30_000_000, apron2 + 1, 30_000_000)
+    assert over["ok"] is True
+    mia = _team_rows(over)["MIA"]
+    assert mia["payroll_after"] == apron2 + 1
+    assert mia["hard_cap"] == "second apron"
+    assert mia["hard_cap_violations"] == ["second apron"]
+    assert over["legal"] is False
+    assert any("sign-and-trade acquisition" in issue
+               and f"${apron2 + 1:,}" in issue
+               and f"${apron2:,}" in issue
+               for issue in over["issues"])
+
+
+def test_snt_receiver_first_apron_vintage_boundary_2023_24(monkeypatch, tmp_path):
+    apron1 = CAP_LINES["2023-24"][2]
+    exact = _snt_out(monkeypatch, tmp_path, 150_000_000, 30_000_000,
+                     30_000_000, apron1, 30_000_000, "2023-24")
+    assert exact["ok"] is True
+    mia = _team_rows(exact)["MIA"]
+    assert mia["payroll_after"] == apron1
+    assert mia["hard_cap"] == "first apron"
+    assert mia["hard_cap_violations"] == []
+    assert exact["legal"] is True, exact["issues"]
+
+    over = _snt_out(monkeypatch, tmp_path, 150_000_000, 30_000_000,
+                    30_000_000, apron1 + 1, 30_000_000, "2023-24")
+    mia_over = _team_rows(over)["MIA"]
+    assert mia_over["payroll_after"] == apron1 + 1
+    assert mia_over["hard_cap"] == "first apron"
+    assert mia_over["hard_cap_violations"] == ["first apron"]
+    assert over["legal"] is False
+
+
+def test_non_byc_snt_outgoing_uses_new_salary_and_can_make_trade_legal(
+        monkeypatch, tmp_path):
+    out = _snt_out(monkeypatch, tmp_path, 210_000_000, 10_000_000,
+                   12_000_000, 150_000_000, 12_000_000)
+    assert out["ok"] is True
+    bos = _team_rows(out)["BOS"]
+    assert bos["outgoing"] == 10_000_000
+    assert bos["outgoing_matching"] == 12_000_000
+    assert bos["incoming"] == 12_000_000
+    assert bos["over_apron1"] is True
+    assert bos["matching_ok"] is True
+    assert out["legal"] is True, out["issues"]
+
+
+def test_non_byc_snt_outgoing_new_salary_can_make_trade_illegal(
+        monkeypatch, tmp_path):
+    out = _snt_out(monkeypatch, tmp_path, 225_000_000, 20_000_000,
+                   15_000_000, 150_000_000, 16_000_000)
+    assert out["ok"] is True
+    bos = _team_rows(out)["BOS"]
+    assert bos["outgoing"] == 20_000_000
+    assert bos["outgoing_matching"] == 15_000_000
+    assert bos["incoming"] == 16_000_000
+    assert bos["over_apron1"] is True
+    assert bos["matching_ok"] is False
+    assert out["legal"] is False
+    assert any("takes back too much" in issue for issue in out["issues"])
+
+
+def test_byc_outgoing_is_half_new_salary_when_greater_than_prior(
+        monkeypatch, tmp_path):
+    out = _snt_out(monkeypatch, tmp_path, 170_000_000, 10_000_000,
+                   30_000_000, 170_000_000, 15_000_000)
+    assert out["ok"] is True
+    bos = _team_rows(out)["BOS"]
+    assert bos["outgoing"] == 10_000_000
+    assert bos["outgoing_matching"] == 15_000_000
+    assert bos["byc_note"] == (
+        "Alpha One counts at $15,000,000 outgoing under base-year compensation")
+
+
+def test_byc_outgoing_is_prior_salary_when_greater_than_half_new(
+        monkeypatch, tmp_path):
+    out = _snt_out(monkeypatch, tmp_path, 170_000_000, 20_000_000,
+                   30_000_000, 170_000_000, 20_000_000)
+    assert out["ok"] is True
+    bos = _team_rows(out)["BOS"]
+    assert bos["outgoing"] == 20_000_000
+    assert bos["outgoing_matching"] == 20_000_000
+    assert bos["byc_note"] == (
+        "Alpha One counts at $20,000,000 outgoing under base-year compensation")
+
+
+def test_aggregation_trigger_not_used_when_one_outgoing_player_matches(
+        monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 195_000_000,
+                  [("Alpha One", 20_000_000), ("Delta Four", 1_000_000)])
+          + _roster("MIA", 150_000_000, [("Beta Two", 20_100_000)]))
+    out = get_trade_legality.invoke({
+        "legs": '[{"from":"BOS","to":"MIA","players":"Alpha One, Delta Four"},'
+                '{"from":"MIA","to":"BOS","players":"Beta Two"}]',
+        "season": "2026-27",
+    })
+    assert out["ok"] is True
+    bos = _team_rows(out)["BOS"]
+    assert bos["matching_structure"] == "standard_simultaneous"
+    assert bos["aggregates"] is False
+    assert bos["hard_cap"] == ""
+    assert bos["matching_ok"] is True
+    assert out["legal"] is True, out["issues"]
+
+
+def test_expanded_matching_with_multiple_outgoing_is_not_aggregation_trigger(
+        monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 190_000_000,
+                  [("Alpha One", 15_000_000), ("Delta Four", 15_000_000)])
+          + _roster("MIA", 150_000_000, [("Beta Two", 30_250_001)]))
+    out = get_trade_legality.invoke({
+        "legs": '[{"from":"BOS","to":"MIA","players":"Alpha One, Delta Four"},'
+                '{"from":"MIA","to":"BOS","players":"Beta Two"}]',
+        "season": "2026-27",
+    })
+    assert out["ok"] is True
+    bos = _team_rows(out)["BOS"]
+    assert bos["incoming"] == 30_250_001
+    assert bos["expanded_required"] is True
+    assert bos["aggregates"] is False
+    assert bos["hard_cap"] == "first apron"
+    assert bos["hard_cap_causes"] == {"first apron": ["expanded salary matching"]}
+
+
+def test_second_apron_team_can_use_one_outgoing_player_without_aggregating(
+        monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 230_000_000,
+                  [("Alpha One", 20_000_000), ("Delta Four", 1_000_000)])
+          + _roster("MIA", 150_000_000, [("Beta Two", 20_000_000)]))
+    out = get_trade_legality.invoke({
+        "legs": '[{"from":"BOS","to":"MIA","players":"Alpha One, Delta Four"},'
+                '{"from":"MIA","to":"BOS","players":"Beta Two"}]',
+        "season": "2026-27",
+    })
+    assert out["ok"] is True
+    bos = _team_rows(out)["BOS"]
+    assert bos["payroll_after"] == 229_000_000
+    assert bos["over_apron2"] is True
+    assert bos["aggregates"] is False
+    assert bos["hard_cap"] == ""
+    assert bos["matching_ok"] is True
+    assert out["legal"] is True, out["issues"]
+
+
+def _ordered_tpe_out(monkeypatch, tmp_path, rows):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 203_000_000, [])
+          + _roster("MIA", 150_000_000, [("Alpha One", 8_000_000)]))
+    return get_trade_legality.invoke({
+        "legs": '[{"from":"MIA","to":"BOS","players":"Alpha One"}]',
+        "tpe": json.dumps(rows),
+        "season": "2026-27",
+    })
+
+
+def test_tpe_election_prefers_legal_current_exception_in_either_input_order(
+        monkeypatch, tmp_path):
+    prior = {"team": "BOS", "amount": 8_000_000, "kind": "ordinary",
+             "origin_season": "2025-26"}
+    current = {"team": "BOS", "amount": 8_000_000, "kind": "ordinary",
+               "origin_season": "2026-27"}
+    for rows in ([prior, current], [current, prior]):
+        out = _ordered_tpe_out(monkeypatch, tmp_path, rows)
+        assert out["ok"] is True
+        bos = _team_rows(out)["BOS"]
+        assert bos["payroll_after"] == 211_000_000
+        assert bos["tpe_used"] == 8_000_000
+        assert bos["hard_cap"] == ""
+        assert bos["matching_ok"] is True
+        assert out["legal"] is True, out["issues"]

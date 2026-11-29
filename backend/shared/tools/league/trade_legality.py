@@ -24,7 +24,7 @@ from .cba_cap import (
     _apron_state,
     _hard_cap_consequences,
     _locate_player_team,
-    _match_trade_players,
+    _match_trade_player_rows,
     _operative_match_rule,
     _payroll,
     _payroll_source,
@@ -654,13 +654,15 @@ def _team_side(team: str, moves: list[dict[str, Any]], con: Any,
                      if canonical_team_abbr(move["from"]) == team_code
                      for player in move["players"])
     try:
-        out_total, out_names, out_unk = _match_trade_players(
+        out_rows, out_unk = _match_trade_player_rows(
             team_code, plist, con, season)
     except SalaryColumnError as exc:
         return None, _trade_error(str(exc), exc.reason)
     if out_unk:
         return None, _trade_error(
             f"{team_code}: unknown outgoing players {'; '.join(out_unk)}")
+    out_names = [row["player"] for row in out_rows]
+    out_total = sum(int(row["salary"] or 0) for row in out_rows)
     try:
         pay_before, _payroll_rows, _dead_rows = _payroll(team_code, con, season)
     except SalaryColumnError as exc:
@@ -670,6 +672,7 @@ def _team_side(team: str, moves: list[dict[str, Any]], con: Any,
     if err:
         return None, _trade_error(err)
     return {"out_names": out_names, "out_total": out_total,
+            "out_rows": out_rows,
             "in_names": in_names, "in_rows": in_rows,
             "in_total": in_total, "pay_before": pay_before}, None
 
@@ -716,24 +719,57 @@ def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
             "cap_lines_projected": cap_resolution["projected"]}, None
 
 
+def _snt_matching_amount(player: str, prior_salary: int,
+                         side: dict[str, Any], snt: dict[str, Any],
+                         lines: dict[str, Any]) -> tuple[int, str | None]:
+    if player.lower() != snt["player"].lower():
+        return prior_salary, None
+    new_salary = int(snt["new_salary"])
+    if prior_salary <= 0:
+        return new_salary, None
+    bird_type_raise = new_salary * 5 > prior_salary * 6
+    payroll_at_signing = side["pay_before"] - prior_salary + new_salary
+    if not bird_type_raise or payroll_at_signing <= lines["cap"]:
+        return new_salary, None
+    amount = max(prior_salary, new_salary // 2)
+    note = (f"{snt['player']} counts at ${amount:,} outgoing "
+            "under base-year compensation")
+    return amount, note
+
+
+def _effective_outgoing_rows(side: dict[str, Any],
+                             snt: dict[str, Any] | None,
+                             lines: dict[str, Any]
+                             ) -> tuple[list[dict[str, Any]], str | None]:
+    note = None
+    rows: list[dict[str, Any]] = []
+    for row in side.get("out_rows") or []:
+        salary = int(row.get("salary") or 0)
+        amount = salary
+        row_note = None
+        if snt:
+            amount, row_note = _snt_matching_amount(
+                str(row.get("player") or ""), salary, side, snt, lines)
+        rows.append({**row, "matching_salary": amount})
+        note = row_note or note
+    return rows, note
+
+
 def _byc_adjustment(side: dict[str, Any], snt: dict[str, Any] | None,
                     snt_salary_prior: int,
                     lines: dict[str, Any]) -> tuple[int, str | None]:
     out_total = side["out_total"]
+    rows, note = _effective_outgoing_rows(side, snt, lines)
+    if rows:
+        return sum(int(row["matching_salary"] or 0) for row in rows), note
     if not snt or not snt["new_salary"]:
         return out_total, None
     if not any(player.lower() == snt["player"].lower()
                for player in side["out_names"]):
         return out_total, None
-    raise_ratio = (snt["new_salary"] / snt_salary_prior
-                   if snt_salary_prior else 0)
-    if raise_ratio <= 1.2 or side["pay_before"] <= lines["cap"]:
-        return out_total, None
-    byc = max(snt_salary_prior, snt["new_salary"] // 2)
-    adjusted = out_total - snt_salary_prior + byc
-    note = (f"{snt['player']} counts at ${byc:,} outgoing "
-            "under base-year compensation")
-    return adjusted, note
+    amount, note = _snt_matching_amount(
+        snt["player"], snt_salary_prior, side, snt, lines)
+    return out_total - snt_salary_prior + amount, note
 
 
 def _tpe_usage(team_tpes: list[dict[str, Any]],
@@ -750,19 +786,47 @@ def _tpe_usage(team_tpes: list[dict[str, Any]],
             "capacities": [item["amount"] + cushion for item in active]}
 
 
+def _tpe_election_key(rows: list[dict[str, Any]], payroll_after: int,
+                      lines: dict[str, Any]) -> tuple[Any, ...]:
+    prior = any(item["status"] == "prior_year" for item in rows)
+    snt = any(item["kind"] == "sign_and_trade" for item in rows)
+    violation_cost = ((2 if prior and payroll_after > lines["apron1"] else 0)
+                      + (1 if snt and payroll_after > lines["apron2"] else 0))
+    hard_cap_cost = (2 if prior else 0) + (1 if snt else 0)
+    identity = sorted((int(item["amount"]), str(item["kind"]),
+                       str(item["status"]), int(item["origin_year"]))
+                      for item in rows)
+    return (violation_cost, hard_cap_cost, len(rows),
+            sum(int(item["amount"]) for item in rows), identity)
+
+
 def _elect_tpe_subset(incoming_salaries: list[int], allow: int,
-                      capacities: list[int]) -> tuple[int, ...] | None:
+                      capacities: list[int],
+                      active_rows: list[dict[str, Any]] | None = None,
+                      payroll_after: int = 0,
+                      lines: dict[str, Any] | None = None
+                      ) -> tuple[int, ...] | None:
     if _placement_fits(incoming_salaries, [allow], 0):
         return ()
     if not capacities:
         return None
+    best: tuple[int, ...] | None = None
+    best_key: tuple[Any, ...] | None = None
     for size in range(1, len(capacities) + 1):
         for combo in combinations(range(len(capacities)), size):
             bins = [capacities[index] for index in combo]
             required = sum(1 << (position + 1) for position in range(len(bins)))
-            if _placement_fits(incoming_salaries, [allow] + bins, required):
-                return combo
-    return None
+            if not _placement_fits(incoming_salaries, [allow] + bins, required):
+                continue
+            if active_rows is None or lines is None:
+                key = (len(combo), sum(capacities[index] for index in combo), combo)
+            else:
+                rows = [active_rows[index] for index in combo]
+                key = (*_tpe_election_key(rows, payroll_after, lines), combo)
+            if best_key is None or key < best_key:
+                best = combo
+                best_key = key
+    return best
 
 
 def _inactive_tpe_issue(team: str, item: dict[str, Any]) -> str:
@@ -799,11 +863,30 @@ def _frozen_pick_issues(team: str, picks_out: list[dict[str, Any]],
             and pick["year"] == frozen_year]
 
 
-def _apron2_issues(team: str, out_names: list[str], cash_out: int,
+def _single_outgoing_covers(rows: list[dict[str, Any]], incoming: int,
+                            cushion: int) -> bool:
+    return any(int(row.get("matching_salary") or 0) > 0
+               and incoming <= int(row.get("matching_salary") or 0) + cushion
+               for row in rows)
+
+
+def _aggregation_used(incoming: int, rows: list[dict[str, Any]],
+                      outgoing_count: int, cushion: int,
+                      expanded_matching: bool, transition_tpe: bool,
+                      cap_room_used: bool) -> bool:
+    if (outgoing_count <= 1 or expanded_matching or transition_tpe
+            or cap_room_used):
+        return False
+    if not rows:
+        return outgoing_count > 1
+    return not _single_outgoing_covers(rows, incoming, cushion)
+
+
+def _apron2_issues(team: str, aggregates: bool, cash_out: int,
                    picks_out: list[dict[str, Any]],
                    season_start: int | None) -> list[str]:
     issues: list[str] = []
-    if len(out_names) > 1:
+    if aggregates:
         issues.append(f"{team} cannot aggregate outgoing salaries above "
                       "the second apron")
     if cash_out:
@@ -849,6 +932,10 @@ def _side_movement(team: str, moves: list[dict[str, Any]],
     return cash_out, cash_in, picks_out, picks_in
 
 
+def _snt_receiver_apron(season: str) -> str:
+    return "first apron" if season == "2023-24" else "second apron"
+
+
 def _evaluate_team(team: str, side: dict[str, Any],
                    moves: list[dict[str, Any]],
                    cash_moves: list[dict[str, Any]],
@@ -862,7 +949,13 @@ def _evaluate_team(team: str, side: dict[str, Any],
                    evaluation_day: date | None = None
                    ) -> tuple[dict[str, Any], list[str]]:
     team = canonical_team_abbr(team)
-    out_eff, byc_note = _byc_adjustment(side, snt, snt_salary_prior, lines)
+    effective_out_rows, byc_note = _effective_outgoing_rows(side, snt, lines)
+    if effective_out_rows:
+        out_eff = sum(int(row["matching_salary"] or 0)
+                      for row in effective_out_rows)
+    else:
+        out_eff, byc_note = _byc_adjustment(
+            side, snt, snt_salary_prior, lines)
     pay_after = side["pay_before"] - side["out_total"] + side["in_total"]
     state_after = _apron_state(pay_after, lines)
     state_before = _apron_state(side["pay_before"], lines)
@@ -877,7 +970,8 @@ def _evaluate_team(team: str, side: dict[str, Any],
         season=season, lines=lines, apron_match_percent=apron_match_percent)
     usage = _tpe_usage(team_tpes, bool(state_after["over_apron1"]))
     incoming_salaries = [row["salary"] for row in side["in_rows"]]
-    elected = _elect_tpe_subset(incoming_salaries, allow, usage["capacities"])
+    elected = _elect_tpe_subset(incoming_salaries, allow, usage["capacities"],
+                                usage["active"], pay_after, lines)
     elected_active = [usage["active"][index] for index in elected] if elected else []
     usage["used"] = sum(item["amount"] for item in elected_active)
     usage["prior"] = any(item["status"] == "prior_year" for item in elected_active)
@@ -890,7 +984,6 @@ def _evaluate_team(team: str, side: dict[str, Any],
                             for index in range(len(elected_capacities)))
     salary_fit = (elected is not None) and _placement_fits(
         incoming_salaries, [allow] + elected_capacities, required_tpe_bins)
-    aggregates = len(side["out_names"]) > 1
     cash_out, cash_in, picks_out, picks_in = _side_movement(
         team, moves, cash_moves)
     is_snt_receiver = team == canonical_team_abbr(snt_receiver)
@@ -901,17 +994,30 @@ def _evaluate_team(team: str, side: dict[str, Any],
         elected_capacities, required_tpe_bins, cushion)
     if transition_applicable:
         expanded_matching = False
+    cap_room_used = (room_before > 0 and side["in_total"] > 0
+                     and side["in_total"] <= out_eff + room_before + cushion)
+    aggregates = _aggregation_used(
+        side["in_total"], effective_out_rows, len(side["out_names"]), cushion,
+        expanded_matching, transition_applicable, cap_room_used)
     tpe_in_structure = (bool(elected_active)
                         or (elected is None and bool(usage["capacities"])))
     election = _matching_election(
         side["in_total"], out_eff, room_before, cushion,
         len(side["out_names"]), expanded_matching,
-        tpe_in_structure, transition_applicable)
+        tpe_in_structure, transition_applicable,
+        aggregation_used=aggregates)
     rule = _operative_match_rule(rule, election)
+    is_snt_sender = bool(
+        snt and any(player.lower() == snt["player"].lower()
+                    for player in side["out_names"])
+        and side["in_total"] > 0)
+    snt_generated_use = usage["snt"] or is_snt_sender
     hard_cap = _hard_cap_consequences(
         team, pay_after, aggregates=aggregates, cash_out=cash_out,
-        prior_tpe=usage["prior"], snt_tpe=usage["snt"],
-        is_snt_receiver=is_snt_receiver, expanded_matching=expanded_matching,
+        prior_tpe=usage["prior"], snt_tpe=snt_generated_use,
+        is_snt_receiver=is_snt_receiver,
+        snt_receiver_apron=_snt_receiver_apron(season),
+        expanded_matching=expanded_matching,
         lines=lines)
     tpe_creation = None
     if (out_eff > side["in_total"]
@@ -931,7 +1037,7 @@ def _evaluate_team(team: str, side: dict[str, Any],
 
     issues = _inactive_tpe_issues(team, usage["inactive"])
     if state_after["over_apron2"]:
-        issues.extend(_apron2_issues(team, side["out_names"], cash_out,
+        issues.extend(_apron2_issues(team, aggregates, cash_out,
                                      picks_out, season_start))
     issues.extend(hard_cap["issues"])
     issues.extend(_matching_issue(team, salary_fit, usage["active"],
@@ -971,7 +1077,8 @@ def _evaluate_team(team: str, side: dict[str, Any],
 
 
 def _snt_result(snt: dict[str, Any] | None,
-                receiver: str | None) -> tuple[list[str], dict[str, Any] | None]:
+                receiver: str | None,
+                season: str = "2026-27") -> tuple[list[str], dict[str, Any] | None]:
     if not snt:
         return [], None
     issues: list[str] = []
@@ -983,7 +1090,7 @@ def _snt_result(snt: dict[str, Any] | None,
                         "preseason eligibility not modeled")
     if receiver:
         note = (f"{snt['player']} to {receiver}; {receiver} is "
-                "hard-capped at the first apron; "
+                f"hard-capped at the {_snt_receiver_apron(season)}; "
                 f"{unvalidated_note}")
     else:
         note = (f"{snt['player']} is not moving teams; "
@@ -1192,7 +1299,7 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
         team_rows[team] = row
         issues.extend(team_issues)
 
-    snt_issues, snt_check = _snt_result(snt, receiver)
+    snt_issues, snt_check = _snt_result(snt, receiver, season)
     issues.extend(snt_issues)
     stepien_issues, stepien_check = _stepien_result(
         state["teams"], moves, state["pick_held"], state["season_start"])
