@@ -737,6 +737,41 @@ test("createPiExecution steers a substantial unsubmitted answer through submit_a
   await rm(cwd, { recursive: true, force: true });
 });
 
+test("createPiExecution auto-submits narration on the second nondelivery detection", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-nondelivery-autosubmit-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const script = [
+    { stopReason: "toolUse", content: [{ type: "text", text: narrationChunk }, { type: "toolCall", id: "c1", name: "codemode", arguments: { code: "return { x: 1 };" } }] },
+    { stopReason: "stop", content: [{ type: "text", text: narrationChunk }] },
+    { stopReason: "stop", content: [{ type: "text", text: narrationChunk }] },
+    { stopReason: "stop", content: [{ type: "text", text: narrationChunk }] },
+  ];
+  const fixture = makeNondeliveryFixture(script);
+  const { pi } = await fixture(cwd, agentDir);
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Which programs produced the most first-round picks?",
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+  const interceptions = events.filter((e) => e.type === "tool_call" && e.name === "nondelivery_interception");
+  assert.equal(interceptions.length, 1, "first detection steers exactly once");
+  const autosubmits = events.filter((e) => e.type === "tool_call" && e.name === "nondelivery_autosubmit");
+  assert.equal(autosubmits.length, 1, "second detection autosubmits");
+  const autosubmitResult = events.find((e) => e.type === "tool_result" && e.name === "nondelivery_autosubmit");
+  assert.equal(autosubmitResult.status, "ok", "autosubmit succeeds on narrated analysis");
+  const answer = events.find((e) => e.type === "answer");
+  assert.ok(answer.submission, "answer carries the salvaged submission");
+  await rm(cwd, { recursive: true, force: true });
+});
+
 test("createPiExecution reprompts once when a sourceless data ask ends in plain text with zero data calls", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-zero-evidence-"));
   const agentDir = join(cwd, "agent");
@@ -2297,11 +2332,11 @@ test("nondelivery interception counter is independent of turn_end_steer and give
     events.push(event);
   }
   const interceptions = events.filter((e) => e.type === "tool_call" && e.name === "nondelivery_interception");
-  assert.equal(interceptions.length, 2, "interception caps at exactly 2 per run");
-  const steers = events.filter((e) => e.type === "tool_call" && e.name === "turn_end_steer");
-  assert.equal(steers.length, 1, "turn_end_steer still fires its own shot after interceptions");
-  const giveUps = events.filter((e) => e.type === "tool_call" && e.name === "give_up_correction_steer");
-  assert.equal(giveUps.length, 1, "give_up_correction_steer still fires its own shot after interceptions");
+  assert.equal(interceptions.length, 1, "first detection steers exactly once per run");
+  const autosubmits = events.filter((e) => e.type === "tool_call" && e.name === "nondelivery_autosubmit");
+  assert.equal(autosubmits.length, 1, "second detection autosubmits instead of steering again");
+  const autosubmitResult = events.find((e) => e.type === "tool_result" && e.name === "nondelivery_autosubmit");
+  assert.equal(autosubmitResult.status, "ok", "autosubmit converts the narration");
   await rm(cwd, { recursive: true, force: true });
 });
 

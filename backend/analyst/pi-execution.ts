@@ -1617,6 +1617,32 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         session.sessionManager.appendMessage(workspaceContext);
                         session.agent.state.messages.push(workspaceContext);
                     }
+                    const acceptSalvagedSubmission = (): boolean => {
+                        if (acceptedSubmission || answerEmitted || !session)
+                            return false;
+                        const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd));
+                        let salvaged = drafted ?? salvageNarrationSubmission(session.messages);
+                        if (!salvaged)
+                            return false;
+                        if (salvaged.artifacts?.length) {
+                            const salvageSources = [...(start.sources ?? []), ...connected.results.values()];
+                            const salvageSourceMap = new Map(salvageSources.map(source => [source.ref, source]));
+                            const resolved = resolveSalvagedArtifacts(salvaged.artifacts, ref => salvageSourceMap.get(ref), [...salvageSourceMap.keys()]);
+                            const { artifacts: _rawSalvagedArtifacts, ...salvagedRest } = salvaged;
+                            salvaged = {
+                                ...salvagedRest,
+                                ...(resolved.artifacts.length ? { artifacts: resolved.artifacts } : {}),
+                                ...(resolved.dropped ? { omitted: [...(salvaged.omitted ?? []), `${resolved.dropped} draft artifact(s) could not be resolved against this run's sources and were dropped`] } : {})
+                            };
+                        }
+                        acceptedSubmission = withSalvageAudit(salvaged);
+                        if (!drafted) {
+                            emittedFromNarration = true;
+                            narrationSubmissionRef = salvaged;
+                        }
+                        emitAcceptedAnswer();
+                        return true;
+                    };
                     if (start.runTimeoutMs !== undefined) {
                         const budgetContext: Message = {
                             role: "user",
@@ -1656,31 +1682,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         budgetNudge.unref();
                         const salvageAtMs = Math.max(5000, Math.min(runTimeoutMs * 0.88, nudgeAtMs + 10000));
                         narrationSalvage = setTimeout(() => {
-                            if (acceptedSubmission || answerEmitted || !session)
+                            if (!session?.messages.some(message => message.role === "toolResult"))
                                 return;
-                            if (!session.messages.some(message => message.role === "toolResult"))
-                                return;
-                            const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd));
-                            let salvaged = drafted ?? salvageNarrationSubmission(session.messages);
-                            if (!salvaged)
-                                return;
-                            if (salvaged.artifacts?.length) {
-                                const salvageSources = [...(start.sources ?? []), ...connected.results.values()];
-                                const salvageSourceMap = new Map(salvageSources.map(source => [source.ref, source]));
-                                const resolved = resolveSalvagedArtifacts(salvaged.artifacts, ref => salvageSourceMap.get(ref), [...salvageSourceMap.keys()]);
-                                const { artifacts: _rawSalvagedArtifacts, ...salvagedRest } = salvaged;
-                                salvaged = {
-                                    ...salvagedRest,
-                                    ...(resolved.artifacts.length ? { artifacts: resolved.artifacts } : {}),
-                                    ...(resolved.dropped ? { omitted: [...(salvaged.omitted ?? []), `${resolved.dropped} draft artifact(s) could not be resolved against this run's sources and were dropped`] } : {})
-                                };
-                            }
-                            acceptedSubmission = withSalvageAudit(salvaged);
-                            if (!drafted) {
-                                emittedFromNarration = true;
-                                narrationSubmissionRef = salvaged;
-                            }
-                            emitAcceptedAnswer();
+                            acceptSalvagedSubmission();
                         }, salvageAtMs);
                         narrationSalvage.unref();
                     }
@@ -1733,6 +1737,13 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     : undefined;
                                 if (remainingMs === undefined || remainingMs > 45_000) {
                                     nondeliverySteersUsed++;
+                                    if (nondeliverySteersUsed >= 2) {
+                                        emit({ type: "tool_call", name: "nondelivery_autosubmit" });
+                                        const salvagedOk = acceptSalvagedSubmission();
+                                        emit({ type: "tool_result", name: "nondelivery_autosubmit", status: salvagedOk ? "ok" : "fail" });
+                                        if (salvagedOk)
+                                            break;
+                                    }
                                     emit({ type: "tool_call", name: "nondelivery_interception" });
                                     emit({ type: "tool_result", name: "nondelivery_interception", status: "ok" });
                                     await session.prompt(narratedSubmit
