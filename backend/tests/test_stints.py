@@ -107,6 +107,8 @@ def test_pilot_stint_one_matches_hand_check():
         "score_home_out": 6,
         "score_away_out": 5,
         "home_swing": 1,
+        "poss_home": 7,
+        "poss_away": 7,
     }
 
 
@@ -143,3 +145,19 @@ def test_unordered_input_sorted_by_possession():
     rows = _build(list(reversed(_game_rows())))
     assert rows[0]["poss_start"] == 1
     assert rows[0]["poss_end"] == 14
+
+def test_team_possession_counts_split_by_offense():
+    rows = _build()
+    first, second = rows[0], rows[1]
+    assert (first["poss_home"], first["poss_away"]) == (7, 7)
+    assert (second["poss_home"], second["poss_away"]) == (0, 1)
+    assert first["poss_home"] + first["poss_away"] == 14
+
+
+def test_team_possessions_are_not_game_counter_scale():
+    rows = _build()
+    first = rows[0]
+    game_counter = first["poss_end"] - first["poss_start"]
+    assert game_counter == 13
+    assert first["poss_home"] != game_counter
+

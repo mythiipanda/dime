@@ -47,6 +47,8 @@ SCHEMA = {
     "score_home_out": pl.Int64,
     "score_away_out": pl.Int64,
     "home_swing": pl.Int64,
+    "poss_home": pl.Int64,
+    "poss_away": pl.Int64,
 }
 
 POSSESSION_COLS = [
