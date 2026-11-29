@@ -359,3 +359,10 @@ def test_run_seeders_passes_per_seeder_timeout(tmp_path, monkeypatch):
     assert failures == []
     assert seen["seed_current_season.py"] == 7500
     assert seen["seed_shots.py"] == 3600
+
+
+def test_boxscores_incremental_runs_with_raised_worker_pool():
+    entry = [s for s in rw.SEEDERS if s[0] == "boxscores_incremental"][0]
+    assert "--workers" in entry[2]
+    idx = entry[2].index("--workers")
+    assert int(entry[2][idx + 1]) >= 4
