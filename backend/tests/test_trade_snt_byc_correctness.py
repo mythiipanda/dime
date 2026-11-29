@@ -391,3 +391,112 @@ def test_tpe_election_prefers_legal_current_exception_in_either_input_order(
         assert bos["hard_cap"] == ""
         assert bos["matching_ok"] is True
         assert out["legal"] is True, out["issues"]
+
+
+def _public_trade(monkeypatch, tmp_path, rows, legs, snt=None, tpes=None):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path, rows)
+    args = {"legs": json.dumps(legs), "season": "2026-27"}
+    if snt is not None:
+        args["sign_and_trade"] = json.dumps(snt)
+    if tpes is not None:
+        args["tpe"] = json.dumps(tpes)
+    return get_trade_legality.invoke(args)
+
+
+def test_exact_snt_identity_does_not_rewrite_superstring_teammate(
+        monkeypatch, tmp_path):
+    rows = (_roster("BOS", 211_000_000,
+                    [("Alpha One", 10_000_000),
+                     ("Alpha One Jr", 10_000_000)])
+            + _roster("MIA", 150_000_000, [("Beta Two", 24_000_000)]))
+    out = _public_trade(
+        monkeypatch, tmp_path, rows,
+        [{"from": "BOS", "to": "MIA",
+          "players": "Alpha One, Alpha One Jr"},
+         {"from": "MIA", "to": "BOS", "players": "Beta Two"}],
+        {"player": "Alpha One", "new_salary": 12_000_000, "years": 3})
+    assert out["ok"] is True
+    rows_by_team = _team_rows(out)
+    bos = rows_by_team["BOS"]
+    mia = rows_by_team["MIA"]
+    assert bos["players_out"] == ["Alpha One", "Alpha One Jr"]
+    assert bos["outgoing"] == 20_000_000
+    assert bos["outgoing_matching"] == 22_000_000
+    assert bos["incoming"] == 24_000_000
+    assert bos["payroll_after"] == 215_000_000
+    assert bos["matching_ok"] is False
+    assert mia["players_in"] == ["Alpha One", "Alpha One Jr"]
+    assert mia["incoming"] == 22_000_000
+    assert out["legal"] is False
+    assert any("BOS takes back too much" in issue for issue in out["issues"])
+
+
+def _prefix_collision_trade(monkeypatch, tmp_path, exact_name=None,
+                            exact_team="NYK", snt_player="Alpha One"):
+    rows = (_roster("BOS", 170_000_000, [("Alpha Onee", 30_000_000)])
+            + _roster("MIA", 170_000_000, [("Beta Two", 30_000_000)]))
+    if exact_name is not None:
+        rows.append((exact_name, exact_team, 5_000_000))
+    return _public_trade(
+        monkeypatch, tmp_path, rows,
+        [{"from": "BOS", "to": "MIA", "players": "Alpha Onee"},
+         {"from": "MIA", "to": "BOS", "players": "Beta Two"}],
+        {"player": snt_player, "new_salary": 40_000_000, "years": 3})
+
+
+def test_exact_snt_name_on_wrong_team_fails_closed(monkeypatch, tmp_path):
+    out = _prefix_collision_trade(
+        monkeypatch, tmp_path, "Alpha One", "MIA")
+    assert out["ok"] is False
+    assert "exactly matches Alpha One on MIA" in out["error"]
+    assert "refusing to evaluate a similarly named player" in out["error"]
+
+
+def test_exact_snt_name_on_cross_team_fails_closed(monkeypatch, tmp_path):
+    out = _prefix_collision_trade(
+        monkeypatch, tmp_path, "Alpha One", "NYK")
+    assert out["ok"] is False
+    assert "exactly matches Alpha One on NYK" in out["error"]
+    assert "refusing to evaluate a similarly named player" in out["error"]
+
+
+def test_unique_prefix_without_exact_player_still_resolves(monkeypatch, tmp_path):
+    out = _prefix_collision_trade(
+        monkeypatch, tmp_path, snt_player="Alpha")
+    assert out["ok"] is True, out.get("error")
+    mia = _team_rows(out)["MIA"]
+    assert mia["players_in"] == ["Alpha Onee"]
+    assert mia["incoming"] == 40_000_000
+
+
+def test_prefix_collision_with_cross_team_exact_fails_closed(
+        monkeypatch, tmp_path):
+    out = _prefix_collision_trade(
+        monkeypatch, tmp_path, "Alpha", "NYK", snt_player="Alpha")
+    assert out["ok"] is False
+    assert "exactly matches Alpha on NYK" in out["error"]
+
+
+def test_genuine_aggregation_second_apron_exact_boundary_is_preserved(
+        monkeypatch, tmp_path):
+    apron2 = CAP_LINES["2026-27"][3]
+    for target, expected_legal, violations in (
+            (apron2, True, []), (apron2 + 1, False, ["second apron"])):
+        rows = (_roster("BOS", target,
+                        [("Alpha One", 15_000_000),
+                         ("Delta Four", 15_000_000)])
+                + _roster("MIA", 150_000_000, [("Beta Two", 30_000_000)]))
+        out = _public_trade(
+            monkeypatch, tmp_path, rows,
+            [{"from": "BOS", "to": "MIA",
+              "players": "Alpha One, Delta Four"},
+             {"from": "MIA", "to": "BOS", "players": "Beta Two"}])
+        assert out["ok"] is True
+        bos = _team_rows(out)["BOS"]
+        assert bos["payroll_after"] == target
+        assert bos["aggregates"] is True
+        assert bos["hard_cap"] == "second apron"
+        assert bos["hard_cap_violations"] == violations
+        assert out["legal"] is expected_legal
