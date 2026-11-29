@@ -835,7 +835,7 @@ export default function TradesView({ onAsk, seed }: { onAsk?: (text: string, con
         <div>
           <div className="text-sm font-semibold text-ink">Trade builder</div>
           <div className="text-[11px] text-ink-2">
-            {TRADE_SEASON} · salaries via salary_records · checks via {multi ? "get_trade_legality" : "get_trade_check"}
+            {TRADE_SEASON} · salary_records · salary-matching evaluation
             {multi ? " · rotational construction: each team's outgoing goes to the next team" : ""}
           </div>
         </div>
