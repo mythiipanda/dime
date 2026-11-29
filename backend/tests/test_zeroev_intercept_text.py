@@ -1,13 +1,13 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT / "backend/analyst/pi-execution.ts").read_text()
+SRC = (ROOT / "backend/analyst/delivery-steers.ts").read_text()
 
 
 def _reprompt_text() -> str:
-    marker = 'session.prompt("This is a data question and no data tool has been called yet'
+    marker = 'ZERO_EVIDENCE_REPROMPT_PROMPT = `This is a data question and no data tool has been called yet'
     at = SRC.index(marker)
-    end = SRC.index('");', at)
+    end = SRC.index('`;', at)
     return SRC[at:end]
 
 
