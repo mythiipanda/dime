@@ -271,6 +271,30 @@ export function artifactRejectionReason(artifact: Record<string, unknown>): stri
     }
 }
 
+export function extractNarratedSubmissionPayload(text: string): unknown | undefined {
+    const candidates: string[] = [];
+    for (const match of text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/g))
+        candidates.push(match[1].trim());
+    const brace = text.indexOf("{");
+    if (brace !== -1)
+        candidates.push(text.slice(brace));
+    for (const candidate of candidates) {
+        for (const attempt of [candidate, candidate.slice(0, candidate.lastIndexOf("}") + 1)]) {
+            if (!attempt)
+                continue;
+            try {
+                const parsed: unknown = JSON.parse(attempt);
+                const obj = objectValue(parsed);
+                if (obj && Array.isArray(obj.blocks) && obj.blocks.length > 0 && obj.blocks.every(block => typeof objectValue(block)?.text === "string"))
+                    return parsed;
+            }
+            catch {
+            }
+        }
+    }
+    return undefined;
+}
+
 export function stripToolCallMarkup(text: string): string {
     return text
         .replace(/<function_calls>[\s\S]*?<\/function_calls>/g, "")

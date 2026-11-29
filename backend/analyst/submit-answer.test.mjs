@@ -2791,3 +2791,27 @@ test("resolveSalvagedArtifacts drops unresolvable ref artifacts instead of emitt
   assert.equal(artifacts[0].kind, "table");
   assert.ok(!artifacts.some(a => a.kind === "trade_verdict"), "no raw ref-only verdict survives salvage");
 });
+
+test("extractNarratedSubmissionPayload recovers a narrated submit_answer call", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  const narrated = '**submit_answer call**\n\n```json\n{\n  "blocks": [\n    {\n      "text": "Apron audit for 2027-28: two teams sit over the projected first apron."\n    }\n  ],\n  "artifacts": [],\n  "omitted": ["league-wide cap room chart"]\n}\n```';
+  const payload = extractNarratedSubmissionPayload(narrated);
+  assert.ok(payload, "fenced narrated payload recovered");
+  assert.equal(payload.blocks.length, 1);
+  assert.equal(payload.omitted.length, 1);
+});
+
+test("extractNarratedSubmissionPayload recovers a bare-json narration with trailing prose", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  const narrated = '{\n  "blocks": [\n    {\n      "text": "Cap room audit answer text."\n    }\n  ]\n}\n\nThat is my submission.';
+  const payload = extractNarratedSubmissionPayload(narrated);
+  assert.ok(payload, "bare json payload with trailing prose recovered");
+  assert.equal(payload.blocks[0].text, "Cap room audit answer text.");
+});
+
+test("extractNarratedSubmissionPayload returns undefined for plain prose or malformed json", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  assert.equal(extractNarratedSubmissionPayload("The answer is purely narrative prose with no json at all."), undefined);
+  assert.equal(extractNarratedSubmissionPayload('{ "blocks": [ { "text": "unterminated'), undefined);
+  assert.equal(extractNarratedSubmissionPayload('{"notblocks": []}'), undefined);
+});
