@@ -101,6 +101,7 @@ def register() -> dict[str, Any]:
         get_contract_value as _orig_get_contract_value,
         get_salary_history as _orig_get_salary_history,
         get_draft_capital as _orig_get_draft_capital,
+        get_pick_value as _orig_get_pick_value,
         get_trade_check as _orig_get_trade_check,
         get_trade_legality as _orig_get_trade_legality,
         get_value_contracts as _orig_get_value_contracts,
@@ -241,6 +242,25 @@ def register() -> dict[str, Any]:
         })
         return finish_dict_list(res, "get_draft_capital", ["draft_year", "round", "orig_team", "status", "held_by", "direction", "est_slot", "est_value_m"])
 
+    @tool("get_pick_value", description=_orig_get_pick_value.description)
+    def get_pick_value(side_a: str = "", side_b: str = "") -> dict:
+        res = call_sync(_orig_get_pick_value, "get_pick_value", {
+            "side_a": side_a, "side_b": side_b,
+        })
+        rows = []
+        if isinstance(res, dict) and res.get("ok"):
+            for side_key in ("side_a", "side_b"):
+                side = res.get(side_key)
+                if isinstance(side, dict):
+                    for pick in side.get("per_pick", []):
+                        rows.append({"side": side_key, **pick})
+        res["rows"] = rows
+        res["columns"] = list(rows[0].keys()) if rows else ["side", "slot", "round", "value_index", "est_value_m"]
+        res["ok"] = bool(res.get("ok", False))
+        if not res["ok"]:
+            enrich_error("get_pick_value", res)
+        return sanitize_for_wire(res)
+
 
     @tool("get_value_contracts", description=_orig_get_value_contracts.description)
     def get_value_contracts(team: str = "", season: str | None = None,
@@ -327,6 +347,7 @@ def register() -> dict[str, Any]:
         "get_cap_table": get_cap_table,
         "get_contract_value": get_contract_value,
         "get_draft_capital": get_draft_capital,
+        "get_pick_value": get_pick_value,
         "get_trade_check": get_trade_check,
         "get_trade_legality": get_trade_legality,
         "get_trade_partners": get_trade_partners,
