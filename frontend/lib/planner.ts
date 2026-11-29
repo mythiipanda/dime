@@ -33,21 +33,23 @@ export type ProjectionException = {
 
 export type ProjectionSeason = {
   season: string;
+  coverage_status?: "lines_official" | "lines_projected" | "beyond_coverage";
+  coverage_disclosure?: string;
   pay_before: number;
   pay_after: number;
-  cap_room: number;
+  cap_room: number | null;
   players: ProjectionPlayer[];
   roster_before: number;
   roster_after: number;
   roster_issues: string[];
   hard_cap: string;
-  hard_cap_violation: string;
-  exception_usage: string[];
+  hard_cap_violation: string | null;
+  exception_usage: string[] | null;
   trade_exceptions?: { amount: number; kind: string; exactness: string; status: string; note: string }[];
   effects: ProjectionEffect[];
   moves_in_season: number;
   ordering_notes: string[];
-  lines: { cap: number; tax: number; apron1: number; apron2: number };
+  lines: { cap: number; tax: number; apron1: number; apron2: number } | null;
   lines_projected: boolean;
   exceptions?: ProjectionException[];
   cap_holds?: number;

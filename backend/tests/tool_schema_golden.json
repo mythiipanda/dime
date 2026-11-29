@@ -1927,6 +1927,29 @@
         "type": "object"
       }
     },
+    "get_pick_value": {
+      "name": "get_pick_value",
+      "description": "Draft-pick trade-value comparison on the empirical draft-value curve: is this package of picks fair value for that one. Each side is comma-separated slots; returns per-pick curve index and dollar-anchored value, side totals, ratio, a balanced/heavier verdict inside a declared fairness band, and the single slot that best closes a lopsided gap.",
+      "args_schema": {
+        "description": "Draft-pick trade-value comparison on the empirical draft-value curve. Pass each side as comma-separated slots (side_a=\"5,18\", side_b=\"3\"); with only side_a, valuation without comparison. Returns per-pick index and dollar value, side totals, ratio, verdict, and the evening slot for lopsided packages.",
+        "properties": {
+          "side_a": {
+            "default": "",
+            "description": "Comma-separated draft slots for one side of the comparison, e.g. \"5,18\". Pass at least one side; with only side_a the result is valuation without comparison. Default: ''. Default: ''.",
+            "title": "Side A",
+            "type": "string"
+          },
+          "side_b": {
+            "default": "",
+            "description": "Comma-separated draft slots for the opposing package, e.g. \"3\". Omit for single-side valuation. Default: ''. Default: ''.",
+            "title": "Side B",
+            "type": "string"
+          }
+        },
+        "title": "get_pick_value",
+        "type": "object"
+      }
+    },
     "get_trade_partners": {
       "name": "get_trade_partners",
       "description": "Find CBA-legal salary-matching trade packages for one player across the league. Player name; season defaults to 2026-27; teams optionally restricts partners (comma-separated abbreviations); max_packages caps rows per team (default 3). Each row is a roster package (up to 3 players) whose salary satisfies both sides' matching rules under the same simplified 2023 CBA as get_trade_check. Payroll/apron values use the warehouse salary ledger as a proxy for exact Apron Team Salary; bonus, dead-money, roster-status, exception-inventory, free-agent/tender, and offseason adjustments are not computable, so apron and hard-cap conclusions are screening estimates near either apron. Optional evaluation_date is ISO YYYY-MM-DD; blank uses the current league date.",

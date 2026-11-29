@@ -701,7 +701,7 @@ def test_second_apron_receiver_multiple_incoming_is_not_aggregation(
     assert not any("aggregate incoming" in issue for issue in out["issues"])
 
 
-def test_multiple_outgoing_players_remain_aggregation(
+def test_multiple_outgoing_players_do_not_trigger_aggregation_when_cap_room_fits(
         monkeypatch, tmp_path):
     from shared.tools import get_trade_legality
 
@@ -717,8 +717,8 @@ def test_multiple_outgoing_players_remain_aggregation(
     })
     assert out["ok"] is True
     rows = _team_rows(out)
-    assert rows["MIA"]["aggregates"] is True
-    assert rows["MIA"]["hard_cap"] == "second apron"
+    assert rows["MIA"]["aggregates"] is False
+    assert rows["MIA"]["hard_cap"] == ""
 
 
 def test_sign_and_trade_byc_reduces_outgoing_and_stays_legal(
@@ -756,7 +756,7 @@ def test_sign_and_trade_receiver_cannot_finish_above_first_apron(
 
     _seed(monkeypatch, tmp_path,
           _roster("BOS", 170_000_000, [("Alpha One", 25_000_000)])
-          + _roster("MIA", 215_000_000, [("Beta Two", 30_000_000)]))
+          + _roster("MIA", 210_000_000, [("Beta Two", 30_000_000)]))
     out = get_trade_legality.invoke({
         "legs": '[{"from":"BOS","to":"MIA","players":"Alpha One"},'
                 '{"from":"MIA","to":"BOS","players":"Beta Two"}]',
@@ -768,8 +768,10 @@ def test_sign_and_trade_receiver_cannot_finish_above_first_apron(
     assert out["legal"] is False
     rows = _team_rows(out)
     assert rows["MIA"]["matching_ok"] is True
-    assert rows["MIA"]["payroll_after"] == 215_000_000
+    assert rows["MIA"]["payroll_after"] == 210_000_000
+    assert rows["MIA"]["over_apron2"] is False
     assert rows["MIA"]["hard_cap"] == "first apron"
+    assert rows["MIA"]["hard_cap_violations"] == ["first apron"]
     assert any("cannot use a sign-and-trade acquisition" in issue
                and "transaction is prohibited" in issue
                for issue in out["issues"])
@@ -1616,3 +1618,59 @@ def test_trade_partners_dropping_below_second_apron_allows_aggregation(
     assert pair[0]["package_salary"] == 30_000_000
     assert pair[0]["over_apron2"] is False
     assert pair[0]["legal"] is True
+
+
+def _mixed_tpe_trade(monkeypatch, tmp_path, payroll_before):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", payroll_before,
+                  [("Out 1", 10_000_000), ("Out 2", 6_000_000)])
+          + _roster("MIA", 150_000_000,
+                    [("In 1", 9_000_000), ("In 2", 6_000_000),
+                     ("In 3", 7_000_000)]))
+    return get_trade_legality.invoke({
+        "legs": json.dumps([
+            {"from": "BOS", "to": "MIA", "players": "Out 1, Out 2"},
+            {"from": "MIA", "to": "BOS", "players": "In 1, In 2, In 3"},
+        ]),
+        "tpe": json.dumps([{"team": "BOS", "amount": 7_000_000,
+                            "kind": "ordinary",
+                            "origin_season": "2026-27"}]),
+        "season": "2026-27",
+    })
+
+
+def test_mixed_player_and_tpe_assignment_is_not_aggregation_above_first_apron(
+        monkeypatch, tmp_path):
+    out = _mixed_tpe_trade(monkeypatch, tmp_path, 205_000_000)
+    assert out["ok"] is True
+    row = _team_rows(out)["BOS"]
+    assert row["payroll_after"] == 211_000_000
+    assert row["matching_ok"] is True
+    assert row["tpe_used"] == 7_000_000
+    assert row["aggregates"] is False
+    assert row["expanded_required"] is False
+    assert row["hard_cap"] == ""
+    assert row["hard_cap_causes"] == {}
+    assert row["matching_structure"] == "standard_simultaneous+declared_tpe"
+    assert row["matching_mechanisms"] == [
+        "standard_simultaneous", "declared_tpe"]
+    assert row["match_rule"] == STANDARD_MATCH_RULE
+    assert out["legal"] is True, out["issues"]
+
+
+def test_mixed_player_and_tpe_assignment_prevents_false_expanded_election(
+        monkeypatch, tmp_path):
+    out = _mixed_tpe_trade(monkeypatch, tmp_path, 190_000_000)
+    assert out["ok"] is True
+    row = _team_rows(out)["BOS"]
+    assert row["payroll_after"] == 196_000_000
+    assert row["matching_ok"] is True
+    assert row["tpe_used"] == 7_000_000
+    assert row["aggregates"] is False
+    assert row["expanded_required"] is False
+    assert row["hard_cap"] == ""
+    assert row["matching_structure"] == "standard_simultaneous+declared_tpe"
+    assert row["match_rule"] == STANDARD_MATCH_RULE
+    assert out["legal"] is True, out["issues"]
