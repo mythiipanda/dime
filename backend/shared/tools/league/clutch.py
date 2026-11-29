@@ -533,7 +533,8 @@ def get_clutch(scope: str = "player", season: str | None = None,
                           f"{str(_CLUTCH_PBP_LAST)[-2:]} and the clutch "
                           f"table covers 2025-26 only"),
                 "meta": meta}
-    return {"tool": "get_clutch", "ok": True, "rows": slim[:30], "meta": meta}
+    rows_out, meta = pkg.apply_row_cap(slim, 30, meta, table_hint="silver_clutch or silver_hist_clutch")
+    return {"tool": "get_clutch", "ok": True, "rows": rows_out, "row_count": len(rows_out), "meta": meta}
 
 
 get_clutch_stats = get_clutch

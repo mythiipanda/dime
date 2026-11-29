@@ -1058,3 +1058,18 @@ def _warehouse_or_live(table: str, where: str, params: list[object], fetch: Any,
                             entity)
     meta = _frame_meta(frame, identity, {"rows": frame.height, "cached": True})
     return frame.head(limit).to_dicts(), meta
+
+
+def apply_row_cap(rows, cap, meta, *, table_hint=None):
+    total = len(rows)
+    meta = dict(meta or {})
+    meta["total_rows"] = total
+    if total <= cap:
+        meta["capped"] = False
+        return list(rows), meta
+    meta["capped"] = True
+    hint = f"; for the full set query {table_hint} via sql_exec" if table_hint else ""
+    meta["truncation_note"] = (f"showing {cap} of {total} rows{hint} — "
+                             "counts, means and cohort-wide rankings must come "
+                             "from the full set, not this sample")
+    return list(rows)[:cap], meta
