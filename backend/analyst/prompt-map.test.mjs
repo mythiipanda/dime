@@ -47,3 +47,8 @@ test("canonical tool map steers cap-history and max-contract asks to silver_cap_
   assert.match(runtimeSource, /2026 means the 2025-26 season/);
   assert.match(runtimeSource, /never relabel a season from the integer/);
 });
+test("canonical tool map steers five-zone frequency distributions to silver_zone_splits, not the hist_shots zone tools", () => {
+  assert.match(runtimeSource, /sql_exec over silver_zone_splits/);
+  assert.match(runtimeSource, /FGA_PCT as the zone's attempt share/);
+  assert.match(runtimeSource, /different zone binning/);
+});
