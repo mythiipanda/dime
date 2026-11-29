@@ -10,6 +10,7 @@ import { replayStream } from "./lib/replay";
 import { StreamArtifacts } from "./components/site/harness/ArtifactsView";
 import { SharedRankedBoardView } from "./components/dime/views/SharedRankedBoardView";
 import { SharedFrame, SharedScenarioView, SharedTradeView } from "./components/dime/views/SharedScenarioView";
+import { ComposerSections } from "./components/dime/ComposerSections";
 
 const NEVER_RENDER: { name: string; pattern: RegExp }[] = [
   { name: "object ids", pattern: /\bobj-[0-9a-f]{8,}\b/ },
@@ -202,4 +203,41 @@ test("trade recipient surface: conversion affordance, honest unevaluated disclos
     assert.match(text, /Nov 29, 2026/, "shared date renders humanized");
     assert.match(text, /Alex Example/, "leg players render");
   } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+test("composer sections: chrome invariants — disclosure presence, conversion affordance, no machine strings", async () => {
+  const sections = [
+    {
+      kind: "pin" as const,
+      object_id: "obj-fixture00000000000000000000000000",
+      note: "The midlevel path collapses if the apron holds.",
+      since: "2026-01-01T00:00:00Z",
+      captured: {
+        title: "Boston hard-cap scenario",
+        captured_at: "2026-01-02T10:00:00Z",
+        object_kind: "cap_scenario",
+        data: {},
+      },
+    },
+    { kind: "text" as const, heading: "Why the apron matters", body: "Prose the recipient reads.", authored: "agent" as const },
+  ];
+  const payload = { intro: "Framing first.", sections };
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = await renderInto(host, (
+    <ComposerSections
+      sections={sections as never}
+      payload={payload as never}
+      pinTitles={{ 0: "Boston hard-cap scenario" }}
+      stalePins={{ 0: true }}
+      commit={() => {}}
+    />
+  ));
+  const text = proseText(host);
+  assert.ok(text.includes("Frozen capture from"), "composer: frozen-capture disclosure must be present on captured pins");
+  assert.ok(text.includes("edited since this section was added"), "composer: stale-pin honesty copy must render when the source moved");
+  assert.ok(text.includes("drafted by the analyst"), "composer: agent-authored provenance must be disclosed");
+  scanForNeverRender(host, "composer sections");
+  await act(async () => root.unmount());
+  host.remove();
 });
