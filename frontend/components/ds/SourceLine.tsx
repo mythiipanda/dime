@@ -1,3 +1,5 @@
+import { humanDate } from "@/lib/provenance";
+
 type SourceLineProps = {
   table?: string | null;
   asOf?: string | null;
@@ -8,7 +10,7 @@ type SourceLineProps = {
 export function SourceLine({ table, asOf, extra, className = "" }: SourceLineProps) {
   return (
     <p className={`mt-4 border-t border-line pt-3 text-[11px] text-ink-2 ${className}`}>
-      {table ?? "source unknown"}{asOf ? ` · as of ${String(asOf).slice(0, 10)}` : ""}{extra ? ` · ${extra}` : ""}
+      {table ?? "source unknown"}{humanDate(asOf) ? ` · as of ${humanDate(asOf)}` : ""}{extra ? ` · ${extra}` : ""}
     </p>
   );
 }
