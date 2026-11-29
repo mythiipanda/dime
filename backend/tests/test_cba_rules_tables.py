@@ -297,3 +297,55 @@ def test_sign_and_trade_contract_rules():
     five_year = _signing_full({**base, "years": 5})
     assert "sign_and_trade" not in (five_year.get("legal_candidates") or []), (
         "S&T contracts cap at 4 seasons even with full Bird rights")
+
+
+def test_early_bird_unknown_eaps_season_semantics():
+    from shared.tools.signing_rules import validate_signing, CAP
+    move = {"mechanism": "early_bird", "amount": 20_000_000, "years": 3,
+            "years_of_service": 8, "prior_team": "BOS",
+            "free_agent_status": "early_qualifying_veteran",
+            "prior_salary": 3_000_000}
+    res = validate_signing(move, team="BOS", payroll_before=150_000_000,
+                           lines=dict(CAP), season="2031-32")
+    assert "early_bird" not in (res.get("legal_candidates") or []), (
+        "EB amount above the 175%-prior floor is indeterminate when the "
+        "season's prior-year EAPS is unencoded — must not validate as legal")
+    under = validate_signing({**move, "amount": 5_000_000}, team="BOS",
+                             payroll_before=150_000_000, lines=dict(CAP),
+                             season="2031-32")
+    assert "early_bird" in (under.get("legal_candidates") or []), (
+        "EB amount at or below 175% of prior salary is legal under every "
+        "EAPS outcome and must validate cleanly even without the EAPS figure")
+
+
+def test_cap_scenario_signing_grammar_parse():
+    from shared.tools.league.cap_scenario import _parse_signings
+    rows, bad = _parse_signings(
+        "Jayson Tatum=60M[bird;years=5], Role Guy=12M[early_bird;psalary=9M;prior=BOS], Plain=10M")
+    assert bad == []
+    assert rows[0]["mechanism"] == "bird" and rows[0]["years"] == 5
+    assert rows[1]["mechanism"] == "early_bird" and rows[1]["prior_salary"] == 9_000_000
+    assert rows[1]["prior_team"] == "BOS"
+    assert "mechanism" not in rows[2]
+    junk_rows, junk_bad = _parse_signings("Player=10M[not_a_mechanism]")
+    assert junk_bad, "unknown bracket extras must be rejected"
+
+
+def test_cap_scenario_legacy_validation_passes_declared_mechanism():
+    from shared.tools.league.cap_scenario import _validate_legacy_signings
+    from shared.tools.signing_rules import CAP
+    moves = [{"kind": "signing", "player": "Rights Guy", "amount": 20_000_000,
+              "mechanism": "early_bird", "years": 3, "prior_team": "BOS",
+              "free_agent_status": "early_qualifying_veteran",
+              "prior_salary": 3_000_000}]
+    out = _validate_legacy_signings("BOS", moves, 150_000_000, lines=dict(CAP),
+                                    season="2026-27")
+    validation = out["validations"][0]
+    assert validation["mechanism_input"] == "early_bird"
+    assert validation["years"] == 3
+    assert "early_bird" not in (validation.get("legal_candidates") or []), (
+        "declared EB signing at $20M with a $3M prior must hit the ceiling")
+    ok_moves = [{**moves[0], "amount": 5_000_000}]
+    ok_out = _validate_legacy_signings("BOS", ok_moves, 150_000_000,
+                                       lines=dict(CAP), season="2026-27")
+    assert "early_bird" in (ok_out["validations"][0].get("legal_candidates") or [])

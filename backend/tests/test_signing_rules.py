@@ -231,7 +231,7 @@ def test_legacy_string_signings_use_auto_one_year_compatibility_shim():
     assert validation["mechanism_input"] == "auto"
     assert validation["years"] == 1
     assert validation["mechanism_selected"] == "ntmle"
-    assert any("grouped compatibility inputs" in issue for issue in out["advisory"])
+    assert any("grouped inputs" in issue for issue in out["advisory"])
     assert moves[0]["validation"] is validation
 
 
