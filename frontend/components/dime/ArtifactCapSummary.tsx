@@ -109,7 +109,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
       )}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
         <p className="text-xs text-ink-3">
-          {artifact.evaluationTool ? `Resolved server-side from ${artifact.evaluationTool}.` : "Resolved server-side."} Estimate only; confirm with a cap specialist.
+          {artifact.evaluationTool ? "Cap-projection evaluation, resolved server-side." : "Resolved server-side."} Estimate only; confirm with a cap specialist.
         </p>
       </div>
     </div>

@@ -15,3 +15,17 @@ export function contractLabel(tag: string | null | undefined): string {
   if (!tag) return "contract";
   return CONTRACT_LABELS[tag] ?? "contract";
 }
+
+const FA_TYPE_LABELS: Record<string, string> = {
+  ufa: "unrestricted",
+  rfa: "restricted",
+  team_option: "team option",
+  player_option: "player option",
+  two_way: "two-way",
+  non_guaranteed: "non-guaranteed",
+};
+
+export function faTypeLabel(tag: string | null | undefined): string {
+  if (!tag) return "free agent";
+  return FA_TYPE_LABELS[tag] ?? "free agent";
+}
