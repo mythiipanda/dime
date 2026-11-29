@@ -40,7 +40,7 @@ SEEDERS = [
     ("stints", "seed_stints.py", ["--budget-seconds", "2700"], True),
     ("wowy_derived", "seed_wowy_derived.py", [], False),
     ("scoreboard", "seed_scoreboard_2025_26.py", [], False),
-    ("boxscores_incremental", "backfill.py", ["--seasons", "2026-27", "--incremental", "--no-lineups"], True),
+    ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "150", "--no-lineups"], True),
     ("four_factors", "seed_four_factors.py", ["--season"], True),
     ("shots", "seed_shots_2025_26.py", [], False),
     ("repair_shot_names", "repair_shot_names.py", [], False),
@@ -225,6 +225,12 @@ def check_counts(before: dict[str, int], after: dict[str, int],
     return not problems, problems
 
 
+def resolve_seeder_arg(arg: str, season: str, completed: str) -> str:
+    if arg == "{PRIOR_AND_CURRENT}":
+        return f"{completed},{season}" if completed and completed != season else season
+    return arg
+
+
 def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 dry_run: bool, env_extra: dict | None = None) -> list[str]:
     failures = []
@@ -233,13 +239,17 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
     env.setdefault("DIME_ENV", "dev")
     if env_extra:
         env.update(env_extra)
+    from datetime import date
+    from shared.tools._core import completed_season_for_date
+    completed = completed_season_for_date(date.today()) or ""
     for name, script, args, supports_dry in SEEDERS:
         if only and name not in only:
             continue
         cmd = [sys.executable, str(SCRIPTS_DIR / script)]
         if "--season" in args:
             cmd += ["--season", season]
-        cmd += [a for a in args if a != "--season"]
+        cmd += [resolve_seeder_arg(a, season, completed)
+                for a in args if a != "--season"]
         if dry_run and supports_dry:
             cmd.append("--dry-run")
         print(f"=== seeder {name}: {' '.join(cmd)}", flush=True)
@@ -274,6 +284,30 @@ FRESHNESS_ALLOWLIST = {
 }
 
 
+CURRENT_SEASON_TABLES = {
+    "silver_boxscores",
+    "silver_shots",
+    "silver_scoreboard",
+    "silver_leaders_pts",
+    "silver_standings",
+    "silver_team_ratings",
+    "silver_player_gamelogs",
+    "silver_on_off",
+    "silver_lineups",
+    "silver_injuries",
+    "silver_transactions",
+}
+
+COMPLETED_SEASON_TABLES = {
+    "silver_hist_player_seasons",
+    "silver_hist_lineups",
+    "silver_hist_team_seasons",
+    "silver_impact",
+    "silver_playoff_gamelogs",
+    "silver_hist_standings",
+}
+
+
 UPSTREAM_BLOCKED_WARN = {
     "silver_hist_pbp",
     "silver_hist_possessions",
@@ -284,6 +318,44 @@ UPSTREAM_BLOCKED_WARN = {
     "silver_wowy",
     "silver_hist_lineups",
 }
+
+
+def check_currency(warehouse: Path, season: str, completed: str) -> tuple[bool, list[str]]:
+    import duckdb
+    con = duckdb.connect(str(warehouse), read_only=True)
+    try:
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        problems = []
+        for table in sorted(CURRENT_SEASON_TABLES):
+            if table not in present:
+                problems.append(f"{table}: missing entirely, "
+                                f"expected current season {season}")
+                continue
+            n = con.execute(
+                f'SELECT COUNT(*) FROM "{table}" '
+                f"WHERE _season = '{season}'").fetchone()[0]
+            if not n:
+                problems.append(f"{table}: no rows for current "
+                                f"season {season}")
+        for table in sorted(COMPLETED_SEASON_TABLES):
+            if table not in present:
+                problems.append(f"{table}: missing entirely, "
+                                f"expected completed season {completed}")
+                continue
+            n = con.execute(
+                f'SELECT COUNT(*) FROM "{table}" '
+                f"WHERE _season = '{completed}'").fetchone()[0]
+            if not n:
+                problems.append(f"{table}: no rows for completed "
+                                f"season {completed}")
+        hard = [p for p in problems
+                if p.split(":")[0] not in UPSTREAM_BLOCKED_WARN]
+        for p in problems:
+            if p.split(":")[0] in UPSTREAM_BLOCKED_WARN:
+                print(f"  currency warn: {p}")
+        return hard, problems
+    finally:
+        con.close()
 
 
 def check_freshness(warehouse: Path, season: str) -> tuple[bool, list[str]]:
@@ -405,6 +477,11 @@ def main(argv: list[str] | None = None) -> int:
     fresh_warnings: list[str] = []
     if not args.dry_run:
         fresh_hard, fresh_warnings = check_freshness(warehouse, args.season)
+        from datetime import date
+        from shared.tools._core import completed_season_for_date
+        completed = completed_season_for_date(date.today()) or ""
+        curr_hard, _ = check_currency(warehouse, args.season, completed)
+        fresh_hard = fresh_hard + curr_hard
 
     from build_data_dictionary import write_dictionary
     dictionary_path = write_dictionary(warehouse)
