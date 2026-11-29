@@ -32,6 +32,13 @@ def main() -> None:
     print(f"{TABLE}: {n} rows saved")
     con = store.connect()
     try:
+        dupes = con.execute(
+            f"SELECT COUNT(*) - COUNT(DISTINCT (_entity, PLAYER_ID, PLAYER_NAME, SEASON_YEAR, SEASON, TEAM_NAME, TEAM_ABBREVIATION, SALARY)) FROM {TABLE}").fetchone()[0]
+        if dupes:
+            con.execute(
+                f"DELETE FROM {TABLE} WHERE rowid NOT IN ("
+                f"SELECT MIN(rowid) FROM {TABLE} GROUP BY _entity, PLAYER_ID, PLAYER_NAME, SEASON_YEAR, SEASON, TEAM_NAME, TEAM_ABBREVIATION, SALARY)")
+            print(f"dedupe removed {dupes} duplicate salary rows", flush=True)
         (count,) = con.execute(
             f"SELECT COUNT(DISTINCT SEASON) FROM {TABLE}").fetchone()
         (rows,) = con.execute(
