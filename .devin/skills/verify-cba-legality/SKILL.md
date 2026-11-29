@@ -52,13 +52,13 @@ stdlib seeded generation instead of adding a runtime or CI-only dependency.
 
 ## Coverage record
 
-Sync commit: `bd0ed8652c5d4aaeecd12e1587d2a644dbdae86a`
+Sync commit: `ede3dce084f8d6341442f5a479fba99787378d0f`
 
 Covered files and functions at that commit:
 
 | File | Directly or indirectly covered functions |
 | --- | --- |
-| `backend/shared/tools/league/trade_legality.py` | `_placement_fits`, `_expanded_matching_use`, `_separate_standard_fit`, `_aggregation_used`, `_tpe_usage`, `_public_tpe`, `_evaluate_team` |
+| `backend/shared/tools/league/trade_legality.py` | `_placement_fits`, `_expanded_matching_use`, `_combo_tpe_fit`, `_best_tpe_subset`, `_elect_tpe_subset`, `_outgoing_standard_capacities`, `_separate_standard_fit`, `_aggregation_used`, `_tpe_usage`, `_public_tpe`, `_evaluate_team` |
 | `backend/shared/tools/league/cba_cap.py` | `_outgoing_needed` |
 | `backend/shared/tools/cap_rules.py` | `allowed_incoming`, `outgoing_needed`, `expanded_tpe_band`, `used_expanded_matching`, `matching_election`, `operative_match_rule`, `apron_state`, `hard_cap_consequences` |
 
@@ -87,9 +87,11 @@ hard-cap trigger boolean combinations at six apron-boundary payrolls,
 deterministic propagated `match_rule` vectors, fixed first-apron exact/$1-over
 expanded-matching cushion vectors, fixed zero-outgoing `$1`, `$250,000`, and
 `$250,001` no-capacity vectors, positive-minimum versus zero-salary outgoing-slot
-vectors, cap-room and declared-TPE absorption vectors, and 600 seeded
+vectors, cap-room and declared-TPE absorption vectors, total-capacity early
+infeasibility and explicit exact-solver budget errors, and 600 seeded
 `_evaluate_team` team-side cases including sub-`$1M` incoming salaries across
-zero-outgoing cap-room, declared-TPE, and no-available-structure paths.
+zero-outgoing cap-room, declared-TPE, mixed outgoing-player/TPE assignment,
+and no-available-structure paths.
 
 ## Read a failure
 
