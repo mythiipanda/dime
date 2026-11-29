@@ -168,11 +168,26 @@ export function SharedScenarioView({
                 </span>
               </div>
               <div className="mt-2 space-y-1 font-mono text-[11px] tabular-nums text-ink-3">
-                <div className="flex justify-between"><span>cap room</span><span className={season.cap_room < 0 ? "text-red" : ""}>{money(season.cap_room)}</span></div>
+                {season.lines === null || season.lines === undefined ? (
+                  <>
+                    <div className="flex justify-between"><span>cap room</span><span>—</span></div>
+                    <div className="flex justify-between"><span>cap</span><span>—</span></div>
+                    <div className="flex justify-between"><span>tax line</span><span>—</span></div>
+                    <div className="flex justify-between"><span>first apron</span><span>—</span></div>
+                    <div className="flex justify-between"><span>second apron</span><span>—</span></div>
+                    {season.coverage_disclosure ? (
+                      <p className="pt-1 font-sans text-[11px] leading-[1.5] text-ink-3">{season.coverage_disclosure}</p>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                <div className="flex justify-between"><span>cap room</span><span className={(season.cap_room ?? 0) < 0 ? "text-red" : ""}>{money(season.cap_room ?? 0)}</span></div>
                 <div className="flex justify-between"><span>cap</span><span>{money(season.lines.cap)}</span></div>
                 <div className="flex justify-between"><span>tax line</span><span>{money(season.lines.tax)}</span></div>
                 <div className="flex justify-between"><span>first apron</span><span>{money(season.lines.apron1)}</span></div>
                 <div className="flex justify-between"><span>second apron</span><span>{money(season.lines.apron2)}</span></div>
+                  </>
+                )}
                 {(season.cap_holds ?? 0) > 0 && (
                   <div className="flex justify-between">
                     <span>cap holds{season.cap_holds_exactness ? ` (${season.cap_holds_exactness})` : ""}</span>
@@ -260,9 +275,9 @@ export function SharedScenarioView({
               <h2 className="text-[13px] font-semibold text-ink">Apron state after moves</h2>
               <div className="mt-2 space-y-1.5 text-[12px]">
                 {([
-                  ["tax", baseSeason.pay_after > baseSeason.lines.tax],
-                  ["first apron", baseSeason.pay_after > baseSeason.lines.apron1],
-                  ["second apron", baseSeason.pay_after > baseSeason.lines.apron2],
+                  ["tax", baseSeason.lines != null && baseSeason.pay_after > baseSeason.lines.tax],
+                  ["first apron", baseSeason.lines != null && baseSeason.pay_after > baseSeason.lines.apron1],
+                  ["second apron", baseSeason.lines != null && baseSeason.pay_after > baseSeason.lines.apron2],
                 ] as const).map(([label, over]) => (
                   <div key={label} className="flex items-baseline justify-between">
                     <span className="text-ink-2">{label}</span>

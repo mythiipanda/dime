@@ -132,9 +132,9 @@ def test_multi_year_signing_carries_salary_across_the_term():
     first_year = block(out, "2026-27")
     second_year = block(out, "2027-28")
     mle_first = next(e for e in first_year["exceptions"] if e["exception"] == "ntmle")
-    mle_second = next(e for e in second_year["exceptions"] if e["exception"] == "ntmle")
     assert mle_first["used"] == 12_000_000
-    assert mle_second["used"] == 0
+    assert second_year["coverage_status"] == "beyond_coverage"
+    assert second_year["exceptions"] == []
     assert first_year["roster_after"] == first_year["roster_before"] + 1
     assert second_year["roster_after"] == second_year["roster_before"] + 1
     assert block(out, "2028-29")["roster_after"] == block(out, "2028-29")["roster_before"]
@@ -761,18 +761,25 @@ def test_signing_above_exception_amount_is_flagged_not_spilled():
     assert rows["ntmle"]["remaining"] == 0
 
 
-def test_exceptions_scale_with_forward_cap_growth():
+def test_exceptions_suppressed_beyond_line_coverage():
     con = memory_con()
     try:
         out = project(con, [])
     finally:
         con.close()
-    base_rows = {r["exception"]: r for r in block(out, "2026-27")["exceptions"]}
-    forward_rows = {r["exception"]: r for r in block(out, "2027-28")["exceptions"]}
-    base = block(out, "2026-27")
-    forward = block(out, "2027-28")
-    expected = int(15_044_000 * forward["lines"]["cap"] / 164_961_000)
-    assert forward_rows["ntmle"]["amount"] == expected
+    in_coverage = block(out, "2026-27")
+    assert in_coverage["coverage_status"] == "lines_official"
+    assert {r["exception"] for r in in_coverage["exceptions"]}
+    for season in ("2027-28", "2028-29", "2029-30"):
+        beyond = block(out, season)
+        assert beyond["coverage_status"] == "beyond_coverage"
+        assert beyond["lines"] is None
+        assert beyond["cap_room"] is None
+        assert beyond["state"] is None
+        assert beyond["exceptions"] == []
+        assert beyond["coverage_disclosure"]
+        assert "projection of a projection" in beyond["coverage_disclosure"]
+        assert beyond["pay_after"] is not None
 
 
 def test_over_apron_marks_ntmle_unavailable():
