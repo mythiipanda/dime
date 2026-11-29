@@ -312,7 +312,7 @@ def get_trade_check(
         out_a, names_a, unk_a = side_a
         out_b, names_b, unk_b = side_b
         if unk_a or unk_b:
-            return {"tool": "get_trade_check", "ok": False,
+            return {"tool": "get_trade_check", "ok": False, "legal": None,
                     "error": _trade_unknown_message(
                         team_a, unk_a, team_b, unk_b, con)}
         if not names_a or not names_b:

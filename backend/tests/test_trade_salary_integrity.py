@@ -279,6 +279,8 @@ def test_null_salary_trade_player_is_unevaluable_not_zero(monkeypatch):
             "season": "2025-26",
         })
         assert out["ok"] is False
+        assert "legal" in out
+        assert out["legal"] is None
         assert "Null Mystery" in out["error"]
         assert "salary amount unknown" in out["error"]
     finally:
@@ -411,3 +413,135 @@ def test_explicit_zero_and_contract_end_are_not_missing_amounts():
         assert empty_dead == []
     finally:
         con.close()
+
+
+def _memory_schedule_row(name, team, salary, salary_2025, salary_2026,
+                         salary_2027, row_season, row_kind="dead_money"):
+    return (name, team, salary, salary_2025, salary_2026, salary_2027,
+            row_season, "2026-01-01", row_kind)
+
+
+def _memory_schedule_con(rows):
+    import duckdb
+
+    con = duckdb.connect(":memory:")
+    con.execute(
+        "CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR, TEAM VARCHAR, "
+        "SALARY BIGINT, SALARY_2025_26 BIGINT, SALARY_2026_27 BIGINT, "
+        "SALARY_2027_28 BIGINT, _season VARCHAR, _fetched_at VARCHAR, "
+        "ROW_KIND VARCHAR)")
+    con.executemany(
+        "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)", rows)
+    return con
+
+
+def _schedule_roster_row(row_season):
+    return _memory_schedule_row(
+        "Known Roster", "BOS", 10_000_000, 10_000_000, 10_000_000,
+        10_000_000, row_season, "roster")
+
+
+def _cap_table_row(con, monkeypatch, season):
+    from shared.tools.league import get_cap_table
+
+    _use_memory_store(monkeypatch, con)
+    out = get_cap_table.invoke({"season": season})
+    assert out["ok"] is True
+    return next(row for row in out["rows"] if row["team"] == "BOS")
+
+
+def test_explicit_dead_money_null_uses_contract_span(monkeypatch):
+    from shared.tools.league.cba_cap import _payroll
+
+    cases = [
+        ("leading_null_not_started", "2025-26", "2025-26", None,
+         None, 5_000_000, 5_000_000, False),
+        ("trailing_null_ended", "2026-27", "2026-27", None,
+         5_000_000, None, None, False),
+        ("interior_null_missing", "2026-27", "2026-27", None,
+         5_000_000, None, 5_000_000, True),
+        ("generic_current_schedule_known", "2025-26", None, None,
+         5_000_000, 5_000_000, None, True),
+    ]
+    for name, row_season, target, salary, s25, s26, s27, expected_unknown in cases:
+        rows = [
+            _schedule_roster_row(row_season),
+            _memory_schedule_row(name, "BOS", salary, s25, s26, s27, row_season),
+        ]
+        con = _memory_schedule_con(rows)
+        try:
+            _use_memory_store(monkeypatch, con)
+            total, _roster, dead = _payroll("BOS", con, target)
+            public = _cap_table_row(con, monkeypatch, target)
+            assert total == 10_000_000
+            if expected_unknown:
+                assert len(dead) == 1
+                assert dead[0]["player"] == name
+                assert dead[0]["salary"] is None
+                assert dead[0]["amount_unknown"] is True
+                assert public["dead_money_semantics"] == "known_amounts_partial_sum"
+                assert public["payroll_semantics"] == "known_amounts_partial_sum"
+                assert public["amount_unknown"] is True
+                assert public["unknown_amount_count"] == 1
+            else:
+                assert dead == []
+                assert public["dead_money_semantics"] == "exact"
+                assert public["payroll_semantics"] == "exact"
+                assert public["amount_unknown"] is False
+                assert public["unknown_amount_count"] == 0
+        finally:
+            con.close()
+
+
+def test_future_start_roster_null_is_not_missing_target_amount(monkeypatch):
+    from shared.tools.league.cba_cap import _payroll
+
+    rows = [
+        _schedule_roster_row("2026-27"),
+        _memory_schedule_row("Future Deal", "BOS", None, None, None,
+                             10_000_000, "2026-27", "roster"),
+        _memory_schedule_row("Interior Gap", "BOS", None, 10_000_000,
+                             None, 10_000_000, "2026-27", "roster"),
+    ]
+    con = _memory_schedule_con(rows)
+    try:
+        _use_memory_store(monkeypatch, con)
+        total, roster, _dead = _payroll("BOS", con, "2026-27")
+        by_name = {row["player"]: row for row in roster}
+        assert total == 10_000_000
+        assert "Future Deal" not in by_name
+        assert by_name["Interior Gap"]["salary"] is None
+        assert by_name["Interior Gap"]["amount_unknown"] is True
+        public = _cap_table_row(con, monkeypatch, "2026-27")
+        assert public["amount_unknown"] is True
+        assert public["roster_unknown_amount_count"] == 1
+        assert public["payroll_semantics"] == "known_amounts_partial_sum"
+    finally:
+        con.close()
+
+
+def test_single_column_null_dead_money_preserves_vintage_boundaries(monkeypatch):
+    import duckdb
+
+    from shared.tools.league.cba_cap import _payroll
+
+    for row_season, expected_unknown in (("2026-27", True), ("2025-26", False)):
+        con = duckdb.connect(":memory:")
+        try:
+            con.execute(
+                "CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR, TEAM VARCHAR, "
+                "SALARY_2026_27 BIGINT, _season VARCHAR, ROW_KIND VARCHAR)")
+            con.executemany(
+                "INSERT INTO silver_salaries VALUES (?,?,?,?,?)",
+                [("Known Roster", "BOS", 10_000_000, row_season, "roster"),
+                 ("Dead Single", "BOS", None, row_season, "dead_money")])
+            _use_memory_store(monkeypatch, con)
+            total, _roster, dead = _payroll("BOS", con, "2026-27")
+            assert total == 10_000_000
+            if expected_unknown:
+                assert len(dead) == 1
+                assert dead[0]["amount_unknown"] is True
+            else:
+                assert dead == []
+        finally:
+            con.close()

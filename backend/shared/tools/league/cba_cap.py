@@ -1,5 +1,4 @@
 import difflib as _dl
-import re as _re
 from typing import Any
 
 from langchain_core.tools import tool
@@ -307,21 +306,24 @@ def _known_salary_span(row: dict) -> tuple[str, str] | None:
     return min(labels), max(labels)
 
 
-def _null_salary_amount_unknown(row: dict, salary_column: str) -> bool:
+def _null_salary_amount_unknown(row: dict, salary_column: str,
+                                evidence_season: str | None = None) -> bool:
     if row.get("salary") is not None:
         return False
+    label = _salary_column_season(salary_column)
+    if label is None and str(salary_column) == "SALARY":
+        label = str(evidence_season or row.get("_season") or "")
+    span = _known_salary_span(row)
+    if label and span is not None:
+        return span[0] <= label <= span[1]
     if str(salary_column) == "SALARY":
         return True
-    label = _salary_column_season(salary_column)
     if label is None:
         return True
     row_season = str(row.get("_season") or "")
     if row_season == label:
         return True
-    span = _known_salary_span(row)
-    if span is None:
-        return not row_season
-    return span[0] <= label <= span[1]
+    return not row_season
 
 
 def _known_amount_sum(values) -> int:
@@ -351,7 +353,8 @@ def _collect_salary_payroll(records: list[dict], con: object, team_code: str,
         salary = row.get('salary')
         if canonical_team_abbr(record_team) != team_code:
             continue
-        if salary is None and not _null_salary_amount_unknown(row, salary_column):
+        if salary is None and not _null_salary_amount_unknown(
+                row, salary_column, evidence_season):
             continue
         rows.append((row['PLAYER_NAME'], salary))
         item = {"player": row['PLAYER_NAME'], "salary": salary,
@@ -363,7 +366,7 @@ def _collect_salary_payroll(records: list[dict], con: object, team_code: str,
 
 
 def _explicit_dead_rows(con: object, scols: list[str], scol: str,
-                        team_code: str) -> list[dict]:
+                        team_code: str, evidence_season: str | None) -> list[dict]:
     kind_column = row_kind_column(scols)
     if not kind_column:
         return []
@@ -379,14 +382,10 @@ def _explicit_dead_rows(con: object, scols: list[str], scol: str,
         if canonical_team_abbr(row.get("TEAM")) != team_code:
             continue
         value = row.get(scol)
-        amount_columns = [key for key in row
-                          if _re.fullmatch(r"SALARY_\d{4}_\d{2}", str(key))]
-        if (value is None and any(row.get(key) is not None for key in amount_columns)):
+        row["salary"] = value
+        if value is None and not _null_salary_amount_unknown(
+                row, scol, evidence_season):
             continue
-        if value is None and row.get("_season"):
-            row_season = _salary_column_season(scol)
-            if row_season and row_season != str(row.get("_season")):
-                continue
         item = {"player": str(row.get("PLAYER_NAME") or ""),
                 "salary": value,
                 "team": canonical_team_abbr(row.get("TEAM"))}
@@ -417,7 +416,7 @@ def _silver_salary_payroll(con: object, team_code: str, season: str | None,
     evidence_season = payroll_evidence_season(records, scol, season)
     rows, players, inferred = _collect_salary_payroll(
         records, con, team_code, season, tables, evidence_season, scol)
-    explicit = _explicit_dead_rows(con, scols, scol, team_code)
+    explicit = _explicit_dead_rows(con, scols, scol, team_code, evidence_season)
     dead = merge_dead_rows(explicit, inferred, team_code)
     dead_total = _known_amount_sum(row["salary"] for row in dead)
     return _known_amount_sum(row[1] for row in rows) + dead_total, players, dead
