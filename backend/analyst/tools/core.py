@@ -11,7 +11,7 @@ from .common import (
     sanitize_for_wire,
 )
 from .errors import enrich_error
-from .sql_hints import schema_hint_for_sql_empty, schema_hint_for_sql_failure
+from .sql_hints import grain_warning_for_sql, schema_hint_for_sql_empty, schema_hint_for_sql_failure
 
 
 def _normalize_sql_result(res: dict[str, Any]) -> dict[str, Any]:
@@ -221,6 +221,9 @@ def register() -> dict[str, Any]:
         empty_hint = schema_hint_for_sql_empty(sql, res)
         if empty_hint is not None:
             res["schema_hint"] = empty_hint
+        grain = grain_warning_for_sql(sql, res)
+        if grain is not None:
+            res["grain_warning"] = grain
         return _normalize_sql_result(res)
 
     @tool("warehouse_schema", description=schema_description)

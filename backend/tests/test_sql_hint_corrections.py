@@ -155,3 +155,45 @@ def test_single_invalid_column_does_not_preach_batch_rewrite():
     hint = sql_hints.schema_hint_for_sql_failure(sql, res)
     assert "unresolved_columns" in hint
     assert "fix_all_at_once" not in hint
+
+
+def _ok():
+    return {"tool": "sql_exec", "ok": True, "rows": [{"a": 1}], "row_count": 1}
+
+
+def test_grain_warning_fires_on_unfiltered_hist_lineups_aggregation():
+    sql = "SELECT team_abbreviation, SUM(min) FROM silver_hist_lineups GROUP BY team_abbreviation"
+    warning = sql_hints.grain_warning_for_sql(sql, _ok())
+    assert warning is not None
+    assert "measure_type" in warning["grain_warning"][0]
+
+
+def test_grain_warning_silent_on_canonical_hist_lineups_slice():
+    sql = ("SELECT team_abbreviation, SUM(min) FROM silver_hist_lineups "
+           "WHERE measure_type='advanced' AND per_mode='totals' GROUP BY team_abbreviation")
+    assert sql_hints.grain_warning_for_sql(sql, _ok()) is None
+
+
+def test_grain_warning_fires_on_dashboard_lineups_without_group_set():
+    sql = ("SELECT GROUP_NAME, MIN, POSS FROM silver_lineups "
+           "WHERE TEAM_ABBREVIATION='DEN' GROUP BY GROUP_NAME, MIN, POSS")
+    warning = sql_hints.grain_warning_for_sql(sql, _ok())
+    assert warning is not None
+    assert "GROUP_SET" in warning["grain_warning"][0]
+
+
+def test_grain_warning_spares_schema_probes():
+    sql = "SELECT DISTINCT _season FROM silver_lineups ORDER BY _season DESC"
+    assert sql_hints.grain_warning_for_sql(sql, _ok()) is None
+
+
+def test_grain_warning_fires_on_boxscore_minutes_math():
+    sql = "SELECT PLAYER_ID, SUM(minutes) FROM silver_boxscores GROUP BY PLAYER_ID"
+    warning = sql_hints.grain_warning_for_sql(sql, _ok())
+    assert warning is not None
+    assert "MM:SS" in warning["grain_warning"][0]
+
+
+def test_grain_warning_never_fires_on_failed_queries():
+    sql = "SELECT SUM(min) FROM silver_hist_lineups"
+    assert sql_hints.grain_warning_for_sql(sql, {"ok": False, "error": "x"}) is None
