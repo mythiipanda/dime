@@ -28,7 +28,7 @@ export function SharedRankedBoardView({ object, token }: { object: SharedRankedB
   for (const entry of payload.entries) {
     if (!tierBreaks.has(entry.tier)) {
       const label = tiers[entry.tier - 1]?.label;
-      tierBreaks.set(entry.tier, label ? `Tier ${entry.tier} — ${label}` : `Tier ${entry.tier}`);
+      tierBreaks.set(entry.tier, label ? `Tier ${entry.tier} · ${label}` : `Tier ${entry.tier}`);
     }
   }
   let lastTier = 0;
