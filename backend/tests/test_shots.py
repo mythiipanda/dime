@@ -202,7 +202,7 @@ def test_summarize_overall_and_by_zone_and_period():
 def test_tool_tatum_corner3_4th_matches_verified_numbers():
     _require_full_shot_pack()
     res = search_shots.invoke(
-        {"player": "Tatum", "zones": "corner_3", "periods": "4th"})
+        {"player": "Tatum", "zones": "corner_3", "periods": "4th", "season": "2025-26"})
     assert res["ok"] is True
     agg = res["aggregate"]
     assert agg["attempts"] == 2
@@ -213,7 +213,7 @@ def test_tool_tatum_corner3_4th_matches_verified_numbers():
 
 def test_tool_small_sample_flag_off_for_big_lines():
     _require_full_shot_pack()
-    res = search_shots.invoke({"team": "BOS", "zones": "rim"})
+    res = search_shots.invoke({"team": "BOS", "zones": "rim", "season": "2025-26"})
     assert res["ok"] is True
     agg = res["aggregate"]
     assert agg["attempts"] > 100
@@ -222,7 +222,7 @@ def test_tool_small_sample_flag_off_for_big_lines():
 
 def test_tool_group_by_player_leaderboard():
     _require_full_shot_pack()
-    res = search_shots.invoke({"periods": "4th", "group_by": "player"})
+    res = search_shots.invoke({"periods": "4th", "group_by": "player", "season": "2025-26"})
     assert res["ok"] is True
     rows = res["by_player"]
     assert len(rows) > 100
@@ -248,7 +248,7 @@ def test_tool_performance_smoke():
     _require_full_shot_pack()
     start = time.perf_counter()
     res = search_shots.invoke(
-        {"periods": "4th", "late_clock": "300", "group_by": "player"})
+        {"periods": "4th", "late_clock": "300", "group_by": "player", "season": "2025-26"})
     elapsed = time.perf_counter() - start
     assert res["ok"] is True
     assert res["aggregate"]["attempts"] > 20000
@@ -271,7 +271,7 @@ def test_group_by_team_leaderboard():
 def test_group_by_player_small_sample():
     _require_full_shot_pack()
     res = search_shots.invoke(
-        {"player": "Tatum", "zones": "corner_3", "periods": "4th"})
+        {"player": "Tatum", "zones": "corner_3", "periods": "4th", "season": "2025-26"})
     assert res["ok"] is True
     agg = res["aggregate"]
     assert agg["attempts"] < 10
@@ -297,7 +297,7 @@ def test_late_clock_includes_ot_by_default():
 
 def test_disambiguation_returns_candidates():
     _require_full_shot_pack()
-    res = search_shots.invoke({"player": "Williams"})
+    res = search_shots.invoke({"player": "Williams", "season": "2025-26"})
     assert res["ok"] is True
     assert "disambiguation" in res
     cands = res["disambiguation"]["candidates"]
