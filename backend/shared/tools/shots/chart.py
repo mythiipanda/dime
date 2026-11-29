@@ -1,6 +1,7 @@
 import sys
 
 from .._core import team_error_message
+from .zones import in_progress_shots_meta
 from typing import Any
 
 from langchain_core.tools import tool
@@ -219,13 +220,24 @@ def get_shot_chart(
         league_where = " AND ".join(league_clauses)
         league = _zones_for(con, league_where, league_params)
         if not zones:
+            empty_meta: dict[str, Any] = {"source": f"warehouse {_pkg().TABLE}", "season": season}
+            season_shots0 = sum(z["att"] for z in league.values())
+            disc0 = in_progress_shots_meta(con, season, season_shots0, shot_seasons)
+            empty_note = "no shots matched the filters"
+            if disc0:
+                note0 = disc0.pop("in_progress_note", "")
+                empty_meta.update(disc0)
+                if note0:
+                    empty_meta["data_note"] = note0
+                    empty_note = ("no shots matched the filters — note the season coverage "
+                                  "disclosure in meta before concluding the player/team has no shots")
             return {
                 "tool": "get_shot_chart", "ok": True,
                 "scope": {"player" if player else "team": scope_name},
                 "season": season, "playoffs": playoffs,
                 "opponent": opp_abbr, "zones": [], "rows": [], "columns": _COLUMNS,
-                "meta": {"source": f"warehouse {_pkg().TABLE}", "season": season},
-                "note": "no shots matched the filters",
+                "meta": empty_meta,
+                "note": empty_note,
             }
         out = []
         for region, z in sorted(zones.items(), key=lambda kv: -kv[1]["att"]):
@@ -240,21 +252,30 @@ def get_shot_chart(
         max_fetched = _pkg()._qrows(
             con, f"SELECT MAX(_fetched_at) AS m FROM {_pkg().TABLE} WHERE {where}", params
         )[0].get("m")
+        scanned = sum(z["att"] for z in zones.values())
+        meta = {
+            "source": f"warehouse {_pkg().TABLE}", "season": season,
+            "as_of": str(max_fetched) if max_fetched else None,
+            "shots_scanned": scanned,
+            "sql": (
+                f"SELECT {_REGION_SQL}, ... FROM {_pkg().TABLE} "
+                f"WHERE {where} GROUP BY 1, 2"
+            ),
+            "league_baseline": "same-season league FG% per region",
+        }
+        season_shots = sum(z["att"] for z in league.values())
+        disc = in_progress_shots_meta(con, season, season_shots, shot_seasons)
+        if disc:
+            note = disc.pop("in_progress_note", "")
+            meta.update(disc)
+            if note:
+                meta["data_note"] = note
         return {
             "tool": "get_shot_chart", "ok": True,
             "scope": {"player" if player else "team": scope_name},
             "season": season, "playoffs": playoffs, "opponent": opp_abbr,
             "zones": out, "rows": out, "columns": _COLUMNS,
-            "meta": {
-                "source": f"warehouse {_pkg().TABLE}", "season": season,
-                "as_of": str(max_fetched) if max_fetched else None,
-                "shots_scanned": sum(z["att"] for z in zones.values()),
-                "sql": (
-                    f"SELECT {_REGION_SQL}, ... FROM {_pkg().TABLE} "
-                    f"WHERE {where} GROUP BY 1, 2"
-                ),
-                "league_baseline": "same-season league FG% per region",
-            },
+            "meta": meta,
         }
     finally:
         try:

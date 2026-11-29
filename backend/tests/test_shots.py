@@ -270,6 +270,16 @@ def test_in_progress_season_disclosure():
         res2 = search_shots.invoke({"periods": "4th", "late_clock": "300", "season": static[-1]})
         assert res2["meta"].get("season_in_progress") is not True, (
             "a completed-season search must not carry the in-progress disclosure")
+    from shared.tools.shots import get_shot_chart
+    chart = get_shot_chart.invoke({"team": "BOS", "season": latest})
+    assert chart["meta"].get("season_in_progress") is True, (
+        "get_shot_chart on an in-progress season must disclose it")
+    assert "IN PROGRESS" in chart["meta"].get("data_note", ""), (
+        "the chart data_note must spell out the partial coverage for the model")
+    if static:
+        chart2 = get_shot_chart.invoke({"team": "BOS", "season": static[-1]})
+        assert chart2["meta"].get("season_in_progress") is not True, (
+            "a completed-season chart must not carry the in-progress disclosure")
 
 
 def test_tool_performance_smoke():
