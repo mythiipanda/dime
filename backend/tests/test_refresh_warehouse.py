@@ -592,3 +592,89 @@ def test_resume_skips_completed_seeders(tmp_path, monkeypatch, capsys):
     assert rc == 0
     assert seen["resume_done"] == {"alpha"}
     assert seen["before"] == {"t": 4}
+
+
+def _shot_rows(con, season: str, games: int, per_game: int, prefix: str = "g"):
+    con.execute(
+        "INSERT INTO silver_shots "
+        "SELECT ? || '-' || g::VARCHAR, ? FROM range(?) t(g), range(?) u(i)",
+        [prefix, season, games, per_game])
+
+
+def test_invariants_pass_on_healthy_warehouse(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_shots (GAME_ID VARCHAR, _season VARCHAR)")
+    con.execute("CREATE TABLE silver_team_games (Team_ID VARCHAR, Game_ID VARCHAR, _season VARCHAR)")
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, _season VARCHAR)")
+    for season in ["2024-25", "2025-26"]:
+        _shot_rows(con, season, 300, 177)
+        con.execute(
+            "INSERT INTO silver_boxscores SELECT ? || '-g' || g::VARCHAR, ? "
+            "FROM range(300) t(g)", [season, season])
+        con.execute(
+            "INSERT INTO silver_team_games SELECT 't' || (g % 30)::VARCHAR, "
+            "? || '-g' || g::VARCHAR, ? FROM range(300) t(g)", [season, season])
+    con.close()
+    assert rw.check_invariants(db) == []
+
+
+def test_invariants_flag_thin_density_slice(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_shots (GAME_ID VARCHAR, _season VARCHAR)")
+    _shot_rows(con, "2025-26", 300, 177)
+    _shot_rows(con, "2026-27", 100, 18, prefix="n")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("silver_shots" in p and "thin slice" in p and "2026-27" in p
+               for p in problems)
+
+
+def test_invariants_flag_missing_required_columns(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, poss_start INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_stints VALUES ('g1', 0, '2025-26')")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("silver_stints" in p and "poss_home" in p for p in problems)
+
+
+def test_invariants_flag_null_required_columns(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, poss_home INTEGER, poss_away INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_stints VALUES ('g1', NULL, 4, '2025-26')")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("silver_stints" in p and "NULL poss_home" in p for p in problems)
+
+
+def test_invariants_flag_gp_inflation(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_team_games (Team_ID VARCHAR, Game_ID VARCHAR, _season VARCHAR)")
+    con.execute(
+        "INSERT INTO silver_team_games SELECT 't1', 'g' || g::VARCHAR, '2025-26' "
+        "FROM range(120) t(g)")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("silver_team_games" in p and "bound" in p for p in problems)
+
+
+def test_invariants_flag_partial_coverage(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_team_games (Team_ID VARCHAR, Game_ID VARCHAR, _season VARCHAR)")
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, _season VARCHAR)")
+    con.execute(
+        "INSERT INTO silver_team_games SELECT 't1', 'g' || g::VARCHAR, '2025-26' "
+        "FROM range(100) t(g)")
+    con.execute(
+        "INSERT INTO silver_boxscores SELECT 'g' || g::VARCHAR, '2025-26' "
+        "FROM range(30) t(g)")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("silver_boxscores" in p and "partial coverage" in p
+               for p in problems)

@@ -421,6 +421,27 @@ UNIQUENESS_KEYS = {
     "silver_on_off": "(_entity, _season, Stat, \"On\", \"Off\", \"On-Off\")",
 }
 
+DENSITY_TABLES = {
+    "silver_shots": "GAME_ID",
+    "silver_hist_shots": "game_id",
+    "silver_boxscores": "GAME_ID",
+}
+DENSITY_MIN_RATIO = 0.5
+DENSITY_MIN_GAMES = 20
+
+REQUIRED_COLUMNS = {
+    "silver_stints": ["poss_home", "poss_away"],
+}
+
+GP_BOUNDS = {
+    "silver_team_games": ("Team_ID", 110),
+}
+
+COVERAGE_PAIRS = [
+    ("silver_boxscores", "GAME_ID", "silver_team_games", "Game_ID"),
+]
+COVERAGE_MIN_RATIO = 0.9
+
 
 def dedupe_unique_tables(warehouse: Path) -> dict[str, int]:
     import duckdb
@@ -460,6 +481,81 @@ def check_uniqueness(warehouse: Path) -> list[str]:
             if dupes:
                 problems.append(
                     f"{table}: {dupes} duplicate rows on {key}")
+        return problems
+    finally:
+        con.close()
+
+
+def check_invariants(warehouse: Path) -> list[str]:
+    import duckdb
+    con = duckdb.connect(str(warehouse), read_only=True)
+    try:
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        problems: list[str] = []
+
+        for table, game_col in sorted(DENSITY_TABLES.items()):
+            if table not in present:
+                continue
+            rows = con.execute(
+                f'SELECT _season, COUNT(*) * 1.0 / COUNT(DISTINCT "{game_col}"), '
+                f'COUNT(DISTINCT "{game_col}") FROM "{table}" GROUP BY _season'
+            ).fetchall()
+            ref = max((r[1] for r in rows if r[2] >= 200), default=0.0)
+            if not ref:
+                continue
+            for season, density, games in rows:
+                if games >= DENSITY_MIN_GAMES and density < DENSITY_MIN_RATIO * ref:
+                    problems.append(
+                        f"{table}: season {season} density {density:.1f} rows/game "
+                        f"is a thin slice of the {ref:.1f} reference — partial seeding")
+
+        for table, cols in sorted(REQUIRED_COLUMNS.items()):
+            if table not in present:
+                continue
+            have = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+            missing = [c for c in cols if c not in have]
+            if missing:
+                problems.append(
+                    f"{table}: required columns missing: {', '.join(missing)}")
+                continue
+            for c in cols:
+                n = con.execute(
+                    f'SELECT COUNT(*) FROM "{table}" WHERE "{c}" IS NULL'
+                ).fetchone()[0]
+                if n:
+                    problems.append(f"{table}: {n} rows with NULL {c}")
+
+        for table, (team_col, bound) in sorted(GP_BOUNDS.items()):
+            if table not in present:
+                continue
+            rows = con.execute(
+                f'SELECT _season, "{team_col}", COUNT(*) c FROM "{table}" '
+                f"GROUP BY _season, \"{team_col}\" HAVING c > {bound} "
+                f"ORDER BY c DESC LIMIT 5"
+            ).fetchall()
+            for season, team, c in rows:
+                problems.append(
+                    f"{table}: {team} has {c} rows in {season} — over the "
+                    f"{bound}-game bound, count inflation")
+
+        for cov_t, cov_g, ref_t, ref_g in COVERAGE_PAIRS:
+            if cov_t not in present or ref_t not in present:
+                continue
+            ref_rows = dict(con.execute(
+                f'SELECT _season, COUNT(DISTINCT "{ref_g}") FROM "{ref_t}" '
+                "GROUP BY _season").fetchall())
+            cov_rows = dict(con.execute(
+                f'SELECT _season, COUNT(DISTINCT "{cov_g}") FROM "{cov_t}" '
+                "GROUP BY _season").fetchall())
+            for season, ref_games in sorted(ref_rows.items()):
+                if ref_games < DENSITY_MIN_GAMES:
+                    continue
+                cov_games = cov_rows.get(season, 0)
+                if cov_games < COVERAGE_MIN_RATIO * ref_games:
+                    problems.append(
+                        f"{cov_t}: season {season} covers {cov_games} distinct games "
+                        f"vs {ref_games} in {ref_t} — partial coverage")
+
         return problems
     finally:
         con.close()
@@ -639,6 +735,15 @@ def main(argv: list[str] | None = None) -> int:
         for table, dupes in dedupe_unique_tables(warehouse).items():
             print(f"  dedupe removed {dupes} duplicate rows from {table}")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
+        invariant_problems = check_invariants(warehouse)
+        if invariant_problems:
+            for p in invariant_problems:
+                print(f"  invariant FAILED: {p}")
+            print("FAILED: warehouse invariants violated — publish REFUSED. "
+                  "These are internal-consistency failures (thin seeding, "
+                  "count inflation, missing columns, partial coverage), never "
+                  "upstream-excusable; fix the seeder or the data and rerun")
+            return 7
 
     from build_data_dictionary import write_dictionary
     dictionary_path = write_dictionary(warehouse)
