@@ -9,7 +9,6 @@ _BACKEND = str(Path(__file__).resolve().parent.parent)
 if _BACKEND not in sys.path:
     sys.path.insert(0, _BACKEND)
 
-import duckdb  # noqa: E402
 
 from shared.tools.cap_rules import allowed_incoming  # noqa: E402
 from shared.tools.signing_rules import minimum_salary  # noqa: E402
@@ -206,8 +205,8 @@ def payroll_as_of(roster, team, date, traded_out_before):
 
 
 def replay(seasons=None, json_out=False):
-    warehouse = Path(_BACKEND) / "data" / "warehouse-runtime.duckdb"
-    con = duckdb.connect(str(warehouse), read_only=True)
+    from shared.tools.league._helpers import _pkg
+    con = _pkg().store.connect(read_only=True)
     contracts, cap_lines, trades, movements = load(con)
     ordered = sorted(trades.items(), key=lambda kv: kv[1][0]["date"])
     trade_events = defaultdict(list)
