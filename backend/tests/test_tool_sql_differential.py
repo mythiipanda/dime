@@ -129,10 +129,26 @@ def test_leaders_completed_season_totals_match_gamelog_sums(con):
     season = completed[0]
     result = get_leaders.invoke({"stat_category": "PTS", "season": season})
     rows = _tool_rows(result)
-    sql = con.execute(
-        "SELECT firstName||' '||familyName nm, SUM(points) tp FROM silver_boxscores "
-        "WHERE _season = ? AND GAME_ID LIKE '002%' "
-        "GROUP BY nm ORDER BY tp DESC LIMIT 10", [season]).fetchall()
+    box_count = con.execute(
+        "SELECT COUNT(DISTINCT GAME_ID) FROM silver_boxscores "
+        "WHERE _season = ? AND GAME_ID LIKE '002%'", [season]).fetchone()[0]
+    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    log_count = 0
+    if "silver_player_gamelogs" in tables:
+        log_count = con.execute(
+            "SELECT COUNT(DISTINCT Game_ID) FROM silver_player_gamelogs "
+            "WHERE _season = ? AND Game_ID LIKE '002%'", [season]).fetchone()[0]
+    if log_count > box_count:
+        sql = con.execute(
+            "SELECT s.PLAYER nm, SUM(g.PTS) tp FROM silver_player_gamelogs g "
+            "JOIN silver_player_season s ON s.PLAYER_ID = g.Player_ID AND s._season = g._season "
+            "WHERE g._season = ? AND g.Game_ID LIKE '002%' "
+            "GROUP BY nm ORDER BY tp DESC LIMIT 10", [season]).fetchall()
+    else:
+        sql = con.execute(
+            "SELECT firstName||' '||familyName nm, SUM(points) tp FROM silver_boxscores "
+            "WHERE _season = ? AND GAME_ID LIKE '002%' "
+            "GROUP BY nm ORDER BY tp DESC LIMIT 10", [season]).fetchall()
     tool_top = [(r.get("PLAYER"), r.get("PTS")) for r in rows[:10]]
     sql_top = [(r[0], r[1]) for r in sql]
     assert [n for n, _ in tool_top] == [n for n, _ in sql_top], (
