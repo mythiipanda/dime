@@ -12,6 +12,6 @@ def test_schema_note_teaches_variant_row_multiplication():
 
 def test_routing_bullet_teaches_variant_filtering():
     src = (ROOT / "backend/analyst/runtime.ts").read_text()
-    assert "silver_hist_lineups carries up to 28 variant rows" in src
+    assert "season_type='regular-season' AND measure_type='advanced' AND per_mode='totals'" in src
     assert "measure_type='advanced'" in src
     assert "multiplies minutes and possessions" in src
