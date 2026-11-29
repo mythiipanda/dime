@@ -135,11 +135,22 @@ BIRD_REFS = {
 }
 BIRD_MECHANISMS = ("bird", "early_bird", "non_bird")
 _PRIOR_YEAR_EAPS = {
+    "2023-24": 11_443_000,
+    "2024-25": 12_373_000,
+    "2025-26": 13_273_000,
     "2026-27": 14_510_000,
 }
-_EAPS_PROVENANCE = ("prior-season estimated average player salary: 2025-26 "
-                    "EAPS $14,510,000 (105% = $15,235,500 early-Bird ceiling, "
-                    "matching the league-released 2026-27 figure)")
+_EAPS_PROVENANCE = ("prior-season estimated average player salary, derived as "
+                    "league-released early-Bird ceiling / 105% per season: "
+                    "2023-24 $12,015,150 -> $11,443,000; 2024-25 $12,991,650 -> "
+                    "$12,373,000; 2025-26 $13,936,650 -> $13,273,000; "
+                    "2026-27 $15,235,500 -> $14,510,000")
+_EAPS_RELEASE_URLS = {
+    "2023-24": "https://www.hoopsrumors.com/2023/06/salary-cap-tax-line-set-for-2023-24-nba-season.html",
+    "2024-25": "https://www.hoopsrumors.com/2024/06/salary-cap-tax-line-set-for-2024-25-nba-season.html",
+    "2025-26": "https://www.hoopsrumors.com/2025/06/salary-cap-tax-line-set-for-2025-26-nba-season.html",
+    "2026-27": "https://pr.nba.com/2026-27-salary-cap/",
+}
 
 
 def _strict_integer(value: Any) -> int | None:

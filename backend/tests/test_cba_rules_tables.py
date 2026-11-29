@@ -349,3 +349,30 @@ def test_cap_scenario_legacy_validation_passes_declared_mechanism():
     ok_out = _validate_legacy_signings("BOS", ok_moves, 150_000_000,
                                        lines=dict(CAP), season="2026-27")
     assert "early_bird" in (ok_out["validations"][0].get("legal_candidates") or [])
+
+
+@pytest.mark.parametrize("season,eaps,released_ceiling", [
+    ("2023-24", 11_443_000, 12_015_150),
+    ("2024-25", 12_373_000, 12_991_650),
+    ("2025-26", 13_273_000, 13_936_650),
+    ("2026-27", 14_510_000, 15_235_500),
+])
+def test_season_keyed_early_bird_ceilings_match_league_releases(season, eaps, released_ceiling):
+    from shared.tools.signing_rules import validate_signing, _PRIOR_YEAR_EAPS
+    assert _PRIOR_YEAR_EAPS[season] == eaps, (
+        f"{season} prior-year EAPS must derive exactly from the league-released "
+        f"early-Bird ceiling {released_ceiling} / 105%")
+    assert int(eaps * 105 / 100) == released_ceiling
+    move = _bird_move("early_bird", released_ceiling, 2, prior=1_000_000,
+                      status="early_qualifying_veteran")
+    lines = {"cap": 140_000_000, "tax": 170_000_000,
+             "apron1": 178_000_000, "apron2": 189_000_000}
+    at = validate_signing(move, team="BOS", payroll_before=100_000_000,
+                          lines=lines, season=season)
+    assert "early_bird" in (at.get("legal_candidates") or []), (
+        f"{season} EB signing at exactly the league-released ceiling "
+        f"{released_ceiling} must pass: {at.get('outcome')}")
+    over = validate_signing({**move, "amount": released_ceiling + 1}, team="BOS",
+                            payroll_before=100_000_000, lines=lines, season=season)
+    assert "early_bird" not in (over.get("legal_candidates") or []), (
+        f"{season} one dollar over the released ceiling must fail")
