@@ -40,6 +40,12 @@ from .cba_cap import (
 from .trade_value import _trade_guard_vintage_error
 
 _STEPIEN_WINDOW = 7
+TRADE_CASH_LIMIT_2026_27 = 8_495_000
+_TRADE_CASH_LIMIT_BY_START_YEAR = {2026: TRADE_CASH_LIMIT_2026_27}
+def _trade_cash_limit(season_start: int | None) -> int | None:
+    if season_start is None:
+        return TRADE_CASH_LIMIT_2026_27
+    return _TRADE_CASH_LIMIT_BY_START_YEAR.get(season_start)
 _FROZEN_PICK_OFFSET = 8
 _TPE_CUSHION = 250_000
 _TPE_KINDS = {
@@ -1260,6 +1266,11 @@ def _evaluate_team(team: str, side: dict[str, Any],
         }
 
     issues = _inactive_tpe_issues(team, usage["inactive"])
+    limit = _trade_cash_limit(season_start)
+    if limit is not None and cash_out > limit:
+        issues.append(
+            f"{team} sends ${cash_out:,} cash in one league year, above the "
+            f"${limit:,} trade cash limit")
     if state_after["over_apron2"]:
         issues.extend(_apron2_issues(team, aggregates, cash_out,
                                      picks_out, season_start))
