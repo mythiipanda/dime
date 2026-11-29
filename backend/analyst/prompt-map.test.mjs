@@ -57,6 +57,11 @@ test("canonical tool map routes season-lineup asks to silver_hist_lineups varian
   assert.match(runtimeSource, /Never answer minutes-or-rating lineup asks from get_lineup_stats/);
 });
 
+test("canonical tool map routes running-season lineup asks to silver_lineups MEASURE-filtered — hist coverage ends at the last completed season", () => {
+  assert.match(runtimeSource, /running-season|current-season lineup/);
+  assert.match(runtimeSource, /MEASURE='advanced'/);
+});
+
 test("canonical tool map steers combine-measurement asks to silver_combine", () => {
   assert.match(runtimeSource, /sql_exec over silver_combine/);
   assert.match(runtimeSource, /HEIGHT_WO_SHOES/);
