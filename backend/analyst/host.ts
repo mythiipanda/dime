@@ -1,15 +1,32 @@
 import { execFileSync } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { resolve, dirname } from "node:path";
-import { pathToFileURL } from "node:url";
+import { resolve, dirname, join } from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createAnalyst, dataEnvironment, productPaths } from "./analyst.js";
 import { connectDirectData } from "./direct-data.js";
 import { createProductServer } from "./http.js";
 import { runtimeManifest, preflight } from "./manifest.js";
 type ResolveModel = NonNullable<Parameters<typeof createAnalyst>[0]["resolveModel"]>;
+export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv): void {
+    const warehouse = env.DIME_WAREHOUSE ?? fileURLToPath(new URL("../data/warehouse.duckdb", import.meta.url));
+    if (!existsSync(warehouse))
+        return;
+    const inventory = join(dirname(warehouse), "warehouse-inventory.json");
+    if (existsSync(inventory) && statSync(inventory).mtimeMs >= statSync(warehouse).mtimeMs)
+        return;
+    const script = fileURLToPath(new URL("../scripts/build_warehouse_inventory.py", import.meta.url));
+    try {
+        execFileSync(python, [script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...env, DIME_WAREHOUSE: warehouse }, timeout: 120000 });
+    }
+    catch (error) {
+        process.stderr.write("warehouse inventory build failed — limitation challenges inactive: " + String(error instanceof Error ? error.message : error) + "\n");
+    }
+}
 export async function openProduct(env: NodeJS.ProcessEnv, resolveModel?: ResolveModel) {
     const python = env.DIME_PI_PYTHON ?? execFileSync("python", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    ensureWarehouseInventory(python, env);
     const paths = productPaths(env);
     await mkdir(paths.private, { recursive: true });
     const data = await connectDirectData({ python, cwd: paths.private, env: dataEnvironment(env, paths.private) });
