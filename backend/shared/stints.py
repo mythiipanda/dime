@@ -34,6 +34,8 @@ STINT_COLUMNS = [
     "score_home_out",
     "score_away_out",
     "home_swing",
+    "poss_home",
+    "poss_away",
 ]
 
 
@@ -129,7 +131,8 @@ def _stint_row(game_id: str, number: int, home_id: int, away_id: int,
                home_abbr: str, away_abbr: str, floors: tuple,
                first: dict, last: dict,
                score_home_in: int, score_away_in: int,
-               run_home: int, run_away: int) -> dict:
+               run_home: int, run_away: int,
+               poss_home: int, poss_away: int) -> dict:
     home_floor, away_floor = floors
     out: dict[str, Any] = {
         "game_id": game_id,
@@ -154,6 +157,8 @@ def _stint_row(game_id: str, number: int, home_id: int, away_id: int,
         "score_away_out": run_away,
         "home_swing": (run_home - score_home_in)
         - (run_away - score_away_in),
+        "poss_home": poss_home,
+        "poss_away": poss_away,
     }
     for i, pid in enumerate(home_floor, 1):
         out[f"home_player_{i}"] = pid
@@ -177,6 +182,7 @@ def build_stints(game_id: str, possessions: list, home_id: int,
     score_home_in = 0
     score_away_in = 0
     run = {home_id: 0, away_id: 0}
+    poss_count = {home_id: 0, away_id: 0}
     number = 0
 
     def close() -> None:
@@ -187,7 +193,8 @@ def build_stints(game_id: str, possessions: list, home_id: int,
         rows.append(_stint_row(
             game_id, number, home_id, away_id, home_abbr, away_abbr,
             current, first, last, score_home_in, score_away_in,
-            run[home_id], run[away_id]))
+            run[home_id], run[away_id],
+            poss_count[home_id], poss_count[away_id]))
 
     for row in ordered:
         key = _sides(row, home_id, away_id)
@@ -207,10 +214,14 @@ def build_stints(game_id: str, possessions: list, home_id: int,
             first = row
             score_home_in = run[home_id]
             score_away_in = run[away_id]
+            poss_count[home_id] = 0
+            poss_count[away_id] = 0
         last = row
         if row["offense"] == home_id:
             run[home_id] += row["points"]
+            poss_count[home_id] += 1
         elif row["offense"] == away_id:
             run[away_id] += row["points"]
+            poss_count[away_id] += 1
     close()
     return rows
