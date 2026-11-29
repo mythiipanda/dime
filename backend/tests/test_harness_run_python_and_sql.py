@@ -269,3 +269,21 @@ def test_run_python_namespace_off_by_default(tmp_path, monkeypatch):
     first = run_python.invoke({"code": "y = 5"})
     assert first.get("ok") is True
     assert not (tmp_path / ".dime_py_ns.pkl").exists()
+
+
+def test_sql_exec_capped_result_carries_truncation_note(warehouse):
+    con = duckdb.connect(str(warehouse))
+    try:
+        con.execute(
+            "INSERT INTO silver_standings "
+            "SELECT 'T' || i::TEXT, i, '2025-26' FROM range(3, 260) AS t(i)")
+    finally:
+        con.close()
+    res = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": "SELECT TEAM, WINS FROM silver_standings"}))
+    meta = res["meta"]
+    assert meta["capped"] is True
+    assert meta["total_rows"] == 260
+    assert "truncated to 200 of 260 rows" in meta["truncation_note"]
+    assert "LIMIT ... OFFSET" in meta["truncation_note"]
+    res_small = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": "SELECT TEAM, WINS FROM silver_standings WHERE WINS < 70"}))
+    assert "truncation_note" not in res_small["meta"]

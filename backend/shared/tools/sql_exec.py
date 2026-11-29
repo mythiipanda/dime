@@ -241,7 +241,7 @@ def _error_suggestions(query: str, error: str) -> list[str]:
         return [f"{mentioned[0]}.{name}" for name in matches]
     return matches
 
-@tool("sql_exec", description='Run one agent-written read-only analytical query over the warehouse.\n\nThe query must be a single SELECT or WITH statement over the declared\nsilver tables. Writes, stacked statements, and tables outside the\ndeclared set are refused before execution. DESCRIBE <table>, SHOW COLUMNS\nand SHOW TABLES are answered from the schema catalog with column types,\nunits and season notes; information_schema and catalog functions are\nrefused. Results are capped at\nRERUN_ROW_CAP rows with a RERUN_TIMEOUT_S statement timeout; a valid\nquery returning 0 rows returns ok=True, rows=[], row_count=0, and\nmeta.empty_observation=True (unless DIME_STRICT_NONEMPTY_SQL=1).\nName the primary numeric column for what it measures, so a percentage\nanswers as TS_PCT and a count as `n`; the column you alias is the\ncolumn a citation binds to.\n\nEvery ok result also carries meta.basis and meta.profile. If you need\na contributor count for an expression such as AVG, or distinct-value\ncounts, add COUNT(metric) or COUNT(DISTINCT x) columns to your query.')
+@tool("sql_exec", description='Run one agent-written read-only analytical query over the warehouse.\n\nThe query must be a single SELECT or WITH statement over the declared\nsilver tables. Writes, stacked statements, and tables outside the\ndeclared set are refused before execution. DESCRIBE <table>, SHOW COLUMNS\nand SHOW TABLES are answered from the schema catalog with column types,\nunits and season notes; information_schema and catalog functions are\nrefused. Results are capped at\n200 rows with a 30s statement timeout; a valid\nquery returning 0 rows returns ok=True, rows=[], row_count=0, and\nmeta.empty_observation=True (unless DIME_STRICT_NONEMPTY_SQL=1).\nName the primary numeric column for what it measures, so a percentage\nanswers as TS_PCT and a count as `n`; the column you alias is the\ncolumn a citation binds to.\n\nEvery ok result also carries meta.basis and meta.profile. If you need\na contributor count for an expression such as AVG, or distinct-value\ncounts, add COUNT(metric) or COUNT(DISTINCT x) columns to your query.')
 async def sql_exec(sql: str) -> dict[str, Any]:
     query = (sql or "").strip()
     if not query:
@@ -289,6 +289,7 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "row_cap": RERUN_ROW_CAP,
         "timeout_s": RERUN_TIMEOUT_S,
         "capped": out.get("capped", False),
+        "total_rows": out.get("total_rows", len(rows)),
         "ms": out.get("ms", 0),
         "empty_observation": len(rows) == 0,
         "result_type": "agent_sql_result",
@@ -314,6 +315,16 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "sql": query,
         "meta": meta,
     }
+    if out.get("capped"):
+        total = out.get("total_rows", len(rows))
+        result["meta"]["truncation_note"] = (
+            f"Result truncated to {RERUN_ROW_CAP} of {total} rows — statistics computed "
+            "over the returned rows describe a truncated cohort, not the full one. "
+            "Cohort statistics (COUNT, AVG, sums, shares, quadrant means) belong inside "
+            "the SQL query itself so the warehouse aggregates all rows; when the rows "
+            "themselves are needed for a row-level artifact, page the cohort with "
+            "LIMIT ... OFFSET ... chunks."
+        )
     result["meta"].update(count_evidence_meta(query, out_columns, rows))
     schema_tables: dict[str, Any] = {}
     if tables:

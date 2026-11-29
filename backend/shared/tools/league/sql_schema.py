@@ -729,4 +729,5 @@ async def rerun_sql(sql: str) -> dict[str, Any]:
             "rows": [dict(zip(names, r)) for r in rows[:RERUN_ROW_CAP]],
             "tables": validated_tables,
             "sql": sql, "capped": capped,
+            "total_rows": len(rows),
             "ms": int((_time.time() - t0) * 1000)}
