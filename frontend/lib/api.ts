@@ -1,4 +1,5 @@
 import { BACKEND, ModelsResponse } from "./chat";
+import { humanDate } from "./provenance";
 
 export const SEASON = "2025-26";
 
@@ -700,9 +701,9 @@ interface CitationInput {
 export function buildCitation(c: CitationInput): string {
   const bits = [
     c.title || "NBA data",
-    `via ${c.source || "dime warehouse"}`,
+    `${c.source || "dime warehouse"}`,
     c.season ? `covering ${c.season}` : "",
-    c.fetchedAt ? `fetched ${String(c.fetchedAt).slice(0, 10)}` : "",
+    c.fetchedAt ? `fetched ${humanDate(String(c.fetchedAt))}` : "",
   ].filter(Boolean);
   const limitations = [c.qualification, c.coverage, ...(c.warnings ?? [])]
     .filter(Boolean);

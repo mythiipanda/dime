@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { humanDate } from "@/lib/provenance";
 import { describeScenarioMove, deadMoneyBasisWords } from "@/lib/capsheet-fixture";
 import type { MoveGroupsMap } from "@/lib/move-groups";
 import { ReadOnlyMoveList } from "@/components/dime/ScenarioMoveList";
@@ -485,7 +486,7 @@ function evidenceLine(table: TranscriptEntry["tables"][number]): string {
     table.tool ?? "source",
     meta.source ? `source ${meta.source}` : "",
     meta.season ? `season ${meta.season}` : "",
-    meta.fetched_at ? `fetched ${String(meta.fetched_at).slice(0, 10)}` : "",
+    meta.fetched_at ? `fetched ${humanDate(String(meta.fetched_at))}` : "",
   ].filter(Boolean);
   return parts.join(" · ");
 }
@@ -545,7 +546,7 @@ function evidenceMetaLine(ev: SharedArtifactEvidence): string {
     ev.tool ?? "source",
     typeof meta.source === "string" ? `source ${meta.source}` : "",
     typeof meta.season === "string" ? `season ${meta.season}` : "",
-    typeof meta.fetched_at === "string" ? `fetched ${meta.fetched_at.slice(0, 10)}` : "",
+    typeof meta.fetched_at === "string" ? `fetched ${humanDate(meta.fetched_at)}` : "",
   ].filter(Boolean);
   return parts.join(" · ");
 }
