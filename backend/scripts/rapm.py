@@ -15,6 +15,16 @@ from shared import store
 OFF = [f"off_player_{i}" for i in range(1, 6)]
 DEF = [f"def_player_{i}" for i in range(1, 6)]
 
+def resolve_season(con, requested):
+    seasons = sorted(r[0] for r in con.execute("SELECT DISTINCT _season FROM silver_hist_possessions").fetchall())
+    if requested in seasons:
+        return requested, None
+    if not seasons:
+        return None, f"silver_hist_possessions carries no seasons at all — rapm for {requested} is uncomputable, skipping"
+    latest = seasons[-1]
+    return latest, f"no possessions coverage for {requested} (in-progress seasons never populate silver_hist_possessions) — resolving to latest covered season {latest}"
+
+
 def main() -> None:
     args = argparse.ArgumentParser()
     args.add_argument("--season", default=None)
@@ -26,6 +36,11 @@ def main() -> None:
 
     con = store.connect()
     try:
+        ns.season, skip = resolve_season(con, ns.season)
+        if skip:
+            print(f"rapm skip: {skip}", flush=True)
+        if ns.season is None:
+            return
         df = pl.from_arrow(con.execute(
             f"""SELECT {', '.join(OFF + DEF)}, points
             FROM silver_hist_possessions
@@ -35,6 +50,9 @@ def main() -> None:
     finally:
         con.close()
     print(f"possessions: {df.height}", flush=True)
+    if df.height == 0:
+        print(f"rapm skip: zero non-garbage possessions for {ns.season} — nothing to fit, leaving existing rows untouched", flush=True)
+        return
 
     players = sorted({str(v) for c in OFF + DEF for v in df[c].to_list() if v})
     idx = {p: i for i, p in enumerate(players)}
