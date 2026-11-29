@@ -6,7 +6,7 @@ import { Value } from "typebox/value";
 import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
-import { artifactRejectionReason, createSubmitAnswerTool, resolveSalvagedArtifacts, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup } from "./submit-tool.js";
+import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { auditAnswerNumbers, auditLimitationClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
@@ -137,7 +137,8 @@ function salvageDraftArtifacts(snapshot: Record<string, unknown>): Record<string
     return out.length > 0 ? out.slice(0, 4) : undefined;
 }
 
-function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; content?: unknown }>): AnswerSubmission | undefined {
+function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; content?: unknown }>, validate?: (input: unknown) => AnswerSubmission | undefined): AnswerSubmission | undefined {
+    const assistantTexts: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
         const message = messages[i];
         if (message.role !== "assistant" || !Array.isArray(message.content))
@@ -147,6 +148,27 @@ function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; cont
             .map(block => block.text as string)
             .join("")
             .trim();
+        if (text)
+            assistantTexts.push(text);
+    }
+    if (validate) {
+        for (const text of assistantTexts) {
+            const payload = extractNarratedSubmissionPayload(text);
+            if (payload === undefined)
+                continue;
+            const validated = validate(payload);
+            if (validated)
+                return { ...validated, omitted: [...(validated.omitted ?? []), "submission recovered from a narrated submit_answer payload — the model wrote the call as text instead of invoking the tool"] };
+            const obj = objectValue(payload);
+            if (obj && Array.isArray(obj.blocks)) {
+                const stripped = { ...obj, blocks: obj.blocks.map(block => ({ text: String(objectValue(block)?.text ?? "") })) };
+                const salvaged = validate(stripped);
+                if (salvaged)
+                    return { ...salvaged, omitted: [...(salvaged.omitted ?? []), "submission recovered from a narrated submit_answer payload with anchors dropped — the model wrote the call as text instead of invoking the tool"] };
+            }
+        }
+    }
+    for (const text of assistantTexts) {
         const cleaned = stripToolCallMarkup(text);
         if (cleaned.length >= 200)
             return { blocks: [{ text: cleaned, anchors: [] }], omitted: ["submission salvaged from the final narration — the run ended before submit_answer completed"] };
@@ -1662,8 +1684,18 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             acceptedSubmission = lastRejectedSubmission;
                     }
                     if (!acceptedSubmission && session) {
+                        const validateSalvaged = (input: unknown): AnswerSubmission | undefined => {
+                            try {
+                                const sources = [...(start.sources ?? []), ...connected.results.values()];
+                                const sourceMap = new Map(sources.map(s => [s.ref, s]));
+                                return validateAnswerSubmission(input, ref => sourceMap.get(ref), [...sourceMap.keys()]);
+                            }
+                            catch {
+                                return undefined;
+                            }
+                        };
                         const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd))
-                            ?? (session.messages.some(message => message.role === "toolResult") ? salvageNarrationSubmission(session.messages) : undefined);
+                            ?? (session.messages.some(message => message.role === "toolResult") ? salvageNarrationSubmission(session.messages, validateSalvaged) : undefined);
                         if (drafted)
                             acceptedSubmission = drafted;
                     }
