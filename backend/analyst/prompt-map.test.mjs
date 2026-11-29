@@ -76,3 +76,8 @@ test("canonical tool map states the invocation form for named tools up front", (
   assert.match(runtimeSource, /named tools are not direct tool calls/);
   assert.match(runtimeSource, /await tools\.[A-Za-z]/);
 });
+
+test("canonical tool map steers multi-season team rating trends to one sql_exec, never standings/hub fanout", () => {
+  assert.match(runtimeSource, /rating trend across several seasons/);
+  assert.match(runtimeSource, /never a per-season fanout of get_standings, get_team_hub or get_playoff_team_ratings/);
+});
