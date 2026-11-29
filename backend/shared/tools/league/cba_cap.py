@@ -663,23 +663,30 @@ def _unknown_trade_name(orig: str, index: _RosterIndex) -> str:
     return f"{orig} (suggestions: {', '.join(sug)})" if sug else orig
 
 
-def _match_trade_players(team: str, names: str,
-                         con: object = None,
-                         season: str | None = None) -> tuple[int, list[str], list[str]]:
+def _match_trade_player_rows(team: str, names: str,
+                             con: object = None,
+                             season: str | None = None
+                             ) -> tuple[list[dict[str, Any]], list[str]]:
     with _owned_connection(con) as live:
         _, roster, _dead = _payroll(team, live, season)
         index = _RosterIndex(roster)
-        matched: list[str] = []
+        matched: list[dict[str, Any]] = []
         unknown: list[str] = []
-        total_out = 0
         for orig in [n.strip() for n in names.split(",") if n.strip()]:
             found = _match_trade_player(orig, team, index, live)
             if found:
-                matched.append(found[0])
-                total_out += found[1]
+                matched.append({"player": found[0], "salary": found[1]})
             else:
                 unknown.append(_unknown_trade_name(orig, index))
-    return total_out, matched, unknown
+    return matched, unknown
+
+
+def _match_trade_players(team: str, names: str,
+                         con: object = None,
+                         season: str | None = None) -> tuple[int, list[str], list[str]]:
+    rows, unknown = _match_trade_player_rows(team, names, con, season)
+    matched = [row["player"] for row in rows]
+    return sum(int(row["salary"] or 0) for row in rows), matched, unknown
 
 
 def _unknown_player_hints(unknown: list[str], con: object = None) -> list[str]:
