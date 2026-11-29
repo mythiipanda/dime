@@ -26,14 +26,12 @@ from .cba_two_way import (
 
 from ..cap_rules import (
     CAP,
-    EXPANDED_TPE_CUSHION as _EXPANDED_TPE_CUSHION,
-    EXPANDED_TPE_LOW_MAX as _EXPANDED_TPE_LOW_MAX,
-    EXPANDED_TPE_MID_MAX as _EXPANDED_TPE_MID_MAX,
     allowed_incoming as _allowed_incoming,
     apron_state as _apron_state,
     hard_cap_consequences as _hard_cap_consequences,
     matching_election as _matching_election,
     operative_match_rule as _operative_match_rule,
+    outgoing_needed as _seasoned_outgoing_needed,
     payroll_proxy_meta as _payroll_proxy_meta,
     used_expanded_matching as _used_expanded_matching,
 )
@@ -410,28 +408,12 @@ def _payroll(team: str, con: object = None,
 
 
 def _outgoing_needed(incoming: int, over_apron1: bool,
-                     cap_room: int = 0) -> int:
-    if incoming <= 0:
-        return 0
-    if over_apron1:
-        return incoming
-    if cap_room > 0 and incoming <= cap_room + 250_000:
-        return 0
-    candidates: list[int] = []
-    tier1 = max(1, -(-(incoming - 250_000) // 2))
-    if tier1 <= _EXPANDED_TPE_LOW_MAX:
-        candidates.append(tier1)
-    tier2 = incoming - _EXPANDED_TPE_CUSHION
-    if _EXPANDED_TPE_LOW_MAX < tier2 <= _EXPANDED_TPE_MID_MAX:
-        candidates.append(tier2)
-    tier3 = -(-(incoming - 250_000) * 4 // 5)
-    if tier3 > _EXPANDED_TPE_MID_MAX:
-        candidates.append(tier3)
-    needed = min(candidates) if candidates else 0
-    if cap_room > 0:
-        room_needed = max(1, incoming - cap_room - 250_000)
-        needed = min(needed, room_needed) if needed else room_needed
-    return needed
+                     cap_room: int = 0, *, season: str = "2026-27",
+                     lines: dict[str, Any] | None = None,
+                     apron_match_percent: int = 100) -> int:
+    return _seasoned_outgoing_needed(
+        incoming, over_apron1, cap_room, season=season, lines=lines,
+        apron_match_percent=apron_match_percent)
 
 
 def _season_player_team(con: object, name: str, season: str,

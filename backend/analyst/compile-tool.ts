@@ -34,7 +34,7 @@ export function createCompileReportTool(
     readRunArtifacts: (identity: CompileIdentity, runId: string) => unknown[] | null,
     getContextSources: () => SourceRecord[],
     question: string | undefined,
-    onCompiled?: (compiled: { object_id: string; title: string }) => void
+    onCompiled?: (compiled: { object_id: string; title: string; owner_token: string }) => void
 ) {
     return defineTool({
         name: "compile_report",
@@ -95,7 +95,7 @@ export function createCompileReportTool(
                     sections: reportSections
                 }
             });
-            onCompiled?.({ object_id: report.object_id, title });
+            onCompiled?.({ object_id: report.object_id, title, owner_token: report.owner_token });
             return { content: [{ type: "text", text: `Report draft compiled: "${input.title}" with ${reportSections.length} section(s), object ${report.object_id}. The user edits it in the composer at /compose?id=${report.object_id}. Tell them it exists — then submit your answer as usual.` }], details: { object_id: report.object_id } };
         }
     });
