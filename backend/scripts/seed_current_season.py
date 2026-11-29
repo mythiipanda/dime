@@ -297,14 +297,21 @@ def load_lineups(season: str, dry_run: bool) -> int:
         all_teams = []
     total = 0
     for tid, abbrev in all_teams:
-        res = nba_stats.lineups(tid, season)
-        if not res.ok or res.frame.height == 0:
-            print(f"lineups {abbrev}: fetch failed")
+        frames = []
+        for measure, kw in (("base", {}), ("advanced", {"measure_type_detailed": "Advanced"})):
+            res = nba_stats.lineups(tid, season, **kw)
+            if not res.ok or res.frame.height == 0:
+                print(f"lineups {abbrev} {measure}: fetch failed")
+                continue
+            frames.append(res.frame.with_columns(pl.lit(measure).alias("MEASURE")))
+        if not frames:
             time.sleep(LIVE_SLEEP_S)
             continue
+        frame = pl.concat(frames, how="diagonal_relaxed")
         if dry_run:
-            print(f"silver_lineups {abbrev}: {res.frame.height} rows (dry-run)")
+            print(f"silver_lineups {abbrev}: {frame.height} rows (dry-run)")
             continue
+        res = FetchResult(frame=frame, meta=FetchMeta(source=nba_stats.SOURCE, season=season))
         n = store.save_frame("silver_lineups", res, entity=f"team:{tid}")
         print(f"silver_lineups {abbrev}: {n} rows")
         total += n
