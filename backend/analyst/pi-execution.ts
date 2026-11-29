@@ -1672,6 +1672,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     let giveUpSteerUsed = false;
                     let emptyRetryUsed = false;
                     let notFoundSteerUsed = false;
+                    let notFoundScannedCount = turnStartMessageCount;
                     let text = "";
                     let reasoning = "";
                     for (;;) {
@@ -1691,7 +1692,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             continue;
                         }
                         {
-                            const toolResultText = session.messages.slice(turnStartMessageCount).filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
+                            const toolResultText = session.messages.slice(notFoundScannedCount).filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
+                            notFoundScannedCount = session.messages.length;
                             const notFoundMatch = toolResultText.match(/Tool\s+"?([A-Za-z0-9_.]+)"?\s+not found/);
                             if (notFoundMatch) {
                                 const bridgeTool = (bridge?.tools ?? []).find(t => t.name === notFoundMatch[1]);
@@ -1714,14 +1716,16 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                         emit({ type: "tool_result", name: "warehouse_direct_bridge", status: "fail", error: bridgeError instanceof Error ? bridgeError.message : String(bridgeError) });
                                     }
                                 }
+                                let corrected = false;
                                 if (!bridged && !notFoundSteerUsed) {
                                     notFoundSteerUsed = true;
+                                    corrected = true;
                                     const available = [...new Set([...(bridge?.tools ?? []).map(t => t.name), "submit_answer", "verify_answer_numbers", "load_skill", "run_status"])].sort().join(", ");
                                     emit({ type: "tool_call", name: "tool_not_found_correction" });
                                     emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
                                     await session.prompt(`Correction: the tools ARE available and working in this session — the error you saw means only the invocation form was wrong, not that any tool is missing. The failing call used a malformed name (${notFoundMatch[1]}). The direct tools — available right now: ${available} — are called as bare tool_calls with no prefix of any kind, never inside codemode. Warehouse tools are the opposite: never direct tool_calls, they run only inside a codemode script as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing now.`);
                                 }
-                                if (bridged || notFoundSteerUsed)
+                                if (bridged || corrected)
                                     continue;
                             }
                         }
