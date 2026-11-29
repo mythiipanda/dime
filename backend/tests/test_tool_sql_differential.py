@@ -129,10 +129,26 @@ def test_leaders_completed_season_totals_match_gamelog_sums(con):
     season = completed[0]
     result = get_leaders.invoke({"stat_category": "PTS", "season": season})
     rows = _tool_rows(result)
-    sql = con.execute(
-        "SELECT firstName||' '||familyName nm, SUM(points) tp FROM silver_boxscores "
-        "WHERE _season = ? AND GAME_ID LIKE '002%' "
-        "GROUP BY nm ORDER BY tp DESC LIMIT 10", [season]).fetchall()
+    box_count = con.execute(
+        "SELECT COUNT(DISTINCT GAME_ID) FROM silver_boxscores "
+        "WHERE _season = ? AND GAME_ID LIKE '002%'", [season]).fetchone()[0]
+    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    log_count = 0
+    if "silver_player_gamelogs" in tables:
+        log_count = con.execute(
+            "SELECT COUNT(DISTINCT Game_ID) FROM silver_player_gamelogs "
+            "WHERE _season = ? AND Game_ID LIKE '002%'", [season]).fetchone()[0]
+    if log_count > box_count:
+        sql = con.execute(
+            "SELECT s.PLAYER nm, SUM(g.PTS) tp FROM silver_player_gamelogs g "
+            "JOIN silver_player_season s ON s.PLAYER_ID = g.Player_ID AND s._season = g._season "
+            "WHERE g._season = ? AND g.Game_ID LIKE '002%' "
+            "GROUP BY nm ORDER BY tp DESC LIMIT 10", [season]).fetchall()
+    else:
+        sql = con.execute(
+            "SELECT firstName||' '||familyName nm, SUM(points) tp FROM silver_boxscores "
+            "WHERE _season = ? AND GAME_ID LIKE '002%' "
+            "GROUP BY nm ORDER BY tp DESC LIMIT 10", [season]).fetchall()
     tool_top = [(r.get("PLAYER"), r.get("PTS")) for r in rows[:10]]
     sql_top = [(r[0], r[1]) for r in sql]
     assert [n for n, _ in tool_top] == [n for n, _ in sql_top], (
@@ -140,12 +156,45 @@ def test_leaders_completed_season_totals_match_gamelog_sums(con):
         f"tool {[n for n, _ in tool_top][:4]} vs sql {[n for n, _ in sql_top][:4]}")
     for (tn, tv), (sn, sv) in zip(tool_top, sql_top):
         assert float(tv) == pytest.approx(float(sv), abs=1.0), f"{tn}: tool {tv} vs sql {sv}"
-    playoff_inflated = con.execute(
-        "SELECT firstName||' '||familyName nm, SUM(points) tp FROM silver_boxscores "
-        "WHERE _season = ? GROUP BY nm ORDER BY tp DESC LIMIT 1", [season]).fetchone()
-    if playoff_inflated and sql_top:
-        assert float(tool_top[0][1]) < float(playoff_inflated[1]) or playoff_inflated[0] != tool_top[0][0], (
-            "tool total matches the playoff-INCLUSIVE sum — the playoff-mix bug is back")
+    playoff_seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_boxscores "
+        "WHERE GAME_ID LIKE '004%' ORDER BY 1 DESC").fetchall()]
+    if playoff_seasons and sql_top:
+        pseason = playoff_seasons[0]
+        presult = get_leaders.invoke({"stat_category": "PTS", "season": pseason})
+        prows = _tool_rows(presult)
+        if prows:
+            playoff_inflated = con.execute(
+                "SELECT firstName||' '||familyName nm, SUM(points) tp FROM silver_boxscores "
+                "WHERE _season = ? GROUP BY nm ORDER BY tp DESC LIMIT 1", [pseason]).fetchone()
+            if playoff_inflated:
+                assert float(prows[0].get("PTS")) < float(playoff_inflated[1]) or playoff_inflated[0] != prows[0].get("PLAYER"), (
+                    f"{pseason}: tool total matches the playoff-INCLUSIVE sum — the playoff-mix bug is back")
+
+
+def test_completed_seasons_have_full_regular_season_coverage(con):
+    seasons = [r[0] for r in con.execute(
+        "SELECT DISTINCT _season FROM silver_boxscores ORDER BY 1").fetchall()]
+    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    has_logs = "silver_player_gamelogs" in tables
+    checked = []
+    for season in seasons:
+        if season >= "2026-27" or season < "2021-22":
+            continue
+        box = con.execute(
+            "SELECT COUNT(DISTINCT GAME_ID) FROM silver_boxscores "
+            "WHERE _season = ? AND GAME_ID LIKE '002%'", [season]).fetchone()[0]
+        logs = 0
+        if has_logs:
+            logs = con.execute(
+                "SELECT COUNT(DISTINCT Game_ID) FROM silver_player_gamelogs "
+                "WHERE _season = ? AND Game_ID LIKE '002%'", [season]).fetchone()[0]
+        checked.append((season, box, logs))
+        assert max(box, logs) >= 1200, (
+            f"{season}: completed season has only max({box} boxscores, {logs} gamelogs) "
+            "distinct regular-season games — leaders totals would be partial-window sums; "
+            "backfill the full season before publishing it as completed")
+    assert checked, "no completed seasons found in boxscores"
 
 
 def test_lineup_leaders_matches_measure_joined_table(con):

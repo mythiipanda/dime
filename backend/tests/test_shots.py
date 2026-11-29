@@ -202,7 +202,7 @@ def test_summarize_overall_and_by_zone_and_period():
 def test_tool_tatum_corner3_4th_matches_verified_numbers():
     _require_full_shot_pack()
     res = search_shots.invoke(
-        {"player": "Tatum", "zones": "corner_3", "periods": "4th"})
+        {"season": "2025-26", "player": "Tatum", "zones": "corner_3", "periods": "4th"})
     assert res["ok"] is True
     agg = res["aggregate"]
     assert agg["attempts"] == 2
@@ -213,7 +213,7 @@ def test_tool_tatum_corner3_4th_matches_verified_numbers():
 
 def test_tool_small_sample_flag_off_for_big_lines():
     _require_full_shot_pack()
-    res = search_shots.invoke({"team": "BOS", "zones": "rim"})
+    res = search_shots.invoke({"season": "2025-26", "team": "BOS", "zones": "rim"})
     assert res["ok"] is True
     agg = res["aggregate"]
     assert agg["attempts"] > 100
@@ -222,7 +222,7 @@ def test_tool_small_sample_flag_off_for_big_lines():
 
 def test_tool_group_by_player_leaderboard():
     _require_full_shot_pack()
-    res = search_shots.invoke({"periods": "4th", "group_by": "player"})
+    res = search_shots.invoke({"season": "2025-26", "periods": "4th", "group_by": "player"})
     assert res["ok"] is True
     rows = res["by_player"]
     assert len(rows) > 100
@@ -244,11 +244,39 @@ def test_tool_by_zone_only_requested_zones():
                for r in search_shots.invoke(
                    {"zones": "rim,corner_3"})["by_zone"])
 
+def test_in_progress_season_disclosure():
+    _require_full_shot_pack()
+    from shared import store
+    from shared.tools._core import season_static
+    con = store.connect()
+    try:
+        seasons = [r[0] for r in con.execute(
+            "SELECT DISTINCT _season FROM silver_shots ORDER BY 1").fetchall()]
+    finally:
+        con.close()
+    latest = seasons[-1] if seasons else None
+    if not latest or season_static(latest):
+        pytest.skip("no in-progress season in the shots table to disclose")
+    res = search_shots.invoke({"periods": "4th", "late_clock": "300", "group_by": "player"})
+    meta = res["meta"]
+    assert meta.get("season_in_progress") is True, (
+        "a default-season search landing on an in-progress season must disclose it")
+    assert meta.get("prior_completed_season", {}).get("shots", 0) > 0, (
+        "the disclosure must carry the prior completed season's shot volume")
+    assert "IN PROGRESS" in meta["data_note"], (
+        "the data_note must spell out the partial coverage for the model")
+    static = [s for s in seasons if season_static(s)]
+    if static:
+        res2 = search_shots.invoke({"periods": "4th", "late_clock": "300", "season": static[-1]})
+        assert res2["meta"].get("season_in_progress") is not True, (
+            "a completed-season search must not carry the in-progress disclosure")
+
+
 def test_tool_performance_smoke():
     _require_full_shot_pack()
     start = time.perf_counter()
     res = search_shots.invoke(
-        {"periods": "4th", "late_clock": "300", "group_by": "player"})
+        {"season": "2025-26", "periods": "4th", "late_clock": "300", "group_by": "player"})
     elapsed = time.perf_counter() - start
     assert res["ok"] is True
     assert res["aggregate"]["attempts"] > 20000
@@ -271,7 +299,7 @@ def test_group_by_team_leaderboard():
 def test_group_by_player_small_sample():
     _require_full_shot_pack()
     res = search_shots.invoke(
-        {"player": "Tatum", "zones": "corner_3", "periods": "4th"})
+        {"season": "2025-26", "player": "Tatum", "zones": "corner_3", "periods": "4th"})
     assert res["ok"] is True
     agg = res["aggregate"]
     assert agg["attempts"] < 10
@@ -297,7 +325,7 @@ def test_late_clock_includes_ot_by_default():
 
 def test_disambiguation_returns_candidates():
     _require_full_shot_pack()
-    res = search_shots.invoke({"player": "Williams"})
+    res = search_shots.invoke({"season": "2025-26", "player": "Williams"})
     assert res["ok"] is True
     assert "disambiguation" in res
     cands = res["disambiguation"]["candidates"]
