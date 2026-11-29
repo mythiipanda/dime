@@ -14,7 +14,7 @@ from lxml import html as lxml_html
 
 import seed_transactions as txn_seed
 from shared import store
-from shared.contracts import resolve_player_ids
+from shared.contracts import live_player_supplement, resolve_player_ids
 
 SEASONS = [f"{year}-{str(year + 1)[2:]}" for year in range(2022, 2027)]
 PROJECTION_YEARS = list(range(2022, 2027))
@@ -314,7 +314,7 @@ def run_contracts(force: bool, dry_run: bool) -> int:
         raise ValueError("no contract rows for requested seasons")
     if not dry_run:
         with store.connect(read_only=True) as con:
-            frame = resolve_player_ids(frame, con)
+            frame = resolve_player_ids(frame, con, extra_players=live_player_supplement())
     return _write_partitioned(
         "silver_contracts", frame, "_season", CONTRACTS_SOURCE, "season:{season}",
         force, dry_run,

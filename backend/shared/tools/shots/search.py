@@ -1,6 +1,6 @@
 import sys
 
-from .._core import team_error_message
+from .._core import season_static, team_error_message
 from typing import Any
 
 from langchain_core.tools import tool
@@ -36,7 +36,7 @@ def _pkg():
 
 
 @tool(
-    description='Conversational shot finder: filter warehouse shots by player, team,\nzone, period, makes, and late-clock window, with zone/period aggregates\nplus optional per-player/per-team leaderboards. Warehouse shots cover\nthe 2025-26 season only.\n\nzones: rim, short_mid, long_mid, corner_3, atb_3 (comma-separated;\n"" = all). periods: 1-4, ot, 1h, 2h, 4th (comma-separated; "" = all).\nlate_clock: integer seconds remaining (periods 4+, time-based only, not\nscore-aware). group_by: "" | "player" | "team" -- per-player/per-team\nvolume + efficiency leaderboards sorted by attempts (this is how you\nanswer "who takes over fourth quarters"). include_ot: auto (default --\novertime is included when a 4th-quarter/2nd-half window is selected,\nwhen overtime is explicitly selected (periods=\'ot\'), or when late_clock\nis given without an explicit period filter), yes, no.\nperiods=\'4th\' includes overtime by default; pass include_ot=no to get\nexactly the 4th quarter. Zero matches return ok True with empty\naggregates and an explanatory note, never silent zeros. Results are\ntime-based only, never score-aware (meta.clutch_safe=false); TS% is not\nshown because the table has no free-throw attempts.'
+    description='Conversational shot finder: filter warehouse shots by player, team,\nzone, period, makes, and late-clock window, with zone/period aggregates\nplus optional per-player/per-team leaderboards. Warehouse shots cover completed seasons plus the in-progress\ncurrent season; meta discloses when a season is partial.\n\nzones: rim, short_mid, long_mid, corner_3, atb_3 (comma-separated;\n"" = all). periods: 1-4, ot, 1h, 2h, 4th (comma-separated; "" = all).\nlate_clock: integer seconds remaining (periods 4+, time-based only, not\nscore-aware). group_by: "" | "player" | "team" -- per-player/per-team\nvolume + efficiency leaderboards sorted by attempts (this is how you\nanswer "who takes over fourth quarters"). include_ot: auto (default --\novertime is included when a 4th-quarter/2nd-half window is selected,\nwhen overtime is explicitly selected (periods=\'ot\'), or when late_clock\nis given without an explicit period filter), yes, no.\nperiods=\'4th\' includes overtime by default; pass include_ot=no to get\nexactly the 4th quarter. Zero matches return ok True with empty\naggregates and an explanatory note, never silent zeros. Results are\ntime-based only, never score-aware (meta.clutch_safe=false); TS% is not\nshown because the table has no free-throw attempts.'
 )
 def search_shots(
     player: str = "",
@@ -149,6 +149,23 @@ def _run_search(
             f"only {aggregate['attempts']} attempts -- percentages are noisy; "
             f"treat fg/efg as illustrative, not quotable"
         )
+    if not season_static(season):
+        prior = sorted(s for s in _shot_seasons if s != season and season_static(s))
+        prior_season = prior[-1] if prior else None
+        prior_shots = 0
+        if prior_season:
+            prior_shots = int(con.execute(
+                "SELECT COUNT(*) FROM silver_shots WHERE _season = ?", [prior_season]).fetchone()[0])
+        meta["season_in_progress"] = True
+        if prior_season and prior_shots:
+            meta["prior_completed_season"] = {"season": prior_season, "shots": prior_shots}
+            pct = 100.0 * int(scanned) / prior_shots
+            meta["data_note"] = (
+                f"{season} is IN PROGRESS: only {int(scanned):,} shots on file so far versus "
+                f"{prior_shots:,} in completed {prior_season} ({pct:.0f}%). League-wide volume and "
+                f"efficiency numbers here are early-season small-sample -- say so explicitly when "
+                f"quoting them, or pass season='{prior_season}' for a full-season answer. "
+            ) + meta["data_note"]
     if aggregate["attempts"] == 0:
         meta["note"] = _empty_note(folded, late_seconds, periods_raw)
     out: dict[str, Any] = {
@@ -326,7 +343,7 @@ def _shot_meta(
         "clutch_safe": False, "score_aware": False,
         "data_note": (
             f"Warehouse silver_shots coverage is {', '.join(shot_seasons) or 'no season on hand'} "
-            f"({scanned:,} shots, regular season and playoffs). PLAYER_NAME carries full names; "
+            f"({scanned:,} shots on file for {season}, regular season and playoffs). PLAYER_NAME carries full names; "
             f"surname queries match on the last name. TEAM_NAME/HTM/VTM columns are not populated in this table, "
             f"so team abbreviations come from the nba_api static id->abbreviation mapping. GAME_DATE is not "
             f"populated in this table. Periods: {ot_msg}; use periods='ot' for overtime only, "
