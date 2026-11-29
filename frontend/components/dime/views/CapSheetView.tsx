@@ -577,7 +577,7 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                       player
                     </th>
                     {seasons.map((season) => (
-                      <th key={season} className="px-2 py-1.5 text-right font-mono text-[10px] font-normal uppercase tracking-wide text-ink-3">
+                      <th key={season} className="whitespace-nowrap px-2 py-1.5 text-right font-mono text-[10px] font-normal uppercase tracking-wide text-ink-3">
                         ’{season.slice(2)}
                         {sheet.lines[season]?.projected && (
                           <span className="ml-1 text-[9px] text-ink-3">proj</span>
