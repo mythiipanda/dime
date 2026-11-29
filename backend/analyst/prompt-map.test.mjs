@@ -91,3 +91,8 @@ test("correlation/statistical-relationship asks route to two-column sql_exec ove
     assert.match(runtimeSource, /correlation|CORR\(/);
     assert.match(runtimeSource, /never (cite|substitute)[^.]{0,80}(literature|research|study|studies|estimate)/i);
 });
+
+test("single-player on/off split asks route to silver_on_off, not tracking or shot-zone tools", () => {
+  assert.match(runtimeSource, /silver_on_off/);
+  assert.match(runtimeSource, /on\/off[^.]{0,200}silver_on_off|silver_on_off[^.]{0,200}on\/off/i);
+});
