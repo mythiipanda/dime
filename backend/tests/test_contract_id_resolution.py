@@ -79,3 +79,94 @@ def test_nickname_bridge_requires_roster_evidence():
             "loose fuzzy candidates without roster evidence stay null")
     finally:
         con.close()
+
+def _evidence_con(rows):
+    import duckdb
+    con = duckdb.connect()
+    con.execute('CREATE TABLE silver_leaders_pts (PLAYER_ID BIGINT, PLAYER VARCHAR, TEAM VARCHAR, _season VARCHAR)')
+    for pid, name, team, season in rows:
+        con.execute("INSERT INTO silver_leaders_pts VALUES (?, ?, ?, ?)", [pid, name, team, season])
+    return con
+
+
+def test_suffix_entry_tokens_key_on_family_name():
+    from shared.contracts import _static_player_index
+    _, tokens, _ = _static_player_index()
+    holland = [pid for pid, first, full in tokens.get('holland') or [] if 'Ronald' in full]
+    assert 1641842 in holland, (
+        "Ronald Holland II must be tokenized under 'holland', not the suffix 'ii'")
+
+
+def test_evidence_backed_resolution_ignores_first_name_mismatch():
+    con = _evidence_con([(1642267, 'Bub Carrington', 'WAS', '2024-25')])
+    try:
+        frame = pl.DataFrame([{"PLAYER_NAME": "Carlton Carrington", "TEAM": "WAS", "_season": "2024-25"}])
+        out = resolve_player_ids(frame, con)
+        assert out.to_dicts()[0]["PLAYER_ID"] == 1642267, (
+            "team-season roster evidence proves identity even when the static "
+            "first name is a nickname sharing nothing with the contract name")
+    finally:
+        con.close()
+
+
+def test_evidence_backed_resolution_rejects_ambiguity():
+    con = _evidence_con([
+        (1631114, 'Zach Williams', 'HOU', '2024-25'),
+        (1631119, 'Zed Williams', 'HOU', '2024-25'),
+    ])
+    try:
+        frame = pl.DataFrame([{"PLAYER_NAME": "Zeke Williams", "TEAM": "HOU", "_season": "2024-25"}])
+        out = resolve_player_ids(frame, con)
+        assert out.to_dicts()[0]["PLAYER_ID"] is None, (
+            "two same-last candidates with equal team-season evidence stay null")
+    finally:
+        con.close()
+
+
+def test_unique_last_name_resolves_without_exact_season_evidence():
+    con = _evidence_con([(1630563, 'Josh Primo', 'SAS', '2022-23')])
+    try:
+        frame = pl.DataFrame([{"PLAYER_NAME": "Josh Primo", "TEAM": "SAS", "_season": "2023-24"}])
+        out = resolve_player_ids(frame, con)
+        assert out.to_dicts()[0]["PLAYER_ID"] == 1630563, (
+            "a globally unique last name with any warehouse existence evidence "
+            "resolves career-edge rows that lack exact-season evidence")
+    finally:
+        con.close()
+
+
+def test_unique_last_name_requires_existence_evidence():
+    import duckdb
+    con = duckdb.connect()
+    try:
+        con.execute('CREATE TABLE silver_leaders_pts (PLAYER_ID BIGINT, PLAYER VARCHAR, TEAM VARCHAR, _season VARCHAR)')
+        frame = pl.DataFrame([{"PLAYER_NAME": "Josh Primo", "TEAM": "SAS", "_season": "2023-24"}])
+        out = resolve_player_ids(frame, con)
+        assert out.to_dicts()[0]["PLAYER_ID"] is None, (
+            "a unique-last-name candidate with zero warehouse evidence stays null")
+    finally:
+        con.close()
+
+
+def test_extra_players_supplement_resolves_static_missing_rookies():
+    frame = pl.DataFrame([{"PLAYER_NAME": "Ugonna Onyenso", "TEAM": "DET", "_season": "2026-27"}])
+    supplement = [{'id': 1642391, 'full_name': 'Ugonna Onyenso', 'team': 'DET'}]
+    out = resolve_player_ids(frame, None, extra_players=supplement)
+    assert out.to_dicts()[0]["PLAYER_ID"] == 1642391, (
+        "the live-player supplement resolves exact names missing from the static index")
+    out = resolve_player_ids(frame, None)
+    assert out.to_dicts()[0]["PLAYER_ID"] is None, (
+        "without the supplement the static-missing rookie stays null")
+
+
+def test_ambiguous_common_names_stay_null_with_mismatched_evidence():
+    con = _evidence_con([(1641794, 'D. Jones', 'NYK', '2025-26')])
+    try:
+        frame = pl.DataFrame([{"PLAYER_NAME": "David Jones", "TEAM": "SAS", "_season": "2025-26"}])
+        out = resolve_player_ids(frame, con)
+        assert out.to_dicts()[0]["PLAYER_ID"] is None, (
+            "a common-name row whose team-season evidence does not match stays null "
+            "rather than risking a wrong-id assignment")
+    finally:
+        con.close()
+

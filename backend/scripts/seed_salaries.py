@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import polars as pl
 
 from shared import store
-from shared.contracts import resolve_player_ids
+from shared.contracts import live_player_supplement, resolve_player_ids
 from shared.sources.salaries import TEAM_ABBR, get_contracts
 
 SLUG_TO_ABBR = {
@@ -262,7 +262,7 @@ def main() -> None:
     with store.connect(read_only=True) as con:
         old_rows = _existing_rows(con)
         merged = merge_contracts(res.frame, old_rows)
-        merged = resolve_player_ids(merged, con)
+        merged = resolve_player_ids(merged, con, extra_players=live_player_supplement())
         merged = annotate_row_kinds(merged, con)
     scraped = res.frame.height
     print(f"scraped {scraped} salary rows (observed y1 {res.meta.season}); "
