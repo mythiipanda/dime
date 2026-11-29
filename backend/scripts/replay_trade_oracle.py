@@ -1,16 +1,3 @@
-"""Replay real executed trades through the CBA salary-matching oracle.
-
-Real transactions are legal by definition, so every violation the replay
-computes is either a validator bug or a data bug. Read-only analysis harness:
-groups silver_transactions trade rows, reconstructs per-side salary flows
-from silver_contracts for the transaction's league year, reconstructs
-as-of-date team payroll by walking the transaction log (signings/waivers/
-trades per season), tracks traded-player exceptions chronologically, and
-applies the same matching arithmetic the validator uses
-(cap_rules.allowed_incoming).
-
-Usage: backend/.venv/bin/python backend/scripts/replay_trade_oracle.py [--season 2024-25] [--json]
-"""
 import argparse
 import json
 import re
