@@ -23,6 +23,22 @@ def memory_con(rows=None):
     return con
 
 
+def memory_extension_timeline_con():
+    import duckdb
+    con = duckdb.connect(":memory:")
+    con.execute(
+        "CREATE TABLE silver_salaries ("
+        "PLAYER_NAME VARCHAR, TEAM VARCHAR, PLAYER_ID BIGINT, GUARANTEED BIGINT, "
+        "SALARY_2027_28 BIGINT, SALARY_2028_29 BIGINT, SALARY_2029_30 BIGINT, "
+        "SALARY_2030_31 BIGINT, OPTION_2027_28 VARCHAR, OPTION_2028_29 VARCHAR, "
+        "OPTION_2029_30 VARCHAR, OPTION_2030_31 VARCHAR)")
+    con.execute(
+        "INSERT INTO silver_salaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ["Expiring", "TST", 1, 10_000_000,
+         10_000_000, None, None, None, None, None, None, None])
+    return con
+
+
 def salary_row(player, team, player_id, guaranteed, salaries, row_kind="roster"):
     padded = list(salaries) + [None] * (4 - len(salaries))
     return (player, team, player_id, guaranteed, *padded,
@@ -514,6 +530,44 @@ def test_extend_rejects_players_not_on_team():
     finally:
         con.close()
     assert out["errors"] and "could not match" in out["errors"][0]["error"]
+
+
+def test_extension_uses_scenario_contract_end_without_double_booking():
+    con = memory_extension_timeline_con()
+    try:
+        out = project(con, [
+            {"kind": "signing", "player": "Expiring", "label": "Expiring",
+             "amount": 12_000_000, "years": 2, "season": "2028-29"},
+            {"kind": "extend", "player": "Expiring", "years": 1,
+             "first_year_amount": 20_000_000, "season": "2028-29"},
+        ], season="2027-28")
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert block(out, "2028-29")["pay_after"] == 12_000_000
+    signing_tail = block(out, "2029-30")
+    assert signing_tail["pay_after"] == 12_000_000
+    assert [row["player"] for row in signing_tail["players"]].count("Expiring") == 1
+    assert rows_of(out, "2029-30")["Expiring"]["salary"] == 12_000_000
+    assert not any(effect["kind"] == "extend" for effect in signing_tail["effects"])
+    extension_year = block(out, "2030-31")
+    assert extension_year["pay_after"] == 20_000_000
+    assert [row["player"] for row in extension_year["players"]].count("Expiring") == 1
+    assert rows_of(out, "2030-31")["Expiring"]["salary"] == 20_000_000
+    assert_hold_lifecycle_reconciles(out)
+
+
+def test_extension_of_expired_contract_is_rejected_as_incoherent():
+    con = memory_extension_timeline_con()
+    try:
+        out = project(con, [{"kind": "extend", "player": "Expiring", "years": 1,
+                             "first_year_amount": 20_000_000, "season": "2028-29"}],
+                      season="2027-28")
+    finally:
+        con.close()
+    assert any("cannot create a contract" in error["error"] for error in out["errors"])
+    assert not any(effect["kind"] == "extend"
+                   for season in out["seasons"] for effect in season["effects"])
 
 
 def test_mle_signing_skips_room_check_and_triggers_hard_cap_state():
@@ -1324,13 +1378,14 @@ def test_extension_created_contract_rejects_overlapping_later_signing():
     try:
         out = project(con, [
             {"kind": "extend", "player": "Expiring", "years": 2,
-             "first_year_amount": 20_000_000, "season": "2028-29"},
+             "first_year_amount": 20_000_000, "season": "2027-28"},
             {"kind": "signing", "player": "Expiring", "label": "Expiring",
              "amount": 5_000_000, "years": 2, "season": "2028-29"},
-        ], season="2028-29")
+        ], season="2027-28")
     finally:
         con.close()
-    assert block(out, "2028-29")["pay_after"] == 0
+    assert block(out, "2027-28")["pay_after"] == 10_000_000
+    assert block(out, "2028-29")["pay_after"] == 20_000_000
     assert block(out, "2029-30")["pay_after"] == 20_000_000
     assert not any(effect["kind"] == "signing"
                    for season in out["seasons"] for effect in season["effects"])

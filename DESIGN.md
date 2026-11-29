@@ -160,6 +160,15 @@ that season and suppresses repeated static seed rows for the contract term. When
 scenario contract ends inside the horizon, the player re-enters free agency and a new
 hold is disclosed as a proxy rather than presented as a fresh rights-aware derivation.
 
+Extensions are appends to the scenario contract timeline, not parallel replacement
+contracts. A scenario signing creates the timeline that a later extension extends.
+The move is coherent when the ledger has an unexpired contract for that player and
+team in the move season; its first extension year begins immediately after the latest
+committed contract year. Signing an extension before expiry is coherent because that
+is how extensions are agreed, while extending nothing, extending an expired contract,
+or producing an overlapping contract range is rejected honestly. Extension amount,
+eligibility, raise, and max-contract validation remain explicitly out of scope.
+
 ### Generative answers: a bounded component catalog
 
 The agent chooses small, useful inline views through `submit_answer.artifacts`:

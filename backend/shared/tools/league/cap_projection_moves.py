@@ -101,39 +101,85 @@ def _trade_in_effects(con, team: str, raw: dict[str, Any], index: int, target: s
     return effects, None
 
 
-def _extend_effects(raw: dict[str, Any], index: int, target: str,
-                    seasons: list[str], schedules: dict[str, dict[str, Any]],
-                    team: str) -> tuple[list[dict[str, Any]], str | None]:
-    player = str(raw.get("player") or "").strip()
+def _latest_committed_contract(contracts: ContractLedger, player: object,
+                               team: str, target: str) -> dict[str, Any] | None:
+    candidates = contracts.committed_contracts(player, team, target)
+    if not candidates:
+        return None
+    return max(candidates, key=lambda contract: (str(contract.get("end") or ""),
+                                                 int(contract.get("id") or 0)))
+
+
+def _has_team_contract(contracts: ContractLedger, player: object, team: str) -> bool:
+    team_code = canonical_team_abbr(team)
+    return any(canonical_team_abbr(contract.get("team") or "") == team_code
+               for contract in contracts.contracts_for(player))
+
+
+def _contract_range_overlaps(contract: dict[str, Any], start: str, end: str) -> bool:
+    terminated = contract.get("terminated")
+    if terminated is not None and str(terminated) <= start:
+        return False
+    return (str(contract.get("start") or "") <= end
+            and start <= str(contract.get("end") or ""))
+
+
+def _overlapping_contract(contracts: ContractLedger, player: object,
+                          start: str, end: str) -> dict[str, Any] | None:
+    for contract in contracts.contracts_for(player):
+        if _contract_range_overlaps(contract, start, end):
+            return contract
+    return None
+
+
+def _extension_input_error(raw: dict[str, Any]) -> str | None:
     years = raw.get("years")
     first_amount = raw.get("first_year_amount")
-    if not player:
-        return [], "extend needs a player"
+    if not str(raw.get("player") or "").strip():
+        return "extend needs a player"
     if not isinstance(years, int) or years < 1 or years > 5:
-        return [], "extend needs years between 1 and 5"
+        return "extend needs years between 1 and 5"
     if not isinstance(first_amount, (int, float)) or first_amount <= 0:
-        return [], "extend needs a positive first_year_amount"
-    schedule = schedules.get(player.lower())
-    if not schedule or canonical_team_abbr(schedule.get("team") or "") != canonical_team_abbr(team):
-        return [], f"could not match {player} on {team}"
-    contracted = sorted(s for s, v in schedule.get("salary_by_season", {}).items() if v)
-    if not contracted:
-        return [], f"{player} has no contract schedule to extend"
-    last_year = contracted[-1]
-    anchor = shift_season(target, 1) or target
-    start = max(shift_season(last_year, 1) or "", anchor)
+        return "extend needs a positive first_year_amount"
+    return None
+
+
+def _extend_effects(raw: dict[str, Any], index: int, target: str,
+                    seasons: list[str], contracts: ContractLedger,
+                    team: str) -> tuple[dict[str, Any] | None, str | None]:
+    input_error = _extension_input_error(raw)
+    if input_error:
+        return None, input_error
+    player = str(raw.get("player") or "").strip()
+    base = _latest_committed_contract(contracts, player, team, target)
+    if base is None:
+        if not _has_team_contract(contracts, player, team):
+            return None, f"could not match {player} on {team}"
+        return None, (f"{player} has no unexpired contract with {team} in {target}; "
+                      "an extension cannot create a contract")
+    canonical = str(base.get("player") or player)
+    start = shift_season(str(base.get("end") or ""), 1)
+    years = int(raw.get("years") or 1)
+    end = shift_season(start, years - 1) if start else None
+    if not start or not end:
+        return None, f"{canonical} has no coherent contract end season to extend"
+    overlap = _overlapping_contract(contracts, player, start, end)
+    if overlap is not None:
+        return None, (f"{canonical} extension would overlap an existing contract "
+                      f"running {overlap.get('start')} through {overlap.get('end')}")
+    first_amount = int(raw.get("first_year_amount") or 0)
     effects = []
-    for offset in range(int(years)):
+    for offset in range(years):
         season = shift_season(start, offset)
         if not season or season not in seasons:
             continue
         effects.append({"move": index, "kind": "extend",
-                        "detail": f"{schedule['player']} extension year {offset + 1}",
-                        "player": schedule["player"],
-                        "delta": int(first_amount), "roster_delta": 1 if season == start else 0,
+                        "detail": f"{canonical} extension year {offset + 1}",
+                        "player": canonical,
+                        "delta": first_amount, "roster_delta": 1 if season == start else 0,
                         "exactness": "unvalidated", "season": season,
                         "disclosure": "extension amounts are flat and unvalidated against max-extension rules; validation depth is a later slice"})
-    return effects, None
+    return {"player": canonical, "start": start, "end": end, "effects": effects}, None
 
 
 def _schedule_for_player(schedules: dict[str, dict[str, Any]], player: object) -> dict[str, Any] | None:
@@ -197,7 +243,6 @@ class ProjectionMoveProcessor:
         self.carried: dict[str, list[dict[str, Any]]] = {s: [] for s in self.seasons}
         self.removals: list[tuple[str, str, int]] = []
         self.row_additions: dict[str, list[dict[str, Any]]] = {s: [] for s in self.seasons}
-        self.salary_overrides: dict[tuple[str, str], int] = {}
         self.declined_options: set[str] = set()
 
     def add_error(self, index: int, error: str) -> None:
@@ -321,25 +366,29 @@ class ProjectionMoveProcessor:
         self._add_signing_continuations(effect, target, term_years)
 
     def _extend(self, raw: dict[str, Any], index: int, target: str) -> None:
-        effects, error = _extend_effects(raw, index, target, self.seasons, self.schedules, self.team)
-        if error:
-            self.add_error(index, error)
+        plan, error = _extend_effects(raw, index, target, self.seasons,
+                                      self.contracts, self.team)
+        if error or plan is None:
+            self.add_error(index, str(error))
             return
-        if effects:
-            extension_start = min(str(effect.get("season") or target) for effect in effects)
-            extended_player = str(effects[0].get("player") or raw.get("player"))
-            years = int(raw.get("years") or 1)
-            amount = int(raw.get("first_year_amount") or 0)
-            self.contracts.add_extension(extended_player, self.team, extension_start,
-                                         years, amount)
-            end = shift_season(extension_start, years - 1) or extension_start
-            self.holds.sign(extended_player, extension_start, end, amount,
-                            index, "extension")
-        for effect in effects:
+        extended_player = str(plan["player"])
+        extension_start = str(plan["start"])
+        extension_end = str(plan["end"])
+        years = int(raw.get("years") or 1)
+        amount = int(raw.get("first_year_amount") or 0)
+        contract = self.contracts.add_extension(extended_player, self.team, extension_start,
+                                                years, amount)
+        self.holds.sign(extended_player, extension_start, extension_end, amount,
+                        index, "extension")
+        if extension_start not in self.seasons:
+            self.warnings.append(f"{extended_player} extension begins beyond the projection horizon")
+        elif extension_end not in self.seasons:
+            self.warnings.append(f"{extended_player} extension continues beyond the projection horizon")
+        for effect in plan["effects"]:
             season_key = effect.pop("season")
-            player_key = str(effect.get("detail") or "").split(" extension year")[0].strip()
-            if player_key:
-                self.salary_overrides[(player_key.lower(), season_key)] = int(effect["delta"])
+            self.add_roster_row(season_key, {"player": extended_player,
+                                             "salary": int(effect["delta"]), "option": None,
+                                             "contract_id": int(contract["id"])})
             self.add_effect(season_key, effect)
 
     def _trade_out(self, raw: dict[str, Any], index: int, target: str) -> None:

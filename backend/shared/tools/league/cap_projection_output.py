@@ -74,27 +74,15 @@ def _tpe_disclosures(rows: list, season: str, team: str,
 
 def adjusted_rows(season: str, base_rows: list[dict[str, Any]],
                   removals: list[tuple[str, str, int]],
-                  row_additions: dict[str, list[dict[str, Any]]],
-                  salary_overrides: dict[tuple[str, str], int]) -> list[dict[str, Any]]:
+                  row_additions: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
     removed = {name for name, from_season, _contract_id in removals if season >= from_season}
     terminated_ids = {contract_id for _name, from_season, contract_id in removals
                       if season >= from_season}
     rows = []
     for row in base_rows:
         key = str(row.get("player") or "").lower()
-        if key in removed:
-            continue
-        override = salary_overrides.get((key, season))
-        if override is not None:
-            rows.append({**row, "salary": override})
-        else:
+        if key not in removed:
             rows.append(row)
-    present = {str(r.get("player") or "").lower() for r in rows}
-    for (name, override_season), amount in salary_overrides.items():
-        if override_season == season and name not in present and name not in removed:
-            canonical = next((str(r.get("player")) for r in base_rows
-                              if str(r.get("player") or "").lower() == name), name)
-            rows.append({"player": canonical, "salary": amount, "option": None})
     for added in row_additions.get(season, []):
         if added.get("contract_id") in terminated_ids:
             continue
@@ -197,7 +185,7 @@ def render_projection_blocks(con, team: str, base_season: str, seasons: list[str
         effects = processor.carried.get(season, [])
         pay_after = pay_before + sum(int(e["delta"]) for e in effects)
         player_rows = adjusted_rows(season, base["players"], processor.removals,
-                                    processor.row_additions, processor.salary_overrides)
+                                    processor.row_additions)
         roster_after = len(player_rows)
         state = apron_state(pay_after, lines)
         hard_cap = _hard_cap_fields(effects, pay_after, lines, team)

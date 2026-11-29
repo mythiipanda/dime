@@ -1,6 +1,6 @@
 from typing import Any
 
-from ...contracts import normalize_name
+from ...contracts import canonical_team_abbr, normalize_name
 
 
 def _season_start_year(season: str) -> int | None:
@@ -92,6 +92,21 @@ class ContractLedger:
             if self._covers(contract, season):
                 return contract
         return None
+
+    def contracts_for(self, player: object) -> list[dict[str, Any]]:
+        return list(self._contracts.get(normalize_name(player), []))
+
+    @staticmethod
+    def _live_in_season(contract: dict[str, Any], season: str) -> bool:
+        terminated = contract.get("terminated")
+        return terminated is None or str(terminated) > season
+
+    def committed_contracts(self, player: object, team: str, season: str) -> list[dict[str, Any]]:
+        team_code = canonical_team_abbr(team)
+        return [contract for contract in self.contracts_for(player)
+                if canonical_team_abbr(contract.get("team") or "") == team_code
+                and str(contract.get("end") or "") >= season
+                and self._live_in_season(contract, season)]
 
     def original_contract_active(self, player: object, season: str) -> bool:
         contract = self.active_contract(player, season)
