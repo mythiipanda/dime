@@ -1,9 +1,3 @@
-"""Differential harness: named stat tool output vs independent direct SQL.
-
-Compares LIKE-FOR-LIKE only: metrics where the tool documents reading the same
-underlying warehouse rows. Different-basis divergences are by design (see the
-runtime.ts routing bullets) and are not tested here.
-"""
 import pytest
 import shared.tools.league.draft_contracts as dc
 import shared.tools.league.leaders as ld
@@ -126,8 +120,6 @@ def test_leaders_totals_boards_match_tables(con):
 
 
 def test_leaders_completed_season_totals_match_gamelog_sums(con):
-    """The playoff-mix guard: completed-season leaders must be regular-season
-    game-log sums (GAME_ID prefix 002), never playoff-inclusive."""
     from shared.tools.league.leaders import get_leaders
     seasons = [r[0] for r in con.execute(
         "SELECT DISTINCT _season FROM silver_boxscores ORDER BY 1 DESC LIMIT 3").fetchall()]
