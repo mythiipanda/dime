@@ -42,6 +42,11 @@ test("load_skill and run_status teaching uses plain direct calls, not the tools.
   assert.match(runtimeSource, /a direct run_status call reports elapsed_ms/);
 });
 
+test("canonical tool map steers cap-history and max-contract asks to silver_cap_history with end-year season semantics", () => {
+  assert.match(runtimeSource, /never get_cap_table or\s+get_cap_ledger even when they return rows \(those carry only the current-season position/);
+  assert.match(runtimeSource, /2026 means the 2025-26 season/);
+  assert.match(runtimeSource, /never relabel a season from the integer/);
+});
 test("canonical tool map steers five-zone frequency distributions to silver_zone_splits, not the hist_shots zone tools", () => {
   assert.match(runtimeSource, /sql_exec over silver_zone_splits/);
   assert.match(runtimeSource, /FGA_PCT as the zone's attempt share/);
