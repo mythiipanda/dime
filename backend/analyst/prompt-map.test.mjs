@@ -52,3 +52,7 @@ test("canonical tool map steers five-zone frequency distributions to silver_zone
   assert.match(runtimeSource, /FGA_PCT as the zone's attempt share/);
   assert.match(runtimeSource, /different zone binning/);
 });
+test("canonical tool map routes season-lineup asks to silver_hist_lineups variant-filtered, never the estimated-minutes named tools", () => {
+  assert.match(runtimeSource, /season_type='regular-season' AND measure_type='advanced' AND per_mode='totals'/);
+  assert.match(runtimeSource, /Never answer minutes-or-rating lineup asks from get_lineup_stats/);
+});
