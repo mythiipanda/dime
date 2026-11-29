@@ -299,3 +299,35 @@ def test_boxscores_seeder_covers_completed_season():
     entry = [s for s in rw.SEEDERS if s[0] == "boxscores_incremental"][0]
     assert "{PRIOR_AND_CURRENT}" in entry[2]
 
+
+
+def test_check_uniqueness_flags_duplicate_shot_events(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_shots (GAME_ID VARCHAR, GAME_EVENT_ID INTEGER)")
+    con.execute("INSERT INTO silver_shots VALUES ('0022500012', 478), ('0022500012', 478), ('0022500059', 45)")
+    con.close()
+    problems = rw.check_uniqueness(db)
+    assert any("silver_shots" in p for p in problems)
+
+
+def test_check_uniqueness_passes_when_events_unique(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_shots (GAME_ID VARCHAR, GAME_EVENT_ID INTEGER)")
+    con.execute("INSERT INTO silver_shots VALUES ('0022500012', 478), ('0022500059', 45)")
+    con.close()
+    assert rw.check_uniqueness(db) == []
+
+
+def test_shot_dedupe_sql_keeps_one_row_per_event(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_shots (GAME_ID VARCHAR, GAME_EVENT_ID INTEGER)")
+    con.execute("INSERT INTO silver_shots VALUES ('0022500012', 478), ('0022500012', 478), ('0022500059', 45)")
+    con.execute(
+        "DELETE FROM silver_shots WHERE rowid NOT IN ("
+        "SELECT MIN(rowid) FROM silver_shots GROUP BY GAME_ID, GAME_EVENT_ID)")
+    n = con.execute("SELECT COUNT(*) FROM silver_shots").fetchone()[0]
+    con.close()
+    assert n == 2
