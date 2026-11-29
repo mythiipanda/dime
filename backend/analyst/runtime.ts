@@ -134,7 +134,8 @@ export async function createAnalystSession({
     }
     const skillDirs = discoverSkillDirs(cwd, agentDir);
     const discoveredSkills = skillDirs.flatMap((dir) => loadSkillsFromDir({ dir, source: "project" }).skills);
-    const uniqueSkills = Array.from(new Map(discoveredSkills.map((s) => [s.name, s])).values());
+    const uniqueSkills = Array.from(new Map(discoveredSkills.map((s) => [s.name, s])).values())
+        .sort((a, b) => a.name.localeCompare(b.name));
     const skillsPrompt = uniqueSkills.length > 0 ? formatSkillsForPrompt(uniqueSkills, "indirect").trim() : "";
     const sessionTools = inputNames.includes("load_skill") ? tools : [...tools, loadSkillTool(uniqueSkills, onSkillLoad)];
     const names = sessionTools.map((tool) => tool.name);
