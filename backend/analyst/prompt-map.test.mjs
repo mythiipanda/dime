@@ -41,3 +41,9 @@ test("load_skill and run_status teaching uses plain direct calls, not the tools.
   assert.match(runtimeSource, /call load_skill with name 'statistical-modeling' as a plain direct tool call/);
   assert.match(runtimeSource, /a direct run_status call reports elapsed_ms/);
 });
+
+test("canonical tool map steers five-zone frequency distributions to silver_zone_splits, not the hist_shots zone tools", () => {
+  assert.match(runtimeSource, /sql_exec over silver_zone_splits/);
+  assert.match(runtimeSource, /FGA_PCT as the zone's attempt share/);
+  assert.match(runtimeSource, /different zone binning/);
+});
