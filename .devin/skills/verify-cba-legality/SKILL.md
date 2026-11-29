@@ -21,8 +21,8 @@ and $0 above it. Cap-room absorption is elected before that simultaneous band,
 expanded matching is required only after the standard band is exceeded, and
 aggregated standard matching is a second-apron trigger only when aggregation is
 actually required by the elected construction; cap-room absorption, expanded
-matching, and single-player standard matching do not trigger it merely because
-multiple players leave.
+matching, and separately assignable per-outgoing-player standard matching do not
+trigger it merely because multiple players leave.
 
 Harm: a break can tell an analyst that an illegal trade is legal, reject a legal
 trade, or hide a first/second-apron hard cap that changes the team's subsequent
@@ -58,7 +58,7 @@ Covered files and functions at that commit:
 
 | File | Directly or indirectly covered functions |
 | --- | --- |
-| `backend/shared/tools/league/trade_legality.py` | `_placement_fits`, `_expanded_matching_use`, `_tpe_usage`, `_public_tpe`, `_evaluate_team` |
+| `backend/shared/tools/league/trade_legality.py` | `_placement_fits`, `_expanded_matching_use`, `_separate_standard_fit`, `_aggregation_used`, `_tpe_usage`, `_public_tpe`, `_evaluate_team` |
 | `backend/shared/tools/league/cba_cap.py` | `_outgoing_needed` |
 | `backend/shared/tools/cap_rules.py` | `allowed_incoming`, `outgoing_needed`, `expanded_tpe_band`, `used_expanded_matching`, `matching_election`, `operative_match_rule`, `apron_state`, `hard_cap_consequences` |
 

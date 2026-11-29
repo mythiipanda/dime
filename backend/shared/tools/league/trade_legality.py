@@ -1,3 +1,4 @@
+import difflib as _dl
 import json as _json
 import re as _re
 from calendar import monthrange
@@ -22,6 +23,8 @@ from .cba_cap import (
     SalaryColumnError,
     _allowed_incoming,
     _apron_state,
+    _first_name_compatible,
+    _first_token,
     _hard_cap_consequences,
     _locate_player_team,
     _match_trade_player_rows,
@@ -51,6 +54,13 @@ _SNT_GUARANTEE_DISCLOSURE = (
 _SNT_OPTION_YEAR_DISCLOSURE = (
     "years is treated as total declared seasons; non-option seasons cannot be "
     "distinguished, so option-year treatment is unsupported")
+_SNT_BYC_DISCLOSURE = (
+    "base-year compensation is a salary-only screen: it represents the strict "
+    "120%-of-prior-salary raise test and the greater-of prior salary or 50% "
+    "of new salary matching branch on a payroll proxy; Salary plus Unlikely "
+    "Bonuses, the 120% minimum-salary branch, RFA qualifying-offer amounts, "
+    "exact non-qualifying signing capacity, and exact free-agent team-salary "
+    "state are not modeled")
 _PICK_OWNERSHIP_LIMITATIONS = (
     "protection/swap reconciliation and pooled/conditional picks are not "
     "modeled; same-year multiple firsts are validated only at year grain "
@@ -583,8 +593,44 @@ def _parse_moves(rows: Any) -> tuple[list[dict[str, Any]], str | None]:
     return moves, None
 
 
+def _snt_match_rank(want: str, candidate: str) -> int | None:
+    needle = str(want or "").strip().lower()
+    cand = str(candidate or "").strip().lower()
+    if not needle or not cand:
+        return None
+    if needle == cand:
+        return 0
+    if needle in cand or cand in needle:
+        return 1
+    if _dl.SequenceMatcher(None, needle, cand).ratio() < 0.8:
+        return None
+    if _first_name_compatible(_first_token(needle), _first_token(cand)):
+        return 2
+    return None
+
+
+def _snt_best_matches(want: str, rows: list[tuple[Any, str]]
+                      ) -> list[tuple[Any, str]]:
+    best_rank = 99
+    best: list[tuple[Any, str]] = []
+    for payload, candidate in rows:
+        rank = _snt_match_rank(want, candidate)
+        if rank is None:
+            continue
+        if rank < best_rank:
+            best_rank = rank
+            best = []
+        if rank == best_rank:
+            best.append((payload, candidate))
+    return best
+
+
+def _snt_names_match(want: str, candidate: str) -> bool:
+    return _snt_match_rank(want, candidate) is not None
+
+
 def _snt_in_moves(snt: dict[str, Any], moves: list[dict[str, Any]]) -> bool:
-    return any(snt["player"].lower() in player.lower()
+    return any(_snt_names_match(snt["player"], player)
                for move in moves for player in move["players"])
 
 
@@ -592,9 +638,47 @@ def _snt_receiver(snt: dict[str, Any] | None,
                   moves: list[dict[str, Any]]) -> str | None:
     if not snt:
         return None
-    return next((canonical_team_abbr(move["to"]) for move in moves
-                 if any(player.lower() == snt["player"].lower()
-                        for player in move["players"])), None)
+    rows = [(move, player) for move in moves for player in move["players"]]
+    matches = _snt_best_matches(snt["player"], rows)
+    if len(matches) != 1:
+        return None
+    move, _player = matches[0]
+    return canonical_team_abbr(move["to"])
+
+
+def _resolve_snt_identity(
+        snt: dict[str, Any], moves: list[dict[str, Any]],
+        side: dict[str, dict[str, Any]]
+        ) -> tuple[dict[str, Any] | None, str | None]:
+    player = snt["player"]
+    leg_rows = [(move, raw) for move in moves for raw in move["players"]]
+    roster_rows = [(team, str(row["player"])) for team, team_side in side.items()
+                   for row in team_side["out_rows"]]
+    leg_matches = _snt_best_matches(player, leg_rows)
+    roster_matches = _snt_best_matches(player, roster_rows)
+    if not leg_matches or not roster_matches:
+        return None, (f"sign_and_trade player {player} does not resolve to "
+                      "an outgoing player in the legs")
+    names = {name.lower() for _team, name in roster_matches}
+    teams = {canonical_team_abbr(team) for team, _name in roster_matches}
+    if (len(leg_matches) != 1 or len(roster_matches) != 1
+            or len(names) != 1 or len(teams) != 1):
+        return None, (f"sign_and_trade player {player} is ambiguous across "
+                      "outgoing players; use the full player name")
+    move, _raw = leg_matches[0]
+    team, name = roster_matches[0]
+    team_code = canonical_team_abbr(team)
+    if canonical_team_abbr(move["from"]) != team_code:
+        return None, (f"sign_and_trade player {player} could not be "
+                      "reconciled with the outgoing leg")
+    salary_row = next((row for row in side[team_code]["out_rows"]
+                       if str(row["player"]).lower() == name.lower()), None)
+    if salary_row is None:
+        return None, (f"sign_and_trade player {player} could not be "
+                      "reconciled with the outgoing roster row")
+    return {"player": name, "sender": team_code,
+            "receiver": canonical_team_abbr(move["to"]),
+            "prior_salary": int(salary_row["salary"] or 0)}, None
 
 
 def _resolve_legality_season(con: Any, season: str | None) -> str:
@@ -619,7 +703,7 @@ def _incoming_player_row(team: str, player: str, con: Any, season: str,
     if hit is None:
         return None, f"cannot resolve incoming player {player} to {team}"
     cname, _cteam, csal = hit
-    if snt and cname.lower() == snt["player"].lower() and snt["new_salary"]:
+    if snt and _snt_names_match(cname, snt["player"]) and snt["new_salary"]:
         salary = snt["new_salary"]
     else:
         salary = int(csal or 0)
@@ -703,16 +787,23 @@ def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
     pick_vintage = None
     if season_start:
         pick_held, pick_vintage = _pick_inventory(con, season_start)
+    canonical_snt = snt
+    snt_receiver = None
     snt_salary_prior = 0
     if snt:
-        hit = _locate_player_team(snt["player"], con, resolved_season)
-        if hit is not None:
-            snt_salary_prior = int(hit[2] or 0)
+        identity, identity_error = _resolve_snt_identity(snt, moves, side)
+        if identity_error or identity is None:
+            return None, _trade_error(
+                identity_error or "sign_and_trade player resolution failed")
+        canonical_snt = {**snt, "player": identity["player"]}
+        snt_receiver = identity["receiver"]
+        snt_salary_prior = identity["prior_salary"]
     return {"season": resolved_season, "teams": teams, "side": side,
             "salary_date": _salary_date(con),
             "source": _payroll_source(con),
             "season_start": season_start, "pick_held": pick_held,
             "pick_vintage": pick_vintage,
+            "snt": canonical_snt, "snt_receiver": snt_receiver,
             "snt_salary_prior": snt_salary_prior,
             "cap_lines": cap_resolution["lines"],
             "cap_lines_source": cap_resolution["source"],
@@ -722,7 +813,7 @@ def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
 def _snt_matching_amount(player: str, prior_salary: int,
                          side: dict[str, Any], snt: dict[str, Any],
                          lines: dict[str, Any]) -> tuple[int, str | None]:
-    if player.lower() != snt["player"].lower():
+    if not _snt_names_match(player, snt["player"]):
         return prior_salary, None
     new_salary = int(snt["new_salary"])
     if prior_salary <= 0:
@@ -764,7 +855,7 @@ def _byc_adjustment(side: dict[str, Any], snt: dict[str, Any] | None,
         return sum(int(row["matching_salary"] or 0) for row in rows), note
     if not snt or not snt["new_salary"]:
         return out_total, None
-    if not any(player.lower() == snt["player"].lower()
+    if not any(_snt_names_match(player, snt["player"])
                for player in side["out_names"]):
         return out_total, None
     amount, note = _snt_matching_amount(
@@ -863,23 +954,26 @@ def _frozen_pick_issues(team: str, picks_out: list[dict[str, Any]],
             and pick["year"] == frozen_year]
 
 
-def _single_outgoing_covers(rows: list[dict[str, Any]], incoming: int,
-                            cushion: int) -> bool:
-    return any(int(row.get("matching_salary") or 0) > 0
-               and incoming <= int(row.get("matching_salary") or 0) + cushion
-               for row in rows)
+def _separate_standard_fit(incoming_salaries: list[int],
+                           rows: list[dict[str, Any]], cushion: int) -> bool:
+    capacities = [int(row.get("matching_salary") or 0) + cushion
+                  for row in rows
+                  if int(row.get("matching_salary") or 0) > 0]
+    return bool(capacities) and _placement_fits(
+        incoming_salaries, capacities, 0)
 
 
-def _aggregation_used(incoming: int, rows: list[dict[str, Any]],
+def _aggregation_used(incoming: int, incoming_salaries: list[int],
+                      rows: list[dict[str, Any]],
                       outgoing_count: int, cushion: int,
                       expanded_matching: bool, transition_tpe: bool,
                       cap_room_used: bool) -> bool:
-    if (outgoing_count <= 1 or expanded_matching or transition_tpe
-            or cap_room_used):
+    if (incoming <= 0 or outgoing_count <= 1 or expanded_matching
+            or transition_tpe or cap_room_used):
         return False
     if not rows:
         return outgoing_count > 1
-    return not _single_outgoing_covers(rows, incoming, cushion)
+    return not _separate_standard_fit(incoming_salaries, rows, cushion)
 
 
 def _apron2_issues(team: str, aggregates: bool, cash_out: int,
@@ -933,7 +1027,7 @@ def _side_movement(team: str, moves: list[dict[str, Any]],
 
 
 def _snt_receiver_apron(season: str) -> str:
-    return "first apron" if season == "2023-24" else "second apron"
+    return "first apron"
 
 
 def _evaluate_team(team: str, side: dict[str, Any],
@@ -997,8 +1091,9 @@ def _evaluate_team(team: str, side: dict[str, Any],
     cap_room_used = (room_before > 0 and side["in_total"] > 0
                      and side["in_total"] <= out_eff + room_before + cushion)
     aggregates = _aggregation_used(
-        side["in_total"], effective_out_rows, len(side["out_names"]), cushion,
-        expanded_matching, transition_applicable, cap_room_used)
+        side["in_total"], incoming_salaries, effective_out_rows,
+        len(side["out_names"]), cushion, expanded_matching,
+        transition_applicable, cap_room_used)
     tpe_in_structure = (bool(elected_active)
                         or (elected is None and bool(usage["capacities"])))
     election = _matching_election(
@@ -1007,14 +1102,9 @@ def _evaluate_team(team: str, side: dict[str, Any],
         tpe_in_structure, transition_applicable,
         aggregation_used=aggregates)
     rule = _operative_match_rule(rule, election)
-    is_snt_sender = bool(
-        snt and any(player.lower() == snt["player"].lower()
-                    for player in side["out_names"])
-        and side["in_total"] > 0)
-    snt_generated_use = usage["snt"] or is_snt_sender
     hard_cap = _hard_cap_consequences(
         team, pay_after, aggregates=aggregates, cash_out=cash_out,
-        prior_tpe=usage["prior"], snt_tpe=snt_generated_use,
+        prior_tpe=usage["prior"], snt_tpe=usage["snt"],
         is_snt_receiver=is_snt_receiver,
         snt_receiver_apron=_snt_receiver_apron(season),
         expanded_matching=expanded_matching,
@@ -1087,7 +1177,8 @@ def _snt_result(snt: dict[str, Any] | None,
     if snt["years"] > 4:
         issues.append("sign-and-trade contracts cannot exceed 4 seasons")
     unvalidated_note = (f"{_SNT_GUARANTEE_DISCLOSURE}; prior-team and "
-                        "preseason eligibility not modeled")
+                        "preseason eligibility not modeled; "
+                        f"{_SNT_BYC_DISCLOSURE}")
     if receiver:
         note = (f"{snt['player']} to {receiver}; {receiver} is "
                 f"hard-capped at the {_snt_receiver_apron(season)}; "
@@ -1205,10 +1296,11 @@ def _build_checks(team_rows: dict[str, Any],
     '[{"from":"BOS","to":"DEN","players":"Jayson Tatum, Sam Hauser",'
     '"picks":[{"year":2028,"round":1,"protection":"top-4"},{"year":2030,"round":1,"swap":true}]}].\n'
     'Optional "sign_and_trade" = {"player":"...","new_salary":15000000,"years":3} '
-    '(positive salary, 3-4 season term, BYC handled; '
+    '(positive salary, 3-4 season term, salary-only BYC screen; '
     + _SNT_GUARANTEE_DISCLOSURE
     + '; prior-team and preseason eligibility not modeled; '
-    + _SNT_OPTION_YEAR_DISCLOSURE + '), '
+    + _SNT_OPTION_YEAR_DISCLOSURE + '; '
+    + _SNT_BYC_DISCLOSURE + '), '
     '"cash" = [{"from","to","amount"}] with positive integer amounts '
     'between trade parties, '
     '"tpe" = [{"team","amount","kind":"ordinary|sign_and_trade",'
@@ -1289,17 +1381,19 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
                       for rows in tpe_by_team.values() for item in rows)
     issues: list[str] = []
     team_rows: dict[str, Any] = {}
-    receiver = _snt_receiver(snt, moves)
+    receiver = state["snt_receiver"]
+    canonical_snt = state["snt"]
     for team in state["teams"]:
         row, team_issues = _evaluate_team(
             team, state["side"][team], moves, cash_moves,
-            tpe_by_team.get(team, []), receiver, snt,
+            tpe_by_team.get(team, []), receiver, canonical_snt,
             state["snt_salary_prior"], state["season_start"],
             state["cap_lines"], state["season"], evaluation_day)
         team_rows[team] = row
         issues.extend(team_issues)
 
-    snt_issues, snt_check = _snt_result(snt, receiver, season)
+    snt_issues, snt_check = _snt_result(
+        canonical_snt, receiver, state["season"])
     issues.extend(snt_issues)
     stepien_issues, stepien_check = _stepien_result(
         state["teams"], moves, state["pick_held"], state["season_start"])
@@ -1330,8 +1424,8 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
         "minimum-salary exceptions; "
         f"{_PICK_OWNERSHIP_LIMITATIONS}; sign-and-trade "
         f"{_SNT_GUARANTEE_DISCLOSURE}; prior-team/preseason "
-        "eligibility not modeled. Confirm with a cap "
-        "specialist."}
+        f"eligibility not modeled; {_SNT_BYC_DISCLOSURE}. "
+        "Confirm with a cap specialist."}
     if state["pick_vintage"]:
         meta["pick_vintage_basis"] = state["pick_vintage"]["basis"]
         if state["pick_vintage"]["season"]:

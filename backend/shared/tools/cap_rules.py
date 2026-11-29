@@ -261,11 +261,10 @@ def matching_election(incoming: int, outgoing: int, cap_room: int = 0,
             f"${cushion:,} cushion; no expanded TPE or first-apron "
             "hard-cap trigger"),
         "aggregated_standard": (
-            "inferred least-restrictive simultaneous structure under the "
-            "current conservative multiple-outgoing-player treatment: "
-            "aggregated standard TPE matching covers 100% of combined "
-            f"outgoing salary plus the applicable ${cushion:,} cushion; "
-            "aggregation is a second-apron transaction"),
+            "inferred simultaneous structure: aggregated standard TPE "
+            "matching covers 100% of combined outgoing salary plus the "
+            f"applicable ${cushion:,} cushion; aggregation is a "
+            "second-apron transaction"),
         "cap_room": (
             "inferred structure: cap-room absorption covers the positive "
             "salary surplus under the current room approximation; no "

@@ -53,7 +53,8 @@ def _team_rows(out):
 
 
 def _snt_out(monkeypatch, tmp_path, bos_payroll, alpha_prior, alpha_new,
-             mia_payroll, beta_salary, season="2026-27"):
+             mia_payroll, beta_salary, season="2026-27",
+             snt_name="Alpha One"):
     from shared.tools import get_trade_legality
 
     _seed(monkeypatch, tmp_path,
@@ -65,42 +66,42 @@ def _snt_out(monkeypatch, tmp_path, bos_payroll, alpha_prior, alpha_new,
             {"from": "MIA", "to": "BOS", "players": "Beta Two"},
         ]),
         "sign_and_trade": json.dumps(
-            {"player": "Alpha One", "new_salary": alpha_new, "years": 3}),
+            {"player": snt_name, "new_salary": alpha_new, "years": 3}),
         "season": season,
         "evaluation_date": "2024-01-15" if season == "2023-24" else "",
     })
 
 
-def test_snt_receiver_second_apron_exact_boundary_2026_27(monkeypatch, tmp_path):
-    apron2 = CAP_LINES["2026-27"][3]
+def test_snt_receiver_first_apron_exact_boundary_2026_27(monkeypatch, tmp_path):
+    apron1 = CAP_LINES["2026-27"][2]
     exact = _snt_out(monkeypatch, tmp_path, 170_000_000, 30_000_000,
-                     30_000_000, apron2, 30_000_000)
+                     30_000_000, apron1, 30_000_000)
     assert exact["ok"] is True
     mia = _team_rows(exact)["MIA"]
-    assert mia["payroll_after"] == apron2
-    assert mia["hard_cap"] == "second apron"
+    assert mia["payroll_after"] == apron1
+    assert mia["hard_cap"] == "first apron"
     assert mia["hard_cap_violations"] == []
     assert exact["legal"] is True, exact["issues"]
 
 
-def test_snt_receiver_second_apron_plus_one_is_illegal_2026_27(
+def test_snt_receiver_first_apron_plus_one_is_illegal_2026_27(
         monkeypatch, tmp_path):
-    apron2 = CAP_LINES["2026-27"][3]
+    apron1 = CAP_LINES["2026-27"][2]
     over = _snt_out(monkeypatch, tmp_path, 170_000_000, 30_000_000,
-                    30_000_000, apron2 + 1, 30_000_000)
+                    30_000_000, apron1 + 1, 30_000_000)
     assert over["ok"] is True
     mia = _team_rows(over)["MIA"]
-    assert mia["payroll_after"] == apron2 + 1
-    assert mia["hard_cap"] == "second apron"
-    assert mia["hard_cap_violations"] == ["second apron"]
+    assert mia["payroll_after"] == apron1 + 1
+    assert mia["hard_cap"] == "first apron"
+    assert mia["hard_cap_violations"] == ["first apron"]
     assert over["legal"] is False
     assert any("sign-and-trade acquisition" in issue
-               and f"${apron2 + 1:,}" in issue
-               and f"${apron2:,}" in issue
+               and f"${apron1 + 1:,}" in issue
+               and f"${apron1:,}" in issue
                for issue in over["issues"])
 
 
-def test_snt_receiver_first_apron_vintage_boundary_2023_24(monkeypatch, tmp_path):
+def test_snt_receiver_first_apron_boundary_2023_24(monkeypatch, tmp_path):
     apron1 = CAP_LINES["2023-24"][2]
     exact = _snt_out(monkeypatch, tmp_path, 150_000_000, 30_000_000,
                      30_000_000, apron1, 30_000_000, "2023-24")
@@ -237,6 +238,128 @@ def test_second_apron_team_can_use_one_outgoing_player_without_aggregating(
     assert bos["aggregates"] is False
     assert bos["hard_cap"] == ""
     assert bos["matching_ok"] is True
+    assert out["legal"] is True, out["issues"]
+
+
+def test_snt_sender_receiving_salary_is_not_sign_and_trade_tpe_use(
+        monkeypatch, tmp_path):
+    out = _snt_out(monkeypatch, tmp_path, 230_000_000, 20_000_000,
+                   20_000_000, 150_000_000, 20_000_000)
+    assert out["ok"] is True
+    rows = _team_rows(out)
+    assert rows["BOS"]["payroll_after"] == 230_000_000
+    assert rows["BOS"]["over_apron2"] is True
+    assert rows["BOS"]["aggregates"] is False
+    assert rows["BOS"]["hard_cap"] == ""
+    assert rows["BOS"]["hard_cap_violations"] == []
+    assert rows["MIA"]["hard_cap"] == "first apron"
+    assert out["legal"] is True, out["issues"]
+
+
+def test_partial_snt_name_resolves_unique_receiver_and_first_apron_cap(
+        monkeypatch, tmp_path):
+    apron1 = CAP_LINES["2026-27"][2]
+    out = _snt_out(monkeypatch, tmp_path, 170_000_000, 30_000_000,
+                   30_000_000, apron1 + 1, 30_000_000,
+                   snt_name="Alpha")
+    assert out["ok"] is True
+    rows = _team_rows(out)
+    assert rows["MIA"]["payroll_after"] == apron1 + 1
+    assert rows["MIA"]["hard_cap"] == "first apron"
+    assert rows["MIA"]["hard_cap_violations"] == ["first apron"]
+    assert rows["BOS"]["outgoing_matching"] == 30_000_000
+    assert out["legal"] is False
+    assert any("sign-and-trade acquisition" in issue for issue in out["issues"])
+
+
+def test_partial_snt_name_uses_new_salary_and_byc_identity(monkeypatch, tmp_path):
+    out = _snt_out(monkeypatch, tmp_path, 170_000_000, 30_000_000,
+                   40_000_000, 170_000_000, 30_000_000,
+                   snt_name="Alpha")
+    assert out["ok"] is True
+    rows = _team_rows(out)
+    assert rows["BOS"]["outgoing"] == 30_000_000
+    assert rows["BOS"]["outgoing_matching"] == 30_000_000
+    assert rows["BOS"]["byc_note"] == (
+        "Alpha One counts at $30,000,000 outgoing under base-year compensation")
+    assert rows["MIA"]["incoming"] == 40_000_000
+
+
+def test_partial_leg_name_resolves_same_snt_identity(monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 170_000_000, [("Alpha One", 30_000_000)])
+          + _roster("MIA", 150_000_000, [("Beta Two", 30_000_000)]))
+    out = get_trade_legality.invoke({
+        "legs": json.dumps([
+            {"from": "BOS", "to": "MIA", "players": "Alpha"},
+            {"from": "MIA", "to": "BOS", "players": "Beta Two"},
+        ]),
+        "sign_and_trade": json.dumps(
+            {"player": "Alpha One", "new_salary": 40_000_000, "years": 3}),
+        "season": "2026-27",
+    })
+    assert out["ok"] is True, out.get("error")
+    rows = _team_rows(out)
+    assert rows["BOS"]["outgoing_matching"] == 30_000_000
+    assert rows["MIA"]["incoming"] == 40_000_000
+    assert rows["MIA"]["hard_cap"] == "first apron"
+
+
+def test_ambiguous_partial_snt_name_fails_closed(monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 180_000_000,
+                  [("Alpha One", 10_000_000), ("Alpha Two", 10_000_000)])
+          + _roster("MIA", 150_000_000, [("Beta Two", 20_000_000)]))
+    out = get_trade_legality.invoke({
+        "legs": json.dumps([
+            {"from": "BOS", "to": "MIA", "players": "Alpha One, Alpha Two"},
+            {"from": "MIA", "to": "BOS", "players": "Beta Two"},
+        ]),
+        "sign_and_trade": json.dumps(
+            {"player": "Alpha", "new_salary": 12_000_000, "years": 3}),
+        "season": "2026-27",
+    })
+    assert out["ok"] is False
+    assert "ambiguous" in out["error"]
+
+
+def test_unmatched_snt_name_fails_closed(monkeypatch, tmp_path):
+    out = _snt_out(monkeypatch, tmp_path, 170_000_000, 30_000_000,
+                   30_000_000, 170_000_000, 30_000_000,
+                   snt_name="Ghost Nobody")
+    assert out["ok"] is False
+    assert "is not in any leg" in out["error"]
+
+
+def test_second_apron_pairwise_exact_standard_matches_do_not_aggregate(
+        monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 230_000_000,
+                  [("Alpha One", 15_000_000), ("Delta Four", 15_000_000)])
+          + _roster("MIA", 150_000_000,
+                    [("Beta Two", 15_000_000),
+                     ("Gamma Three", 15_000_000)]))
+    out = get_trade_legality.invoke({
+        "legs": json.dumps([
+            {"from": "BOS", "to": "MIA", "players": "Alpha One, Delta Four"},
+            {"from": "MIA", "to": "BOS", "players": "Beta Two, Gamma Three"},
+        ]),
+        "season": "2026-27",
+    })
+    assert out["ok"] is True
+    bos = _team_rows(out)["BOS"]
+    assert bos["payroll_after"] == 230_000_000
+    assert bos["over_apron2"] is True
+    assert bos["matching_ok"] is True
+    assert bos["aggregates"] is False
+    assert bos["hard_cap"] == ""
+    assert bos["hard_cap_violations"] == []
     assert out["legal"] is True, out["issues"]
 
 

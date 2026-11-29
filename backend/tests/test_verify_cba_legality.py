@@ -599,14 +599,18 @@ def test_evaluate_team_generated_inputs_keep_matching_and_hard_caps_in_sync():
         cap_room_used = (room_before > 0 and side["in_total"] > 0
                          and side["in_total"] <= (side["out_total"]
                                                   + room_before + cushion))
-        single_covers = any(
-            int(row["salary"] or 0) > 0
-            and side["in_total"] <= int(row["salary"] or 0) + cushion
-            for row in side["out_rows"])
+        separate_capacities = [
+            int(row["salary"] or 0) + cushion
+            for row in side["out_rows"]
+            if int(row["salary"] or 0) > 0]
+        separate_fit = (bool(separate_capacities)
+                        and _assignment_oracle(
+                            salaries, separate_capacities, 0))
         expected_aggregation = (len(side["out_names"]) > 1
+                                and side["in_total"] > 0
                                 and not expected_expanded
                                 and not cap_room_used
-                                and not single_covers)
+                                and not separate_fit)
         expected_election = _expected_matching_election(
             side["in_total"], side["out_total"], room_before, cushion,
             len(side["out_names"]), expected_expanded, tpe_in_structure,
