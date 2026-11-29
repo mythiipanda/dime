@@ -183,15 +183,15 @@ export function moneyMillions(value: number | null | undefined): string {
 export function describeScenarioMove(move: ScenarioMove): string {
   switch (move.kind) {
     case "signing":
-      return `sign ${move.label} (${moneyMillions(move.amount)})`;
+      return `sign ${move.label ?? move.player ?? "unknown player"} (${moneyMillions(move.amount)})`;
     case "option_decision":
-      return `${move.exercise ? "exercise" : "decline"} ${move.player} ${shortSeason(move.season ?? "")} option`;
+      return `${move.exercise ? "exercise" : "decline"} ${move.player ?? "unknown player"} ${shortSeason(move.season ?? "")} option`;
     case "waive":
-      return `waive ${move.player}${move.stretch ? " (stretch)" : ""}`;
+      return `waive ${move.player ?? "unknown player"}${move.stretch ? " (stretch)" : ""}`;
     case "trade_out":
-      return `trade out ${move.player}`;
+      return `trade out ${move.player ?? "unknown player"}`;
     case "trade_in":
-      return `trade in ${move.player}`;
+      return `trade in ${move.player ?? "unknown player"}`;
     default:
       return `${move.kind} ${move.player ?? move.label ?? ""}`.trim();
   }

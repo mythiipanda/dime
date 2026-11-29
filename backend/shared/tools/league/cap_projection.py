@@ -444,9 +444,9 @@ def _projection_disclosures(seasons: list[str], baseline: dict[str, dict[str, An
     dead_seasons = [s for s in seasons if baseline.get(s, {}).get("dead_money")]
     if dead_seasons:
         disclosures.insert(0,
-            "payroll is committed payroll including pre-existing dead-money obligations — waived players' "
+            "payroll is committed payroll including pre-existing dead-money obligations: waived players' "
             "guaranteed money counts against team salary per CBA rules. Each season row carries "
-            "the dead-money component separately as dead_money with per-player detail in dead_money_detail; "
+            "the dead-money component separately with per-player detail; "
             "dead money is not a roster player and does not affect roster count")
     active_hold_seasons = _hold_seasons(seasons, holds)
     if active_hold_seasons:
@@ -454,16 +454,18 @@ def _projection_disclosures(seasons: list[str], baseline: dict[str, dict[str, An
         unknown_total = sum(int(holds.start_snapshot(s).get("unknown_count") or 0)
                             + int(holds.end_snapshot(s).get("unknown_count") or 0)
                             for s in active_hold_seasons)
+        hold_source = (holds_by_season.get(first) or {}).get('source', 'unknown')
+        hold_source_label = "estimated by the cap calculator" if hold_source == "calculator_derived" else "unvalidated"
         disclosures.append(
             f"cap holds follow the forward lifecycle ledger in {', '.join(active_hold_seasons)} "
-            f"({(holds_by_season.get(first) or {}).get('source', 'unknown')}"
+            f"({hold_source_label}"
             + (f", {unknown_total} unpriced" if unknown_total else "")
             + "). Unsigned holds persist across league years until signed or renounced; renunciation is permanent for that free-agency instance")
     if holds.re_free_agency_events:
         disclosures.append(
             "scenario contracts that end inside the horizon create a new free-agency hold in the following season "
             "unless the player has another active contract or is renounced; the amount is the disclosed flat-salary "
-            "proxy in cap_hold_lifecycle_events, not a fresh rights-aware CBA derivation")
+            "proxy from the lifecycle ledger, not a fresh rights-aware CBA derivation")
     disclosures.append(
         "exception usage reflects scenario moves only. League-wide exception consumption "
         "is not derivable from seeded transaction data; the room exception's cap-room-first "

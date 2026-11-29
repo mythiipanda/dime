@@ -191,6 +191,19 @@ def _component_availability(base: dict[str, Any], effects: list[dict[str, Any]],
     return component
 
 
+
+def _coverage_status(lines_res: dict[str, Any]) -> tuple[str, str | None]:
+    if not bool(lines_res["exact"]):
+        return "beyond_coverage", (
+            "cap, tax and apron lines for this season are not carried in the "
+            "warehouse; league line projections end earlier, so no line math "
+            "is shown here rather than a projection of a projection. Contract "
+            "commitments below are exact salary-table data")
+    if bool(lines_res["projected"]):
+        return "lines_projected", None
+    return "lines_official", None
+
+
 def render_projection_blocks(con, team: str, base_season: str, seasons: list[str],
                              baseline: dict[str, dict[str, Any]],
                              processor, holds,
@@ -219,8 +232,13 @@ def render_projection_blocks(con, team: str, base_season: str, seasons: list[str
         lifecycle_events = [dict(event) for event in holds.re_free_agency_events
                             if event.get("season") == season]
         component_availability = _component_availability(base, effects, hold_source)
+        coverage_status, coverage_disclosure = _coverage_status(lines_res)
+        beyond = coverage_status == "beyond_coverage"
         season_blocks.append({
             "season": season,
+            "coverage_status": coverage_status,
+            **({"coverage_disclosure": coverage_disclosure}
+               if coverage_disclosure else {}),
             "pay_before": pay_before,
             "pay_after": pay_after,
             "roster_payroll": int(base.get("roster_payroll") or 0),
@@ -230,9 +248,9 @@ def render_projection_blocks(con, team: str, base_season: str, seasons: list[str
             **({"dead_money_players": [{"player": p["player"], "salary": p["salary"]}
                                        for p in base.get("dead_money_detail", [])]}
                if base.get("dead_money_detail") else {}),
-            "cap_room": lines["cap"] - pay_after,
-            "state": state,
-            "lines": lines,
+            "cap_room": None if beyond else lines["cap"] - pay_after,
+            "state": None if beyond else state,
+            "lines": None if beyond else lines,
             "lines_projected": bool(lines_res["projected"]),
             "cap_lines_source": lines_res["source"],
             "cap_lines_exact": bool(lines_res["exact"]),
@@ -242,13 +260,13 @@ def render_projection_blocks(con, team: str, base_season: str, seasons: list[str
             "roster_after": roster_after,
             "roster_count_exact": roster_after,
             "roster_issues": roster_issues(roster_after),
-            "hard_cap": hard_cap_triggers[0] + " apron" if hard_cap_triggers else "",
-            "hard_cap_violation": hard_cap["hard_cap_violation"],
-            "exception_usage": hard_cap["exception_usage"],
+            "hard_cap": "" if beyond else (hard_cap_triggers[0] + " apron" if hard_cap_triggers else ""),
+            "hard_cap_violation": None if beyond else hard_cap["hard_cap_violation"],
+            "exception_usage": None if beyond else hard_cap["exception_usage"],
             "effects": _serialized_effects(effects),
             "moves_in_season": len(moves_by_season.get(season, [])),
-            "ordering_notes": _ordering_notes(effects, pay_before, lines["cap"]),
-            "exceptions": _exceptions_block(con, lines, effects, pay_after, season),
+            "ordering_notes": [] if beyond else _ordering_notes(effects, pay_before, lines["cap"]),
+            "exceptions": [] if beyond else _exceptions_block(con, lines, effects, pay_after, season),
             **({"trade_exceptions": disclosed}
                if (disclosed := _tpe_disclosures(
                        tpes_in, season, team,

@@ -22,3 +22,10 @@ test("usd_millions counts as an inline-embedded unit", async () => {
   const { unitEmbeddedInline } = await import("./metric-format");
   assert.equal(unitEmbeddedInline("usd_millions"), true);
 });
+
+test("money keeps a human-range mantissa at billion and trillion scale", () => {
+  assert.equal(formatHeadlineMetric(5100000000, "usd_dollars"), "$5.1B");
+  assert.equal(formatHeadlineMetric(231440997654321, "usd_dollars"), "$231.4T");
+  assert.equal(formatHeadlineMetric(-2500000000, "usd_dollars"), "-$2.5B");
+  assert.equal(formatHeadlineMetric(5100000000, undefined), "5.1B");
+});

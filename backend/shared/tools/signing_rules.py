@@ -8,6 +8,18 @@ from .cap_rules import (
     active_hard_cap_failure,
     hard_cap_consequences,
 )
+from .signing_contract_rules import (
+    SIGNING_INPUT_KEYS,
+    enrich_free_agent_context,
+    evaluate_annual_salary_shape,
+    evaluate_offer_sheet,
+    evaluate_option_dependency,
+    initial_exception_state,
+    maximum_salary_check,
+    minimum_reimbursement_fields,
+    normalize_declared_context,
+    normalize_exception_state_input,
+)
 
 SIGNING_VALIDATION_VERSION = "v1"
 SIGNING_MECHANISMS = (
@@ -99,8 +111,9 @@ SIGNING_PROXY_DISCLOSURE = (
     "where inputs are declared, but it does not calculate exact Team Salary "
     "or Apron Team Salary because performance bonuses, cap-hold and "
     "renouncement state, exception inventory and prior use, dead money, "
-    "offer-sheet/tender state, contract subtype/timing flags, and official "
-    "team-salary reconciliation are missing or estimated. Treat apron, room, "
+    "contract subtype/timing flags, and official team-salary reconciliation "
+    "are missing or estimated. Caller-declared free-agent, option, and "
+    "offer-sheet context is consumed but not independently verified. Treat apron, room, "
     "and mechanism conclusions as screening estimates, not a final CBA "
     "legality determination."
 )
@@ -224,63 +237,17 @@ def _normalize_salary_schedule(raw: Any, amount: int, years: int) -> tuple[list[
     return schedule, errors
 
 
-def initial_exception_state(seed: dict[str, Any] | None = None) -> dict[str, Any]:
-    state = {
-        "ntmle_used": 0, "tmle_used": 0, "bae_used": 0, "room_used": 0,
-        "bae_used_prior_cap_year": False, "operating_mode": "unknown",
-    }
-    if not isinstance(seed, dict):
-        return state
-    for key in ("ntmle_used", "tmle_used", "bae_used", "room_used"):
-        value = _strict_integer(seed.get(key, 0))
-        if value is not None and value >= 0:
-            state[key] = value
-    state["bae_used_prior_cap_year"] = bool(seed.get("bae_used_prior_cap_year", False))
-    mode = str(seed.get("operating_mode") or "unknown").strip().lower()
-    if mode in ("unknown", "over_cap", "below_cap"):
-        state["operating_mode"] = mode
-    return state
 
-
-EXCEPTION_STATE_NUMERIC_KEYS = ("ntmle_used", "tmle_used", "bae_used", "room_used")
-EXCEPTION_STATE_KEYS = EXCEPTION_STATE_NUMERIC_KEYS + (
-    "bae_used_prior_cap_year", "operating_mode")
-
-
-def normalize_exception_state_input(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
-    if not isinstance(raw, dict):
-        return None, ["exception_state must be an object"]
-    errors: list[str] = []
-    state = initial_exception_state()
-    for key in raw:
-        if key not in EXCEPTION_STATE_KEYS:
-            errors.append(f"unknown exception_state key '{key}'")
-    for key in EXCEPTION_STATE_NUMERIC_KEYS:
-        if key not in raw:
-            continue
-        value = _strict_integer(raw.get(key))
-        if value is None or value < 0:
-            errors.append(f"exception_state.{key} must be a non-negative integer")
-        else:
-            state[key] = value
-    if "bae_used_prior_cap_year" in raw:
-        if isinstance(raw.get("bae_used_prior_cap_year"), bool):
-            state["bae_used_prior_cap_year"] = bool(raw["bae_used_prior_cap_year"])
-        else:
-            errors.append("exception_state.bae_used_prior_cap_year must be a boolean")
-    if "operating_mode" in raw:
-        mode = str(raw.get("operating_mode") or "").strip().lower()
-        if mode in ("unknown", "over_cap", "below_cap"):
-            state["operating_mode"] = mode
-        else:
-            errors.append("exception_state.operating_mode must be unknown, over_cap, or below_cap")
-    return (None if errors else state), errors
-
-
-def normalize_signing_input(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
+def normalize_signing_input(raw: Any, team: str = "") -> tuple[dict[str, Any] | None, list[str]]:
     if not isinstance(raw, dict):
         return None, ["signing move must be an object"]
     errors: list[str] = []
+    unknown_keys = sorted(set(raw) - SIGNING_INPUT_KEYS)
+    if unknown_keys:
+        errors.append("unknown signing input key(s): " + ", ".join(unknown_keys))
+    kind = str(raw.get("kind") or "signing").strip().lower()
+    if kind != "signing":
+        errors.append(f"signing validation received kind '{kind}'")
     amount = _strict_integer(raw.get("amount"))
     if amount is None or amount <= 0:
         errors.append("signing amount must be a positive integer")
@@ -314,14 +281,10 @@ def normalize_signing_input(raw: Any) -> tuple[dict[str, Any] | None, list[str]]
     salary_schedule, schedule_errors = _normalize_salary_schedule(
         raw.get("salary_schedule"), amount, years)
     errors.extend(schedule_errors)
-    if salary_schedule is not None and mechanism != "minimum":
-        errors.append("salary_schedule exact annual shape validation is supported only for mechanism=minimum in signing validation v1")
-    if raw.get("prior_team") not in (None, ""):
-        errors.append("prior_team cannot be consumed by signing validation v1; omit it or use a supported mechanism input")
-    status = str(raw.get("free_agent_status") or "").strip().lower()
-    if status and status != "unknown":
-        errors.append("free_agent_status cannot be consumed by signing validation v1 because Bird-family validation is unsupported")
-    if bool(raw.get("replaces_cap_hold")):
+    replaces_cap_hold = raw.get("replaces_cap_hold", False)
+    if not isinstance(replaces_cap_hold, bool):
+        errors.append("replaces_cap_hold must be a boolean")
+    elif replaces_cap_hold:
         errors.append("replaces_cap_hold requires exact cap-hold ledger state and is unsupported in signing validation v1")
     player = str(raw.get("player") or raw.get("label") or " signing").strip()
     signing_date = str(raw.get("signing_date") or "")
@@ -332,6 +295,7 @@ def normalize_signing_input(raw: Any) -> tuple[dict[str, Any] | None, list[str]]
             inseason_timing = parsed_signing_date.month not in (7, 8, 9)
         except ValueError:
             errors.append("signing_date must be YYYY-MM-DD")
+    context = normalize_declared_context(raw, errors)
     move = {
         "player": player, "amount": amount or 0, "years": years or 1,
         "mechanism": mechanism, "years_defaulted": years_defaulted,
@@ -341,7 +305,12 @@ def normalize_signing_input(raw: Any) -> tuple[dict[str, Any] | None, list[str]]
         "salary_schedule": salary_schedule,
         "signing_date": signing_date,
         "inseason_timing_approximation": inseason_timing,
+        "unknown_input_keys": unknown_keys,
+        "scenario_wrapper_keys": sorted(set(raw) & {"kind", "label", "season"}),
+        "unconsumed_wrapper_keys": ["season"] if "season" in raw else [],
+        **context,
     }
+    errors.extend(enrich_free_agent_context(move, team))
     return move, errors
 
 
@@ -423,41 +392,24 @@ def second_year_minimum_salary(years_of_service: int, season: str,
     return scale[min(10, max(1, years_of_service + 1))]
 
 
-def _maximum_salary(move: dict[str, Any], lines: dict[str, Any]) -> int | None:
-    yos = move.get("years_of_service")
-    if yos is None:
-        return None
-    rate = 0.25 if yos < 7 else 0.30 if yos < 10 else 0.35
-    tier_max = int(round(lines["cap"] * rate))
-    prior = move.get("prior_salary")
-    if prior:
-        return max(tier_max, int(round(prior * 1.05)))
-    return tier_max
-
-
 def _generic_checks(move: dict[str, Any], lines: dict[str, Any],
                     season: str) -> tuple[dict[str, str], list[str], list[str]]:
     checks: dict[str, str] = {}
     failures: list[str] = []
     missing: list[str] = []
     amount = move["amount"]
-    amount_with_bonus = amount + move["unlikely_bonus"]
+    move["unresolved_dependencies"] = []
     if move["years"] > 4:
         checks["term"] = "failed"
         failures.append("new external signing term cannot exceed four seasons")
     else:
         checks["term"] = "passed"
-    maximum = _maximum_salary(move, lines)
-    if maximum is None:
-        checks["maximum_salary"] = "unknown"
-        missing.append("years_of_service")
-    elif amount_with_bonus > maximum:
-        checks["maximum_salary"] = "failed"
-        failures.append(
-            f"first-year salary plus unlikely bonuses (${amount_with_bonus:,}) "
-            f"exceeds the player's approximate Article II maximum (${maximum:,})")
-    else:
-        checks["maximum_salary"] = "passed"
+    maximum = maximum_salary_check(move, lines)
+    move["maximum_salary_validation"] = maximum
+    checks["maximum_salary"] = str(maximum["state"])
+    missing.extend(maximum.get("missing_inputs") or [])
+    if maximum["state"] == "failed":
+        failures.append(str(maximum["failure"]))
     yos = move.get("years_of_service")
     minimum = minimum_salary(yos, season, lines) if yos is not None else None
     if yos is None or minimum is None:
@@ -476,6 +428,28 @@ def _generic_checks(move: dict[str, Any], lines: dict[str, Any],
     else:
         checks["unlikely_bonus"] = "not_represented"
         missing.append("unlikely_bonus_amount")
+    offer_sheet = evaluate_offer_sheet(move)
+    move["offer_sheet_validation"] = offer_sheet
+    checks["offer_sheet_term"] = str(offer_sheet["state"])
+    if offer_sheet["state"] == "failed":
+        failures.append(str(offer_sheet["failure"]))
+    elif offer_sheet["state"] == "unknown":
+        move["unresolved_dependencies"].append({
+            "dependency": "offer_sheet_minimum_term",
+            "key": "maximum_qualifying_offer_received",
+            "state": "unknown",
+        })
+    option = evaluate_option_dependency(move)
+    move["option_dependency_validation"] = option
+    checks["option_dependency"] = str(option["state"])
+    if option["state"] == "failed":
+        failures.append(str(option["failure"]))
+    elif option["state"] == "unknown":
+        move["unresolved_dependencies"].append({
+            "dependency": "prior_option_decision",
+            "key": "option_decision",
+            "state": "unknown",
+        })
     return checks, failures, missing
 
 
@@ -496,13 +470,57 @@ def _candidate(mechanism: str, ok: bool, reason: str = "", *,
     }
 
 
+def _team_salary_hit(move: dict[str, Any]) -> int:
+    return int(move.get("team_salary_hit") or move["amount"])
+
+
+def _shape_constrained_candidates(move: dict[str, Any],
+                                  candidates: dict[str, dict[str, Any]]
+                                  ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    adjusted: dict[str, dict[str, Any]] = {}
+    evaluations: dict[str, dict[str, Any]] = {}
+    for mechanism, candidate in candidates.items():
+        shape = evaluate_annual_salary_shape(move, mechanism)
+        evaluations[mechanism] = shape
+        out = dict(candidate)
+        if candidate["ok"] and shape["state"] == "failed":
+            out["ok"] = False
+            out["reason"] = str(shape["failure"])
+            out["refs"] = list(dict.fromkeys(
+                list(candidate.get("refs") or []) + list(shape.get("cba_refs") or [])))
+        adjusted[mechanism] = out
+    return adjusted, evaluations
+
+
+def _record_shape_validation(move: dict[str, Any], mechanism: str,
+                             checks: dict[str, str], missing: list[str],
+                             evaluations: dict[str, dict[str, Any]]) -> None:
+    shape = evaluations.get(mechanism)
+    if shape is None and mechanism == "auto":
+        shape = next((evaluation for evaluation in evaluations.values()
+                      if evaluation["state"] == "passed"), None)
+    if shape is None:
+        shape = evaluate_annual_salary_shape(move, mechanism)
+    move["annual_salary_change_validation"] = shape
+    checks["annual_salary_change"] = str(shape["state"])
+    if shape.get("missing_input") and "salary_schedule" not in missing:
+        missing.append("salary_schedule")
+    if shape["state"] == "unknown":
+        move.setdefault("unresolved_dependencies", []).append({
+            "dependency": "annual_salary_change_basis",
+            "key": "raise_basis",
+            "state": "unknown",
+        })
+
+
 def _cap_room_candidate(move: dict[str, Any], payroll_before: int,
                         lines: dict[str, Any]) -> dict[str, Any]:
     room = max(0, lines["cap"] - payroll_before)
-    if move["amount"] > room:
+    hit = _team_salary_hit(move)
+    if hit > room:
         return _candidate(
             "cap_room", False,
-            f"insufficient cap room: first-year salary ${move['amount']:,} "
+            f"insufficient cap room: first-year team-salary hit ${hit:,} "
             f"exceeds available room ${room:,}; team has no cap room for this signing",
             refs=MECHANISM_REFS["cap_room"])
     return _candidate(
@@ -600,7 +618,7 @@ def _exception_candidate(mechanism: str, move: dict[str, Any], team: str,
         lines, season=season, exception_amounts=exception_amounts)[mechanism]
     refs = list(rule["refs"])
     used_key = str(rule["used_key"])
-    use_amount = move["amount"] + move["unlikely_bonus"]
+    use_amount = _team_salary_hit(move) + move["unlikely_bonus"]
     remaining = int(rule["amount"]) - int(state.get(used_key) or 0)
     capacity = int(rule["amount"])
     if use_amount > remaining:
@@ -637,7 +655,7 @@ def _exception_candidate(mechanism: str, move: dict[str, Any], team: str,
             "bi-annual exception may not be used in consecutive Salary Cap Years",
             exception_remaining=remaining, refs=refs,
             exception_amount=capacity)
-    post_move = payroll_before + move["amount"]
+    post_move = payroll_before + _team_salary_hit(move)
     if mechanism == "tmle" and post_move <= lines["apron1"]:
         return _candidate(
             mechanism, False,
@@ -680,7 +698,7 @@ def _candidate_map(move: dict[str, Any], team: str, payroll_before: int,
                    active_hard_caps: list[str],
                    exception_amounts: dict[str, int],
                    team_salary_before: int | None = None) -> dict[str, dict[str, Any]]:
-    post_move = payroll_before + move["amount"]
+    post_move = payroll_before + _team_salary_hit(move)
     room_basis = payroll_before if team_salary_before is None else int(team_salary_before)
     active_failure = active_hard_cap_failure(
         post_move, active_hard_caps, lines, transaction="signing")
@@ -735,7 +753,7 @@ def _result(move: dict[str, Any], *, outcome: str, selected: str | None,
             exception_amounts_source: str = "supplied season exception amounts"
             ) -> dict[str, Any]:
     evaluation = evaluation or {}
-    post_move = payroll_before + move["amount"]
+    post_move = payroll_before + _team_salary_hit(move)
     trigger = str(evaluation.get("hard_cap_trigger") or "")
     apron_key = "apron2" if trigger == "second apron" else "apron1"
     legal = outcome in ("legal_exact", "legal_approximation")
@@ -759,7 +777,7 @@ def _result(move: dict[str, Any], *, outcome: str, selected: str | None,
     if (season_start is not None and not 2023 <= season_start <= 2026
             and move.get("years_of_service") is not None):
         advisory.append("future minimum salaries use chained year-over-year cap-ratio scaling rounded half-up to whole dollars; intermediate future caps use Dime's disclosed projection path, not league-official values")
-    use_amount = move["amount"] + move["unlikely_bonus"]
+    use_amount = _team_salary_hit(move) + move["unlikely_bonus"]
     exception_use = None
     if legal and selected in EXCEPTION_RULES:
         exception_use = {"mechanism": selected, "amount": use_amount}
@@ -785,6 +803,17 @@ def _result(move: dict[str, Any], *, outcome: str, selected: str | None,
         "blocking_issues": list(blocking), "advisory_issues": advisory,
         "missing_inputs": list(dict.fromkeys(missing_inputs)),
         "validation_checks": checks,
+        "team_salary_hit": _team_salary_hit(move),
+        "minimum_reimbursement": dict(move.get("minimum_reimbursement") or {}),
+        "annual_salary_change": dict(move.get("annual_salary_change_validation") or {}),
+        "free_agent_context": dict(move.get("free_agent_context") or {}),
+        "offer_sheet_validation": dict(move.get("offer_sheet_validation") or {}),
+        "option_dependency_validation": dict(move.get("option_dependency_validation") or {}),
+        "maximum_salary_validation": dict(move.get("maximum_salary_validation") or {}),
+        "unresolved_dependencies": list(move.get("unresolved_dependencies") or []),
+        "unknown_input_keys": list(move.get("unknown_input_keys") or []),
+        "scenario_wrapper_keys": list(move.get("scenario_wrapper_keys") or []),
+        "unconsumed_wrapper_keys": list(move.get("unconsumed_wrapper_keys") or []),
         "cba_refs": list(evaluation.get("refs") or []),
         "salary_basis": "approximate_salary_ledger_not_exact_apron_team_salary",
         "exception_amount_basis": _exception_basis(
@@ -802,7 +831,8 @@ def _input_error_result(raw: Any, errors: list[str]) -> dict[str, Any]:
             if isinstance(raw, dict) else "signing",
             "amount": 0, "years": 0, "mechanism": "unknown",
             "years_defaulted": False, "unlikely_bonus": 0,
-            "unlikely_bonus_declared": False}
+            "unlikely_bonus_declared": False,
+            "unknown_input_keys": sorted(set(raw) - SIGNING_INPUT_KEYS) if isinstance(raw, dict) else []}
     result = _result(
         move, outcome="unknown", selected=None, inference="input_error",
         candidates={}, evaluation=None, blocking=errors, checks={},
@@ -863,9 +893,12 @@ def validate_signing(raw: Any, *, team: str, payroll_before: int,
         lines = dict(CAP)
     else:
         lines = dict(lines)
-    move, input_errors = normalize_signing_input(raw)
+    move, input_errors = normalize_signing_input(raw, team=team)
     if move is None or input_errors:
         return _input_error_result(raw, input_errors)
+    reimbursement = minimum_reimbursement_fields(move, minimum_salary, season, lines)
+    move["minimum_reimbursement"] = reimbursement
+    move["team_salary_hit"] = int(reimbursement["cap_hit"])
     if exception_state is not None:
         state_seed = exception_state
     elif isinstance(raw, dict) and "exception_state" in raw:
@@ -884,7 +917,9 @@ def validate_signing(raw: Any, *, team: str, payroll_before: int,
         move, team, payroll_before, lines, state, season,
         list(active_hard_caps or []), normalized_amounts,
         team_salary_before=team_salary_before)
+    candidates, shape_evaluations = _shape_constrained_candidates(move, candidates)
     mechanism = move["mechanism"]
+    _record_shape_validation(move, mechanism, checks, missing, shape_evaluations)
     if generic_failures:
         return _result(
             move, outcome="illegal", selected=None, inference="not_applicable",
