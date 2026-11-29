@@ -110,6 +110,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 |---|---|---|
 | `silver_bbref_awards` | Historical award voting: SEASON, AWARD, RANK, PLAYER, POINTS_WON, AWARD_SHARE, VOTES_FIRST — 1976-77 onward. | Winners before 1976-77; current-season projections. |
 | `silver_leaders_pts` / `_reb` / `_ast` / `_stl` / `_blk` / `_dreb` / `_fg_pct` | Per-category season leaderboards (RANK, PLAYER, TEAM, counting stats) spanning 2019-20 through 2026-27 including the current season. | Custom per-game floors or blends — compute from `silver_hist_player_seasons` instead. |
+| `silver_hist_player_seasons` | Per-player-per-season shooting/counting lines for historical seasons — IMPORTANT GRAIN: counting stats (fg3m/fg3a/fgm/fga/ftm/fta) are PER-GAME rates, not season totals, so a season-volume threshold like "FG3A >= 40" means `fg3a * gp >= 40` and season totals are `rate * gp`; keyed by player_id + `_season` with lowercase columns. | Per-possession or playtype detail — use the shot/pbp tables. |
 
 ## Seasons, standings & schedule
 
