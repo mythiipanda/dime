@@ -1413,10 +1413,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 const rejectedText = rejected.blocks.map(block => block.text).join("\n\n").trim().length;
                                 const acceptedArtifacts = submission.artifacts?.length ?? 0;
                                 const rejectedArtifacts = rejected.artifacts?.length ?? 0;
-                                if (rejectedArtifacts > acceptedArtifacts && rejectedText > acceptedText) {
+                                if (rejectedText > acceptedText && rejectedArtifacts >= acceptedArtifacts) {
                                     submission = {
                                         ...rejected,
-                                        omitted: [...(rejected.omitted ?? []), "restored the richer audit-rejected draft: the accepted submission was strictly smaller in both prose and artifacts"]
+                                        omitted: [...(rejected.omitted ?? []), "restored the richer audit-rejected draft: the accepted submission was smaller in prose without adding artifacts"]
                                     };
                                 }
                             }
@@ -1862,11 +1862,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         break;
                     }
                     const replayReasoning = reasoning ? { reasoning } : {};
-                    if (!acceptedSubmission && lastRejectedSubmission) {
-                        const rejectedText = lastRejectedSubmission.blocks.map(block => block.text).join("\n\n");
-                        if (rejectedText.trim().length > text.trim().length * 1.5)
-                            acceptedSubmission = lastRejectedSubmission;
-                    }
+                    if (!acceptedSubmission && lastRejectedSubmission)
+                        acceptedSubmission = lastRejectedSubmission;
                     if (!acceptedSubmission && session) {
                         const validateSalvaged = (input: unknown): AnswerSubmission | undefined => {
                             try {
