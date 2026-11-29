@@ -555,7 +555,8 @@ const STATS_VOCABULARY: Record<string, StatTerm> = {
     plus_minus: { ask: ["plus minus", "plus-minus", "+/-", "on off", "on-off"], present: ["plus minus", "plus-minus", "+/-", "plus_minus", "on off", "on-off"] },
     salary: { ask: ["salary", "salaries", "cap hit", "contract value"], present: ["salary", "salaries", "cap hit", "contract"] },
     cap_hold: { ask: ["cap hold", "cap holds"], present: ["cap hold", "cap_hold"] },
-    roster_names: { ask: ["roster", "roster names", "players on", "rotation", "lineup", "depth chart"], present: ["roster", "player", "players", "player_name", "lineup", "rotation"] },
+    roster_names: { ask: ["roster", "roster names", "players on", "rotation", "lineup", "depth chart", "roster strength"], present: ["roster", "player", "players", "player_name", "lineup", "rotation"] },
+    cap_state: { ask: ["cap situation", "cap picture", "cap position", "cap room", "cap space", "cap sheet", "cap flexibility", "team card"], present: ["cap", "payroll", "salary"] },
     draft_picks: { ask: ["draft picks", "draft capital", "first round pick", "second round pick"], present: ["pick", "draft", "round"] },
 };
 
@@ -585,17 +586,48 @@ export function isCapAsk(question: string | undefined): boolean {
     return CAP_ASK_VOCABULARY.some(form => STAT_TERM_BOUNDARY(form).test(normalized));
 }
 
+const QUOTED_SPAN_RE = /"[^"]*"/g;
+const WEAK_ASK_FORMS = new Set([
+    "rotation", "lineup", "depth chart", "roster", "players on",
+    "games", "minutes", "wins", "scoring", "shooting",
+]);
+const DATA_CONTEXT_RE = /\b(?:how many|how much|how deep|how long|how often|top|most|best|worst|rank|ranks|ranked|ranking|leader|leaders|leading|compare|compared|comparing|comparison|versus|vs\.?|per game|averages?|list|highest|lowest|deepest)\b/i;
+const ENTITY_PROXIMAL_RE = /(?:[A-Z][a-z]+(?:'s|s')?\s+(?:rotation|lineup|lineups|roster|depth))|(?:(?:rotation|lineup|lineups|roster|depth)\s+(?:of|for)\s+(?:the\s+)?[A-Z])/;
+
+function stripQuotedSpans(question: string): string {
+    return question.replace(QUOTED_SPAN_RE, " ");
+}
+
+function hasDataContext(question: string): boolean {
+    if (DATA_CONTEXT_RE.test(question))
+        return true;
+    return ENTITY_PROXIMAL_RE.test(question);
+}
+
 export function isDataAsk(question: string | undefined): boolean {
     if (!question)
         return false;
-    if ((question.match(WAREHOUSE_TABLE_RE) ?? []).length > 0)
+    const stripped = stripQuotedSpans(question);
+    if ((stripped.match(WAREHOUSE_TABLE_RE) ?? []).length > 0)
         return true;
-    if ((question.match(EVIDENCE_ANCHOR_RE) ?? []).some(token => !ASK_STOPWORDS.has(token.toLowerCase())))
+    if ((stripped.match(EVIDENCE_ANCHOR_RE) ?? []).some(token => !ASK_STOPWORDS.has(token.toLowerCase()) && token.toLowerCase() !== "nba"))
         return true;
-    for (const term of Object.values(STATS_VOCABULARY))
-        if (term.ask.some(form => STAT_TERM_BOUNDARY(form).test(question)))
+    let weakMatch = false;
+    for (const term of Object.values(STATS_VOCABULARY)) {
+        for (const form of term.ask) {
+            const plural = form.endsWith("s") ? form : form + "s";
+            if (!STAT_TERM_BOUNDARY(form).test(stripped) && !STAT_TERM_BOUNDARY(plural).test(stripped))
+                continue;
+            if (WEAK_ASK_FORMS.has(form)) {
+                weakMatch = true;
+                continue;
+            }
             return true;
-    return false;
+        }
+    }
+    if (!weakMatch)
+        return false;
+    return hasDataContext(stripped);
 }
 
 export function auditMetricCoverage(
