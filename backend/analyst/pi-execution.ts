@@ -1158,22 +1158,32 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let wake: (() => void) | undefined;
             let finished = false;
             const emit = (event: AnalystEvent) => { events.push(event); wake?.(); };
+            const runStartedAt = Date.now();
+            const hostLog = (event: string, fields: Record<string, unknown> = {}) => {
+                try {
+                    process.stdout.write(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }) + "\n");
+                } catch { }
+            };
             let acceptedSubmission: AnswerSubmission | undefined;
             let lastRejectedSubmission: AnswerSubmission | undefined;
             let answerEmitted = false;
             let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
+            const withCompiledLink = <S extends AnswerSubmission>(submission: S): S => {
+                if (!compiledReportLink)
+                    return submission;
+                const link = compiledReportLink;
+                const artifacts = [...(submission.artifacts ?? [])];
+                if (artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
+                    return submission;
+                return { ...submission, artifacts: [...artifacts, { kind: "report_link", title: link.title, object_id: link.object_id }] as AnswerSubmission["artifacts"] };
+            };
             const emitAcceptedAnswer = () => {
                 if (answerEmitted || !acceptedSubmission)
                     return;
                 answerEmitted = true;
-                if (compiledReportLink) {
-                    const link = compiledReportLink;
-                    const artifacts = [...(acceptedSubmission.artifacts ?? [])];
-                    if (!artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
-                        artifacts.push({ kind: "report_link", title: link.title, object_id: link.object_id });
-                    acceptedSubmission = { ...acceptedSubmission, artifacts };
-                }
+                acceptedSubmission = withCompiledLink(acceptedSubmission);
                 const canonicalText = acceptedSubmission.blocks.map(block => block.text).join("\n\n");
+                hostLog("answer", { path: "funnel", chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
                 emit({ type: "answer", text: canonicalText, submission: acceptedSubmission });
             };
             const onAbort = () => { emitAcceptedAnswer(); controller.abort(); };
@@ -1229,6 +1239,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (!Value.Check(analystContextSchema, input) || !input.q.trim())
                         throw new Error("Invalid product context");
                     const start = input;
+                    hostLog("run_start", { question_chars: typeof start?.q === "string" ? start.q.length : 0 });
                     const compileInput = (input as { compile?: { identity?: CompileIdentity; objects?: unknown; readRunArtifacts?: unknown } }).compile;
                     const compileContext = compileInput && compileInput.identity && compileInput.objects && typeof compileInput.readRunArtifacts === "function"
                         ? compileInput as { identity: CompileIdentity; objects: import("./object-store.js").ObjectStore; readRunArtifacts: (identity: CompileIdentity, runId: string) => unknown[] | null }
@@ -1383,7 +1394,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 (compiled) => {
                                     compiledReportLink = compiled;
                                     emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
-                                }
+                                },
+                                () => (start.submissions ?? []).flatMap(entry =>
+                                    (entry.submission.artifacts ?? []).map((artifact, index) => ({
+                                        run_id: entry.run_id,
+                                        artifact_index: index,
+                                        title: typeof objectValue(artifact)?.title === "string" ? String(objectValue(artifact)?.title).slice(0, 80) : "analysis artifact"
+                                    }))
+                                )
                             ), tracker)] : []),
                         ],
                         onSkillLoad: () => {
@@ -1651,7 +1669,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     }
                     if (acceptedSubmission) {
                         if (!answerEmitted) {
+                            acceptedSubmission = withCompiledLink(acceptedSubmission);
                             const canonicalText = acceptedSubmission.blocks.map(b => b.text).join("\n\n");
+                            hostLog("answer", { path: "accepted", chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
                             emit({ type: "answer", text: canonicalText, submission: acceptedSubmission, ...replayReasoning });
                             answerEmitted = true;
                         }
@@ -1666,7 +1686,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             emit({ type: "tool_call", name: "submit_answer_audit" });
                             emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ no_evidence_on_data_ask: [ZERO_EVIDENCE_DATA_ASK_FLAG] }) });
                             answerEmitted = true;
-                            emit({ type: "answer", text, submission: { blocks: [{ text, anchors: [] }], omitted: [ZERO_EVIDENCE_DATA_ASK_FLAG] }, ...replayReasoning });
+                            emit({ type: "answer", text, submission: withCompiledLink({ blocks: [{ text, anchors: [] }], omitted: [ZERO_EVIDENCE_DATA_ASK_FLAG] }), ...replayReasoning });
                         } else {
                             emit({ type: "answer", text, ...replayReasoning });
                         }
@@ -1699,7 +1719,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         if (upgrade && upgrade.blocks.map(block => block.text).join("\n\n") !== acceptedSubmission?.blocks.map(block => block.text).join("\n\n")) {
                             acceptedSubmission = upgrade;
                             emittedFromNarration = false;
-                            emit({ type: "answer", text: upgrade.blocks.map(block => block.text).join("\n\n"), submission: upgrade });
+                            emit({ type: "answer", text: upgrade.blocks.map(block => block.text).join("\n\n"), submission: withCompiledLink(upgrade) });
                         }
                     }
                     if (!answerEmitted && !controller.signal.aborted) {
@@ -1708,6 +1728,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         const failureError = failureKind === "quota" && !isRateLimitEvidence(rawErrorText)
                             ? new Error("the model provider's rate limit or quota was exhausted mid-run")
                             : error;
+                        hostLog("failure", { kind: failureKind, ms: Date.now() - runStartedAt });
                         emit({ type: "failure", kind: failureKind, message: safeFailureMessage(failureKind, failureError, modelApiKey) });
                     }
                 }

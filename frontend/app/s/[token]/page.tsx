@@ -3,6 +3,7 @@ import { BACKEND } from "@/lib/chat";
 import { loadSharedScenario } from "@/lib/shared";
 import { SharedArtifactView, SharedReportView, SharedScenarioNotice, SharedScenarioView, SharedThreadView, SharedTradeView } from "@/components/dime/views/SharedScenarioView";
 import { SharedBoardView } from "@/components/dime/views/SharedBoardView";
+import { SharedRankedBoardView } from "@/components/dime/views/SharedRankedBoardView";
 
 export const dynamic = "force-dynamic";
 
@@ -21,8 +22,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const state = await loadSharedScenario(BACKEND, token);
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
   const metadataBase = siteUrl ? { metadataBase: new URL(siteUrl) } : {};
-  if (state.status === "ok" || state.status === "ok-trade" || state.status === "ok-thread" || state.status === "ok-board" || state.status === "ok-artifact" || state.status === "archived") {
-    const label = state.status === "ok-trade" ? "trade construction" : state.status === "ok-thread" ? "analysis thread" : state.status === "ok-board" ? "board" : state.status === "ok-artifact" ? "artifact" : "cap scenario";
+  if (state.status === "ok" || state.status === "ok-trade" || state.status === "ok-thread" || state.status === "ok-board" || state.status === "ok-ranked-board" || state.status === "ok-artifact" || state.status === "archived") {
+    const label = state.status === "ok-trade" ? "trade construction" : state.status === "ok-thread" ? "analysis thread" : state.status === "ok-board" || state.status === "ok-ranked-board" ? "board" : state.status === "ok-artifact" ? "artifact" : "cap scenario";
     const title = `${state.object.title} — dime shared ${label}`;
     const description = OG_DESCRIPTIONS[label] ?? "Shared from dime — an AI analyst workbench for NBA data.";
     return {
@@ -59,6 +60,8 @@ export default async function SharedScenarioPage({ params }: Params) {
       return <SharedThreadView object={state.object} transcript={state.transcript} />;
     case "ok-board":
       return <SharedBoardView object={state.object} board={state.board} metrics={state.metrics} pins={state.pins} />;
+    case "ok-ranked-board":
+      return <SharedRankedBoardView object={state.object} token={token} />;
     case "ok-artifact":
       return <SharedArtifactView object={state.object} artifact={state.artifact} evidence={state.evidence} capturedAt={state.captured_at} unavailable={state.unavailable} />;
     case "archived":

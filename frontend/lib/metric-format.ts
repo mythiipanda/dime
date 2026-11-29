@@ -13,12 +13,16 @@ export function formatHeadlineMetric(value: unknown, unit: string | undefined): 
     const dollars = unit === "usd_millions" ? num * 1_000_000 : num;
     const abs = Math.abs(dollars);
     const sign = dollars < 0 ? "-" : "";
+    if (abs >= 1_000_000_000_000) return `${sign}$${(abs / 1_000_000_000_000).toFixed(1)}T`;
+    if (abs >= 1_000_000_000) return `${sign}$${(abs / 1_000_000_000).toFixed(1)}B`;
     if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
     if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(0)}K`;
     return `${sign}$${abs.toFixed(0)}`;
   }
   if (Number.isInteger(num)) {
     const abs = Math.abs(num);
+    if (abs >= 1_000_000_000_000) return `${(num / 1_000_000_000_000).toFixed(1)}T`;
+    if (abs >= 1_000_000_000) return `${(num / 1_000_000_000).toFixed(1)}B`;
     if (abs >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`;
     if (abs >= 10_000) return num.toLocaleString("en-US");
     return String(value);

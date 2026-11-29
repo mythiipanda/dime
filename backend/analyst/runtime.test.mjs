@@ -250,6 +250,7 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_trade_legality",
       "get_trade_value",
       "get_draft_capital",
+      "get_pick_value",
       "get_trade_partners",
       "get_trade_targets",
       "get_value_contracts",
@@ -398,7 +399,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
   const pid = bridge.pid;
   try {
     const toolMap = new Map(bridge.tools.map(t => [t.name, t]));
-    assert.equal(bridge.tools.length, 119);
+    assert.equal(bridge.tools.length, 120);
     assert.equal(bridge.tools.length, ANALYST_TOOL_NAMES.length);
     assert.deepEqual(new Set(bridge.tools.map(t => t.name)), new Set(ANALYST_TOOL_NAMES));
 
@@ -1281,6 +1282,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_trade_partners: { player: "Jaylen Brown", season: "2026-27" },
       get_trade_targets: { need: "defensive wing", position: "wing", max_salary: 20000000, team: "MEM" },
       get_draft_capital: { team: "BOS" },
+      get_pick_value: { side_a: "5,18", side_b: "3" },
       get_situational_splits: { entity: "LeBron James" },
       get_playoff_sim: { season: "2023-24", sims: 100 },
       get_playoff_team_ratings: { season: "2023-24", limit: 5 },

@@ -750,16 +750,14 @@ def _resolve_snt_identity(
             "prior_salary": int(salary_row["salary"] or 0)}, None
 
 
-def _resolve_legality_season(con: Any, season: str | None) -> str:
+def _resolve_legality_season(con: Any, season: str | None,
+                             evaluation_day: date | None = None) -> str:
     resolved = str(season or "").strip()
     if resolved:
         return resolved
-    cols = {row[1] for row in con.execute(
-        "PRAGMA table_info(silver_salaries)").fetchall()}
-    explicit = sorted(col for col in cols
-                      if _re.fullmatch(r"SALARY_\d{4}_\d{2}", col))
-    if explicit:
-        return explicit[-1][len("SALARY_"):].replace("_", "-")
+    if evaluation_day is not None:
+        start = evaluation_day.year if evaluation_day.month >= 7 else evaluation_day.year - 1
+        return f"{start}-{(start + 1) % 100:02d}"
     return (_pkg()._salary_vintage(con)[0]
             or _pkg().current_season()
             or _pkg().resolve_season(None))
@@ -845,9 +843,10 @@ def _load_team_sides(teams: list[str], moves: list[dict[str, Any]], con: Any,
 
 def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
                       snt: dict[str, Any] | None,
-                      tpe_rows: list[dict[str, Any]]
+                      tpe_rows: list[dict[str, Any]],
+                      evaluation_day: date | None = None
                       ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    resolved_season = _resolve_legality_season(con, season)
+    resolved_season = _resolve_legality_season(con, season, evaluation_day)
     guard_error = _trade_guard_vintage_error(con, resolved_season)
     if guard_error:
         return None, _trade_error(guard_error)
@@ -1500,7 +1499,7 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
         return _trade_error(evaluation_err)
 
     with _owned_connection(None, read_only=True) as con:
-        state, load_error = _load_trade_state(con, moves, season, snt, tpe_rows)
+        state, load_error = _load_trade_state(con, moves, season, snt, tpe_rows, evaluation_day)
         if load_error or state is None:
             return load_error or _trade_error("could not load trade state")
 
