@@ -3067,7 +3067,11 @@ test("guard chain does not steer or stop same-team lineup volume (dab-v1-189 con
     })) {
       events.push(event);
     }
-    assert.equal(execCount, N);
+    assert.equal(execCount, 7, "first seven calls execute; the eighth is fan-out blocked before execution");
+    assert.ok(
+      events.some((e) => e.type === "tool_call" && e.name === "fanout_block"),
+      "per-turn enumeration escalates to the fan-out block (dab-v1-189's ask is fully covered by two sql_exec sweeps over silver_hist_lineups, so blocking enumeration loses nothing)"
+    );
     assert.equal(
       events.filter((e) => e.type === "tool_call" && e.name === "pool_fanout_steer").length,
       0,
