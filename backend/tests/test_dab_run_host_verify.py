@@ -7,6 +7,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"
 
 import dab_run
 
+import pytest
+
+@pytest.fixture(autouse=True)
+def _bypass_key_preflight(monkeypatch):
+    monkeypatch.setattr(dab_run, "preflight_model_form", lambda model, parsed: [])
+
 
 SS_SAMPLE = """\
 State    Recv-Q   Send-Q     Local Address:Port      Peer Address:Port   Process
