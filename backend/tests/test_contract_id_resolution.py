@@ -110,9 +110,6 @@ def test_positive_team_season_evidence_resolves_despite_contemporary_rivals():
         con.close()
 
 
-||||||| parent of 8402c105 (contracts: compound-surname evidence tokens + rare-surname career-window elimination — resolves David Jones Garcia / Moe Harkless classes)
-
-
 def test_compound_surname_resolves_via_first_family_token():
     con = _evidence_con([
         (1642357, "David Jones Garcia", "SAS", "2025-26"),
