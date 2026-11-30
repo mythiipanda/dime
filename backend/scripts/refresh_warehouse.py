@@ -596,6 +596,7 @@ SEASON_FORMAT_EXEMPTIONS = {
     "silver_prospect_stats": ("^[0-9]{4}$", "class year"),
     "silver_news": ("^news$", "non-seasonal feed"),
 }
+SHOTS_BOXSCORE_MISMATCH_RATE = 0.005
 TEAM_GAMES_COMPLETE_MIN = 60
 TEAM_GAMES_THIN_SLACK = 5
 CONTRACT_PAYROLL_MIN_CAP_RATIO = 0.5
@@ -961,6 +962,32 @@ def check_invariants(warehouse: Path) -> list[str]:
                 problems.append(
                     f"silver_boxscores_ext: {off_ladder} team-games off the minutes "
                     "ladder (240+25 per overtime) — row multiplication or loss")
+
+        shots_cols = cols_of("silver_shots")
+        if ({"GAME_ID", "PLAYER_ID", "SHOT_ATTEMPTED_FLAG", "SHOT_MADE_FLAG",
+             "SHOT_TYPE", "_season"} <= shots_cols
+                and {"GAME_ID", "PLAYER_ID", "fieldGoalsAttempted", "fieldGoalsMade",
+                     "threePointersAttempted", "_season"} <= bs_cols):
+            rows = con.execute(
+                "WITH sh AS ("
+                "SELECT _season, GAME_ID, PLAYER_ID, "
+                "SUM(SHOT_ATTEMPTED_FLAG) fga, SUM(SHOT_MADE_FLAG) fgm, "
+                "SUM(CASE WHEN SHOT_TYPE LIKE '3PT%' THEN SHOT_ATTEMPTED_FLAG ELSE 0 END) tpa "
+                "FROM silver_shots GROUP BY _season, GAME_ID, PLAYER_ID) "
+                "SELECT sh._season, COUNT(*) n, "
+                "SUM(CASE WHEN ABS(sh.fga - bs.fieldGoalsAttempted) > 1 "
+                "OR sh.fgm != bs.fieldGoalsMade "
+                "OR sh.tpa != bs.threePointersAttempted THEN 1 ELSE 0 END) bad "
+                "FROM sh JOIN silver_boxscores bs "
+                "ON bs._season = sh._season AND bs.GAME_ID = sh.GAME_ID "
+                "AND bs.PLAYER_ID = sh.PLAYER_ID "
+                "GROUP BY sh._season").fetchall()
+            for season, n, bad in rows:
+                if n and bad and bad / n > SHOTS_BOXSCORE_MISMATCH_RATE:
+                    problems.append(
+                        f"silver_shots: {bad}/{n} player-games in {season} disagree "
+                        "with boxscore FGA/FGM/3PA beyond tolerance — dropped or "
+                        "duplicated shot rows")
 
         if "PLAYER_ID" in bs_cols:
             bad_players = con.execute(
