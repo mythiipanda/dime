@@ -596,6 +596,9 @@ SEASON_FORMAT_EXEMPTIONS = {
     "silver_prospect_stats": ("^[0-9]{4}$", "class year"),
     "silver_news": ("^news$", "non-seasonal feed"),
 }
+CONTRACT_PAYROLL_MIN_CAP_RATIO = 0.5
+CONTRACT_PAYROLL_MAX_CAP_RATIO = 1.6
+CONTRACT_PAYROLL_ROOM_TOLERANCE = 0.10
 POSS_SUM_MIN = 50.0
 POSS_SUM_MAX = 160.0
 
@@ -819,6 +822,56 @@ def check_invariants(warehouse: Path) -> list[str]:
             if negative:
                 problems.append(
                     f"silver_contracts: {negative} rows with negative SALARY")
+
+        if {"CAP_HIT", "SEASON_YEAR", "TEAM", "PLAYER_ID"} <= contract_cols:
+            current_year = con.execute(
+                "SELECT MAX(SEASON_YEAR) FROM silver_contracts").fetchone()[0]
+            if current_year is not None:
+                payroll_rows = con.execute(
+                    "SELECT TEAM, SUM(CAP_HIT) FROM silver_contracts "
+                    "WHERE SEASON_YEAR = ? GROUP BY TEAM", [current_year]).fetchall()
+                cap_row = con.execute(
+                    "SELECT salary_cap FROM silver_cap_history WHERE season = ?",
+                    [current_year]).fetchone() if "silver_cap_history" in present else None
+                salary_cap = cap_row[0] if cap_row and cap_row[0] else 150_000_000.0
+                lo = CONTRACT_PAYROLL_MIN_CAP_RATIO * salary_cap
+                hi = CONTRACT_PAYROLL_MAX_CAP_RATIO * salary_cap
+                for team, payroll in payroll_rows:
+                    if payroll is None or payroll < lo or payroll > hi:
+                        problems.append(
+                            f"silver_contracts: {team} payroll "
+                            f"{(payroll or 0) / 1e6:.1f}M outside the plausible band "
+                            f"[{lo / 1e6:.0f}M, {hi / 1e6:.0f}M] for season year "
+                            f"{current_year} — contract rows lost, duplicated or misvalued")
+                multi_team = con.execute(
+                    "SELECT COUNT(*) FROM ("
+                    "SELECT PLAYER_ID FROM silver_contracts "
+                    "WHERE SEASON_YEAR = ? AND PLAYER_ID IS NOT NULL AND CAP_HIT > 0 "
+                    "GROUP BY PLAYER_ID HAVING COUNT(DISTINCT TEAM) > 1) z",
+                    [current_year]).fetchone()[0]
+                if multi_team:
+                    problems.append(
+                        f"silver_contracts: {multi_team} players carry positive CAP_HIT "
+                        f"on multiple teams in season year {current_year} — "
+                        "one player must map to exactly one team")
+                room_cols = cols_of("silver_cap_room")
+                if {"TEAM", "CAP_SEASON", "COMMITTED_SALARY"} <= room_cols:
+                    cap_season = f"{current_year - 1}-{str(current_year)[2:]}"
+                    room = {
+                        r[0]: r[1] for r in con.execute(
+                            "SELECT TEAM, COMMITTED_SALARY FROM silver_cap_room "
+                            "WHERE CAP_SEASON = ?", [cap_season]).fetchall()
+                        if r[1] is not None
+                    }
+                    for team, payroll in payroll_rows:
+                        committed = room.get(team)
+                        if committed and payroll is not None and committed > 0:
+                            if abs(payroll - committed) / committed > CONTRACT_PAYROLL_ROOM_TOLERANCE:
+                                problems.append(
+                                    f"silver_contracts: {team} CAP_HIT payroll "
+                                    f"{payroll / 1e6:.1f}M disagrees with cap_room "
+                                    f"committed {committed / 1e6:.1f}M for {cap_season} — "
+                                    "contract or summary table out of sync")
 
         if "Game_ID" in tg_cols:
             bad_ids = con.execute(
