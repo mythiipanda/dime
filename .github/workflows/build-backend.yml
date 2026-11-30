@@ -91,7 +91,7 @@ jobs:
         with:
           hf_token: ${{ secrets.HF_TOKEN }}
       - name: Install backend dependencies
-        run: pip install -r backend/requirements.txt pytest pytest-xdist
+        run: pip install -r backend/requirements.txt pytest pytest-xdist hypothesis
       - name: Run backend test suite
         run: python -m pytest $(ls backend/tests/test_*.py | awk -v n=2 -v i=${{ matrix.shard }} 'NR%n==i') -q -m "not canonical_warehouse" -n 4
   frontend:
