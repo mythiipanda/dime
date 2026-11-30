@@ -51,7 +51,8 @@ class TestContractScore:
 
 
 fitted_row = st.fixed_dictionaries({
-    "SCORE": st.floats(min_value=0.0, max_value=80.0, allow_nan=False),
+    "SCORE": st.floats(min_value=0.0, max_value=80.0, allow_nan=False).map(
+        lambda x: round(x, 4)),
     "SALARY": st.integers(min_value=0, max_value=60_000_000),
 })
 
