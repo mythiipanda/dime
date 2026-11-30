@@ -176,6 +176,47 @@ def _annotation(table: str, column: str) -> dict[str, Any] | None:
     return entry
 
 
+_VOCAB_CACHE: dict[str, dict[str, list[Any]]] = {}
+_VOCAB_SKIP_RE = re.compile(r"(^|_)id$|_id$|^game_|^person$|player_id|game_id", re.IGNORECASE)
+
+
+def column_vocabulary(table: str) -> dict[str, list[Any]]:
+    table = str(table or "").lower()
+    if table in _VOCAB_CACHE:
+        return _VOCAB_CACHE[table]
+    vocab: dict[str, list[Any]] = {}
+    try:
+        from shared import store as _store
+        con = _store.connect(read_only=True)
+        try:
+            rows = con.execute(
+                f"SELECT * FROM {table} LIMIT 2000"
+            ).fetchall()
+            names = [d[0] for d in con.description]
+        finally:
+            con.close()
+        for idx, col in enumerate(names):
+            distinct: list[Any] = []
+            seen: set[str] = set()
+            for row in rows:
+                value = row[idx]
+                if value is None:
+                    continue
+                key = repr(value)
+                if key in seen:
+                    continue
+                seen.add(key)
+                distinct.append(value)
+                if len(distinct) > 12:
+                    break
+            if len(rows) >= 20 and 1 <= len(distinct) <= 12 and len(distinct) <= len(rows) // 4:
+                vocab[str(col)] = sorted(distinct, key=str)[:12]
+    except Exception:
+        vocab = {}
+    _VOCAB_CACHE[table] = vocab
+    return vocab
+
+
 def annotate_schema(schema: Mapping[str, Any] | None) -> dict[str, Any]:
     tables = (schema or {}).get("tables")
     if not isinstance(tables, Mapping):
@@ -194,6 +235,9 @@ def _annotated_column(table: str, column: str, metadata: Any) -> dict[str, Any]:
     semantics = _annotation(table, column)
     if semantics is not None:
         item["season_semantics"] = semantics
+    vocab = column_vocabulary(table).get(str(column))
+    if vocab is not None:
+        item["sample_values"] = vocab
     return item
 
 
@@ -400,7 +444,10 @@ def _declared_column_semantics(
             semantics["unit"] = unit
         if isinstance(note, str) and note.strip():
             semantics["note"] = note
-        if "unit" in semantics or "note" in semantics:
+        samples = metadata.get("sample_values")
+        if isinstance(samples, list) and samples:
+            semantics["sample_values"] = samples
+        if "unit" in semantics or "note" in semantics or "sample_values" in semantics:
             declared[output] = semantics
     return declared
 
