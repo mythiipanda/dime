@@ -401,6 +401,70 @@ export function resolveSalvagedArtifacts(
     return { artifacts: out, dropped };
 }
 
+function artifactHeadlineValues(artifact: Record<string, unknown>): string[] {
+    const values: string[] = [];
+    const push = (v: unknown) => {
+        if (typeof v === "number" && Number.isFinite(v)) values.push(String(v));
+        else if (typeof v === "string" && v.trim().length >= 4) values.push(v.trim());
+    };
+    const kind = typeof artifact.kind === "string" ? artifact.kind : "";
+    if (kind === "table" && Array.isArray(artifact.rows))
+        for (const row of artifact.rows.slice(0, 12)) {
+            if (Array.isArray(row)) row.forEach(push);
+            else if (row && typeof row === "object") Object.values(row as Record<string, unknown>).forEach(push);
+        }
+    else if (kind === "compare" && Array.isArray(artifact.rows))
+        for (const row of artifact.rows.slice(0, 15)) {
+            if (row && typeof row === "object") {
+                const r = row as Record<string, unknown>;
+                push(r.a); push(r.b);
+            }
+        }
+    else if (kind === "chart" && Array.isArray(artifact.series))
+        for (const series of artifact.series.slice(0, 6)) {
+            if (series && typeof series === "object") {
+                const s = series as Record<string, unknown>;
+                if (Array.isArray(s.values)) s.values.slice(0, 20).forEach(push);
+            }
+        }
+    else if (kind === "scatter" && Array.isArray(artifact.points))
+        for (const point of artifact.points.slice(0, 15)) {
+            if (point && typeof point === "object") {
+                const p = point as Record<string, unknown>;
+                push(p.label); push(p.x); push(p.y);
+            }
+        }
+    else if (kind === "shot_chart" && Array.isArray(artifact.zones))
+        for (const zone of artifact.zones.slice(0, 15)) {
+            if (zone && typeof zone === "object") {
+                const z = zone as Record<string, unknown>;
+                push(z.att); push(z.pct);
+            }
+        }
+    return values;
+}
+
+export function thinNarrationContentFree(submission: AnswerSubmission): boolean {
+    const artifacts = submission.artifacts ?? [];
+    if (artifacts.length === 0) return false;
+    const headlines: string[] = [];
+    for (const artifact of artifacts) headlines.push(...artifactHeadlineValues(artifact));
+    const numbers = headlines.filter(h => /\d/.test(h) && h.length <= 12);
+    const entities = headlines.filter(h => !/^-?[\d.,%]+$/.test(h) && h.length >= 4);
+    if (numbers.length + entities.length < 3) return false;
+    const narration = submission.blocks.map(block => block.text).join("\n").trim();
+    if (narration.length >= 200) return false;
+    const norm = narration.toLowerCase().replace(/[\s,]+/g, "");
+    const normSpaced = narration.toLowerCase();
+    for (const value of headlines) {
+        const compact = value.toLowerCase().replace(/[\s,]+/g, "");
+        if (compact.length >= 3 && norm.includes(compact)) return false;
+        if (value.length >= 4 && normSpaced.includes(value.toLowerCase())) return false;
+    }
+    return true;
+}
+
+
 export function createSubmitAnswerTool(
     getContextSources: () => SourceRecord[],
     onAccept: (submission: AnswerSubmission) => void,

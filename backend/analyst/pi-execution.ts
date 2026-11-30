@@ -7,7 +7,7 @@ import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
 import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
-import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
+import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, submitAnswerSchema, thinNarrationContentFree, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
@@ -1650,6 +1650,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     };
                     const compositionGate = createCompositionGate();
                     let submitAuditRejections = 0;
+                    let thinNarrationBounces = 0;
                     let zeroEvidenceRepromptUsed = false;
                     let lastAuditRejectionKey = "";
                     const consultedTables = new Set<string>();
@@ -1679,6 +1680,12 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         },
                         (submission) => {
                             compositionGate.recordSubmitAttempt();
+                            if (thinNarrationBounces === 0 && thinNarrationContentFree(submission)) {
+                                thinNarrationBounces += 1;
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "thin_narration" });
+                                return "Not submitted — your prose states none of the figures or names your artifacts carry, so the reader gets an empty answer. Rewrite the blocks to state the findings verbatim: the headline numbers, the names, the verdicts, in plain prose. The artifacts support the answer, they cannot replace it. This correction fires once only — your next submission is accepted regardless.";
+                            }
                             if (submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS)
                                 return null;
                             const submissionKey = JSON.stringify([submission.blocks, submission.artifacts ?? [], submission.omitted ?? []]);

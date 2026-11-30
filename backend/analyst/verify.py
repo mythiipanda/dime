@@ -87,6 +87,7 @@ def run():
                         ("failure-kind", "failure-kind.test.mjs"),
                         ("inventory-boot", "inventory-boot.test.mjs"),
                         ("narrated-submit", "narrated-submit.test.mjs"),
+                        ("thin-narration", "thin-narration.test.mjs"),
                         ("retry-schedule", "retry-schedule.test.mjs"),
                         ("sqlctx-slim", "sqlctx-slim.test.mjs")):
         env = environment(name)
