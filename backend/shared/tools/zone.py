@@ -10,7 +10,8 @@ from ._core import InvalidSeasonError, clamp_season, coerce_team_id, resolve_sea
 TABLE = "silver_hist_shots"
 
 ZONE_RULES: tuple[tuple[str, Any, str], ...] = (
-    ("rim", lambda dist, ax, three: dist < 8.0, "{dist} < 8.0"),
+    ("rim", lambda dist, ax, three: dist < 8.0 and not three,
+     "NOT {three} AND {dist} < 8.0"),
     ("corner_3", lambda dist, ax, three: three and ax >= 220,
      "{three} AND {ax} >= 220"),
     ("atb_3", lambda dist, ax, three: three, "{three}"),
