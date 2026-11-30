@@ -8,8 +8,7 @@ import duckdb
 
 LEADER_TABLES = {
     f"silver_leaders_{cat}": cat for cat in
-    ("pts", "reb", "ast", "stl", "blk", "fg_pct", "ft_pct", "fg3_pct",
-     "fg3m", "fta", "dreb", "oreb", "min", "tov", "pf")
+    ("pts", "reb", "ast", "stl", "blk", "dreb", "fg_pct", "fta", "ft_pct")
 }
 
 

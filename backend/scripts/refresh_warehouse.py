@@ -649,6 +649,8 @@ SEASON_SPAN_EXPECTATIONS = {
     "silver_leaders_blk": ("2024-25", "2026-27"),
     "silver_leaders_dreb": ("2025-26", "2026-27"),
     "silver_leaders_fg_pct": ("2024-25", "2026-27"),
+    "silver_leaders_ft_pct": ("2026-27", "2026-27"),
+    "silver_leaders_fta": ("2026-27", "2026-27"),
     "silver_leaders_pts": ("2019-20", "2026-27"),
     "silver_leaders_reb": ("2024-25", "2026-27"),
     "silver_leaders_stl": ("2024-25", "2026-27"),
