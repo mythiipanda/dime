@@ -178,7 +178,11 @@ def _nth_weekday(year: int, month: int, weekday: int,
                  occurrence: int) -> date:
     first = date(year, month, 1)
     offset = ((weekday - first.weekday()) % 7) + 7 * (occurrence - 1)
-    return first + timedelta(days=offset)
+    out = first + timedelta(days=offset)
+    if out.month != month:
+        raise ValueError(f"no occurrence {occurrence} of weekday {weekday}"
+                         f" in {year}-{month:02d}")
+    return out
 
 
 def _last_weekday(year: int, month: int, weekday: int) -> date:

@@ -1,4 +1,5 @@
 
+import math
 from functools import lru_cache
 from typing import Any
 import polars as pl
@@ -295,7 +296,9 @@ def sample_tier(minutes: object) -> tuple[str, int]:
         mins = float(minutes or 0)
     except (TypeError, ValueError):
         return "small", 0
-    est = int(round(mins * 2))
+    if not math.isfinite(mins):
+        return "small", 0
+    est = int(round(max(-1e9, min(mins, 1e9)) * 2))
     if mins >= 100:
         return "large", est
     if mins >= 50:
