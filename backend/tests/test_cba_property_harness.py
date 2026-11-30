@@ -887,9 +887,6 @@ def test_property_randomized_multi_move_sequences_reconcile_without_fabricated_d
                            check_scenario_case, cases=max(10, CASES // 2))
 
 
-@pytest.mark.xfail(
-    reason="CBA-PROPERTY-DEFECT-1: projection waivers and outgoing trades rematch the static warehouse instead of scenario-owned contracts",
-    strict=True)
 def test_property_scenario_signings_and_acquired_contracts_remain_composable_seeded_shrink():
     run_generated_property("scenario_contract_composability", 116, gen_composable_case,
                            check_composable_case, cases=max(8, CASES // 4))
