@@ -276,6 +276,13 @@ def seeder_timeout_for(name: str) -> int:
 
 
 
+SEEDER_DEPENDS = {
+    "injury_entries": ["injuries_news"],
+    "wowy_derived": ["stints", "boxscores_incremental"],
+    "on_off_derived": ["current_season", "boxscores_incremental"],
+    "four_factors_team": ["current_season"],
+    "repair_shot_names": ["shots", "current_season"],
+}
 SLICE_PARALLEL_SEEDERS = {"stints": 4}
 
 
@@ -384,7 +391,8 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 resume_done: set[str] | None = None,
                 checkpoint: dict | None = None,
                 work_dir: Path | None = None) -> list[str]:
-    failures = []
+    failures: list[str] = []
+    skipped: dict[str, list[str]] = {}
     env = dict(os.environ)
     env["DIME_WAREHOUSE"] = str(warehouse)
     env.setdefault("DIME_ENV", "dev")
@@ -398,6 +406,12 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
             continue
         if resume_done and name in resume_done:
             print(f"=== seeder {name}: skipped (completed before interruption)", flush=True)
+            continue
+        unmet = [d for d in SEEDER_DEPENDS.get(name, [])
+                 if d in failures or d in skipped]
+        if unmet:
+            skipped[name] = unmet
+            print(f"=== seeder {name}: skipped (dependency failed: {', '.join(unmet)})", flush=True)
             continue
         cmd = [sys.executable, str(SCRIPTS_DIR / script)]
         if "--season" in args:
@@ -426,7 +440,7 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 continue
             if prc > 0:
                 failures.append(name)
-                break
+                continue
         print(f"=== seeder {name}: {' '.join(cmd)}", flush=True)
         seeder_started = time.monotonic()
         try:
@@ -436,18 +450,21 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
         except subprocess.TimeoutExpired:
             print(f"seeder {name} timed out after {seeder_timeout_for(name)}s")
             failures.append(name)
-            break
+            continue
         tail = "\n".join((proc.stdout + proc.stderr).splitlines()[-8:])
         print(tail)
         print(f"=== seeder {name}: {time.monotonic() - seeder_started:.1f}s wall rc={proc.returncode}", flush=True)
         if proc.returncode != 0:
             print(f"seeder {name} failed rc={proc.returncode}")
             failures.append(name)
-            break
+            continue
         if checkpoint is not None and work_dir is not None and not dry_run:
             checkpoint.setdefault("completed", []).append(name)
             write_checkpoint(work_dir, checkpoint)
-    return failures
+    if failures or skipped:
+        print(f"seeder summary: {len(failures)} failed ({', '.join(failures) or 'none'}); "
+              f"{len(skipped)} skipped ({'; '.join(f'{k} <- {v}' for k, v in skipped.items()) or 'none'})", flush=True)
+    return failures, skipped
 
 
 FRESHNESS_ALLOWLIST = {
@@ -1352,18 +1369,22 @@ def main(argv: list[str] | None = None) -> int:
         if not args.dry_run:
             write_checkpoint(work_dir, checkpoint)
 
-    failures = [] if args.skip_seed else run_seeders(
-        warehouse, args.season, only, args.dry_run,
-        resume_done=resume_done, checkpoint=checkpoint, work_dir=work_dir)
-    if failures:
+    failures: list[str] = []
+    skipped: dict[str, list[str]] = {}
+    if not args.skip_seed:
+        failures, skipped = run_seeders(
+            warehouse, args.season, only, args.dry_run,
+            resume_done=resume_done, checkpoint=checkpoint, work_dir=work_dir)
+    if failures or skipped:
+        skip_note = '; skipped: ' + ', '.join(skipped) if skipped else ''
         if args.dry_run:
             rollback_copy(warehouse, backup)
-            print(f"FAILED: seeders failed: {', '.join(failures)}")
+            print(f"FAILED: seeders failed: {', '.join(failures)}{skip_note}")
             return 3
-        print(f"FAILED: seeders failed: {', '.join(failures)}; "
+        print(f"FAILED: seeders failed: {', '.join(failures)}{skip_note}; "
               f"partial state kept at {work_dir} — fix the cause and rerun "
-              f"with --resume --work-dir {work_dir} to continue from "
-              f"{len(checkpoint.get('completed') or [])} completed seeders")
+              f"with --resume --work-dir {work_dir} to rerun the "
+              f"{len(failures) + len(skipped)} failed/skipped seeders")
         return 3
 
     if not args.dry_run:
