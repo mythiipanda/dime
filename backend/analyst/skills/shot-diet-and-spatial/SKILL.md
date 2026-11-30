@@ -37,6 +37,19 @@ $$\text{True Shooting Percentage (TS\%)} = \frac{\text{PTS}}{2 \times (\text{FGA
 
 ---
 
+## 1b. Prompt-defined populations override canonical zones
+
+When a request defines its own pool — "midrange meaning two-pointers beyond 4 feet and outside the paint", "corner threes in the last two minutes", a minimum-attempts qualification cut — the canonical zone labels and pre-aggregated splits are the wrong tool. `SHOT_ZONE_BASIC='Mid-Range'` and `silver_zone_splits` implement the *canonical* definition, not the asked one; using them answers a different question and every downstream number is ungrounded.
+
+Implement the stated definition literally on shot-level rows:
+
+- Population filters are WHERE clauses applied *before* ranking or aggregation: a qualification minimum (`at least 100 attempts`) restricts who enters the pool, then you rank inside it. Report the qualifying population size alongside the leaders.
+- Bespoke geometry lives in shot-level tables only: `silver_shots` (current season) and `silver_hist_shots` (multi-season) carry per-shot `shot_distance`/`SHOT_DISTANCE`, coordinates, and value flags — filter `shot_value = 2` for two-pointers, distance strictly greater than a stated cutoff when the prompt says "beyond", and exclude paint rows by zone label (`Restricted Area`, `In The Paint (Non-RA)`) when the prompt says "outside the paint".
+- Player-position pools ("guards", "wings") come from roster/player dimensions, not shot tables — join the position filter in rather than inferring it from shot locations.
+- Pre-aggregated `silver_zone_splits` is acceptable only when the asked population matches a canonical zone exactly; say which definition you used either way.
+
+---
+
 ## 2. Shot Diet Diagnostics
 
 Evaluate a team or player's offensive health using three structural ratios:
