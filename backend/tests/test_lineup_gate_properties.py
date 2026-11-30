@@ -31,7 +31,7 @@ def make_db(lineup_rows, tg_rows):
 
 
 def problems(db):
-    return rw.check_invariants(db)
+    return rw.check_invariants(db, declared=[])
 
 
 def healthy():

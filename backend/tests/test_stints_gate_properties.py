@@ -41,7 +41,7 @@ def clean_game_rows(game_id, max_period, nstints=10):
 
 
 def stints_problems(db):
-    return [p for p in rw.check_invariants(db) if "silver_stints" in p or "poss" in p]
+    return [p for p in rw.check_invariants(db, declared=[]) if "silver_stints" in p or "poss" in p]
 
 
 @given(st.integers(min_value=4, max_value=9))

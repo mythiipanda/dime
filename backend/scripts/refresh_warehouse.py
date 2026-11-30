@@ -694,12 +694,61 @@ def check_uniqueness(warehouse: Path) -> list[str]:
         con.close()
 
 
-def check_invariants(warehouse: Path) -> list[str]:
+def declared_tables() -> list[str]:
+    text = (SCRIPTS_DIR.parent / "shared" / "tools" / "league"
+            / "sql_schema.py").read_text()
+    m = re.search(r"_SQL_TABLES\s*=\s*\[(.*?)\]", text, re.S)
+    if not m:
+        raise RuntimeError("sql_schema.py carries no _SQL_TABLES declaration")
+    return sorted(set(re.findall(r'"(silver_[a-z0-9_]+)"', m.group(1))))
+
+
+def sync_runtime_warehouse(warehouse: Path) -> Path:
+    runtime = warehouse.parent / "warehouse-runtime.duckdb"
+    tmp = warehouse.parent / (runtime.name + ".sync-tmp")
+    shutil.copy2(warehouse, tmp)
+    os.replace(tmp, runtime)
+    return runtime
+
+
+def check_declared_tables(warehouse: Path,
+                          declared: list[str] | None = None) -> list[str]:
     import duckdb
+    if declared is None:
+        declared = declared_tables()
     con = duckdb.connect(str(warehouse), read_only=True)
     try:
         present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
         problems: list[str] = []
+        for table in declared:
+            if table not in present:
+                problems.append(f"{table}: declared table missing from warehouse")
+                continue
+            n = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+            if n == 0:
+                problems.append(f"{table}: declared table present but empty")
+        return problems
+    finally:
+        con.close()
+
+
+def check_invariants(warehouse: Path,
+                     declared: list[str] | None = None) -> list[str]:
+    import duckdb
+    if declared is None:
+        declared = declared_tables()
+    con = duckdb.connect(str(warehouse), read_only=True)
+    try:
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        problems: list[str] = []
+        for table in declared:
+            if table not in present:
+                problems.append(
+                    f"{table}: declared table missing from warehouse")
+            elif con.execute(
+                    f'SELECT COUNT(*) FROM "{table}"').fetchone()[0] == 0:
+                problems.append(
+                    f"{table}: declared table present but empty")
         table_cols = {
             t: {r[0] for r in con.execute(f'DESCRIBE "{t}"').fetchall()}
             for t in present
@@ -1344,6 +1393,17 @@ def main(argv: list[str] | None = None) -> int:
                   "count inflation, missing columns, partial coverage), never "
                   "upstream-excusable; fix the seeder or the data and rerun")
             return 7
+
+        runtime = sync_runtime_warehouse(warehouse)
+        runtime_problems = check_declared_tables(runtime)
+        if runtime_problems:
+            for p in runtime_problems:
+                print(f"  runtime invariant FAILED: {p}")
+            print("FAILED: warehouse-runtime.duckdb failed the declared-tables "
+                  "gate immediately after syncing from the refreshed warehouse — "
+                  "the serving artifact is corrupt, publish REFUSED")
+            return 7
+        print(f"runtime warehouse synced and gated: {runtime}")
 
     from build_data_dictionary import write_dictionary
     dictionary_path = write_dictionary(warehouse)

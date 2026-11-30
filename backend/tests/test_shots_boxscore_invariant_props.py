@@ -26,7 +26,7 @@ def build(shots, boxscores):
 
 
 def flagged(path):
-    return [p for p in refresh_warehouse.check_invariants(path) if "silver_shots" in p]
+    return [p for p in refresh_warehouse.check_invariants(path, declared=[]) if "silver_shots" in p]
 
 
 def fixture(n_players, fga, threes, season="2025-26"):

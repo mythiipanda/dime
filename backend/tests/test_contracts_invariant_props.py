@@ -50,7 +50,7 @@ def roster_rows(n_teams, players_per_team, salary):
 
 
 def caphit_problems(warehouse):
-    return [p for p in refresh_warehouse.check_invariants(warehouse)
+    return [p for p in refresh_warehouse.check_invariants(warehouse, declared=[])
             if ("silver_contracts" in p and "payroll" in p)
             or ("silver_salaries" in p and "multiple teams" in p)]
 
