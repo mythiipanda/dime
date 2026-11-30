@@ -105,7 +105,7 @@ async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc")
 const UVARC_ELIDE_KEEP_RECENT = Math.max(2, Number(process.env.UVARC_ELIDE_KEEP_RECENT ?? 8) || 8);
 const UVARC_ELIDE_MIN_BYTES = Math.max(200, Number(process.env.UVARC_ELIDE_MIN_BYTES ?? 500) || 500);
 
-function elideOldToolResults(messages: unknown[]): { messages: unknown[]; dirty: boolean } {
+export function elideOldToolResults(messages: unknown[]): { messages: unknown[]; dirty: boolean } {
     const toolIdx: number[] = [];
     messages.forEach((message, i) => {
         if (message && typeof message === "object" && (message as Record<string, unknown>).role === "tool")
