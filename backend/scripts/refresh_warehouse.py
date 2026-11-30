@@ -446,8 +446,15 @@ COVERAGE_MIN_RATIO = 0.9
 SEASON_FORMAT_TABLES = [
     "silver_boxscores", "silver_team_games", "silver_stints", "silver_shots",
     "silver_hist_shots", "silver_hist_possessions", "silver_hist_gamelogs",
-    "silver_player_gamelogs",
+    "silver_player_gamelogs", "silver_cap_history", "silver_games_missed",
+    "silver_hist_salaries",
 ]
+SEASON_FORMAT_EXEMPTIONS = {
+    "silver_combine": ("^[0-9]{4}$", "class year"),
+    "silver_draft_boards": ("^[0-9]{4}$", "class year"),
+    "silver_prospect_stats": ("^[0-9]{4}$", "class year"),
+    "silver_news": ("^news$", "non-seasonal feed"),
+}
 POSS_SUM_MIN = 50.0
 POSS_SUM_MAX = 160.0
 
@@ -565,6 +572,17 @@ def check_invariants(warehouse: Path) -> list[str]:
             if bad:
                 problems.append(
                     f"{table}: {bad} season labels outside the YYYY-YY format")
+
+        for table, (pattern, kind) in sorted(SEASON_FORMAT_EXEMPTIONS.items()):
+            if table not in present or "_season" not in cols_of(table):
+                continue
+            bad = con.execute(
+                f'SELECT COUNT(DISTINCT _season) FROM "{table}" '
+                f"WHERE _season !~ '{pattern}'").fetchone()[0]
+            if bad:
+                problems.append(
+                    f"{table}: {bad} _season labels outside the documented "
+                    f"{kind} format {pattern}")
 
         bs_cols = cols_of("silver_boxscores")
         tg_cols = cols_of("silver_team_games")
