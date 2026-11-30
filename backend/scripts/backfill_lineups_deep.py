@@ -1,4 +1,5 @@
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -72,7 +73,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seasons", nargs="+", required=True)
     parser.add_argument("--warehouse",
-                        default="backend/data/warehouse.duckdb")
+                        default=os.environ.get("DIME_WAREHOUSE") or "backend/data/warehouse.duckdb")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
