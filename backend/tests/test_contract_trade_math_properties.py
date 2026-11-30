@@ -90,9 +90,11 @@ class TestContractRegression:
         rows = [dict(r) for r in rows]
         if len({r["SCORE"] for r in rows}) < 2:
             return
+        original_scores = [r["SCORE"] for r in rows]
         slope, _ = _contract_regression(rows)
-        ordered = sorted(rows, key=lambda f: f["SCORE"])
-        preds = [f["PREDICTED"] for f in ordered]
+        paired = sorted(zip(original_scores, (f["PREDICTED"] for f in rows)),
+                        key=lambda t: t[0])
+        preds = [p for _, p in paired]
         if slope > 0:
             assert preds == sorted(preds)
         elif slope < 0:
