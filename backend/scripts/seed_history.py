@@ -92,15 +92,6 @@ def main() -> None:
 
     from shared.sources.base import FetchMeta, FetchResult
 
-    con = store.connect()
-    try:
-        existing = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-        for table in FILES:
-            if table in existing:
-                con.execute(f"DROP TABLE {table}")
-    finally:
-        con.close()
-
     total = 0
     for table, (tag, pattern) in FILES.items():
         staged: list[tuple] = []
@@ -121,8 +112,7 @@ def main() -> None:
                 meta=FetchMeta(source=f"sportsdataverse:{tag}",
                                season=season_label(y)),
             )
-            n = store.save_frame(table, res, entity=f"season:{season_label(y)}",
-                                 replace_season=False)
+            n = store.save_frame(table, res, entity=f"season:{season_label(y)}")
             total += n
             print(f"{table} {season_label(y)}: {n} rows")
     print(f"history rows loaded: {total}")
