@@ -204,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
              if ns.seasons else list(range(FIRST, LAST + 1)))
     done = loaded_seasons()
     nm = name_map()
-    total, matched = 0, 0
+    total = 0
     for y in years:
         if label(y) in done:
             print(f"{label(y)}: already loaded, skip")

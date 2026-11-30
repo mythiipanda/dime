@@ -49,7 +49,6 @@ def main(argv=None) -> int:
     if ns.dry_run:
         print(f"{TABLE} {season}: {frame.height} rows (dry-run)")
         return 0
-    res = FetchResult(frame=frame, meta=FetchMeta(source=SOURCE, season=season))
     n = 0
     for tid in frame.get_column("TEAM_ID").unique().to_list():
         sub = frame.filter(pl.col("TEAM_ID") == tid)

@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 try:
-    from seed_history import BASE, DATA, FILES, fetch, season_label, unify
+    from seed_history import BASE, DATA, FILES, fetch, season_label
 except ImportError:
     from scripts.seed_history import (
         BASE,
@@ -15,7 +15,6 @@ except ImportError:
         FILES,
         fetch,
         season_label,
-        unify,
     )
 
 import polars as pl
