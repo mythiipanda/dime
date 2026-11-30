@@ -718,6 +718,28 @@ def check_invariants(warehouse: Path) -> list[str]:
                     f"silver_boxscores: {bad_players} rows with missing or "
                     "non-positive PLAYER_ID")
 
+        if "silver_stints" in present:
+            stint_cols = {r[0] for r in con.execute(
+                'DESCRIBE "silver_stints"').fetchall()}
+            if {"game_id", "duration_sec", "period_out"} <= stint_cols:
+                rows = con.execute(
+                    "SELECT game_id, SUM(duration_sec), MAX(period_out) "
+                    "FROM silver_stints GROUP BY game_id").fetchall()
+                viol = 0
+                checked = 0
+                for gid, total, maxp in rows:
+                    if maxp is None or int(maxp) < 4:
+                        continue
+                    checked += 1
+                    expect = 2880.0 + max(0, int(maxp) - 4) * 300.0
+                    if abs(float(total) - expect) > 5.0:
+                        viol += 1
+                if checked and viol / checked > 0.005:
+                    problems.append(
+                        f"silver_stints: {viol} of {checked} games have duration_sec "
+                        "sums off the game length by over 5s — stints must tile "
+                        "the full clock")
+
         for cov_t, cov_g, ref_t, ref_g in COVERAGE_PAIRS:
             if cov_t not in present or ref_t not in present:
                 continue
