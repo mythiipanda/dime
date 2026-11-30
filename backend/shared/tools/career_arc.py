@@ -4,8 +4,6 @@ from typing import Any
 from .. import store
 from ..contracts import player_name_key_sql as _player_name_key_sql
 
-END_MIN = 2015
-END_MAX = 2026
 CURRENT_SEASON = "2026-27"
 CURRENT_END_YEAR = 2027
 

@@ -11,7 +11,6 @@ HIST_SEASON_START = "2009-10"
 
 COVERAGE_START = HIST_SEASON_START
 
-COVERAGE_END: str | None = None
 
 _LAST_SEASON_KEY: tuple | None = None
 _LAST_SEASON_VALUE: str | None = None

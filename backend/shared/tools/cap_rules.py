@@ -16,16 +16,6 @@ EXPANDED_TPE_CUSHION_BY_SEASON = {
     "2025-26": 8_527_000,
     "2026-27": 9_096_000,
 }
-EXPANDED_TPE_PROVENANCE = {
-    "rule": ("2023 CBA Article VII Section 6(j)(1)(iv): $7.5 million "
-             "multiplied by the current Salary Cap divided by the 2023-24 "
-             "Salary Cap"),
-    "rule_source": "https://ak-static.cms.nba.com/wp-content/uploads/sites/4/2024/06/2023-NBA-Collective-Bargaining-Agreement-Final.pdf",
-    "rounding": ("seasonal operational values rounded to the nearest $1,000, "
-                 "consistent with league-published exception amounts"),
-    "2024-25_formula_source": "https://official.nba.com/wp-content/uploads/sites/4/2024/11/2024-25-CBA-101.pdf",
-    "2026-27_amount_source": "https://www.hoopsrumors.com/2026/06/salary-cap-tax-line-set-for-2026-27-nba-season.html",
-}
 FROZEN_PICK_OFFSET = 7
 TPE_CUSHION = 250_000
 PAYROLL_PROXY_DISCLOSURE = (
