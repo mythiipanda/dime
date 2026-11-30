@@ -298,7 +298,7 @@ def _column_semantics(table: str, name: str) -> tuple[str, str]:
         if upper in cumulative_units:
             unit, stat = cumulative_units[upper]
             note = (
-                f"cumulative season {stat}; scripts/seed.py loads this table "
+                f"cumulative season {stat}; seed_current_season.load_leaders loads this table "
                 "from nba_stats.leaders, whose LeagueLeaders endpoint defaults "
                 "per_mode48 to PerMode48.default='Totals'"
             )
