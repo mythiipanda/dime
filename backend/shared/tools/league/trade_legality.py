@@ -19,6 +19,7 @@ from ..cap_rules import (
     transition_tpe_active as _transition_tpe_active,
 )
 from ._helpers import _owned_connection, _pkg, declare_money, _warehouse_tables
+from .pick_protections import parse_protection
 from .cap_lines import resolve_cap_lines
 from .cba_cap import (
     SalaryColumnError,
@@ -71,8 +72,9 @@ _SNT_BYC_DISCLOSURE = (
     "exact non-qualifying signing capacity, and exact free-agent team-salary "
     "state are not modeled")
 _PICK_OWNERSHIP_LIMITATIONS = (
-    "protection/swap reconciliation and pooled/conditional picks are not "
-    "modeled; same-year multiple firsts are validated only at year grain "
+    "protections parse into deterministic conveyance rules but draft-slot "
+    "outcomes are unknown at trade time, so protection/swap reconciliation "
+    "and pooled/conditional picks are not modeled; same-year multiple firsts are validated only at year grain "
     "because the leg input does not identify the original team of a "
     "same-year first")
 
@@ -117,10 +119,12 @@ def _leg_picks(leg: dict) -> list[dict[str, Any]]:
             year = int(raw.get("year"))
         except (TypeError, ValueError):
             continue
+        protection = str(raw.get("protection") or "")
         out.append({"year": year,
                     "round": int(raw.get("round", 1) or 1),
                     "swap": bool(raw.get("swap", False)),
-                    "protection": str(raw.get("protection") or "")})
+                    "protection": protection,
+                    "protection_parsed": parse_protection(protection)})
     return out
 
 
