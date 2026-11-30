@@ -6,6 +6,7 @@ import { join, dirname } from "node:path";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const runtimeSource = readFileSync(join(__dirname, "runtime.ts"), "utf8");
+const warehouseGuide = readFileSync(join(__dirname, "skills", "warehouse-guide", "SKILL.md"), "utf8");
 
 test("canonical tool map steers cap audits to silver_cap_room, not named cap tools", () => {
   assert.match(runtimeSource, /sql_exec over silver_cap_room/);
@@ -38,7 +39,7 @@ test("canonical tool map bars web_search for warehouse-covered facts", () => {
 test("load_skill and run_status teaching uses plain direct calls, not the tools. prefix fiction", () => {
   assert.ok(!/await tools\.load_skill/.test(runtimeSource));
   assert.ok(!/await tools\.run_status/.test(runtimeSource));
-  assert.match(runtimeSource, /call load_skill with name 'statistical-modeling' as a plain direct tool call/);
+  assert.match(runtimeSource, /every load_skill call below is a plain direct tool call/);
   assert.match(runtimeSource, /a direct run_status call reports elapsed_ms/);
 });
 
@@ -49,7 +50,7 @@ test("canonical tool map steers cap-history and max-contract asks to silver_cap_
 });
 test("canonical tool map steers five-zone frequency distributions to silver_zone_splits, not the hist_shots zone tools", () => {
   assert.match(runtimeSource, /sql_exec over silver_zone_splits/);
-  assert.match(runtimeSource, /FGA_PCT as the zone's attempt share/);
+  assert.match(warehouseGuide, /FGA_PCT \(the zone's attempt share\)/);
   assert.match(runtimeSource, /different zone binning/);
 });
 test("canonical tool map routes lineup history asks to label-keyed silver_lineups for 2015-16 onward, hist only pre-2015 with end-year encoding stated", () => {
@@ -62,9 +63,10 @@ test("canonical tool map routes lineup history asks to label-keyed silver_lineup
   assert.match(runtimeSource, /Never answer minutes-or-rating lineup asks from get_lineup_stats/);
 });
 
-test("canonical tool map steers combine-measurement asks to silver_combine", () => {
+test("canonical tool map steers combine-measurement asks to silver_combine, column detail reachable in warehouse-guide", () => {
   assert.match(runtimeSource, /sql_exec over silver_combine/);
-  assert.match(runtimeSource, /HEIGHT_WO_SHOES/);
+  assert.match(warehouseGuide, /HEIGHT_WO_SHOES/);
+  assert.match(warehouseGuide, /WINGSPAN/);
 });
 
 test("canonical tool map steers player-vs-player per-game comparisons to silver_hist_player_seasons", () => {

@@ -39,7 +39,6 @@ LOG_FILE = HERE / "seed_bbref_gamelogs_2024_25.log"
 SEASON = "2024-25"
 SEASON_ID = "22024"
 BBREF_YEAR = "2025"
-HIST_SEASON = 2025
 TABLE = "silver_bbref_gamelogs_2024_25"
 SOURCE = "basketball-reference"
 BASE = "https://www.basketball-reference.com/"

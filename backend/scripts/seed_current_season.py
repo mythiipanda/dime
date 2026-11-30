@@ -16,7 +16,6 @@ SDV = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download
 SRC_TGL = "sportsdataverse:nba_stats_team_game_logs"
 SRC_PGL = "sportsdataverse:nba_stats_player_game_logs"
 SRC_PSS = "sportsdataverse:nba_stats_player_season_stats"
-SRC_STANDINGS = "nba_api"
 LEADER_CATS = ["PTS", "REB", "AST", "STL", "BLK", "DREB", "FG_PCT", "FTA", "FT_PCT"]
 SRC_SHOTS = "sportsdataverse:nba_stats_shots"
 HISTORY_DIR = Path(__file__).resolve().parent.parent / "data" / "history"
@@ -288,34 +287,43 @@ def load_hist_shots(season: str, dry_run: bool) -> int:
                 f"season:{season}", dry_run)
 
 
-def load_lineups(season: str, dry_run: bool) -> int:
+def load_lineups(season: str, dry_run: bool, workers: int = 2) -> int:
+    from concurrent.futures import ThreadPoolExecutor
     from shared.sources import nba_stats
     try:
         from nba_api.stats.static import teams as _teams
         all_teams = [(t["id"], t["abbreviation"]) for t in _teams.get_teams()]
     except Exception:
         all_teams = []
-    total = 0
-    for tid, abbrev in all_teams:
+
+    def fetch_team(tid, abbrev):
         frames = []
         for measure, kw in (("base", {}), ("advanced", {"measure_type_detailed": "Advanced"})):
-            res = nba_stats.lineups(tid, season, **kw)
+            time.sleep(LIVE_SLEEP_S)
+            try:
+                res = nba_stats.lineups(tid, season, **kw)
+            except Exception:
+                print(f"lineups {abbrev} {measure}: fetch failed")
+                continue
             if not res.ok or res.frame.height == 0:
                 print(f"lineups {abbrev} {measure}: fetch failed")
                 continue
             frames.append(res.frame.with_columns(pl.lit(measure).alias("MEASURE")))
-        if not frames:
-            time.sleep(LIVE_SLEEP_S)
-            continue
-        frame = pl.concat(frames, how="diagonal_relaxed")
-        if dry_run:
-            print(f"silver_lineups {abbrev}: {frame.height} rows (dry-run)")
-            continue
-        res = FetchResult(frame=frame, meta=FetchMeta(source=nba_stats.SOURCE, season=season))
-        n = store.save_frame("silver_lineups", res, entity=f"team:{tid}")
-        print(f"silver_lineups {abbrev}: {n} rows")
-        total += n
-        time.sleep(LIVE_SLEEP_S)
+        return tid, abbrev, frames
+
+    total = 0
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        for tid, abbrev, frames in pool.map(lambda t: fetch_team(*t), all_teams):
+            if not frames:
+                continue
+            frame = pl.concat(frames, how="diagonal_relaxed")
+            if dry_run:
+                print(f"silver_lineups {abbrev}: {frame.height} rows (dry-run)")
+                continue
+            res = FetchResult(frame=frame, meta=FetchMeta(source=nba_stats.SOURCE, season=season))
+            n = store.save_frame("silver_lineups", res, entity=f"team:{tid}")
+            print(f"silver_lineups {abbrev}: {n} rows")
+            total += n
     return total
 
 
@@ -334,25 +342,30 @@ def load_on_off(season: str, dry_run: bool) -> int:
     finally:
         con.close()
     print(f"on/off pool: {len(players)} rotation players")
-    total = seeded = 0
-    for pid, name, tid in players:
-        if not tid:
-            continue
+
+    def fetch_player(pid, tid):
+        time.sleep(LIVE_SLEEP_S)
         try:
             res = pbpstats.on_off(int(pid), int(tid), season)
             ok = res is not None and res.ok and res.frame.height > 0
         except Exception:
             ok = False
-        if not ok:
-            print(f"on/off {name}: fetch failed")
-            time.sleep(LIVE_SLEEP_S)
-            continue
-        seeded += 1
-        if dry_run:
-            continue
-        total += store.save_frame("silver_on_off", res,
-                                  entity=f"player:{pid}")
-        time.sleep(LIVE_SLEEP_S)
+        return pid, res if ok else None
+
+    from concurrent.futures import ThreadPoolExecutor
+    total = seeded = 0
+    todo = [(int(pid), int(tid)) for pid, name, tid in players if tid]
+    names = {int(pid): name for pid, name, tid in players}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for pid, res in pool.map(lambda t: fetch_player(*t), todo):
+            if res is None:
+                print(f"on/off {names.get(pid, pid)}: fetch failed")
+                continue
+            seeded += 1
+            if dry_run:
+                continue
+            total += store.save_frame("silver_on_off", res,
+                                      entity=f"player:{pid}")
     print(f"silver_on_off: {total} rows across {seeded} players")
     return total
 

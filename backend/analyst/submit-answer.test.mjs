@@ -2850,3 +2850,114 @@ test("extractNarratedSubmissionPayload returns undefined for plain prose or malf
   assert.equal(extractNarratedSubmissionPayload('{ "blocks": [ { "text": "unterminated'), undefined);
   assert.equal(extractNarratedSubmissionPayload('{"notblocks": []}'), undefined);
 });
+
+test("byte-identical resubmission short-circuits with a slim rejection", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "analyst-idem-submit-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  const bridgeResults = new Map();
+  const fakeSqlExec = {
+    name: "sql_exec",
+    label: "SQL",
+    description: "Run SQL",
+    parameters: { type: "object", properties: {} },
+    async execute(callId) {
+      const record = makeSourceRecord("fake-ev-1", { rows: [{ player: "Giannis", ts_pct: 41.2 }] });
+      bridgeResults.set(record.ref, record);
+      return sourceResult(record);
+    },
+  };
+
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      let msg;
+      const code = execRequests === 1
+        ? `await tools.sql_exec({ sql: "select 1", intent: "probe" }); await tools.submit_answer({ blocks: [{ text: "Giannis leads at 99.9 percent, a figure supported by nothing." }], omitted: [] }); return { done: true };`
+        : `await tools.submit_answer({ blocks: [{ text: "Giannis leads at 99.9 percent, a figure supported by nothing." }], omitted: [] }); return { done: true };`;
+      if (execRequests <= 4) {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "c" + execRequests, name: "codemode", arguments: { code } }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      } else {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      }
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: msg.stopReason === "toolUse" ? "toolUse" : "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = { tools: [fakeSqlExec], results: bridgeResults, pid: 12345, close: async () => {} };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Rank the top guards by ts% in 2024-25",
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const failures = events.filter((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail");
+  assert.ok(failures.length >= 2, `expected at least 2 audit rejections, saw ${failures.length}`);
+  assert.equal(String(failures[0].error).includes("identical_resubmission"), false,
+    "the first rejection runs the full audit with the gap list");
+  assert.ok(failures.slice(1).every((e) => String(e.error).includes("identical_resubmission")),
+    "every byte-identical resubmission after the first rejection must short-circuit slim instead of re-injecting the full gap payload");
+  assert.ok(!failures.slice(1).some((e) => String(e.error).includes("unsupported_claims")),
+    "the slim path must not re-inject the full gaps payload already in context");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("validateAnswerSubmission coerces string blocks into text blocks", () => {
+  const submission = {
+    blocks: [
+      "First analysis paragraph with the answer.",
+      { text: "Second block already shaped.", anchors: [] },
+    ],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  assert.equal(validated.blocks.length, 2);
+  assert.equal(validated.blocks[0].text, "First analysis paragraph with the answer.");
+  assert.equal(validated.blocks[1].text, "Second block already shaped.");
+});
+
+test("submit_answer tool accepts string blocks through the input schema", async () => {
+  let accepted = null;
+  const tool = createSubmitAnswerTool(() => [], submission => { accepted = submission; });
+  const result = await tool.execute("call-1", { blocks: ["The whole answer in one string block."] });
+  assert.match(result.content[0].text, /Answer submitted with 1 block/);
+  assert.equal(accepted.blocks[0].text, "The whole answer in one string block.");
+});

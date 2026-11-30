@@ -41,6 +41,7 @@ _SQL_TABLES = [
     "silver_playoff_inactive", "silver_scoreboard",
     "silver_tracking_pt_defend", "silver_tracking_pt_shot",
     "silver_tracking_pt_stats", "silver_wowy", "silver_zone_splits",
+    "silver_on_off_derived", "silver_wowy_derived", "silver_games_missed",
 ]
 
 RERUN_ROW_CAP = 200
@@ -576,6 +577,12 @@ _TEXT_TO_SQL_EXAMPLES = (
     "Q: Which 5 teams have the highest total payroll?\n"
     "Note: silver_salaries.SALARY is the cap hit for the row's _season; "
     "filter rows to the asked season and sum SALARY for payroll.\n"
+    "Note: silver_contracts rows can repeat a player/team/season with \n"
+    "different SALARY figures — waiver, buyout and proration components \n"
+    "of one contract situation; raw sums double-count. Use the CAP_HIT \n"
+    "column for totals (the largest component carries the salary, \n"
+    "secondary rows are zero) and name both figures when answering what \n"
+    "the player was paid.\n"
     "SQL: SELECT TEAM, SUM(SALARY) AS payroll FROM silver_salaries "
     "WHERE _season = '2026-27' GROUP BY TEAM ORDER BY payroll DESC LIMIT 5\n"
     "Q: Which team pays the most per win this season?\n"

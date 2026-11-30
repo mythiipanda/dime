@@ -323,7 +323,22 @@ const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|apply
 const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
 const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;
 const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?|scatters?|shot_?charts?|memos?|cards?|visualizations?|visualisations?|deliverables?|dashboards?|payloads?|artifacts?|artefacts?|specs?)\b/gi;
-const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
+export const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
+
+const ARTIFACT_KIND_SKELETONS: Record<string, string> = {
+    table: '{"kind":"table","title":"<takeaway>","columns":[{"key":"player","label":"Player"},{"key":"value","label":"Net","numeric":true}],"rows":[{"player":"First Last","value":4.8}]}',
+    compare: '{"kind":"compare","title":"<takeaway>","aName":"<A full name>","bName":"<B full name>","rows":[{"label":"Net rating","a":12.1,"b":8.4}]}',
+    chart: '{"kind":"chart","title":"<takeaway>","variant":"bar","series":[{"name":"<metric>","values":[32.7,31.2]}],"xLabels":["<first>","<second>"]}',
+    scatter: '{"kind":"scatter","title":"<takeaway>","xLabel":"<x metric>","yLabel":"<y metric>","points":[{"label":"First Last","x":30.1,"y":61.2}]}',
+    shot_chart: '{"kind":"shot_chart","title":"<takeaway>","zones":[{"x":0,"y":0,"att":120,"pct":64.2}]}',
+    memo: '{"kind":"memo","title":"<takeaway>","sections":[{"heading":"<section>","body":"<text with the figures>"}]}',
+    card: '{"kind":"player_card","title":"<takeaway>","sources":[{"ref":"<evidence ref>","rows":[0]}]}'
+};
+
+export function artifactKindSkeletons(tokens: readonly string[]): string[] {
+    const kinds = [...new Set(tokens.map(token => ARTIFACT_KIND_TOKENS[String(token).toLowerCase().replace(/ /g, "_")] ?? (String(token).toLowerCase() in ARTIFACT_KIND_SKELETONS ? String(token).toLowerCase() : null)).filter((kind): kind is string => Boolean(kind)))];
+    return kinds.map(kind => ARTIFACT_KIND_SKELETONS[kind]).filter(Boolean).slice(0, 3);
+}
 export const WAREHOUSE_TABLE_RE = /\b(?:silver|gold|bronze)_[a-z0-9_]+\b/gi;
 
 export type WarehouseInventory = {
@@ -510,6 +525,70 @@ export function limitationChallengeAdvisory(challenge: LimitationChallenge): str
     if (challenge.kind === "coverage")
         return `The submission claims warehouse data exists only for a narrow season scope, but inventory shows ${challenge.table} contains ${challenge.rows.toLocaleString("en-US")} rows for season '${challenge.season}' as well. Seasons in silver tables are keyed by the _season column with labels like '${challenge.season}' — filter with _season = '${challenge.season}'. Re-query before concluding coverage is narrow; if a query returned empty, debug the query — wrong season encoding, wrong table, or over-narrow filters are the common causes.`;
     return `The submission claims data is unavailable for season '${challenge.season}', but warehouse inventory shows ${challenge.table} contains ${challenge.rows.toLocaleString("en-US")} rows for season '${challenge.season}'. Seasons in silver tables are keyed by the _season column with labels like '${challenge.season}' — filter with _season = '${challenge.season}'. Query the data before concluding it is missing; if your query returned empty, debug the query — wrong season encoding, wrong table, or over-narrow filters are the common causes.`;
+}
+
+
+const SURRENDER_RES: RegExp[] = [
+    /\bunable\s+to\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
+    /\bcould\s+not\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
+    /\bwas\s+not\s+able\s+to\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
+    /\bcannot\s+be\s+(?:fetched|retrieved|pulled|accessed|obtained)\b/i,
+    /\bdata\s+cannot\s+be\s+fetched\b/i,
+    /\bwarehouse\s+appears\s+to\s+have\s+limited\s+coverage\b/i,
+    /\bremain\s+uncovered\b/i,
+];
+
+export function auditSurrenderClaims(
+    input: Pick<AnswerSubmission, "blocks">,
+    sources: readonly SourceRecord[]
+): string[] {
+    const text = input.blocks.map(block => block.text).join("\n");
+    const sentences = splitSentences(text);
+    const hits = sentences.filter(sentence =>
+        SURRENDER_RES.some(pattern => pattern.test(sentence))
+        && !LIMITATION_SUFFICIENCY_RE.test(sentence)
+        && !LIMITATION_PROXY_RE.test(sentence)
+        && !META_CONTEXT_RE.test(sentence)
+    );
+    if (hits.length === 0)
+        return [];
+    const evidenceNumbers: number[] = [];
+    const evidence: string[] = [];
+    const seenRefs = new Set<string>();
+    for (const record of sources) {
+        if (seenRefs.has(record.ref))
+            continue;
+        seenRefs.add(record.ref);
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            const values: number[] = [];
+            walkEvidence(result.structuredContent.result, values);
+            if (values.length > 0) {
+                evidence.push(`${record.tool} ref ${record.ref}`);
+                evidenceNumbers.push(...values);
+            }
+        }
+        catch {
+        }
+    }
+    if (evidence.length === 0)
+        return [];
+    const stripped = text.replace(SEASON_RE, " ");
+    const proseFigures = (stripped.match(NUMBER_RE) ?? [])
+        .map(raw => Number(raw.replace(/,/g, "")))
+        .filter(value => Number.isFinite(value));
+    const substantive = proseFigures.filter(value =>
+        Math.abs(value) >= 10 || !Number.isInteger(value));
+    const bound = substantive.filter(value =>
+        evidenceNumbers.some(ev => numbersClose(value, ev) || numbersCloseScaled(value, ev)));
+    if (bound.length >= 3)
+        return [];
+    const cited = hits.slice(0, 2).map(sentence => sentence.replace(/\s+/g, " ").slice(0, 110));
+    return [
+        `the submission surrenders on data access ("${cited.join('" / "')}") but this run already holds non-empty tool results: ${evidence.slice(0, 4).join(", ")}${evidence.length > 4 ? ` and ${evidence.length - 4} more` : ""}. Compose the answer from the evidence in hand — re-read those results before claiming retrieval failed. If a specific sub-question's data is genuinely absent, say so for that sub-question only and record it in omitted; a blanket surrender over evidence is a fabricated limitation.`
+    ];
 }
 
 export function missingRequiredTables(question: string | undefined, consulted: ReadonlySet<string>): string[] {

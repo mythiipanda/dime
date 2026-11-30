@@ -55,7 +55,7 @@ def test_load_lineups_per_team_entity(scratch, monkeypatch):
                         lambda: [{"id": 1, "abbreviation": "ATL"},
                                  {"id": 2, "abbreviation": "BOS"}])
     n = scs.load_lineups("2026-27", dry_run=False)
-    assert n == 4 and calls == [(1, "2026-27"), (2, "2026-27")]
+    assert n == 4 and sorted(calls) == [(1, "2026-27"), (2, "2026-27")]
     rows = store.read_frame_optional("silver_lineups", "1=1", [])
     assert set(rows["_entity"]) == {"team:1", "team:2"}
     assert set(rows["_season"]) == {"2026-27"}
@@ -78,7 +78,7 @@ def test_load_on_off_pool_and_entities(scratch, monkeypatch):
     monkeypatch.setattr("shared.sources.pbpstats.on_off", fake_on_off)
     monkeypatch.setattr(m, "LIVE_SLEEP_S", 0)
     n = scs.load_on_off("2026-27", dry_run=False)
-    assert seen == [10, 11]
+    assert sorted(seen) == [10, 11]
     assert n == 2
     rows = store.read_frame_optional("silver_on_off", "1=1", [])
     assert set(rows["_entity"]) == {"player:10", "player:11"}

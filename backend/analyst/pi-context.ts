@@ -4,6 +4,7 @@ import { defineTool, ModelRuntime, type Skill } from "@earendil-works/pi-coding-
 import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { Value } from "typebox/value";
 import { sourceResult, sourceOutputSchema, type SourceRecord } from "./python-tools.js";
+import { laneGateFromEnv } from "./lane-gate.js";
 
 export const modelConfigSchema = Type.Object({
     provider: Type.String({ minLength: 1 }), model: Type.String({ minLength: 1 }),
@@ -226,25 +227,66 @@ function nimRetryWindowMs() {
     return Number.isFinite(n) && n >= 1000 ? n : 120000;
 }
 
+const nimLaneGate = laneGateFromEnv("NIM_LANE_GATE", message => console.error(`[nim-lane-gate] ${message}`));
+
+export function withLowReasoningEffort(init: RequestInit | undefined): RequestInit | undefined {
+    if (!init || typeof init.body !== "string")
+        return init;
+    let parsed: Record<string, unknown>;
+    try {
+        parsed = JSON.parse(init.body);
+    } catch {
+        return init;
+    }
+    if (!parsed || typeof parsed !== "object" || parsed.reasoning_effort !== undefined)
+        return init;
+    return { ...init, body: JSON.stringify({ ...parsed, reasoning_effort: "low" }) };
+}
 export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fetch): typeof globalThis.fetch {
     return async (input, init) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (!url.startsWith(baseUrl))
             return realFetch(input, init);
+        init = withLowReasoningEffort(init);
         const retryWindowMs = nimRetryWindowMs();
-        const retryDeadline = Date.now() + retryWindowMs;
-        for (let attempt = 0; ; attempt++) {
-            const res = await realFetch(input, init);
-            if ((res.status === 429 || res.status === 503) && Date.now() < retryDeadline) {
-                await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
-                continue;
+        if (!nimLaneGate) {
+            const retryDeadline = Date.now() + retryWindowMs;
+            for (let attempt = 0; ; attempt++) {
+                const res = await realFetch(input, init);
+                if ((res.status === 429 || res.status === 503) && Date.now() < retryDeadline) {
+                    await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                    continue;
+                }
+                if (res.status === 429 || res.status === 503) {
+                    const detail = await res.clone().text().catch(() => "");
+                    return new Response(JSON.stringify({ error: { message: `nvidia nim saturated lane: infra retries exhausted over ${Math.round(retryWindowMs / 1000)}s, 429 rate_limit window (nvidia nim: ${detail.slice(0, 300)})` } }),
+                        { status: 429, statusText: "Too Many Requests", headers: { "content-type": "application/json" } });
+                }
+                return res;
             }
-            if (res.status === 429 || res.status === 503) {
-                const detail = await res.clone().text().catch(() => "");
-                return new Response(JSON.stringify({ error: { message: `nvidia nim saturated lane: infra retries exhausted over ${Math.round(retryWindowMs / 1000)}s, 429 rate_limit window (nvidia nim: ${detail.slice(0, 300)})` } }),
-                    { status: 429, statusText: "Too Many Requests", headers: { "content-type": "application/json" } });
+        }
+        const stormScale = 1 + Math.min(3, Math.floor(nimLaneGate.throttleFraction * 6));
+        const scaledWindowMs = retryWindowMs * stormScale;
+        await nimLaneGate.acquire();
+        try {
+            const retryDeadline = Date.now() + scaledWindowMs;
+            for (let attempt = 0; ; attempt++) {
+                const res = await realFetch(input, init);
+                nimLaneGate.recordOutcome(res.status);
+                if ((res.status === 429 || res.status === 503) && Date.now() < retryDeadline) {
+                    await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                    continue;
+                }
+                if (res.status === 429 || res.status === 503) {
+                    const detail = await res.clone().text().catch(() => "");
+                    return new Response(JSON.stringify({ error: { message: `nvidia nim saturated lane: infra retries exhausted over ${Math.round(scaledWindowMs / 1000)}s, 429 rate_limit window (nvidia nim: ${detail.slice(0, 300)})` } }),
+                        { status: 429, statusText: "Too Many Requests", headers: { "content-type": "application/json" } });
+                }
+                return res;
             }
-            return res;
+        }
+        finally {
+            nimLaneGate.release();
         }
     };
 }
@@ -322,7 +364,7 @@ export function loadSkillTool(skills: readonly Skill[], onLoad?: (name: string) 
             const key = skill.name.toLowerCase();
             const priorLoads = loadCounts.get(key) ?? 0;
             loadCounts.set(key, priorLoads + 1);
-            if (priorLoads === 1) {
+            if (priorLoads >= 1) {
                 onLoad?.(skill.name);
                 const notice = `Skill '${skill.name}' is already loaded — its full content is still in context above (skill results are never elided). Proceed with it; re-loading changes nothing.`;
                 return {

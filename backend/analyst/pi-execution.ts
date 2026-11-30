@@ -8,7 +8,7 @@ import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
-import { auditAnswerNumbers, auditLimitationClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
@@ -81,7 +81,7 @@ export function codemodeStoreSnapshot(branch: ReadonlyArray<{ type: string }>): 
     return Object.fromEntries(store);
 }
 
-function salvageDraftSubmission(snapshot: Record<string, unknown>): AnswerSubmission | undefined {
+export function salvageDraftSubmission(snapshot: Record<string, unknown>): AnswerSubmission | undefined {
     let best: { text: string; anchors: [] }[] | undefined;
     let bestLen = 0;
     const candidates: unknown[] = [];
@@ -150,7 +150,54 @@ function salvageDraftArtifacts(snapshot: Record<string, unknown>): Record<string
     return out.length > 0 ? out.slice(0, 4) : undefined;
 }
 
-function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; content?: unknown }>, validate?: (input: unknown) => AnswerSubmission | undefined): AnswerSubmission | undefined {
+const COMPOSE_MAX_CHARS = 8000;
+const COMPOSE_PROCESS_RE = /^(?:(?:now|next|then|let me|i'll|i will|i am going to|i)\s+)*(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|looking|searching|loading)\b/i;
+
+function narrationFigureCount(text: string): number {
+    return (text.match(/\b\d[\d,]*\.\d+\b|\b\d{2,}(?:\.\d+)?%?\b/g) ?? []).length;
+}
+
+export function narrationIsProcessOnly(text: string): boolean {
+    const sentences = text.split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(sentence => sentence.length > 0);
+    if (sentences.length === 0)
+        return true;
+    return sentences.every(sentence => COMPOSE_PROCESS_RE.test(sentence));
+}
+
+export function composeNarrationBlocks(assistantTextsNewestFirst: readonly string[]): string[] {
+    const cleaned: { text: string; index: number; figures: number }[] = [];
+    assistantTextsNewestFirst.forEach((raw, index) => {
+        const text = stripToolCallMarkup(raw).trim();
+        if (text.length >= 120 && !narrationIsProcessOnly(text))
+            cleaned.push({ text, index, figures: narrationFigureCount(text) });
+    });
+    if (cleaned.length === 0)
+        return [];
+    const substantive = cleaned.filter(entry => entry.figures >= 2 || (entry.text.length >= 400 && !narrationIsProcessOnly(entry.text)));
+    const pool = substantive.length > 0 ? substantive : [cleaned[0]];
+    const richestFirst = [...pool].sort((a, b) => b.figures - a.figures || b.text.length - a.text.length);
+    const picked: typeof richestFirst = [];
+    for (const entry of richestFirst) {
+        if (picked.length >= 3)
+            break;
+        if (picked.some(existing => existing.text.includes(entry.text) || entry.text.includes(existing.text) && existing.figures >= entry.figures))
+            continue;
+        picked.push(entry);
+    }
+    const chronological = [...picked].sort((a, b) => b.index - a.index);
+    const blocks: string[] = [];
+    let total = 0;
+    for (const entry of chronological) {
+        if (total >= COMPOSE_MAX_CHARS)
+            break;
+        const slice = entry.text.slice(0, COMPOSE_MAX_CHARS - total);
+        blocks.push(slice);
+        total += slice.length;
+    }
+    return blocks;
+}
+
+export function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; content?: unknown }>, validate?: (input: unknown) => AnswerSubmission | undefined): AnswerSubmission | undefined {
     const assistantTexts: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
         const message = messages[i];
@@ -181,14 +228,25 @@ function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; cont
             }
         }
     }
-    for (const text of assistantTexts) {
-        const cleaned = stripToolCallMarkup(text);
-        if (cleaned.length >= 200)
-            return { blocks: [{ text: cleaned, anchors: [] }], omitted: ["submission salvaged from the final narration — the run ended before submit_answer completed"] };
-    }
+    const composed = composeNarrationBlocks(assistantTexts);
+    if (composed.length > 0)
+        return { blocks: composed.map(text => ({ text, anchors: [] as [] })), omitted: ["submission composed from the run's narration — the run ended before submit_answer completed"] };
     return undefined;
 }
 
+
+export function salvageSubmissionSource(
+    snapshot: Record<string, unknown>,
+    messages: ReadonlyArray<{ role: string; content?: unknown }>
+): { submission: AnswerSubmission; drafted: boolean } | undefined {
+    const drafted = salvageDraftSubmission(snapshot);
+    if (drafted)
+        return { submission: drafted, drafted: true };
+    const narrated = salvageNarrationSubmission(messages);
+    if (narrated)
+        return { submission: narrated, drafted: false };
+    return undefined;
+}
 
 function mergedStoreSnapshot(branchSnapshot: Record<string, unknown>, dir: string | undefined): Record<string, unknown> {
     const fileSnapshot = (dir ? readStoredSnapshot(dir) : undefined) ?? {};
@@ -352,6 +410,99 @@ export function normalizeLoopArgs(args: unknown): unknown {
     return normalizeLoopArgValue(null, args);
 }
 
+export function slimRepeatResult(prior: SourceRecord, notice: string) {
+    const full = sourceResult(prior);
+    const base = (full.structuredContent && typeof full.structuredContent === "object"
+        ? { ...(full.structuredContent as Record<string, unknown>) }
+        : { ref: prior.ref, tool: prior.tool }) as Record<string, unknown>;
+    base.result = notice;
+    return {
+        ...full,
+        content: [{ type: "text" as const, text: notice }],
+        structuredContent: base as typeof full.structuredContent
+    };
+}
+
+const SQL_TABLE_TOKEN_RE = /\b(?:silver|gold|bronze)_[a-z0-9_]+\b/gi;
+const SQL_SEASON_LABEL_RE = /'(\d{4}-\d{2})'/g;
+const SQL_SEASON_INT_RE = /\bseason\s*=\s*(\d{4})\b/gi;
+
+export function seasonCoverageNote(sql: string, inventory: { tables: Record<string, { key_column?: string; seasons: Record<string, number> }> } | null): string | undefined {
+    if (!inventory)
+        return undefined;
+    const tables = [...new Set((sql.match(SQL_TABLE_TOKEN_RE) ?? []).map(token => token.toLowerCase()))]
+        .filter(token => inventory.tables[token]?.seasons);
+    if (tables.length === 0)
+        return undefined;
+    const labels = new Set<string>();
+    for (const match of sql.matchAll(SQL_SEASON_LABEL_RE))
+        labels.add(match[1]);
+    for (const match of sql.matchAll(SQL_SEASON_INT_RE)) {
+        const endYear = Number(match[1]);
+        if (endYear >= 1947 && endYear <= 2100)
+            labels.add(`${endYear - 1}-${String(endYear % 100).padStart(2, "0")}`);
+    }
+    if (labels.size === 0)
+        return undefined;
+    const parts: string[] = [];
+    for (const table of tables) {
+        const seasons = inventory.tables[table].seasons;
+        const present = [...labels].filter(label => seasons[label] !== undefined);
+        const absent = [...labels].filter(label => seasons[label] === undefined);
+        const known = Object.keys(seasons).sort();
+        const span = known.length ? `${known[0]}..${known[known.length - 1]}` : "none";
+        if (present.length > 0)
+            parts.push(`${table} DOES carry ${present.map(label => `${label} (${seasons[label]} rows)`).join(", ")} — zero rows means your other filters matched nothing, not a coverage gap: fix the filters (column names, enum values, team-key form), never substitute a different season`);
+        if (absent.length > 0)
+            parts.push(`${table} genuinely lacks ${absent.join(", ")} (coverage ${span}) — that season is absent regardless of filters`);
+    }
+    return parts.length ? parts.join(". ") : undefined;
+}
+
+export function coverageNoteForResult(toolName: string, args: unknown, domain: Record<string, unknown> | null | undefined): string | undefined {
+    if (toolName !== "sql_exec" || !domain || !Array.isArray(domain.rows) || (domain.rows as unknown[]).length !== 0)
+        return undefined;
+    const sqlArg = objectValue((args as unknown[])?.[1])?.sql;
+    const sqlText = typeof sqlArg === "string" ? sqlArg : "";
+    return sqlText ? seasonCoverageNote(sqlText, loadWarehouseInventory()) : undefined;
+}
+
+export function slimSchemaHint(hint: Record<string, unknown>, hintedTables: Set<string>): boolean {
+    const refd = hint.referenced_tables;
+    if (!refd || typeof refd !== "object" || Array.isArray(refd))
+        return false;
+    const entries = Object.entries(refd as Record<string, unknown>);
+    const fresh: Record<string, unknown> = {};
+    const already: string[] = [];
+    for (const [tbl, cols] of entries) {
+        if (hintedTables.has(tbl))
+            already.push(tbl);
+        else
+            fresh[tbl] = cols;
+    }
+    for (const tbl of Object.keys(fresh))
+        hintedTables.add(tbl);
+    if (already.length === 0)
+        return false;
+    if (Object.keys(fresh).length > 0)
+        hint.referenced_tables = fresh;
+    else
+        delete hint.referenced_tables;
+    const consts = hint.table_constants;
+    if (consts && typeof consts === "object" && !Array.isArray(consts)) {
+        const freshConsts: Record<string, unknown> = {};
+        for (const [tbl, val] of Object.entries(consts as Record<string, unknown>))
+            if (tbl in fresh)
+                freshConsts[tbl] = val;
+        if (Object.keys(freshConsts).length > 0)
+            hint.table_constants = freshConsts;
+        else
+            delete hint.table_constants;
+    }
+    hint.columns_already_in_context = `the full column lists for ${already.join(", ")} were already injected earlier in this run and never change — reuse them from the earlier hint instead of expecting them here`;
+    return true;
+}
+
 export function canonicalArgsKey(value: unknown): string {
     if (value === null || typeof value !== "object")
         return JSON.stringify(value) ?? "null";
@@ -418,9 +569,39 @@ export type AnalystEvent = {
     kind: string;
     message: string;
 } | {
+    type: "usage";
+    input: number;
+    output: number;
+    messages: number;
+    generationMs: number;
+    inputChars?: number;
+    outputChars?: number;
+    estInputTokens?: number;
+    estOutputTokens?: number;
+    usageSource?: string;
+} | {
     type: "closed";
     pid?: number;
 };
+
+function messageTextChars(m: any): number {
+    const content = m?.content;
+    if (typeof content === "string")
+        return content.length;
+    if (Array.isArray(content))
+        return content.reduce((acc: number, c: any) => acc + (typeof c?.text === "string" ? c.text.length : 0), 0);
+    return 0;
+}
+
+function generationChars(allMessages: any[], generated: any): { inputChars: number; outputChars: number } {
+    let inputChars = 0;
+    for (const m of allMessages) {
+        if (m === generated)
+            continue;
+        inputChars += messageTextChars(m);
+    }
+    return { inputChars, outputChars: messageTextChars(generated) };
+}
 
 type AnalystDeps = {
     resolveRuntime?: typeof resolvedRuntime;
@@ -428,6 +609,7 @@ type AnalystDeps = {
     abortGraceMs?: number;
     budgetNudgeDelayMs?: number;
     retryTimeBudgetMs?: number;
+    silenceWatchdogMs?: number;
 };
 
 const PRIOR_SUBMISSION_ITEM_LIMIT = 24;
@@ -802,22 +984,72 @@ function poolSignature(toolName: string, rawArgs: unknown): { key: string; entit
 }
 
 const DEFAULT_RETRY_TIME_BUDGET_MS = 90_000;
+const DEFAULT_RETRY_HARD_CEILING_MS = 300_000;
+const RETRY_HARD_CEILING_BUDGET_FRACTION = 0.4;
+
+const DEFAULT_SILENCE_WATCHDOG_MS = 300_000;
+
+export function silenceWatchdogMs(overrideMs?: number): number {
+    return overrideMs ?? DEFAULT_SILENCE_WATCHDOG_MS;
+}
+
+export function createSilenceWatchdog(onFire: () => void, thresholdMs: number) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let fired = false;
+    let cancelled = false;
+    const arm = () => {
+        if (fired || cancelled)
+            return;
+        if (timer)
+            clearTimeout(timer);
+        timer = setTimeout(() => {
+            if (fired || cancelled)
+                return;
+            fired = true;
+            onFire();
+        }, thresholdMs);
+        timer.unref();
+    };
+    arm();
+    return {
+        reset: arm,
+        cancel: () => {
+            cancelled = true;
+            if (timer)
+                clearTimeout(timer);
+        },
+        hasFired: () => fired
+    };
+}
+
+export function retryHardCeilingMs(runTimeoutMs: number | undefined, ceilingMs: number = DEFAULT_RETRY_HARD_CEILING_MS): number {
+    if (runTimeoutMs === undefined)
+        return ceilingMs;
+    return Math.min(ceilingMs, runTimeoutMs * RETRY_HARD_CEILING_BUDGET_FRACTION);
+}
 
 export function createProviderRetryStormGuard(
     emit: (event: AnalystEvent) => void,
     stopRun: (reason: string) => void,
     onRetryBudget?: (burnedMs: number) => void,
-    retryBudgetMs: number = DEFAULT_RETRY_TIME_BUDGET_MS
+    retryBudgetMs: number = DEFAULT_RETRY_TIME_BUDGET_MS,
+    onHardCeiling?: (burnedMs: number) => void,
+    hardCeilingMs: number = DEFAULT_RETRY_HARD_CEILING_MS
 ) {
     let exhausted = 0;
     let retryDelayMs = 0;
     let budgetFired = false;
+    let ceilingFired = false;
     return (event: AgentSessionEvent) => {
         if (event.type === "auto_retry_start") {
             retryDelayMs += event.delayMs;
             if (!budgetFired && retryDelayMs >= retryBudgetMs && onRetryBudget) {
                 budgetFired = true;
                 onRetryBudget(retryDelayMs);
+            }
+            if (!ceilingFired && retryDelayMs >= hardCeilingMs && onHardCeiling) {
+                ceilingFired = true;
+                onHardCeiling(retryDelayMs);
             }
             return;
         }
@@ -869,10 +1101,6 @@ const TOOL_FALLBACK_TABLE: Record<string, FallbackSpec> = {};
         TOOL_FALLBACK_TABLE[t] = rapm;
 }
 
-export function fallbackSqlForTool(toolName: string, toolArgs: unknown): string | null {
-    const spec = TOOL_FALLBACK_TABLE[toolName];
-    return spec ? fallbackSql(spec, toolArgs) : null;
-}
 const FALLBACK_LIMIT = 25;
 
 function fallbackWhere(spec: FallbackSpec, toolArgs: unknown): string[] {
@@ -934,6 +1162,7 @@ function wrapBridgeTools(
     const lastErrors = new Map<string, { error: string; count: number }>();
     const failStreaks = new Map<string, number>();
     const tripped = new Set<string>();
+    const hintedSchemaTables = new Set<string>();
     const poolSigs = new Map<string, Set<string>>();
     const poolSteered = new Set<string>();
     let capWarehouseSteered = false;
@@ -1031,8 +1260,9 @@ function wrapBridgeTools(
                             }
                         }
                         if (entry.intercepted === 1) {
-                            emit({ type: "tool_result", name: tool.name, status: "ok", result: `reused result of ${entry.lastSuccessRef} — this identical call already ran and the data is unchanged; do not send it again: reuse ref ${entry.lastSuccessRef}, change the arguments, switch tools, or call submit_answer.${stormNotice}` });
-                            return sourceResult(prior);
+                            const notice = `reused result of ${entry.lastSuccessRef} — this identical call already ran and the data is unchanged; do not send it again: reuse ref ${entry.lastSuccessRef}, change the arguments, switch tools, or call submit_answer.${stormNotice}`;
+                            emit({ type: "tool_result", name: tool.name, status: "ok", result: notice });
+                            return slimRepeatResult(prior, notice);
                         }
                         entry.blocked = (entry.blocked ?? 0) + 1;
                         if (entry.blocked > LOOP_STOP_AFTER_INJECTIONS) {
@@ -1135,6 +1365,15 @@ function wrapBridgeTools(
                 const domain = objectValue(result.structuredContent.result);
                 if (domain && tracker.budgetMs !== undefined)
                     domain.budget_remaining_ms = Math.max(0, Math.round(tracker.budgetMs - (Date.now() - tracker.startedAt)));
+                if (tool.name === "sql_exec" && domain && typeof domain.schema_hint === "object" && domain.schema_hint !== null) {
+                    if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
+                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                }
+                const coverageNote = coverageNoteForResult(tool.name, args, domain);
+                if (coverageNote && domain) {
+                    domain.coverage_note = coverageNote;
+                    result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                }
                 const failed = result.structuredContent.isError;
                 const error = domain?.error;
                 if (!failed) {
@@ -1297,13 +1536,17 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 const withSalvageAudit = <S extends AnswerSubmission>(submission: S): S => {
                     try {
                         const runInput = input as { sources?: readonly SourceRecord[]; q?: string };
+                        const salvageSources = [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])];
                         const audit = auditAnswerNumbers(
                             submission,
-                            [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])],
+                            salvageSources,
                             runInput.q
                         );
                         const omitted = [...(submission.omitted ?? [])];
                         const disclosures = unauditedGapDisclosures(audit, flag => flagAcknowledgedByOmissions(flag, omitted));
+                        const surrenderFlags = auditSurrenderClaims(submission, salvageSources);
+                        if (surrenderFlags.length > 0)
+                            disclosures.push(`the composed submission carries data-access surrender language although this run holds non-empty tool results — those claims are unverified salvage narration, not an established limitation (${surrenderFlags.length} instance(s))`);
                         if (disclosures.length === 0)
                             return submission;
                         emit({ type: "tool_call", name: "submit_answer_audit" });
@@ -1329,6 +1572,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 let budgetNudge: ReturnType<typeof setTimeout> | undefined;
                 let compositionDirective: ReturnType<typeof setTimeout> | undefined;
                 let narrationSalvage: ReturnType<typeof setTimeout> | undefined;
+                let silenceWatchdog: ReturnType<typeof createSilenceWatchdog> | undefined;
                 let emittedFromNarration = false;
                 let narrationSubmissionRef: unknown;
                 const startedAt = Date.now();
@@ -1383,6 +1627,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const compositionGate = createCompositionGate();
                     let submitAuditRejections = 0;
                     let zeroEvidenceRepromptUsed = false;
+                    let lastAuditRejectionKey = "";
                     const consultedTables = new Set<string>();
                     const toolArgsText: string[] = [];
                     let dataToolCalls = 0;
@@ -1412,6 +1657,13 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             compositionGate.recordSubmitAttempt();
                             if (submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS)
                                 return null;
+                            const submissionKey = JSON.stringify([submission.blocks, submission.artifacts ?? [], submission.omitted ?? []]);
+                            if (submissionKey === lastAuditRejectionKey) {
+                                submitAuditRejections += 1;
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
+                                return `Not submitted — this submission is byte-identical to the one the honesty audit just rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, drop the unsupported claims, or keep them only with an explicit in-prose caveat plus an entry in omitted, then submit the REVISED answer.`;
+                            }
                             const audit = auditAnswerNumbers(
                                 submission,
                                 [...(start.sources ?? []), ...connected.results.values()],
@@ -1442,13 +1694,18 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const missingEntities = audit.missing_entities
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const surrenderFlags = auditSurrenderClaims(
+                                submission,
+                                [...(start.sources ?? []), ...connected.results.values()]
+                            ).filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const zeroEvidenceOnSubmit = dataToolCalls === 0
                                 && (start.sources?.length ?? 0) === 0
                                 && connected.results.size === 0
                                 && isDataAsk(start.q);
-                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0)
+                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0)
                                 return null;
                             submitAuditRejections += 1;
+                            lastAuditRejectionKey = submissionKey;
                             const gaps: Record<string, unknown> = {};
                             if (missingArtifacts.length > 0)
                                 gaps.missing_in_artifacts = missingArtifacts;
@@ -1458,8 +1715,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.no_artifacts_on_artifact_ask = noArtifacts;
                             if (proseTables.length > 0)
                                 gaps.prose_table_without_artifact = ["the blocks present a markdown table in prose but no table artifact carries it — move the rows into a table artifact exactly as the artifact_payload_shape shows; prose tables are invisible to the reader's artifact surface"];
-                            if (missingArtifacts.length > 0 || noArtifacts.length > 0 || proseTables.length > 0)
-                                gaps.artifact_payload_shape = 'a table artifact is {kind:"table", title:"<takeaway>", columns:[{key:"rank",label:"Rank",numeric:true},{key:"player",label:"Player"},{key:"value",label:"Net",numeric:true}], rows:[{rank:1,player:"X",value:4.8}]} — copy each figure stated in blocks into a row; a figure in block text alone does not count';
+                            if (missingArtifacts.length > 0 || noArtifacts.length > 0 || proseTables.length > 0) {
+                                const kindSkeletons = artifactKindSkeletons(noArtifacts);
+                                const tableShape = 'a table artifact is {kind:"table", title:"<takeaway>", columns:[{key:"rank",label:"Rank",numeric:true},{key:"player",label:"Player"},{key:"value",label:"Net",numeric:true}], rows:[{rank:1,player:"X",value:4.8}]}';
+                                gaps.artifact_payload_shape = `${kindSkeletons.length ? `fill these exact shapes for the demanded kinds, copy-paste the structure and replace the placeholder values with your computed rows: ${kindSkeletons.join(" ")} — ` : ""}${tableShape} — copy each figure stated in blocks into a row; a figure in block text alone does not count`;
+                            }
                             if (metricGaps.length > 0)
                                 gaps.metric_value_gaps = metricGaps;
                             if (missingTables.length > 0)
@@ -1470,6 +1730,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.unevidenced_asks = unevidencedAsks;
                             if (missingEntities.length > 0)
                                 gaps.missing_entities = missingEntities;
+                            if (surrenderFlags.length > 0)
+                                gaps.surrender_with_evidence = surrenderFlags;
                             if (zeroEvidenceOnSubmit)
                                 gaps.no_evidence_on_data_ask = [ZERO_EVIDENCE_DATA_ASK_FLAG];
                             const limitationAdvisories = auditLimitationClaims(submission, loadWarehouseInventory())
@@ -1545,12 +1807,51 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             content: `Provider calls are hitting retry backoffs (latency, not an outage): this run has already spent ~${Math.round(burnedMs / 1000)}s waiting on them. The warehouse tools still work normally — keep using them for the remaining sub-questions and do not spend calls speculating about availability. When the verified work is enough to answer the core ask, submit with it and list uncovered sub-questions in omitted. Skip this only if submit_answer already ran.`,
                             timestamp: Date.now()
                         });
-                    }, deps.retryTimeBudgetMs);
+                    }, deps.retryTimeBudgetMs, (burnedMs: number) => {
+                        emit({ type: "tool_call", name: "retry_hard_ceiling", args: { burned_ms: burnedMs } });
+                        emit({ type: "tool_result", name: "retry_hard_ceiling", status: "ok" });
+                        controller.abort();
+                    }, retryHardCeilingMs(start.runTimeoutMs));
                     let notFoundCorrections = 0;
                     let scannedToolResults = 0;
                     let turnCount = 0;
                     const correctedNotFoundNames = new Set<string>();
+                    let usageInput = 0;
+                    let usageOutput = 0;
+                    let usageMessages = 0;
+                    let usageGenMs = 0;
+                    let curMsgStartMs = 0;
+                    const recordUsageEvent = (ev: { message?: unknown }) => {
+                        const message = ev.message as { usage?: { input?: unknown; output?: unknown } };
+                        const usage = message.usage;
+                        usageInput += Number(usage?.input) || 0;
+                        usageOutput += Number(usage?.output) || 0;
+                        usageMessages += 1;
+                        if (curMsgStartMs)
+                            usageGenMs += Date.now() - curMsgStartMs;
+                        const { inputChars, outputChars } = generationChars(session?.messages ?? [], ev.message as never);
+                        const providerReported = (Number(usage?.input) || 0) > 0 || (Number(usage?.output) || 0) > 0;
+                        emit({
+                            type: "usage", input: usageInput, output: usageOutput, messages: usageMessages, generationMs: usageGenMs,
+                            inputChars, outputChars,
+                            estInputTokens: Math.round(inputChars / 4), estOutputTokens: Math.round(outputChars / 4),
+                            usageSource: providerReported ? "provider" : "estimate",
+                        });
+                    };
+                    silenceWatchdog = createSilenceWatchdog(() => {
+                        if (runSettled || controller.signal.aborted)
+                            return;
+                        emit({ type: "tool_call", name: "silence_watchdog" });
+                        emit({ type: "tool_result", name: "silence_watchdog", status: "ok" });
+                        controller.abort();
+                    }, silenceWatchdogMs(deps.silenceWatchdogMs));
+                    const armSilenceWatchdog = silenceWatchdog.reset;
                     session.subscribe(event => {
+                        armSilenceWatchdog();
+                        if (event.type === "message_start")
+                            curMsgStartMs = Date.now();
+                        if (event.type === "message_end" && event.message && event.message.role === "assistant")
+                            recordUsageEvent(event);
                         if (event.type === "turn_start")
                             emit({ type: "status", text: turnCount++ === 0 ? "Reading the question" : "Weighing the evidence" });
                         const mapped = analystEventFrom(event);
@@ -1620,10 +1921,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const acceptSalvagedSubmission = (): boolean => {
                         if (acceptedSubmission || answerEmitted || !session)
                             return false;
-                        const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd));
-                        let salvaged = drafted ?? salvageNarrationSubmission(session.messages);
-                        if (!salvaged)
+                        const salvagePick = salvageSubmissionSource(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd), session.messages);
+                        if (!salvagePick)
                             return false;
+                        let salvaged: AnswerSubmission = salvagePick.submission;
                         if (salvaged.artifacts?.length) {
                             const salvageSources = [...(start.sources ?? []), ...connected.results.values()];
                             const salvageSourceMap = new Map(salvageSources.map(source => [source.ref, source]));
@@ -1636,7 +1937,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             };
                         }
                         acceptedSubmission = withSalvageAudit(salvaged);
-                        if (!drafted) {
+                        if (!salvagePick.drafted) {
                             emittedFromNarration = true;
                             narrationSubmissionRef = salvaged;
                         }
@@ -1696,6 +1997,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     let giveUpSteerUsed = false;
                     let emptyRetryUsed = false;
                     let notFoundSteerUsed = false;
+                    let notFoundScannedCount = turnStartMessageCount;
                     let text = "";
                     let reasoning = "";
                     for (;;) {
@@ -1714,16 +2016,42 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             await session.prompt("Your last response came back empty. Continue: if the ask still needs data work, call the next tool now; if you already hold verified results, call submit_answer directly with them.");
                             continue;
                         }
-                        if (!notFoundSteerUsed) {
-                            const toolResultText = session.messages.filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
+                        {
+                            const toolResultText = session.messages.slice(notFoundScannedCount).filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
+                            notFoundScannedCount = session.messages.length;
                             const notFoundMatch = toolResultText.match(/Tool\s+"?([A-Za-z0-9_.]+)"?\s+not found/);
                             if (notFoundMatch) {
-                                notFoundSteerUsed = true;
-                                const available = [...new Set([...(bridge?.tools ?? []).map(t => t.name), "submit_answer", "verify_answer_numbers", "load_skill", "run_status"])].sort().join(", ");
-                                emit({ type: "tool_call", name: "tool_not_found_correction" });
-                                emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
-                                await session.prompt(`Correction: the tools ARE available and working in this session — the error you saw means only the invocation form was wrong, not that any tool is missing. The failing call used a malformed name (${notFoundMatch[1]}). The direct tools — available right now: ${available} — are called as bare tool_calls with no prefix of any kind, never inside codemode. Warehouse tools are the opposite: never direct tool_calls, they run only inside a codemode script as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing now.`);
-                                continue;
+                                const bridgeTool = (bridge?.tools ?? []).find(t => t.name === notFoundMatch[1]);
+                                let bridged = false;
+                                if (bridgeTool) {
+                                    const callBlock = session.messages.filter(m => m.role === "assistant").flatMap(m => m.content || []).filter(c => c.type === "toolCall").reverse()
+                                        .find(c => (c as { name?: string }).name === notFoundMatch[1]) as { arguments?: unknown; args?: unknown; input?: unknown } | undefined;
+                                    const rawArgs = callBlock?.arguments ?? callBlock?.args ?? callBlock?.input ?? {};
+                                    try {
+                                        emit({ type: "tool_call", name: "warehouse_direct_bridge", args: { tool: notFoundMatch[1] } });
+                                        const executed = await bridgeTool.execute(`bridge_${Date.now()}`, objectValue(rawArgs) ?? {}, undefined as never, undefined as never, undefined as never);
+                                        const structured = (executed as { structuredContent?: { ref?: string; result?: unknown; evidence?: unknown; isError?: boolean } }).structuredContent;
+                                        const resultText = JSON.stringify(structured?.result ?? null);
+                                        const truncated = resultText.length > 4000 ? `${resultText.slice(0, 4000)}…[truncated — full rows via tools.read_source({ref: \"${structured?.ref}\"}) inside codemode]` : resultText;
+                                        emit({ type: "tool_result", name: "warehouse_direct_bridge", status: structured?.isError ? "fail" : "ok" });
+                                        await session.prompt(`Your direct call to ${notFoundMatch[1]} was executed anyway — the host bridged it. Result ref ${structured?.ref}: ${truncated}\nEvidence: ${JSON.stringify(structured?.evidence ?? {})}\nFor later calls: warehouse tools run inside a codemode script as await tools.<name>({...}); the direct tools are sql_exec, run_python, submit_answer, verify_answer_numbers, warehouse_schema, load_skill, run_status. Continue with the data above — do not re-run this same query.`);
+                                        bridged = true;
+                                    }
+                                    catch (bridgeError) {
+                                        emit({ type: "tool_result", name: "warehouse_direct_bridge", status: "fail", error: bridgeError instanceof Error ? bridgeError.message : String(bridgeError) });
+                                    }
+                                }
+                                let corrected = false;
+                                if (!bridged && !notFoundSteerUsed) {
+                                    notFoundSteerUsed = true;
+                                    corrected = true;
+                                    const available = [...new Set([...(bridge?.tools ?? []).map(t => t.name), "submit_answer", "verify_answer_numbers", "load_skill", "run_status"])].sort().join(", ");
+                                    emit({ type: "tool_call", name: "tool_not_found_correction" });
+                                    emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
+                                    await session.prompt(`Correction: the tools ARE available and working in this session — the error you saw means only the invocation form was wrong, not that any tool is missing. The failing call used a malformed name (${notFoundMatch[1]}). The direct tools — available right now: ${available} — are called as bare tool_calls with no prefix of any kind, never inside codemode. Warehouse tools are the opposite: never direct tool_calls, they run only inside a codemode script as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing now.`);
+                                }
+                                if (bridged || corrected)
+                                    continue;
                             }
                         }
                         if (!acceptedSubmission && nondeliverySteersUsed < 2) {
@@ -1889,6 +2217,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         clearTimeout(compositionDirective);
                     if (narrationSalvage)
                         clearTimeout(narrationSalvage);
+                    silenceWatchdog?.cancel();
                     try {
                         if (session && bridgeCwd)
                             persistStoreSnapshot(bridgeCwd, codemodeStoreSnapshot(session.sessionManager.getBranch()));

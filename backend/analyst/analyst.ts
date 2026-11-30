@@ -21,7 +21,6 @@ export const analystRequestSchema = Type.Object({
     thread: optionalText(80), client: optionalText(80), diagnostics: Type.Optional(Type.Boolean()), context: Type.Optional(Type.Union([viewContextSchema, Type.Null()])),
     history: Type.Optional(Type.Array(Type.Object({ role: Type.Union([Type.Literal("user"), Type.Literal("assistant")]), content: Type.String({ minLength: 1, maxLength: MAX_TURN_CHARS, pattern: "\\S" }) }, { additionalProperties: false }), { maxItems: MAX_HISTORY_ITEMS }))
 }, { additionalProperties: false });
-export type AnalystRequest = Static<typeof analystRequestSchema>;
 export type ProductEvent = {
     type: "ping";
     data: {
@@ -92,6 +91,19 @@ export type ProductEvent = {
             source_refs: string[];
             submission?: AnswerSubmission;
         };
+    };
+} | {
+    type: "usage";
+    data: {
+        input: number;
+        output: number;
+        messages: number;
+        generationMs: number;
+        inputChars?: number;
+        outputChars?: number;
+        estInputTokens?: number;
+        estOutputTokens?: number;
+        usageSource?: string;
     };
 } | {
     type: "graph_end";
@@ -177,6 +189,8 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
         case "failure":
             state.failed = true;
             return { type: "failure", data: { kind: event.kind, message: event.message } };
+        case "usage":
+            return { type: "usage", data: { input: event.input, output: event.output, messages: event.messages, generationMs: event.generationMs, inputChars: event.inputChars, outputChars: event.outputChars, estInputTokens: event.estInputTokens, estOutputTokens: event.estOutputTokens, usageSource: event.usageSource } };
         case "tool_call":
             return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args } } };
         case "tool_result":
