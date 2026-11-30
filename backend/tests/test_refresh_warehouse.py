@@ -680,14 +680,13 @@ def test_invariants_flag_partial_coverage(tmp_path):
                for p in problems)
 
 
-def test_split_invariant_severity_warns_boxscores_coverage_only():
+def test_split_invariant_severity_boxscores_coverage_is_hard_again():
     problems = [
         "silver_boxscores: season 2025-26 covers 150 distinct games vs 1230 in silver_team_games — partial coverage",
         "silver_shots: season 2026-27 density 18.4 rows/game is a thin slice of the 177.0 reference — partial seeding",
         "silver_stints: required columns missing: poss_home, poss_away",
     ]
     hard, warnings = rw.split_invariant_severity(problems)
-    assert len(warnings) == 1 and "silver_boxscores" in warnings[0]
-    assert len(hard) == 2
-    assert any("silver_shots" in p for p in hard)
-    assert any("silver_stints" in p for p in hard)
+    assert warnings == []
+    assert len(hard) == 3
+    assert any("silver_boxscores" in p for p in hard)

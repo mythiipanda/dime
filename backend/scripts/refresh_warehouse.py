@@ -442,9 +442,7 @@ COVERAGE_PAIRS = [
 ]
 COVERAGE_MIN_RATIO = 0.9
 
-INVARIANT_WARN_ONLY = [
-    ("silver_boxscores", "partial coverage"),
-]
+INVARIANT_WARN_ONLY: list[tuple[str, str]] = []
 
 
 def dedupe_unique_tables(warehouse: Path) -> dict[str, int]:
