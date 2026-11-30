@@ -81,7 +81,7 @@ export function codemodeStoreSnapshot(branch: ReadonlyArray<{ type: string }>): 
     return Object.fromEntries(store);
 }
 
-function salvageDraftSubmission(snapshot: Record<string, unknown>): AnswerSubmission | undefined {
+export function salvageDraftSubmission(snapshot: Record<string, unknown>): AnswerSubmission | undefined {
     let best: { text: string; anchors: [] }[] | undefined;
     let bestLen = 0;
     const candidates: unknown[] = [];
@@ -197,7 +197,7 @@ export function composeNarrationBlocks(assistantTextsNewestFirst: readonly strin
     return blocks;
 }
 
-function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; content?: unknown }>, validate?: (input: unknown) => AnswerSubmission | undefined): AnswerSubmission | undefined {
+export function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; content?: unknown }>, validate?: (input: unknown) => AnswerSubmission | undefined): AnswerSubmission | undefined {
     const assistantTexts: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
         const message = messages[i];
@@ -234,6 +234,19 @@ function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; cont
     return undefined;
 }
 
+
+export function salvageSubmissionSource(
+    snapshot: Record<string, unknown>,
+    messages: ReadonlyArray<{ role: string; content?: unknown }>
+): { submission: AnswerSubmission; drafted: boolean } | undefined {
+    const drafted = salvageDraftSubmission(snapshot);
+    if (drafted)
+        return { submission: drafted, drafted: true };
+    const narrated = salvageNarrationSubmission(messages);
+    if (narrated)
+        return { submission: narrated, drafted: false };
+    return undefined;
+}
 
 function mergedStoreSnapshot(branchSnapshot: Record<string, unknown>, dir: string | undefined): Record<string, unknown> {
     const fileSnapshot = (dir ? readStoredSnapshot(dir) : undefined) ?? {};
@@ -1948,10 +1961,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 return;
                             if (!session.messages.some(message => message.role === "toolResult"))
                                 return;
-                            const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd));
-                            let salvaged = drafted ?? salvageNarrationSubmission(session.messages);
-                            if (!salvaged)
+                            const salvagePick = salvageSubmissionSource(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd), session.messages);
+                            if (!salvagePick)
                                 return;
+                            let salvaged: AnswerSubmission = salvagePick.submission;
                             if (salvaged.artifacts?.length) {
                                 const salvageSources = [...(start.sources ?? []), ...connected.results.values()];
                                 const salvageSourceMap = new Map(salvageSources.map(source => [source.ref, source]));
@@ -1964,7 +1977,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 };
                             }
                             acceptedSubmission = withSalvageAudit(salvaged);
-                            if (!drafted) {
+                            if (!salvagePick.drafted) {
                                 emittedFromNarration = true;
                                 narrationSubmissionRef = salvaged;
                             }
