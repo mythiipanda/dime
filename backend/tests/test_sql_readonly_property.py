@@ -1,5 +1,3 @@
-"""Generative properties for _validate_readonly_sql — the read-only gate every
-agent-written sql_exec query passes through."""
 import random
 import re
 import string
