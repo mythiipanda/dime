@@ -696,18 +696,6 @@ def _snt_in_moves(snt: dict[str, Any], moves: list[dict[str, Any]]) -> bool:
                for move in moves for player in move["players"])
 
 
-def _snt_receiver(snt: dict[str, Any] | None,
-                  moves: list[dict[str, Any]]) -> str | None:
-    if not snt:
-        return None
-    rows = [(move, player) for move in moves for player in move["players"]]
-    matches = _snt_best_matches(snt["player"], rows)
-    if len(matches) != 1:
-        return None
-    move, _player = matches[0]
-    return canonical_team_abbr(move["to"])
-
-
 def _resolve_snt_identity(
         snt: dict[str, Any], moves: list[dict[str, Any]],
         side: dict[str, dict[str, Any]], con: Any, season: str
@@ -1175,7 +1163,6 @@ def _evaluate_team(team: str, side: dict[str, Any],
     transition = _transition_matching_state(
         season, evaluation_day, side["in_total"], out_eff,
         bool(state_after["over_apron1"]))
-    transition_active = bool(transition["active"])
     apron_match_percent = int(transition["apron_match_percent"])
     allow, rule = _allowed_incoming(
         out_eff, bool(state_after["over_apron1"]), room_before,
