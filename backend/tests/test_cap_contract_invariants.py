@@ -47,6 +47,7 @@ def test_cross_source_gate_reports_exact_offenders_on_canonical(tmp_path):
     for problem in offenders:
         assert "silver_cap_players:" in problem
         assert "$" in problem
+        assert "Kam Jones" in problem
 
 
 def test_exact_duplicate_gate_fires_on_seeded_corruption(tmp_path):

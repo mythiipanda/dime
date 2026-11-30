@@ -125,7 +125,13 @@ def test_columns_named_are_real_catalog_columns(data):
         if not real:
             continue
         import re as _re
-        for piece in spec.split(", "):
+        flattened = spec
+        while True:
+            collapsed = _re.sub(r"\([^()]*\)", "", flattened)
+            if collapsed == flattened:
+                break
+            flattened = collapsed
+        for piece in flattened.split(", "):
             m = _re.match(r"^([A-Za-z_][A-Za-z_0-9]*)\s+(VARCHAR|BIGINT|DOUBLE|INTEGER|BOOLEAN|DATE|TIMESTAMP|FLOAT|REAL|TEXT|INT)\b", piece.strip())
             if not m:
                 continue
