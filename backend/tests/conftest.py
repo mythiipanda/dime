@@ -1,4 +1,9 @@
+import os
+
 import pytest
+
+os.environ.setdefault("DIME_CONNECT_RETRIES", "2")
+os.environ.setdefault("DIME_CONNECT_BACKOFF_S", "0.02")
 
 
 def pytest_configure(config):

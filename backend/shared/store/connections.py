@@ -57,8 +57,14 @@ def _connect_once(read_only: bool) -> duckdb.DuckDBPyConnection:
 
 
 _LOCK_ERRORS = (duckdb.IOException, duckdb.ConnectionException)
-_CONNECT_RETRIES = 6
-_CONNECT_BACKOFF_S = 0.2
+
+
+def _connect_retries() -> int:
+    return int(os.environ.get("DIME_CONNECT_RETRIES", "6"))
+
+
+def _connect_backoff_s() -> float:
+    return float(os.environ.get("DIME_CONNECT_BACKOFF_S", "0.2"))
 
 _pool_state = threading.local()
 _pool_lock = threading.Lock()
@@ -208,14 +214,14 @@ def connect(read_only: bool | None = None) -> duckdb.DuckDBPyConnection:
         read_only = db_path.resolve() == pkg.CANONICAL_DB_PATH
     if not read_only:
         last_write: Exception | None = None
-        for attempt in range(_CONNECT_RETRIES):
+        for attempt in range(_connect_retries()):
             _pool_evict_all()
             try:
                 return pkg._connect_once(False)
             except _LOCK_ERRORS as exc:
                 last_write = exc
-                if attempt + 1 < _CONNECT_RETRIES:
-                    time.sleep(_CONNECT_BACKOFF_S * (attempt + 1))
+                if attempt + 1 < _connect_retries():
+                    time.sleep(_connect_backoff_s() * (attempt + 1))
         raise pkg.WriteConflictError(db_path) from last_write
     if not db_path.exists():
         raise pkg._warehouse_absent_error(db_path)
@@ -223,7 +229,7 @@ def connect(read_only: bool | None = None) -> duckdb.DuckDBPyConnection:
     if pooled is not None:
         return pooled
     last: Exception | None = None
-    for attempt in range(_CONNECT_RETRIES):
+    for attempt in range(_connect_retries()):
         try:
             return _pool_store(pkg._connect_once(True))
         except _LOCK_ERRORS as exc:
@@ -233,12 +239,12 @@ def connect(read_only: bool | None = None) -> duckdb.DuckDBPyConnection:
                     _pool_evict_all()
             except Exception:
                 pass
-            time.sleep(_CONNECT_BACKOFF_S * (2 ** attempt))
+            time.sleep(_connect_backoff_s() * (2 ** attempt))
         except duckdb.BinderException as exc:
             if "already attached" not in str(exc):
                 raise
             last = exc
-            time.sleep(_CONNECT_BACKOFF_S * (2 ** attempt))
+            time.sleep(_connect_backoff_s() * (2 ** attempt))
     assert last is not None
     raise last
 
@@ -270,3 +276,7 @@ def state_write_guard(timeout_s: float = 60.0):
             yield
         finally:
             file_lock.unlock(fh)
+
+
+_CONNECT_RETRIES = 6
+_CONNECT_BACKOFF_S = 0.2
