@@ -185,6 +185,20 @@ The output can then be directly cited in `submit_answer` and visualized in a `ta
 
 ---
 
+## 5b. The rigor reporting contract
+
+A fitted model whose diagnostics never reach the submission scores the same as one never fitted. The final answer must carry, as numbers in prose or artifact rows:
+
+- **Fitted hyperparameters with their identification**: the estimated values (league mean `mu`, prior strength `M`, chosen penalty `lambda`) and how they were identified (method-of-moments, cross-validation grid). A plan to fit them, or a restatement of the task, is not a result.
+- **Test-set performance next to a naive baseline in the same units**: hold out chronologically or by entity as the task specifies, then report `test_rmse` alongside `baseline_rmse` (or the task's metric pair) from the same test rows. A model number with no baseline beside it is uninterpretable and unverifiable.
+- **Uncertainty intervals for headline estimates**: report `ci_low`/`ci_high` bounds for the estimates the ask centers on, from the bootstrap or analytic method the task names — a point estimate alone is half the answer.
+- **Multiple-testing family size**: when correcting across a family of tests, report the number of tests in the family (`family_n`) and the smallest raw and corrected values; a corrected significance claim without its family size is fabricated methodology.
+- **Split sizes**: train and test row or game counts, so the evaluation population is auditable.
+
+Never substitute external data, a restated plan, or a description of what the model would show for the computed values. If the fit failed, say what was fitted instead and why.
+
+---
+
 ## 6. Cluster Bootstrap With Reproducible Seeds
 
 Shots within a game are correlated, so resample the **game cluster**, not the shot row, when the statistic involves shot outcomes from `silver_hist_shots`.
