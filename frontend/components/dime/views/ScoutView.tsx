@@ -14,7 +14,16 @@ const TEAMS = [
   "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS",
 ];
 
-type Section = { source?: string; ok?: boolean; error?: string | null; rows?: unknown; note?: string };
+const SOURCE_LABELS: Record<string, string> = {
+  silver_team_games: "team game logs",
+  silver_shots: "shot events",
+  silver_lineups: "lineup data",
+  silver_player_season: "season player stats",
+  silver_injury_entries: "structured injury entries",
+  silver_injuries: "ESPN injury report",
+};
+
+type Section = { source?: string; ok?: boolean; error?: string | null; rows?: unknown; note?: string; as_of?: string };
 type Dossier = {
   ok: boolean;
   season?: string;
@@ -22,6 +31,12 @@ type Dossier = {
   team?: { abbrev?: string };
   opponent?: { abbrev?: string; team_id?: number };
   sections?: Record<string, Section>;
+  provenance?: {
+    origin?: string;
+    warehouse_id?: string;
+    season?: string;
+    sources?: { section?: string; table?: string; as_of?: string; note?: string }[];
+  };
   error?: string;
 };
 
@@ -29,23 +44,44 @@ type FormGame = { date: string; matchup: string; wl: string; pts: number | null;
 type ShotZone = { zone: string; fga: number; share: number; fg_pct: number };
 type LineupRow = { group: string; min: number; plus_minus: number; w: number; l: number; sample: string | null };
 type H2HGame = { date: string; matchup: string; wl: string; pts: number | null; opp_pts: number | null };
+type RotationPlayer = Record<string, unknown>;
 
-function Source({ name }: { name?: string }) {
-  if (!name) return null;
-  return <span className="text-[11px] text-ink-3">· {name}</span>;
+function compactDate(value?: string) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value.slice(0, 10);
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-function SectionShell({ title, source, error, children }: { title: string; source?: string; error?: string | null; children: React.ReactNode }) {
+function sourceLabel(name?: string) {
+  if (!name) return "source unavailable";
+  return SOURCE_LABELS[name] ?? name.replaceAll("_", " ");
+}
+
+function Source({ name, asOf }: { name?: string; asOf?: string }) {
+  if (!name) return null;
+  return (
+    <span className="text-right text-[11px] leading-4 text-ink-3">
+      {sourceLabel(name)}
+      {asOf && <span className="block">fetched {compactDate(asOf)}</span>}
+    </span>
+  );
+}
+
+function SectionShell({ title, source, asOf, error, note, children }: { title: string; source?: string; asOf?: string; error?: string | null; note?: string; children: React.ReactNode }) {
   return (
     <section className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
-      <div className="flex items-baseline justify-between">
-        <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
-        <Source name={source} />
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h3 className="text-[13px] font-medium text-ink">{title}</h3>
+          {note && <p className="mt-1 max-w-[56ch] text-[11.5px] leading-relaxed text-ink-3">{note}</p>}
+        </div>
+        <Source name={source} asOf={asOf} />
       </div>
       {error ? (
         <DataState tone="error" label={error} detail="This section is unavailable; no substitute data is shown." className="mt-3" />
       ) : (
-        <div className="mt-3">{children}</div>
+        <div className="mt-4">{children}</div>
       )}
     </section>
   );
@@ -60,6 +96,70 @@ function sectionError(section: Section | undefined, missing: boolean): string | 
 
 function pct1(v: number) {
   return `${(v * 100).toFixed(1)}%`;
+}
+
+const FACTOR_LABELS: Record<string, string> = {
+  efg_pct: "eFG%",
+  tov_pct: "TOV%",
+  oreb_pct: "OREB%",
+  ftr: "FTr",
+};
+
+function gameLine(game: FormGame | H2HGame, index: number) {
+  return (
+    <div key={`${game.date}-${game.matchup}-${index}`} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-baseline gap-3 py-1.5 text-[12.5px]">
+      <span className="font-mono text-[11px] tabular-nums text-ink-3">{compactDate(game.date) ?? "–"}</span>
+      <span className="min-w-0 truncate text-ink-2">{game.matchup}</span>
+      <span className="font-mono tabular-nums text-ink-3">
+        <span className={game.wl === "W" ? "text-ink" : ""}>{game.wl}</span> {game.pts ?? "–"}–{game.opp_pts ?? "–"}
+      </span>
+    </div>
+  );
+}
+
+function factorRows(rows: Record<string, number>, side: "offense" | "defense") {
+  return (
+    <div>
+      <div className="text-[11.5px] font-medium text-ink-2">{side === "offense" ? "When they have it" : "When you have it"}</div>
+      <div className="mt-2 space-y-2">
+        {Object.entries(rows).map(([key, value]) => (
+          <div key={key} className="flex items-baseline justify-between gap-3 text-[12.5px]">
+            <span className="text-ink-2">{FACTOR_LABELS[key] ?? key.replaceAll("_", " ")}</span>
+            <span className="font-mono tabular-nums text-ink">{key === "ftr" ? value.toFixed(3) : key in FACTOR_LABELS ? pct1(value) : value}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function rotationValue(player: RotationPlayer, keys: string[]) {
+  for (const key of keys) {
+    const value = player[key];
+    if (typeof value === "number") return value;
+  }
+  return null;
+}
+
+function rotationRows(players: RotationPlayer[]) {
+  return (
+    <div className="divide-y divide-line">
+      {players.slice(0, 10).map((player, index) => {
+        const name = String(player.player ?? player.player_name ?? player.PLAYER ?? "?");
+        const mpg = rotationValue(player, ["mpg", "MPG"]);
+        const pts = rotationValue(player, ["ppg", "PPG"]);
+        const diff = rotationValue(player, ["diff", "DIFF"]);
+        return (
+          <div key={`${name}-${index}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-1.5 text-[12.5px]">
+            <span className="min-w-0 truncate text-ink-2">{name}</span>
+            <span className="font-mono tabular-nums text-ink-3">
+              {mpg != null ? `${mpg.toFixed(1)} mpg` : ""}{pts != null ? ` · ${pts.toFixed(1)} ppg` : ""}{diff != null ? ` · ${diff >= 0 ? "+" : ""}${diff.toFixed(1)} on/off` : ""}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void }) {
@@ -109,13 +209,12 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
   const factors = sections.four_factors?.rows as { offense?: Record<string, number>; defense?: Record<string, number>; note?: string } | undefined;
   const zones = (sections.shot_profile?.rows as ShotZone[] | undefined) ?? [];
   const lineups = (sections.top_lineups?.rows as LineupRow[] | undefined) ?? [];
-  type RotationPlayer = Record<string, unknown>;
   const rotation = sections.rotation?.rows as
     | { players?: RotationPlayer[]; tiers?: { core?: RotationPlayer[]; bench?: RotationPlayer[]; fringe?: RotationPlayer[] } }
     | RotationPlayer[]
     | undefined;
   const injuries = (sections.injuries?.rows as Array<Record<string, unknown>> | undefined) ?? [];
-  const h2h = sections.head_to_head?.rows as { record?: string; games?: H2HGame[] } | undefined;
+  const h2h = sections.head_to_head?.rows as { record?: string; games?: H2HGame[]; note?: string } | undefined;
 
   const rotationPlayers: RotationPlayer[] = Array.isArray(rotation)
     ? rotation
@@ -123,10 +222,16 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       ? [...(rotation.tiers.core ?? []), ...(rotation.tiers.bench ?? []), ...(rotation.tiers.fringe ?? [])]
       : (rotation?.players ?? []);
 
+  const freshness = data?.provenance?.sources?.map((source) => source.as_of).filter((value): value is string => Boolean(value)).sort().at(-1);
+  const injuryNote = sections.injuries?.note;
+
   return (
     <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-[15px] font-semibold text-ink">Opponent prep</h1>
+        <div>
+          <h1 className="text-[15px] font-medium text-ink">{opponent} opponent prep</h1>
+          <p className="mt-0.5 text-[12px] text-ink-3">Scouted for {team}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · latest source fetch ${compactDate(freshness)}` : ""}</p>
+        </div>
         {onAsk && data && (
           <Button
             size="sm"
@@ -196,141 +301,118 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       )}
 
       {!loading && !error && data && team !== opponent && (
-        <div key={`${team}-${opponent}`} className="mt-4 grid items-start gap-3 xl:grid-cols-2" style={{ animation: "fade-up 180ms var(--ease-out-strong) both" }}>
+        <div key={`${team}-${opponent}`} className="mt-4" style={{ animation: "fade-up 180ms var(--ease-out-strong) both" }}>
           {data.edge && (
-            <div className="rounded-[10px] bg-surface p-5 shadow-hairline sm:p-6 xl:col-span-2">
-              <span className="text-[14px] font-semibold text-ink">Edge</span>
+            <div className="rounded-[10px] bg-surface p-5 shadow-hairline sm:p-6">
+              <span className="text-[14px] font-medium text-ink">Edge</span>
               <p className="mt-1.5 max-w-[68ch] text-[14px] leading-[1.65] text-ink">{data.edge}</p>
-              {data.season && <p className="mt-2 text-[11px] text-ink-3">season {data.season} · warehouse-nightly freshness</p>}
+              <p className="mt-2 text-[11px] text-ink-3">
+                {data.season ? `season ${data.season}` : "season unavailable"}{data.provenance?.warehouse_id ? ` · ${data.provenance.warehouse_id.replaceAll("-", " ")}` : ""}{freshness ? ` · latest section fetch ${compactDate(freshness)}` : ""}
+              </p>
             </div>
           )}
 
-          <SectionShell title="Recent form" source={sections.recent_form?.source} error={sectionError(sections.recent_form, !form)}>
-            {form && (
-              <div>
-                <div className="flex items-baseline gap-3 text-[13px]">
-                  <span className="font-medium text-ink">last 10: {form.last10_record ?? "–"}</span>
-                  {form.avg_pts != null && <span className="text-ink-3">{form.avg_pts} for / {form.avg_opp_pts} against</span>}
-                </div>
-                <div className="mt-2 divide-y divide-line">
-                  {(form.games ?? []).map((g, i) => (
-                    <div key={i} className="flex items-baseline justify-between py-1.5 text-[12.5px]">
-                      <span className="text-ink-2">{g.matchup}</span>
-                      <span className="font-mono tabular-nums text-ink-3">
-                        <span className={g.wl === "W" ? "text-ink" : ""}>{g.wl}</span> {g.pts}–{g.opp_pts}
-                      </span>
+          <div className="mt-3 grid items-start gap-3 xl:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-3">
+              <SectionShell title={`${opponent} recent form`} source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !form)}>
+                {form && (
+                  <div>
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
+                      <span className="font-medium text-ink">Last 10: {form.last10_record ?? "–"}</span>
+                      {form.avg_pts != null && <span className="text-ink-3">{form.avg_pts} for / {form.avg_opp_pts} against</span>}
                     </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </SectionShell>
+                    <div className="mt-2 divide-y divide-line">
+                      {(form.games ?? []).map(gameLine)}
+                    </div>
+                  </div>
+                )}
+              </SectionShell>
 
-          <SectionShell title="Four factors" source={sections.four_factors?.source} error={sectionError(sections.four_factors, !factors)}>
-            {factors?.offense && factors?.defense && (
-              <div className="grid grid-cols-2 gap-3">
-                {(["offense", "defense"] as const).map((side) => (
-                  <div key={side}>
-                    <div className="text-[11.5px] font-medium capitalize text-ink-2">{side}</div>
-                    <div className="mt-1 space-y-1">
-                      {Object.entries(factors[side]!).map(([k, v]) => (
-                        <div key={k} className="flex justify-between text-[12.5px]">
-                          <span className="text-ink-2">{k.replace("_pct", "%").replace("_", " ")}</span>
-                          <span className="font-mono tabular-nums text-ink">{k.includes("pct") || k === "ftr" ? pct1(v) : v}</span>
+              <SectionShell title={`${opponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
+                <div className="space-y-2.5">
+                  {(() => {
+                    const maxShare = Math.max(...zones.map((zone) => zone.share), 0.01);
+                    return zones.map((zone) => (
+                      <div key={zone.zone}>
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 text-[12.5px]">
+                          <span className="min-w-0 truncate text-ink-2">
+                            {zone.zone}
+                            <span className="ml-2 font-mono tabular-nums text-ink">{(zone.share * 100).toFixed(1)}%</span>
+                          </span>
+                          <span className="font-mono tabular-nums text-ink-3">{zone.fga.toLocaleString()} FGA · {(zone.fg_pct * 100).toFixed(1)}% FG</span>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </SectionShell>
-
-          <SectionShell title="Shot profile" source={sections.shot_profile?.source} error={sectionError(sections.shot_profile, zones.length === 0)}>
-            <div className="space-y-2">
-              {(() => {
-                const maxShare = Math.max(...zones.map((x) => x.share), 0.01);
-                return zones.map((z) => (
-                  <div key={z.zone}>
-                    <div className="flex items-baseline justify-between text-[12.5px]">
-                      <span className="text-ink-2">
-                        {z.zone}
-                        <span className="ml-2 font-mono tabular-nums text-ink">{(z.share * 100).toFixed(1)}%</span>
-                      </span>
-                      <span className="font-mono tabular-nums text-ink-3">{(z.fg_pct * 100).toFixed(1)}% fg</span>
-                    </div>
-                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-field" aria-hidden>
-                      <div className="h-full rounded-full bg-ink" style={{ width: `${Math.max(3, (z.share / maxShare) * 100)}%` }} />
-                    </div>
-                  </div>
-                ));
-              })()}
-            </div>
-          </SectionShell>
-
-          <SectionShell title="Top lineups" source={sections.top_lineups?.source} error={sectionError(sections.top_lineups, lineups.length === 0)}>
-            <div className="divide-y divide-line">
-              {lineups.slice(0, 5).map((l, i) => (
-                <div key={i} className="py-2">
-                  <div className="text-[12.5px] leading-[1.5] text-ink-2">{l.group}</div>
-                  <div className="mt-0.5 flex gap-3 font-mono text-[11px] tabular-nums text-ink-3">
-                    <span>{Math.round(l.min)} min</span>
-                    <span className={l.plus_minus >= 0 ? "text-ink" : ""}>{l.plus_minus >= 0 ? "+" : ""}{l.plus_minus} +/-</span>
-                    <span>{l.w}–{l.l}</span>
-                    {l.sample && <span className="rounded-full border border-line px-1.5">{l.sample} sample</span>}
-                  </div>
+                        <div className="mt-1 h-1 overflow-hidden rounded-full bg-field" aria-hidden>
+                          <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(3, (zone.share / maxShare) * 100)}%` }} />
+                        </div>
+                      </div>
+                    ));
+                  })()}
                 </div>
-              ))}
-            </div>
-          </SectionShell>
+                <p className="mt-3 text-[11px] leading-relaxed text-ink-3">Share is shot-volume share. FG% is makes divided by attempts inside that zone.</p>
+              </SectionShell>
 
-          <SectionShell title="Rotation shape" source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
-            <div className="divide-y divide-line">
-              {(rotationPlayers as Array<Record<string, unknown>>).slice(0, 10).map((p, i) => {
-                const name = String(p.player ?? p.player_name ?? p.PLAYER ?? "?");
-                const mpg = typeof p.mpg === "number" ? p.mpg : typeof p.MPG === "number" ? p.MPG : null;
-                const pts = typeof p.ppg === "number" ? p.ppg : typeof p.PPG === "number" ? p.PPG : null;
-                return (
-                  <div key={i} className="flex items-baseline justify-between py-1.5 text-[12.5px]">
-                    <span className="text-ink-2">{name}</span>
-                    <span className="font-mono tabular-nums text-ink-3">
-                      {mpg != null ? `${mpg.toFixed(1)} mpg` : ""}{pts != null ? ` · ${pts.toFixed(1)} ppg` : ""}
-                    </span>
+              <SectionShell title={`${opponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
+                {rotationRows(rotationPlayers)}
+              </SectionShell>
+
+              <SectionShell title="Season series" source={sections.head_to_head?.source} asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !h2h)} note={h2h?.note}>
+                {h2h && (
+                  <div>
+                    <div className="text-[13px] font-medium text-ink">{opponent} {h2h.record ?? "–"} against {team}</div>
+                    <div className="mt-2 divide-y divide-line">
+                      {(h2h.games ?? []).map(gameLine)}
+                    </div>
                   </div>
-                );
-              })}
+                )}
+              </SectionShell>
             </div>
-          </SectionShell>
 
-          <SectionShell title="Injury report" source={sections.injuries?.source} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
-            {injuries.length === 0 ? (
-              <p className="text-[12.5px] text-ink-3">No injuries listed for the opponent.</p>
-            ) : (
-              <div className="divide-y divide-line">
-                {injuries.slice(0, 6).map((inj, i) => (
-                  <div key={i} className="py-1.5 text-[12.5px] text-ink-2">{String(inj.player ?? inj.name ?? inj.display ?? JSON.stringify(inj).slice(0, 90))}</div>
-                ))}
-              </div>
-            )}
-          </SectionShell>
+            <div className="flex min-w-0 flex-col gap-3">
+              <SectionShell title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !factors)} note={factors?.note}>
+                {factors?.offense && factors?.defense && (
+                  <div className="grid grid-cols-2 gap-4">
+                    {factorRows(factors.offense, "offense")}
+                    {factorRows(factors.defense, "defense")}
+                  </div>
+                )}
+              </SectionShell>
 
-          <SectionShell title="Season series" source={sections.head_to_head?.source} error={sectionError(sections.head_to_head, !h2h)}>
-            {h2h && (
-              <div>
-                <div className="text-[13px] font-medium text-ink">season series: {h2h.record ?? "–"}</div>
-                <div className="mt-2 divide-y divide-line">
-                  {(h2h.games ?? []).map((g, i) => (
-                    <div key={i} className="flex items-baseline justify-between py-1.5 text-[12.5px]">
-                      <span className="text-ink-2">{g.matchup}</span>
-                      <span className="font-mono tabular-nums text-ink-3">
-                        <span className={g.wl === "W" ? "text-ink" : ""}>{g.wl}</span> {g.pts}–{g.opp_pts}
-                      </span>
+              <SectionShell title="Top lineups" source={sections.top_lineups?.source} asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, lineups.length === 0)}>
+                <div className="divide-y divide-line">
+                  {lineups.slice(0, 5).map((lineup, index) => (
+                    <div key={`${lineup.group}-${index}`} className="py-2">
+                      <div className="text-[12.5px] leading-[1.5] text-ink-2">{lineup.group}</div>
+                      <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-ink-3">
+                        <span>{Math.round(lineup.min)} min</span>
+                        <span className={lineup.plus_minus >= 0 ? "text-ink" : ""}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus} +/-</span>
+                        <span>{lineup.w}–{lineup.l}</span>
+                        {lineup.sample && <span>{lineup.sample} sample</span>}
+                      </div>
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
-          </SectionShell>
+                <p className="mt-3 text-[11px] leading-relaxed text-ink-3">Minutes are the season base. Treat units under 50 minutes as volatile.</p>
+              </SectionShell>
+
+              <SectionShell title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)} note={injuryNote}>
+                {injuries.length === 0 ? (
+                  <p className="text-[12.5px] text-ink-3">No injuries are listed in this warehouse slice. That is not confirmation of full availability.</p>
+                ) : (
+                  <div className="divide-y divide-line">
+                    {injuries.slice(0, 6).map((injury, index) => (
+                      <div key={`${String(injury.player ?? injury.name ?? index)}-${index}`} className="py-2 text-[12.5px]">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <span className="font-medium text-ink">{String(injury.player ?? injury.name ?? "Unknown player")}</span>
+                          <span className="font-mono text-[11px] text-ink-3">{[typeof injury.status === "string" ? injury.status : null, injury.date ? compactDate(String(injury.date)) : null].filter(Boolean).join(" · ")}</span>
+                        </div>
+                        {(typeof injury.injury === "string" || typeof injury.detail === "string") && <p className="mt-1 leading-relaxed text-ink-2">{typeof injury.injury === "string" ? injury.injury : String(injury.detail)}</p>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </SectionShell>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -17,7 +17,7 @@ export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv)
     const inventory = join(dirname(warehouse), "warehouse-inventory.json");
     if (existsSync(inventory) && statSync(inventory).mtimeMs >= statSync(warehouse).mtimeMs)
         return;
-    const script = fileURLToPath(new URL("../scripts/build_warehouse_inventory.py", import.meta.url));
+    const script = fileURLToPath(new URL("../../scripts/build_warehouse_inventory.py", import.meta.url));
     try {
         execFileSync(python, [script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...env, DIME_WAREHOUSE: warehouse }, timeout: 120000 });
     }
