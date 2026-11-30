@@ -1,5 +1,5 @@
 export type WorkflowValues = Record<string, string>;
-export interface WorkflowField {
+interface WorkflowField {
   id: string;
   label: string;
   kind: "team" | "player" | "text" | "select";

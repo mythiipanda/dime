@@ -18,15 +18,15 @@ import { failureCopy } from "../../lib/stream/labels";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext } from "../../lib/view-context";
 
-export const suggestedPrompts = [
+const suggestedPrompts = [
   "Can Miami aggregate salaries for Giannis under the apron?",
   "Which five-man units have the best net rating on the Hornets?",
   "Compare Jokić and Kennard on efficiency and usage",
 ];
 
-export const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
+const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
 
-export function UserTurn({ text }: { text: string }) {
+function UserTurn({ text }: { text: string }) {
   const { context, text: prose } = splitViewContext(text);
   if (!context) return <div className="user-turn">{prose}</div>;
   return <div className="user-turn"><span className="user-turn-context" title="View context attached from the surface you asked this in">{context.summary}</span>{prose}</div>;
@@ -44,7 +44,7 @@ export function PiAnswer({ text, carry, prefix }: { text: string; carry: Verific
   </div>)}</>;
 }
 
-export function FailureNotice({ failure, onRetry }: { failure: { kind: string; message: string }; onRetry?: () => void }) {
+function FailureNotice({ failure, onRetry }: { failure: { kind: string; message: string }; onRetry?: () => void }) {
   const copy = failureCopy(failure.kind);
   return (
     <div role="alert" className="my-4 flex items-center gap-3 rounded-lg border border-red/25 bg-red-tint px-4 py-3 text-[12px]">
@@ -57,7 +57,7 @@ export function FailureNotice({ failure, onRetry }: { failure: { kind: string; m
   );
 }
 
-export function CopyAnswerButton({ text }: { text: string }) {
+function CopyAnswerButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
