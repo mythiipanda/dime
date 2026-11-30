@@ -1036,3 +1036,70 @@ def test_main_preflight_skipped_for_skip_seed_and_dry_run(tmp_path, monkeypatch)
              "--work-dir", str(tmp_path / "w1")])
     rw.main(["--from-local", "--dry-run", "--work-dir", str(tmp_path / "w2")])
     assert seen == []
+
+
+def _seed_lineup_recon(con, season_ratios, nteams=20):
+    con.execute(
+        'CREATE TABLE silver_lineups ("TEAM_ID" VARCHAR, "GP" INTEGER, "W" INTEGER, "L" INTEGER, "MIN" DOUBLE, _season VARCHAR)')
+    con.execute(
+        'CREATE TABLE silver_team_games ("Team_ID" VARCHAR, "MIN" DOUBLE, _season VARCHAR)')
+    for season, ratio in season_ratios.items():
+        for i in range(nteams):
+            team = f"t{i}"
+            con.execute(
+                'INSERT INTO silver_team_games VALUES (?, 2000.0, ?)', [team, season])
+            con.execute(
+                'INSERT INTO silver_lineups VALUES (?, 10, 6, 4, ?, ?)', [team, 2000.0 * ratio, season])
+
+
+def test_invariants_lineup_reconciliation_exact_ratio_passes(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    _seed_lineup_recon(con, {"2024-25": 0.2, "2025-26": 0.2})
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("reconcile" in p for p in problems)
+
+
+def test_invariants_lineup_reconciliation_unit_inflation_fires_with_season(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    _seed_lineup_recon(con, {"2024-25": 0.4, "2025-26": 0.2})
+    con.close()
+    problems = rw.check_invariants(db)
+    hits = [p for p in problems if "reconcile" in p]
+    assert len(hits) == 1
+    assert "2024-25" in hits[0] and "0.400" in hits[0] and "2025-26" not in hits[0]
+
+
+def test_invariants_lineup_reconciliation_max_season_exempt(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    _seed_lineup_recon(con, {"2024-25": 0.2, "2025-26": 0.4})
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("reconcile" in p for p in problems)
+
+
+def test_invariants_lineup_reconciliation_thin_fixture_silent(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    _seed_lineup_recon(con, {"2024-25": 0.4, "2025-26": 0.2}, nteams=3)
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("reconcile" in p for p in problems)
+
+
+def test_invariants_lineup_reconciliation_band_edges(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    _seed_lineup_recon(con, {"2023-24": 0.192, "2024-25": 0.208, "2025-26": 0.2})
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("reconcile" in p for p in problems)
+    db2 = tmp_path / "w2.duckdb"
+    con = duckdb.connect(str(db2))
+    _seed_lineup_recon(con, {"2023-24": 0.24, "2025-26": 0.2})
+    con.close()
+    problems = rw.check_invariants(db2)
+    assert any("reconcile" in p and "2023-24" in p for p in problems)
