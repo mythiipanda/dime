@@ -27,8 +27,7 @@ test("routing bullet compression preserves every critical token", () => {
         "silver_bbref_gamelogs", "sql_exec", "run_python", "warehouse_schema",
         "measure_type", "per_mode", "season_type", "MEASURE", "_season", "COMMITTED_SALARY",
         "season_label", "salary_cap", "luxury_tax", "apron_1", "apron_2",
-        "$164.961M", "$200.428M", "$209.015M", "$221.686M", "$8.846M", "$35.384M",
-        "200% plus $250k", "125% plus $250k", "25%/30%/35%", "group_name", "allowed_in", "match_rule",
+        "25%/30%/35%", "group_name", "allowed_in", "match_rule", "cap_context",
     ];
     const missing = required.filter(token => !bullet.includes(token));
     assert.deepEqual(missing, [], `compressed bullet dropped required tokens: ${missing.join(", ")}`);
@@ -36,5 +35,5 @@ test("routing bullet compression preserves every critical token", () => {
 
 test("routing bullet stays under the compressed size ceiling", () => {
     const bullet = routingBullet(src);
-    assert.ok(bullet.length <= 16600, `routing bullet re-inflated to ${bullet.length} chars`);
+    assert.ok(bullet.length <= 16100, `routing bullet re-inflated to ${bullet.length} chars`);
 });
