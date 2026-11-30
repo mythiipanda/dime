@@ -86,14 +86,18 @@ _LINEUP_SORT = {
     "minutes": ("b.MIN", True),
     "most_minutes": ("b.MIN", True),
     "defense": ("a.DEF_RATING", False),
+    "defensive": ("a.DEF_RATING", False),
     "best_defense": ("a.DEF_RATING", False),
+    "best_defensive": ("a.DEF_RATING", False),
     "def": ("a.DEF_RATING", False),
     "def_rating": ("a.DEF_RATING", False),
     "best_def_rating": ("a.DEF_RATING", False),
     "worst_defense": ("a.DEF_RATING", True),
     "worst_def_rating": ("a.DEF_RATING", True),
     "offense": ("a.OFF_RATING", True),
+    "offensive": ("a.OFF_RATING", True),
     "best_offense": ("a.OFF_RATING", True),
+    "best_offensive": ("a.OFF_RATING", True),
     "off": ("a.OFF_RATING", True),
     "off_rating": ("a.OFF_RATING", True),
     "best_off_rating": ("a.OFF_RATING", True),
@@ -113,8 +117,14 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
     season = pkg.resolve_season(season)
     min_minutes = max(25, min(float(min_minutes), 5000))
     sort_key = str(sort or "net").lower()
-    sort_col, sort_desc = _LINEUP_SORT.get(sort_key,
-                                           _LINEUP_SORT["net"])
+    if sort_key not in _LINEUP_SORT:
+        return {"tool": "get_lineup_leaders", "ok": False,
+                "error": (f"unknown sort '{sort}': valid sorts are "
+                          + ", ".join(sorted(_LINEUP_SORT))
+                          + " — the sort picks the ranking axis and a wrong "
+                          "board is worse than no board, so nothing is "
+                          "returned rather than a silent default")}
+    sort_col, sort_desc = _LINEUP_SORT[sort_key]
     order = f"{sort_col} {'DESC' if sort_desc else 'ASC'} NULLS LAST"
 
     sql = f"""
