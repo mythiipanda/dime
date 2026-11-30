@@ -236,14 +236,35 @@ def _serialize_out(out):
     return None, None
 
 
-def _main():
+_shared_con = {"con": None}
+
+
+def _connect(db_path):
+    con = _shared_con["con"]
+    if con is not None:
+        try:
+            con.execute("SELECT 1")
+            return con
+        except Exception:
+            try:
+                con.close()
+            except Exception:
+                pass
+            _shared_con["con"] = None
+    if not db_path:
+        return None
+    con = duckdb.connect(db_path, read_only=True)
+    _shared_con["con"] = con
+    return con
+
+
+def _run_one(code):
     result_path = Path(os.environ["DIME_PY_RESULT_PATH"])
     db_path = os.environ.get("DIME_WAREHOUSE", "")
-    code = sys.stdin.read()
     con = None
     try:
         if db_path:
-            con = duckdb.connect(db_path, read_only=True)
+            con = _connect(db_path)
     except Exception as exc:
         result_path.write_text(json.dumps({
             "ok": False,
@@ -389,11 +410,7 @@ def _main():
                 pass
         else:
             _ns_kept = []
-        if con is not None:
-            try:
-                con.close()
-            except Exception:
-                pass
+
     text = buf.getvalue()[:16000]
     structured_rows, out_val = _serialize_out(ns.get("out"))
     workspace_files = sorted(
@@ -411,6 +428,12 @@ def _main():
     if _ns_persist:
         payload["namespace"] = {"kept": sorted(_ns_kept), "restored": sorted(_ns_restored)}
     if con is not None and ns.get("con") is not con:
+        try:
+            orphan = ns.get("con")
+            if hasattr(orphan, "close"):
+                orphan.close()
+        except Exception:
+            pass
         payload["warning"] = (
             "Your code rebound `con` to a different DuckDB connection; a bare "
             "duckdb.connect() (or ':memory:'/new file) opens an empty database "
@@ -421,7 +444,38 @@ def _main():
     result_path.write_text(json.dumps(payload), encoding="utf-8")
 
 
-_main()
+def _worker_loop():
+    proto = sys.__stdout__
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        try:
+            req = json.loads(line)
+        except Exception:
+            break
+        code = req.get("code") or ""
+        os.environ["DIME_PY_RESULT_PATH"] = req["result_path"]
+        try:
+            _run_one(code)
+        except Exception:
+            try:
+                from pathlib import Path as _P2
+                _P2(os.environ["DIME_PY_RESULT_PATH"]).write_text(json.dumps({
+                    "ok": False,
+                    "error": "worker-internal error executing the call",
+                    "recovery_hint": "Resubmit; the worker restarts automatically on the next call.",
+                }), encoding="utf-8")
+            except Exception:
+                pass
+        try:
+            proto.write(json.dumps({"done": True}) + chr(10))
+            proto.flush()
+        except Exception:
+            break
+
+
+_worker_loop()
 """
 
 _SAFE_ENV_KEYS = (
@@ -464,6 +518,92 @@ def _clean_subprocess_env(workspace: _Path, db_path: _Path, result_path: _Path) 
         "DIME_PY_RESULT_PATH": str(result_path),
     })
     return env
+
+
+import threading as _threading
+
+_PY_TIMEOUT_S = float(_os.environ.get("DIME_PY_TIMEOUT_S", "240") or "240")
+
+
+class _PyWorker:
+    def __init__(self, workspace: _Path, db_path: _Path):
+        env = _clean_subprocess_env(workspace, db_path, _Path("unused"))
+        env.pop("DIME_PY_RESULT_PATH", None)
+        self.proc = _subprocess.Popen(
+            [_sys.executable, "-B", "-c", _BOOTSTRAP_SCRIPT],
+            stdin=_subprocess.PIPE,
+            stdout=_subprocess.PIPE,
+            stderr=_subprocess.DEVNULL,
+            cwd=str(workspace),
+            env=env,
+            text=True,
+        )
+        self.lock = _threading.Lock()
+        self._replies: "_queue.SimpleQueue" = _queue.SimpleQueue()
+        self._reader = _threading.Thread(target=self._pump, daemon=True)
+        self._reader.start()
+
+    def _pump(self):
+        try:
+            for line in self.proc.stdout:
+                self._replies.put(line)
+        except Exception:
+            pass
+        self._replies.put(None)
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def kill(self):
+        try:
+            self.proc.kill()
+        except Exception:
+            pass
+
+    def run(self, code: str, result_path: _Path) -> str | None:
+        request = _json.dumps({"code": code, "result_path": str(result_path)}) + "\n"
+        try:
+            self.proc.stdin.write(request)
+            self.proc.stdin.flush()
+        except Exception:
+            return "dead"
+        deadline = _time.time() + _PY_TIMEOUT_S
+        while True:
+            remaining = deadline - _time.time()
+            if remaining <= 0:
+                return "timeout"
+            try:
+                line = self._replies.get(timeout=min(remaining, 1.0))
+            except _queue.Empty:
+                continue
+            if line is None:
+                return "dead"
+            return None
+
+
+import queue as _queue
+import time as _time
+
+_workers: dict[tuple[str, str], _PyWorker] = {}
+_workers_lock = _threading.Lock()
+
+
+def _worker_for(workspace: _Path, db_path: _Path) -> _PyWorker:
+    key = (str(workspace), str(db_path))
+    with _workers_lock:
+        worker = _workers.get(key)
+        if worker is not None and worker.alive():
+            return worker
+        worker = _PyWorker(workspace, db_path)
+        _workers[key] = worker
+        return worker
+
+
+def _drop_worker(workspace: _Path, db_path: _Path, worker: _PyWorker):
+    with _workers_lock:
+        if _workers.get((str(workspace), str(db_path))) is worker:
+            del _workers[(str(workspace), str(db_path))]
+    worker.kill()
 
 def _format_subprocess_result(payload: dict[str, Any]) -> dict[str, Any]:
     if not payload.get("ok"):
@@ -523,11 +663,40 @@ def run_python(code: str) -> dict[str, Any]:
     _os.close(fd)
     result_path = _Path(raw_result_path)
     try:
+        if not ephemeral:
+            worker = _worker_for(workspace, _Path(DB_PATH))
+            with worker.lock:
+                status = worker.run(str(code), result_path)
+                if status == "timeout":
+                    _drop_worker(workspace, _Path(DB_PATH), worker)
+                    return {
+                        "tool": "run_python",
+                        "ok": False,
+                        "error": f"run_python timed out after {int(_PY_TIMEOUT_S)}s",
+                        "recovery_hint": "Filter rows in SQL before Python modeling or reduce iteration count.",
+                    }
+                if status == "dead":
+                    _drop_worker(workspace, _Path(DB_PATH), worker)
+                    return {
+                        "tool": "run_python",
+                        "ok": False,
+                        "error": "run_python worker exited before completing the call",
+                        "recovery_hint": "Resubmit the call — the worker restarts automatically.",
+                    }
+            raw = result_path.read_text(encoding="utf-8") if result_path.exists() else ""
+            if not raw.strip():
+                return {
+                    "tool": "run_python",
+                    "ok": False,
+                    "error": "run_python worker produced no result payload",
+                    "recovery_hint": "Check script imports, memory usage, or stderr output.",
+                }
+            return _format_subprocess_result(_json.loads(raw))
         env = _clean_subprocess_env(workspace, _Path(DB_PATH), result_path)
         try:
             proc = _subprocess.run(
                 [_sys.executable, "-B", "-c", _BOOTSTRAP_SCRIPT],
-                input=str(code),
+                input=_json.dumps({"code": str(code), "result_path": str(result_path)}) + "\n",
                 cwd=str(workspace),
                 env=env,
                 capture_output=True,
