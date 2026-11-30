@@ -59,7 +59,6 @@ WAREHOUSE_EXCEPTION_AMOUNT_BASIS = (
     "warehouse silver_cap_room projected estimate; not official cba amounts")
 FALLBACK_EXCEPTION_AMOUNT_BASIS = (
     "warehouse-style exact cap-growth projection; not official cba amounts")
-OFFICIAL_EXCEPTION_AMOUNT_BASIS = "2026-27 official cba amounts"
 OFFICIAL_EXCEPTION_AMOUNTS = {
     "2023-24": {"room_exception": 7_723_000, "ntmle": 12_405_000,
                 "tmle": 5_000_000, "bae": 4_516_000},
@@ -69,18 +68,6 @@ OFFICIAL_EXCEPTION_AMOUNTS = {
                 "tmle": 5_685_000, "bae": 5_134_000},
     "2026-27": {"room_exception": 9_366_000, "ntmle": 15_044_000,
                 "tmle": 6_064_000, "bae": 5_477_000},
-}
-OFFICIAL_EXCEPTION_AMOUNT_PROVENANCE = {
-    "nba_communications": {
-        "2023-24": "https://pr.nba.com/nba-salary-cap-for-2023-24-season-set-at-136-021-million/",
-        "2024-25": "https://pr.nba.com/2024-25-nba-season-salary-cap/",
-        "2025-26": "https://pr.nba.com/nba-salary-cap-2025-26-season/",
-        "2026-27": "https://pr.nba.com/2026-27-salary-cap/",
-    },
-    "bae_cross_checks": {
-        "2024-25": "https://official.nba.com/wp-content/uploads/sites/4/2024/11/2024-25-CBA-101.pdf",
-        "all_seasons": "https://www.spotrac.com/nba/cba/exceptions",
-    },
 }
 MECHANISM_REFS = {
     "cap_room": ["Art. VII §2(b)(2)", "Art. IX §1"],

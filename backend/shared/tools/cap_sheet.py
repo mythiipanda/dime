@@ -1,5 +1,3 @@
-SEASONS_HORIZON = ["2025-26", "2026-27", "2027-28", "2028-29",
-                   "2029-30", "2030-31", "2031-32"]
 
 
 def season_column(season: str) -> str:
@@ -34,7 +32,6 @@ def horizon_seasons(rows: list[dict]) -> list[str]:
 def unroll_player_contract(row: dict, seasons: list[str],
                            start_season: str) -> dict:
     pool = int(row.get("GUARANTEED") or 0)
-    walking = False
     broken = False
     years = []
     for season in seasons:
@@ -47,7 +44,6 @@ def unroll_player_contract(row: dict, seasons: list[str],
             years.append({"season": season, "salary": salary,
                           "option": option, "guaranteed": None})
             continue
-        walking = True
         if salary is None:
             years.append({"season": season, "salary": None,
                           "option": option, "guaranteed": None})
