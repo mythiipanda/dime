@@ -365,6 +365,42 @@ export function slimRepeatResult(prior: SourceRecord, notice: string) {
     };
 }
 
+const SQL_TABLE_TOKEN_RE = /\b(?:silver|gold|bronze)_[a-z0-9_]+\b/gi;
+const SQL_SEASON_LABEL_RE = /'(\d{4}-\d{2})'/g;
+const SQL_SEASON_INT_RE = /\bseason\s*=\s*(\d{4})\b/gi;
+
+export function seasonCoverageNote(sql: string, inventory: { tables: Record<string, { key_column?: string; seasons: Record<string, number> }> } | null): string | undefined {
+    if (!inventory)
+        return undefined;
+    const tables = [...new Set((sql.match(SQL_TABLE_TOKEN_RE) ?? []).map(token => token.toLowerCase()))]
+        .filter(token => inventory.tables[token]?.seasons);
+    if (tables.length === 0)
+        return undefined;
+    const labels = new Set<string>();
+    for (const match of sql.matchAll(SQL_SEASON_LABEL_RE))
+        labels.add(match[1]);
+    for (const match of sql.matchAll(SQL_SEASON_INT_RE)) {
+        const endYear = Number(match[1]);
+        if (endYear >= 1947 && endYear <= 2100)
+            labels.add(`${endYear - 1}-${String(endYear % 100).padStart(2, "0")}`);
+    }
+    if (labels.size === 0)
+        return undefined;
+    const parts: string[] = [];
+    for (const table of tables) {
+        const seasons = inventory.tables[table].seasons;
+        const present = [...labels].filter(label => seasons[label] !== undefined);
+        const absent = [...labels].filter(label => seasons[label] === undefined);
+        const known = Object.keys(seasons).sort();
+        const span = known.length ? `${known[0]}..${known[known.length - 1]}` : "none";
+        if (present.length > 0)
+            parts.push(`${table} DOES carry ${present.map(label => `${label} (${seasons[label]} rows)`).join(", ")} — zero rows means your other filters matched nothing, not a coverage gap: fix the filters (column names, enum values, team-key form), never substitute a different season`);
+        if (absent.length > 0)
+            parts.push(`${table} genuinely lacks ${absent.join(", ")} (coverage ${span}) — that season is absent regardless of filters`);
+    }
+    return parts.length ? parts.join(". ") : undefined;
+}
+
 export function slimSchemaHint(hint: Record<string, unknown>, hintedTables: Set<string>): boolean {
     const refd = hint.referenced_tables;
     if (!refd || typeof refd !== "object" || Array.isArray(refd))
@@ -1219,6 +1255,14 @@ function wrapBridgeTools(
                 if (tool.name === "sql_exec" && domain && typeof domain.schema_hint === "object" && domain.schema_hint !== null) {
                     if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
                         result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                }
+                if (tool.name === "sql_exec" && domain && Array.isArray(domain.rows) && (domain.rows as unknown[]).length === 0) {
+                    const sqlText = typeof objectValue(args[1])?.sql === "string" ? objectValue(args[1])?.sql as string : "";
+                    const note = sqlText ? seasonCoverageNote(sqlText, loadWarehouseInventory()) : undefined;
+                    if (note) {
+                        domain.coverage_note = note;
+                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                    }
                 }
                 const failed = result.structuredContent.isError;
                 const error = domain?.error;

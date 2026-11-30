@@ -3272,3 +3272,37 @@ test("data_pull_synth_steer actually fires at the data-pull threshold", async ()
     "data_pull_synth_steer fires on a real data-pull trigger"
   );
 });
+
+test("seasonCoverageNote confirms coverage for a present season on zero rows", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_gamelogs: { seasons: { "2020-21": 2500, "2021-22": 2560, "2025-26": 200 } } } };
+  const note = seasonCoverageNote("SELECT * FROM silver_hist_gamelogs WHERE TEAM='DET' AND _season='2021-22'", inventory);
+  assert.ok(note.includes("DOES carry"), note);
+  assert.ok(note.includes("2021-22"), note);
+  assert.ok(note.includes("never substitute"), note);
+});
+
+test("seasonCoverageNote flags a genuinely absent season with the coverage span", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_gamelogs: { seasons: { "2020-21": 2500, "2021-22": 2560 } } } };
+  const note = seasonCoverageNote("SELECT * FROM silver_hist_gamelogs WHERE _season='1995-96'", inventory);
+  assert.ok(note.includes("genuinely lacks"), note);
+  assert.ok(note.includes("1995-96"), note);
+  assert.ok(note.includes("2020-21..2021-22"), note);
+});
+
+test("seasonCoverageNote converts integer season form to the label", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_player_seasons: { seasons: { "2024-25": 600 } } } };
+  const note = seasonCoverageNote("SELECT * FROM silver_hist_player_seasons WHERE season = 2025", inventory);
+  assert.ok(note.includes("DOES carry"), note);
+  assert.ok(note.includes("2024-25"), note);
+});
+
+test("seasonCoverageNote is silent without season filters or known tables", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_gamelogs: { seasons: { "2021-22": 2560 } } } };
+  assert.equal(seasonCoverageNote("SELECT * FROM silver_hist_gamelogs", inventory), undefined);
+  assert.equal(seasonCoverageNote("SELECT * FROM silver_unknown WHERE _season='2021-22'", inventory), undefined);
+  assert.equal(seasonCoverageNote("SELECT * FROM silver_hist_gamelogs WHERE _season='2021-22'", null), undefined);
+});
