@@ -62,6 +62,7 @@ def test_rollback_copy(tmp_path):
 def test_dry_run_end_to_end(tmp_path, monkeypatch, capsys):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     work = tmp_path / "work"
     rc = rw.main(["--from-local", "--skip-seed", "--dry-run",
                   "--work-dir", str(work)])
@@ -75,6 +76,7 @@ def test_dry_run_end_to_end(tmp_path, monkeypatch, capsys):
 def test_failed_seeder_rolls_back(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     monkeypatch.setattr(rw, "run_seeders",
                         lambda *a, **k: (["fake_seeder"], {}))
     work = tmp_path / "work"
@@ -531,6 +533,7 @@ def test_run_seeders_continue_and_collect_after_failure(tmp_path, monkeypatch):
 def test_failed_run_keeps_state_and_writes_checkpoint(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     monkeypatch.setattr(rw, "run_seeders", lambda *a, **k: (["fake_seeder"], {}))
     work = tmp_path / "work"
     rc = rw.main(["--from-local", "--work-dir", str(work), "--skip-publish"])
@@ -544,6 +547,7 @@ def test_failed_run_keeps_state_and_writes_checkpoint(tmp_path, monkeypatch):
 def test_resume_requires_checkpoint(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     work = tmp_path / "work"
     work.mkdir()
     rc = rw.main(["--from-local", "--work-dir", str(work), "--resume"])
@@ -553,6 +557,7 @@ def test_resume_requires_checkpoint(tmp_path, monkeypatch):
 def test_resume_rejects_fingerprint_mismatch(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     work = tmp_path / "work"
     work.mkdir()
     _make_db(work / "warehouse.duckdb", {"t": 4})
@@ -567,6 +572,7 @@ def test_resume_rejects_fingerprint_mismatch(tmp_path, monkeypatch):
 def test_resume_skips_completed_seeders(tmp_path, monkeypatch, capsys):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     work = tmp_path / "work"
     work.mkdir()
     _make_db(work / "warehouse.duckdb", {"t": 4})
@@ -956,3 +962,66 @@ def test_run_seeders_satisfied_dependency_runs_normally(tmp_path, monkeypatch):
     assert skipped == {}
     assert ran == ["seed_alpha.py", "seed_beta.py"]
 
+
+def test_preflight_fake_blocked_host_reported():
+    blocked = rw.preflight_upstream_hosts(
+        ["definitely-not-a-real-host-abc123.invalid"], timeout_s=4.0)
+    assert blocked == ["definitely-not-a-real-host-abc123.invalid"]
+
+
+def test_preflight_http_error_means_reachable(monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    def raise_http(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", None, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", raise_http)
+    assert rw.preflight_upstream_hosts(["stats.nba.com"]) == []
+
+
+def test_preflight_connection_failure_means_blocked(monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    def raise_url(req, timeout=None):
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(urllib.request, "urlopen", raise_url)
+    assert rw.preflight_upstream_hosts(["example.com"]) == ["example.com"]
+
+
+def test_preflight_timeout_means_blocked(monkeypatch):
+    import urllib.request
+
+    def hang(req, timeout=None):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(urllib.request, "urlopen", hang)
+    assert rw.preflight_upstream_hosts(["example.com"]) == ["example.com"]
+
+
+def test_main_aborts_fast_on_blocked_hosts(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(rw, "preflight_upstream_hosts",
+                        lambda *a, **k: ["cdn.nba.com", "cas-server.xethub.hf.co"])
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    rc = rw.main(["--from-local", "--work-dir", str(tmp_path / "work")])
+    assert rc == 8
+    out = capsys.readouterr().out
+    assert "cdn.nba.com" in out
+    assert "cas-server.xethub.hf.co" in out
+    assert not (tmp_path / "work" / "warehouse.duckdb").exists()
+
+
+def test_main_preflight_skipped_for_skip_seed_and_dry_run(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(rw, "preflight_upstream_hosts",
+                        lambda *a, **k: seen.append(1) or [])
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "declared_tables", lambda: [])
+    rw.main(["--from-local", "--skip-seed", "--dry-run",
+             "--work-dir", str(tmp_path / "w1")])
+    rw.main(["--from-local", "--dry-run", "--work-dir", str(tmp_path / "w2")])
+    assert seen == []
