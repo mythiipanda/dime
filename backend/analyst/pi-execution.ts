@@ -151,25 +151,24 @@ function salvageDraftArtifacts(snapshot: Record<string, unknown>): Record<string
 }
 
 const COMPOSE_MAX_CHARS = 8000;
-const COMPOSE_PROCESS_RE = /^(?:now |next |let me |i(?:'ll| will| am going to) )?(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|looking|searching|loading)\b/i;
+const COMPOSE_PROCESS_RE = /^(?:(?:now|next|then|let me|i'll|i will|i am going to|i)\s+)*(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|looking|searching|loading)\b/i;
 
 function narrationFigureCount(text: string): number {
     return (text.match(/\b\d[\d,]*\.\d+\b|\b\d{2,}(?:\.\d+)?%?\b/g) ?? []).length;
 }
 
-function narrationIsProcessOnly(text: string): boolean {
+export function narrationIsProcessOnly(text: string): boolean {
     const sentences = text.split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(sentence => sentence.length > 0);
     if (sentences.length === 0)
         return true;
-    const substantive = sentences.filter(sentence => !COMPOSE_PROCESS_RE.test(sentence) && narrationFigureCount(sentence) > 0);
-    return substantive.length === 0;
+    return sentences.every(sentence => COMPOSE_PROCESS_RE.test(sentence));
 }
 
 export function composeNarrationBlocks(assistantTextsNewestFirst: readonly string[]): string[] {
     const cleaned: { text: string; index: number; figures: number }[] = [];
     assistantTextsNewestFirst.forEach((raw, index) => {
         const text = stripToolCallMarkup(raw).trim();
-        if (text.length >= 120)
+        if (text.length >= 120 && !narrationIsProcessOnly(text))
             cleaned.push({ text, index, figures: narrationFigureCount(text) });
     });
     if (cleaned.length === 0)
