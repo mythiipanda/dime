@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import store
+from shared.sources.base import FetchMeta, FetchResult
 from shared.sources.hist_salaries import history
 
 TABLE = "silver_hist_salaries"
@@ -21,14 +22,24 @@ def main() -> None:
     print(f"hist salary rows: {len(res.frame)}")
     if not res.ok or res.frame.height == 0:
         raise SystemExit(res.error or "hist salaries fetch failed")
+    con = store.connect()
     try:
-        n = _save(res)
-    except Exception as exc:
-        msg = str(exc).lower()
-        if "lock" not in msg and "conflict" not in msg:
-            raise
-        time.sleep(5)
-        n = _save(res)
+        con.execute(f"DELETE FROM {TABLE} WHERE _season = ?", ["1984-2021"])
+    finally:
+        con.close()
+    n = 0
+    for label in sorted(res.frame["SEASON"].unique().to_list()):
+        sub = res.frame.filter(res.frame["SEASON"] == label)
+        part = FetchResult(frame=sub, meta=FetchMeta(
+            source=res.meta.source, season=label))
+        try:
+            n += _save(part)
+        except Exception as exc:
+            msg = str(exc).lower()
+            if "lock" not in msg and "conflict" not in msg:
+                raise
+            time.sleep(5)
+            n += _save(part)
     print(f"{TABLE}: {n} rows saved")
     con = store.connect()
     try:

@@ -103,11 +103,6 @@ def season_games(parquet_path):
         con.close()
 
 
-def load_game_rows(parquet_path, game_id):
-    frame = pl.read_parquet(parquet_path)
-    return game_rows(frame, game_id)
-
-
 def game_rows(frame, game_id):
     game = frame.filter(pl.col("game_id") == game_id)
     if game.height == 0:
