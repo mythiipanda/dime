@@ -62,6 +62,7 @@ _TABLE_PURPOSES = {
     "silver_raptor_player": "FiveThirtyEight RAPTOR player ratings archive",
     "silver_raptor_team": "FiveThirtyEight RAPTOR team ratings archive",
     "silver_rosters": "current team rosters",
+    "silver_contracts": "player contract rows 2016-17 on; a player/team/season can repeat with different SALARY figures (waiver/buyout/proration components of one contract situation) — CAP_HIT carries the cap amount (largest component keeps the salary, secondary rows zero), sum CAP_HIT never SALARY for totals",
     "silver_salaries": "player salary rows by season",
     "silver_schedule": "upcoming and played schedule entries",
     "silver_scoreboard": "recent scoreboard results",

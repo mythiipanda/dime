@@ -39,6 +39,7 @@ SEEDERS = [
     ("combine_history", "seed_combine_history.py", [], False),
     ("stints", "seed_stints.py", ["--budget-seconds", "5400"], True),
     ("wowy_derived", "seed_wowy_derived.py", [], False),
+    ("contracts_cap_hit", "seed_contracts_cap_hit.py", [], False),
     ("scoreboard", "seed_scoreboard_2025_26.py", [], False),
     ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "600", "--no-lineups", "--workers", "4"], True),
     ("four_factors", "seed_four_factors.py", ["--season"], True),
