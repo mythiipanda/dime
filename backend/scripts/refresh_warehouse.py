@@ -30,6 +30,7 @@ SEEDERS = [
     ("tracking_history", "seed_tracking.py", ["--seasons", "2013-14,2014-15,2015-16,2016-17,2017-18,2018-19,2019-20,2020-21,2021-22,2022-23,2023-24"], False),
     ("playoffs", "seed_historical_playoffs.py", ["--season"], False),
     ("playoff_gamelogs", "seed_playoff_gamelogs.py", [], True),
+    ("player_dimension", "seed_player_dimension.py", [], True),
     ("team_ratings", "seed_team_ratings.py", [], True),
     ("impact", "seed_bref_impact.py", [], True),
     ("awards", "seed_bbref_awards.py", [], False),
@@ -1433,6 +1434,82 @@ def check_invariants(warehouse: Path,
                     f"{child}: latest season {child_max or 'none'} lags "
                     f"{parent} at {parent_max} — the source data carries it, "
                     "so the derivation silently dropped a season")
+
+        player_dim_sources = [
+            ("silver_player_dimension", ["player_id", "PLAYER_ID"]),
+            ("silver_boxscores", ["PLAYER_ID"]),
+            ("silver_hist_pbp", ["person_id"]),
+            ("silver_player_season", ["player_id", "PLAYER_ID"]),
+            ("silver_shots", ["PLAYER_ID"]),
+        ]
+        player_facts = [
+            ("silver_player_gamelogs", ["Player_ID", "PLAYER_ID", "player_id"]),
+            ("silver_playoff_gamelogs", ["Player_ID", "PLAYER_ID", "player_id"]),
+            ("silver_zone_splits", ["PLAYER_ID", "player_id"]),
+            ("silver_on_off_derived", ["player_id", "PLAYER_ID"]),
+            ("silver_playoff_inactive", ["PLAYER_ID", "Player_ID", "player_id"]),
+        ]
+        team_dim_sources = [
+            ("silver_boxscores", ["TEAM_ID"]),
+            ("silver_hist_team_seasons", ["team_id", "TEAM_ID"]),
+            ("silver_team_ratings", ["team_id", "TEAM_ID"]),
+            ("silver_hist_shots", ["team_id", "TEAM_ID"]),
+        ]
+        team_facts = [
+            ("silver_team_games", ["team_id", "TEAM_ID"]),
+            ("silver_rosters", ["TEAM_ID", "team_id"]),
+        ]
+
+        def pick_col(table: str, candidates: list[str]) -> str | None:
+            cols = cols_of(table)
+            for c in candidates:
+                if c in cols:
+                    return c
+            return None
+
+        def build_dim(sources: list[tuple[str, list[str]]], alias: str) -> str | None:
+            parts = []
+            for table, candidates in sources:
+                if table not in present:
+                    continue
+                col = pick_col(table, candidates)
+                if col:
+                    parts.append(f'SELECT "{col}"::BIGINT {alias} FROM "{table}"')
+            if not parts:
+                return None
+            return " UNION ".join(parts)
+
+        def check_entity_resolution(facts, dim_sql, alias, label):
+            if dim_sql is None:
+                return
+            con.execute(
+                f"CREATE OR REPLACE TEMP VIEW dim_{label} AS "
+                f"SELECT DISTINCT {alias} FROM ({dim_sql}) WHERE {alias} IS NOT NULL AND {alias} <> 0")
+            for table, candidates in facts:
+                if table not in present:
+                    continue
+                col = pick_col(table, candidates)
+                if not col:
+                    continue
+                unresolved = con.execute(
+                    f'SELECT COUNT(*) FROM (SELECT DISTINCT "{col}"::BIGINT {alias} FROM "{table}" '
+                    f'WHERE "{col}" IS NOT NULL AND "{col}" <> 0) x '
+                    f"LEFT JOIN dim_{label} d ON x.{alias} = d.{alias} WHERE d.{alias} IS NULL").fetchone()[0]
+                total = con.execute(
+                    f'SELECT COUNT(DISTINCT "{col}") FROM "{table}" '
+                    f'WHERE "{col}" IS NOT NULL AND "{col}" <> 0').fetchone()[0]
+                if unresolved and total:
+                    share = unresolved / total
+                    if unresolved >= 20 and share > 0.02:
+                        problems.append(
+                            f"{table}: {unresolved} of {total} distinct {label} ids resolve to no name "
+                            "in any name-carrying dimension table — entity anchors for these ids cannot "
+                            "be narrated; seed the dimension or drop the rows")
+
+        check_entity_resolution(
+            player_facts, build_dim(player_dim_sources, "pid"), "pid", "player")
+        check_entity_resolution(
+            team_facts, build_dim(team_dim_sources, "tid"), "tid", "team")
 
         return problems
     finally:
