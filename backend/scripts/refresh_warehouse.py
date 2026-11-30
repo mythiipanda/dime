@@ -815,6 +815,76 @@ def check_declared_tables(warehouse: Path,
         con.close()
 
 
+def check_salary_team_attribution(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if not {"silver_salaries", "silver_transactions"} <= present:
+        return problems
+    sal_cols = {r[0] for r in con.execute('DESCRIBE "silver_salaries"').fetchall()}
+    txn_cols = {r[0] for r in con.execute('DESCRIBE "silver_transactions"').fetchall()}
+    if not {"TEAM", "PLAYER_NAME", "_season"} <= sal_cols:
+        return problems
+    if not {"txn_date", "txn_type", "team_id"} <= txn_cols:
+        return problems
+    from shared.contracts import canonical_team_abbr, normalize_name
+    from shared.tools._core import _STATIC_TEAMS
+    team_abbr = {tid: abbr for abbr, _full, tid in _STATIC_TEAMS}
+    sal_rows = con.execute(
+        "SELECT PLAYER_NAME, PLAYER_ID, TEAM, ROW_KIND, SALARY, _season"
+        " FROM silver_salaries").fetchall() if "SALARY" in sal_cols else []
+    if not sal_rows:
+        return problems
+    latest = max(str(r[5] or "") for r in sal_rows)
+    roster = [r for r in sal_rows
+              if str(r[5] or "") == latest
+              and str(r[3] or "roster") == "roster"]
+    if not roster:
+        return problems
+    txn_rows = con.execute(
+        "SELECT player, player_id, team, team_id, txn_type, txn_date"
+        " FROM silver_transactions ORDER BY txn_date").fetchall()
+    pid_key = lambda v: str(v).strip() if v is not None else ""
+    txn_by_pid: dict[str, list] = {}
+    txn_by_name: dict[str, list] = {}
+    for player, pid, team, tid, ttype, tdate in txn_rows:
+        abbr = team_abbr.get(int(tid)) if tid is not None else None
+        if abbr is None:
+            continue
+        entry = (str(ttype or ""), str(tdate or ""), abbr)
+        k = pid_key(pid)
+        if k and k != "None":
+            txn_by_pid.setdefault(k, []).append(entry)
+        slug = str(player or "").replace("-", "").lower()
+        if slug:
+            txn_by_name.setdefault(slug, []).append(entry)
+    affirming = {"signing", "trade"}
+    findings = []
+    for name, pid, team, _kind, salary, _season in roster:
+        entries = txn_by_pid.get(pid_key(pid))
+        if entries is None:
+            entries = txn_by_name.get(normalize_name(name), [])
+        if not entries:
+            continue
+        row_team = canonical_team_abbr(team)
+        linked = {canonical_team_abbr(a) for _t, _d, a in entries}
+        if row_team in linked:
+            continue
+        affirmed = [(d, a) for t, d, a in entries if t.lower() in affirming]
+        if not affirmed:
+            continue
+        affirmed.sort()
+        latest_date, latest_team = affirmed[-1]
+        amount = f" ${float(salary):,.0f}" if salary is not None else ""
+        findings.append(
+            f"{name} roster row {row_team}{amount} — no transaction ever links"
+            f" the player to {row_team}; latest team-affirming transaction"
+            f" places them with {canonical_team_abbr(latest_team)} ({latest_date})")
+    for f in sorted(set(findings)):
+        problems.append(f"silver_salaries: team-attribution skew — {f}")
+    return problems
+
+
+
 def check_invariants(warehouse: Path,
                      declared: list[str] | None = None) -> list[str]:
     import duckdb
@@ -1599,6 +1669,8 @@ def check_invariants(warehouse: Path,
         check_entity_resolution(
             team_facts, build_dim(team_dim_sources, "tid"), "tid", "team")
 
+
+        problems.extend(check_salary_team_attribution(con))
 
         from totals_consistency import (
             check_player_min_consistency,
