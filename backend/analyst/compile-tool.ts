@@ -5,7 +5,7 @@ import { auditAnswerNumbers } from "./verify-answer.js";
 import type { ObjectStore } from "./object-store.js";
 import { namespacedOwner } from "./product-store.js";
 
-export const compileReportSchema = Type.Object({
+const compileReportSchema = Type.Object({
     title: Type.String({ minLength: 1, maxLength: 200 }),
     intro: Type.Optional(Type.String({ maxLength: 2000 })),
     sections: Type.Array(Type.Union([

@@ -4,7 +4,7 @@ import { objectValue, sourceResult, type SourceRecord } from "./python-tools.js"
 import { field, resolveProvenance } from "./player-card.js";
 import { capConstructionFromArgs, constructionSeasonEcho, numOrNull, stringList, textOrNull } from "./construction.js";
 
-export const capSummarySchema = Type.Object({
+const capSummarySchema = Type.Object({
     kind: Type.Literal("cap_summary"),
     title: field,
     ref: field

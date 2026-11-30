@@ -35,7 +35,7 @@ export function withViewContext(input: { q: string; context?: ViewContext | null
     return `${input.q}\n\n(the workbench context was too large to attach to this question)`;
 }
 
-export const CONTEXT_ENVELOPE_MAX_CHARS = 8192;
+const CONTEXT_ENVELOPE_MAX_CHARS = 8192;
 const CONTEXT_REDUCTION_KEYS = ["picks", "issues", "cap_hold_details", "payroll_after"];
 
 function stripKeyDeep(value: unknown, key: string): unknown {

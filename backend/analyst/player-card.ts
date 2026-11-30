@@ -15,7 +15,7 @@ export const sectionSchema = Type.Object({
 }, { additionalProperties: false });
 
 
-export const playerCardSchema = Type.Object({
+const playerCardSchema = Type.Object({
     kind: Type.Literal("player_card"),
     title: field,
     ref: field,

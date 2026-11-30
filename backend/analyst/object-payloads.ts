@@ -48,7 +48,7 @@ export const capScenarioMoveSchema = Type.Object({
     group: Type.Optional(Type.String({ maxLength: 48 }))
 }, { additionalProperties: false });
 
-export const evaluationBasisSchema = Type.Object({
+const evaluationBasisSchema = Type.Object({
     warehouse_revision: Type.Optional(Type.String({ maxLength: 60 })),
     evaluated_at: Type.Optional(Type.String({ maxLength: 40 }))
 }, { additionalProperties: false });
@@ -105,7 +105,7 @@ export const threadGrantPayloadSchema = Type.Object({
     granted_before: Type.String({ minLength: 10, maxLength: 40 })
 }, { additionalProperties: false });
 
-export const boardPinSchema = Type.Object({
+const boardPinSchema = Type.Object({
     kind: Type.Union([Type.Literal("cap_scenario"), Type.Literal("trade_scenario"), Type.Literal("artifact_ref")]),
     object_id: Type.String({ minLength: 1, maxLength: 120 }),
     note: Type.Optional(Type.String({ maxLength: 120 }))
@@ -123,7 +123,7 @@ export const boardPayloadSchema = Type.Object({
     template_id: Type.Optional(Type.String({ maxLength: 64 }))
 }, { additionalProperties: false });
 
-export const rankedBoardEntrySchema = Type.Object({
+const rankedBoardEntrySchema = Type.Object({
     name: Type.String({ minLength: 1, maxLength: 120 }),
     tier: Type.Integer({ minimum: 1, maximum: 12 }),
     note: Type.Optional(Type.String({ maxLength: 280 })),
@@ -139,7 +139,7 @@ export const rankedBoardPayloadSchema = Type.Object({
     }, { additionalProperties: false }), { maxItems: 12 }))
 }, { additionalProperties: false });
 
-export const reportSectionSchema = Type.Union([
+const reportSectionSchema = Type.Union([
     Type.Object({
         kind: Type.Literal("pin"),
         object_id: Type.String({ minLength: 1, maxLength: 120 }),
