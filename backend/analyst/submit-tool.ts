@@ -130,6 +130,17 @@ function mergeSourcesProvenance(entries: { record: SourceRecord; data: Record<st
     const merged: Record<string, unknown> = { origin: "undeclared" };
     if (tools.size === 1)
         merged.capability = entries[0].record.tool;
+    const origins = new Set(provs.map(prov => prov.origin).filter(value => value !== undefined));
+    if (origins.size === 1)
+        merged.origin = [...origins][0];
+    else if (origins.size > 1)
+        merged.origin = "mixed";
+    const warehouseIds = new Set(provs.map(prov => prov.warehouse_id).filter(value => value !== undefined));
+    if (warehouseIds.size === 1)
+        merged.warehouse_id = [...warehouseIds][0];
+    const liveSources = [...new Set(provs.flatMap(prov => Array.isArray(prov.live_sources) ? prov.live_sources as string[] : []))];
+    if (liveSources.length > 0)
+        merged.live_sources = liveSources;
     for (const key of ["dataset", "season", "as_of"]) {
         const values = new Set(provs.map(prov => prov[key]).filter(value => value !== undefined));
         if (provs.every(prov => prov[key] !== undefined) && values.size === 1)
@@ -143,10 +154,29 @@ function mergeSourcesProvenance(entries: { record: SourceRecord; data: Record<st
 function attachArtifactProvenance(
     artifact: Record<string, unknown>,
     getSource: (ref: string) => SourceRecord | undefined,
-    availableRefs?: readonly string[]
+    availableRefs?: readonly string[],
+    fallbackRefs?: readonly string[]
 ): Record<string, unknown> {
-    if (artifact.sources === undefined)
-        return artifact;
+    if (artifact.sources === undefined) {
+        if (!fallbackRefs || fallbackRefs.length === 0)
+            return artifact;
+        const uniqueRefs = [...new Set(fallbackRefs)];
+        const entries = uniqueRefs.flatMap(ref => {
+            const record = getSource(ref);
+            if (!record || (availableRefs && !availableRefs.includes(ref)))
+                return [];
+            const res = sourceResult(record);
+            if (res.isError)
+                return [];
+            const data = objectValue(res.structuredContent.result);
+            if (!data)
+                return [];
+            return [{ record, data }];
+        });
+        if (entries.length === 0)
+            return artifact;
+        return { ...artifact, provenance: mergeSourcesProvenance(entries) };
+    }
     if (!Value.Check(Type.Array(artifactSourceSelectorSchema, { minItems: 1 }), artifact.sources))
         throw new Error("Invalid artifact sources: each entry needs a ref with optional rows and columns arrays");
     const entries = (artifact.sources as ArtifactSourceSelector[]).map(selector => validateArtifactSource(selector, getSource, availableRefs));
@@ -341,6 +371,7 @@ export function validateAnswerSubmission(
     if (blocks.length === 0) {
         throw new Error("Invalid answer submission: blocks held only tool-call markup, no answer prose");
     }
+    const blockAnchorRefs = blocks.flatMap(block => (block.anchors ?? []).map(anchor => String(objectValue(anchor)?.ref ?? "")).filter(ref => ref.length > 0));
     const submitted = input.artifacts ? structuredClone(input.artifacts) : [];
     if (!submitted.some(artifact => objectValue(artifact)?.kind === "table"))
         for (const block of blocks)
@@ -367,9 +398,9 @@ export function validateAnswerSubmission(
                     }
                 }
             }
-            return [attachArtifactProvenance(artifact, getSource, availableRefs)];
+            return [attachArtifactProvenance(artifact, getSource, availableRefs, blockAnchorRefs)];
         }
-        return [attachArtifactProvenance(validateAnswerArtifact(artifact, index), getSource, availableRefs)];
+        return [attachArtifactProvenance(validateAnswerArtifact(artifact, index), getSource, availableRefs, blockAnchorRefs)];
     }) : undefined;
     const omitted = input.omitted?.map(item => String(item));
     return {
