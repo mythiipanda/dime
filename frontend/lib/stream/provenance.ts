@@ -42,6 +42,9 @@ function compactProvenance(fields: DimeProvenance): DimeProvenance {
   if (fields.liveSourceIds && fields.liveSourceIds.length > 0) {
     provenance.liveSourceIds = fields.liveSourceIds;
   }
+  if (fields.evidence && fields.evidence.length > 0) {
+    provenance.evidence = fields.evidence;
+  }
   return provenance;
 }
 
@@ -91,6 +94,14 @@ export function parseProvenance(raw: unknown): DimeProvenance {
   const warehouse =
     (producer === "warehouse" || declaresMixed) && warehouseId !== undefined;
   const asOf = trimmedString(record.as_of);
+  const evidence = Array.isArray(record.evidence)
+    ? record.evidence.flatMap((item) => {
+        const entry = asRecord(item);
+        const label = trimmedString(entry.label);
+        if (!label || entry.provenance === undefined) return [];
+        return [{ label, provenance: parseProvenance(entry.provenance) }];
+      })
+    : [];
   return compactProvenance({
     origin: originFromParts(live, warehouse, declaresMixed && !(live && warehouse)),
     capability: trimmedString(record.capability),
@@ -102,6 +113,7 @@ export function parseProvenance(raw: unknown): DimeProvenance {
     ...(asOf ? { as_of: asOf } : {}),
     liveSources,
     liveSourceIds,
+    evidence,
   });
 }
 

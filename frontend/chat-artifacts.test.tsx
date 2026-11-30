@@ -505,8 +505,8 @@ test("two rows with different provenance render both seasons, dates and capabili
     assert.ok(html.includes("fixture-season-2"), html);
     assert.ok(html.includes("2000-01-01"), html);
     assert.ok(html.includes("2001-02-03"), html);
-    assert.ok(html.includes("fixture_capability"), html);
-    assert.ok(html.includes("fixture_capability_2"), html);
+    assert.ok(html.includes("fixture capability"), html);
+    assert.ok(html.includes("fixture capability 2"), html);
     assert.ok(html.includes("fixture-warehouse-2"), html);
     assert.ok(!/>Verified</.test(html), html);
   }
@@ -700,11 +700,11 @@ function interruptedRun(frames: [string, unknown][], transport: string | null): 
   return { id: 1, startedAt: 0, ...stream.snapshot() };
 }
 
-test("enum source ids render as text without links", () => {
+test("enum source ids render as human source names without links", () => {
   const run = runOf(answerFrames([row("A", idProvenance())], PARTIAL_CARRY));
   for (const html of [persistedAnswer(run), liveAnswer(run)]) {
-    assert.ok(html.includes("nba_api"), html);
-    assert.ok(html.includes("espn"), html);
+    assert.ok(html.includes("NBA statistics feed"), html);
+    assert.ok(html.includes("ESPN"), html);
     assert.ok(!html.includes('href="nba_api"'), html);
     assert.ok(!html.includes('href="espn"'), html);
     assert.match(html, /live/i);
@@ -716,7 +716,7 @@ test("a mixed warehouse id with enum ids stays mixed", () => {
   const run = runOf(answerFrames([row("A", mixedIdProvenance())], PARTIAL_CARRY));
   for (const html of [persistedAnswer(run), liveAnswer(run)]) {
     assert.match(html, /mixed/i);
-    assert.ok(html.includes("basketball_reference"), html);
+    assert.ok(html.includes("Basketball Reference"), html);
     assert.ok(!html.includes('href="basketball_reference"'), html);
     assert.ok(html.includes("fixture-warehouse"), html);
     assert.ok(!/partly undeclared/i.test(html), html);
@@ -741,7 +741,7 @@ test("a typed quota failure then an EOF keeps text artifacts carry and quota", (
   assert.ok(html.includes(ANSWER_TEXT), html);
   assert.match(html, /out of quota/i);
   assert.ok(!/reach Dime/.test(html), html);
-  assert.ok(html.includes("nba_api"), html);
+  assert.ok(html.includes("NBA statistics feed"), html);
   assert.ok(html.includes("fixture-gap"), html);
 });
 

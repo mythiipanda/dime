@@ -2437,7 +2437,7 @@ test("artifact sources: single-tool selector attaches capability provenance", ()
   assert.deepEqual(artifact.sources, [{ ref: "src-1", rows: [0], columns: ["player", "pts"] }]);
 });
 
-test("artifact sources: multi-tool merge omits capability but keeps uniform fields", () => {
+test("artifact sources: multi-tool merge combines capability labels and keeps uniform fields", () => {
   const sources = new Map([
     ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }], tool: "sql_exec", meta: { season: "2025-26" } })],
     ["src-2", makeSourceRecord("src-2", { rows: [{ b: 2 }], tool: "get_standings", meta: { season: "2025-26" } })],
@@ -2454,11 +2454,14 @@ test("artifact sources: multi-tool merge omits capability but keeps uniform fiel
   };
   const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
   const artifact = validated.artifacts[0];
-  assert.equal(artifact.provenance.capability, undefined);
+  assert.equal(artifact.provenance.capability, "sql_exec + get_standings");
   assert.equal(artifact.provenance.season, "2025-26");
+  assert.equal(artifact.provenance.evidence.length, 2);
+  assert.equal(artifact.provenance.evidence[0].label, "Source 1");
+  assert.equal(artifact.provenance.evidence[1].provenance.capability, "get_standings");
 });
 
-test("artifact sources: divergent seasons drop the merged field", () => {
+test("artifact sources: divergent seasons disclose multiplicity with per-source evidence", () => {
   const sources = new Map([
     ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }], meta: { season: "2025-26" } })],
     ["src-2", makeSourceRecord("src-2", { rows: [{ b: 2 }], meta: { season: "2024-25" } })],
@@ -2474,8 +2477,9 @@ test("artifact sources: divergent seasons drop the merged field", () => {
     }],
   };
   const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
-  assert.equal(validated.artifacts[0].provenance.season, undefined);
+  assert.equal(validated.artifacts[0].provenance.season, "multiple seasons");
   assert.equal(validated.artifacts[0].provenance.capability, "sql_exec");
+  assert.deepEqual(validated.artifacts[0].provenance.evidence.map(entry => entry.provenance.season), ["2025-26", "2024-25"]);
 });
 
 test("artifact sources: unknown ref rejected", () => {

@@ -37,7 +37,13 @@
                                               "kind": {
                                                     "type": "string",
                                                     "enum": [
-                                                          "cap_scenario"
+                                                          "cap_scenario",
+                                                          "trade_scenario",
+                                                          "thread_grant",
+                                                          "board",
+                                                          "artifact_ref",
+                                                          "report",
+                                                          "ranked_board"
                                                     ]
                                               },
                                               "title": {
@@ -95,6 +101,77 @@
                 "responses": {
                       "200": {
                             "description": "Object metadata list"
+                      }
+                }
+          }
+    },
+    "/api/fork": {
+          "post": {
+                "tags": [
+                      "objects"
+                ],
+                "operationId": "objects_fork",
+                "summary": "Fork a shareable object into the caller's workspace",
+                "parameters": [
+                      {
+                            "name": "x-dime-owner",
+                            "in": "header",
+                            "required": true,
+                            "schema": {
+                                  "type": "string"
+                            }
+                      },
+                      {
+                            "name": "x-owner-token",
+                            "in": "header",
+                            "required": false,
+                            "schema": {
+                                  "type": "string"
+                            }
+                      }
+                ],
+                "requestBody": {
+                      "required": true,
+                      "content": {
+                            "application/json": {
+                                  "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                              "read_token": {
+                                                    "type": "string",
+                                                    "maxLength": 120
+                                              },
+                                              "object_id": {
+                                                    "type": "string",
+                                                    "maxLength": 60
+                                              }
+                                        },
+                                        "additionalProperties": false
+                                  }
+                            }
+                      }
+                },
+                "responses": {
+                      "201": {
+                            "description": "Forked object with owner token, read token and source lineage"
+                      },
+                      "401": {
+                            "description": "Owner identity or owner token missing"
+                      },
+                      "403": {
+                            "description": "Owner token rejected"
+                      },
+                      "404": {
+                            "description": "Object or share link not found"
+                      },
+                      "410": {
+                            "description": "Object archived"
+                      },
+                      "422": {
+                            "description": "Object kind is not forkable or the fork request is malformed"
+                      },
+                      "429": {
+                            "description": "Rate limited"
                       }
                 }
           }
@@ -206,6 +283,61 @@
                       },
                       "422": {
                             "description": "Validation failed"
+                      },
+                      "429": {
+                            "description": "Rate limited"
+                      }
+                }
+          }
+    },
+    "/api/objects/{object_id}/pin-share": {
+          "post": {
+                "tags": [
+                      "objects"
+                ],
+                "operationId": "objects_pin_share",
+                "summary": "Pin the current object state behind its existing share link",
+                "parameters": [
+                      {
+                            "name": "object_id",
+                            "in": "path",
+                            "required": true,
+                            "schema": {
+                                  "type": "string"
+                            }
+                      },
+                      {
+                            "name": "x-dime-owner",
+                            "in": "header",
+                            "required": true,
+                            "schema": {
+                                  "type": "string"
+                            }
+                      },
+                      {
+                            "name": "x-owner-token",
+                            "in": "header",
+                            "required": true,
+                            "schema": {
+                                  "type": "string"
+                            }
+                      }
+                ],
+                "responses": {
+                      "200": {
+                            "description": "Shared version pinned"
+                      },
+                      "401": {
+                            "description": "Owner identity or owner token missing"
+                      },
+                      "403": {
+                            "description": "Owner token rejected"
+                      },
+                      "404": {
+                            "description": "Object not found"
+                      },
+                      "422": {
+                            "description": "Capture failed"
                       },
                       "429": {
                             "description": "Rate limited"
