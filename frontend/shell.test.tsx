@@ -141,7 +141,9 @@ test("shell reads URL/history, real threads, library, theme and sends the select
   const click = async (label: string) => act(async () => { const button = [...host.querySelectorAll("button")].find(item => item.textContent?.trim() === label || item.getAttribute("aria-label") === label); assert.ok(button, label); button.click(); });
   try {
     await act(async () => root.render(<DimeShell />));
-    assert.match(host.textContent!, /What are we looking into/); assert.match(host.textContent!, /Real saved research/);
+    assert.match(host.textContent!, /Ask the basketball question\. Judge the evidence\./); assert.match(host.textContent!, /Real saved research/);
+    await click("Browse guided workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
+    await click("Ask"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "chat");
     await click("Collapse sidebar"); assert.ok(host.querySelector(".is-collapsed")); await click("Expand sidebar");
     await click("Toggle theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
     await click("Library"); assert.match(host.textContent!, /Server project/);

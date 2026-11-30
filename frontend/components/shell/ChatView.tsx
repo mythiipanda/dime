@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy } from "lucide-react";
+import { Button } from "../ds/Button";
 import { PromptBar } from "../ds/PromptBar";
 import { CitationChip } from "../ds/CitationChip";
 import { EvidenceTrace } from "../ds/EvidenceTrace";
@@ -19,9 +20,9 @@ import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflo
 import { splitViewContext } from "../../lib/view-context";
 
 const suggestedPrompts = [
-  "Can Miami aggregate salaries for Giannis under the apron?",
-  "Which five-man units have the best net rating on the Hornets?",
-  "Compare Jokić and Kennard on efficiency and usage",
+  { text: "Can Miami aggregate salaries for Giannis under the apron?", detail: "Roster construction and cap rules" },
+  { text: "Which five-man units have the best net rating on the Hornets?", detail: "Lineup performance" },
+  { text: "Compare Jokić and Kennard on efficiency and usage", detail: "Player evaluation" },
 ];
 
 const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
@@ -105,7 +106,7 @@ export function LiveTurn({ live, thread }: { live: { thinking: { label: string }
   );
 }
 
-export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflowConsumed }: { thread: string; replay: string | null; onRunDone: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void }) {
+export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflowConsumed, onNavigate }: { thread: string; replay: string | null; onRunDone: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void; onNavigate?: (tab: "today" | "workflows") => void }) {
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(() => replay ? null : loadWorkflowDraft(thread) ?? (workflowRequest?.thread === thread ? createWorkflowDraft(thread, workflowRequest.text) : null));
   const chat = useDimeChat({ thread, replay, onRunDone, onSubmit: () => {
     if (!workflowDraft) return;
@@ -153,12 +154,46 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
   const pendingContext = workflowDraft?.context ?? null;
   const composer = <>{pendingContext && <div className="composer-context"><span>{pendingContext.summary}</span></div>}<PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} /></>;
   const empty = chat.messages.length === 0 && !chat.live;
+  const openSurface = (tab: "today" | "workflows") => {
+    if (onNavigate) onNavigate(tab);
+    else window.dispatchEvent(new CustomEvent("dime:navigate", { detail: { tab } }));
+  };
   return <div className="chat-view">
     {replay && <div className="border-b border-line bg-inset px-6 py-2 text-center text-[11px] text-ink-2">Development replay · illustrative data, not live analysis</div>}
-    {empty ? <section className="chat-empty">
-      <h1><span>Your front office, on demand.</span>What are we looking into?</h1>
-      {composer}
-      <div className="mt-6 space-y-0.5">{suggestedPrompts.map((prompt, index) => <button key={prompt} className="suggestion-row" disabled={chat.historyLoading} onClick={() => changeDraft(prompt)}><span>{prompt}</span></button>)}</div>
+    {empty ? <section className="chat-empty" aria-labelledby="chat-empty-title">
+      <div className="chat-empty-layout">
+        <div className="chat-empty-main">
+          <h1 id="chat-empty-title">Ask the basketball question. <br className="chat-empty-title-break" />Judge the evidence.</h1>
+          <p className="chat-empty-intro">Dime answers NBA roster, matchup and player questions from its basketball data warehouse. Open the citations to inspect the rows behind a claim; when coverage is missing, the answer says so.</p>
+          {composer}
+          <div className="chat-prompts">
+            <h2>Start with a real question</h2>
+            <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading} onClick={event => { const surface = event.currentTarget.closest(".chat-empty"); changeDraft(prompt.text); surface?.querySelector("textarea")?.focus(); }}>
+              <span className="min-w-0"><span className="chat-prompt-text">{prompt.text}</span><span className="chat-prompt-detail">{prompt.detail}</span></span>
+              <span className="chat-prompt-action">Use question</span>
+            </button>)}</div>
+          </div>
+        </div>
+        <aside className="chat-orientation" aria-labelledby="chat-orientation-title">
+          <h2 id="chat-orientation-title">What a good answer includes</h2>
+          <div className="orientation-fact">
+            <h3>Cited claims</h3>
+            <p>Citations open the source rows behind the analysis, so a number can be checked where it came from.</p>
+          </div>
+          <div className="orientation-fact">
+            <h3>Honest coverage</h3>
+            <p>Missing or stale data is labeled. Dime does not substitute sample rows or pretend the warehouse is a live feed.</p>
+          </div>
+          <div className="orientation-fact">
+            <h3>A clear next step</h3>
+            <p>Follow up in chat, move into a guided workflow, or inspect the warehouse view when the question changes.</p>
+          </div>
+          <div className="chat-orientation-actions">
+            <Button size="sm" variant="secondary" onClick={() => openSurface("workflows")}>Browse guided workflows</Button>
+            <Button size="sm" variant="quiet" onClick={() => openSurface("today")}>See today’s league snapshot</Button>
+          </div>
+        </aside>
+      </div>
       {chat.historyLoading && <p role="status" className="mt-4 text-[12px] text-ink-3">Loading conversation…</p>}
       {chat.historyError && <p role="alert" className="mt-4 text-[12px] text-red">{chat.historyError}</p>}
     </section> : <>
