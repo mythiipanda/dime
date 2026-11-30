@@ -1,4 +1,5 @@
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
@@ -79,8 +80,9 @@ def main() -> int:
         description="Collapse silver_boxscores_ext multiplied rows to the "
                     "payload-richest row per (GAME_ID, TEAM_ID, PLAYER_ID) — "
                     "repairs upstream name-vintage join multiplication")
-    ap.add_argument("--db", default=str(Path(__file__).resolve().parents[1]
-                                        / "data" / "warehouse-runtime.duckdb"))
+    ap.add_argument("--db", default=os.environ.get(
+        "DIME_WAREHOUSE") or str(Path(__file__).resolve().parents[1]
+                                 / "data" / "warehouse-runtime.duckdb"))
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     repair(Path(args.db), dry_run=args.dry_run)
