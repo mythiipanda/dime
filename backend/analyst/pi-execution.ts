@@ -1783,6 +1783,23 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     let usageMessages = 0;
                     let usageGenMs = 0;
                     let curMsgStartMs = 0;
+                    const recordUsageEvent = (ev: { message?: unknown }) => {
+                        const message = ev.message as { usage?: { input?: unknown; output?: unknown } };
+                        const usage = message.usage;
+                        usageInput += Number(usage?.input) || 0;
+                        usageOutput += Number(usage?.output) || 0;
+                        usageMessages += 1;
+                        if (curMsgStartMs)
+                            usageGenMs += Date.now() - curMsgStartMs;
+                        const { inputChars, outputChars } = generationChars(session?.messages ?? [], ev.message as never);
+                        const providerReported = (Number(usage?.input) || 0) > 0 || (Number(usage?.output) || 0) > 0;
+                        emit({
+                            type: "usage", input: usageInput, output: usageOutput, messages: usageMessages, generationMs: usageGenMs,
+                            inputChars, outputChars,
+                            estInputTokens: Math.round(inputChars / 4), estOutputTokens: Math.round(outputChars / 4),
+                            usageSource: providerReported ? "provider" : "estimate",
+                        });
+                    };
                     const armSilenceWatchdog = () => {
                         if (silenceTimer)
                             clearTimeout(silenceTimer);
@@ -1800,22 +1817,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         armSilenceWatchdog();
                         if (event.type === "message_start")
                             curMsgStartMs = Date.now();
-                        if (event.type === "message_end" && event.message && event.message.role === "assistant") {
-                            const usage = event.message.usage;
-                            usageInput += Number(usage?.input) || 0;
-                            usageOutput += Number(usage?.output) || 0;
-                            usageMessages += 1;
-                            if (curMsgStartMs)
-                                usageGenMs += Date.now() - curMsgStartMs;
-                            const { inputChars, outputChars } = generationChars(session?.messages ?? [], event.message);
-                            const providerReported = (Number(usage?.input) || 0) > 0 || (Number(usage?.output) || 0) > 0;
-                            emit({
-                                type: "usage", input: usageInput, output: usageOutput, messages: usageMessages, generationMs: usageGenMs,
-                                inputChars, outputChars,
-                                estInputTokens: Math.round(inputChars / 4), estOutputTokens: Math.round(outputChars / 4),
-                                usageSource: providerReported ? "provider" : "estimate",
-                            });
-                        }
+                        if (event.type === "message_end" && event.message && event.message.role === "assistant")
+                            recordUsageEvent(event);
                         if (event.type === "turn_start")
                             emit({ type: "status", text: turnCount++ === 0 ? "Reading the question" : "Weighing the evidence" });
                         const mapped = analystEventFrom(event);
