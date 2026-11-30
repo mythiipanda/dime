@@ -788,6 +788,48 @@ def check_invariants(warehouse: Path) -> list[str]:
                     f"silver_boxscores: {mismatches} team-games where summed player "
                     "points diverge from silver_team_games PTS — scoring answers corrupt")
 
+        lineup_cols = cols_of("silver_lineups")
+        if {"TEAM_ID", "GP", "W", "L", "MIN"} <= lineup_cols and "_season" in lineup_cols:
+            wl = con.execute(
+                'SELECT COUNT(*) FROM silver_lineups WHERE "W" + "L" != "GP"').fetchone()[0]
+            if wl:
+                problems.append(
+                    f"silver_lineups: {wl} rows where W+L != GP — lineup "
+                    "win-loss bookkeeping corrupt")
+            neg = con.execute(
+                'SELECT COUNT(*) FROM silver_lineups WHERE "MIN" < 0 OR "GP" < 0').fetchone()[0]
+            if neg:
+                problems.append(
+                    f"silver_lineups: {neg} rows with negative minutes or games")
+            tg_cols2 = cols_of("silver_team_games")
+            if {"Team_ID", "MIN"} <= tg_cols2 and "_season" in tg_cols2:
+                over = con.execute(
+                    "SELECT COUNT(*) FROM ("
+                    'SELECT z.team, z.season FROM ('
+                    'SELECT "TEAM_ID" team, _season season, SUM("MIN") m '
+                    "FROM silver_lineups GROUP BY 1, 2) z "
+                    'JOIN (SELECT "Team_ID" team, _season season, SUM("MIN") tmin '
+                    "FROM silver_team_games GROUP BY 1, 2) t "
+                    "ON t.team = z.team AND t.season = z.season "
+                    "WHERE z.m > t.tmin * 1.001) q").fetchone()[0]
+                if over:
+                    problems.append(
+                        f"silver_lineups: {over} team-seasons where summed lineup "
+                        "minutes exceed silver_team_games minutes — double-counted lineups")
+                ghost = con.execute(
+                    "SELECT COUNT(*) FROM ("
+                    'SELECT z.team, z.season FROM ('
+                    'SELECT "TEAM_ID" team, _season season, SUM("MIN") m '
+                    "FROM silver_lineups GROUP BY 1, 2) z "
+                    'JOIN (SELECT "Team_ID" team, _season season, SUM("MIN") tmin '
+                    "FROM silver_team_games GROUP BY 1, 2) t "
+                    "ON t.team = z.team AND t.season = z.season "
+                    "WHERE t.tmin > 1000 AND z.m < t.tmin * 0.1) q").fetchone()[0]
+                if ghost:
+                    problems.append(
+                        f"silver_lineups: {ghost} team-seasons where summed lineup "
+                        "minutes cover under 10% of team minutes — lineups missing or lost")
+
         stints_cols = cols_of("silver_stints")
         if {"game_id", "home_team_id", "away_team_id", "poss_home", "poss_away"} <= stints_cols:
             out_of_range = con.execute(
