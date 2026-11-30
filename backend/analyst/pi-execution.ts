@@ -1573,6 +1573,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 let budgetNudge: ReturnType<typeof setTimeout> | undefined;
                 let compositionDirective: ReturnType<typeof setTimeout> | undefined;
                 let narrationSalvage: ReturnType<typeof setTimeout> | undefined;
+                let figuresCheckpoint: ReturnType<typeof setTimeout> | undefined;
                 let silenceWatchdog: ReturnType<typeof createSilenceWatchdog> | undefined;
                 let emittedFromNarration = false;
                 let narrationSubmissionRef: unknown;
@@ -1947,6 +1948,21 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             });
                         }, directiveAtMs);
                         compositionDirective.unref();
+                        const checkpointAtMs = Math.max(5000, runTimeoutMs * 0.6);
+                        let figuresCheckpointFired = false;
+                        figuresCheckpoint = setTimeout(() => {
+                            if (acceptedSubmission || figuresCheckpointFired)
+                                return;
+                            figuresCheckpointFired = true;
+                            emit({ type: "tool_call", name: "figures_checkpoint" });
+                            emit({ type: "tool_result", name: "figures_checkpoint", status: "ok" });
+                            agent.steer({
+                                role: "user",
+                                content: "Checkpoint: most of the run budget is gone. Before any further exploratory queries: list every figure the ask explicitly requires, check off the ones already verified in hand, and compute the missing ones FIRST — batch them into one or two queries now. Do not start new lines of exploration until every required figure is either computed or explicitly marked unreachable, then finish and submit. Skip this only if submit_answer already ran.",
+                                timestamp: Date.now()
+                            });
+                        }, checkpointAtMs);
+                        figuresCheckpoint.unref();
                         budgetNudge = setTimeout(() => {
                             if (acceptedSubmission)
                                 return;
@@ -2209,6 +2225,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         clearTimeout(compositionDirective);
                     if (narrationSalvage)
                         clearTimeout(narrationSalvage);
+                    if (figuresCheckpoint)
+                        clearTimeout(figuresCheckpoint);
                     silenceWatchdog?.cancel();
                     try {
                         if (session && bridgeCwd)
