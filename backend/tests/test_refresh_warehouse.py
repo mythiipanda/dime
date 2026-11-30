@@ -610,11 +610,11 @@ def test_invariants_pass_on_healthy_warehouse(tmp_path):
     for season in ["2024-25", "2025-26"]:
         _shot_rows(con, season, 300, 177)
         con.execute(
-            "INSERT INTO silver_boxscores SELECT ? || '-g' || g::VARCHAR, ? "
-            "FROM range(300) t(g)", [season, season])
+            "INSERT INTO silver_boxscores SELECT lpad(g::VARCHAR, 10, '0'), ? "
+            "FROM range(300) t(g)", [season])
         con.execute(
             "INSERT INTO silver_team_games SELECT 't' || (g % 30)::VARCHAR, "
-            "? || '-g' || g::VARCHAR, ? FROM range(300) t(g)", [season, season])
+            "lpad(g::VARCHAR, 10, '0'), ? FROM range(300) t(g)", [season])
     con.close()
     assert rw.check_invariants(db) == []
 
@@ -690,3 +690,96 @@ def test_split_invariant_severity_boxscores_coverage_is_hard_again():
     assert warnings == []
     assert len(hard) == 3
     assert any("silver_boxscores" in p for p in hard)
+
+
+def test_invariants_pass_on_clean_semantics(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, TEAM_ID VARCHAR, PLAYER_ID INTEGER, points INTEGER, _season VARCHAR)")
+    con.execute("CREATE TABLE silver_team_games (Team_ID VARCHAR, Game_ID VARCHAR, PTS INTEGER, _season VARCHAR)")
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, home_team_id VARCHAR, away_team_id VARCHAR, poss_home DOUBLE, poss_away DOUBLE, duration_sec INTEGER, _season VARCHAR)")
+    con.execute("CREATE TABLE silver_cap_history (season VARCHAR, salary_cap DOUBLE, luxury_tax DOUBLE, apron_1 DOUBLE, apron_2 DOUBLE)")
+    con.execute("CREATE TABLE silver_contracts (PLAYER_ID INTEGER, SALARY DOUBLE, _season VARCHAR)")
+    con.execute("INSERT INTO silver_boxscores VALUES ('0022500001', '1', 101, 30, '2025-26'), ('0022500001', '1', 102, 40, '2025-26')")
+    con.execute("INSERT INTO silver_team_games VALUES ('1', '0022500001', 70, '2025-26')")
+    con.execute("INSERT INTO silver_stints VALUES ('0022500001', '1', '2', 98.0, 97.0, 2400, '2025-26')")
+    con.execute("INSERT INTO silver_cap_history VALUES ('2025-26', 140000000, 170000000, 190000000, 200000000)")
+    con.execute("INSERT INTO silver_contracts VALUES (101, 5000000, '2025-26')")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("points" in p or "possession" in p or "cap" in p.lower()
+                   or "SALARY" in p or "season labels" in p or "game ids" in p
+                   or "duration" in p or "PLAYER_ID" in p for p in problems)
+
+
+def test_invariants_flag_points_divergence(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, TEAM_ID VARCHAR, PLAYER_ID INTEGER, points INTEGER)")
+    con.execute("CREATE TABLE silver_team_games (Team_ID VARCHAR, Game_ID VARCHAR, PTS INTEGER)")
+    con.execute("INSERT INTO silver_boxscores VALUES ('0022500001', '1', 101, 30), ('0022500001', '1', 102, 40)")
+    con.execute("INSERT INTO silver_team_games VALUES ('1', '0022500001', 75)")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("points diverge" in p for p in problems)
+
+
+def test_invariants_flag_possession_inflation(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, home_team_id VARCHAR, away_team_id VARCHAR, poss_home DOUBLE, poss_away DOUBLE)")
+    con.execute("INSERT INTO silver_stints VALUES ('g1', '1', '2', 388.0, 97.0)")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("possession sums outside" in p for p in problems)
+
+
+def test_invariants_flag_cap_disordering(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_cap_history (season VARCHAR, salary_cap DOUBLE, luxury_tax DOUBLE, apron_1 DOUBLE, apron_2 DOUBLE)")
+    con.execute("INSERT INTO silver_cap_history VALUES ('2025-26', 190000000, 170000000, 180000000, 200000000)")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("cap < tax" in p for p in problems)
+
+
+def test_invariants_flag_negative_salary_and_bad_ids(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_contracts (PLAYER_ID INTEGER, SALARY DOUBLE)")
+    con.execute("CREATE TABLE silver_team_games (Team_ID VARCHAR, Game_ID VARCHAR)")
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, PLAYER_ID INTEGER)")
+    con.execute("INSERT INTO silver_contracts VALUES (101, -500)")
+    con.execute("INSERT INTO silver_team_games VALUES ('1', '22500001')")
+    con.execute("INSERT INTO silver_boxscores VALUES ('0022500001', -3)")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("negative SALARY" in p for p in problems)
+    assert any("game ids outside the 10-character format" in p for p in problems)
+    assert any("non-positive PLAYER_ID" in p for p in problems)
+
+
+def test_invariants_flag_bad_season_labels_in_core_tables(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, poss_home INTEGER, poss_away INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_stints VALUES ('g1', 4, 4, '2025')")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("season labels outside" in p for p in problems)
+
+
+def test_invariants_flag_negative_stint_duration(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, poss_home INTEGER, poss_away INTEGER, duration_sec INTEGER)")
+    con.execute("INSERT INTO silver_stints VALUES ('g1', 4, 4, -90)")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("negative duration_sec" in p for p in problems)
+
+
+def test_boxscores_uniqueness_key_registered():
+    assert "silver_boxscores" in rw.UNIQUENESS_KEYS
+    assert rw.UNIQUENESS_KEYS["silver_boxscores"] == "(GAME_ID, PLAYER_ID)"
