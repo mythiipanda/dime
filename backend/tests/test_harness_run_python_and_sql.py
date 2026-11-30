@@ -255,7 +255,6 @@ def test_sql_exec_binder_hint_names_column_and_candidates(warehouse):
 
 def test_run_python_persistent_namespace_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setenv("DIME_THREAD_WORKSPACE", str(tmp_path))
-    monkeypatch.setenv("DIME_PY_PERSIST_NS", "1")
     from shared.tools.shared import run_python
     first = run_python.invoke({"code": "x = 41\nprint('set')"})
     assert first.get("ok") is True
@@ -266,13 +265,30 @@ def test_run_python_persistent_namespace_roundtrip(tmp_path, monkeypatch):
     assert "x" in str(rows.get("namespace") or "")
 
 
-def test_run_python_namespace_off_by_default(tmp_path, monkeypatch):
+def test_run_python_namespace_persists_by_default(tmp_path, monkeypatch):
     monkeypatch.setenv("DIME_THREAD_WORKSPACE", str(tmp_path))
     monkeypatch.delenv("DIME_PY_PERSIST_NS", raising=False)
     from shared.tools.shared import run_python
     first = run_python.invoke({"code": "y = 5"})
     assert first.get("ok") is True
+    second = run_python.invoke({"code": "out = y * 2"})
+    assert second.get("ok") is True
+    assert (second.get("rows") or {}).get("out") == 10
     assert not (tmp_path / ".dime_py_ns.pkl").exists()
+
+
+def test_run_python_namespace_isolated_across_workspaces(tmp_path, monkeypatch):
+    ws1 = tmp_path / "ws1"
+    ws2 = tmp_path / "ws2"
+    ws1.mkdir()
+    ws2.mkdir()
+    monkeypatch.setenv("DIME_THREAD_WORKSPACE", str(ws1))
+    from shared.tools.shared import run_python
+    run_python.invoke({"code": "shared_name = 1"})
+    monkeypatch.setenv("DIME_THREAD_WORKSPACE", str(ws2))
+    res = run_python.invoke({"code": "out = shared_name"})
+    assert res.get("ok") is False
+    assert "shared_name" in str(res.get("error") or "")
 
 
 def test_sql_exec_capped_result_carries_truncation_note(warehouse):

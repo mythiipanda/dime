@@ -258,6 +258,23 @@ def _connect(db_path):
     return con
 
 
+_PERSIST = {}
+
+
+def _persistent_ns(con):
+    if not _PERSIST:
+        _PERSIST.update({
+            "__builtins__": __builtins__,
+            "con": con,
+            "pl": pl,
+            "np": np,
+            "math": math,
+            "statistics": statistics,
+            "out": None,
+        })
+    return _PERSIST
+
+
 def _run_one(code):
     result_path = Path(os.environ["DIME_PY_RESULT_PATH"])
     db_path = os.environ.get("DIME_WAREHOUSE", "")
@@ -274,31 +291,9 @@ def _run_one(code):
         return
     buf = io.StringIO()
     old_stdout = sys.stdout
-    ns = {
-        "__builtins__": __builtins__,
-        "con": con,
-        "pl": pl,
-        "np": np,
-        "math": math,
-        "statistics": statistics,
-        "out": None,
-    }
-    _ns_persist = os.environ.get("DIME_PY_PERSIST_NS", "").strip().lower() in ("1", "true", "yes")
-    _ns_file = Path(".dime_py_ns.pkl")
-    _ns_restored = []
-    if _ns_persist and _ns_file.exists():
-        try:
-            import pickle as _pickle_mod
-            with open(_ns_file, "rb") as _fh:
-                for _k, _b in _pickle_mod.load(_fh).items():
-                    if _k not in ns:
-                        try:
-                            ns[_k] = _pickle_mod.loads(_b)
-                            _ns_restored.append(_k)
-                        except Exception:
-                            pass
-        except Exception:
-            pass
+    ns = _persistent_ns(con)
+    ns["out"] = None
+    _ns_restored = sorted(k for k in ns if not k.startswith("_") and k not in ("con", "pl", "np", "math", "statistics", "out"))
     try:
         sys.stdout = buf
         import ast as _ast
@@ -340,10 +335,10 @@ def _run_one(code):
                                 "or split the output across separate print() calls so no string crosses a line break. Fix the marked line and rerun.")
         elif isinstance(exc, NameError) and re.search(r"\\b(store|load)\\s*\\(", code):
             recovery = ("store()/load() exist only in codemode, not in "
-                        "run_python: run_python is Python executed fresh per "
-                        "call, so keep intermediate results in Python "
-                        "variables within the call or write them to files "
-                        "under the workspace dir.")
+                        "run_python: keep intermediate results in Python "
+                        "variables — they persist across this thread's "
+                        "run_python calls — or write them to files under "
+                        "the workspace dir.")
         elif ("Cannot open database" in msg or "duckdb" in msg.lower()) and re.search(r"\\bduckdb\\.connect\\s*\\(", code):
             recovery = ("Do not open warehouse files by guessed path — the "
                         "warehouse is reachable only through the preloaded "
@@ -378,38 +373,10 @@ def _run_one(code):
         return
     finally:
         sys.stdout = old_stdout
-        _ns_kept = []
-        if _ns_persist:
-            try:
-                import pickle as _pickle_mod
-                import types as _types_mod
-                _cap = int(os.environ.get("DIME_PY_NS_CAP_MB", "32") or "32") * 1024 * 1024
-                _preloaded = {"__builtins__", "con", "pl", "np", "math", "statistics", "out"}
-                _blob = {}
-                _total = 0
-                for _k in sorted(ns.keys()):
-                    if _k in _preloaded or _k.startswith("_"):
-                        continue
-                    _v = ns[_k]
-                    if isinstance(_v, (_types_mod.ModuleType, _types_mod.FunctionType, _types_mod.BuiltinFunctionType, type)):
-                        continue
-                    try:
-                        _b = _pickle_mod.dumps(_v)
-                    except Exception:
-                        continue
-                    if _total + len(_b) > _cap:
-                        continue
-                    _blob[_k] = _b
-                    _total += len(_b)
-                    _ns_kept.append(_k)
-                _tmp_ns = Path(".dime_py_ns.pkl.tmp")
-                with open(_tmp_ns, "wb") as _fh:
-                    _pickle_mod.dump(_blob, _fh)
-                _tmp_ns.replace(_ns_file)
-            except Exception:
-                pass
-        else:
-            _ns_kept = []
+        _ns_kept = sorted(
+            kk for kk in ns
+            if not kk.startswith("_") and kk not in ("con", "pl", "np", "math", "statistics", "out")
+        )
 
     text = buf.getvalue()[:16000]
     structured_rows, out_val = _serialize_out(ns.get("out"))
@@ -425,8 +392,7 @@ def _run_one(code):
         "stdout": text,
         "workspace_files": workspace_files,
     }
-    if _ns_persist:
-        payload["namespace"] = {"kept": sorted(_ns_kept), "restored": sorted(_ns_restored)}
+    payload["namespace"] = {"kept": sorted(_ns_kept), "restored": sorted(_ns_restored)}
     if con is not None and ns.get("con") is not con:
         try:
             orphan = ns.get("con")
@@ -434,6 +400,7 @@ def _run_one(code):
                 orphan.close()
         except Exception:
             pass
+        ns["con"] = con
         payload["warning"] = (
             "Your code rebound `con` to a different DuckDB connection; a bare "
             "duckdb.connect() (or ':memory:'/new file) opens an empty database "
@@ -652,7 +619,7 @@ def _format_subprocess_result(payload: dict[str, Any]) -> dict[str, Any]:
         out_ok["warning"] = str(payload["warning"])
     return out_ok
 
-@tool(description='Run isolated Python in the thread workspace with read-only DuckDB warehouse access.\n\nPreloaded: con (read-only DuckDB connection), pl (polars), np (numpy), math, statistics. Standard scientific imports (scipy, statsmodels, sklearn, matplotlib, duckdb, polars, json, pathlib) are allowed and workspace files persist across turns for identified threads. Print to stdout or assign `out`. Each call runs up to 240 seconds; aggregate and filter large tables in SQL first so Python iterates over compact arrays, and split resampling loops across calls when a single pass would exceed the cap.' + (' Variables you assign are kept in this thread\'s namespace across calls — reuse them by name instead of re-querying the warehouse.' if _os.environ.get('DIME_PY_PERSIST_NS','').strip().lower() in ('1','true','yes') else ''))
+@tool(description='Run isolated Python in the thread workspace with read-only DuckDB warehouse access.\n\nPreloaded: con (read-only DuckDB connection), pl (polars), np (numpy), math, statistics. Standard scientific imports (scipy, statsmodels, sklearn, matplotlib, duckdb, polars, json, pathlib) are allowed and workspace files persist across turns for identified threads. Print to stdout or assign `out`. Each call runs up to 240 seconds; aggregate and filter large tables in SQL first so Python iterates over compact arrays, and split resampling loops across calls when a single pass would exceed the cap.' + ' Variables you assign are kept in this thread\'s namespace across calls — reuse them by name instead of re-querying the warehouse.')
 def run_python(code: str) -> dict[str, Any]:
     from ..store import DB_PATH
 

@@ -33,12 +33,12 @@ def shared_mod_run_python_db():
     return str(DB_PATH)
 
 
-def test_per_call_namespace_isolation(workspace):
+def test_namespace_persists_across_calls_in_worker(workspace):
     res = shared_mod.run_python.invoke({"code": "secret_var = 123\nout = secret_var"})
     assert res.get("ok") is True
-    res = shared_mod.run_python.invoke({"code": "out = secret_var"})
-    assert res.get("ok") is False
-    assert "secret_var" in str(res.get("error"))
+    res = shared_mod.run_python.invoke({"code": "out = secret_var + 1"})
+    assert res.get("ok") is True
+    assert (res.get("rows") or {}).get("out") == 124
 
 
 def test_worker_is_much_faster_than_subprocess_spawn(workspace):
