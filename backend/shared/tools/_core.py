@@ -1029,8 +1029,11 @@ def _live_result(table: str, where: str, params: list[object], limit: int,
     frame = None
     identity = None
     if not static:
-        store.save_frame(table, live, entity)
-        frame, identity = _bound_warehouse_read(table, where, params)
+        try:
+            store.save_frame(table, live, entity)
+            frame, identity = _bound_warehouse_read(table, where, params)
+        except Exception:
+            frame, identity = None, None
     if frame is not None and frame.height > 0:
         return frame.head(limit).to_dicts(), {
             "rows": frame.height, "cached": False,
