@@ -1025,6 +1025,7 @@ def check_invariants(warehouse: Path,
                 "JOIN silver_contracts ct ON ct.PLAYER_NAME = cp.player "
                 "AND ct.TEAM = cp.team AND ct._season = cp._season "
                 "WHERE ct.SALARY > 0 "
+                "AND NOT COALESCE(ct.TERMINATED, FALSE) "
                 "AND ABS(cp.salary - ct.SALARY) * 1.0 / ct.SALARY > 0.05 "
                 "ORDER BY ABS(cp.salary - ct.SALARY) DESC LIMIT 5").fetchall()
             for player, team, cap_salary, contract_salary in offenders:
@@ -1034,6 +1035,10 @@ def check_invariants(warehouse: Path,
                     f"${contract_salary:,} beyond 5% — cross-source payroll "
                     "misalignment")
 
+        if {"SEASON_YEAR", "TEAM", "PLAYER_ID", "SALARY"} <= contract_cols and "CAP_HIT" not in contract_cols:
+            problems.append(
+                "silver_contracts: CAP_HIT column missing — the contracts_cap_hit "
+                "seeder did not run; the payroll reconciliation gate cannot evaluate")
         if {"CAP_HIT", "SEASON_YEAR", "TEAM", "PLAYER_ID"} <= contract_cols:
             current_year = con.execute(
                 "SELECT MAX(SEASON_YEAR) FROM silver_contracts").fetchone()[0]
