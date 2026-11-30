@@ -451,8 +451,15 @@ COVERAGE_MIN_RATIO = 0.9
 SEASON_FORMAT_TABLES = [
     "silver_boxscores", "silver_team_games", "silver_stints", "silver_shots",
     "silver_hist_shots", "silver_hist_possessions", "silver_hist_gamelogs",
-    "silver_player_gamelogs",
+    "silver_player_gamelogs", "silver_cap_history", "silver_games_missed",
+    "silver_hist_salaries",
 ]
+SEASON_FORMAT_EXEMPTIONS = {
+    "silver_combine": ("^[0-9]{4}$", "class year"),
+    "silver_draft_boards": ("^[0-9]{4}$", "class year"),
+    "silver_prospect_stats": ("^[0-9]{4}$", "class year"),
+    "silver_news": ("^news$", "non-seasonal feed"),
+}
 POSS_SUM_MIN = 50.0
 POSS_SUM_MAX = 160.0
 
@@ -488,6 +495,36 @@ def dedupe_unique_tables(warehouse: Path) -> dict[str, int]:
                         f"SELECT MIN(rowid) FROM \"{table}\" GROUP BY {key[1:-1]})")
                 removed[table] = dupes
         return removed
+    finally:
+        con.close()
+
+
+def relabel_constant_seasons(warehouse: Path) -> dict[str, int]:
+    import duckdb
+    relabels = [
+        ("silver_cap_history", "season_label", "league"),
+        ("silver_games_missed", "SEASON", "1996-2025"),
+        ("silver_hist_salaries", "SEASON", "1984-2021"),
+    ]
+    con = duckdb.connect(str(warehouse))
+    try:
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        rewritten: dict[str, int] = {}
+        for table, label_col, legacy in relabels:
+            if table not in present:
+                continue
+            have = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+            if label_col not in have or "_season" not in have:
+                continue
+            n = con.execute(
+                f'SELECT COUNT(*) FROM "{table}" WHERE _season = ?',
+                [legacy]).fetchone()[0]
+            if n:
+                con.execute(
+                    f'UPDATE "{table}" SET _season = "{label_col}" '
+                    "WHERE _season = ?", [legacy])
+                rewritten[table] = n
+        return rewritten
     finally:
         con.close()
 
@@ -581,6 +618,17 @@ def check_invariants(warehouse: Path) -> list[str]:
             if bad:
                 problems.append(
                     f"{table}: {bad} season labels outside the YYYY-YY format")
+
+        for table, (pattern, kind) in sorted(SEASON_FORMAT_EXEMPTIONS.items()):
+            if table not in present or "_season" not in cols_of(table):
+                continue
+            bad = con.execute(
+                f'SELECT COUNT(DISTINCT _season) FROM "{table}" '
+                f"WHERE _season !~ '{pattern}'").fetchone()[0]
+            if bad:
+                problems.append(
+                    f"{table}: {bad} _season labels outside the documented "
+                    f"{kind} format {pattern}")
 
         bs_cols = cols_of("silver_boxscores")
         tg_cols = cols_of("silver_team_games")
@@ -878,6 +926,8 @@ def main(argv: list[str] | None = None) -> int:
         fresh_hard = fresh_hard + curr_hard
         for table, dupes in dedupe_unique_tables(warehouse).items():
             print(f"  dedupe removed {dupes} duplicate rows from {table}")
+        for table, n in relabel_constant_seasons(warehouse).items():
+            print(f"  relabel migration rewrote {n} constant-label rows in {table}")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))

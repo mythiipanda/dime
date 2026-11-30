@@ -27,7 +27,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 | `silver_rosters` | Current roster membership. | Historical rosters (use `silver_boxscores`/`silver_hist_gamelogs` for who played). |
 | `silver_transactions` | Executed moves with dates. | Rumors, agreed-but-unofficial deals. |
 
-| `silver_hist_salaries` | Historical player salaries 1984-85 through 2020-21: PLAYER_NAME/PLAYER_ID, TEAM_ABBREVIATION, SALARY in dollars per season year, one row per player-team-season. SEASON_YEAR is the season start year integer; `_season` is a coverage-range label, not a filterable season — filter on SEASON_YEAR. Coverage ends 2020-21 — later salaries live in `silver_salaries`. | Current/recent contracts (use `silver_salaries`); cap-hold or exception detail. |
+| `silver_hist_salaries` | Historical player salaries 1984-85 through 2020-21: PLAYER_NAME/PLAYER_ID, TEAM_ABBREVIATION, SALARY in dollars per season year, one row per player-team-season. SEASON_YEAR is the season start year integer and `_season` the per-row season label — either filters. Coverage ends 2020-21 — later salaries live in `silver_salaries`. | Current/recent contracts (use `silver_salaries`); cap-hold or exception detail. |
 
 ## Injuries & availability
 
@@ -40,9 +40,9 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 
 | Table | Can answer | Cannot answer |
 |---|---|---|
-| `silver_draft_boards` | Stored board orders (ESPN, etc.) with measurements per prospect. | "Consensus" beyond the boards actually ingested. |
-| `silver_prospect_stats` | Recent-class counting stats (PTS/REB/AST/TS/USG). | Full historical college data; defense/film traits. |
-| `silver_combine` | ~72-column anthropometrics, one row per measured prospect per `_season`. Key columns: PLAYER_NAME, POSITION, HEIGHT_WO_SHOES, HEIGHT_W_SHOES, WINGSPAN, STANDING_REACH, BODY_FAT_PCT, HAND_LENGTH, HAND_WIDTH. | Shooting drills context; position-group percentiles need computing in SQL. |
+| `silver_draft_boards` | Stored board orders (ESPN, etc.) with measurements per prospect; `_season` is the draft class year ('2027'), not a YYYY-YY season label. | "Consensus" beyond the boards actually ingested. |
+| `silver_prospect_stats` | Recent-class counting stats (PTS/REB/AST/TS/USG); `_season` is the class year ('2027'), not a YYYY-YY season label. | Full historical college data; defense/film traits. |
+| `silver_combine` | ~72-column anthropometrics, one row per measured prospect per `_season` — which here is the combine class year ('2025'), not a YYYY-YY season label. Key columns: PLAYER_NAME, POSITION, HEIGHT_WO_SHOES, HEIGHT_W_SHOES, WINGSPAN, STANDING_REACH, BODY_FAT_PCT, HAND_LENGTH, HAND_WIDTH. | Shooting drills context; position-group percentiles need computing in SQL. |
 | `silver_future_picks` | Traded picks: owner, protection, conditional status, summary text. | Pick odds before standings resolve; swap-conveyance needs scenario logic. |
 | `silver_draft_value_curve` | Expected value by slot for trade math. | Class-depth adjustment — pair with `silver_hist_draft` outcomes. |
 | `silver_hist_draft` | Historical draft results by pick — one row per pick, `_season` IS the draft season, covering drafts 1996-97 through the most recent completed draft. `ORGANIZATION_TYPE` carries the pre-draft pipeline bucket (College/University, Other Team/Club, High School, blank). | Prospect-level college profiles; drafts after 2023-24 — the window ends there, disclose the boundary rather than completing recent drafts from memory. |
@@ -108,7 +108,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 
 | Table | Can answer | Cannot answer |
 |---|---|---|
-| `silver_cap_history` | League cap/tax/apron lines by season: season, salary_cap, luxury_tax, apron_1, apron_2, max-salary tier percentages, cba_era — one row per season at league grain. | Team-level cap positions (use `silver_cap_room`/`silver_cap_players`). |
+| `silver_cap_history` | League cap/tax/apron lines by season: season, season_label, salary_cap, luxury_tax, apron_1, apron_2, max-salary tier percentages, cba_era — one row per season at league grain; `_season` is the per-row season label and filters normally. | Team-level cap positions (use `silver_cap_room`/`silver_cap_players`). |
 
 | `silver_rapm_prior` | Player RAPM prior values by season 2021-22 through 2024-25: lowercase `player_id`/`name`/`rapm`/`possessions`, one row per player-season — a prior input for lineup/impact modeling, not a current-rating surface. | Anything current-season (ends 2024-25); per-game impact. |
 

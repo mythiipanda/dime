@@ -52,17 +52,25 @@ def main() -> None:
         con.close()
     frame = pl.DataFrame({c: [r[i] for r in rows]
                           for i, c in enumerate(cols)})
-    res = FetchResult(frame=frame,
-                      meta=FetchMeta(source=SOURCE, season=SEASON))
     print(f"games-missed rows: {frame.height}")
+    con = store.connect()
     try:
-        n = _save(res)
-    except Exception as exc:
-        msg = str(exc).lower()
-        if "lock" not in msg and "conflict" not in msg:
-            raise
-        time.sleep(5)
-        n = _save(res)
+        con.execute(f"DELETE FROM {TABLE} WHERE _season = ?", [SEASON])
+    finally:
+        con.close()
+    n = 0
+    for label in sorted(frame["SEASON"].unique().to_list()):
+        sub = frame.filter(frame["SEASON"] == label)
+        res = FetchResult(frame=sub,
+                          meta=FetchMeta(source=SOURCE, season=label))
+        try:
+            n += _save(res)
+        except Exception as exc:
+            msg = str(exc).lower()
+            if "lock" not in msg and "conflict" not in msg:
+                raise
+            time.sleep(5)
+            n += _save(res)
     print(f"{TABLE}: {n} rows saved")
     con = store.connect()
     try:
