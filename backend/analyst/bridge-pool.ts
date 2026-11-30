@@ -42,6 +42,3 @@ export async function acquirePythonTools(options: PythonToolsOptions, connect: t
     return connect(options);
 }
 
-export function prefetchedBridgeCount(): number {
-    return inflight.size;
-}
