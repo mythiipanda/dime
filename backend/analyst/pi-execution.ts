@@ -482,6 +482,25 @@ export type AnalystEvent = {
     pid?: number;
 };
 
+function messageTextChars(m: any): number {
+    const content = m?.content;
+    if (typeof content === "string")
+        return content.length;
+    if (Array.isArray(content))
+        return content.reduce((acc: number, c: any) => acc + (typeof c?.text === "string" ? c.text.length : 0), 0);
+    return 0;
+}
+
+function generationChars(allMessages: any[], generated: any): { inputChars: number; outputChars: number } {
+    let inputChars = 0;
+    for (const m of allMessages) {
+        if (m === generated)
+            continue;
+        inputChars += messageTextChars(m);
+    }
+    return { inputChars, outputChars: messageTextChars(generated) };
+}
+
 type AnalystDeps = {
     resolveRuntime?: typeof resolvedRuntime;
     connectTools?: (options: PythonToolsOptions) => ReturnType<typeof connectPythonTools>;
@@ -1643,22 +1662,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             usageMessages += 1;
                             if (curMsgStartMs)
                                 usageGenMs += Date.now() - curMsgStartMs;
-                            const messageChars = (m: any): number => {
-                                const content = m?.content;
-                                if (typeof content === "string")
-                                    return content.length;
-                                if (Array.isArray(content))
-                                    return content.reduce((acc: number, c: any) => acc + (typeof c?.text === "string" ? c.text.length : 0), 0);
-                                return 0;
-                            };
-                            const allMessages = session?.messages ?? [];
-                            let inputChars = 0;
-                            for (const m of allMessages) {
-                                if (m === event.message)
-                                    continue;
-                                inputChars += messageChars(m);
-                            }
-                            const outputChars = messageChars(event.message);
+                            const { inputChars, outputChars } = generationChars(session?.messages ?? [], event.message);
                             const providerReported = (Number(usage?.input) || 0) > 0 || (Number(usage?.output) || 0) > 0;
                             emit({
                                 type: "usage", input: usageInput, output: usageOutput, messages: usageMessages, generationMs: usageGenMs,
