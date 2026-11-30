@@ -980,6 +980,35 @@ export function silenceWatchdogMs(overrideMs?: number): number {
     return overrideMs ?? DEFAULT_SILENCE_WATCHDOG_MS;
 }
 
+export function createSilenceWatchdog(onFire: () => void, thresholdMs: number) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let fired = false;
+    let cancelled = false;
+    const arm = () => {
+        if (fired || cancelled)
+            return;
+        if (timer)
+            clearTimeout(timer);
+        timer = setTimeout(() => {
+            if (fired || cancelled)
+                return;
+            fired = true;
+            onFire();
+        }, thresholdMs);
+        timer.unref();
+    };
+    arm();
+    return {
+        reset: arm,
+        cancel: () => {
+            cancelled = true;
+            if (timer)
+                clearTimeout(timer);
+        },
+        hasFired: () => fired
+    };
+}
+
 export function retryHardCeilingMs(runTimeoutMs: number | undefined, ceilingMs: number = DEFAULT_RETRY_HARD_CEILING_MS): number {
     if (runTimeoutMs === undefined)
         return ceilingMs;
@@ -1530,7 +1559,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 let budgetNudge: ReturnType<typeof setTimeout> | undefined;
                 let compositionDirective: ReturnType<typeof setTimeout> | undefined;
                 let narrationSalvage: ReturnType<typeof setTimeout> | undefined;
-                let silenceTimer: ReturnType<typeof setTimeout> | undefined;
+                let silenceWatchdog: ReturnType<typeof createSilenceWatchdog> | undefined;
                 let emittedFromNarration = false;
                 let narrationSubmissionRef: unknown;
                 const startedAt = Date.now();
@@ -1796,19 +1825,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             usageSource: providerReported ? "provider" : "estimate",
                         });
                     };
-                    const armSilenceWatchdog = () => {
-                        if (silenceTimer)
-                            clearTimeout(silenceTimer);
-                        silenceTimer = setTimeout(() => {
-                            if (runSettled || controller.signal.aborted)
-                                return;
-                            emit({ type: "tool_call", name: "silence_watchdog" });
-                            emit({ type: "tool_result", name: "silence_watchdog", status: "ok" });
-                            controller.abort();
-                        }, silenceWatchdogMs(deps.silenceWatchdogMs));
-                        silenceTimer.unref();
-                    };
-                    armSilenceWatchdog();
+                    silenceWatchdog = createSilenceWatchdog(() => {
+                        if (runSettled || controller.signal.aborted)
+                            return;
+                        emit({ type: "tool_call", name: "silence_watchdog" });
+                        emit({ type: "tool_result", name: "silence_watchdog", status: "ok" });
+                        controller.abort();
+                    }, silenceWatchdogMs(deps.silenceWatchdogMs));
+                    const armSilenceWatchdog = silenceWatchdog.reset;
                     session.subscribe(event => {
                         armSilenceWatchdog();
                         if (event.type === "message_start")
@@ -2169,8 +2193,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         clearTimeout(compositionDirective);
                     if (narrationSalvage)
                         clearTimeout(narrationSalvage);
-                    if (silenceTimer)
-                        clearTimeout(silenceTimer);
+                    silenceWatchdog?.cancel();
                     try {
                         if (session && bridgeCwd)
                             persistStoreSnapshot(bridgeCwd, codemodeStoreSnapshot(session.sessionManager.getBranch()));
