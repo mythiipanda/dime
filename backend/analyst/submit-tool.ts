@@ -125,10 +125,10 @@ function validateArtifactSource(
 
 function mergeSourcesProvenance(entries: { record: SourceRecord; data: Record<string, unknown> }[]): Record<string, unknown> {
     const provs = entries.map(entry => resolveProvenance(entry.record, entry.data) as Record<string, unknown>);
-    const tools = new Set(entries.map(entry => entry.record.tool));
+    const tools = [...new Set(entries.map(entry => entry.record.tool))];
     const merged: Record<string, unknown> = { origin: "undeclared" };
-    if (tools.size === 1)
-        merged.capability = entries[0].record.tool;
+    if (tools.length > 0)
+        merged.capability = tools.join(" + ");
     const origins = new Set(provs.map(prov => prov.origin).filter(value => value !== undefined));
     if (origins.size === 1)
         merged.origin = [...origins][0];
@@ -137,16 +137,25 @@ function mergeSourcesProvenance(entries: { record: SourceRecord; data: Record<st
     const warehouseIds = new Set(provs.map(prov => prov.warehouse_id).filter(value => value !== undefined));
     if (warehouseIds.size === 1)
         merged.warehouse_id = [...warehouseIds][0];
+    else if (warehouseIds.size > 1)
+        merged.warehouse_id = "multiple warehouse revisions";
     const liveSources = [...new Set(provs.flatMap(prov => Array.isArray(prov.live_sources) ? prov.live_sources as string[] : []))];
     if (liveSources.length > 0)
         merged.live_sources = liveSources;
+    const mergedLabels: Record<string, string> = { dataset: "multiple datasets", season: "multiple seasons", as_of: "multiple snapshots" };
     for (const key of ["dataset", "season", "as_of"]) {
-        const values = new Set(provs.map(prov => prov[key]).filter(value => value !== undefined));
-        if (provs.every(prov => prov[key] !== undefined) && values.size === 1)
-            merged[key] = [...values][0];
+        const values = [...new Set(provs.map(prov => prov[key]).filter(value => value !== undefined))];
+        if (provs.every(prov => prov[key] !== undefined) && values.length === 1)
+            merged[key] = values[0];
+        else if (values.length > 1)
+            merged[key] = mergedLabels[key];
+        else if (values.length === 1)
+            merged[key] = key === "season" ? "season partly declared" : key === "as_of" ? "snapshot partly declared" : "dataset partly declared";
     }
     if (provs.length === 1 && typeof provs[0].sql === "string")
         merged.sql = provs[0].sql;
+    if (provs.length > 1)
+        merged.evidence = provs.map((provenance, index) => ({ label: `Source ${index + 1}`, provenance }));
     return merged;
 }
 

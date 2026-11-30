@@ -30,5 +30,6 @@ export function shellUrl(href: string, tab: ShellTab, thread: string): URL {
   url.searchParams.delete("replay");
   if (tab !== "boards") url.searchParams.delete("board");
   if (tab !== "notebooks") url.searchParams.delete("nb");
+  if (tab !== "briefs") url.searchParams.delete("artifact");
   return url;
 }

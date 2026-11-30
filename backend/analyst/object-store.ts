@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID, createHash, timingSafeEqual } from "node:crypto";
 import { namespacedOwner } from "./product-store.js";
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { constants, copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
@@ -383,6 +383,16 @@ export class ObjectStore {
             throw new Error("artifact snapshot too large");
         mkdirSync(this.snapshotDir(), { recursive: true });
         writeFileSync(join(this.snapshotDir(), objectId + ".json"), serialized, { flag: "wx" });
+    }
+    copyArtifactSnapshot(sourceObjectId: string, targetObjectId: string) {
+        if (!/^obj-[a-f0-9]{32}$/.test(sourceObjectId) || !/^obj-[a-f0-9]{32}$/.test(targetObjectId))
+            throw new Error("invalid object id for artifact snapshot");
+        const source = join(this.snapshotDir(), sourceObjectId + ".json");
+        if (!existsSync(source))
+            return false;
+        mkdirSync(this.snapshotDir(), { recursive: true });
+        copyFileSync(source, join(this.snapshotDir(), targetObjectId + ".json"), constants.COPYFILE_EXCL);
+        return true;
     }
     readArtifactSnapshot(objectId: string): { artifact: unknown; evidence: unknown[]; captured_at: string } | undefined {
         if (!/^obj-[a-f0-9]{32}$/.test(objectId))

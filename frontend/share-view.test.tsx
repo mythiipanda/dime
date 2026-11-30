@@ -370,17 +370,19 @@ const artifactShared = {
 
 test("shared artifact renders body, provenance, evidence and capture honesty read-only", async () => {
   const { SharedArtifactView } = await import("./components/dime/views/SharedScenarioView");
-  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={artifactShared.artifact} evidence={artifactShared.evidence} capturedAt={artifactShared.captured_at} unavailable={false} />);
+  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={artifactShared.artifact} evidence={artifactShared.evidence} capturedAt={artifactShared.captured_at} unavailable={false} token="tok" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /pinned cap ledger/);
     assert.match(text, /capture-time figures/);
-    assert.match(text, /sql_exec/);
+    assert.match(text, /Queried warehouse/);
     assert.match(text, /silver_salaries/);
     assert.match(text, /no longer resolvable/);
     assert.match(text, /capture-time snapshot/);
-    const controls = [...mounted.host.querySelectorAll("button, input, select, textarea")].filter(el => !/download/i.test(el.getAttribute("aria-label") || ""));
-    assert.equal(controls.length, 0);
+    assert.match(text, /Fork this artifact/);
+    assert.ok(!text.includes("sql_exec"), text);
+    assert.ok(!text.includes("r1"), text);
+    assert.equal(mounted.host.querySelectorAll("input, select, textarea").length, 0);
   }
   finally {
     await mounted.cleanup();
@@ -389,9 +391,10 @@ test("shared artifact renders body, provenance, evidence and capture honesty rea
 
 test("shared artifact unavailable state renders honestly", async () => {
   const { SharedArtifactView } = await import("./components/dime/views/SharedScenarioView");
-  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={null} evidence={[]} capturedAt={null} unavailable={true} />);
+  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={null} evidence={[]} capturedAt={null} unavailable={true} token="tok" />);
   try {
-    assert.match(mounted.host.textContent!, /no longer available/);
+    assert.match(mounted.host.textContent!, /unavailable or is not renderable/);
+    assert.match(mounted.host.textContent!, /Nothing is substituted/);
   }
   finally {
     await mounted.cleanup();
@@ -426,7 +429,7 @@ test("shared artifact view normalizes object-shaped table rows into rendered cel
       ],
     },
   };
-  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={tableArtifact.artifact} evidence={artifactShared.evidence} capturedAt={artifactShared.captured_at} unavailable={false} />);
+  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={tableArtifact.artifact} evidence={artifactShared.evidence} capturedAt={artifactShared.captured_at} unavailable={false} token="tok" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /Fixture Team/);
