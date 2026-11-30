@@ -253,6 +253,35 @@ def _introspection_result(query: str) -> dict[str, Any] | None:
                      "coverage": f"Declared columns on {table} with types, units and notes from the warehouse schema catalog."}}
 
 
+def _mentioned_table_schema(query: str) -> dict[str, str]:
+    try:
+        _, columns = _get_warehouse_schema()
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    for name in TABLES:
+        if name not in columns:
+            continue
+        if not _re.search(rf"\b{_re.escape(name)}\b", query, _re.I):
+            continue
+        cols = columns.get(name, {})
+        parts = []
+        for col, spec in list(cols.items())[:80]:
+            if isinstance(spec, dict):
+                piece = f"{col} {spec.get('type', '')}".rstrip()
+                if spec.get("unit"):
+                    piece += f" ({spec['unit']})"
+                if spec.get("note"):
+                    piece += f" — {spec['note']}"
+                parts.append(piece)
+            else:
+                parts.append(f"{col} {spec}")
+        out[name] = ", ".join(parts)
+        if len(out) >= 3:
+            break
+    return out
+
+
 _TABLE_ERROR_RE = _re.compile(r"(?:no such table|table with name)\s*[:=]?\s*[`\"]?([A-Za-z0-9_]+)", _re.I)
 _COLUMN_ERROR_RE = _re.compile(r"(?:does not have a column|no such column|column)\s*(?:named\s+|called\s+)?[`\"]?([A-Za-z0-9_]+)", _re.I)
 def _error_suggestions(query: str, error: str) -> list[str]:
@@ -306,11 +335,16 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         matches = _error_suggestions(query, err)
         if matches:
             hint += " Closest declared matches: " + ", ".join(matches) + "."
-        return _failure(
+        failed = _failure(
             query,
             f"{out.get('error', 'query failed')}; sql: {query[:500]}",
             hint,
         )
+        schema = _mentioned_table_schema(query)
+        if schema:
+            failed["table_schema"] = schema
+            failed["recovery_hint"] = (failed.get("recovery_hint") or "") + " table_schema below carries every column of the mentioned tables with types — correct the query against it directly; do not probe with further queries."
+        return failed
     rows = out.get("rows") or []
     if not rows and _os.environ.get("DIME_STRICT_NONEMPTY_SQL") == "1":
         return _failure(
