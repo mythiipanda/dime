@@ -227,7 +227,7 @@ function nimRetryWindowMs() {
     return Number.isFinite(n) && n >= 1000 ? n : 120000;
 }
 
-const nimLaneGate = laneGateFromEnv("NIM_LANE_GATE", message => console.error(`[nim-lane-gate] ${message}`));
+export const nimLaneGate = laneGateFromEnv("NIM_LANE_GATE", message => console.error(`[nim-lane-gate] ${message}`));
 
 export function withLowReasoningEffort(init: RequestInit | undefined): RequestInit | undefined {
     if (!init || typeof init.body !== "string")
@@ -276,9 +276,10 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                 nimLaneGate.recordOutcome(res.status);
                 if ((res.status === 429 || res.status === 503) && Date.now() < retryDeadline) {
                     const retryAfter = Number(res.headers.get("retry-after"));
-                    const backoffMs = Number.isFinite(retryAfter) && retryAfter > 0
+                    const computedBackoffMs = Number.isFinite(retryAfter) && retryAfter > 0
                         ? retryAfter * 1000 + Math.random() * 500
                         : Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750;
+                    const backoffMs = Math.min(computedBackoffMs, Math.max(250, retryDeadline - Date.now()));
                     nimLaneGate.release();
                     held = false;
                     await sleep(backoffMs);
