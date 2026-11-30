@@ -14,22 +14,6 @@ def _season_year(pkg, season: str) -> int:
     return season_year(season)
 
 
-def _minutes_to_float(value: Any) -> float:
-    if isinstance(value, (int, float)):
-        return float(value)
-    text = str(value or "").strip()
-    if ":" in text:
-        mm, _, ss = text.partition(":")
-        try:
-            return float(mm) + float(ss) / 60.0
-        except ValueError:
-            return 0.0
-    try:
-        return float(text)
-    except ValueError:
-        return 0.0
-
-
 _TEAM_GAMES_CTE = """
     team_games AS (
         SELECT g.game_id, g.wl, g.pts - o.pts AS margin

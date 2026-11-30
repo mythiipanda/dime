@@ -291,34 +291,6 @@ def _season_record_team(row: dict, con: object, season: str | None,
     return cache[key]
 
 
-def _collect_salary_payroll(records: list[dict], con: object, team_code: str,
-                            season: str | None, tables: set[str],
-                            evidence_season: str | None) -> tuple[list, list[dict], list[dict]]:
-    states_by_player = two_way_states(con, evidence_season, tables)
-    team_cache: dict[str, str] = {}
-    rows = []
-    players = []
-    inferred_dead = []
-    for row in records:
-        name = str(row.get('PLAYER_NAME') or '')
-        row_team = canonical_team_abbr(row.get('TEAM'))
-        state = two_way_state_for_record(states_by_player, name, row.get('PLAYER_ID'))
-        status = salary_row_cap_status(row, state, row_team, evidence_season)
-        entry = status.get("dead_entry")
-        if entry is not None:
-            inferred_dead.append(entry)
-        if not status["counts_as_standard"]:
-            continue
-        record_team = _season_record_team(row, con, season, tables, team_cache)
-        salary = row.get('salary')
-        if canonical_team_abbr(record_team) != team_code or salary is None:
-            continue
-        rows.append((row['PLAYER_NAME'], salary))
-        players.append({"player": row['PLAYER_NAME'], "salary": salary,
-                        "team": record_team, **contract_details(row)})
-    return rows, players, inferred_dead
-
-
 def _explicit_dead_rows(con: object, scols: list[str], scol: str,
                         team_code: str) -> list[dict]:
     kind_column = row_kind_column(scols)
