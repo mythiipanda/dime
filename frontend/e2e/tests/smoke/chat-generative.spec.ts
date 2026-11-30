@@ -1,0 +1,40 @@
+import { artifactByTitle, evidenceShot, expect, installTheme, settle, test, type ThemeName } from "../../support/harness";
+
+const matrix: { name: string; width: number; height: number; theme: ThemeName }[] = [
+  { name: "desktop-light", width: 1440, height: 900, theme: "light" },
+  { name: "desktop-dark", width: 1440, height: 900, theme: "dark" },
+  { name: "mobile-light", width: 390, height: 844, theme: "light" },
+  { name: "mobile-dark", width: 390, height: 844, theme: "dark" },
+];
+
+const expectedArtifacts = [
+  "Illustrative player snapshot",
+  "Illustrative scoring trend",
+  "Illustrative cap-space leaderboard",
+  "Illustrative shortlist",
+  "Illustrative head-to-head",
+  "Illustrative usage vs efficiency",
+  "Illustrative shot profile",
+  "Illustrative team snapshot",
+  "Illustrative scouting memo",
+];
+
+for (const entry of matrix) {
+  test(`chat replay renders artifacts ${entry.name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, entry.theme);
+    await page.goto("/?tab=chat&replay=generative");
+    await expect(page.getByText("Development replay · illustrative data, not live analysis")).toBeVisible();
+    await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Fictional players and values/).first()).toBeVisible();
+    for (const title of expectedArtifacts) await expect(artifactByTitle(page, title)).toBeVisible();
+    await expect(page.getByText("Illustrative compiled report")).toBeVisible();
+    await settle(page);
+    await evidenceShot(page, testInfo, "final-viewport");
+    await expect(page).toHaveScreenshot(`chat-generative-${entry.name}.png`);
+    const card = artifactByTitle(page, "Illustrative player snapshot");
+    await card.scrollIntoViewIfNeeded();
+    await settle(page, 120);
+    await expect(card).toHaveScreenshot(`player-card-${entry.name}.png`);
+  });
+}

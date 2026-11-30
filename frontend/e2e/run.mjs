@@ -1,0 +1,176 @@
+import { execFile, spawn } from "node:child_process";
+import { createWriteStream, existsSync } from "node:fs";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(frontendRoot, "..");
+const backendRoot = path.join(repoRoot, "backend");
+const analystRoot = path.join(backendRoot, "analyst");
+const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+const npxCommand = process.platform === "win32" ? "npx.cmd" : "npx";
+
+function parseDotEnv(text) {
+  const values = {};
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+    if (!match || line.trimStart().startsWith("#")) continue;
+    let value = match[2];
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+    values[match[1]] = value;
+  }
+  return values;
+}
+
+function argsFor(argv) {
+  const positional = [];
+  const passthrough = [];
+  const flags = { attach: false };
+  for (const arg of argv) {
+    if (arg === "--attach") flags.attach = true;
+    else if (arg === "--update-snapshots" || arg === "--headed" || arg === "--debug") passthrough.push(arg);
+    else if (arg.startsWith("--")) passthrough.push(arg);
+    else positional.push(arg);
+  }
+  return { tier: positional[0] ?? "smoke", flags, passthrough };
+}
+
+function wrapCmd(command, args) {
+  if (!command.endsWith(".cmd")) return { command, args };
+  return { command: process.env.ComSpec ?? "cmd.exe", args: ["/c", command, ...args] };
+}
+
+async function run(command, args, options) {
+  const wrapped = wrapCmd(command, args);
+  await new Promise((resolve, reject) => {
+    const child = spawn(wrapped.command, wrapped.args, { stdio: "inherit", ...options });
+    child.once("error", reject);
+    child.once("exit", code => code === 0 ? resolve() : reject(new Error(`${command} ${args.join(" ")} exited ${code}`)));
+  });
+}
+
+function pipeLogs(child, file) {
+  const stream = createWriteStream(file);
+  child.stdout?.pipe(stream);
+  child.stderr?.pipe(stream);
+  child.stdout?.pipe(process.stdout);
+  child.stderr?.pipe(process.stderr);
+}
+
+async function terminate(child) {
+  if (!child || child.exitCode !== null) return;
+  if (process.platform === "win32") {
+    await new Promise(resolve => execFile("taskkill", ["/pid", String(child.pid), "/T", "/F"], () => resolve()));
+    return;
+  }
+  child.kill("SIGTERM");
+  await new Promise(resolve => {
+    const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(); }, 4000);
+    child.once("exit", () => { clearTimeout(timer); resolve(); });
+  });
+}
+
+async function waitHttp(name, url, child, timeoutMs) {
+  const started = Date.now();
+  let exited = false;
+  child?.once("exit", () => { exited = true; });
+  while (Date.now() - started < timeoutMs) {
+    if (exited) throw new Error(`${name} exited before becoming healthy`);
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(1500) });
+      if (response.ok) return;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error(`${name} did not become healthy at ${url}`);
+}
+
+function testPaths(tier) {
+  if (tier === "smoke") return ["e2e/tests/smoke"];
+  if (tier === "regression") return ["e2e/tests/smoke", "e2e/tests/regression"];
+  if (tier === "live") return ["e2e/tests/smoke", "e2e/tests/regression", "e2e/tests/live"];
+  throw new Error(`unknown tier ${tier}; expected smoke, regression, or live`);
+}
+
+async function main() {
+  const { tier, flags, passthrough } = argsFor(process.argv.slice(2));
+  const paths = testPaths(tier);
+  const backendPort = Number(process.env.DIME_BROWSER_BACKEND_PORT ?? 8000);
+  const frontendPort = Number(process.env.DIME_BROWSER_FRONTEND_PORT ?? 3000);
+  const backendUrl = `http://127.0.0.1:${backendPort}`;
+  const frontendUrl = `http://127.0.0.1:${frontendPort}`;
+  const artifactRoot = path.join(frontendRoot, "e2e", "artifacts", tier);
+  const runtimeRoot = path.join(artifactRoot, "runtime");
+  await rm(artifactRoot, { recursive: true, force: true });
+  await mkdir(runtimeRoot, { recursive: true });
+
+  const warehouse = process.env.DIME_WAREHOUSE ? path.resolve(process.env.DIME_WAREHOUSE) : path.join(backendRoot, "data", "warehouse.duckdb");
+  if ((tier === "regression" || tier === "live") && !existsSync(warehouse)) {
+    throw new Error(`warehouse not found at ${warehouse}; copy the local warehouse into backend/data or set DIME_WAREHOUSE`);
+  }
+
+  const envFile = path.join(backendRoot, ".env");
+  const secrets = existsSync(envFile) ? parseDotEnv(await readFile(envFile, "utf8")) : {};
+  const backendEnv = {
+    ...process.env,
+    ...secrets,
+    PORT: String(backendPort),
+    DIME_WAREHOUSE: warehouse,
+    DIME_STATE_DB: path.join(runtimeRoot, "state.duckdb"),
+    DIME_OBJECT_STORE: path.join(runtimeRoot, "objects.sqlite3"),
+    DIME_CONVERSATION_STORE: path.join(runtimeRoot, "conversations.sqlite3"),
+    DIME_PI_SOURCES_DIR: path.join(runtimeRoot, "pi-sources"),
+    DIME_PI_PRIVATE_DIR: path.join(runtimeRoot, "pi-private"),
+  };
+
+  let backend;
+  let frontend;
+  let exitCode = 1;
+  try {
+    if (!flags.attach) {
+      await run(npmCommand, ["run", "build"], { cwd: analystRoot });
+      const manifestPath = path.join(runtimeRoot, "expected_asset_manifest.json");
+      await run(process.execPath, [path.join("analyst", "dist", "host.js"), "manifest", manifestPath], { cwd: backendRoot, env: backendEnv });
+      backend = spawn(process.execPath, [path.join("analyst", "dist", "host.js")], {
+        cwd: backendRoot,
+        env: { ...backendEnv, DIME_EXPECTED_ASSET_MANIFEST: manifestPath },
+      });
+      pipeLogs(backend, path.join(artifactRoot, "backend.log"));
+      await waitHttp("backend", `${backendUrl}/api/health`, backend, 90_000);
+
+      const devCommand = wrapCmd(npmCommand, ["run", "dev", "--", "--hostname", "127.0.0.1", "--port", String(frontendPort)]);
+      frontend = spawn(devCommand.command, devCommand.args, {
+        cwd: frontendRoot,
+        env: { ...process.env, NEXT_PUBLIC_BACKEND_URL: backendUrl },
+      });
+      pipeLogs(frontend, path.join(artifactRoot, "frontend.log"));
+      await waitHttp("frontend", frontendUrl, frontend, 90_000);
+    }
+
+    const testEnv = {
+      ...process.env,
+      DIME_BROWSER_BACKEND_URL: backendUrl,
+      DIME_BROWSER_FRONTEND_URL: frontendUrl,
+      DIME_BROWSER_EVIDENCE_DIR: path.join(artifactRoot, "evidence"),
+      DIME_BROWSER_TEST_OUTPUT: path.join(artifactRoot, "test-results"),
+      DIME_BROWSER_RESULTS_JSON: path.join(artifactRoot, "results.json"),
+      DIME_BROWSER_HTML_REPORT: path.join(artifactRoot, "html-report"),
+      ...(tier === "live" ? { DIME_BROWSER_LIVE: "1" } : {}),
+    };
+    await run(npxCommand, ["playwright", "test", ...paths, ...passthrough], { cwd: frontendRoot, env: testEnv });
+    exitCode = 0;
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+  } finally {
+    await terminate(frontend);
+    await terminate(backend);
+  }
+  console.log(`browser harness artifacts: ${artifactRoot}`);
+  process.exitCode = exitCode;
+}
+
+main().catch(error => {
+  console.error(error instanceof Error ? error.stack ?? error.message : error);
+  process.exitCode = 1;
+});
