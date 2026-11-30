@@ -20,6 +20,8 @@ def main() -> None:
     total = 0
     res = nba_stats.standings(season)
     if res.ok:
+        from scripts.seed_current_season import with_team_tricode
+        res.frame = with_team_tricode(res.frame)
         total += store.save_frame("silver_standings", res)
     print("standings:", res.ok, res.frame.height)
 
