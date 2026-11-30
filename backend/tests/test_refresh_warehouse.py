@@ -1160,3 +1160,113 @@ def test_repair_boxscores_ext_honors_dime_warehouse(tmp_path):
         'SELECT COUNT(*), MAX("MINUTES") FROM silver_boxscores_ext').fetchone()
     con.close()
     assert n == 1 and best == "30:00"
+
+
+def _attribution_db(path, salary_rows, txn_rows):
+    con = duckdb.connect(str(path))
+    con.execute(
+        "CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR, PLAYER_ID VARCHAR,"
+        " TEAM VARCHAR, ROW_KIND VARCHAR, SALARY DOUBLE, _season VARCHAR)")
+    con.execute(
+        "CREATE TABLE silver_transactions (player VARCHAR, player_id VARCHAR,"
+        " team VARCHAR, team_id BIGINT, txn_type VARCHAR, txn_date VARCHAR)")
+    for r in salary_rows:
+        con.execute("INSERT INTO silver_salaries VALUES (?,?,?,?,?,?)", r)
+    for r in txn_rows:
+        con.execute("INSERT INTO silver_transactions VALUES (?,?,?,?,?,?)", r)
+    con.close()
+    return path
+
+
+def test_attribution_skew_detected(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", "1629723", "NYK", "roster", 2449421.0, "2026-27")],
+        [("james-wiseman", "1629723", "pacers", 1610612754, "Waive", "2025-10-28"),
+         ("james-wiseman", "1629723", "pacers", 1610612754, "Signing", "2025-12-20")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        problems = rw.check_salary_team_attribution(con)
+    finally:
+        con.close()
+    assert len(problems) == 1
+    assert "James Wiseman" in problems[0]
+    assert "NYK" in problems[0]
+    assert "2,449,421" in problems[0]
+    assert "IND" in problems[0]
+
+
+def test_attribution_clean_when_team_in_history(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", "1629723", "NYK", "roster", 2449421.0, "2026-27")],
+        [("james-wiseman", "1629723", "knicks", 1610612752, "Signing", "2025-07-01"),
+         ("james-wiseman", "1629723", "pacers", 1610612754, "Trade", "2025-12-20")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert rw.check_salary_team_attribution(con) == []
+    finally:
+        con.close()
+
+
+def test_attribution_skips_dead_money_rows(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", "1629723", "NYK", "dead_money", 2449421.0, "2026-27")],
+        [("james-wiseman", "1629723", "pacers", 1610612754, "Signing", "2025-12-20")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert rw.check_salary_team_attribution(con) == []
+    finally:
+        con.close()
+
+
+def test_attribution_skips_waived_with_team_history(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", "1629723", "NYK", "roster", 2449421.0, "2026-27")],
+        [("james-wiseman", "1629723", "knicks", 1610612752, "Waive", "2025-10-28")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert rw.check_salary_team_attribution(con) == []
+    finally:
+        con.close()
+
+
+def test_attribution_skips_players_without_transactions(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("Coverage Ghost", "9999999", "NYK", "roster", 1000000.0, "2026-27")],
+        [])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert rw.check_salary_team_attribution(con) == []
+    finally:
+        con.close()
+
+
+def test_attribution_skips_older_salary_seasons(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", "1629723", "NYK", "roster", 2449421.0, "2025-26"),
+         ("Legit Player", "1", "NYK", "roster", 100.0, "2026-27")],
+        [("james-wiseman", "1629723", "pacers", 1610612754, "Signing", "2025-12-20"),
+         ("legit-player", "1", "knicks", 1610612752, "Signing", "2025-07-01")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert rw.check_salary_team_attribution(con) == []
+    finally:
+        con.close()
+
+
+def test_attribution_matches_on_name_when_ids_missing(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", None, "NYK", "roster", 2449421.0, "2026-27")],
+        [("james-wiseman", None, "pacers", 1610612754, "Signing", "2025-12-20")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        problems = rw.check_salary_team_attribution(con)
+    finally:
+        con.close()
+    assert len(problems) == 1
