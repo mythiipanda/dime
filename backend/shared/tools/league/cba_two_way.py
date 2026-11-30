@@ -27,35 +27,55 @@ def _empty_contract_state() -> dict:
 def _state_entries(index: dict) -> list[dict]:
     return index.setdefault(_STATE_ENTRIES_KEY, [])
 
-def _new_state_entry() -> dict:
-    return {"state": _empty_contract_state(), "ids": set(), "names": set()}
+_STATE_IDS_KEY = ("meta", "state_ids")
+_STATE_NAMES_KEY = ("meta", "state_names")
 
-def _candidate_state_entries(entries: list[dict], name: object, player_id: object) -> list[dict]:
+def _new_state_entry(pos: int) -> dict:
+    return {"state": _empty_contract_state(), "ids": set(), "names": set(),
+            "_pos": pos}
+
+def _candidate_state_entries(entries: list[dict], name: object, player_id: object,
+                             ids_map: dict | None = None,
+                             names_map: dict | None = None) -> list[dict]:
     pid = _player_id_value(player_id)
     normalized = _identity_name(name)
     candidates = []
     if pid is not None:
-        candidates = [entry for entry in entries if pid in entry["ids"]]
+        if ids_map is not None:
+            entry = ids_map.get(pid)
+            candidates = [entry] if entry is not None else []
+        else:
+            candidates = [entry for entry in entries if pid in entry["ids"]]
     if not candidates and normalized:
-        candidates = [entry for entry in entries
+        if names_map is not None:
+            pool = sorted(names_map.get(normalized, []),
+                          key=lambda entry: entry["_pos"])
+        else:
+            pool = entries
+        candidates = [entry for entry in pool
                       if normalized in entry["names"]
                       and (pid is None or not entry["ids"])]
     return candidates
 
 def _contract_state(index: dict, name: object, player_id: object = None) -> dict:
     entries = _state_entries(index)
-    candidates = _candidate_state_entries(entries, name, player_id)
+    ids_map = index.setdefault(_STATE_IDS_KEY, {})
+    names_map = index.setdefault(_STATE_NAMES_KEY, {})
+    candidates = _candidate_state_entries(entries, name, player_id,
+                                          ids_map, names_map)
     if candidates:
         entry = candidates[0]
     else:
-        entry = _new_state_entry()
+        entry = _new_state_entry(len(entries))
         entries.append(entry)
     pid = _player_id_value(player_id)
     normalized = _identity_name(name)
     if pid is not None:
         entry["ids"].add(pid)
-    if normalized:
+        ids_map[pid] = entry
+    if normalized and normalized not in entry["names"]:
         entry["names"].add(normalized)
+        names_map.setdefault(normalized, []).append(entry)
     return entry["state"]
 
 def _missing_record_state(index: dict) -> dict | None:
@@ -66,7 +86,9 @@ def _missing_record_state(index: dict) -> dict | None:
 def two_way_state_for_record(index: dict, name: object, player_id: object = None) -> dict | None:
     entries = index.get(_STATE_ENTRIES_KEY) or []
     if entries:
-        candidates = _candidate_state_entries(entries, name, player_id)
+        candidates = _candidate_state_entries(
+            entries, name, player_id,
+            index.get(_STATE_IDS_KEY) or {}, index.get(_STATE_NAMES_KEY) or {})
         if candidates:
             return candidates[0]["state"]
     return _missing_record_state(index)
@@ -79,6 +101,32 @@ def _transaction_identity_matches(row: dict, name: object, player_id: object) ->
     row_name = _identity_name(row.get("player"))
     salary_name = _identity_name(name)
     return bool(row_name and salary_name and row_name == salary_name)
+
+def _transaction_identity_index(rows: list[dict]) -> tuple[dict, dict]:
+    by_id: dict[int, list[dict]] = {}
+    by_name: dict[str, list[dict]] = {}
+    for row in rows:
+        row_id = _player_id_value(row.get("player_id"))
+        if row_id is not None:
+            by_id.setdefault(row_id, []).append(row)
+        row_name = _identity_name(row.get("player"))
+        if row_name:
+            by_name.setdefault(row_name, []).append(row)
+    return by_id, by_name
+
+def _indexed_identity_match(by_id: dict, by_name: dict, name: object,
+                            player_id: object) -> bool:
+    pid = _player_id_value(player_id)
+    if pid is not None and pid in by_id:
+        return True
+    normalized = _identity_name(name)
+    if not normalized:
+        return False
+    for row in by_name.get(normalized) or []:
+        row_id = _player_id_value(row.get("player_id"))
+        if pid is None or row_id is None or row_id == pid:
+            return True
+    return False
 
 def _transaction_team_abbr(value: object) -> str:
     text = str(value or "").strip().lower()
@@ -102,12 +150,14 @@ def _seed_contract_two_way_states(index: dict, con: object, season: str | None,
                 for values in con.execute("SELECT * FROM silver_contracts" + where, params).fetchall()]
     except Exception:
         return
+    txn_index = (_transaction_identity_index(transaction_rows)
+                 if transaction_rows else None)
     for row in rows:
         if not row.get("TWO_WAY") or row.get("TERMINATED"):
             continue
-        if transaction_rows and any(
-                _transaction_identity_matches(transaction, row.get("PLAYER_NAME"), row.get("PLAYER_ID"))
-                for transaction in transaction_rows):
+        if txn_index and _indexed_identity_match(
+                txn_index[0], txn_index[1],
+                row.get("PLAYER_NAME"), row.get("PLAYER_ID")):
             continue
         state = _contract_state(index, row.get("PLAYER_NAME"), row.get("PLAYER_ID"))
         if not state["active_team"]:
@@ -299,7 +349,10 @@ def _termination_facts(state: dict, waives: list[dict]) -> list[dict]:
                       "formation_date": str(formation.get("date") or "")})
     return facts
 
-def _latest_standard_end(waives: list[dict]) -> dict | None:
+def _latest_standard_end(waives: list[dict], signings: list[dict]) -> dict | None:
+    latest_signing = max(signings, key=_event_sequence_key) if signings else None
+    if latest_signing:
+        waives = [waive for waive in waives if _event_follows(waive, latest_signing)]
     if not waives:
         return None
     waive = max(waives, key=lambda item: (
@@ -318,7 +371,7 @@ def _finalize_terminations(state: dict) -> None:
     if state.get("standard_team"):
         state["standard_end"] = None
     else:
-        state["standard_end"] = _latest_standard_end(waives)
+        state["standard_end"] = _latest_standard_end(waives, state.get("standard_signings") or [])
 
 def _latest_unclaimed_waive(state: dict, date: str) -> dict | None:
     for waive in reversed(state.get("waives") or []):
@@ -863,10 +916,16 @@ def _reconstruction_has_contract_evidence(state: dict | None) -> bool:
                 or state.get("two_way_end") or state.get("standard_end")
                 or state.get("standard_expired") or state.get("contract_events"))
 
-def _standard_team_mismatch(state: dict | None, row_team: str) -> bool:
-    if not state:
-        return False
-    owner_team = canonical_team_abbr(state.get("owner_team") or state.get("standard_team"))
+def _live_contract_owner_team(state: dict | None, season: str | None) -> str:
+    data = state or {}
+    owner_team = canonical_team_abbr(data.get("owner_team") or data.get("standard_team"))
+    live = (canonical_team_abbr(data.get("standard_team")) == owner_team
+            or (canonical_team_abbr(data.get("active_team")) == owner_team
+                and active_two_way_for_season(state, season) is True))
+    return owner_team if owner_team and live else ""
+
+def _standard_team_mismatch(state: dict | None, row_team: str, season: str | None) -> bool:
+    owner_team = _live_contract_owner_team(state, season)
     return bool(owner_team and canonical_team_abbr(row_team) != owner_team)
 
 def _two_way_team_mismatch(state: dict | None, row_team: str) -> bool:
@@ -920,10 +979,10 @@ def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
     resurrected = instance["resurrected"]
     terminated = instance["terminated"]
     prior_instance = instance["prior_instance"]
-    no_standard = reconstruct and bool(
+    no_standard = bool(
         state and (state.get("two_way_end") or state.get("standard_end"))
         and not state.get("standard_team"))
-    team_mismatch = ownership_evidence and _standard_team_mismatch(state, row_team)
+    team_mismatch = ownership_evidence and _standard_team_mismatch(state, row_team, season)
     two_way_mismatch = reconstruct and _two_way_team_mismatch(state, row_team)
     expired_standard = reconstruct and _standard_expired_for_row(state, row_team)
     missing_evidence = reconstruct and _missing_contract_evidence(row, state, season)

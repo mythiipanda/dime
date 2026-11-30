@@ -4,7 +4,7 @@ import { objectValue, sourceResult, type SourceRecord } from "./python-tools.js"
 import { field, resolveProvenance } from "./player-card.js";
 import { constructionSeasonEcho, tradeConstructionFromArgs, numOrNull, stringList, textOrNull } from "./construction.js";
 
-export const tradeVerdictSchema = Type.Object({
+const tradeVerdictSchema = Type.Object({
     kind: Type.Literal("trade_verdict"),
     title: field,
     ref: field

@@ -8,17 +8,16 @@ import { resolveTeamCard } from "./team-card.js";
 import { resolveTradeVerdict } from "./trade-verdict.js";
 import { resolveCapSummary } from "./cap-summary.js";
 
-export { sourceRecordSchema, type SourceRecord } from "./python-tools.js";
 
-export const anchorSelectorSchema = Type.Object({
+const anchorSelectorSchema = Type.Object({
     ref: Type.String({ minLength: 1 }),
     row: Type.Integer({ minimum: 0 }),
     columns: Type.Array(Type.String({ minLength: 1 }), { minItems: 1 })
 }, { additionalProperties: false });
 
-export type AnchorSelector = Static<typeof anchorSelectorSchema>;
+type AnchorSelector = Static<typeof anchorSelectorSchema>;
 
-export const answerBlockSchema = Type.Object({
+const answerBlockSchema = Type.Object({
     text: Type.String({ minLength: 1 }),
     anchors: Type.Optional(Type.Array(anchorSelectorSchema))
 }, { additionalProperties: false });
@@ -32,7 +31,7 @@ export const submitAnswerSchema = Type.Object({
 
 export type AnswerSubmission = Static<typeof submitAnswerSchema>;
 
-export const submitAnswerInputSchema = Type.Object({
+const submitAnswerInputSchema = Type.Object({
     blocks: Type.Array(Type.Union([answerBlockSchema, Type.String({ minLength: 1 })]), { minItems: 1 }),
     artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
     omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))

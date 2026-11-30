@@ -7,7 +7,13 @@ import sys
 import threading
 from typing import Any, Callable
 
-import numpy as np
+class _LazyNumpy:
+    def __getattr__(self, name):
+        import numpy
+        return getattr(numpy, name)
+
+
+np = _LazyNumpy()
 
 from .errors import enrich_error
 from .schemas import LIVE_CALL_TIMEOUT_S, NETWORK_TOOL_SOURCES, PARAM_KINDS, WAREHOUSE_ALTERNATIVES
