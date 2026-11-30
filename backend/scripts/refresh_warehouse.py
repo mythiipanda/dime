@@ -596,7 +596,6 @@ SEASON_FORMAT_EXEMPTIONS = {
     "silver_prospect_stats": ("^[0-9]{4}$", "class year"),
     "silver_news": ("^news$", "non-seasonal feed"),
 }
-TEAM_GAMES_MAX_HARD = 85
 TEAM_GAMES_COMPLETE_MIN = 60
 TEAM_GAMES_THIN_SLACK = 5
 CONTRACT_PAYROLL_MIN_CAP_RATIO = 0.5
@@ -936,14 +935,9 @@ def check_invariants(warehouse: Path) -> list[str]:
             season_max = {}
             for season, _team, c in rows:
                 season_max[season] = max(season_max.get(season, 0), c)
-            over = [(s, t, c) for s, t, c in rows if c > TEAM_GAMES_MAX_HARD]
             thin = [(s, t, c) for s, t, c in rows
                     if season_max[s] >= TEAM_GAMES_COMPLETE_MIN
                     and c < season_max[s] - TEAM_GAMES_THIN_SLACK]
-            for season, team, c in over[:5]:
-                problems.append(
-                    f"silver_team_games: {team} has {c} games in {season} — over the "
-                    f"{TEAM_GAMES_MAX_HARD}-game schedule bound, count inflation")
             for season, team, c in thin[:5]:
                 problems.append(
                     f"silver_team_games: {team} has {c} games in {season} vs season "

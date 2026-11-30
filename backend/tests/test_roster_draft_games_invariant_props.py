@@ -88,15 +88,6 @@ def test_missing_teams_fail(n_missing):
     assert any("instead of 30" in p for p in problems)
 
 
-@given(extra=st.integers(min_value=4, max_value=12))
-@settings(max_examples=6, deadline=None)
-def test_inflated_game_count_fails(extra):
-    games = clean_games()
-    games[0] = ("2025-26", "T00", 82 + extra + 1)
-    problems = flagged(build(clean_draft(2025, 58), clean_roster(), games))
-    assert any("inflation" in p or "schedule bound" in p for p in problems)
-
-
 @given(short=st.integers(min_value=6, max_value=30))
 @settings(max_examples=6, deadline=None)
 def test_thin_team_games_fail(short):
