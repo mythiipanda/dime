@@ -11,7 +11,7 @@ import { NAMESPACE_DESCRIPTIONS, TOOL_NAMES, TOOL_NAMESPACES } from "./tool-mani
 
 export const ANALYST_TOOL_NAMES = TOOL_NAMES;
 
-export type PythonToolName = (typeof ANALYST_TOOL_NAMES)[number];
+type PythonToolName = (typeof ANALYST_TOOL_NAMES)[number];
 
 const NAMESPACES: Record<string, ToolNamespace> = NAMESPACE_DESCRIPTIONS;
 
