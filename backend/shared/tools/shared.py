@@ -231,6 +231,8 @@ def _serialize_out(out):
         return None, safe
     if isinstance(out, (int, float, bool)) or _np_type(out, "integer") or _np_type(out, "floating"):
         return None, _json_safe(out)
+    if isinstance(out, (list, tuple, set, frozenset)):
+        return None, _json_safe(list(out)[:500])
     if out is not None:
         return None, str(out)[:16000]
     return None, None
