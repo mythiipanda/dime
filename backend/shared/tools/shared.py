@@ -7,6 +7,7 @@ import sys as _sys
 import tempfile as _tempfile
 from typing import Any
 from langchain_core.tools import tool
+from .league._helpers import _warehouse_tables
 
 @tool(description='Resolve a player or team name to canonical ids. Call before any id tool.\n\nScored general matcher from _core plus Wikipedia suggestions\nwhen nothing in static tables scores above 0.5.')
 def resolve_entity(query: str) -> dict[str, Any]:
@@ -174,8 +175,7 @@ def _table_hint(con, code):
     if con is None:
         return "", ""
     try:
-        rows = con.execute("SHOW TABLES").fetchall()
-        valid = sorted(str(r[0]) for r in rows if str(r[0]).startswith("silver_"))
+        valid = sorted(str(t) for t in _warehouse_tables(con) if str(t).startswith("silver_"))
     except Exception:
         valid = []
     hint = ", ".join(valid) if valid else "no silver tables available"

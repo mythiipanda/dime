@@ -1,6 +1,7 @@
 import re
 from typing import Any
 
+from .league._helpers import _warehouse_tables
 from shared.tools._core import (
     _LEAGUE_SCOPE_TOKENS, _PLAYER_ROWS, _historical_team_note,
     _suggest_teams, coerce_player_id, coerce_team_id,
@@ -236,7 +237,7 @@ def _declared_tables() -> list[str]:
         from shared import store
         con = store.connect(read_only=True)
         try:
-            return [r[0] for r in con.execute("SHOW TABLES").fetchall()]
+            return sorted(_warehouse_tables(con))
         finally:
             con.close()
     except Exception:

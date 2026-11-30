@@ -2,6 +2,7 @@ import sys
 from typing import Any
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -225,7 +226,7 @@ def get_availability_impact(player: str = "", season: str | None = None,
         return {"tool": "get_availability_impact", "ok": False,
                 "error": f"warehouse unavailable: {exc}"[:240]}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         missing = [t for t in ("silver_boxscores", "silver_hist_gamelogs") if t not in tables]
         if missing:
             return {"tool": "get_availability_impact", "ok": False,

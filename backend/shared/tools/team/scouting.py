@@ -3,6 +3,7 @@ import sys
 from typing import Any
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -365,7 +366,7 @@ async def get_matchup_brief(a: str = "", b: str = "", season: str | None = None)
 
 
 def _scout_tables(con):
-    return {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    return _warehouse_tables(con)
 
 
 def _scout_section(season, source, rows, note=None):

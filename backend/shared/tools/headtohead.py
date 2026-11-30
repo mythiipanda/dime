@@ -7,6 +7,7 @@ from langchain_core.tools import tool
 from .. import store
 from ._core import clamp_season, coerce_player_id, coerce_team_id, resolve_season
 from .splits import _resolve_name, opponent_abbr, parse_game_date
+from .league._helpers import _warehouse_tables
 
 SMALL_SAMPLE_GP = 5
 
@@ -70,7 +71,7 @@ def _load_player_games(pid: int, season: str) -> list[dict[str, Any]]:
             "FG3M", "FG3A", "FTM", "FTA", "REB", "AST", "STL", "BLK",
             "TOV", "PTS", "PLUS_MINUS")
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_player_gamelogs" not in tables:
             return []
         have = {r[1] for r in con.execute(

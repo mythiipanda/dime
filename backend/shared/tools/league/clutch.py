@@ -5,7 +5,7 @@ from langchain_core.tools import tool
 
 from .._core import coerce_player_id, team_error_message
 from ..wpa import _display_name as _wpa_name
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 _CLUTCH_PBP_FIRST = 2021
 _CLUTCH_PBP_LAST = 2025
@@ -94,7 +94,7 @@ def _clutch_clock_left(clock: object) -> float | None:
 def _clutch_pbp_rows(season: str, prefixes: set[str]) -> list[tuple]:
     con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_pbp" not in tables:
             return []
         ph = ",".join("?" * len(prefixes))

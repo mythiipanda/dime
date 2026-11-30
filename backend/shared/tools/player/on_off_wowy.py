@@ -3,6 +3,7 @@ from typing import Any
 
 from langchain_core.tools import tool
 from ...lineup_variants import SeasonType, validate_variants
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -17,7 +18,7 @@ def _hist_on_off_rows(pid: int, tid: int, season: str) -> list[dict[str, Any]]:
     except Exception:
         return []
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_possessions" not in tables:
             return []
         rows = con.execute(
