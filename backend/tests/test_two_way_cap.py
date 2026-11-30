@@ -1234,6 +1234,7 @@ def test_claimed_contract_later_waived_by_claiming_team_leaves_waiving_team_clea
     try:
         states = two_way_states(con, "2026-27", {"silver_transactions"})
         state = two_way_state_for_record(states, "Claimed Ownership", 950006)
+        bos_status = salary_row_cap_status(_claimed_status_row("BOS"), state, "BOS", "2026-27")
         bos_total, bos_roster, bos_dead = _payroll("BOS", con, "2026-27")
         lal_total, lal_roster, lal_dead = _payroll("LAL", con, "2026-27")
     finally:
@@ -1241,6 +1242,9 @@ def test_claimed_contract_later_waived_by_claiming_team_leaves_waiving_team_clea
     assert state["owner_team"] == "LAL"
     assert [(row["team"], row["waive_date"]) for row in state["terminations"]] == [
         ("LAL", "2026-11-01")]
+    assert bos_status["standard_team_mismatch"] is False
+    assert bos_status["no_standard_roster"] is True
+    assert bos_status["counts_as_standard"] is False
     assert bos_total == 0
     assert bos_roster == []
     assert bos_dead == []

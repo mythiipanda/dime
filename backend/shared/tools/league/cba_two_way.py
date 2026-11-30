@@ -916,17 +916,16 @@ def _reconstruction_has_contract_evidence(state: dict | None) -> bool:
                 or state.get("two_way_end") or state.get("standard_end")
                 or state.get("standard_expired") or state.get("contract_events"))
 
-def _evicting_contract_owner_team(state: dict | None, season: str | None) -> str:
+def _live_contract_owner_team(state: dict | None, season: str | None) -> str:
     data = state or {}
     owner_team = canonical_team_abbr(data.get("owner_team") or data.get("standard_team"))
-    evicting = (canonical_team_abbr(data.get("standard_team")) == owner_team
-                or (canonical_team_abbr(data.get("active_team")) == owner_team
-                    and active_two_way_for_season(state, season) is True)
-                or bool(data.get("standard_end") or data.get("two_way_end")))
-    return owner_team if owner_team and evicting else ""
+    live = (canonical_team_abbr(data.get("standard_team")) == owner_team
+            or (canonical_team_abbr(data.get("active_team")) == owner_team
+                and active_two_way_for_season(state, season) is True))
+    return owner_team if owner_team and live else ""
 
 def _standard_team_mismatch(state: dict | None, row_team: str, season: str | None) -> bool:
-    owner_team = _evicting_contract_owner_team(state, season)
+    owner_team = _live_contract_owner_team(state, season)
     return bool(owner_team and canonical_team_abbr(row_team) != owner_team)
 
 def _two_way_team_mismatch(state: dict | None, row_team: str) -> bool:
@@ -980,7 +979,7 @@ def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
     resurrected = instance["resurrected"]
     terminated = instance["terminated"]
     prior_instance = instance["prior_instance"]
-    no_standard = reconstruct and bool(
+    no_standard = bool(
         state and (state.get("two_way_end") or state.get("standard_end"))
         and not state.get("standard_team"))
     team_mismatch = ownership_evidence and _standard_team_mismatch(state, row_team, season)
