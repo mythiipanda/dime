@@ -62,7 +62,7 @@ def test_warehouse_reads_open_read_only(scratch, monkeypatch):
     assert store.seasons_with_data(table="t") == ["2024-25"]
     assert coverage.warehouse_tables() == {"t", "fetch_log"}
     assert coverage.table_seasons("t") == frozenset({"2024-25"})
-    verdict = coverage.coverage_check("PTS", "2024-25", table="t")
+    verdict = coverage.coverage_check("2024-25", table="t")
     assert verdict["covered"] is True
     assert modes
     assert all(mode is True for mode in modes)
