@@ -21,9 +21,9 @@ PROJECTION_YEARS = list(range(2022, 2027))
 
 CONTRACTS_URL = (
     "https://huggingface.co/datasets/"
-    "Mr-Bridge/nba-salary-cap-contracts-2016-2026/resolve/main/player_salaries.csv"
+    "nesreyli/nba-salary-cap-contracts-2016-2026/resolve/main/player_salaries.csv"
 )
-CONTRACTS_SOURCE = "huggingface:Mr-Bridge/nba-salary-cap-contracts-2016-2026"
+CONTRACTS_SOURCE = "huggingface:nesreyli/nba-salary-cap-contracts-2016-2026"
 PROJECTIONS_SOURCE = "teamrankings:betiq"
 TRANSACTIONS_SOURCE = "nba_official"
 
