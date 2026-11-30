@@ -527,6 +527,57 @@ export function limitationChallengeAdvisory(challenge: LimitationChallenge): str
     return `The submission claims data is unavailable for season '${challenge.season}', but warehouse inventory shows ${challenge.table} contains ${challenge.rows.toLocaleString("en-US")} rows for season '${challenge.season}'. Seasons in silver tables are keyed by the _season column with labels like '${challenge.season}' — filter with _season = '${challenge.season}'. Query the data before concluding it is missing; if your query returned empty, debug the query — wrong season encoding, wrong table, or over-narrow filters are the common causes.`;
 }
 
+
+const SURRENDER_RES: RegExp[] = [
+    /\bunable\s+to\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
+    /\bcould\s+not\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
+    /\bwas\s+not\s+able\s+to\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
+    /\bcannot\s+be\s+(?:fetched|retrieved|pulled|accessed|obtained)\b/i,
+    /\bdata\s+cannot\s+be\s+fetched\b/i,
+    /\bwarehouse\s+appears\s+to\s+have\s+limited\s+coverage\b/i,
+    /\bremain\s+uncovered\b/i,
+];
+
+export function auditSurrenderClaims(
+    input: Pick<AnswerSubmission, "blocks">,
+    sources: readonly SourceRecord[]
+): string[] {
+    const text = input.blocks.map(block => block.text).join("\n");
+    const sentences = splitSentences(text);
+    const hits = sentences.filter(sentence =>
+        SURRENDER_RES.some(pattern => pattern.test(sentence))
+        && !LIMITATION_SUFFICIENCY_RE.test(sentence)
+        && !LIMITATION_PROXY_RE.test(sentence)
+        && !META_CONTEXT_RE.test(sentence)
+    );
+    if (hits.length === 0)
+        return [];
+    const evidence: string[] = [];
+    const seenRefs = new Set<string>();
+    for (const record of sources) {
+        if (seenRefs.has(record.ref))
+            continue;
+        seenRefs.add(record.ref);
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            const values: number[] = [];
+            walkEvidence(result.structuredContent.result, values);
+            if (values.length > 0)
+                evidence.push(`${record.tool} ref ${record.ref}`);
+        }
+        catch {
+        }
+    }
+    if (evidence.length === 0)
+        return [];
+    const cited = hits.slice(0, 2).map(sentence => sentence.replace(/\s+/g, " ").slice(0, 110));
+    return [
+        `the submission surrenders on data access ("${cited.join('" / "')}") but this run already holds non-empty tool results: ${evidence.slice(0, 4).join(", ")}${evidence.length > 4 ? ` and ${evidence.length - 4} more` : ""}. Compose the answer from the evidence in hand — re-read those results before claiming retrieval failed. If a specific sub-question's data is genuinely absent, say so for that sub-question only and record it in omitted; a blanket surrender over evidence is a fabricated limitation.`
+    ];
+}
+
 export function missingRequiredTables(question: string | undefined, consulted: ReadonlySet<string>): string[] {
     if (!question)
         return [];

@@ -703,3 +703,52 @@ test("artifactKindSkeletons ignores non-kind noise tokens and caps at three", as
   assert.deepEqual(artifactKindSkeletons(["visualization", "payload", "deliverable"]), []);
   assert.ok(artifactKindSkeletons(["table", "compare", "chart", "scatter"]).length === 3);
 });
+
+test("surrender audit fires on blanket inability claims when the run holds non-empty results", async () => {
+  const { auditSurrenderClaims } = await import("./dist/verify-answer.js");
+  const sources = [
+    makeSourceRecord("src-board", {
+      rows: [
+        { TEAM_ABBREVIATION: "WAS", GROUP_NAME: "K. Kuzma - J. Poole", NET_RATING: -33.5, MIN: 207.7 },
+        { TEAM_ABBREVIATION: "POR", GROUP_NAME: "Unit B", NET_RATING: -30.5, MIN: 150.2 },
+      ],
+    }),
+  ];
+  const submission = {
+    blocks: [{
+      text: "I was unable to retrieve the 2024-25 five-man lineup data from the warehouse tools. The warehouse appears to have limited coverage for this historical season, so the following sub-questions remain uncovered.",
+    }],
+  };
+  const flags = auditSurrenderClaims(submission, sources);
+  assert.equal(flags.length, 1);
+  assert.ok(flags[0].includes("sql_exec"));
+});
+
+test("surrender audit stays silent when the run genuinely holds no evidence", async () => {
+  const { auditSurrenderClaims } = await import("./dist/verify-answer.js");
+  const submission = {
+    blocks: [{
+      text: "I was unable to retrieve the lineup data from the warehouse tools.",
+    }],
+  };
+  assert.equal(auditSurrenderClaims(submission, []).length, 0);
+  const errored = [makeSourceRecord("src-err", { rows: [], isError: true, error: "boom" })];
+  assert.equal(auditSurrenderClaims(submission, errored).length, 0);
+});
+
+test("surrender audit stays silent on sufficiency hedges", async () => {
+  const { auditSurrenderClaims } = await import("./dist/verify-answer.js");
+  const sources = [makeSourceRecord("src-x", { rows: [{ v: 1.5 }] })];
+  const hedge = {
+    blocks: [{
+      text: "The lineup sample is a small sample, so confidence is limited.",
+    }],
+  };
+  assert.equal(auditSurrenderClaims(hedge, sources).length, 0);
+  const answered = {
+    blocks: [{
+      text: "The worst five-man lineup was WAS at -33.5 net over 207.7 minutes.",
+    }],
+  };
+  assert.equal(auditSurrenderClaims(answered, sources).length, 0);
+});
