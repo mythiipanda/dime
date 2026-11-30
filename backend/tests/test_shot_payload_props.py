@@ -1,4 +1,3 @@
-"""Hypothesis property tests for shot-chart payload builders and filter parsers."""
 import json
 import math
 import sys
