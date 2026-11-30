@@ -1,9 +1,3 @@
-"""Hypothesis generative properties for lineup/WOWY/on-off and comps
-similarity pure-math helpers.
-
-Pure computation only — no warehouse needed.
-"""
-
 import math
 
 import pytest
