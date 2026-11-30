@@ -89,6 +89,27 @@ def _evidence_con(rows):
     return con
 
 
+def test_positive_team_season_evidence_resolves_despite_contemporary_rivals():
+    con = _evidence_con([
+        (1631466, "Nate Williams", "POR", "2022-23"),
+        (1631466, "Nate Williams", "HOU", "2024-25"),
+        (999999, "Cody Williams", "UTA", "2024-25"),
+    ])
+    try:
+        import polars as pl
+        frame = pl.DataFrame([
+            {"PLAYER_NAME": "Jeenathan Williams", "TEAM": "POR", "_season": "2022-23"},
+            {"PLAYER_NAME": "Jeenathan Williams", "TEAM": "HOU", "_season": "2024-25"},
+        ])
+        out = resolve_player_ids(frame, con)
+        ids = {(r["PLAYER_NAME"], r["TEAM"]): r["PLAYER_ID"] for r in out.to_dicts()}
+        assert ids[("Jeenathan Williams", "POR")] == 1631466, (
+            "unique positive team-season playing evidence resolves even when a contemporary same-surname player exists elsewhere")
+        assert ids[("Jeenathan Williams", "HOU")] == 1631466
+    finally:
+        con.close()
+
+
 def test_suffix_entry_tokens_key_on_family_name():
     from shared.contracts import _static_player_index
     _, tokens, _ = _static_player_index()

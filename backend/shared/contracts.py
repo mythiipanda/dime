@@ -448,9 +448,10 @@ def resolve_player_ids(frame, con=None, extra_players=None):
                                 start = 0
                             rivals = set()
                             for pid in same_last - evidenced:
-                                if any(r['PLAYER_ID'] == pid and r['_season']
-                                       and abs(int(str(r['_season'])[:4]) - start) <= 3
-                                       for r in warehouse_rows_all if r['_season'] and str(r['_season'])[:4].isdigit()):
+                                if any(r['PLAYER_ID'] == pid
+                                       and canonical_team_abbr(r['TEAM']) == team_code
+                                       and r['_season'] == season
+                                       for r in warehouse_rows_all):
                                     rivals.add(pid)
                             if not rivals:
                                 unique = evidenced
