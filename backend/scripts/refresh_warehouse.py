@@ -596,6 +596,8 @@ SEASON_FORMAT_EXEMPTIONS = {
     "silver_prospect_stats": ("^[0-9]{4}$", "class year"),
     "silver_news": ("^news$", "non-seasonal feed"),
 }
+MINUTES_CONSERVATION_TOLERANCE_MIN = 0.5
+MINUTES_CONSERVATION_VIOLATION_RATE = 0.005
 SHOTS_BOXSCORE_MISMATCH_RATE = 0.005
 TEAM_GAMES_COMPLETE_MIN = 60
 TEAM_GAMES_THIN_SLACK = 5
@@ -962,6 +964,32 @@ def check_invariants(warehouse: Path) -> list[str]:
                 problems.append(
                     f"silver_boxscores_ext: {off_ladder} team-games off the minutes "
                     "ladder (240+25 per overtime) — row multiplication or loss")
+
+        if {"GAME_ID", "TEAM_ID", "PLAYER_ID", "minutes", "_season"} <= bs_cols:
+            rows = con.execute(
+                "SELECT _season, GAME_ID, TEAM_ID, "
+                "SUM(CAST(split_part(minutes, ':', 1) AS DOUBLE) "
+                "+ CAST(split_part(minutes, ':', 2) AS DOUBLE) / 60.0) tm "
+                "FROM silver_boxscores WHERE minutes ~ '^[0-9]+:[0-9]+$' "
+                "GROUP BY _season, GAME_ID, TEAM_ID").fetchall()
+            season_totals = {}
+            season_bad = {}
+            for season, _gid, _tid, tm in rows:
+                ladder = round((tm - 240.0) / 25.0)
+                if ladder < 0 or tm < 239.0:
+                    off = abs(tm - 240.0)
+                else:
+                    off = abs(tm - (240.0 + 25.0 * ladder))
+                season_totals[season] = season_totals.get(season, 0) + 1
+                if ladder < 0 or off > MINUTES_CONSERVATION_TOLERANCE_MIN:
+                    season_bad[season] = season_bad.get(season, 0) + 1
+            for season, bad in sorted(season_bad.items()):
+                total = season_totals[season]
+                if total and bad / total > MINUTES_CONSERVATION_VIOLATION_RATE:
+                    problems.append(
+                        f"silver_boxscores: {bad}/{total} team-games in {season} have "
+                        "player minutes off the 240+25/OT ladder — dropped or "
+                        "duplicated player rows")
 
         shots_cols = cols_of("silver_shots")
         if ({"GAME_ID", "PLAYER_ID", "SHOT_ATTEMPTED_FLAG", "SHOT_MADE_FLAG",
