@@ -135,7 +135,10 @@ def parse_spotrac_rows(text: str, name_to_id: dict) -> list[dict]:
             continue
         if year not in SPOTRAC_YEARS:
             continue
-        salary = int(re.sub(r"[^0-9]", "", rec["Base Salary"]))
+        digits = re.sub(r"[^0-9]", "", rec.get("Base Salary") or "")
+        if not digits:
+            continue
+        salary = int(digits)
         name = _fold(rec["Player"])
         team = (rec.get("Team") or "").strip()
         rows.append({
