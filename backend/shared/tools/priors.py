@@ -1,4 +1,5 @@
 
+import math
 from typing import Any
 
 from langchain_core.tools import tool
@@ -33,11 +34,13 @@ def blend_estimate(current: dict[str, Any] | None,
                    priors: list[dict[str, Any]]) -> dict[str, Any] | None:
     parts = ([current] if current else []) + list(priors or [])
     weighted = [(float(p["rapm"]), int(p["possessions"])) for p in parts
-                if p.get("rapm") is not None and (p.get("possessions") or 0) > 0]
+                if p.get("rapm") is not None and (p.get("possessions") or 0) > 0
+                and math.isfinite(float(p["rapm"]))]
     if not weighted:
         return None
     total = sum(w for _, w in weighted)
-    return {"estimate": round(sum(r * w for r, w in weighted) / total, 2),
+    estimate = sum(r * (w / total) for r, w in weighted)
+    return {"estimate": round(estimate, 2),
             "total_possessions": total}
 
 @tool(description='Prior-informed RAPM for one player.\n\nBlends current-season silver_rapm with silver_rapm_prior seasons.\nReturns a documented estimate, or an honest empty when missing.')
