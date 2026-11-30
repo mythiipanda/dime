@@ -62,3 +62,22 @@ def test_merge_stints_scratch_replaces_existing_game_units(tmp_path):
 def test_slice_parallel_seeders_covers_stints():
     assert "stints" in rw.SLICE_PARALLEL_SEEDERS
     assert rw.SLICE_PARALLEL_SEEDERS["stints"] >= 2
+
+
+def test_merge_stints_scratch_tolerates_empty_slice(tmp_path):
+    s0 = tmp_path / "s0.duckdb"
+    con = duckdb.connect(str(s0))
+    con.execute("CREATE TABLE fetch_log(dataset VARCHAR, season VARCHAR, entity VARCHAR, a VARCHAR, b VARCHAR, c VARCHAR)")
+    con.close()
+    s1 = tmp_path / "s1.duckdb"
+    _make_scratch(s1, {"g2": [(1, 12.0)]})
+    target = tmp_path / "target.duckdb"
+    con = duckdb.connect(str(target))
+    con.execute("CREATE TABLE silver_stints(game_id VARCHAR, stint_number INTEGER, poss_home DOUBLE)")
+    con.execute("CREATE TABLE fetch_log(dataset VARCHAR, season VARCHAR, entity VARCHAR, a VARCHAR, b VARCHAR, c VARCHAR)")
+    con.close()
+    rw._merge_stints_scratch(target, [s0, s1])
+    con = duckdb.connect(str(target), read_only=True)
+    rows = con.execute("SELECT game_id FROM silver_stints").fetchall()
+    assert rows == [("g2",)]
+    con.close()
