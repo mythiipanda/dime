@@ -1819,9 +1819,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 )
                             ), tracker)] : []),
                         ],
-                        onSkillLoad: () => {
+                        onSkillLoad: (skillName) => {
                             tracker.toolCalls += 1;
-                            emit({ type: "tool_call", name: "load_skill" });
+                            emit({ type: "tool_call", name: "load_skill", args: { name: skillName } });
                             emit({ type: "tool_result", name: "load_skill", status: "ok" });
                         }
                     });
