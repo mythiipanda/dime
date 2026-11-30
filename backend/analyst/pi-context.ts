@@ -227,7 +227,7 @@ function nimRetryWindowMs() {
     return Number.isFinite(n) && n >= 1000 ? n : 120000;
 }
 
-const nimLaneGate = laneGateFromEnv("NIM_LANE_GATE", message => console.error(`[nim-lane-gate] ${message}`));
+export const nimLaneGate = laneGateFromEnv("NIM_LANE_GATE", message => console.error(`[nim-lane-gate] ${message}`));
 
 export function withLowReasoningEffort(init: RequestInit | undefined): RequestInit | undefined {
     if (!init || typeof init.body !== "string")

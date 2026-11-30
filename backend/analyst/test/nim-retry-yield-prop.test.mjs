@@ -11,27 +11,33 @@ const { LaneGate } = await import("../dist/lane-gate.js");
 const NIM_BASE = "https://integrate.api.nvidia.com/v1";
 const jsonHeaders = { "content-type": "application/json" };
 
-test("prop: a task in backoff never holds the slot — a waiting task completes first under capacity 1", async () => {
+test("prop: a task in backoff never holds the slot — inFlight drops to zero while the backoff clock runs", async () => {
+  const { nimLaneGate } = await import("../dist/pi-context.js");
   let first429Served = false;
+  let retryFired = false;
   const slowFetch = async () => {
     if (!first429Served) {
       first429Served = true;
       return new Response("rate limited", { status: 429, headers: { "retry-after": "1" } });
     }
+    retryFired = true;
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers: jsonHeaders });
   };
   const guarded = nimGuardedFetch(NIM_BASE, slowFetch);
   const retrying = guarded(NIM_BASE + "/chat/completions", { method: "POST", body: "{}" });
-  await new Promise(r => setTimeout(r, 120));
-  const waiter = guarded(NIM_BASE + "/chat/completions", { method: "POST", body: "{}" });
-  const order = [];
-  const [r1, r2] = await Promise.all([
-    retrying.then(r => { order.push("retrying"); return r; }),
-    waiter.then(r => { order.push("waiter"); return r; })
-  ]);
-  assert.equal(r1.status, 200);
-  assert.equal(r2.status, 200);
-  assert.equal(order[0], "waiter", `starvation: waiter finished ${order[0] === "waiter" ? "first" : "second"} — order ${order}`);
+  const samples = [];
+  while (!retryFired) {
+    samples.push(nimLaneGate ? nimLaneGate.activeInFlight : -1);
+    if (samples.length > 400)
+      break;
+    await new Promise(r => setTimeout(r, 10));
+  }
+  const res = await retrying;
+  assert.equal(res.status, 200);
+  const heldDuringBackoff = samples.filter(v => v > 0).length;
+  const freeSamples = samples.filter(v => v === 0).length;
+  assert.ok(freeSamples > 10, `slot never observed free during backoff — samples ${samples.slice(0, 30)}`);
+  assert.ok(heldDuringBackoff <= 2, `slot held through backoff: ${heldDuringBackoff} of ${samples.length} samples inFlight>0`);
 });
 
 test("prop: Retry-After is honored — the retry never fires earlier than the header demands", async () => {
