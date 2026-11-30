@@ -1017,6 +1017,7 @@ def test_main_preflight_skipped_for_skip_seed_and_dry_run(tmp_path, monkeypatch)
     seen = []
     monkeypatch.setattr(rw, "preflight_upstream_hosts",
                         lambda *a, **k: seen.append(1) or [])
+    monkeypatch.setattr(rw, "run_seeders", lambda *a, **k: ([], []))
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
     monkeypatch.setattr(rw, "declared_tables", lambda: [])
