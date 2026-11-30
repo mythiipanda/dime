@@ -51,6 +51,9 @@ def load_boards(dry_run: bool) -> int:
     return total
 
 
+FIRST_STATS_YEAR = 2008
+
+
 def load_prospect_stats(year: int, dry_run: bool) -> int:
     res = _cbb.get_player_stats(year)
     if not res.ok or res.frame.height == 0:
@@ -65,11 +68,47 @@ def load_prospect_stats(year: int, dry_run: bool) -> int:
     return n
 
 
+def loaded_stats_seasons() -> set[str]:
+    try:
+        con = store.connect(read_only=True)
+        tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+        if "silver_prospect_stats" not in tables:
+            return set()
+        rows = con.execute(
+            "SELECT DISTINCT _season FROM silver_prospect_stats").fetchall()
+        con.close()
+        return {r[0] for r in rows}
+    except Exception:
+        return set()
+
+
+def prospect_years(current: int, first: int = FIRST_STATS_YEAR) -> list[int]:
+    return list(range(first, current + 1))
+
+
+def load_prospect_stats_multi(years: list[int], current: int,
+                              dry_run: bool) -> int:
+    done = loaded_stats_seasons()
+    total = 0
+    for y in years:
+        if str(y) in done and y != current:
+            print(f"prospect stats {y}: already loaded, skip")
+            continue
+        total += load_prospect_stats(y, dry_run)
+        time.sleep(2)
+    return total
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--scratch-db", default="")
     parser.add_argument("--year", type=int, default=2027,
-                        help="draft/class year (season end year)")
+                        help="current draft/class year (season end year)")
+    parser.add_argument("--years", default="",
+                        help="comma list of class years, overrides the "
+                             "default first-to-current backfill range")
+    parser.add_argument("--first", type=int, default=FIRST_STATS_YEAR,
+                        help="first class year for the backfill range")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -86,7 +125,11 @@ def main(argv: list[str] | None = None) -> int:
     total = 0
     try:
         total += load_boards(args.dry_run)
-        total += load_prospect_stats(args.year, args.dry_run)
+        if args.years.strip():
+            years = [int(x) for x in args.years.split(",") if x.strip()]
+        else:
+            years = prospect_years(args.year, args.first)
+        total += load_prospect_stats_multi(years, args.year, args.dry_run)
     finally:
         store.DB_PATH = old_db
         store.LOCK_PATH = old_lock
