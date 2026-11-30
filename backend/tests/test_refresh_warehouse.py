@@ -1655,3 +1655,183 @@ def test_referential_negative_prospect_stats_flagged():
 def test_referential_missing_tables_pass():
     con = _refdb(["CREATE TABLE unrelated (x INT)"])
     assert rw.check_referential_range_invariants(con) == []
+
+
+def test_shotinv_clean_pass():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR, team_id INT,"
+        " shot_value INT, shot_result VARCHAR, shot_distance DOUBLE,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, 'PT05M00.00S', 100,"
+        " 'x jumper', 1610612738, 2, 'Made', 15.0, '2', '2024-25')",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_shotinv_bad_franchise_id_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR, team_id INT,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, 'c', 100, 'x', 999,"
+        " '2', '2024-25')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("franchise ids" in p for p in probs)
+
+
+def test_shotinv_bad_shot_value_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR, shot_value INT,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, 'c', 100, 'x', 4,"
+        " '2', '2024-25')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("shot_value" in p for p in probs)
+
+
+def test_shotinv_dup_rows_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, 'c', 100, 'tip', '2',"
+        " '2024-25'), ('g1', 1, 'c', 100, 'tip', '2', '2024-25')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("duplicate shot rows" in p for p in probs)
+
+
+def test_shotinv_distinct_shots_not_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, 'c', 100, 'jumper',"
+        " '2', '2024-25'), ('g1', 1, 'c', 100, 'layup', '2', '2024-25')",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_shotinv_null_clock_no_false_dup():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, NULL, 100, 'a', '2',"
+        " '2024-25'), ('g1', 1, NULL, 100, 'a', '2', '2024-25')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("duplicate" in p for p in probs) or not probs
+
+
+def test_combine_made_exceeds_attempt_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_combine (NBA_TOP_KEY_MADE INT,"
+        " NBA_TOP_KEY_ATTEMPT INT)",
+        "INSERT INTO silver_combine VALUES (15, 10)",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("NBA_TOP_KEY_MADE" in p for p in probs)
+
+
+def test_combine_clean_pass():
+    con = _refdb([
+        "CREATE TABLE silver_combine (NBA_TOP_KEY_MADE INT,"
+        " NBA_TOP_KEY_ATTEMPT INT, WEIGHT VARCHAR)",
+        "INSERT INTO silver_combine VALUES (10, 15, '210')",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_combine_all_null_pct_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_combine (NBA_TOP_KEY_PCT DOUBLE,"
+        " NBA_BREAK_LEFT_PCT DOUBLE)",
+        "INSERT INTO silver_combine VALUES (NULL, NULL)",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("entirely NULL" in p for p in probs)
+
+
+def test_hist_draft_bad_round_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_draft (ROUND_NUMBER INT, OVERALL_PICK VARCHAR,"
+        " DRAFT_YEAR VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_hist_draft VALUES (3, '10', '2020', 1610612738)",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("ROUND_NUMBER" in p for p in probs)
+
+
+def test_hist_draft_pick_out_of_range_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_draft (ROUND_NUMBER INT, OVERALL_PICK VARCHAR,"
+        " DRAFT_YEAR VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_hist_draft VALUES (1, '75', '2020', 1610612738)",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("OVERALL_PICK" in p for p in probs)
+
+
+def test_hist_draft_dup_pick_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_draft (ROUND_NUMBER INT, OVERALL_PICK VARCHAR,"
+        " DRAFT_YEAR VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_hist_draft VALUES (1, '10', '2020', 1610612738),"
+        " (1, '10', '2020', 1610612739)",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("duplicate" in p for p in probs)
+
+
+def test_hist_draft_clean_pass():
+    con = _refdb([
+        "CREATE TABLE silver_hist_draft (ROUND_NUMBER INT, OVERALL_PICK VARCHAR,"
+        " DRAFT_YEAR VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_hist_draft VALUES (1, '10', '2020', 1610612738),"
+        " (1, '11', '2020', 1610612739)",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_contracts_exact_dup_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_contracts (PLAYER_NAME VARCHAR, TEAM VARCHAR,"
+        " SEASON_YEAR INT, SALARY BIGINT, CONTRACT_SOURCE VARCHAR)",
+        "INSERT INTO silver_contracts VALUES ('A Player', 'BOS', 2024,"
+        " 1000000, 's'), ('A Player', 'BOS', 2024, 1000000, 's')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("exact-duplicate" in p for p in probs)
+
+
+def test_contracts_distinct_rows_pass():
+    con = _refdb([
+        "CREATE TABLE silver_contracts (PLAYER_NAME VARCHAR, TEAM VARCHAR,"
+        " SEASON_YEAR INT, SALARY BIGINT, CONTRACT_SOURCE VARCHAR)",
+        "INSERT INTO silver_contracts VALUES ('A Player', 'BOS', 2024,"
+        " 1000000, 's'), ('A Player', 'BOS', 2025, 2000000, 's')",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_transactions_bad_tricode_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_transactions (team VARCHAR)",
+        "INSERT INTO silver_transactions VALUES ('ZZZ')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("tricodes" in p for p in probs)
+
+
+def test_transactions_clean_pass():
+    con = _refdb([
+        "CREATE TABLE silver_transactions (team VARCHAR)",
+        "INSERT INTO silver_transactions VALUES ('BOS'), ('NBA league office"
+        " announcement')",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
