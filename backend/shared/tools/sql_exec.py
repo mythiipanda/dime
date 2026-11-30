@@ -11,6 +11,7 @@ from .league import (
     RERUN_ROW_CAP,
     RERUN_TIMEOUT_S,
     _SQL_TABLES,
+    _compact_type,
     _get_warehouse_schema,
     rerun_sql,
 )
@@ -177,7 +178,7 @@ def _schema_rows_for(table: str) -> list[dict[str, Any]] | None:
     catalog = columns.get(real, {})
     rows = []
     for r in info:
-        row: dict[str, Any] = {"column_name": r[1], "column_type": str(r[2])}
+        row: dict[str, Any] = {"column_name": r[1], "column_type": _compact_type(str(r[2]))}
         meta = catalog.get(r[1], {})
         if meta.get("unit"):
             row["unit"] = meta["unit"]
@@ -272,7 +273,7 @@ def _mentioned_table_schema(query: str) -> dict[str, str]:
                 if spec.get("unit"):
                     piece += f" ({spec['unit']})"
                 if spec.get("note"):
-                    piece += f" — {spec['note']}"
+                    piece += f" — {spec['note'].replace(',', ';')}"
                 parts.append(piece)
             else:
                 parts.append(f"{col} {spec}")

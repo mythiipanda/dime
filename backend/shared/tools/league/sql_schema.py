@@ -50,9 +50,23 @@ RERUN_TIMEOUT_S = 30
 
 _SCHEMA_TTL_S = 3600.0
 _SCHEMA_DISPLAY_COLUMN_LIMIT = 40
+_TYPE_COMPACT_LEN = 60
 _schema_cache: dict[str, object] = {"at": 0.0, "present": [], "cols": {}}
 _schema_cache_stats: dict[str, int] = {"hits": 0, "misses": 0}
 _season_span_cache: dict[str, object] = {"at": 0.0, "spans": {}}
+
+
+def _compact_type(type_str: str) -> str:
+    if len(type_str) <= _TYPE_COMPACT_LEN:
+        return type_str
+    collapsed = type_str
+    for _ in range(4):
+        shrunk = _re_mod.sub(r"\([^()]*\)", "(…)", collapsed)
+        if shrunk == collapsed or len(shrunk) <= _TYPE_COMPACT_LEN:
+            collapsed = shrunk
+            break
+        collapsed = shrunk
+    return collapsed
 
 
 def _describe_warehouse_schema(cols: dict[str, dict]) -> str:
@@ -447,7 +461,7 @@ def _get_warehouse_schema() -> tuple[list[str], dict[str, dict[str, dict]]]:
                     f"PRAGMA table_info({t})").fetchall():
                 unit, note = _column_semantics(t, row[1])
                 cols[t][row[1]] = {
-                    "type": str(row[2]), "unit": unit, "note": note}
+                    "type": _compact_type(str(row[2])), "unit": unit, "note": note}
     finally:
         con.close()
     _schema_cache["at"] = now

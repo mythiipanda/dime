@@ -253,6 +253,7 @@ from .sql_schema import (
     _attach_player_names,
     _clear_warehouse_schema_cache,
     _column_semantics,
+    _compact_type,
     _describe_warehouse_schema,
     _execute_with_timeout,
     _get_warehouse_schema,
