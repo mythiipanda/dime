@@ -32,10 +32,14 @@ ZONE_LEGEND = {
 def zone_of(x: float, y: float, shot_value: int) -> str:
     try:
         dist = math.hypot(float(x), float(y)) / 10.0
+        if not math.isfinite(dist):
+            dist = 999.0
     except (TypeError, ValueError):
         dist = 999.0
     try:
         ax = abs(float(x))
+        if not math.isfinite(ax):
+            ax = 0.0
     except (TypeError, ValueError):
         ax = 0.0
     three = int(shot_value or 0) == 3

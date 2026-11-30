@@ -1,4 +1,5 @@
 import sys
+import math
 from typing import Any
 
 from langchain_core.tools import tool
@@ -41,7 +42,10 @@ def _comps_archetype(feats: dict[str, Any]) -> str:
     def _f(key: str) -> float | None:
         try:
             v = feats.get(key)
-            return None if v is None else float(v)
+            if v is None:
+                return None
+            out = float(v)
+            return out if math.isfinite(out) else None
         except (TypeError, ValueError):
             return None
 
