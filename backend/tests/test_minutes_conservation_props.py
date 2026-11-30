@@ -22,7 +22,7 @@ def build(rows):
 
 
 def flagged(path):
-    return [p for p in refresh_warehouse.check_invariants(path)
+    return [p for p in refresh_warehouse.check_invariants(path, declared=[])
             if "minutes off the 240+25" in p]
 
 

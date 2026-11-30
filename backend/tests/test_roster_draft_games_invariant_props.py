@@ -30,7 +30,7 @@ def build(draft_rows, roster_rows, game_counts):
 
 
 def flagged(path):
-    return [p for p in refresh_warehouse.check_invariants(path)
+    return [p for p in refresh_warehouse.check_invariants(path, declared=[])
             if any(k in p for k in KEYS)]
 
 
