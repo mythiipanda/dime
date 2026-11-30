@@ -788,6 +788,18 @@ def check_invariants(warehouse: Path) -> list[str]:
                     f"silver_boxscores: {mismatches} team-games where summed player "
                     "points diverge from silver_team_games PTS — scoring answers corrupt")
 
+        hist_lu_cols = cols_of("silver_hist_lineups")
+        if {"season", "season_type", "measure_type", "per_mode", "group_id", "team_id"} <= hist_lu_cols:
+            dupes = con.execute(
+                "SELECT COUNT(*) FROM ("
+                "SELECT season, season_type, measure_type, per_mode, group_id, team_id, COUNT(*) c "
+                "FROM silver_hist_lineups GROUP BY 1, 2, 3, 4, 5, 6 HAVING c > 1) q").fetchone()[0]
+            if dupes:
+                problems.append(
+                    f"silver_hist_lineups: {dupes} lineup keys with multiple rows in the "
+                    "same season/season_type/measure/per_mode — minutes and ratings "
+                    "multiply under any aggregation")
+
         lineup_cols = cols_of("silver_lineups")
         if {"TEAM_ID", "GP", "W", "L", "MIN"} <= lineup_cols and "_season" in lineup_cols:
             wl = con.execute(
