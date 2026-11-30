@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 
 import duckdb
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import importlib.util as iu
@@ -39,8 +40,12 @@ def healthy():
     return lineups, tg
 
 
+CANONICAL = Path(__file__).resolve().parent.parent / "data" / "warehouse-runtime.duckdb"
+
+
+@pytest.mark.skipif(not CANONICAL.exists(), reason="canonical warehouse fixture not present")
 def test_canonical_warehouse_passes_lineup_gates():
-    probs = problems(Path(__file__).resolve().parent.parent / "data" / "warehouse-runtime.duckdb")
+    probs = problems(CANONICAL)
     assert not [p for p in probs if "silver_lineups" in p], probs
 
 
