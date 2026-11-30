@@ -345,6 +345,12 @@ def schema_hint_for_sql_empty(sql: str, res: dict[str, Any]) -> dict[str, Any] |
     constants = _constants_for_tables(referenced)
     if constants:
         hint["table_constants"] = constants
+    if any(name.startswith("silver_hist_") for name in referenced):
+        hint["season_keying"] = (
+            "silver_hist_* tables key seasons two ways: the varchar `_season` label ('2024-25') and the int "
+            "`season` end-year (2025 for 2024-25) — filter `_season = '2024-25'` (quoted) or `season = 2025` "
+            "(int end-year, never the start year); try both forms exactly before concluding a season is missing"
+        )
     filtered = _filtered_columns(sql or "", columns, referenced)
     if filtered:
         hint["filter_resolution"] = {
@@ -435,6 +441,21 @@ def grain_warning_for_sql(sql: str, res: dict[str, Any]) -> dict[str, Any] | Non
                     + " and ".join(missing)
                     + "; unfiltered results mix incompatible units and measures, so lineup counts, minute sums and rating pools are meaningless"
                 )
+    if "join" in low:
+        if "silver_boxscores" in low and "silver_hist_shots" in low:
+            warnings.append(
+                "cross-grain join fan-out: silver_boxscores is one row per player-game while silver_hist_shots "
+                "is one row per shot event — a raw join multiplies every boxscore stat by the shot count; "
+                "aggregate the finer side to the join key in a CTE first, and compare the joined row count "
+                "against pre-join counts to prove no fan-out"
+            )
+        if "silver_hist_gamelogs" in low and "silver_boxscores" in low:
+            warnings.append(
+                "mixed-grain join fan-out: silver_hist_gamelogs is one row per team-game while silver_boxscores "
+                "is one row per player-game — joining on game_id alone doubles every player row; the join key "
+                "must carry the full grain of both sides (game_id plus team/player keys), with the row-count "
+                "check against pre-join counts as proof"
+            )
     if "silver_boxscores" in low and _MINUTES_MATH_RE.search(sql):
         warnings.append(
             "silver_boxscores.minutes is VARCHAR in 'MM:SS' format — numeric math on it is garbage "
