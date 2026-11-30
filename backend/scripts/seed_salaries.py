@@ -120,7 +120,7 @@ def _contract_events(con) -> dict[str, list[tuple[str, str, str, str]]]:
     events: dict[str, list[tuple[str, str, str, str]]] = {}
     base = ("SELECT player, txn_type, team, txn_date, {detail}, {gsort}, {asort} "
             "FROM silver_transactions "
-            "WHERE txn_type IN ('Signing', 'Waive', 'ContractConverted')")
+            "WHERE txn_type IN ('Signing', 'Waive', 'ContractConverted', 'Trade', 'AwardOnWaivers')")
     rows = None
     for detail_col, gsort_col, asort_col in (
             ("detail", "group_sort", "additional_sort"),
@@ -157,40 +157,43 @@ def _contract_events(con) -> dict[str, list[tuple[str, str, str, str]]]:
 
 def contract_state(events: list[tuple[str, str, str, str]]) -> dict:
     two_way_team: str | None = None
-    standard_by_team: dict[str, str] = {}
-    waived_by: dict[str, str] = {}
-    two_way_waived_by: dict[str, str] = {}
-    for date, txn_type, abbr, detail in events:
+    standard_by_team: dict[str, int] = {}
+    waived_by: dict[str, int] = {}
+    two_way_waived_by: dict[str, int] = {}
+    evidence_teams: set[str] = set()
+    for seq, (date, txn_type, abbr, detail) in enumerate(events):
         if not abbr:
             continue
+        evidence_teams.add(abbr)
         if txn_type == "Waive":
             if two_way_team == abbr:
-                two_way_waived_by[abbr] = max(two_way_waived_by.get(abbr, ""), date)
+                two_way_waived_by[abbr] = seq
                 two_way_team = None
             else:
-                waived_by[abbr] = max(waived_by.get(abbr, ""), date)
+                waived_by[abbr] = seq
             continue
         if "to a two-way contract" in detail:
             two_way_team = abbr
             continue
-        if txn_type in ("Signing", "ContractConverted"):
+        if txn_type in ("Signing", "ContractConverted", "AwardOnWaivers"):
             two_way_team = None
-            standard_by_team[abbr] = max(standard_by_team.get(abbr, ""), date)
+            standard_by_team[abbr] = seq
     dead_teams = {
-        team for team, waive_date in waived_by.items()
-        if standard_by_team.get(team, "") < waive_date
+        team for team, waive_seq in waived_by.items()
+        if standard_by_team.get(team, -1) < waive_seq
     }
     two_way_only_waived = {
-        team for team, waive_date in two_way_waived_by.items()
-        if team not in dead_teams and standard_by_team.get(team, "") < waive_date
+        team for team, waive_seq in two_way_waived_by.items()
+        if team not in dead_teams and standard_by_team.get(team, -1) < waive_seq
     }
     resurrected_teams = {
-        team for team, waive_date in waived_by.items()
-        if standard_by_team.get(team, "") > waive_date
+        team for team, waive_seq in waived_by.items()
+        if standard_by_team.get(team, -1) > waive_seq
     }
     return {"two_way_team": two_way_team, "standard_by_team": standard_by_team,
             "dead_teams": dead_teams, "two_way_only_waived": two_way_only_waived,
             "resurrected_teams": resurrected_teams,
+            "positive_teams": evidence_teams,
             "latest_standard_team": max(
                 standard_by_team, key=lambda t: standard_by_team[t]) if standard_by_team else None}
 
@@ -220,9 +223,14 @@ def annotate_row_kinds(frame: pl.DataFrame, con) -> pl.DataFrame:
             if rows[i].get("TEAM") in resurrected_teams:
                 resurrected_flags[i] = True
                 resurrected += 1
+        positive_teams = state["positive_teams"]
         for i in idxs:
             team = rows[i].get("TEAM")
-            if team in dead_teams:
+            if (roster_abbr and team != roster_abbr
+                    and team not in positive_teams):
+                kinds[i] = "unknown"
+                unknown += 1
+            elif team in dead_teams:
                 kinds[i] = "dead_money"
                 dead += 1
             elif team == two_way_team:
