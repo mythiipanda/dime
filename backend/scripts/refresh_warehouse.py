@@ -412,6 +412,7 @@ def check_currency(warehouse: Path, season: str, completed: str) -> tuple[bool, 
 
 UNIQUENESS_KEYS = {
     "silver_boxscores": "(GAME_ID, PLAYER_ID)",
+    "silver_boxscores_ext": "(GAME_ID, PLAYER_ID)",
     "silver_shots": "(GAME_ID, GAME_EVENT_ID)",
     "silver_team_games": "(Team_ID, Game_ID)",
     "silver_combine": "(PLAYER_NAME, _season)",
@@ -429,6 +430,10 @@ DENSITY_TABLES = {
 }
 DENSITY_MIN_RATIO = 0.5
 DENSITY_MIN_GAMES = 20
+
+UNIQUENESS_PREFER_NONEMPTY = {
+    "silver_boxscores_ext": "MINUTES",
+}
 
 REQUIRED_COLUMNS = {
     "silver_stints": ["poss_home", "poss_away"],
@@ -467,9 +472,20 @@ def dedupe_unique_tables(warehouse: Path) -> dict[str, int]:
                 f'SELECT COUNT(*) - COUNT(DISTINCT {key}) FROM "{table}"'
             ).fetchone()[0]
             if dupes:
-                con.execute(
-                    f'DELETE FROM "{table}" WHERE rowid NOT IN ('
-                    f"SELECT MIN(rowid) FROM \"{table}\" GROUP BY {key[1:-1]})")
+                prefer = UNIQUENESS_PREFER_NONEMPTY.get(table)
+                if prefer:
+                    nonempty = (
+                        f'"{prefer}" IS NOT NULL AND '
+                        f"CAST(\"{prefer}\" AS VARCHAR) != ''")
+                    con.execute(
+                        f'DELETE FROM "{table}" WHERE rowid NOT IN ('
+                        "SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER ("
+                        f"PARTITION BY {key[1:-1]} ORDER BY (CASE WHEN {nonempty} "
+                        f'THEN 0 ELSE 1 END), rowid) rn FROM "{table}") ranked WHERE rn = 1)')
+                else:
+                    con.execute(
+                        f'DELETE FROM "{table}" WHERE rowid NOT IN ('
+                        f"SELECT MIN(rowid) FROM \"{table}\" GROUP BY {key[1:-1]})")
                 removed[table] = dupes
         return removed
     finally:
@@ -627,6 +643,22 @@ def check_invariants(warehouse: Path) -> list[str]:
             if bad_ids:
                 problems.append(
                     f"silver_team_games: {bad_ids} game ids outside the 10-character format")
+
+        ext_cols = cols_of("silver_boxscores_ext")
+        if {"GAME_ID", "TEAM_ID", "MINUTES"} <= ext_cols:
+            off_ladder = con.execute(
+                "SELECT COUNT(*) FROM ("
+                "SELECT GAME_ID, TEAM_ID, SUM(CAST(split_part(MINUTES, ':', 1) AS DOUBLE) "
+                "+ CAST(split_part(MINUTES, ':', 2) AS DOUBLE) / 60.0) tm "
+                "FROM silver_boxscores_ext WHERE MINUTES ~ '^[0-9]+:[0-9]+$' "
+                "GROUP BY GAME_ID, TEAM_ID) z "
+                "WHERE tm < 238.5 OR tm > 341.5 OR "
+                "ABS((tm - 240) / 25.0 - ROUND((tm - 240) / 25.0)) * 25 > 1.5"
+            ).fetchone()[0]
+            if off_ladder:
+                problems.append(
+                    f"silver_boxscores_ext: {off_ladder} team-games off the minutes "
+                    "ladder (240+25 per overtime) — row multiplication or loss")
 
         if "PLAYER_ID" in bs_cols:
             bad_players = con.execute(
