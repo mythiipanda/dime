@@ -857,6 +857,7 @@ def check_invariants(warehouse: Path,
             if missing:
                 problems.append(
                     f"{table}: required columns missing: {', '.join(missing)}")
+
                 continue
             for c in cols:
                 n = con.execute(
@@ -1510,6 +1511,20 @@ def check_invariants(warehouse: Path,
             player_facts, build_dim(player_dim_sources, "pid"), "pid", "player")
         check_entity_resolution(
             team_facts, build_dim(team_dim_sources, "tid"), "tid", "team")
+
+
+        from totals_consistency import (
+            check_player_min_consistency,
+            check_player_pts_consistency,
+            check_team_pts_min_consistency,
+            check_team_poss_consistency,
+        )
+        for consistency_rows in (
+                check_player_pts_consistency(con),
+                check_player_min_consistency(con),
+                check_team_pts_min_consistency(con),
+                check_team_poss_consistency(con)):
+            problems.extend(consistency_rows)
 
         return problems
     finally:
