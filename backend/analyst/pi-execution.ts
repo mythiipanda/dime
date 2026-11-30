@@ -411,6 +411,26 @@ export function normalizeLoopArgs(args: unknown): unknown {
     return normalizeLoopArgValue(null, args);
 }
 
+const SQL_EXEC_CONTEXT_DROP_META = new Set([
+    "sql", "method", "coverage", "warehouse_sha256", "warehouse_id", "source",
+    "dataset", "ms", "timeout_s", "result_type", "model_projection"
+]);
+
+export function slimSqlExecContextText(toolName: string, domain: Record<string, unknown>): string {
+    if (toolName !== "sql_exec")
+        return JSON.stringify(domain);
+    const meta = domain.meta;
+    if (!meta || typeof meta !== "object" || Array.isArray(meta))
+        return JSON.stringify(domain);
+    const slimMeta: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(meta as Record<string, unknown>))
+        if (!SQL_EXEC_CONTEXT_DROP_META.has(key))
+            slimMeta[key] = value;
+    const slim: Record<string, unknown> = { ...domain, meta: slimMeta };
+    delete slim.sql;
+    return JSON.stringify(slim);
+}
+
 export function slimRepeatResult(prior: SourceRecord, notice: string) {
     const full = sourceResult(prior);
     const base = (full.structuredContent && typeof full.structuredContent === "object"
@@ -1201,7 +1221,7 @@ function wrapBridgeTools(
                 emit({ type: "tool_result", name: "named_tool_sql_fallback", status: "fail", error: "fallback query failed" });
             }
         }
-        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
         emit({ type: "tool_call", name: "named_tool_sql_steer", args: { tool: tool.name, reason, fallback: Boolean(domain.warehouse_fallback) } });
         emit({ type: "tool_result", name: "named_tool_sql_steer", status: "ok" });
         return true;
@@ -1369,7 +1389,7 @@ function wrapBridgeTools(
                     domain.budget_remaining_ms = Math.max(0, Math.round(tracker.budgetMs - (Date.now() - tracker.startedAt)));
                 if (tool.name === "sql_exec" && domain && typeof domain.schema_hint === "object" && domain.schema_hint !== null) {
                     if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                 }
                 const coverageNote = coverageNoteForResult(tool.name, args, domain);
                 if (coverageNote && domain) {
@@ -1407,7 +1427,7 @@ function wrapBridgeTools(
                     if (count >= 2) {
                         domain.repeated_error = `Same error as ${count - 1} earlier ${tool.name} call(s) in this run`;
                         domain.recovery_hint = "Treat as a data limitation: note the gap and move to the next sub-question instead of retrying.";
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                     }
                     await namedToolSqlSteer(tool, domain, result, "failed", args[1], args);
                 }
@@ -1428,7 +1448,7 @@ function wrapBridgeTools(
                             emit({ type: "tool_call", name: "data_pull_synth_steer", args: { count: dataPulls } });
                             emit({ type: "tool_result", name: "data_pull_synth_steer", status: "ok" });
                         }
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                     }
                     if (total === 4 && !repeatedToolSteered.has(tool.name) && !SQL_STEER_SKIP_TOOLS.has(tool.name)) {
                         repeatedToolSteered.add(tool.name);
@@ -1436,7 +1456,7 @@ function wrapBridgeTools(
                         domain.repeated_tool_steer = spec
                             ? `${tool.name} has now been called ${total} times in this run. Repeated calls to one tool usually mean the ask wants the whole frame, not one slice — one sql_exec over ${spec.table} returns the full cohort; fetch it once and build the deliverable, or submit what you have, instead of enumerating more calls.`
                             : `${tool.name} has now been called ${total} times in this run. Repeated calls to one tool usually mean the ask wants the whole frame, not one slice — one sql_exec query over the relevant silver table returns it; fetch it once and build the deliverable, or submit what you have, instead of enumerating more calls.`;
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                         emit({ type: "tool_call", name: "repeated_tool_steer", args: { tool: tool.name, count: total } });
                         emit({ type: "tool_result", name: "repeated_tool_steer", status: "ok" });
                     }
@@ -1445,7 +1465,7 @@ function wrapBridgeTools(
                         domain.warehouse_steer = capAsk
                             ? "This is a cap/trade question the warehouse answers directly — never answer it from web results, which reflect the real world rather than this warehouse. Current-season cap tools: get_cap_scenario, get_trade_legality, get_fa_plan, get_draft_capital, get_cap_ledger, get_cap_table, or sql_exec over silver_salaries, silver_cap_room, silver_contracts, silver_future_picks. Cap or salary HISTORY by season (cap growth, what-was-the-cap-in-year asks, pre-2022 salaries): get_salary_history for 1984-85 through 2020-21, or sql_exec over silver_cap_history (season, salary_cap, luxury_tax, apron_1, apron_2 — every season 1985 on, including current). Web search is a fallback only when the warehouse lacks the input (e.g. a live news claim); cite the warehouse figures for the numbers."
                             : "This question's numbers live in the warehouse, and web results reflect the real world rather than this universe — a figure taken from a web page never matches the warehouse tables, and the submission audit does not accept web-sourced numbers as evidence. Use the web only for what the warehouse cannot carry (breaking news, injury timing, rule text); pull every statistic from the warehouse tools — sql_exec over the silver tables the ask names, or the named tools in the routing map — and cite those figures for the numbers.";
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                         emit({ type: "tool_call", name: "cap_warehouse_steer", args: { tool: tool.name } });
                         emit({ type: "tool_result", name: "cap_warehouse_steer", status: "ok" });
                     }
@@ -1459,7 +1479,7 @@ function wrapBridgeTools(
                             domain.pool_fanout_hint = sig.entityKind === "teams"
                                 ? `${tool.name} has now been called for ${seen.size} different teams — that is a pool enumeration. For league-wide lineup boards, get_lineup_leaders or one sql_exec over silver_hist_lineups (filter _season/season_type/measure_type/per_mode, apply the minutes floor, ORDER BY the rating) returns the whole cohort in a single call; use it for the remaining teams instead of more per-team calls.`
                                 : `${tool.name} has now been called for ${seen.size} different players — that is a pool enumeration. For leaderboard/pool-cut asks the whole cohort comes back in one call: shot-diet/zone boards (midrange, rim, corner three, above-the-break volume or efficiency) -> get_shot_zone_leaders with the zone, season, position and min_attempts filters; counting-stat boards -> get_leaders; anything else -> one sql_exec (GROUP BY player, HAVING the min-sample filter, ORDER BY the ranking metric). Use the single-call path for the remaining players instead of more per-player calls.`;
-                            result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                            result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                             emit({ type: "tool_call", name: "pool_fanout_steer", args: sig.entityKind === "teams" ? { tool: tool.name, teams: seen.size } : { tool: tool.name, players: seen.size } });
                             emit({ type: "tool_result", name: "pool_fanout_steer", status: "ok" });
                         }
