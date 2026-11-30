@@ -484,14 +484,15 @@ def _sha256_file(path: Path) -> str:
         cached_map = {}
     entry = cached_map.get(key)
     if (entry is not None and entry.get("mtime_ns") == stat.st_mtime_ns
-            and entry.get("size") == stat.st_size and entry.get("sha256")):
+            and entry.get("size") == stat.st_size
+            and entry.get("ino") == stat.st_ino and entry.get("sha256")):
         return entry["sha256"]
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(8 * 1024 * 1024), b""):
             digest.update(chunk)
     hexval = digest.hexdigest()
-    cached_map[key] = {"mtime_ns": stat.st_mtime_ns, "size": stat.st_size, "sha256": hexval}
+    cached_map[key] = {"mtime_ns": stat.st_mtime_ns, "size": stat.st_size, "ino": stat.st_ino, "sha256": hexval}
     try:
         cache_file.write_text(json.dumps(cached_map), encoding="utf-8")
     except Exception:
