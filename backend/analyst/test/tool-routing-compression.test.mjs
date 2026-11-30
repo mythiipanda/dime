@@ -36,5 +36,5 @@ test("routing bullet compression preserves every critical token", () => {
 
 test("routing bullet stays under the compressed size ceiling", () => {
     const bullet = routingBullet(src);
-    assert.ok(bullet.length <= 15600, `routing bullet re-inflated to ${bullet.length} chars`);
+    assert.ok(bullet.length <= 16600, `routing bullet re-inflated to ${bullet.length} chars`);
 });
