@@ -385,6 +385,15 @@ def resolve_player_ids(frame, con=None, extra_players=None):
         for row in warehouse_player_ids(con):
             warehouse_index.setdefault(normalize_name(row['PLAYER_NAME']), []).append(row)
             warehouse_rows_all.append(row)
+    evidence_tokens = {k: list(v) for k, v in tokens.items()}
+    for last_key, entries in tokens.items():
+        for pid, first, full in entries:
+            fparts = [pp for pp in re.sub(r'[^a-z\s]', '', unicodedata.normalize(
+                'NFKD', full).lower()).split() if pp not in {'jr', 'sr', 'ii', 'iii', 'iv', 'v'}]
+            if len(fparts) >= 3:
+                for mid in fparts[1:-1]:
+                    if mid != last_key and not any(e[0] == pid for e in evidence_tokens.get(mid, [])):
+                        evidence_tokens.setdefault(mid, []).append((pid, first, full))
     ids = []
     for row in frame.to_dicts():
         key = normalize_name(row['PLAYER_NAME'])
@@ -430,7 +439,7 @@ def resolve_player_ids(frame, con=None, extra_players=None):
                 parts = [pp for pp in parts if pp not in {'jr', 'sr', 'ii', 'iii', 'iv', 'v'}]
                 if len(parts) >= 2:
                     last = parts[-1]
-                    same_last = {pid for pid, _, _full in tokens.get(last) or []}
+                    same_last = {pid for pid, _, _full in evidence_tokens.get(last) or []}
                     if same_last:
                         team_code = canonical_team_abbr(row['TEAM'])
                         season = str(row.get('_season') or '')
@@ -467,6 +476,33 @@ def resolve_player_ids(frame, con=None, extra_players=None):
                                     and r['_season'] and abs(int(str(r['_season'])[:4]) - start) <= 2
                                     for r in warehouse_rows_all):
                                 unique = same_last
+        if not unique and warehouse_rows_all:
+            cparts = re.sub(r'[^a-z\s]', '', unicodedata.normalize(
+                'NFKD', str(row['PLAYER_NAME'] or '')).lower()).split()
+            cparts = [pp for pp in cparts if pp not in {'jr', 'sr', 'ii', 'iii', 'iv', 'v'}]
+            if len(cparts) >= 2:
+                clast = cparts[-1]
+                cfirst_initial = cparts[0][0] if cparts[0] else ''
+                try:
+                    cstart = int(str(row.get('_season') or '')[:4])
+                except (ValueError, TypeError):
+                    cstart = 0
+                if cstart and cfirst_initial and 0 < len(evidence_tokens.get(clast) or []) <= 4:
+                    cand_ids = {pid for pid, cfirst, _f in evidence_tokens.get(clast) or []
+                                if cfirst and cfirst[0] == cfirst_initial}
+                    if cand_ids:
+                        consistent = set()
+                        for pid in cand_ids:
+                            years = sorted({int(str(r['_season'])[:4])
+                                            for r in warehouse_rows_all
+                                            if r['PLAYER_ID'] == pid and r['_season'] and str(r['_season'])[:4].isdigit()})
+                            if not years:
+                                continue
+                            begin, end = years[0], years[-1]
+                            if end >= cstart - 1 and begin <= cstart + 1:
+                                consistent.add(pid)
+                        if len(consistent) == 1:
+                            unique = consistent
         if len(unique) > 1:
             active = {pid for pid in unique if actives.get(pid)}
             if len(active) == 1:
