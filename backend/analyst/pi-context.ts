@@ -51,9 +51,9 @@ const UVARC_STALL_MS = (() => {
     return Number.isFinite(n) && n >= 5000 ? n : 75000;
 })();
 
-function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8Array>>, ms: number): Promise<ReadableStreamReadResult<Uint8Array>> {
+function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8Array>>, ms: number, lane = "uvarc"): Promise<ReadableStreamReadResult<Uint8Array>> {
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`uvarc stream stall: no bytes for ${ms}ms`)), ms);
+        const timer = setTimeout(() => reject(new Error(`${lane} stream stall: no bytes for ${ms}ms`)), ms);
         read().then(
             result => { clearTimeout(timer); resolve(result); },
             error => { clearTimeout(timer); reject(error); }
@@ -61,9 +61,9 @@ function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8
     });
 }
 
-async function openWatchedStream(res: Response, stallMs: number): Promise<Response> {
+async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc"): Promise<Response> {
     const reader = res.body!.getReader();
-    const first = await readWithStallTimeout(() => reader.read(), stallMs);
+    const first = await readWithStallTimeout(() => reader.read(), stallMs, lane);
     const stream = new ReadableStream<Uint8Array>({
         start(controller) {
             if (first.done) {
@@ -78,7 +78,7 @@ async function openWatchedStream(res: Response, stallMs: number): Promise<Respon
                 return;
             try {
                 for (;;) {
-                    const result = await readWithStallTimeout(() => reader.read(), stallMs);
+                    const result = await readWithStallTimeout(() => reader.read(), stallMs, lane);
                     if (result.done) {
                         controller.close();
                         return;
@@ -90,7 +90,7 @@ async function openWatchedStream(res: Response, stallMs: number): Promise<Respon
                 }
             }
             catch (error) {
-                console.error(`[uvarc-stall-watchdog] mid-stream stall: zero bytes for ${stallMs}ms — erroring the stream so the generation retry fires`);
+                console.error(`[${lane}-stall-watchdog] mid-stream stall: zero bytes for ${stallMs}ms — erroring the stream so the generation retry fires`);
                 reader.cancel().catch(() => {});
                 controller.error(error instanceof Error ? error : new Error(String(error)));
             }
@@ -242,6 +242,21 @@ export function withLowReasoningEffort(init: RequestInit | undefined): RequestIn
         return init;
     return { ...init, body: JSON.stringify({ ...parsed, reasoning_effort: "low" }) };
 }
+function providerStallMs() {
+    const n = Number(process.env.PROVIDER_STALL_MS ?? 90000);
+    return Number.isFinite(n) && n >= 100 ? n : 90000;
+}
+export function stallGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fetch, lane = "provider"): typeof globalThis.fetch {
+    return async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (!url.startsWith(baseUrl))
+            return realFetch(input, init);
+        const res = await realFetch(input, init);
+        if (!res.ok || !res.body)
+            return res;
+        return openWatchedStream(res, providerStallMs(), lane);
+    };
+}
 export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fetch): typeof globalThis.fetch {
     return async (input, init) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -301,6 +316,7 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
         }
     };
 }
+const stallGuardedBaseUrls = new Set<string>();
 let uvarcFetchInstalled = false;
 let nimFetchInstalled = false;
 
@@ -323,6 +339,10 @@ export async function resolvedRuntime(input: unknown) {
     if (config.provider === "nvidia" && !nimFetchInstalled) {
         nimFetchInstalled = true;
         globalThis.fetch = nimGuardedFetch(config.baseUrl, globalThis.fetch);
+    }
+    if (config.provider !== "uvarc" && config.provider !== "nvidia" && !stallGuardedBaseUrls.has(config.baseUrl)) {
+        stallGuardedBaseUrls.add(config.baseUrl);
+        globalThis.fetch = stallGuardedFetch(config.baseUrl, globalThis.fetch, config.provider);
     }
     const model = runtime.getModel(config.provider, config.model);
     if (!model)
