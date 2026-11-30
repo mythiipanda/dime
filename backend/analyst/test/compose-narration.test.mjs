@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { composeNarrationBlocks } from "../dist/pi-execution.js";
+
+test("prefers evidence-rich earlier analysis over thin final process narration", () => {
+    const newestFirst = [
+        "Now let me compose the final answer and call submit_answer with the verified results.",
+        "Jokic leads the board at 18.5 net over 3200.2 possessions with a 42.1% three-point clip. Second is SGA at 9.6 net over 2800 possessions. The top five each cleared 2100 possessions logged with positive results.",
+    ];
+    const blocks = composeNarrationBlocks(newestFirst);
+    assert.equal(blocks.length, 1);
+    assert.match(blocks[0], /18\.5 net/);
+    assert.doesNotMatch(blocks[0], /compose the final answer/);
+});
+
+test("composes multiple complementary evidence-rich turns chronologically", () => {
+    const newestFirst = [
+        "The protection analysis adds 8 protected 2027 firsts out of 30 total tracked picks league-wide, with specific protections carried in plain terms on each pick row.",
+        "I will now run the final query to confirm the figures before composing the answer.",
+        "The draft capital board shows OKC holding 13.5 expected value units across 11 picks in the next four drafts, the deepest stockpile in the league by that measure.",
+    ];
+    const blocks = composeNarrationBlocks(newestFirst);
+    assert.equal(blocks.length, 2);
+    assert.match(blocks[0], /13\.5 expected value/);
+    assert.match(blocks[1], /8 protected 2027/);
+});
+
+test("dedupes a repeated text contained in a richer one", () => {
+    const base = "The lineup posts a -33.5 net over 207.7 minutes with 0.887 points per possession allowed.";
+    const newestFirst = [base, `${base} Further, the bench unit adds 12.4 net over 640.5 minutes.`];
+    const blocks = composeNarrationBlocks(newestFirst);
+    assert.equal(blocks.length, 1);
+    assert.match(blocks[0], /12\.4 net/);
+});
+
+test("falls back to the newest text when nothing is substantive", () => {
+    const newestFirst = ["short", "A longer narration without figures that still describes what happened across the run in plain terms for the reader here."];
+    const blocks = composeNarrationBlocks(newestFirst);
+    assert.equal(blocks.length, 1);
+});
+
+test("empty input yields no blocks", () => {
+    assert.deepEqual(composeNarrationBlocks([]), []);
+    assert.deepEqual(composeNarrationBlocks(["tiny"]), []);
+});
+
+test("total composition stays within the length cap", () => {
+    const big = "The figure is 123.5 and repeats. ".repeat(200);
+    const blocks = composeNarrationBlocks([big, big, big]);
+    assert.ok(blocks.join("").length <= 8000);
+});

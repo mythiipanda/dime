@@ -150,6 +150,54 @@ function salvageDraftArtifacts(snapshot: Record<string, unknown>): Record<string
     return out.length > 0 ? out.slice(0, 4) : undefined;
 }
 
+const COMPOSE_MAX_CHARS = 8000;
+const COMPOSE_PROCESS_RE = /^(?:now |next |let me |i(?:'ll| will| am going to) )?(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|looking|searching|loading)\b/i;
+
+function narrationFigureCount(text: string): number {
+    return (text.match(/\b\d[\d,]*\.\d+\b|\b\d{2,}(?:\.\d+)?%?\b/g) ?? []).length;
+}
+
+function narrationIsProcessOnly(text: string): boolean {
+    const sentences = text.split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(sentence => sentence.length > 0);
+    if (sentences.length === 0)
+        return true;
+    const substantive = sentences.filter(sentence => !COMPOSE_PROCESS_RE.test(sentence) && narrationFigureCount(sentence) > 0);
+    return substantive.length === 0;
+}
+
+export function composeNarrationBlocks(assistantTextsNewestFirst: readonly string[]): string[] {
+    const cleaned: { text: string; index: number; figures: number }[] = [];
+    assistantTextsNewestFirst.forEach((raw, index) => {
+        const text = stripToolCallMarkup(raw).trim();
+        if (text.length >= 120)
+            cleaned.push({ text, index, figures: narrationFigureCount(text) });
+    });
+    if (cleaned.length === 0)
+        return [];
+    const substantive = cleaned.filter(entry => entry.figures >= 2 || (entry.text.length >= 400 && !narrationIsProcessOnly(entry.text)));
+    const pool = substantive.length > 0 ? substantive : [cleaned[0]];
+    const richestFirst = [...pool].sort((a, b) => b.figures - a.figures || b.text.length - a.text.length);
+    const picked: typeof richestFirst = [];
+    for (const entry of richestFirst) {
+        if (picked.length >= 3)
+            break;
+        if (picked.some(existing => existing.text.includes(entry.text) || entry.text.includes(existing.text) && existing.figures >= entry.figures))
+            continue;
+        picked.push(entry);
+    }
+    const chronological = [...picked].sort((a, b) => b.index - a.index);
+    const blocks: string[] = [];
+    let total = 0;
+    for (const entry of chronological) {
+        if (total >= COMPOSE_MAX_CHARS)
+            break;
+        const slice = entry.text.slice(0, COMPOSE_MAX_CHARS - total);
+        blocks.push(slice);
+        total += slice.length;
+    }
+    return blocks;
+}
+
 function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; content?: unknown }>, validate?: (input: unknown) => AnswerSubmission | undefined): AnswerSubmission | undefined {
     const assistantTexts: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -181,11 +229,9 @@ function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; cont
             }
         }
     }
-    for (const text of assistantTexts) {
-        const cleaned = stripToolCallMarkup(text);
-        if (cleaned.length >= 200)
-            return { blocks: [{ text: cleaned, anchors: [] }], omitted: ["submission salvaged from the final narration — the run ended before submit_answer completed"] };
-    }
+    const composed = composeNarrationBlocks(assistantTexts);
+    if (composed.length > 0)
+        return { blocks: composed.map(text => ({ text, anchors: [] as [] })), omitted: ["submission composed from the run's narration — the run ended before submit_answer completed"] };
     return undefined;
 }
 
@@ -1426,13 +1472,17 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 const withSalvageAudit = <S extends AnswerSubmission>(submission: S): S => {
                     try {
                         const runInput = input as { sources?: readonly SourceRecord[]; q?: string };
+                        const salvageSources = [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])];
                         const audit = auditAnswerNumbers(
                             submission,
-                            [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])],
+                            salvageSources,
                             runInput.q
                         );
                         const omitted = [...(submission.omitted ?? [])];
                         const disclosures = unauditedGapDisclosures(audit, flag => flagAcknowledgedByOmissions(flag, omitted));
+                        const surrenderFlags = auditSurrenderClaims(submission, salvageSources);
+                        if (surrenderFlags.length > 0)
+                            disclosures.push(`the composed submission carries data-access surrender language although this run holds non-empty tool results — those claims are unverified salvage narration, not an established limitation (${surrenderFlags.length} instance(s))`);
                         if (disclosures.length === 0)
                             return submission;
                         emit({ type: "tool_call", name: "submit_answer_audit" });
