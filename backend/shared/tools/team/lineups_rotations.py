@@ -62,14 +62,18 @@ def _poss_unit(row: tuple, team_id: int) -> tuple[tuple[int, ...] | None, float,
     except (IndexError, TypeError):
         return None, 0, 0
     if off_tid == team_id:
-        raw = sorted(row[3:8])
+        raw_slice = row[3:8]
         pf, pa = pts, 0
     elif def_tid == team_id:
-        raw = sorted(row[8:13])
+        raw_slice = row[8:13]
         pf, pa = 0, pts
     else:
         return None, 0, 0
-    if any(v is None for v in raw):
+    if any(v is None for v in raw_slice):
+        return None, 0, 0
+    try:
+        raw = sorted(raw_slice)
+    except TypeError:
         return None, 0, 0
     try:
         return tuple(int(v) for v in raw), pf, pa
