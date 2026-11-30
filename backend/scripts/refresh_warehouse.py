@@ -1027,6 +1027,146 @@ def check_team_identity_invariants(con) -> list[str]:
 
 
 
+def check_referential_range_invariants(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+
+    if "silver_playoffs" in present:
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_playoffs"').fetchall()}
+        if "TEAM_ABBREVIATION" in cols:
+            bad = sorted({str(r[0]) for r in con.execute(
+                'SELECT DISTINCT TEAM_ABBREVIATION FROM silver_playoffs'
+                ' WHERE TEAM_ABBREVIATION IS NOT NULL').fetchall()
+                if str(r[0]) not in TEAM_TRICODES_30})
+            if bad:
+                problems.append(
+                    f"silver_playoffs: TEAM_ABBREVIATION values outside the"
+                    f" canonical 30-team tricodes: {bad[:6]}")
+        if "WL" in cols:
+            bad = sorted({str(r[0]) for r in con.execute(
+                "SELECT DISTINCT WL FROM silver_playoffs WHERE WL IS NOT NULL"
+                ).fetchall() if str(r[0]) not in ("W", "L")})
+            if bad:
+                problems.append(
+                    f"silver_playoffs: WL values outside {{W, L}}: {bad[:6]}")
+        counting = [c for c in ("PTS", "MIN", "FGM", "FGA", "FG3M", "FG3A",
+                                "FTM", "FTA", "OREB", "REB", "AST", "STL",
+                                "BLK", "TOV", "PF") if c in cols]
+        if counting:
+            cond = " OR ".join(f'"{c}" < 0' for c in counting)
+            n = con.execute(
+                f"SELECT COUNT(*) FROM silver_playoffs WHERE {cond}").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_playoffs: {n} rows with negative counting stats")
+        for make, att in (("FGM", "FGA"), ("FG3M", "FG3A"), ("FTM", "FTA")):
+            if make in cols and att in cols:
+                n = con.execute(
+                    f'SELECT COUNT(*) FROM silver_playoffs WHERE "{make}" > "{att}"'
+                    ).fetchone()[0]
+                if n:
+                    problems.append(
+                        f"silver_playoffs: {n} rows with {make} > {att}"
+                        f" (makes exceed attempts)")
+        for pct in sorted(c for c in cols if c.endswith("_PCT")):
+            n = con.execute(
+                f'SELECT COUNT(*) FROM silver_playoffs WHERE "{pct}" < 0 OR'
+                f' "{pct}" > 1').fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_playoffs: {n} rows with {pct} outside [0, 1]")
+        if {"GAME_ID", "TEAM_ID"} <= cols:
+            n = con.execute(
+                "SELECT COUNT(*) - COUNT(DISTINCT GAME_ID || '|' || TEAM_ID)"
+                " FROM silver_playoffs").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_playoffs: {n} duplicate (GAME_ID, TEAM_ID) rows")
+
+    if "silver_standings" in present:
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_standings"').fetchall()}
+        if "Conference" in cols:
+            bad = sorted({str(r[0]) for r in con.execute(
+                "SELECT DISTINCT Conference FROM silver_standings"
+                " WHERE Conference IS NOT NULL").fetchall()
+                if str(r[0]) not in ("East", "West")})
+            if bad:
+                problems.append(
+                    f"silver_standings: Conference values outside"
+                    f" {{East, West}}: {bad[:6]}")
+        if "PlayoffRank" in cols:
+            n = con.execute(
+                "SELECT COUNT(*) FROM silver_standings WHERE PlayoffRank"
+                " IS NOT NULL AND (PlayoffRank < 1 OR PlayoffRank > 15)").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_standings: {n} rows with PlayoffRank outside [1, 15]")
+        if {"WINS", "LOSSES"} <= cols:
+            n = con.execute(
+                "SELECT COUNT(*) FROM silver_standings WHERE WINS < 0 OR"
+                " LOSSES < 0 OR WINS + LOSSES > 82").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_standings: {n} rows with negative or impossible"
+                    f" WINS/LOSSES records")
+        if "WinPCT" in cols:
+            n = con.execute(
+                "SELECT COUNT(*) FROM silver_standings WHERE WinPCT < 0 OR"
+                " WinPCT > 1").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_standings: {n} rows with WinPCT outside [0, 1]")
+        if {"SeasonID", "TeamID"} <= cols:
+            n = con.execute(
+                "SELECT COUNT(*) - COUNT(DISTINCT SeasonID || '|' || TeamID)"
+                " FROM silver_standings").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_standings: {n} duplicate (SeasonID, TeamID) rows")
+
+    if "silver_prospect_stats" in present:
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_prospect_stats"').fetchall()}
+        counting = [c for c in ("GP", "PTS", "REB", "AST") if c in cols]
+        if counting:
+            cond = " OR ".join(f'"{c}" < 0' for c in counting)
+            n = con.execute(
+                f"SELECT COUNT(*) FROM silver_prospect_stats WHERE {cond}").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_prospect_stats: {n} rows with negative"
+                    f" GP/PTS/REB/AST")
+        if "TS_PCT" in cols:
+            n = con.execute(
+                "SELECT COUNT(*) FROM silver_prospect_stats WHERE TS_PCT < 0"
+                " OR TS_PCT > 1.5").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_prospect_stats: {n} rows with TS_PCT outside"
+                    f" [0, 1.5]")
+        if "_season" in cols:
+            bad = con.execute(
+                "SELECT COUNT(*) FROM silver_prospect_stats WHERE _season"
+                " IS NOT NULL AND (length(CAST(_season AS VARCHAR)) != 4 OR"
+                " TRY_CAST(_season AS INTEGER) IS NULL OR"
+                " CAST(_season AS INTEGER) < 1996 OR"
+                " CAST(_season AS INTEGER) > 2035)").fetchone()[0]
+            if bad:
+                problems.append(
+                    f"silver_prospect_stats: {bad} rows with implausible"
+                    f" _season year bounds")
+        if {"PLAYER_NAME", "_season", "TEAM"} <= cols:
+            n = con.execute(
+                "SELECT COUNT(*) - COUNT(DISTINCT PLAYER_NAME || '|' ||"
+                " _season || '|' || TEAM) FROM silver_prospect_stats").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_prospect_stats: {n} duplicate"
+                    f" (PLAYER_NAME, _season, TEAM) rows — mid-season transfers"
+                    f" across distinct teams are legitimate and excluded")
+    return problems
+
+
+
 def check_invariants(warehouse: Path,
                      declared: list[str] | None = None) -> list[str]:
     import duckdb
@@ -1816,6 +1956,7 @@ def check_invariants(warehouse: Path,
         problems.extend(check_money_value_invariants(con))
         problems.extend(check_draft_pick_invariants(con))
         problems.extend(check_team_identity_invariants(con))
+        problems.extend(check_referential_range_invariants(con))
 
         from totals_consistency import (
             check_player_min_consistency,
