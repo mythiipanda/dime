@@ -234,14 +234,25 @@ def _completed_entities(season):
         con.close()
 
 
-def _schema_incomplete_games(season, planned):
+def _schema_incomplete_games(season, planned, source_db=None):
+    result = _schema_incomplete_in(store.DB_PATH, season, planned)
+    if result is not None:
+        return result
+    if source_db and str(source_db) != str(store.DB_PATH):
+        result = _schema_incomplete_in(source_db, season, planned)
+        if result is not None:
+            return result
+    return set()
+
+
+def _schema_incomplete_in(db_path, season, planned):
     try:
-        con = duckdb.connect(str(store.DB_PATH), read_only=True)
+        con = duckdb.connect(str(db_path), read_only=True)
     except Exception:
-        return set()
+        return None
     try:
         if TABLE not in _tables(con):
-            return set()
+            return None
         cols = {r[0] for r in con.execute(
             "SELECT column_name FROM information_schema.columns "
             "WHERE table_name = ?", [TABLE]).fetchall()}
@@ -252,7 +263,7 @@ def _schema_incomplete_games(season, planned):
             "WHERE _season = ? AND (poss_home IS NULL OR poss_away IS NULL)",
             [season]).fetchall() if r[0]}
     except Exception:
-        return set()
+        return None
     finally:
         con.close()
 
@@ -294,7 +305,7 @@ def _materialize_games(seasons, games, source_db, budget_seconds=0, workers=1):
         con = duckdb.connect(str(source_db), read_only=True)
     try:
         for season in sorted(seasons, reverse=True):
-            completed = _completed_entities(season) - _schema_incomplete_games(season, games.get(season, []))
+            completed = _completed_entities(season) - _schema_incomplete_games(season, games.get(season, []), source_db)
             todo = [gid for gid in sorted(games.get(season, []), reverse=True)
                     if gid not in completed]
             skipped += len(games.get(season, [])) - len(todo)

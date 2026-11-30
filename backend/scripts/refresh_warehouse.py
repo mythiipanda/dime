@@ -312,8 +312,11 @@ def _merge_stints_scratch(warehouse: Path, scratch_files: list[Path]) -> None:
     try:
         for i, scratch in enumerate(scratch_files):
             con.execute(f"ATTACH '{scratch}' AS slice{i}")
-            games = [r[0] for r in con.execute(
-                f"SELECT DISTINCT game_id FROM slice{i}.silver_stints").fetchall()]
+            try:
+                games = [r[0] for r in con.execute(
+                    f"SELECT DISTINCT game_id FROM slice{i}.silver_stints").fetchall()]
+            except Exception:
+                games = []
             if games:
                 con.execute(
                     f"DELETE FROM silver_stints WHERE game_id IN "
@@ -369,6 +372,7 @@ def run_stints_parallel(warehouse: Path, workers: int, budget_seconds: str,
         cmd = [sys.executable, str(SCRIPTS_DIR / "seed_stints.py"),
                "--season", ",".join(slice_seasons),
                "--db", str(scratch),
+               "--source-db", str(warehouse),
                "--budget-seconds", str(per_slice_budget)]
         print(f"=== stints slice {i}: {len(slice_seasons)} seasons -> {scratch.name}", flush=True)
         procs.append(subprocess.Popen(cmd, env=env, cwd=str(SCRIPTS_DIR.parent),
@@ -427,11 +431,15 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
             for j, a in enumerate(args):
                 if a == "--budget-seconds" and j + 1 < len(args):
                     budget = resolve_seeder_arg(args[j + 1], season, completed)
-            prc = run_stints_parallel(warehouse=warehouse,
-                                      workers=SLICE_PARALLEL_SEEDERS[name],
-                                      budget_seconds=budget,
-                                      work_dir=work_dir or warehouse.parent,
-                                      env=env)
+            try:
+                prc = run_stints_parallel(warehouse=warehouse,
+                                          workers=SLICE_PARALLEL_SEEDERS[name],
+                                          budget_seconds=budget,
+                                          work_dir=work_dir or warehouse.parent,
+                                          env=env)
+            except Exception as exc:
+                print(f"stints parallel crashed: {str(exc)[:200]}", flush=True)
+                prc = 1
             print(f"=== seeder {name}: {time.monotonic() - slice_started:.1f}s wall (parallel)", flush=True)
             if prc == 0:
                 if checkpoint is not None and work_dir is not None:
