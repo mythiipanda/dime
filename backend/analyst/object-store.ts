@@ -6,7 +6,7 @@ import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { openProductDatabase } from "./product-store.js";
 import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
-export { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, boardPinSchema, capScenarioMoveSchema, capScenarioPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, signingExceptionStateSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
+export { capScenarioMoveSchema, capScenarioPayloadSchema, signingExceptionStateSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
 
 
 const payloadValidators: Record<ObjectKind, typeof capScenarioPayloadSchema | typeof tradeScenarioPayloadSchema | typeof threadGrantPayloadSchema | typeof artifactRefPayloadSchema | typeof boardPayloadSchema | typeof reportPayloadSchema | typeof rankedBoardPayloadSchema> = {
