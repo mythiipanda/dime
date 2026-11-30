@@ -21,10 +21,22 @@ def test_intercept_names_tools_available_and_working():
 
 def test_intercept_blocks_tools_prefix_fiction():
     text = _reprompt_text()
-    assert "there is no tools.xxx invocation form" in text, (
-        "the intercept must explicitly deny the codemode tools.x fiction"
+    assert "no tools.xxx invocation form for the direct tools" in text, (
+        "the intercept must deny the tools.x form for direct tools while "
+        "scoping the denial so models do not conclude warehouse tools are "
+        "unreachable — warehouse tools legitimately use await tools.<name> "
+        "inside codemode"
     )
     assert "direct tools you call by bare name" in text
+
+
+def test_intercept_preserves_codemode_warehouse_form():
+    text = _reprompt_text()
+    assert "await tools." in text, (
+        "the intercept must keep the codemode warehouse invocation form "
+        "visible — denying tools.x universally taught models the warehouse "
+        "was unreachable (zero-evidence give-up family)"
+    )
 
 
 def test_intercept_gives_concrete_count_probe_first_action():

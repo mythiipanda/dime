@@ -158,7 +158,7 @@ def parse_minutes(text: str):
     m = re.match(r"(\d+):(\d+)", text)
     if not m:
         return None
-    return int(m.group(1))
+    return int(m.group(1)) + int(m.group(2)) / 60.0
 
 def nba_date(iso: str) -> str:
     try:

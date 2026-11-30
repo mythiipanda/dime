@@ -1,3 +1,6 @@
+import hashlib
+import json
+
 import duckdb
 import pytest
 
@@ -404,6 +407,133 @@ def test_additional_sort_breaks_ties_when_group_sort_is_missing():
         con.close()
 
 
+def test_micic_same_date_trade_before_waive_terminates_mil_contract():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Vasilije Micic', 'MIL', 203995, 666667, 666667, "
+            "1333334, 666667, '2026-27', NULL)")
+        _transaction_table_with_ordering(con)
+        _insert_ordered_transactions(con, [
+            ("2023-07-17", "Signing", "vasilije-micic", 203995,
+             "thunder", 1610612760,
+             "Oklahoma City Thunder re-signed guard Vasilije Micic to a Contract.",
+             "2023-24", "Signing 1104607", 0.0),
+            ("2024-02-08", "Trade", "vasilije-micic", 203995,
+             "hornets", 1610612766,
+             "Charlotte Hornets received guard Vasilije Micic from Oklahoma City Thunder.",
+             "2023-24", "Trade 2023046", 1610612760.0),
+            ("2025-02-06", "Trade", "vasilije-micic", 203995,
+             "suns", 1610612756,
+             "Phoenix Suns received guard Vasilije Micic from Charlotte Hornets.",
+             "2024-25", "Trade 2024035", 1610612766.0),
+            ("2025-06-30", "Trade", "vasilije-micic", 203995,
+             "hornets", 1610612766,
+             "Charlotte Hornets received guard Vasilije Micic from Phoenix Suns.",
+             "2024-25", "Trade 2024052", 1610612756.0),
+            ("2025-07-06", "Trade", "vasilije-micic", 203995,
+             "bucks", 1610612749,
+             "Milwaukee Bucks received guard Vasilije Micic from Charlotte Hornets.",
+             "2025-26", "Trade 2025001", 1610612766.0),
+            ("2025-07-06", "Waive", "vasilije-micic", 203995,
+             "bucks", 1610612749,
+             "Milwaukee Bucks waived guard Vasilije Micic.",
+             "2025-26", "Waive 1135661", 0.0),
+        ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Vasilije Micic", 203995)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Vasilije Micic", "salary": 666_667,
+             "SALARY": 666_667, "SALARY_2026_27": 666_667,
+             "SALARY_2027_28": 666_667, "GUARANTEED": 1_333_334,
+             "_season": "2026-27"},
+            state, "MIL", "2026-27")
+        total, roster, dead = _payroll("MIL", con, "2026-27")
+    finally:
+        con.close()
+    waive = next(item for item in state["waives"] if item["team"] == "MIL")
+    assert waive["contract_kind"] == "standard"
+    assert waive["active_contract_elsewhere"] is False
+    assert state["standard_team"] == ""
+    assert state["terminations"] == [
+        {"team": "MIL", "waive_date": "2025-07-06",
+         "formation_team": "", "formation_date": ""}]
+    assert status["counts_as_standard"] is False
+    assert status["terminated_standard"] is True
+    assert total == 0
+    assert roster == []
+    assert len(dead) == 1
+    assert dead[0]["salary"] is None
+    assert dead[0]["amount_unknown"] is True
+
+
+def test_konchar_same_date_trade_before_waive_terminates_min_contract():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('John Konchar', 'MIN', 1629723, 2055000, 2055000, "
+            "6165000, 2055000, '2026-27', NULL)")
+        _transaction_table_with_ordering(con)
+        _insert_ordered_transactions(con, [
+            ("2019-07-07", "Signing", "john-konchar", 1629723,
+             "grizzlies", 1610612763,
+             "Memphis Grizzlies signed guard John Konchar to a Two-Way Contract.",
+             "2019-20", "Signing 1018949", 0.0),
+            ("2020-11-22", "Signing", "john-konchar", 1629723,
+             "grizzlies", 1610612763,
+             "Memphis Grizzlies re-signed guard John Konchar to a Contract.",
+             "2020-21", "Signing 1033179", 0.0),
+            ("2022-07-07", "Signing", "john-konchar", 1629723,
+             "grizzlies", 1610612763,
+             "Memphis Grizzlies re-signed guard John Konchar to a Veteran Extension.",
+             "2022-23", "Signing 1059414", 0.0),
+            ("2026-02-03", "Trade", "john-konchar", 1629723,
+             "jazz", 1610612762,
+             "Utah Jazz received guard John Konchar from Memphis Grizzlies.",
+             "2025-26", "Trade 2025022", 1610612763.0),
+            ("2026-08-29", "Trade", "john-konchar", 1629723,
+             "timberwolves", 1610612750,
+             "Minnesota Timberwolves received guard John Konchar from Utah Jazz.",
+             "2026-27", "Trade 2026013", 1610612762.0),
+            ("2026-08-29", "Waive", "john-konchar", 1629723,
+             "timberwolves", 1610612750,
+             "Minnesota Timberwolves waived guard John Konchar.",
+             "2026-27", "Waive 1153530", 0.0),
+            ("2026-09-30", "Waive", "john-konchar", 1629723,
+             "knicks", 1610612752,
+             "New York Knicks waived guard John Konchar.",
+             "2026-27", "Waive 1154570", 0.0),
+        ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "John Konchar", 1629723)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "John Konchar", "salary": 2_055_000,
+             "SALARY": 2_055_000, "SALARY_2026_27": 2_055_000,
+             "SALARY_2027_28": 2_055_000, "GUARANTEED": 6_165_000,
+             "_season": "2026-27"},
+            state, "MIN", "2026-27")
+        total, roster, dead = _payroll("MIN", con, "2026-27")
+    finally:
+        con.close()
+    waive = next(item for item in state["waives"] if item["team"] == "MIN")
+    assert waive["contract_kind"] == "standard"
+    assert waive["active_contract_elsewhere"] is False
+    assert state["standard_team"] == ""
+    assert {"team": "MIN", "waive_date": "2026-08-29",
+            "formation_team": "", "formation_date": ""} in state["terminations"]
+    assert status["counts_as_standard"] is False
+    assert status["terminated_standard"] is True
+    assert total == 0
+    assert roster == []
+    assert len(dead) == 1
+    assert dead[0]["salary"] is None
+    assert dead[0]["amount_unknown"] is True
+
+
 def test_cap_sheet_projection_and_payroll_use_same_two_way_baseline():
     con = duckdb.connect()
     try:
@@ -735,6 +865,9 @@ def test_unannotated_stale_salary_schema_still_reconstructs_resurrection():
                 ("2026-11-01", "Signing", "resigned-wing", 910050,
                  "grizzlies", 1610612763,
                  "Memphis Grizzlies signed forward Resigned Wing.", "2026-27"),
+                ("2026-07-02", "Signing", "standard-grizzly", 910051,
+                 "grizzlies", 1610612763,
+                 "Memphis Grizzlies signed forward Standard Grizzly.", "2026-27"),
             ])
         total, roster, dead = _payroll("MEM", con, "2026-27")
     finally:
@@ -952,6 +1085,203 @@ def test_two_way_waiver_does_not_feed_standard_termination_inference():
     ], "Two Way Waived", 950005)
     assert state["active_team"] == "BOS"
     assert state["terminations"] == []
+
+
+def _claim_ownership_con(final_waive=False):
+    con = duckdb.connect()
+    _salary_table(con)
+    con.executemany(
+        "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+        [
+            ("Claimed Ownership", "BOS", 950006, 10_000_000, 10_000_000,
+             20_000_000, 10_000_000, "2026-27", "roster"),
+            ("Claimed Ownership", "LAL", 950006, 10_000_000, 10_000_000,
+             20_000_000, 10_000_000, "2026-27", "roster"),
+        ])
+    _transaction_table(con)
+    rows = [
+        ("2026-07-01", "Signing", "claimed-ownership", 950006,
+         "celtics", 1610612738,
+         "Boston Celtics signed forward Claimed Ownership.", "2026-27"),
+        ("2026-10-19", "Waive", "claimed-ownership", 950006,
+         "celtics", 1610612738,
+         "Boston Celtics waived forward Claimed Ownership.", "2026-27"),
+        ("2026-10-21", "AwardOnWaivers", "claimed-ownership", 950006,
+         "lakers", 1610612747,
+         "Los Angeles Lakers claimed forward Claimed Ownership off waivers.", "2026-27"),
+    ]
+    if final_waive:
+        rows.append(
+            ("2026-11-01", "Waive", "claimed-ownership", 950006,
+             "lakers", 1610612747,
+             "Los Angeles Lakers waived forward Claimed Ownership.", "2026-27"))
+    con.executemany("INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)", rows)
+    return con
+
+
+def _claimed_status_row(team):
+    return {"PLAYER_NAME": "Claimed Ownership", "TEAM": team, "PLAYER_ID": 950006,
+            "salary": 10_000_000, "SALARY_2026_27": 10_000_000,
+            "GUARANTEED": 20_000_000, "SALARY_2027_28": 10_000_000,
+            "_season": "2026-27", "ROW_KIND": "roster"}
+
+
+def test_standard_waiver_claim_explicit_roster_rows_follow_claiming_team_ownership():
+    con = _claim_ownership_con()
+    try:
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Claimed Ownership", 950006)
+        stale_status = salary_row_cap_status(_claimed_status_row("BOS"), state, "BOS", "2026-27")
+        live_status = salary_row_cap_status(_claimed_status_row("LAL"), state, "LAL", "2026-27")
+        bos_total, bos_roster, bos_dead = _payroll("BOS", con, "2026-27")
+        lal_total, lal_roster, lal_dead = _payroll("LAL", con, "2026-27")
+    finally:
+        con.close()
+    assert state["standard_team"] == "LAL"
+    assert state["owner_team"] == "LAL"
+    assert stale_status["standard_team_mismatch"] is True
+    assert stale_status["counts_as_standard"] is False
+    assert stale_status["dead_entry"] is None
+    assert live_status["standard_team_mismatch"] is False
+    assert live_status["counts_as_standard"] is True
+    assert bos_total == 0
+    assert bos_roster == []
+    assert bos_dead == []
+    assert lal_total == 10_000_000
+    assert [row["player"] for row in lal_roster] == ["Claimed Ownership"]
+    assert lal_dead == []
+
+
+def test_claimed_contract_later_waived_by_claiming_team_leaves_waiving_team_clean():
+    con = _claim_ownership_con(final_waive=True)
+    try:
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Claimed Ownership", 950006)
+        bos_total, bos_roster, bos_dead = _payroll("BOS", con, "2026-27")
+        lal_total, lal_roster, lal_dead = _payroll("LAL", con, "2026-27")
+    finally:
+        con.close()
+    assert state["owner_team"] == "LAL"
+    assert [(row["team"], row["waive_date"]) for row in state["terminations"]] == [
+        ("LAL", "2026-11-01")]
+    assert bos_total == 0
+    assert bos_roster == []
+    assert bos_dead == []
+    assert lal_total == 0
+    assert lal_roster == []
+    assert len(lal_dead) == 1
+    assert lal_dead[0]["team"] == "LAL"
+    assert lal_dead[0]["salary"] is None
+    assert lal_dead[0]["amount_unknown"] is True
+
+
+@pytest.mark.parametrize(
+    "future,guaranteed,expected_salary,expected_total",
+    [(None, 2_000_000, 2_000_000, 2_000_000),
+     (2_000_000, 4_000_000, None, 0)])
+def test_post_conversion_two_way_waive_uses_standard_dead_money_rules(
+        future, guaranteed, expected_salary, expected_total):
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+            ("Converted Then Waived", "DAL", 950007, 2_000_000, 2_000_000,
+             guaranteed, future, "2026-27", "roster"))
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-07-01", "Signing", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks signed forward Converted Then Waived to a Two-Way Contract.",
+                 "2026-27"),
+                ("2026-10-01", "ContractConverted", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks converted the contract of forward Converted Then Waived to an NBA Contract.",
+                 "2026-27"),
+                ("2026-11-01", "Waive", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks waived forward Converted Then Waived.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Converted Then Waived", 950007)
+        total, roster, dead = _payroll("DAL", con, "2026-27")
+    finally:
+        con.close()
+    assert state["waives"][0]["contract_kind"] == "standard"
+    assert state["terminations"][0]["team"] == "DAL"
+    assert total == expected_total
+    assert roster == []
+    assert len(dead) == 1
+    assert dead[0]["team"] == "DAL"
+    assert dead[0]["salary"] == expected_salary
+    if expected_salary is None:
+        assert dead[0]["amount_unknown"] is True
+    else:
+        assert "amount_unknown" not in dead[0]
+
+
+def _claim_conversion_reconstruction_bytes():
+    con = duckdb.connect()
+    try:
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-07-01", "Signing", "claimed-ownership", 950006,
+                 "celtics", 1610612738,
+                 "Boston Celtics signed forward Claimed Ownership.", "2026-27"),
+                ("2026-10-19", "Waive", "claimed-ownership", 950006,
+                 "celtics", 1610612738,
+                 "Boston Celtics waived forward Claimed Ownership.", "2026-27"),
+                ("2026-10-21", "AwardOnWaivers", "claimed-ownership", 950006,
+                 "lakers", 1610612747,
+                 "Los Angeles Lakers claimed forward Claimed Ownership off waivers.", "2026-27"),
+                ("2026-11-01", "Waive", "claimed-ownership", 950006,
+                 "lakers", 1610612747,
+                 "Los Angeles Lakers waived forward Claimed Ownership.", "2026-27"),
+                ("2026-07-01", "Signing", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks signed forward Converted Then Waived to a Two-Way Contract.",
+                 "2026-27"),
+                ("2026-10-01", "ContractConverted", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks converted the contract of forward Converted Then Waived to an NBA Contract.",
+                 "2026-27"),
+                ("2026-11-01", "Waive", "converted-then-waived", 950007,
+                 "mavericks", 1610612742,
+                 "Dallas Mavericks waived forward Converted Then Waived.", "2026-27"),
+                ("2026-07-01", "Signing", "traded-chain", 950008,
+                 "hawks", 1610612737,
+                 "Atlanta Hawks signed forward Traded Chain.", "2026-27"),
+                ("2026-09-01", "Trade", "traded-chain", 950008,
+                 "celtics", 1610612738,
+                 "Boston Celtics received forward Traded Chain.", "2026-27"),
+                ("2026-11-01", "Waive", "traded-chain", 950008,
+                 "celtics", 1610612738,
+                 "Boston Celtics waived forward Traded Chain.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        entries = states.get(("meta", "states"), [])
+        payload = {
+            "coverage": states.get(("meta", "transaction_coverage")),
+            "entries": [
+                {"ids": sorted(entry["ids"]), "names": sorted(entry["names"]),
+                 "state": entry["state"]}
+                for entry in entries
+            ],
+        }
+        return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()
+    finally:
+        con.close()
+
+
+def test_transaction_reconstruction_is_byte_identical_under_reseed():
+    first = _claim_conversion_reconstruction_bytes()
+    second = _claim_conversion_reconstruction_bytes()
+    assert first == second
+    assert hashlib.sha256(first).hexdigest() == hashlib.sha256(second).hexdigest()
 
 
 def _horizon_two_way_con():
@@ -1198,12 +1528,17 @@ def test_transaction_state_identity_prefers_player_id_over_suffixless_name_colli
                  10_000_000, None, "2026-27", "roster"),
             ])
         _transaction_table(con)
-        con.execute(
-            "INSERT INTO silver_transactions VALUES "
-            "('2026-10-01', 'Signing', 'gary-payton', 2001, "
-            "'grizzlies', 1610612763, "
-            "'Memphis Grizzlies signed guard Gary Payton to a Two-Way Contract.', "
-            "'2026-27')")
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-10-01", "Signing", "gary-payton", 2001,
+                 "grizzlies", 1610612763,
+                 "Memphis Grizzlies signed guard Gary Payton to a Two-Way Contract.",
+                 "2026-27"),
+                ("2026-07-01", "Signing", "gary-payton-ii", 2002,
+                 "grizzlies", 1610612763,
+                 "Memphis Grizzlies signed guard Gary Payton II.", "2026-27"),
+            ])
         total, roster, dead = _payroll("MEM", con, "2026-27")
         sheet = cap_sheet_rows(con, "MEM", "2026-27")
         projection = project_cap_scenario(
@@ -1247,3 +1582,594 @@ def test_whitespace_padded_dead_money_kind_is_one_dead_component_everywhere():
     assert sheet["totals"]["2026-27"]["dead_money_detail"] == expected
     assert base["roster_payroll"] == 10_000_000
     assert base["dead_money_detail"] == expected
+
+
+def test_standard_waive_without_later_two_way_creates_termination_and_unknown_dead_entry():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Rob Dillingham', 'CHA', 990001, 6000000, 6000000, "
+            "3000000, NULL, '2026-27', NULL)")
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-07-01", "Signing", "rob-dillingham", 990001,
+                 "hawks", 1610612737,
+                 "Atlanta Hawks signed guard Rob Dillingham.", "2026-27"),
+                ("2026-09-15", "Trade", "rob-dillingham", 990001,
+                 "celtics", 1610612738,
+                 "Boston Celtics received guard Rob Dillingham.", "2026-27"),
+                ("2026-10-15", "Trade", "rob-dillingham", 990001,
+                 "hornets", 1610612766,
+                 "Charlotte Hornets received guard Rob Dillingham.", "2026-27"),
+                ("2026-11-20", "Waive", "rob-dillingham", 990001,
+                 "hornets", 1610612766,
+                 "Charlotte Hornets waived guard Rob Dillingham.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Rob Dillingham", 990001)
+        total, roster, dead = _payroll("CHA", con, "2026-27")
+    finally:
+        con.close()
+    assert state["waives"][0]["contract_kind"] == "standard"
+    assert [(row["team"], row["waive_date"]) for row in state["terminations"]] == [
+        ("CHA", "2026-11-20")]
+    assert state["standard_end"]["team"] == "CHA"
+    assert total == 0
+    assert roster == []
+    assert len(dead) == 1
+    assert dead[0]["player"] == "Rob Dillingham"
+    assert dead[0]["team"] == "CHA"
+    assert dead[0]["salary"] is None
+    assert dead[0]["amount_unknown"] is True
+
+
+def test_inferred_dead_amount_uses_classified_season_salary_not_stale_base_salary():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Season Amount Wing', 'MEM', 990002, 6000000, 4000000, "
+            "4000000, NULL, '2026-27', NULL)")
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-07-01", "Signing", "season-amount-wing", 990002,
+                 "grizzlies", 1610612763,
+                 "Memphis Grizzlies signed forward Season Amount Wing.", "2026-27"),
+                ("2026-10-01", "Waive", "season-amount-wing", 990002,
+                 "grizzlies", 1610612763,
+                 "Memphis Grizzlies waived forward Season Amount Wing.", "2026-27"),
+            ])
+        total, roster, dead = _payroll("MEM", con)
+    finally:
+        con.close()
+    assert total == 4_000_000
+    assert roster == []
+    assert len(dead) == 1
+    assert dead[0]["salary"] == 4_000_000
+    assert "amount_unknown" not in dead[0]
+
+
+def test_pre_window_standard_waive_then_cross_team_signing_does_not_resurrect():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.executemany(
+            "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+            [
+                ("Damian Lillard", "MIL", 990011, 8_000_000, 8_000_000,
+                 0, None, "2026-27", None),
+                ("Damian Lillard", "POR", 990011, 12_000_000, 12_000_000,
+                 12_000_000, None, "2026-27", None),
+            ])
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-10-01", "Waive", "damian-lillard", 990011,
+                 "bucks", 1610612749,
+                 "Milwaukee Bucks waived guard Damian Lillard.", "2026-27"),
+                ("2026-10-05", "Signing", "damian-lillard", 990011,
+                 "blazers", 1610612757,
+                 "Portland Trail Blazers signed guard Damian Lillard.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Damian Lillard", 990011)
+        mil_total, mil_roster, mil_dead = _payroll("MIL", con, "2026-27")
+        por_total, por_roster, por_dead = _payroll("POR", con, "2026-27")
+    finally:
+        con.close()
+    assert state["waives"][0]["contract_kind"] == ""
+    assert [(row["team"], row["waive_date"]) for row in state["terminations"]] == [
+        ("MIL", "2026-10-01")]
+    assert state["resurrections"] == []
+    assert mil_total == 0
+    assert mil_roster == []
+    assert len(mil_dead) == 1
+    assert mil_dead[0]["team"] == "MIL"
+    assert mil_dead[0]["salary"] is None
+    assert mil_dead[0]["amount_unknown"] is True
+    assert por_total == 12_000_000
+    assert [row["player"] for row in por_roster] == ["Damian Lillard"]
+    assert por_dead == []
+
+
+def test_stale_transferred_duplicate_row_is_excluded_without_dead_money():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.executemany(
+            "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+            [
+                ("Transfer Wing", "ATL", 990021, None, None,
+                 None, None, "2026-27", None),
+                ("Transfer Wing", "BOS", 990021, 9_000_000, 9_000_000,
+                 9_000_000, None, "2026-27", None),
+            ])
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-07-01", "Signing", "transfer-wing", 990021,
+                 "hawks", 1610612737,
+                 "Atlanta Hawks signed forward Transfer Wing.", "2026-27"),
+                ("2026-09-15", "Trade", "transfer-wing", 990021,
+                 "celtics", 1610612738,
+                 "Boston Celtics received forward Transfer Wing.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Transfer Wing", 990021)
+        stale_status = salary_row_cap_status(
+            {"PLAYER_NAME": "Transfer Wing", "salary": None}, state, "ATL", "2026-27")
+        atl_total, atl_roster, atl_dead = _payroll("ATL", con, "2026-27")
+        bos_total, bos_roster, bos_dead = _payroll("BOS", con, "2026-27")
+        atl_sheet = cap_sheet_rows(con, "ATL", "2026-27")
+    finally:
+        con.close()
+    assert state["standard_team"] == "BOS"
+    assert stale_status["standard_team_mismatch"] is True
+    assert stale_status["counts_as_standard"] is False
+    assert atl_total == 0
+    assert atl_roster == []
+    assert atl_dead == []
+    assert atl_sheet["players"] == []
+    assert bos_total == 9_000_000
+    assert [row["player"] for row in bos_roster] == ["Transfer Wing"]
+    assert bos_dead == []
+
+
+def test_pre_window_signing_with_positive_current_salary_and_no_negative_events_stays_roster():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Current Guard', 'CLE', 990031, 10000000, 10000000, "
+            "10000000, 10000000, '2026-27', NULL)")
+        _transaction_table(con)
+        con.execute(
+            "INSERT INTO silver_transactions VALUES "
+            "('2022-07-01', 'Signing', 'current-guard', 990031, "
+            "'cavaliers', 1610612739, "
+            "'Cleveland Cavaliers signed guard Current Guard.', '2022-23')")
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Current Guard", 990031)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Current Guard", "salary": 10_000_000}, state, "CLE", "2026-27")
+        total, roster, dead = _payroll("CLE", con, "2026-27")
+    finally:
+        con.close()
+    assert state is not None
+    assert state["standard_team"] == "CLE"
+    assert status["counts_as_standard"] is True
+    assert status["standard_contract_classification_unknown"] is False
+    assert total == 10_000_000
+    assert [row["player"] for row in roster] == ["Current Guard"]
+    assert dead == []
+
+
+def test_carried_row_with_stale_base_salary_and_no_current_season_salary_is_unknown_excluded():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Legacy Positive Wing', 'CLE', 990032, 5000000, NULL, "
+            "5000000, NULL, '2026-27', NULL)")
+        row = {"PLAYER_NAME": "Legacy Positive Wing", "salary": 5_000_000,
+               "SALARY": 5_000_000, "SALARY_2026_27": None,
+               "_season": "2026-27"}
+        status = salary_row_cap_status(row, None, "CLE", "2026-27")
+        total, roster, dead = _payroll("CLE", con)
+    finally:
+        con.close()
+    assert status["counts_as_standard"] is False
+    assert status["standard_contract_classification_unknown"] is True
+    assert total == 0
+    assert roster == []
+    assert dead == []
+
+
+def test_flat_rate_row_without_contract_evidence_is_unknown_not_roster():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Current Guard', 'CLE', 990033, 10000000, 10000000, "
+            "10000000, 10000000, '2026-27', NULL)")
+        _transaction_table(con)
+        con.execute(
+            "INSERT INTO silver_transactions VALUES "
+            "('2026-07-01', 'Signing', 'covered-player', 990099, "
+            "'cavaliers', 1610612739, "
+            "'Cleveland Cavaliers signed guard Covered Player.', '2026-27')")
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Current Guard", "salary": 10_000_000,
+             "SALARY": 10_000_000, "SALARY_2026_27": 10_000_000,
+             "_season": "2026-27"},
+            {"transaction_coverage_present": True}, "CLE", "2026-27")
+        total, roster, dead = _payroll("CLE", con)
+    finally:
+        con.close()
+    assert status["counts_as_standard"] is False
+    assert status["standard_contract_classification_unknown"] is True
+    assert total == 0
+    assert roster == []
+    assert dead == []
+
+
+def test_empty_transaction_table_does_not_create_contract_coverage():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Contracted Player', 'BOS', 990042, 40000000, 40000000, "
+            "40000000, 40000000, '2026-27', NULL)")
+        _transaction_table(con)
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Contracted Player", 990042)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Contracted Player", "salary": 40_000_000,
+             "SALARY": 40_000_000, "SALARY_2026_27": 40_000_000,
+             "_season": "2026-27"},
+            state, "BOS", "2026-27")
+        total, roster, dead = _payroll("BOS", con, "2026-27")
+    finally:
+        con.close()
+    assert state is None
+    assert status["counts_as_standard"] is True
+    assert status["standard_contract_classification_unknown"] is False
+    assert total == 40_000_000
+    assert [row["player"] for row in roster] == ["Contracted Player"]
+    assert dead == []
+
+
+def test_out_of_window_transactions_do_not_create_contract_coverage():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Contracted Player', 'BOS', 990043, 40000000, 40000000, "
+            "40000000, 40000000, '2026-27', NULL)")
+        _transaction_table(con)
+        con.execute(
+            "INSERT INTO silver_transactions VALUES "
+            "('2017-07-01', 'Signing', 'old-covered-player', 990044, "
+            "'celtics', 1610612738, "
+            "'Boston Celtics signed guard Old Covered Player.', '2017-18')")
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Contracted Player", 990043)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Contracted Player", "salary": 40_000_000,
+             "SALARY": 40_000_000, "SALARY_2026_27": 40_000_000,
+             "_season": "2026-27"},
+            state, "BOS", "2026-27")
+        total, roster, dead = _payroll("BOS", con, "2026-27")
+    finally:
+        con.close()
+    assert state is None
+    assert status["counts_as_standard"] is True
+    assert status["standard_contract_classification_unknown"] is False
+    assert total == 40_000_000
+    assert [row["player"] for row in roster] == ["Contracted Player"]
+    assert dead == []
+
+
+def test_no_state_without_positive_row_evidence_is_unknown_excluded_not_roster():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Legacy Wing', 'CLE', 990041, NULL, NULL, "
+            "NULL, NULL, '2026-27', NULL)")
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Legacy Wing", "salary": None}, None, "CLE", "2026-27")
+        total, roster, dead = _payroll("CLE", con, "2026-27")
+    finally:
+        con.close()
+    assert status["counts_as_standard"] is False
+    assert status["standard_contract_classification_unknown"] is True
+    assert total == 0
+    assert roster == []
+    assert dead == []
+
+
+def test_resurrecting_contract_waive_supersedes_resurrection():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Orlando Robinson', 'SAC', 990051, 4000000, 4000000, "
+            "1000000, NULL, '2026-27', NULL)")
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-07-01", "Signing", "orlando-robinson", 990051,
+                 "kings", 1610612758,
+                 "Sacramento Kings signed center Orlando Robinson.", "2026-27"),
+                ("2026-09-01", "Waive", "orlando-robinson", 990051,
+                 "kings", 1610612758,
+                 "Sacramento Kings waived center Orlando Robinson.", "2026-27"),
+                ("2026-09-10", "Signing", "orlando-robinson", 990051,
+                 "kings", 1610612758,
+                 "Sacramento Kings signed center Orlando Robinson.", "2026-27"),
+                ("2026-11-23", "Waive", "orlando-robinson", 990051,
+                 "kings", 1610612758,
+                 "Sacramento Kings waived center Orlando Robinson.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Orlando Robinson", 990051)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Orlando Robinson", "salary": 4_000_000,
+             "GUARANTEED": 1_000_000}, state, "SAC", "2026-27")
+        total, roster, dead = _payroll("SAC", con, "2026-27")
+    finally:
+        con.close()
+    assert len(state["resurrections"]) == 1
+    assert {row["waive_date"] for row in state["terminations"]} == {
+        "2026-09-01", "2026-11-23"}
+    assert status["counts_as_standard"] is False
+    assert status["terminated_standard"] is True
+    assert status["resurrected_standard"] is False
+    assert total == 0
+    assert roster == []
+    assert len(dead) == 1
+    assert dead[0]["salary"] is None
+    assert dead[0]["amount_unknown"] is True
+
+
+def test_jordan_miller_same_team_conversion_resurrection_stays_roster_with_prior_unknown():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Jordan Miller', 'LAC', 990061, 5100000, 5100000, "
+            "5100000, 5100000, '2026-27', NULL)")
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2025-03-01", "Signing", "jordan-miller", 990061,
+                 "clippers", 1610612746,
+                 "LA Clippers signed guard Jordan Miller.", "2024-25"),
+                ("2025-07-08", "Waive", "jordan-miller", 990061,
+                 "clippers", 1610612746,
+                 "LA Clippers waived guard Jordan Miller.", "2025-26"),
+                ("2025-07-28", "Signing", "jordan-miller", 990061,
+                 "clippers", 1610612746,
+                 "LA Clippers signed guard Jordan Miller to a Two-Way Contract.", "2025-26"),
+                ("2026-02-18", "ContractConverted", "jordan-miller", 990061,
+                 "clippers", 1610612746,
+                 "LA Clippers converted the contract of guard Jordan Miller to an NBA Contract.", "2025-26"),
+                ("2026-07-09", "Signing", "jordan-miller", 990061,
+                 "clippers", 1610612746,
+                 "LA Clippers signed guard Jordan Miller.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Jordan Miller", 990061)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Jordan Miller", "salary": 5_100_000,
+             "GUARANTEED": 5_100_000, "SALARY_2027_28": 5_100_000},
+            state, "LAC", "2026-27")
+        total, roster, dead = _payroll("LAC", con, "2026-27")
+    finally:
+        con.close()
+    assert len(state["resurrections"]) == 1
+    assert status["counts_as_standard"] is True
+    assert status["resurrected_standard"] is True
+    assert total == 5_100_000
+    assert [row["player"] for row in roster] == ["Jordan Miller"]
+    assert len(dead) == 1
+    assert dead[0]["salary"] is None
+    assert dead[0]["amount_unknown"] is True
+
+
+def test_standard_evidence_window_covers_multiyear_contract_termination():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Ricky Rubio', 'CLE', 201937, 424672, 424672, "
+            "424672, NULL, '2026-27', NULL)")
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2022-07-07", "Signing", "ricky-rubio", 201937,
+                 "cavaliers", 1610612739,
+                 "Cleveland Cavaliers signed guard Ricky Rubio to a Contract.", "2022-23"),
+                ("2024-01-04", "Waive", "ricky-rubio", 201937,
+                 "cavaliers", 1610612739,
+                 "Cleveland Cavaliers waived guard Ricky Rubio.", "2023-24"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Ricky Rubio", 201937)
+        total, roster, dead = _payroll("CLE", con, "2026-27")
+    finally:
+        con.close()
+    assert state["terminations"] == [
+        {"team": "CLE", "waive_date": "2024-01-04",
+         "formation_team": "", "formation_date": ""}]
+    assert total == 424672
+    assert roster == []
+    assert len(dead) == 1
+    assert dead[0]["salary"] == 424672
+
+
+def test_prewindow_live_standard_signing_counts_even_when_row_amount_is_missing():
+    state = _movement_state([
+        ("2022-10-16", "Signing", "brandon-clarke", 1629634,
+         "grizzlies", 1610612763,
+         "Memphis Grizzlies re-signed forward Brandon Clarke to a Rookie Scale Extension.",
+         "2022-23"),
+    ], "Brandon Clarke", 1629634)
+    status = salary_row_cap_status(
+        {"PLAYER_NAME": "Brandon Clarke", "salary": None,
+         "SALARY": None, "SALARY_2026_27": None, "GUARANTEED": 12_500_000,
+         "_season": "2026-27"},
+        state, "MEM", "2026-27")
+    assert state["standard_team"] == "MEM"
+    assert status["counts_as_standard"] is True
+    assert status["standard_contract_classification_unknown"] is False
+    assert status["terminated_standard"] is False
+
+
+def test_bamba_sequential_utah_stints_do_not_consume_noncausal_waives():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Mo Bamba', 'UTA', 1628964, 3286399, 3286399, "
+            "6968390, 3681991, '2026-27', NULL)")
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2024-07-03", "Signing", "mo-bamba", 1628964,
+                 "clippers", 1610612746,
+                 "LA Clippers signed center Mo Bamba to a Contract.", "2024-25"),
+                ("2025-02-01", "Trade", "mo-bamba", 1628964,
+                 "jazz", 1610612762,
+                 "Utah Jazz received center Mo Bamba from LA Clippers.", "2024-25"),
+                ("2025-02-02", "Waive", "mo-bamba", 1628964,
+                 "jazz", 1610612762,
+                 "Utah Jazz waived center Mo Bamba.", "2024-25"),
+                ("2025-03-10", "Signing", "mo-bamba", 1628964,
+                 "pelicans", 1610612740,
+                 "New Orleans Pelicans signed center Mo Bamba to a 10-Day Contract.", "2024-25"),
+                ("2025-10-17", "Waive", "mo-bamba", 1628964,
+                 "jazz", 1610612762,
+                 "Utah Jazz waived center Mo Bamba.", "2025-26"),
+                ("2025-12-29", "Signing", "mo-bamba", 1628964,
+                 "raptors", 1610612761,
+                 "Toronto Raptors signed center Mo Bamba to a Rest-of-Season Contract.", "2025-26"),
+                ("2026-01-05", "Waive", "mo-bamba", 1628964,
+                 "raptors", 1610612761,
+                 "Toronto Raptors waived center Mo Bamba.", "2025-26"),
+                ("2026-02-26", "Signing", "mo-bamba", 1628964,
+                 "jazz", 1610612762,
+                 "Utah Jazz signed center Mo Bamba to a 10-Day Contract.", "2025-26"),
+                ("2026-03-08", "Signing", "mo-bamba", 1628964,
+                 "jazz", 1610612762,
+                 "Utah Jazz signed center Mo Bamba to a 10-Day Contract.", "2025-26"),
+                ("2026-07-10", "Signing", "mo-bamba", 1628964,
+                 "jazz", 1610612762,
+                 "Utah Jazz signed center Mo Bamba to a Contract.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Mo Bamba", 1628964)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Mo Bamba", "salary": 3_286_399,
+             "GUARANTEED": 6_968_390, "SALARY_2027_28": 3_681_991},
+            state, "UTA", "2026-27")
+        total, roster, dead = _payroll("UTA", con, "2026-27")
+    finally:
+        con.close()
+    assert state["resurrections"] == []
+    assert [(row["team"], row["waive_date"]) for row in state["terminations"]] == [
+        ("UTA", "2025-02-02"), ("UTA", "2025-10-17"), ("TOR", "2026-01-05")]
+    assert status["counts_as_standard"] is True
+    assert status["terminated_standard"] is False
+    assert status["resurrected_standard"] is False
+    assert total == 3_286_399
+    assert [row["player"] for row in roster] == ["Mo Bamba"]
+    assert len(dead) == 1
+    assert dead[0]["salary"] is None
+    assert dead[0]["amount_unknown"] is True
+    assert dead[0]["basis"] == "waived_standard_contract_before_later_same_team_contract_protection_unknown"
+
+
+def test_active_two_way_state_is_bound_to_salary_row_team():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Dillon Jones', 'PHI', 1641794, NULL, NULL, "
+            "2449421, NULL, '2026-27', NULL)")
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2026-01-20", "Signing", "dillon-jones", 1641794,
+                 "knicks", 1610612752,
+                 "New York Knicks signed forward Dillon Jones to a Two-Way Contract.", "2025-26"),
+                ("2026-10-16", "Waive", "dillon-jones", 1641794,
+                 "sixers", 1610612755,
+                 "Philadelphia 76ers waived forward Dillon Jones.", "2026-27"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Dillon Jones", 1641794)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Dillon Jones", "salary": None,
+             "SALARY": None, "SALARY_2026_27": None, "_season": "2026-27"},
+            state, "PHI", "2026-27")
+        live_status = salary_row_cap_status(
+            {"PLAYER_NAME": "Dillon Jones", "salary": 1_000_000,
+             "SALARY": 1_000_000, "SALARY_2026_27": 1_000_000, "_season": "2026-27"},
+            state, "NYK", "2026-27")
+    finally:
+        con.close()
+    assert state["active_team"] == "NYK"
+    assert status["active_two_way"] is False
+    assert status["two_way_team_mismatch"] is True
+    assert status["counts_as_standard"] is False
+    assert live_status["active_two_way"] is True
+    assert live_status["two_way_team_mismatch"] is False
+    assert live_status["counts_as_standard"] is False
+
+
+def test_prior_season_rest_of_season_standard_contract_expires_before_target_season():
+    state = _movement_state([
+        ("2026-02-08", "Signing", "moussa-diabate", 1631217,
+         "hornets", 1610612766,
+         "Charlotte Hornets re-signed forward Moussa Diabate to a Rest-of-Season Contract.",
+         "2025-26"),
+    ], "Moussa Diabate", 1631217)
+    status = salary_row_cap_status(
+        {"PLAYER_NAME": "Moussa Diabate", "salary": 2_461_462,
+         "SALARY": 2_461_462, "SALARY_2026_27": 2_461_462,
+         "_season": "2026-27"},
+        state, "CHA", "2026-27")
+    assert state["standard_team"] == ""
+    assert state["standard_expired"] == {
+        "team": "CHA", "date": "2026-06-30", "formation_date": "2026-02-08"}
+    assert status["expired_standard_contract"] is True
+    assert status["counts_as_standard"] is False
+    assert status["terminated_standard"] is False
+    assert status["dead_entry"] is None

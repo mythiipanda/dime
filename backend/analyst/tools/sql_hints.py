@@ -2,6 +2,9 @@ import difflib
 import re
 from typing import Any
 
+import sqlglot
+from sqlglot import exp as _exp
+
 _MISSING_COLUMN_RES = (
     re.compile(r'Referenced column "([^"]+)" not found', re.IGNORECASE),
     re.compile(r'column "([^"]+)" not found', re.IGNORECASE),
@@ -173,6 +176,74 @@ def _column_matches(name: str, columns: dict[str, Any]) -> list[str]:
     return [pool[key] for key in close]
 
 
+def collect_unresolvable_columns(sql: str, columns: dict[str, Any]) -> list[dict[str, Any]]:
+    if not sql or not columns:
+        return []
+    schema = {
+        str(table).lower(): {name.lower() for name in _column_names(entry)}
+        for table, entry in columns.items()
+    }
+    try:
+        parsed = sqlglot.parse_one(sql, read="duckdb")
+    except Exception:
+        return []
+    alias_map: dict[str, str] = {}
+    real_tables: set[str] = set()
+    for tbl in parsed.find_all(_exp.Table):
+        if tbl.db or tbl.catalog:
+            continue
+        key = tbl.name.lower()
+        if key in schema:
+            real_tables.add(key)
+            alias = (tbl.alias_or_name or "").lower()
+            if alias:
+                alias_map[alias] = key
+    if not real_tables:
+        return []
+    excluded: set[str] = set()
+    for node in parsed.find_all(_exp.Alias):
+        if node.alias:
+            excluded.add(node.alias.lower())
+    for cte in parsed.find_all(_exp.CTE):
+        if cte.alias:
+            excluded.add(cte.alias.lower())
+    bad: list[dict[str, Any]] = []
+    seen: set[tuple[str, str | None]] = set()
+    for col in parsed.find_all(_exp.Column):
+        cname = col.name.lower()
+        if not cname or cname in excluded:
+            continue
+        table_hint: str | None = None
+        invalid = False
+        if col.table:
+            tref = col.table.lower()
+            if tref in alias_map:
+                real = alias_map[tref]
+                if cname not in schema[real]:
+                    invalid = True
+                    table_hint = real
+        elif not any(cname in schema[t] for t in real_tables):
+            invalid = True
+        if not invalid:
+            continue
+        dedup_key = (cname, table_hint)
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+        entry: dict[str, Any] = {"column": col.name}
+        if table_hint:
+            entry["not_in_table"] = table_hint
+            close = difflib.get_close_matches(cname, sorted(schema[table_hint]), n=4, cutoff=0.6)
+            if close:
+                entry["close_matches"] = close
+        else:
+            matches = _column_matches(col.name, columns)
+            if matches:
+                entry["tables_with_column"] = matches[:6]
+        bad.append(entry)
+    return bad[:8]
+
+
 def schema_hint_for_sql_failure(sql: str, res: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(res, dict) or res.get("ok"):
         return None
@@ -198,6 +269,15 @@ def schema_hint_for_sql_failure(sql: str, res: dict[str, Any]) -> dict[str, Any]
         if matches:
             hint["missing_column"] = missing_column
             hint["tables_with_column"] = matches
+    if "not found in from clause" in low or "does not have a column" in low or "binder error" in low:
+        unresolved = collect_unresolvable_columns(sql or "", columns)
+        if len(unresolved) > 0:
+            hint["unresolved_columns"] = unresolved
+            if len(unresolved) > 1:
+                hint["fix_all_at_once"] = (
+                    "every invalid column in this query is listed in unresolved_columns — correct ALL of "
+                    "them in one rewrite instead of resubmitting after each single-column binder error"
+                )
     unknown_table_text = _first_capture(_UNKNOWN_TABLE_RES, error_text)
     if unknown_table_text:
         unknown_names = [part.strip() for part in re.split(r"[,\s]+", unknown_table_text) if part.strip()]
@@ -276,6 +356,26 @@ def schema_hint_for_sql_empty(sql: str, res: dict[str, Any]) -> dict[str, Any] |
                 "season codes), then apply the exact stored value"
             ),
         }
+    like_filters = re.findall(r"(?i)\b(like|ilike)\s+('[^']*')", sql or "")
+    exact_name = re.search(r"(?i)\b\w*name\w*\s*=\s*'[^']+'", sql or "")
+    uses_case_sensitive_like = any(kind.lower() == "like" for kind, _ in like_filters)
+    if (like_filters or exact_name) and re.search(r"(?i)\b\w*name\w*|player", sql or ""):
+        note = (
+            "stored player names carry diacritics and exact casing — 'Nikola Jokić', 'Luka Dončić', "
+            "'Kristaps Porziņģis' — so an unaccented pattern like '%Jokic%' matches nothing, and LIKE "
+            "(unlike ILIKE) is case-sensitive on top"
+        )
+        recipes = (
+            "match a short unaccented lowercase prefix with ILIKE — accents almost never hit the first "
+            "letters: ILIKE '%joki%' matches Jokić, '%donc%' matches Dončić, '%porzi%' matches Porziņģis; "
+            "never include suffixes in the pattern ('Reggie Bullock Jr.', 'Bobby Portis Jr.' — '%portis%' "
+            "matches both); when nothing still matches run SELECT DISTINCT player_name ... ILIKE '%surname%' "
+            "and copy the exact stored spelling"
+        )
+        hint["name_matching"] = {
+            "why_empty": note + (", and this query uses case-sensitive LIKE" if uses_case_sensitive_like else ""),
+            "recipe": recipes,
+        }
     return hint
 
 
@@ -292,3 +392,61 @@ def _filtered_columns(sql: str, columns: dict[str, Any], referenced: list[str]) 
         if col.lower() in known and col not in out:
             out.append(col)
     return out[:8]
+
+
+_AGGREGATE_RE = re.compile(r"\b(sum|avg|count|min|max)\s*\(|\bgroup\s+by\b", re.IGNORECASE)
+_MINUTES_MATH_RE = re.compile(
+    r"\b(sum|avg|min|max)\s*\(\s*(?:distinct\s+)?(?:\w+\.)?minutes\b"
+    r"|\bminutes\b\s*[+*/\-]"
+    r"|[+*/\-]\s*\bminutes\b",
+    re.IGNORECASE,
+)
+
+
+def grain_warning_for_sql(sql: str, res: dict[str, Any]) -> dict[str, Any] | None:
+    if not isinstance(res, dict) or not res.get("ok"):
+        return None
+    if not sql:
+        return None
+    low = sql.lower()
+    warnings: list[str] = []
+    if _AGGREGATE_RE.search(sql):
+        uses_hist_lineups = "silver_hist_lineups" in low
+        uses_dash_lineups = bool(re.search(r"\bsilver_lineups\b", low)) and not uses_hist_lineups
+        if uses_hist_lineups:
+            missing = [name for name in ("measure_type", "per_mode") if name not in low]
+            if missing:
+                warnings.append(
+                    "silver_hist_lineups is multiplexed by measure_type x per_mode — this query aggregates "
+                    f"without filtering {' and '.join(missing)}, so rows fan out up to ~7-12x and every "
+                    "minute/possession sum is inflated; the canonical counting slice is "
+                    "measure_type='advanced' AND per_mode='totals' (or per_mode='pergame' for per-game rates), "
+                    "never sum across variants"
+                )
+        if uses_dash_lineups:
+            missing = []
+            if "group_set" not in low:
+                missing.append("GROUP_SET (mixes 2/3/4/5-man units into one pool)")
+            if "measure" not in low:
+                missing.append("MEASURE ('advanced' rows carry the ratings; 'base' rows are mostly NULL ratings)")
+            if missing:
+                warnings.append(
+                    "silver_lineups multiplexes groupings — this query aggregates without filtering "
+                    + " and ".join(missing)
+                    + "; unfiltered results mix incompatible units and measures, so lineup counts, minute sums and rating pools are meaningless"
+                )
+    if "silver_boxscores" in low and _MINUTES_MATH_RE.search(sql):
+        warnings.append(
+            "silver_boxscores.minutes is VARCHAR in 'MM:SS' format — numeric math on it is garbage "
+            "(string comparison or silent junk); parse with CAST(split_part(minutes,':',1) AS INTEGER) "
+            "+ CAST(split_part(minutes,':',2) AS DOUBLE)/60 or similar before aggregating"
+        )
+    if not warnings:
+        return None
+    return {
+        "grain_warning": warnings,
+        "verdict": (
+            "the rows returned are real but the query grain is wrong — recompute with the filters or parsing "
+            "described above before using these numbers in the answer"
+        ),
+    }

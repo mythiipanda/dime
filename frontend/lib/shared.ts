@@ -45,7 +45,7 @@ export type SharedTradeObject = {
   warehouse_moved?: boolean;
 };
 
-export type TradeLegTeamRow = {
+type TradeLegTeamRow = {
   team: string;
   incoming?: number;
   outgoing?: number;
@@ -146,12 +146,43 @@ export type SharedScenarioState =
   | { status: "ok-trade"; object: SharedTradeObject; evaluation: TradeLegsEvaluation | null }
   | { status: "ok-thread"; object: SharedThreadObject; transcript: TranscriptEntry[] }
   | { status: "ok-board"; object: SharedBoardObject; board: Board | null; metrics: BoardMetric[]; pins: SharedBoardPin[] }
+  | { status: "ok-ranked-board"; object: SharedRankedBoardObject }
   | { status: "ok-artifact"; object: SharedArtifactObject; artifact: Record<string, unknown> | null; evidence: SharedArtifactEvidence[]; captured_at: string | null; unavailable: boolean }
   | { status: "archived"; object: { kind: string; title: string } }
   | { status: "not_found" }
   | { status: "invalid" }
   | { status: "unsupported"; kind: string }
   | { status: "unavailable" };
+
+export interface SharedRankedBoardObject {
+  kind: string;
+  title: string;
+  payload: {
+    population: "draft" | "free_agency";
+    season: string;
+    entries: { name: string; tier: number; note?: string }[];
+    tiers?: { label: string }[];
+  };
+  schema_version: number;
+  updated_at: string;
+  archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+}
+
+function isRankedBoardPayload(payload: unknown): payload is SharedRankedBoardObject["payload"] {
+  if (!payload || typeof payload !== "object") return false;
+  const shape = payload as Record<string, unknown>;
+  if (shape.population !== "draft" && shape.population !== "free_agency") return false;
+  if (typeof shape.season !== "string") return false;
+  if (!Array.isArray(shape.entries) || shape.entries.length === 0) return false;
+  return shape.entries.every((entry) => {
+    if (!entry || typeof entry !== "object") return false;
+    const e = entry as Record<string, unknown>;
+    return typeof e.name === "string" && typeof e.tier === "number";
+  });
+}
 
 function isEnvelope(value: unknown): value is { kind: string; title: string; payload: Record<string, unknown>; updated_at: string; archived: boolean } {
   if (!value || typeof value !== "object") return false;
@@ -262,6 +293,23 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
       const basisBody = await basisResponse.json().catch(() => null);
       if (basisResponse.ok && basisBody?.warehouse_revision && basisBody.warehouse_revision !== basis.warehouse_revision) warehouseMoved = true;
     } catch {}
+  }
+
+  if (envelope.kind === "ranked_board") {
+    if (!isRankedBoardPayload(envelope.payload)) return { status: "unavailable" };
+    const bodyRb = envelope as unknown as Record<string, unknown>;
+    const object: SharedRankedBoardObject = {
+      kind: envelope.kind,
+      title: envelope.title,
+      payload: envelope.payload,
+      schema_version: typeof bodyRb.schema_version === "number" ? bodyRb.schema_version : 1,
+      updated_at: envelope.updated_at,
+      archived: envelope.archived,
+      ...(bodyRb.pinned === true ? { pinned: true } : {}),
+      ...(typeof bodyRb.pinned_at === "string" ? { pinned_at: bodyRb.pinned_at } : {}),
+      ...(bodyRb.newer_exists === true ? { newer_exists: true } : {}),
+    };
+    return { status: "ok-ranked-board", object };
   }
 
   if (envelope.kind === "report") {

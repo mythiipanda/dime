@@ -11,6 +11,7 @@ from .. import store
 from ._core import clamp_season, coerce_player_id, is_scope_game, last_completed_season, resolve_season
 from .headtohead import _team_abbr
 from .splits import _resolve_name, is_home, opponent_abbr, parse_game_date
+from .league._helpers import _warehouse_tables
 
 MAX_LIMIT = 50
 
@@ -87,7 +88,7 @@ def _load_games(table: str, season: str,
             "BLK", "TOV", "PF", "PTS", "PLUS_MINUS")
     con = store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if table not in tables:
             return []
 
@@ -151,7 +152,7 @@ def _playoff_coverage(season: str | None = None) -> str:
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             player_seasons = (sorted(
                 row[0] for row in con.execute(
                     "SELECT DISTINCT _season FROM silver_playoff_gamelogs"
@@ -188,7 +189,7 @@ def playoff_inactive_note(pid: int, season: str, name: str | None = None) -> str
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             if "silver_playoff_inactive" not in tables:
                 return None
             rows = con.execute(
@@ -469,7 +470,7 @@ def _row_out(g: dict[str, Any]) -> dict[str, Any]:
         out["stat_conflict"] = True
     return out
 
-@tool(description='Filter game logs by stat thresholds, opponent, time, or home/away.\n\nplayer: name, nickname, or id (same resolution as every other tool).\nRequired unless league_wide=True or team_wide=True.\nleague_wide: when True, ignore player and return per-player match\ncounts across the whole warehouse (answers "who had the most\n50-point games this season").\nteam_wide: when True, ignore player and return per-team match\ncounts across the whole warehouse (answers "which team had the\nmost 50-point games this season"). Each matched game counts for\nthe team the player was on that night (first token of MATCHUP,\ne.g. "LAL vs. BOS" -> "LAL"), so a mid-season trade attributes\neach game to the team at game time, not the current team.\nplayoffs: when True, read silver_playoff_gamelogs instead of the\nregular-season table.\nmin_points / min_rebounds / min_assists: per-game stat floors\n(e.g. min_points=40 for 40-point games). min_pra: points + rebounds\n+ assists floor. max_points / max_rebounds / max_assists: per-game\nstat ceilings, exclusive (max_points=20 keeps 0-19 games -\n"under 20"). triple_double / double_double: keep only games\nwith 10+ in 3 (or 2) of PTS/REB/AST/STL/BLK. opponent: team name or\nabbreviation, e.g. "Knicks" or "NYK". month: name, number, or\nYYYY-MM. start_date / end_date: YYYY-MM-DD, inclusive. home_away:\n"home" or "away". season: 2025-26 only in the warehouse.\nbest_game: when True, ignore the limit and return only the single\nhighest-scoring game (answers "best game" / "career high" phrasing).\nReturns matching games, most recent first, with the total match\ncount (rows beyond limit are counted, not returned). A player with\nno rows in the chosen scope is an explicit ok:False error, never a\nsilent 0.\nWarehouse only; 2025-26 only.')
+@tool(description='Filter game logs by stat thresholds, opponent, time, or home/away.\n\nplayer: name, nickname, or id (same resolution as every other tool).\nRequired unless league_wide=True or team_wide=True.\nleague_wide: when True, ignore player and return per-player match\ncounts across the whole warehouse (answers "who had the most\n50-point games this season").\nteam_wide: when True, ignore player and return per-team match\ncounts across the whole warehouse (answers "which team had the\nmost 50-point games this season"). Each matched game counts for\nthe team the player was on that night (first token of MATCHUP,\ne.g. "LAL vs. BOS" -> "LAL"), so a mid-season trade attributes\neach game to the team at game time, not the current team.\nplayoffs: when True, read silver_playoff_gamelogs instead of the\nregular-season table.\nmin_points / min_rebounds / min_assists: per-game stat floors\n(e.g. min_points=40 for 40-point games). min_pra: points + rebounds\n+ assists floor. max_points / max_rebounds / max_assists: per-game\nstat ceilings, exclusive (max_points=20 keeps 0-19 games -\n"under 20"). triple_double / double_double: keep only games\nwith 10+ in 3 (or 2) of PTS/REB/AST/STL/BLK. opponent: team name or\nabbreviation, e.g. "Knicks" or "NYK". month: name, number, or\nYYYY-MM. start_date / end_date: YYYY-MM-DD, inclusive. home_away:\n"home" or "away". season: warehouse covers recent seasons through the in-progress one.\nbest_game: when True, ignore the limit and return only the single\nhighest-scoring game (answers "best game" / "career high" phrasing).\nReturns matching games, most recent first, with the total match\ncount (rows beyond limit are counted, not returned). A player with\nno rows in the chosen scope is an explicit ok:False error, never a\nsilent 0.\nWarehouse only; recent seasons through the in-progress one.')
 def search_game_logs(
     player: str | None = None,
     league_wide: bool = False,

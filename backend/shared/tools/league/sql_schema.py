@@ -8,7 +8,7 @@ from langchain_core.tools import tool
 from .._core import warehouse_identity_meta
 from ..season_semantics import annotate_schema
 from ..splits import _resolve_name as _rname
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 _SQL_TABLES = [
     "silver_standings", "silver_playoffs", "silver_team_ratings",
@@ -41,6 +41,8 @@ _SQL_TABLES = [
     "silver_playoff_inactive", "silver_scoreboard",
     "silver_tracking_pt_defend", "silver_tracking_pt_shot",
     "silver_tracking_pt_stats", "silver_wowy", "silver_zone_splits",
+    "silver_on_off_derived", "silver_wowy_derived", "silver_games_missed",
+    "silver_player_dimension", "silver_contract_overrides",
 ]
 
 RERUN_ROW_CAP = 200
@@ -335,6 +337,72 @@ def _column_semantics(table: str, name: str) -> tuple[str, str]:
         }
         if upper in per_game_units:
             return per_game_units[upper]
+    per_game_min_tables = {
+        "silver_advanced", "silver_hist_player_seasons", "silver_hist_hustle",
+        "silver_bbref_gamelogs",
+    }
+    total_min_tables = {
+        "silver_leaders_pts", "silver_leaders_reb", "silver_leaders_ast",
+        "silver_leaders_stl", "silver_leaders_blk", "silver_clutch",
+        "silver_hist_gamelogs", "silver_hist_lineups",
+        "silver_hist_team_seasons", "silver_hustle_player", "silver_hustle_team",
+    }
+    if upper == "MIN":
+        if table_key in per_game_min_tables or table_key.startswith("silver_bbref_gamelogs"):
+            return (
+                "minutes_per_game",
+                "minutes per game, not total minutes — multiply by GP for a "
+                "season total; the leaders/clutch/lineups tables carry totals "
+                "in MIN instead, so never compare or join MIN across tables",
+            )
+        if table_key in total_min_tables:
+            return (
+                "total_minutes",
+                "total minutes across the season, not per game — divide by GP "
+                "for a per-game rate; silver_advanced and silver_hist_player_seasons "
+                "carry per-game minutes in MIN instead, so never compare or join "
+                "MIN across tables",
+            )
+    cent_pct_tables = {"silver_hist_lineups", "silver_hist_player_seasons"}
+    if upper == "TS_PCT":
+        if table_key in cent_pct_tables:
+            return (
+                "pct_0_100",
+                "true shooting on a 0-100 percentage-point scale, not a 0-1 "
+                "fraction — silver_hist_team_seasons carries ts_pct as a 0-1 "
+                "fraction instead, so never compare ts_pct across tables "
+                "without rescaling",
+            )
+        if table_key == "silver_hist_team_seasons":
+            return (
+                "fraction_0_1",
+                "true shooting as a 0-1 fraction, not 0-100 — silver_hist_lineups "
+                "and silver_hist_player_seasons carry ts_pct on a 0-100 scale "
+                "instead, so never compare ts_pct across tables without rescaling",
+            )
+    if table_key in cent_pct_tables and upper.endswith("_PCT") and not upper.endswith("_RANK"):
+        return (
+            "pct_0_100",
+            "percentage points on a 0-100 scale, not a 0-1 fraction — the "
+            "matching columns in other warehouse tables are often 0-1 fractions, "
+            "so check the scale before comparing across tables",
+        )
+    if upper == "SEASON" and table_key in {
+        "silver_cap_history", "silver_hist_player_seasons",
+    }:
+        return (
+            "season_end_year",
+            "season as the end-year integer (2026 means the 2025-26 season) — "
+            "report the season_label column when one exists and never relabel "
+            "from the integer; tables keyed by _season use the '2025-26' label "
+            "string instead",
+        )
+    if upper == "SEASON_LABEL":
+        return (
+            "season_label",
+            "human-readable season label like '2025-26' — report this verbatim "
+            "rather than relabeling from the end-year integer",
+        )
     if any(upper.startswith(prefix) for prefix in _PROVENANCE_PREFIXES):
         return ("provenance", "provenance column; never filter or group on it")
     if upper.startswith("_PROV") or upper in {"_SOURCE", "_FETCHED_AT", "_ENTITY"}:
@@ -370,7 +438,7 @@ def _get_warehouse_schema() -> tuple[list[str], dict[str, dict[str, dict]]]:
     _schema_cache_stats["misses"] += 1
     con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         present = [t for t in _SQL_TABLES if t in tables]
         cols: dict[str, dict[str, dict[str, str]]] = {}
         for t in present:
@@ -403,13 +471,37 @@ _TABLE_FREE_UNSAFE_NODES = {
 }
 
 
+def _blank_string_literals(sql: str) -> str:
+    out = []
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            j = i + 1
+            while j < n:
+                if sql[j] == "'":
+                    if j + 1 < n and sql[j + 1] == "'":
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            out.append(" " * (j - i))
+            i = j
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]:
     sql = (sql or "").strip().rstrip(";").strip()
     if not _SELECT_RE.match(sql):
         raise ValueError("only SELECT/WITH queries are allowed")
     if ";" in sql:
         raise ValueError("stacked statements are not allowed")
-    if _WRITE_RE.search(sql):
+    if _WRITE_RE.search(_blank_string_literals(sql)):
         raise ValueError("write operations are not allowed")
     from sqlglot import exp as _sql_exp, parse_one as _parse_one
     from sqlglot.errors import ParseError as _ParseError
@@ -510,6 +602,12 @@ _TEXT_TO_SQL_EXAMPLES = (
     "Q: Which 5 teams have the highest total payroll?\n"
     "Note: silver_salaries.SALARY is the cap hit for the row's _season; "
     "filter rows to the asked season and sum SALARY for payroll.\n"
+    "Note: silver_contracts rows can repeat a player/team/season with \n"
+    "different SALARY figures — waiver, buyout and proration components \n"
+    "of one contract situation; raw sums double-count. Use the CAP_HIT \n"
+    "column for totals (the largest component carries the salary, \n"
+    "secondary rows are zero) and name both figures when answering what \n"
+    "the player was paid.\n"
     "SQL: SELECT TEAM, SUM(SALARY) AS payroll FROM silver_salaries "
     "WHERE _season = '2026-27' GROUP BY TEAM ORDER BY payroll DESC LIMIT 5\n"
     "Q: Which team pays the most per win this season?\n"
@@ -690,24 +788,34 @@ async def rerun_sql(sql: str) -> dict[str, Any]:
 
     pkg = _pkg()
     sql = (sql or "").strip()
+    from ._helpers import _warehouse_tables
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
     except Exception as exc:
+        try:
+            con.close()
+        except Exception:
+            pass
         return {"tool": "rerun_sql", "ok": False,
                 "error": str(exc)[:160]}
-    finally:
-        con.close()
     present = tables & set(pkg._SQL_TABLES)
     if not present:
+        try:
+            con.close()
+        except Exception:
+            pass
         return {"tool": "rerun_sql", "ok": False,
                 "error": "warehouse empty"}
     try:
         sql, validated_tables = pkg._validate_readonly_sql(sql, present)
     except ValueError as vexc:
+        try:
+            con.close()
+        except Exception:
+            pass
         return {"tool": "rerun_sql", "ok": False, "error": str(vexc)[:160]}
     t0 = _time.time()
-    con = pkg.store.connect(read_only=True)
     try:
         names, rows = pkg._execute_with_timeout(con, sql, RERUN_TIMEOUT_S)
     except Exception as exc:
@@ -729,4 +837,5 @@ async def rerun_sql(sql: str) -> dict[str, Any]:
             "rows": [dict(zip(names, r)) for r in rows[:RERUN_ROW_CAP]],
             "tables": validated_tables,
             "sql": sql, "capped": capped,
+            "total_rows": len(rows),
             "ms": int((_time.time() - t0) * 1000)}

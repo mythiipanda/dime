@@ -12,7 +12,7 @@ from ..prediction import (
     season_team_ratings,
 )
 from ..rating_metrics import RANKING_DIRECTIONS, TEAM_RATING_METRICS
-from ._helpers import _owned_connection, _pkg
+from ._helpers import _owned_connection, _pkg, _warehouse_tables
 
 _RequestedMetric = Literal.__getitem__(tuple(["", *TEAM_RATING_METRICS]))
 _RankingDirection = Literal.__getitem__(tuple(["", *RANKING_DIRECTIONS]))
@@ -234,20 +234,22 @@ def get_player_ratings(
     try:
         raw = con.execute(
             f"SELECT PLAYER_NAME, TEAM_ABBREVIATION, GP, MIN, {column} "
-            "FROM silver_advanced WHERE _season = ? AND MIN >= ? "
-            f"ORDER BY {column} {direction}, MIN DESC LIMIT ?",
-            [season, min_minutes, limit],
+            "FROM silver_advanced WHERE _season = ? AND MIN * GP >= ? "
+            f"ORDER BY {column} {direction}, MIN DESC",
+            [season, min_minutes],
         ).fetchall()
     finally:
         con.close()
     rows = [
         {"RANK": rank, "PLAYER": row[0], "TEAM": row[1], "GP": row[2],
-         "MPG": (row[3] / row[2]) if row[2] else 0, "MINUTES": round(row[3]), column: row[4]}
+         "MPG": round(row[3], 1), "MINUTES": round((row[3] or 0) * (row[2] or 0)), column: row[4]}
         for rank, row in enumerate(raw, 1)
     ]
+    rows, cap_meta = pkg.apply_row_cap(rows, limit, {}, table_hint="silver_advanced")
     return {
         "tool": "get_player_ratings", "ok": True, "rows": rows,
-        "meta": {
+        "row_count": len(rows),
+        "meta": {**cap_meta,
             "source": "warehouse:silver_advanced", "season": season,
             "metric": metric, "qualification": f"{min_minutes:,}+ total minutes",
             "coverage": (
@@ -357,7 +359,7 @@ def get_team_four_factors(team: str = "", season: str | None = None) -> dict[str
     try:
         _con = pkg.store.connect(read_only=True)
         try:
-            tables = {r[0] for r in _con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(_con)
         finally:
             _con.close()
     except Exception as exc:
@@ -474,7 +476,7 @@ def get_rapm(player: str = "", top: int = 10, season: str | None = None) -> dict
     season = pkg.resolve_season(season)
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_rapm" not in tables:
             return {"tool": "get_rapm", "ok": False, "error": "rapm empty"}
         if player:
@@ -527,7 +529,7 @@ def get_impact_rank(player: str = "", season: str | None = None) -> dict[str, An
     rows: list[dict[str, Any]] = []
     coverage: set[str] = set()
     with _owned_connection(None, read_only=True) as con:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         for table, name_col, val_col, metric, qual_col in _IMPACT_SOURCES:
             if table not in tables:
                 continue
@@ -585,7 +587,7 @@ def get_rest(team_abbrev: str = "", season: str | None = None) -> dict[str, Any]
     season = pkg.resolve_season(season)
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_gamelogs" not in tables:
             return {"tool": "get_rest", "ok": False, "error": "history empty"}
         q = """SELECT team_abbreviation, game_date, wl FROM silver_hist_gamelogs
@@ -657,7 +659,7 @@ def get_risers(season: str | None = None, weeks: int = 4) -> dict[str, Any]:
     n = max(5, min(round(weeks * 2.5), 15))
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_gamelogs" not in tables:
             return {"tool": "get_risers", "ok": False, "error": "history empty"}
         cols = {r[1] for r in
@@ -711,7 +713,7 @@ def get_player_risers(season: str | None = None, n: int = 10) -> dict[str, Any]:
         n = 10
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_player_gamelogs" not in tables:
             return {"tool": "get_player_risers", "ok": False,
                     "error": "player gamelogs empty"}

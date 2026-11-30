@@ -40,14 +40,6 @@ export const TEAM_IDS: Record<string, number> = {
 
 
 
-export function abbrForTeamId(id: number | string): string | null {
-  const n = typeof id === "string" ? Number(id) : id;
-  if (!Number.isFinite(n)) return null;
-  for (const [abbr, teamId] of Object.entries(TEAM_IDS)) {
-    if (teamId === n) return abbr;
-  }
-  return null;
-}
 
 
 
@@ -95,10 +87,6 @@ const FULL_NAME_LOOKUP = new Map<string, string>(
   ]),
 );
 
-export function abbrForTeamFullName(name: string): string | null {
-  if (typeof name !== "string") return null;
-  return FULL_NAME_LOOKUP.get(name.trim().replace(/\s+/g, " ").toLowerCase()) ?? null;
-}
 
 export interface MorningTeam {
   abbr: string;

@@ -4,7 +4,7 @@ from typing import Any
 from langchain_core.tools import tool
 
 from ..leader_metrics import COUNTING_METRICS, per_game_column, per_game_value
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 _BOX_TOTAL_COLUMNS = {
     "PTS": "points", "REB": "reboundsTotal", "AST": "assists",
@@ -26,9 +26,46 @@ def _completed_season_totals(stat_category, season, order="DESC"):
         return None
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         raw = []
+        box_games = 0
         if "silver_boxscores" in tables:
+            try:
+                box_games = con.execute(
+                    "SELECT COUNT(DISTINCT GAME_ID) FROM silver_boxscores "
+                    "WHERE _season = ? AND substring(GAME_ID, 1, 3) = '002'",
+                    [season]).fetchone()[0]
+            except duckdb.Error:
+                box_games = 0
+        log_games = 0
+        if "silver_player_gamelogs" in tables:
+            try:
+                log_games = con.execute(
+                    "SELECT COUNT(DISTINCT Game_ID) FROM silver_player_gamelogs "
+                    "WHERE _season = ? AND substring(Game_ID, 1, 3) = '002'",
+                    [season]).fetchone()[0]
+            except duckdb.Error:
+                log_games = 0
+        prefer_gamelogs = log_games > box_games
+        if prefer_gamelogs and {"silver_player_gamelogs",
+                                "silver_player_season"} <= tables:
+            try:
+                raw = con.execute(
+                    "SELECT g.Player_ID, s.PLAYER, MODE(s.TEAM) AS TEAM, "
+                    "COUNT(DISTINCT g.Game_ID) AS GP, "
+                    f"SUM(g.{stat_category}) AS TOTAL "
+                    "FROM silver_player_gamelogs g "
+                    "JOIN silver_player_season s "
+                    "  ON s.PLAYER_ID = g.Player_ID AND s._season = g._season "
+                    "WHERE g._season = ? "
+                    "AND substring(g.Game_ID, 1, 3) = '002' "
+                    "GROUP BY g.Player_ID, s.PLAYER "
+                    f"ORDER BY TOTAL {order}",
+                    [season],
+                ).fetchall()
+            except duckdb.Error:
+                raw = []
+        if not raw and "silver_boxscores" in tables:
             columns = {
                 row[1]
                 for row in con.execute(
@@ -471,7 +508,7 @@ def _deduped_team_totals(stat: str, season: str):
         return None
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_boxscores" not in tables:
             return None
         return con.execute(
@@ -558,7 +595,7 @@ def get_team_compare(stat_category: str = "PTS", top: int = 3,
                 "error": "no team totals data in the warehouse"}
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         records: dict[str, tuple[int, int]] = {}
         if "silver_standings" in tables:
             for city, name, w, loss in con.execute(

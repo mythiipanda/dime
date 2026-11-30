@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -103,7 +104,7 @@ def _team_games_rows(con, tables, tid, abbr, season, limit, playoffs):
     return [], None
 
 
-@tool(description='A team\'s recent games, most recent first: date, matchup, W/L,\nteam and opponent points, plus team REB/AST/STL/BLK/TOV. Use for\n"show me the <team> last N games" asks - this is the TEAM game log,\nnever search_game_logs (that tool is per-player and its team_wide\nmode returns match counts, not games). team: name, nickname,\nabbreviation, or id. limit: 1-30. playoffs: read silver_playoffs\n(team-level playoff rows) instead of the regular-season table.\nWarehouse only; 2025-26 only.')
+@tool(description='A team\'s recent games, most recent first: date, matchup, W/L,\nteam and opponent points, plus team REB/AST/STL/BLK/TOV. Use for\n"show me the <team> last N games" asks - this is the TEAM game log,\nnever search_game_logs (that tool is per-player and its team_wide\nmode returns match counts, not games). team: name, nickname,\nabbreviation, or id. limit: 1-30. playoffs: read silver_playoffs\n(team-level playoff rows) instead of the regular-season table.\nWarehouse only; recent seasons through the in-progress one.')
 def get_team_game_log(team: str, limit: int = 10,
                       playoffs: bool = False,
                       season: str | None = None) -> dict[str, Any]:
@@ -129,7 +130,7 @@ def get_team_game_log(team: str, limit: int = 10,
 
     con = _store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         games, err = _team_games_rows(con, tables, tid, abbr, season,
                                       limit, playoffs)
         if err is not None:
@@ -426,7 +427,7 @@ def get_season_series(team_a: str, team_b: str,
     con = _store.connect(read_only=True)
     try:
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             coverage, games = _series_from(
                 con, tables, _SeriesQuery(season, a, b, id_a, id_b))
         except Exception as exc:

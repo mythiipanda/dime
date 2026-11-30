@@ -4,13 +4,13 @@ from typing import Any
 import polars as pl
 
 from .. import store
+from ..store.schema import _connection_db_path as _conn_db_path, tables as _cached_tables
 from ..sources.base import FetchResult
 
 HIST_SEASON_START = "2009-10"
 
 COVERAGE_START = HIST_SEASON_START
 
-COVERAGE_END: str | None = None
 
 _LAST_SEASON_KEY: tuple | None = None
 _LAST_SEASON_VALUE: str | None = None
@@ -348,7 +348,9 @@ def _warehouse_player_rows(known_ids: set[int]) -> list[dict]:
     except Exception:
         return rows
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        path = _conn_db_path(con)
+        tables = (_cached_tables(path) if path is not None
+                  else {r[0] for r in con.execute("SHOW TABLES").fetchall()})
         salary_sources = [t for t in ("silver_salaries", "silver_contracts")
                           if t in tables]
         active_ids: set[int] = set()
@@ -888,7 +890,9 @@ def league_games_played_baseline(season: str) -> int | None:
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            path = _conn_db_path(con)
+            tables = (_cached_tables(path) if path is not None
+                      else {r[0] for r in con.execute("SHOW TABLES").fetchall()})
             row = None
             if "silver_hist_gamelogs" in tables:
                 row = con.execute(
@@ -1025,8 +1029,11 @@ def _live_result(table: str, where: str, params: list[object], limit: int,
     frame = None
     identity = None
     if not static:
-        store.save_frame(table, live, entity)
-        frame, identity = _bound_warehouse_read(table, where, params)
+        try:
+            store.save_frame(table, live, entity)
+            frame, identity = _bound_warehouse_read(table, where, params)
+        except Exception:
+            frame, identity = None, None
     if frame is not None and frame.height > 0:
         return frame.head(limit).to_dicts(), {
             "rows": frame.height, "cached": False,
@@ -1058,3 +1065,18 @@ def _warehouse_or_live(table: str, where: str, params: list[object], fetch: Any,
                             entity)
     meta = _frame_meta(frame, identity, {"rows": frame.height, "cached": True})
     return frame.head(limit).to_dicts(), meta
+
+
+def apply_row_cap(rows, cap, meta, *, table_hint=None):
+    total = len(rows)
+    meta = dict(meta or {})
+    meta["total_rows"] = total
+    if total <= cap:
+        meta["capped"] = False
+        return list(rows), meta
+    meta["capped"] = True
+    hint = f"; for the full set query {table_hint} via sql_exec" if table_hint else ""
+    meta["truncation_note"] = (f"showing {cap} of {total} rows{hint} — "
+                             "counts, means and cohort-wide rankings must come "
+                             "from the full set, not this sample")
+    return list(rows)[:cap], meta

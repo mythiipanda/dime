@@ -23,7 +23,6 @@ export const answerBlockSchema = Type.Object({
     anchors: Type.Optional(Type.Array(anchorSelectorSchema))
 }, { additionalProperties: false });
 
-export type AnswerBlock = Static<typeof answerBlockSchema>;
 
 export const submitAnswerSchema = Type.Object({
     blocks: Type.Array(answerBlockSchema, { minItems: 1 }),
@@ -32,6 +31,12 @@ export const submitAnswerSchema = Type.Object({
 }, { additionalProperties: false });
 
 export type AnswerSubmission = Static<typeof submitAnswerSchema>;
+
+export const submitAnswerInputSchema = Type.Object({
+    blocks: Type.Array(Type.Union([answerBlockSchema, Type.String({ minLength: 1 })]), { minItems: 1 }),
+    artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
+    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
+}, { additionalProperties: false });
 
 function validateAnchor(
     anchor: AnchorSelector,
@@ -271,6 +276,30 @@ export function artifactRejectionReason(artifact: Record<string, unknown>): stri
     }
 }
 
+export function extractNarratedSubmissionPayload(text: string): unknown | undefined {
+    const candidates: string[] = [];
+    for (const match of text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/g))
+        candidates.push(match[1].trim());
+    const brace = text.indexOf("{");
+    if (brace !== -1)
+        candidates.push(text.slice(brace));
+    for (const candidate of candidates) {
+        for (const attempt of [candidate, candidate.slice(0, candidate.lastIndexOf("}") + 1)]) {
+            if (!attempt)
+                continue;
+            try {
+                const parsed: unknown = JSON.parse(attempt);
+                const obj = objectValue(parsed);
+                if (obj && Array.isArray(obj.blocks) && obj.blocks.length > 0 && obj.blocks.every(block => typeof objectValue(block)?.text === "string"))
+                    return parsed;
+            }
+            catch {
+            }
+        }
+    }
+    return undefined;
+}
+
 export function stripToolCallMarkup(text: string): string {
     return text
         .replace(/<function_calls>[\s\S]*?<\/function_calls>/g, "")
@@ -281,12 +310,24 @@ export function stripToolCallMarkup(text: string): string {
         .trim();
 }
 
+export function coerceSubmissionInput(input: unknown): unknown {
+    const obj = objectValue(input);
+    if (!obj || !Array.isArray(obj.blocks))
+        return input;
+    const rawBlocks = obj.blocks as unknown[];
+    const coerced = rawBlocks.map(block => typeof block === "string" ? { text: block } : block);
+    if (coerced.every((block, index) => block === rawBlocks[index]))
+        return input;
+    return { ...obj, blocks: coerced };
+}
+
 export function validateAnswerSubmission(
     input: unknown,
     getSource: (ref: string) => SourceRecord | undefined,
     availableRefs?: readonly string[],
     artifactWarnings?: string[]
 ): AnswerSubmission {
+    input = coerceSubmissionInput(input);
     if (!Value.Check(submitAnswerSchema, input)) {
         throw new Error("Invalid answer submission schema: blocks with non-empty text required");
     }
@@ -368,8 +409,8 @@ export function createSubmitAnswerTool(
     return defineTool({
         name: "submit_answer",
         label: "Submit answer",
-        description: "Submit final prose blocks with the visual artifacts the ask's shape calls for and optional source selectors. Ranked lists, leaderboards, top-N boards, rosters and multi-row results carry a 'table'; head-to-head asks a 'compare'; trends and season paths a 'chart'; court-location asks a 'shot_chart' — even when the ask names no artifact kind. Blocks carry the complete user-facing answer verbatim — the reader sees only what the submission holds, so write the full answer text into block text; never describe or announce the submission, name this tool call, or point to answer text that lives outside the submission. Kinds: (table, compare, chart, shot_chart, scatter, player_card, team_card, memo, trade_verdict, cap_summary). Exact minimal shapes — table {kind,title,columns:[{key,label}],rows:[[cell,...] matching columns]}; compare {kind,title,aName,bName,rows:[{label,a,b}]}; chart {kind,title,series:[{name,values:[number|null,...]}],xLabels?} — series values align to xLabels by index; scatter {kind,title,xLabel,yLabel,points:[{label,x,y}]}; shot_chart {kind,title,zones:[{x,y,att,pct}]} with pct as a 0-1 fraction; memo {kind,title,sections:[{heading,body}]}. Extra keys are rejected — emit only listed fields plus an optional footnote. player_card/team_card use ref/row/nameColumn and metrics [{column,label}], with optional sections [{label, ref, row, metrics, fields}] each resolved from its own source row; the host resolves values, units and per-section provenance. trade_verdict takes exactly {kind, title, ref} where ref is this run's get_trade_check or get_trade_legality result — the host resolves verdict, salary math, apron status, TPE creation, issues and checks from the evaluator; never write outcomes, legal flags, salaries or issues yourself, and never emit it when no trade evaluation ran this run. cap_summary takes exactly {kind, title, ref} where ref is this run's get_cap_scenario result — the host resolves payroll before/after, cap room, apron distances, roster counts, issues and steps from the evaluator; never write payrolls, room figures or apron flags yourself, and never emit it when no cap scenario evaluation ran this run. memo sections may carry anchors validated like block anchors. table/compare/chart/shot_chart/scatter/memo artifacts may carry sources: [{ref, rows?, columns?}] naming the source rows the artifact draws from — the host validates them like anchors and attaches merged provenance, so include sources whenever the artifact's figures come from tool results. Artifacts with unknown kinds or no usable data are dropped and reported back as warnings. Every figure the question requests must appear in the submission verbatim — exact computed values, never rounded-away approximations; a number shown only as prose commentary outside blocks does not count. A block that merely announces or confirms the analysis ('Submitted.', 'Done', 'see above') discards all of it — the reader never sees your tool results, so put the computed values and tables in the blocks even when you could not satisfy every check. On a partial submission, pass omitted: string[] naming the requested sub-questions or checks left out rather than silently dropping them. Validates selector traceability, not semantic correctness.",
-        parameters: submitAnswerSchema,
+        description: "Submit final prose blocks plus the visual artifacts the ask's shape calls for. Ranked lists, leaderboards, top-N boards, rosters and multi-row results carry a 'table'; head-to-head asks a 'compare'; trends and season paths a 'chart'; court-location asks a 'shot_chart' \u2014 even when the ask names no artifact kind. The reader sees only what the submission holds: write the complete user-facing answer verbatim into block text; never describe or announce the submission or point to answer text outside it. Kinds: table, compare, chart, shot_chart, scatter, player_card, team_card, memo, trade_verdict, cap_summary. Exact minimal shapes \u2014 table {kind,title,columns:[{key,label}],rows:[[cell,...] matching columns]}; compare {kind,title,aName,bName,rows:[{label,a,b}]}; chart {kind,title,series:[{name,values:[number|null,...]}],xLabels?} \u2014 values align to xLabels by index; scatter {kind,title,xLabel,yLabel,points:[{label,x,y}]}; shot_chart {kind,title,zones:[{x,y,att,pct}]} pct 0-1; memo {kind,title,sections:[{heading,body}]} \u2014 sections may carry anchors. Multi-section deliverables (scouting reports, team or season reviews, executive briefings) compose as one memo artifact: 4-7 sections, each body 40-80 words of tight prose, no section longer. Block text for those stays a 1-2 sentence summary pointing at the memo \u2014 the memo sections carry the substance, so the longhand report never goes into blocks. Extra keys rejected; only listed fields plus optional footnote. player_card/team_card: ref/row/nameColumn + metrics [{column,label}], optional sections [{label,ref,row,metrics,fields}] each from its own source row \u2014 host resolves values, units, provenance. trade_verdict exactly {kind,title,ref} of this run's get_trade_check/get_trade_legality result; cap_summary exactly {kind,title,ref} of this run's get_cap_scenario result \u2014 host resolves all figures from the evaluator; never write outcomes, salaries, payrolls or apron flags yourself, and never emit one when no such evaluation ran this run. table/compare/chart/shot_chart/scatter/memo may carry sources: [{ref,rows?,columns?}] validated like anchors with merged provenance \u2014 include whenever figures come from tool results. Unknown kinds or unusable data are dropped with warnings. Every requested figure must appear verbatim \u2014 exact computed values, never rounded-away; prose-only numbers outside blocks do not count. A block that merely announces ('Submitted.', 'Done') discards the analysis \u2014 put computed values in blocks even when not every check passed. On partial submission pass omitted: string[] naming unmet sub-questions. Validates selector traceability, not semantic correctness.",
+        parameters: submitAnswerInputSchema,
         async execute(_callId, args) {
             const sources = getContextSources();
             const sourceMap = new Map(sources.map(s => [s.ref, s]));

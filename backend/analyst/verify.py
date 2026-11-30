@@ -76,16 +76,30 @@ def run():
                         ("nim-guard", "nim-guard.test.mjs"),
                         ("prompt-map", "prompt-map.test.mjs"),
                         ("view-context", "view-context.test.mjs"),
-                        ("construction", "construction.test.mjs")):
+                        ("construction", "construction.test.mjs"),
+                        ("fanout-guard", "fanout-guard.test.mjs"),
+                        ("slim-repeat-result", "slim-repeat-result.test.mjs"),
+                        ("loadskill-idem", "loadskill-idem.test.mjs"),
+                        ("schema-hint-slim", "schema-hint-slim.test.mjs"),
+                        ("cache-stability", "cache-stability.test.mjs"),
+                        ("cap-steer-text", "cap-steer-text.test.mjs"),
+                        ("compile-link-funnel", "compile-link-funnel.test.mjs"),
+                        ("failure-kind", "failure-kind.test.mjs"),
+                        ("inventory-boot", "inventory-boot.test.mjs"),
+                        ("narrated-submit", "narrated-submit.test.mjs"),
+                        ("retry-schedule", "retry-schedule.test.mjs"),
+                        ("sqlctx-slim", "sqlctx-slim.test.mjs")):
         env = environment(name)
         owned_warehouse(env)
         node_suite(env, suite, "--test")
 
     node_suite(environment("object-store"), "object-store.test.mjs", "--test")
+    node_suite(environment("object-store-property"), "object-store.property.test.mjs", "--test")
     node_suite(environment("compile-tool"), "compile-tool.test.mjs", "--test")
     node_suite(environment("boards-routes"), "boards-route.test.mjs", "--test")
     node_suite(environment("objects-routes"), "objects-route.test.mjs", "--test")
     node_suite(environment("route-table"), "route-table.test.mjs", "--test")
+    node_suite(environment("cap-projection-route"), "cap-projection-route.test.mjs", "--test")
 
     env = environment("persistence")
     subprocess.run([sys.executable, "-B", str(module / "persistence_fixture.py"), "prepare"],

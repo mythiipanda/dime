@@ -1,10 +1,14 @@
 import os
 import random
+import time
 from datetime import date
 from itertools import combinations
 from collections import Counter
 from itertools import product
 
+import pytest
+
+import shared.tools.league.trade_legality as trade_legality_module
 from shared.tools.cap_rules import (
     CAP,
     allowed_incoming,
@@ -112,6 +116,23 @@ def test_placement_fits_generated_inputs_match_assignment_oracle():
         _assert_placement(salaries, capacities, required_bins, matching_limit)
 
 
+def test_placement_fits_total_capacity_no_fit_exits_quickly():
+    salaries = list(range(23, 11, -1))
+    base, remainder = divmod(sum(salaries) - 1, 4)
+    capacities = [base + (1 if index < remainder else 0)
+                  for index in range(4)]
+    start = time.perf_counter()
+    assert _placement_fits(salaries, capacities, 0) is False
+    assert time.perf_counter() - start < 1.0
+
+
+def test_placement_search_budget_error_is_explicit(monkeypatch):
+    monkeypatch.setattr(trade_legality_module, "_PLACEMENT_STEP_BUDGET", 1)
+    with pytest.raises(trade_legality_module._PlacementSearchError,
+                       match="exact-solver step budget"):
+        _placement_fits([1], [1], 0)
+
+
 def _expected_allowed_incoming(outgoing, over_apron1, cap_room):
     if outgoing <= 0 and cap_room <= 0:
         return 0, NO_AVAILABLE_MATCH_RULE
@@ -162,8 +183,11 @@ def test_allowed_incoming_rule_identity_at_scaled_band_boundaries():
 def _expected_matching_election(incoming, outgoing, cap_room=0,
                                 cushion=MATCHING_CUSHION, outgoing_count=1,
                                 expanded_matching=False,
-                                uses_declared_tpe=False):
-    simultaneous = ("aggregated_standard" if outgoing_count > 1
+                                uses_declared_tpe=False,
+                                aggregation_used=None):
+    aggregated = (outgoing_count > 1 if aggregation_used is None
+                  else aggregation_used)
+    simultaneous = ("aggregated_standard" if aggregated
                     else "standard_simultaneous")
     if incoming <= 0:
         base = "no_salary_matching"
@@ -415,9 +439,17 @@ def _integration_input(rng):
     incoming_salaries = [_incoming_salary(rng) for _ in range(incoming_count)]
     in_rows = [{"player": f"Incoming {index}", "salary": salary}
                for index, salary in enumerate(incoming_salaries, 1)]
-    side = {"out_names": [f"Outgoing {index}"
-                          for index in range(outgoing_count, 0, -1)],
+    out_names = [f"Outgoing {index}"
+                 for index in range(outgoing_count, 0, -1)]
+    out_rows = []
+    if outgoing_count:
+        base, remainder = divmod(outgoing, outgoing_count)
+        for index, player in enumerate(out_names):
+            salary = base + (remainder if index == 0 else 0)
+            out_rows.append({"player": player, "salary": salary})
+    side = {"out_names": out_names,
             "out_total": outgoing,
+            "out_rows": out_rows,
             "in_names": [row["player"] for row in in_rows],
             "in_rows": in_rows,
             "in_total": sum(incoming_salaries),
@@ -501,16 +533,45 @@ def test_expanded_matching_standard_cushion_exact_boundaries():
             f"cushion={cushion!r} actual={actual!r} expected={expected!r}")
 
 
-def _elective_oracle(salaries, first_capacity, capacities):
-    if _assignment_oracle(salaries, [first_capacity], 0):
+def _oracle_tpe_key(rows, payroll_after):
+    prior = any(item["status"] == "prior_year" for item in rows)
+    snt = any(item["kind"] == "sign_and_trade" for item in rows)
+    violation_cost = ((2 if prior and payroll_after > CAP["apron1"] else 0)
+                      + (1 if snt and payroll_after > CAP["apron2"] else 0))
+    hard_cap_cost = (2 if prior else 0) + (1 if snt else 0)
+    identity = sorted((int(item["amount"]), str(item["kind"]),
+                       str(item["status"]), int(item["origin_year"]))
+                      for item in rows)
+    return (violation_cost, hard_cap_cost, len(rows),
+            sum(int(item["amount"]) for item in rows), identity)
+
+
+def _elective_bins_oracle(salaries, base_capacities, capacities, team_tpes,
+                          payroll_after):
+    if _assignment_oracle(salaries, base_capacities, 0):
         return (), True
+    best = None
+    best_key = None
     for size in range(1, len(capacities) + 1):
         for combo in combinations(range(len(capacities)), size):
-            bins = [capacities[index] for index in combo]
-            required = sum(1 << (position + 1) for position in range(len(bins)))
-            if _assignment_oracle(salaries, [first_capacity] + bins, required):
-                return combo, True
-    return None, False
+            bins = (list(base_capacities)
+                    + [capacities[index] for index in combo])
+            required = sum(1 << (len(base_capacities) + position)
+                           for position in range(len(combo)))
+            if not _assignment_oracle(salaries, bins, required):
+                continue
+            rows = [team_tpes[index] for index in combo]
+            key = (*_oracle_tpe_key(rows, payroll_after), combo)
+            if best_key is None or key < best_key:
+                best = combo
+                best_key = key
+    return (best, best is not None) if best is not None else (None, False)
+
+
+def _elective_oracle(salaries, first_capacity, capacities, team_tpes,
+                     payroll_after):
+    return _elective_bins_oracle(
+        salaries, [first_capacity], capacities, team_tpes, payroll_after)
 
 
 def test_evaluate_team_generated_inputs_keep_matching_and_hard_caps_in_sync():
@@ -546,9 +607,27 @@ def test_evaluate_team_generated_inputs_keep_matching_and_hard_caps_in_sync():
             side["out_total"], expected_over_apron1, room_before)
         first_capacity = _oracle_first_capacity(
             side["out_total"], expected_allow, room_before)
-        combo, elected_fit = _elective_oracle(
-            salaries, first_capacity, expected_capacities)
-        expected_fit = elected_fit
+        cushion = 0 if expected_over_apron1 else MATCHING_CUSHION
+        cap_room_used = (room_before > 0 and side["in_total"] > 0
+                         and side["in_total"] <= (side["out_total"]
+                                                  + room_before + cushion))
+        separate_capacities = [
+            int(out_row["salary"] or 0) + cushion
+            for out_row in side["out_rows"]
+            if int(out_row["salary"] or 0) > 0]
+        nonaggregated = False
+        if not cap_room_used:
+            separate_combo, separate_fit = _elective_bins_oracle(
+                salaries, separate_capacities, expected_capacities,
+                team_tpes, expected_pay_after)
+            nonaggregated = separate_fit
+        if nonaggregated:
+            combo = separate_combo
+            expected_fit = True
+        else:
+            combo, expected_fit = _elective_oracle(
+                salaries, first_capacity, expected_capacities, team_tpes,
+                expected_pay_after)
         elected_capacities = ([expected_capacities[index] for index in combo]
                               if combo else [])
         if combo is None and expected_capacities:
@@ -557,21 +636,33 @@ def test_evaluate_team_generated_inputs_keep_matching_and_hard_caps_in_sync():
             oracle_capacities = elected_capacities
         oracle_required = sum(
             1 << (index + 1) for index in range(len(oracle_capacities)))
-        cushion = 0 if expected_over_apron1 else MATCHING_CUSHION
-        expected_expanded = _expected_expanded_matching(
-            salaries, side["in_total"], side["out_total"], room_before,
-            oracle_capacities, oracle_required, cushion)
+        if nonaggregated:
+            expected_expanded = False
+        else:
+            expected_expanded = _expected_expanded_matching(
+                salaries, side["in_total"], side["out_total"], room_before,
+                oracle_capacities, oracle_required, cushion)
         tpe_in_structure = (bool(combo)
                             or (combo is None and bool(expected_capacities)))
+        mixed_separate_capacities = separate_capacities + expected_capacities
+        mixed_separate_fit = (bool(mixed_separate_capacities)
+                              and _assignment_oracle(
+                                  salaries, mixed_separate_capacities, 0))
+        expected_aggregation = (len(side["out_names"]) > 1
+                                and side["in_total"] > 0
+                                and not expected_expanded
+                                and not cap_room_used
+                                and not mixed_separate_fit)
         expected_election = _expected_matching_election(
             side["in_total"], side["out_total"], room_before, cushion,
-            len(side["out_names"]), expected_expanded, tpe_in_structure)
+            len(side["out_names"]), expected_expanded, tpe_in_structure,
+            aggregation_used=expected_aggregation)
         expected_match_rule = _expected_operative_match_rule(
             expected_band_rule, expected_election)
         elected_rows = ([team_tpes[index] for index in combo]
                         if combo else [])
         expected_aprons = set()
-        if len(side["out_names"]) > 1 or cash_out or any(
+        if expected_aggregation or cash_out or any(
                 item["kind"] == "sign_and_trade" for item in elected_rows):
             expected_aprons.add("second apron")
         if expected_expanded or any(
@@ -860,14 +951,14 @@ def test_evaluate_team_aggregated_standard_is_only_second_apron_trigger():
     assert not any("first apron" in issue for issue in issues)
 
 
-def test_evaluate_team_cap_room_precedes_aggregated_standard_but_aggregation_remains():
+def test_evaluate_team_cap_room_precedes_aggregated_standard_without_trigger():
     row, issues = _evaluate_vector(
         150_000_000, 20_000_000, [20_100_000], outgoing_count=2)
     assert row["matching_structure"] == "cap_room"
     assert row["matching_mechanisms"] == ["cap_room"]
     assert row["match_rule"] == CAP_ROOM_MATCH_RULE
     assert row["expanded_required"] is False
-    assert row["hard_cap"] == "second apron"
-    assert row["hard_cap_causes"] == {"second apron": ["aggregation"]}
+    assert row["hard_cap"] == ""
+    assert row["hard_cap_causes"] == {}
     assert row["hard_cap_violations"] == []
     assert not any("first apron" in issue for issue in issues)

@@ -2,6 +2,7 @@ import sys
 from typing import Any
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -212,7 +213,7 @@ def get_on_off_leaders(player: str = "", team: str = "", pair: str = "",
         return {"tool": "get_on_off_leaders", "ok": False,
                 "error": f"warehouse unavailable: {exc}"[:240]}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_stints" not in tables:
             return {"tool": "get_on_off_leaders", "ok": False,
                     "error": "silver_stints not loaded; on/off splits unavailable"}
@@ -275,8 +276,10 @@ def get_on_off_leaders(player: str = "", team: str = "", pair: str = "",
             rows.sort(key=lambda r: r["on_poss"], reverse=True)
         else:
             rows.sort(key=lambda r: (r["net_delta"] is None, -(r["net_delta"] or 0)))
-        return {"tool": "get_on_off_leaders", "ok": True, "rows": rows[:limit],
-                "meta": {**meta, "qualifying_pool": len(rows),
+        rows_out, cap_meta = pkg.apply_row_cap(rows, limit, {}, table_hint="silver_stints or silver_boxscores")
+        return {"tool": "get_on_off_leaders", "ok": True, "rows": rows_out,
+                "row_count": len(rows_out),
+                "meta": {**meta, **cap_meta, "qualifying_pool": len(rows),
                          "floors": {"on_possessions": min_on_possessions,
                                     "off_possessions": min_off_possessions}}}
     finally:

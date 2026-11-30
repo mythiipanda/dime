@@ -71,6 +71,7 @@ export const generativeFixtures: DimeArtifact[] = [
       { heading: "Watchouts", body: "Midrange attempts are down but efficiency there lags both corners." },
     ],
     footnote: "Fictional memo. Section citations reference fixture rows only." },
+  { kind: "report_link", title: "Illustrative compiled report", object_id: "fixture-report-object" },
 ];
 
 export const generativeEvents: [string, unknown][] = [
@@ -146,6 +147,7 @@ const generativeTurn4Events: [string, unknown][] = [
     { kind: "cap_summary", title: "Illustrative cap scenario", team: "BOS", season: "2026-27", sourceRef: "design-capscenario-fixture",
       payrollBefore: 168.2, payrollAfter: 174.9, delta: 6.7, capRoom: -12.1, roomApron1: 6.4,
       construction: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", label: "Fixture signing", amount: 6.7 }] } },
+    { kind: "report_link", title: "Illustrative compiled report", object_id: "fixture-report-object" },
   ] }],
   ["final_answer", { text: "## Workbench handoff fixture\n\nFictional trade evaluation with an embedded construction. No provider or warehouse call was made.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
   ["graph_end", {}],

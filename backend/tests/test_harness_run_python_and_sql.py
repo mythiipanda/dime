@@ -168,9 +168,13 @@ def test_sql_exec_refusal_hints_steer_to_warehouse_schema(warehouse):
 
     res_info = asyncio.run(sql_exec_mod.sql_exec.ainvoke(
         {"sql": "SELECT table_name FROM information_schema.tables"}))
-    assert res_info["ok"] is False
-    assert "information_schema" in res_info["recovery_hint"]
-    assert "warehouse_schema" in res_info["recovery_hint"]
+    assert res_info["ok"] is True
+    assert any(str(r.get("table_name", "")).startswith("silver_") for r in res_info["rows"])
+
+    res_info_cols = asyncio.run(sql_exec_mod.sql_exec.ainvoke(
+        {"sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_name='silver_standings'"}))
+    assert res_info_cols["ok"] is True
+    assert any(r.get("column_name") == "TEAM" for r in res_info_cols["rows"])
 
     res_catalog_fn = asyncio.run(sql_exec_mod.sql_exec.ainvoke(
         {"sql": "SELECT * FROM warehouse_schema()"}))
@@ -269,3 +273,21 @@ def test_run_python_namespace_off_by_default(tmp_path, monkeypatch):
     first = run_python.invoke({"code": "y = 5"})
     assert first.get("ok") is True
     assert not (tmp_path / ".dime_py_ns.pkl").exists()
+
+
+def test_sql_exec_capped_result_carries_truncation_note(warehouse):
+    con = duckdb.connect(str(warehouse))
+    try:
+        con.execute(
+            "INSERT INTO silver_standings "
+            "SELECT 'T' || i::TEXT, i, '2025-26' FROM range(3, 260) AS t(i)")
+    finally:
+        con.close()
+    res = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": "SELECT TEAM, WINS FROM silver_standings"}))
+    meta = res["meta"]
+    assert meta["capped"] is True
+    assert meta["total_rows"] == 260
+    assert "truncated to 200 of 260 rows" in meta["truncation_note"]
+    assert "LIMIT ... OFFSET" in meta["truncation_note"]
+    res_small = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": "SELECT TEAM, WINS FROM silver_standings WHERE WINS < 70"}))
+    assert "truncation_note" not in res_small["meta"]

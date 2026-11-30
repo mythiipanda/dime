@@ -5,7 +5,7 @@ import unicodedata as _ud
 
 from langchain_core.tools import tool
 
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 
 @tool(description='Current rookie class leaderboard (first-year NBA players only).\n\nRookies are defined structurally: a player in the current-season\nstats table with NO row in any prior season (hist or warehouse).\nNever an age proxy, never historical seasons (F46: a "rookies 20+\nppg" query answered from 2023-24 listed Edwards/LaMelo/Wemby; the\nright answer was the current draft class, e.g. Cooper Flagg).\nstat is a per-game column: ppg, rpg, apg, spg, bpg, mpg.')
@@ -86,14 +86,18 @@ _LINEUP_SORT = {
     "minutes": ("b.MIN", True),
     "most_minutes": ("b.MIN", True),
     "defense": ("a.DEF_RATING", False),
+    "defensive": ("a.DEF_RATING", False),
     "best_defense": ("a.DEF_RATING", False),
+    "best_defensive": ("a.DEF_RATING", False),
     "def": ("a.DEF_RATING", False),
     "def_rating": ("a.DEF_RATING", False),
     "best_def_rating": ("a.DEF_RATING", False),
     "worst_defense": ("a.DEF_RATING", True),
     "worst_def_rating": ("a.DEF_RATING", True),
     "offense": ("a.OFF_RATING", True),
+    "offensive": ("a.OFF_RATING", True),
     "best_offense": ("a.OFF_RATING", True),
+    "best_offensive": ("a.OFF_RATING", True),
     "off": ("a.OFF_RATING", True),
     "off_rating": ("a.OFF_RATING", True),
     "best_off_rating": ("a.OFF_RATING", True),
@@ -113,16 +117,25 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
     season = pkg.resolve_season(season)
     min_minutes = max(25, min(float(min_minutes), 5000))
     sort_key = str(sort or "net").lower()
-    sort_col, sort_desc = _LINEUP_SORT.get(sort_key,
-                                           _LINEUP_SORT["net"])
+    if sort_key not in _LINEUP_SORT:
+        return {"tool": "get_lineup_leaders", "ok": False,
+                "error": (f"unknown sort '{sort}': valid sorts are "
+                          + ", ".join(sorted(_LINEUP_SORT))
+                          + " — the sort picks the ranking axis and a wrong "
+                          "board is worse than no board, so nothing is "
+                          "returned rather than a silent default")}
+    sort_col, sort_desc = _LINEUP_SORT[sort_key]
     order = f"{sort_col} {'DESC' if sort_desc else 'ASC'} NULLS LAST"
 
     sql = f"""
         SELECT b.TEAM_ABBREVIATION, b.GROUP_NAME, b.GP,
                ROUND(b.MIN, 1) AS MIN, b.PLUS_MINUS,
-               a.OFF_RATING, a.DEF_RATING, a.NET_RATING, a.PACE
+               COALESCE(b.OFF_RATING, a.OFF_RATING) AS OFF_RATING,
+               COALESCE(b.DEF_RATING, a.DEF_RATING) AS DEF_RATING,
+               COALESCE(b.NET_RATING, a.NET_RATING) AS NET_RATING,
+               COALESCE(b.PACE, a.PACE) AS PACE
         FROM silver_lineups b
-        JOIN silver_lineups a
+        LEFT JOIN silver_lineups a
           ON a.GROUP_ID = b.GROUP_ID AND a._season = b._season
          AND a.MEASURE = 'advanced'
         WHERE b._season = ? AND b.MEASURE = 'base' AND b.MIN >= ?
@@ -276,7 +289,7 @@ def get_leaderboard_deltas(season: str | None = None, days: int = 7) -> dict[str
         days = 7
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "leaderboard_snapshots" not in tables:
             return {"tool": "get_leaderboard_deltas", "ok": False,
                     "error": "not enough snapshots \u2014 run snapshot_leaderboard daily"}

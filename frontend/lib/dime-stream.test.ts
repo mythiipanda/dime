@@ -51,6 +51,21 @@ test("tool narration switches to past tense once the tool finishes", () => {
   assert.equal(stream.snapshot().tools[0].label, "Pulled lineup data");
 });
 
+test("control-plane frames flagged internal never surface in the evidence rail", () => {
+  const stream = streamed([
+    ["tool_call", { name: "turn_end_steer", event_id: "c:1", internal: true, data: { args: { text: "composition gate: call submit_answer" } } }],
+    ["tool_result", { name: "turn_end_steer", event_id: "c:1", status: "ok", internal: true }],
+    ["tool_call", { name: "submit_answer_audit", event_id: "c:2", internal: true }],
+    ["tool_result", { name: "submit_answer_audit", event_id: "c:2", status: "fail", internal: true, error: "{\"missing_in_artifacts\":[]}" }],
+    ["tool_call", { name: "sql_exec", event_id: "r:1" }],
+    ["tool_result", { name: "sql_exec", event_id: "r:1", status: "ok", rows: 5 }],
+  ]);
+  const tools = stream.snapshot().tools;
+  assert.equal(tools.length, 1);
+  assert.equal(tools[0].name, "sql_exec");
+  assert.equal(tools[0].status, "ok");
+});
+
 test("tool narration never leaks capability names", () => {
   const names = [
     "sql_exec", "lineups", "entity_resolution", "web_search",

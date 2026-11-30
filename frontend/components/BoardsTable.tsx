@@ -12,7 +12,7 @@ export function formatBoardValue(value: number, presentation?: BoardPresentation
   return value.toLocaleString("en-US", { minimumFractionDigits: presentation.format === "integer" ? 0 : 1, maximumFractionDigits: presentation.format === "integer" ? 0 : 1 }) + (presentation.format === "percent" ? "%" : "");
 }
 
-export function BoardValue({ cell, metric, column, player }: { cell: BoardCell; metric?: BoardMetric; column: BoardColumn; player: string }) {
+function BoardValue({ cell, metric, column, player }: { cell: BoardCell; metric?: BoardMetric; column: BoardColumn; player: string }) {
   const c = cell.citation;
   const presentation = metric ? metricPresentation(metric) : column.presentation;
   const label = presentation?.label || column.metric_id;

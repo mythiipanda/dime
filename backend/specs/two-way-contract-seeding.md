@@ -58,8 +58,8 @@ warehouse metadata columns `_source`, `_season`, `_fetched_at`, and `_entity`:
 | `team` | `String` | Source `TEAM_SLUG`. |
 | `team_id` | `Float64` | Source `TEAM_ID`, with the same integral-value/floating-storage caveat as `player_id`. |
 | `detail` | `String` | Full source `TRANSACTION_DESCRIPTION`. |
-| `group_sort` | `String` | Source `GroupSort`, preserved verbatim. For signing, waive, conversion, and waiver-claim rows its trailing integer is the feed's same-date ordering evidence. |
-| `additional_sort` | `Float64` | Source `Additional_Sort`, preserved verbatim. It is zero for non-trade rows in the observed feed and nonzero trade metadata for trade rows. |
+| `group_sort` | `String` | Source `GroupSort`, preserved verbatim. For signing, waive, conversion, and waiver-claim rows its trailing integer is the feed's same-date ordering evidence. Trade values are trade identifiers in a different numeric namespace and are not comparable with non-trade ordering identifiers. |
+| `additional_sort` | `Float64` | Source `Additional_Sort`, preserved verbatim. It is zero for non-trade rows in the observed feed and nonzero trade metadata for trade rows; it is not cross-type time-of-day evidence. |
 
 The seeder has no separate stable transaction ID. Row identity for dedupe is
 the tuple `(txn_date, txn_type, player, player_id, team, team_id, detail)`.
@@ -83,18 +83,16 @@ The evaluator derives league year from `txn_date`: July 1 of year `Y` through
 June 30 of year `Y+1` is league year `Y-(Y+1)`. Thus July-September 2026
 belongs to 2026-27 even when the storage row says `_season='2025-26'`.
 
-The evaluator's compatibility reconstruction uses a bounded three-league-year
-window: the salary league year plus the two preceding league years. A two-way
-contract can run for one or two seasons, so the previous league year is needed
-for continuing two-way contracts. The additional preceding year captures a
-waiver immediately before an early-July formation, such as a June standard-contract
-waiver followed by a July two-way signing. Older rows are outside the
-plausibly active formation window and are not used for this reconstruction.
-Reconstructed active two-way state may cover the formation league year and the
-following league year at most; it must not exclude standard salary in a third
-league year unless explicit current annotation says the row is two-way. The
-window is a compatibility bound, not a claim that old dead money expires;
-exact multi-year dead money requires explicit dead-money rows.
+The evaluator's compatibility reconstruction uses a bounded nine-league-year
+window: the salary league year plus the eight preceding league years. A two-way
+contract can run for one or two seasons, but ordinary standard contracts,
+protection tails, and termination evidence can remain relevant for longer.
+Older rows are outside the reconstruction window and are not used for this
+compatibility path. Reconstructed active two-way state may cover the formation
+league year and the following league year at most; it must not exclude standard
+salary in a third league year unless explicit current annotation says the row is
+two-way. The window is a compatibility bound, not a claim that old dead money
+expires; exact multi-year dead money requires explicit dead-money rows.
 
 ## Same-date transaction ordering
 
@@ -102,13 +100,22 @@ exact multi-year dead money requires explicit dead-money rows.
 sign/waive pairs, including Duane Washington Jr. on 2023-07-24 and Didi
 Louzada on 2022-10-17.
 
-When `group_sort` and `additional_sort` are present, reconstruction orders
-rows by:
+When `group_sort` and `additional_sort` are present, reconstruction first uses
+a deterministic baseline key of:
 
 1. `txn_date`;
 2. the trailing integer in `group_sort`, ascending;
 3. `additional_sort`, ascending;
 4. deterministic text fallbacks (`txn_type`, canonical team, player, detail).
+
+That numeric baseline is only a compatibility ordering key. It is not a claim
+that trade and non-trade identifiers share an ordering namespace. After the
+baseline is formed, the reconstruction applies exactly one causal correction:
+when the same player has both `Trade` and `Waive` rows for the same team on the
+same date, the trade rows precede the waive rows because the waiving team must
+first have acquired the contract. Relative order within each type remains the
+baseline order, rows outside that collision group keep their positions, and no
+other same-date ordering is invented.
 
 Older warehouses do not have these columns. The evaluator must therefore omit
 missing keys rather than fail. With both keys absent or tied, the deterministic
@@ -117,8 +124,8 @@ claims after non-claim rows on the same date, then uses canonical team, player,
 and detail. A same-date waive can therefore be paired with its claim regardless
 of scan order, while sign/waive ordering remains deterministic. That fallback is
 not evidence of the true time of day. Ordering sensitive cases other than the
-waive/claim causal pair remain approximate until a reseeded warehouse carries
-`group_sort` and `additional_sort`.
+waive/claim and same-team acquired-before-waive causal pairs remain approximate
+until a reseeded warehouse carries `group_sort` and `additional_sort`.
 
 ## Transaction state machine needed in the seeder and evaluator fallback
 
@@ -132,7 +139,10 @@ Use case-insensitive detail parsing:
 - detail containing `to a two-way contract` starts or continues active two-way
   state for the transaction team, for both `Signing` and `ContractConverted`;
 - `ContractConverted` detail containing `to an nba contract` ends active
-  two-way state and starts standard-contract treatment;
+  two-way state and starts standard-contract treatment. The converted contract
+  is a standard contract instance from that point forward, so a later waive is
+  reconstructed under standard termination rules even when static salary
+  inventory carries `ROW_KIND='roster'`;
 - any later non-two-way signing ends active two-way state and starts
   standard-contract treatment;
 - a waive of the active two-way team ends active two-way state. After that
@@ -143,8 +153,13 @@ Use case-insensitive detail parsing:
   receiving team;
 - an `AwardOnWaivers` row claims the most recent unclaimed waive. The claimed
   contract continues with the claiming team, so a known two-way state resumes
-  as two-way and a known standard state resumes as standard. A claimed waive is
-  not terminated-contract evidence;
+  as two-way and a known standard state resumes as standard. The claiming team
+  assumes current and future contract ownership; rows for the waiving team are
+  stale transferred inventory, count for neither roster payroll nor dead money,
+  and must not become live again merely because the claiming team later waives
+  the contract. If the warehouse has no claiming-team salary row, the evaluator
+  must not fabricate one. A claimed waive is not terminated-contract evidence
+  for the waiving team;
 - preserve every waive event, even when the waived contract was not itself a
   two-way contract, because it is needed to connect later dead-money rows;
 - bind a waive to the contract instance active at the waive time. When an
@@ -214,12 +229,20 @@ synthetic key only if it is stable across reseeds; otherwise contract identity
 is unavailable and must be disclosed rather than invented. This is why exact
 coexistence cannot be reconstructed for every legacy row.
 
-Recognized explicit `ROW_KIND` is authoritative for the row's cap-ledger role:
-`roster` counts as roster payroll, `two_way` is excluded as two-way
-compensation, and `dead_money` counts as dead salary. Values are read
-case-insensitively after trimming the full Python whitespace class and
-normalizing hyphens to underscores, so whitespace pollution cannot fall
-between the Python and SQL predicates. That class includes the control
+Recognized explicit `ROW_KIND` is authoritative for the cap-ledger role of the
+contract instance it describes: `roster` counts as roster payroll, `two_way` is
+excluded as two-way compensation, and `dead_money` counts as dead salary. It is
+static instance evidence, not proof that ownership remained with the row team
+after later causal transaction evidence. When reconstruction transfers the
+contract instance to another team or terminates that instance without a later
+live contract on the row team, a static `roster` row for the old instance is
+excluded as mismatched inventory or classified as terminated-standard evidence.
+That override is instance-causal only; it does not make a later same-team
+contract row non-roster merely because an earlier instance was waived, and it
+never fabricates a missing salary row for the acquiring or claiming team.
+Values are read case-insensitively after trimming the full Python whitespace
+class and normalizing hyphens to underscores, so whitespace pollution cannot
+fall between the Python and SQL predicates. That class includes the control
 characters VT (U+000B), NEL (U+0085), and FS/GS/RS/US (U+001C-U+001F) in
 addition to ordinary and Unicode separators. `ROW_KIND='unknown'` is an
 explicit lack of declaration rather than a recognized role: it falls through
@@ -227,10 +250,8 @@ to transaction reconstruction, never counts as roster payroll merely because a
 salary row is present, and produces an honest `amount_unknown` dead-money
 detail when reconstruction cannot resolve the obligation.
 `CONTRACT_TYPE='two_way'` is exclusion evidence only when `ROW_KIND` is absent
-or undeclared. Transaction reconstruction is only a compatibility fallback for
-those incompletely annotated rows; it must not override a recognized explicit
-row kind. Detection of both `ROW_KIND` and `RESURRECTED` is column-optional
-because older warehouses may lack one or both columns.
+or undeclared. Detection of both `ROW_KIND` and `RESURRECTED` is
+column-optional because older warehouses may lack one or both columns.
 
 ## Clayton end state
 
@@ -304,7 +325,9 @@ The evaluator-side compatibility path:
 - treats explicit `ROW_KIND` as authoritative and uses `CONTRACT_TYPE='two_way'`
   only when the row kind is absent or undeclared;
 - reconstructs active, ended, and converted two-way state from transaction
-  details and the `silver_contracts.TWO_WAY` fallback;
+  details and the `silver_contracts.TWO_WAY` fallback, using a nine-league-year
+  evidence window so ordinary multiyear standard contracts and their stretch or
+  protection tail remain visible;
 - uses the static `silver_contracts.TWO_WAY` fallback only when no transaction
   evidence exists for that player, so the static current-state row cannot rewrite
   the chronology of reconstructed transactions;
@@ -318,8 +341,11 @@ The evaluator-side compatibility path:
   metadata or projection disclosures. A static fallback row is positive evidence
   only for its own `_season`; later seasons remain unknown;
 - transfers reconstructed contract state on `Trade` rows and honors
-  `AwardOnWaivers` as continuation with the claiming team when the waived
-  contract type is known;
+  `AwardOnWaivers` as continuation with the claiming team. The chain also
+  carries a latest causal contract-owner team through formations, trades,
+  claims, and noncontradictory waives; ownership transfer is evidence even when
+  reconstruction cannot determine whether the transferred contract is standard
+  or two-way;
 - maps transaction dates to cap league years rather than trusting the storage
   `_season` partition;
 - uses `group_sort`/`additional_sort` when present and a documented deterministic
@@ -338,15 +364,52 @@ The evaluator-side compatibility path:
   side lacks an ID, so Gary Payton and Gary Payton II do not collide;
 - recognizes the Clayton pattern when a player was waived by the salary-row team
   before signing a two-way contract elsewhere;
-- recognizes same-team waive-then-standard-resign chains in reconstruction. The
-  waive binds the contract instance active at waive time, including across an
-  intermediate two-way stint; the later standard signing starts a new instance
-  whose row counts as roster payroll, while the prior obligation is surfaced as
-  prior-dead-money evidence. Explicit `ROW_KIND='roster'` plus
-  `RESURRECTED=true` receives the same treatment even when transaction evidence
-  is absent. The original amount is normally unavailable in the warehouse, so
-  the evidence is a null-salary `amount_unknown` detail unless explicit dead
-  rows already carry a corrected amount.
+- recognizes same-team waive-then-standard-resign chains only when the signing
+  causally resurrects the immediately preceding same-team contract instance.
+  The waive binds the contract instance active at waive time, including across
+  an intermediate two-way stint; intervening contracts, trades, claims, waives,
+  or signings for another team break the chain. The later standard signing
+  starts a new instance whose row counts as roster payroll, while the prior
+  obligation is surfaced as prior-dead-money evidence. Explicit
+  `ROW_KIND='roster'` plus `RESURRECTED=true` receives the same treatment even
+  when transaction evidence is absent. The original amount is normally
+  unavailable in the warehouse, so the evidence is a null-salary
+  `amount_unknown` detail unless explicit dead rows already carry a corrected
+  amount;
+- finalizes durable terminated-contract evidence from every eligible unclaimed
+  standard or unknown-kind waive after the transaction scan. The evidence does
+  not depend on a later two-way formation. Claimed waives, waives known to end
+  a two-way contract, and unknown waives contradicted by another reconstructed
+  contract active at the waive time are not standard termination evidence;
+- binds standard-roster inclusion to the reconstructed contract-owner team.
+  When ownership is live with another team or was transferred before a later
+  termination, rows for other teams are stale transferred inventory: they
+  neither count as roster payroll nor create dead-money rows unless that row's
+  own team has unclaimed termination evidence;
+- binds active two-way exclusion to the salary row's team in the same way. A
+  stale row for a prior team does not become the live two-way row merely because
+  the player currently has a two-way contract elsewhere;
+- expires standard contracts whose transaction detail explicitly says `10-Day
+  Contract` or `Rest-of-Season Contract` at the end of that stated term. This
+  expiration is not termination evidence and does not fabricate dead money; it
+  excludes the stale row as unknown inventory when the next target season is
+  reached;
+- treats reconstruction with no contract evidence as unknown rather than
+  confidently roster when transaction coverage exists. Coverage means at least
+  one transaction row is relevant to the target evidence window: a validly dated
+  row inside that window, or malformed-date contract-state evidence retained for
+  the disclosure path. When no target season is supplied, every row is in scope.
+  An empty table, a malformed/unreadable table, and a table whose rows are all
+  outside the target window do not establish coverage. Once coverage exists,
+  a player with no per-player transaction state is genuinely unrepresented in
+  the covered stream. A positive salary amount is a value to classify, not
+  evidence that the underlying contract is still live, so matching flat base and
+  current-season amounts do not resurrect carried-forward inventory. Warehouses
+  without coverage retain the legacy positive-salary fallback because there is
+  no relevant contract evidence stream to contradict the salary inventory;
+- lets a later waive of the contract that resurrected a player supersede that
+  resurrection. The final state is no standard roster and honest dead-money
+  evidence rather than continued roster payroll.
 
 The dead-money inference is deliberately narrow. It infers the current salary as
 Memphis-style dead money only when the warehouse shows a preceding unclaimed
@@ -395,12 +458,18 @@ semantics contract and names the per-season field for consumers.
 ## Known boundaries not closed by this evaluator revision
 
 - Sequential-stint termination generation refresh is not modeled. The evaluator
-  preserves the termination evidence it can causally link, but it does not
-  renumber or regenerate termination sequences across multiple sequential
+  binds resurrection and termination causally to contract instances, but it does
+  not renumber or regenerate termination sequences across multiple sequential
   standard-contract stints.
 - One-year midseason two-way term precision remains season-grained. The
   compatibility bound uses league years and does not calculate exact day-count
   expiry for a one-year two-way contract formed midseason.
+- Salary rows with no reconstructed contract evidence are unknown-excluded when
+  transaction coverage exists, even when their base and current-season amounts
+  agree. Warehouses without relevant in-window transaction coverage still use
+  the legacy positive-salary inventory fallback, so a carried flat-rate row in
+  such a warehouse can remain a false positive until transaction coverage or
+  explicit row annotation is available.
 - The frontend TypeScript contract does not yet render the `amount_unknown`
   dead-money marker as a first-class presentation state. Backend payloads carry
   the honest-unknown evidence; frontend rendering alignment remains a separate
@@ -425,7 +494,10 @@ Minimum seeder/evaluator regression cases:
 7. Clayton then converted: the terminated Memphis row is not Dallas standard
    payroll and Memphis dead money survives.
 8. Same-date waive/sign ordering is deterministic without ordering columns and
-   uses `group_sort`/`additional_sort` when present.
+   uses `group_sort`/`additional_sort` when present. A same-player, same-team,
+   same-date trade/waive collision orders the acquisition before the waive, as
+   in the Micic Milwaukee and Konchar Minnesota rows, without inventing other
+   cross-type ordering evidence.
 9. Payroll, cap-sheet, and cap-projection baselines agree on the same fixture.
 10. Two-way waived with partial protection: dead amount equals the calculated
     protected/earned amount when the inputs exist; otherwise the amount is
@@ -466,3 +538,48 @@ Minimum seeder/evaluator regression cases:
     names whenever both sides carry IDs.
 24. Cap-sheet `players` inventory exposes `years[].counts_as_standard` and the
     `meta.players_inventory` semantics contract for per-season consumers.
+25. A standard-contract waive with no later two-way signing creates durable
+    termination evidence: the waiving team's row is not roster payroll and the
+    dead-money amount is exact only under the deterministic protection rules,
+    otherwise null with `amount_unknown`.
+26. An in-window waive followed by a cross-team standard signing does not
+    create a resurrection; the waiving row remains terminated evidence and the
+    new team's row is unaffected.
+27. For a player signed by one team and traded to another, a null-salary stale
+    row on the old team is excluded as row/team mismatched inventory without
+    fabricating dead money, while the live new-team row counts as roster.
+28. A current row with positive current-season salary remains roster when its
+    visible formation is inside the nine-league-year evidence window and no
+    negative or replacing event exists; with transaction coverage present, a
+    row with no reconstructed contract evidence is unknown-excluded even when
+    its base and current-season amounts agree.
+29. When the same-team contract that resurrected a player is itself later
+    waived, the later termination supersedes the resurrection and the row is
+    not roster payroll.
+30. A standard waive outside the old three-league-year window but inside the
+    nine-league-year standard-contract window produces dead or unknown
+    classification rather than roster payroll, while a live standard formation
+    in the same window still counts.
+31. Sequential same-team stints separated by contracts or activity elsewhere do
+    not resurrection-pair: the live same-team row counts as roster, prior waives
+    remain honest dead or unknown evidence, and no termination is applied to
+    the live instance.
+32. Active two-way classification is row-team bound: a stale prior-team row is
+    excluded as mismatched inventory while the current two-way team's row is
+    the two-way row.
+33. Explicit `10-Day` and `Rest-of-Season` standard signings expire at their
+    stated term; rows carried into the next target season are unknown-excluded
+    rather than roster payroll or fabricated dead money.
+34. An empty or exclusively out-of-window transaction table does not establish
+    coverage and retains the legacy positive-salary fallback, while relevant
+    in-window coverage makes a genuinely unrepresented positive-salary row
+    unknown-excluded.
+35. A standard contract claimed on waivers follows the claiming team even when
+    static rows are explicitly `ROW_KIND='roster'`: the waiving team's row is
+    excluded with no dead-money fabrication, the claiming team's row counts as
+    roster while live, and a later waive by the claiming team binds termination
+    evidence to the claiming team rather than reviving the waiving team's row.
+36. A two-way contract converted to an NBA contract and then waived produces
+    standard termination treatment despite a static roster annotation: no roster
+    payroll remains, the dead amount is exact only under the deterministic
+    protection rules, and otherwise it is null with `amount_unknown`.

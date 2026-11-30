@@ -3,9 +3,9 @@ from typing import Any
 
 from langchain_core.tools import tool
 
-from .._core import coerce_team_id, team_error_message
+from .._core import apply_row_cap, coerce_team_id, team_error_message
 from ..sim import run_playoff_sim
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 
 def _finals_game_scores(finals: list[dict[str, Any]],
@@ -337,7 +337,7 @@ def get_elo(season: str | None = None) -> dict[str, Any]:
     season = pkg.resolve_season(season)
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_gamelogs" not in tables:
             return {"tool": "get_elo", "ok": False, "error": "history empty"}
         rows = con.execute(
@@ -385,7 +385,7 @@ def get_elo_standings(season: str | None = None, opponent: str | None = None,
     season = pkg.resolve_season(season)
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_gamelogs" not in tables:
             rows = []
         else:
@@ -425,7 +425,9 @@ def get_elo_standings(season: str | None = None, opponent: str | None = None,
     except (TypeError, ValueError):
         limit = 30
     n_games = sum(wins.values())
-    return {"tool": "get_elo_standings", "ok": True, "rows": table[:limit],
+    rows_out, cap_meta = apply_row_cap(table, limit, {}, table_hint=None)
+    return {"tool": "get_elo_standings", "ok": True, "rows": rows_out,
+            "row_count": len(rows_out),
             "anchor": {"abbr": anchor_abbr, "elo": anchor_elo},
             "meta": {
                 "source": "warehouse", "season": season,

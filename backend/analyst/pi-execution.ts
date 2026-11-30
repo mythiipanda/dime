@@ -5,10 +5,11 @@ import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
+import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
-import { artifactRejectionReason, createSubmitAnswerTool, resolveSalvagedArtifacts, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup } from "./submit-tool.js";
+import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
-import { auditAnswerNumbers, auditLimitationClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
@@ -44,6 +45,19 @@ const CODEMODE_STORE_ENTRY_TYPE = "codemode-store";
 const CODEMODE_STORE_FILE = "codemode-store.json";
 const CODEMODE_STORE_MAX_BYTES = 512 * 1024;
 
+export function narratesSubmitAnswer(text: string): boolean {
+    if (!/(^|[^\w])submit_answer([^\w]|$)/.test(text)) return false;
+    const narrationForms = [
+        /\*{1,2}submit_answer\*{1,2}/,
+        /submit_answer\s*\(/,
+        /\bcall(?:ing)?\s+submit_answer\b/i,
+        /\bsubmit_answer\s+(tool|call|invocation)\b/i,
+        /\b(?:the\s+)?submit_answer\s+(?:is\s+)?(?:not\s+found|unavailable|missing)\b/i,
+        /^submit_answer\s*$/m,
+    ];
+    return narrationForms.some(re => re.test(text));
+}
+
 export function codemodeStoreSnapshot(branch: ReadonlyArray<{ type: string }>): Record<string, unknown> {
     const store = new Map<string, unknown>();
     for (const entry of branch) {
@@ -68,7 +82,7 @@ export function codemodeStoreSnapshot(branch: ReadonlyArray<{ type: string }>): 
     return Object.fromEntries(store);
 }
 
-function salvageDraftSubmission(snapshot: Record<string, unknown>): AnswerSubmission | undefined {
+export function salvageDraftSubmission(snapshot: Record<string, unknown>): AnswerSubmission | undefined {
     let best: { text: string; anchors: [] }[] | undefined;
     let bestLen = 0;
     const candidates: unknown[] = [];
@@ -137,7 +151,55 @@ function salvageDraftArtifacts(snapshot: Record<string, unknown>): Record<string
     return out.length > 0 ? out.slice(0, 4) : undefined;
 }
 
-function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; content?: unknown }>): AnswerSubmission | undefined {
+const COMPOSE_MAX_CHARS = 8000;
+const COMPOSE_PROCESS_RE = /^(?:(?:now|next|then|let me|i'll|i will|i am going to|i)\s+)*(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|looking|searching|loading)\b/i;
+
+function narrationFigureCount(text: string): number {
+    return (text.match(/\b\d[\d,]*\.\d+\b|\b\d{2,}(?:\.\d+)?%?\b/g) ?? []).length;
+}
+
+export function narrationIsProcessOnly(text: string): boolean {
+    const sentences = text.split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(sentence => sentence.length > 0);
+    if (sentences.length === 0)
+        return true;
+    return sentences.every(sentence => COMPOSE_PROCESS_RE.test(sentence));
+}
+
+export function composeNarrationBlocks(assistantTextsNewestFirst: readonly string[]): string[] {
+    const cleaned: { text: string; index: number; figures: number }[] = [];
+    assistantTextsNewestFirst.forEach((raw, index) => {
+        const text = stripToolCallMarkup(raw).trim();
+        if (text.length >= 120 && !narrationIsProcessOnly(text))
+            cleaned.push({ text, index, figures: narrationFigureCount(text) });
+    });
+    if (cleaned.length === 0)
+        return [];
+    const substantive = cleaned.filter(entry => entry.figures >= 2 || (entry.text.length >= 400 && !narrationIsProcessOnly(entry.text)));
+    const pool = substantive.length > 0 ? substantive : [cleaned[0]];
+    const richestFirst = [...pool].sort((a, b) => b.figures - a.figures || b.text.length - a.text.length);
+    const picked: typeof richestFirst = [];
+    for (const entry of richestFirst) {
+        if (picked.length >= 3)
+            break;
+        if (picked.some(existing => existing.text.includes(entry.text) || entry.text.includes(existing.text) && existing.figures >= entry.figures))
+            continue;
+        picked.push(entry);
+    }
+    const chronological = [...picked].sort((a, b) => b.index - a.index);
+    const blocks: string[] = [];
+    let total = 0;
+    for (const entry of chronological) {
+        if (total >= COMPOSE_MAX_CHARS)
+            break;
+        const slice = entry.text.slice(0, COMPOSE_MAX_CHARS - total);
+        blocks.push(slice);
+        total += slice.length;
+    }
+    return blocks;
+}
+
+export function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; content?: unknown }>, validate?: (input: unknown) => AnswerSubmission | undefined): AnswerSubmission | undefined {
+    const assistantTexts: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
         const message = messages[i];
         if (message.role !== "assistant" || !Array.isArray(message.content))
@@ -147,13 +209,45 @@ function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; cont
             .map(block => block.text as string)
             .join("")
             .trim();
-        const cleaned = stripToolCallMarkup(text);
-        if (cleaned.length >= 200)
-            return { blocks: [{ text: cleaned, anchors: [] }], omitted: ["submission salvaged from the final narration — the run ended before submit_answer completed"] };
+        if (text)
+            assistantTexts.push(text);
     }
+    if (validate) {
+        for (const text of assistantTexts) {
+            const payload = extractNarratedSubmissionPayload(text);
+            if (payload === undefined)
+                continue;
+            const validated = validate(payload);
+            if (validated)
+                return { ...validated, omitted: [...(validated.omitted ?? []), "submission recovered from a narrated submit_answer payload — the model wrote the call as text instead of invoking the tool"] };
+            const obj = objectValue(payload);
+            if (obj && Array.isArray(obj.blocks)) {
+                const stripped = { ...obj, blocks: obj.blocks.map(block => ({ text: String(objectValue(block)?.text ?? "") })) };
+                const salvaged = validate(stripped);
+                if (salvaged)
+                    return { ...salvaged, omitted: [...(salvaged.omitted ?? []), "submission recovered from a narrated submit_answer payload with anchors dropped — the model wrote the call as text instead of invoking the tool"] };
+            }
+        }
+    }
+    const composed = composeNarrationBlocks(assistantTexts);
+    if (composed.length > 0)
+        return { blocks: composed.map(text => ({ text, anchors: [] as [] })), omitted: ["submission composed from the run's narration — the run ended before submit_answer completed"] };
     return undefined;
 }
 
+
+export function salvageSubmissionSource(
+    snapshot: Record<string, unknown>,
+    messages: ReadonlyArray<{ role: string; content?: unknown }>
+): { submission: AnswerSubmission; drafted: boolean } | undefined {
+    const drafted = salvageDraftSubmission(snapshot);
+    if (drafted)
+        return { submission: drafted, drafted: true };
+    const narrated = salvageNarrationSubmission(messages);
+    if (narrated)
+        return { submission: narrated, drafted: false };
+    return undefined;
+}
 
 function mergedStoreSnapshot(branchSnapshot: Record<string, unknown>, dir: string | undefined): Record<string, unknown> {
     const fileSnapshot = (dir ? readStoredSnapshot(dir) : undefined) ?? {};
@@ -317,6 +411,119 @@ export function normalizeLoopArgs(args: unknown): unknown {
     return normalizeLoopArgValue(null, args);
 }
 
+const SQL_EXEC_CONTEXT_DROP_META = new Set([
+    "sql", "method", "coverage", "warehouse_sha256", "warehouse_id", "source",
+    "dataset", "ms", "timeout_s", "result_type", "model_projection"
+]);
+
+export function slimSqlExecContextText(toolName: string, domain: Record<string, unknown>): string {
+    if (toolName !== "sql_exec")
+        return JSON.stringify(domain);
+    const meta = domain.meta;
+    if (!meta || typeof meta !== "object" || Array.isArray(meta))
+        return JSON.stringify(domain);
+    const slimMeta: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(meta as Record<string, unknown>))
+        if (!SQL_EXEC_CONTEXT_DROP_META.has(key))
+            slimMeta[key] = value;
+    const slim: Record<string, unknown> = { ...domain, meta: slimMeta };
+    delete slim.sql;
+    return JSON.stringify(slim);
+}
+
+export function slimRepeatResult(prior: SourceRecord, notice: string) {
+    const full = sourceResult(prior);
+    const base = (full.structuredContent && typeof full.structuredContent === "object"
+        ? { ...(full.structuredContent as Record<string, unknown>) }
+        : { ref: prior.ref, tool: prior.tool }) as Record<string, unknown>;
+    base.result = notice;
+    return {
+        ...full,
+        content: [{ type: "text" as const, text: notice }],
+        structuredContent: base as typeof full.structuredContent
+    };
+}
+
+const SQL_TABLE_TOKEN_RE = /\b(?:silver|gold|bronze)_[a-z0-9_]+\b/gi;
+const SQL_SEASON_LABEL_RE = /'(\d{4}-\d{2})'/g;
+const SQL_SEASON_INT_RE = /\bseason\s*=\s*(\d{4})\b/gi;
+
+export function seasonCoverageNote(sql: string, inventory: { tables: Record<string, { key_column?: string; seasons: Record<string, number> }> } | null): string | undefined {
+    if (!inventory)
+        return undefined;
+    const tables = [...new Set((sql.match(SQL_TABLE_TOKEN_RE) ?? []).map(token => token.toLowerCase()))]
+        .filter(token => inventory.tables[token]?.seasons);
+    if (tables.length === 0)
+        return undefined;
+    const labels = new Set<string>();
+    for (const match of sql.matchAll(SQL_SEASON_LABEL_RE))
+        labels.add(match[1]);
+    for (const match of sql.matchAll(SQL_SEASON_INT_RE)) {
+        const endYear = Number(match[1]);
+        if (endYear >= 1947 && endYear <= 2100)
+            labels.add(`${endYear - 1}-${String(endYear % 100).padStart(2, "0")}`);
+    }
+    if (labels.size === 0)
+        return undefined;
+    const parts: string[] = [];
+    for (const table of tables) {
+        const seasons = inventory.tables[table].seasons;
+        const present = [...labels].filter(label => seasons[label] !== undefined);
+        const absent = [...labels].filter(label => seasons[label] === undefined);
+        const known = Object.keys(seasons).sort();
+        const span = known.length ? `${known[0]}..${known[known.length - 1]}` : "none";
+        if (present.length > 0)
+            parts.push(`${table} DOES carry ${present.map(label => `${label} (${seasons[label]} rows)`).join(", ")} — zero rows means your other filters matched nothing, not a coverage gap: fix the filters (column names, enum values, team-key form), never substitute a different season`);
+        if (absent.length > 0)
+            parts.push(`${table} genuinely lacks ${absent.join(", ")} (coverage ${span}) — that season is absent regardless of filters`);
+    }
+    return parts.length ? parts.join(". ") : undefined;
+}
+
+export function coverageNoteForResult(toolName: string, args: unknown, domain: Record<string, unknown> | null | undefined): string | undefined {
+    if (toolName !== "sql_exec" || !domain || !Array.isArray(domain.rows) || (domain.rows as unknown[]).length !== 0)
+        return undefined;
+    const sqlArg = objectValue((args as unknown[])?.[1])?.sql;
+    const sqlText = typeof sqlArg === "string" ? sqlArg : "";
+    return sqlText ? seasonCoverageNote(sqlText, loadWarehouseInventory()) : undefined;
+}
+
+export function slimSchemaHint(hint: Record<string, unknown>, hintedTables: Set<string>): boolean {
+    const refd = hint.referenced_tables;
+    if (!refd || typeof refd !== "object" || Array.isArray(refd))
+        return false;
+    const entries = Object.entries(refd as Record<string, unknown>);
+    const fresh: Record<string, unknown> = {};
+    const already: string[] = [];
+    for (const [tbl, cols] of entries) {
+        if (hintedTables.has(tbl))
+            already.push(tbl);
+        else
+            fresh[tbl] = cols;
+    }
+    for (const tbl of Object.keys(fresh))
+        hintedTables.add(tbl);
+    if (already.length === 0)
+        return false;
+    if (Object.keys(fresh).length > 0)
+        hint.referenced_tables = fresh;
+    else
+        delete hint.referenced_tables;
+    const consts = hint.table_constants;
+    if (consts && typeof consts === "object" && !Array.isArray(consts)) {
+        const freshConsts: Record<string, unknown> = {};
+        for (const [tbl, val] of Object.entries(consts as Record<string, unknown>))
+            if (tbl in fresh)
+                freshConsts[tbl] = val;
+        if (Object.keys(freshConsts).length > 0)
+            hint.table_constants = freshConsts;
+        else
+            delete hint.table_constants;
+    }
+    hint.columns_already_in_context = `the full column lists for ${already.join(", ")} were already injected earlier in this run and never change — reuse them from the earlier hint instead of expecting them here`;
+    return true;
+}
+
 export function canonicalArgsKey(value: unknown): string {
     if (value === null || typeof value !== "object")
         return JSON.stringify(value) ?? "null";
@@ -383,9 +590,39 @@ export type AnalystEvent = {
     kind: string;
     message: string;
 } | {
+    type: "usage";
+    input: number;
+    output: number;
+    messages: number;
+    generationMs: number;
+    inputChars?: number;
+    outputChars?: number;
+    estInputTokens?: number;
+    estOutputTokens?: number;
+    usageSource?: string;
+} | {
     type: "closed";
     pid?: number;
 };
+
+function messageTextChars(m: any): number {
+    const content = m?.content;
+    if (typeof content === "string")
+        return content.length;
+    if (Array.isArray(content))
+        return content.reduce((acc: number, c: any) => acc + (typeof c?.text === "string" ? c.text.length : 0), 0);
+    return 0;
+}
+
+function generationChars(allMessages: any[], generated: any): { inputChars: number; outputChars: number } {
+    let inputChars = 0;
+    for (const m of allMessages) {
+        if (m === generated)
+            continue;
+        inputChars += messageTextChars(m);
+    }
+    return { inputChars, outputChars: messageTextChars(generated) };
+}
 
 type AnalystDeps = {
     resolveRuntime?: typeof resolvedRuntime;
@@ -393,6 +630,7 @@ type AnalystDeps = {
     abortGraceMs?: number;
     budgetNudgeDelayMs?: number;
     retryTimeBudgetMs?: number;
+    silenceWatchdogMs?: number;
 };
 
 const PRIOR_SUBMISSION_ITEM_LIMIT = 24;
@@ -631,6 +869,7 @@ function buildCompositionGateRecord(toolName: string, callId: string) {
 
 const LOOP_STOP_AFTER_INJECTIONS = 3;
 const SUBMIT_AUDIT_MAX_REJECTIONS = 3;
+const SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION = 0.8;
 
 export function flagAcknowledgedByOmissions(flag: string, omitted: string[]): boolean {
     const tokens = flag.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3);
@@ -767,22 +1006,72 @@ function poolSignature(toolName: string, rawArgs: unknown): { key: string; entit
 }
 
 const DEFAULT_RETRY_TIME_BUDGET_MS = 90_000;
+const DEFAULT_RETRY_HARD_CEILING_MS = 300_000;
+const RETRY_HARD_CEILING_BUDGET_FRACTION = 0.4;
+
+const DEFAULT_SILENCE_WATCHDOG_MS = 300_000;
+
+export function silenceWatchdogMs(overrideMs?: number): number {
+    return overrideMs ?? DEFAULT_SILENCE_WATCHDOG_MS;
+}
+
+export function createSilenceWatchdog(onFire: () => void, thresholdMs: number) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let fired = false;
+    let cancelled = false;
+    const arm = () => {
+        if (fired || cancelled)
+            return;
+        if (timer)
+            clearTimeout(timer);
+        timer = setTimeout(() => {
+            if (fired || cancelled)
+                return;
+            fired = true;
+            onFire();
+        }, thresholdMs);
+        timer.unref();
+    };
+    arm();
+    return {
+        reset: arm,
+        cancel: () => {
+            cancelled = true;
+            if (timer)
+                clearTimeout(timer);
+        },
+        hasFired: () => fired
+    };
+}
+
+export function retryHardCeilingMs(runTimeoutMs: number | undefined, ceilingMs: number = DEFAULT_RETRY_HARD_CEILING_MS): number {
+    if (runTimeoutMs === undefined)
+        return ceilingMs;
+    return Math.min(ceilingMs, runTimeoutMs * RETRY_HARD_CEILING_BUDGET_FRACTION);
+}
 
 export function createProviderRetryStormGuard(
     emit: (event: AnalystEvent) => void,
     stopRun: (reason: string) => void,
     onRetryBudget?: (burnedMs: number) => void,
-    retryBudgetMs: number = DEFAULT_RETRY_TIME_BUDGET_MS
+    retryBudgetMs: number = DEFAULT_RETRY_TIME_BUDGET_MS,
+    onHardCeiling?: (burnedMs: number) => void,
+    hardCeilingMs: number = DEFAULT_RETRY_HARD_CEILING_MS
 ) {
     let exhausted = 0;
     let retryDelayMs = 0;
     let budgetFired = false;
+    let ceilingFired = false;
     return (event: AgentSessionEvent) => {
         if (event.type === "auto_retry_start") {
             retryDelayMs += event.delayMs;
             if (!budgetFired && retryDelayMs >= retryBudgetMs && onRetryBudget) {
                 budgetFired = true;
                 onRetryBudget(retryDelayMs);
+            }
+            if (!ceilingFired && retryDelayMs >= hardCeilingMs && onHardCeiling) {
+                ceilingFired = true;
+                onHardCeiling(retryDelayMs);
             }
             return;
         }
@@ -797,15 +1086,28 @@ export function createProviderRetryStormGuard(
 }
 
 const WEB_TOOLS = new Set(["web_search", "web_fetch"]);
+export const FANOUT_BLOCK_AT = 8;
+export const FANOUT_EXEMPT_TOOLS = new Set(["sql_exec", "run_python", "web_search", "web_fetch", "warehouse_schema", "get_warehouse_freshness", "load_skill", "run_status", "codemode", "submit_answer", "verify_answer_numbers"]);
+export function createFanoutGuard() {
+    const attempts = new Map<string, number>();
+    return {
+        check(toolName: string): { blocked: boolean; count: number } {
+            if (FANOUT_EXEMPT_TOOLS.has(toolName)) return { blocked: false, count: 0 };
+            const count = (attempts.get(toolName) ?? 0) + 1;
+            attempts.set(toolName, count);
+            return { blocked: count >= FANOUT_BLOCK_AT, count };
+        }
+    };
+}
 const SQL_STEER_SKIP_TOOLS = new Set(["sql_exec", "run_python", "web_search", "web_fetch", "warehouse_schema", "get_warehouse_freshness", "load_skill", "run_status"]);
 const DATA_PULL_TOOLS = new Set(["sql_exec", "run_python"]);
 const DATA_PULL_SYNTH_AT = 12;
 
-type FallbackSpec = { table: string; nameCol?: string; teamCol?: string; seasonCol?: string; seasonText?: boolean; idCol?: string; orderCol?: string };
+type FallbackSpec = { table: string; nameCol?: string; teamCol?: string; seasonCol?: string; seasonText?: boolean; seasonDash?: boolean; idCol?: string; orderCol?: string };
 const TOOL_FALLBACK_TABLE: Record<string, FallbackSpec> = {};
 {
     const playerSeasons: FallbackSpec = { table: "silver_hist_player_seasons", nameCol: "player_name", teamCol: "team_abbreviation", seasonCol: "season", idCol: "player_id", orderCol: "season" };
-    for (const t of ["get_scouting_report", "get_raptor_history", "get_percentiles", "get_comps", "get_player_report", "get_player_evaluation", "get_player_intel", "get_player_ratings", "get_player_rankings", "get_season_averages", "get_career_arc", "get_career_totals", "get_compare", "get_splits", "get_situational_splits", "get_roster_fit", "get_young_player_usage", "get_impact_rank", "get_impact_estimate", "get_rapm", "get_rapm_prior", "get_award_race", "get_award_results", "get_risers", "get_player_risers", "get_leaderboard_deltas", "get_leaders", "get_historical_leaders", "get_rookie_leaders", "get_clutch_stats", "get_clutch", "get_last_x", "get_trend", "get_streaks", "get_head_to_head", "get_competitive_ratings", "get_debate_card", "get_matchup_brief", "get_opponent_scout", "get_scout_pack", "get_finder", "get_wpa_leaders", "get_hustle_boards", "get_team_leaders"])
+    for (const t of ["get_scouting_report", "get_percentiles", "get_comps", "get_player_report", "get_player_evaluation", "get_player_intel", "get_player_ratings", "get_player_rankings", "get_season_averages", "get_career_arc", "get_career_totals", "get_compare", "get_splits", "get_situational_splits", "get_roster_fit", "get_young_player_usage", "get_award_race", "get_award_results", "get_risers", "get_player_risers", "get_leaderboard_deltas", "get_leaders", "get_historical_leaders", "get_rookie_leaders", "get_clutch_stats", "get_clutch", "get_last_x", "get_trend", "get_streaks", "get_head_to_head", "get_competitive_ratings", "get_debate_card", "get_matchup_brief", "get_opponent_scout", "get_scout_pack", "get_finder", "get_wpa_leaders", "get_hustle_boards", "get_team_leaders"])
         TOOL_FALLBACK_TABLE[t] = playerSeasons;
     const teamSeasons: FallbackSpec = { table: "silver_hist_team_seasons", teamCol: "team_name", seasonCol: "season", orderCol: "season" };
     for (const t of ["get_team_compare", "get_team_season_summary", "get_team_hub", "get_standings", "get_standings_deep", "get_team_splits", "get_team_trajectory", "get_team_daily_brief"])
@@ -815,7 +1117,12 @@ const TOOL_FALLBACK_TABLE: Record<string, FallbackSpec> = {};
         TOOL_FALLBACK_TABLE[t] = draftBoard;
     TOOL_FALLBACK_TABLE["get_draft_capital"] = { table: "silver_future_picks", teamCol: "ORIG_TEAM", seasonCol: "DRAFT_YEAR" };
     TOOL_FALLBACK_TABLE["get_draft_history"] = { table: "silver_hist_draft", nameCol: "PLAYER_NAME", teamCol: "TEAM_ABBREVIATION", seasonCol: "SEASON", idCol: "PERSON_ID" };
+    TOOL_FALLBACK_TABLE["get_raptor_history"] = { table: "silver_raptor_player", nameCol: "PLAYER_NAME", seasonCol: "SEASON", seasonDash: true, idCol: "PLAYER_ID", orderCol: "SEASON" };
+    const rapm: FallbackSpec = { table: "silver_rapm", nameCol: "name", seasonCol: "_season", seasonDash: true, idCol: "player_id", orderCol: "_season" };
+    for (const t of ["get_rapm", "get_rapm_prior", "get_impact_rank", "get_impact_estimate"])
+        TOOL_FALLBACK_TABLE[t] = rapm;
 }
+
 const FALLBACK_LIMIT = 25;
 
 function fallbackWhere(spec: FallbackSpec, toolArgs: unknown): string[] {
@@ -840,7 +1147,10 @@ function fallbackWhere(spec: FallbackSpec, toolArgs: unknown): string[] {
             const m = v.match(/^(\d{4})(?:-(\d{2}))?/);
             if (m) {
                 const end = m[2] ? Number(m[1]) + 1 : Number(m[1]);
-                parts.push(spec.seasonText ? `${spec.seasonCol} = '${end}'` : `${spec.seasonCol} = ${end}`);
+                if (spec.seasonDash)
+                    parts.push(`${spec.seasonCol} = '${end - 1}-${String(end % 100).padStart(2, "0")}'`);
+                else
+                    parts.push(spec.seasonText ? `${spec.seasonCol} = '${end}'` : `${spec.seasonCol} = ${end}`);
             }
         }
     }
@@ -868,16 +1178,19 @@ function wrapBridgeTools(
     let sqlInterceptions = 0;
     let stormFired = false;
     const toolTotals = new Map<string, number>();
+    const fanoutGuard = createFanoutGuard();
     let dataPulls = 0;
     const repeatedToolSteered = new Set<string>();
     const lastErrors = new Map<string, { error: string; count: number }>();
     const failStreaks = new Map<string, number>();
     const tripped = new Set<string>();
+    const hintedSchemaTables = new Set<string>();
     const poolSigs = new Map<string, Set<string>>();
     const poolSteered = new Set<string>();
     let capWarehouseSteered = false;
     const namedToolSteered = new Set<string>();
     const capAsk = isCapAsk(question);
+    const dataAsk = isDataAsk(question);
     const sqlExecTool = tools.find(t => t.name === "sql_exec");
     const namedToolSqlSteer = async (tool: { name: string }, domain: Record<string, unknown>, result: { content?: unknown }, reason: "failed" | "no_rows", toolArgs: unknown, callArgs: readonly unknown[]) => {
         if (namedToolSteered.has(tool.name) || SQL_STEER_SKIP_TOOLS.has(tool.name))
@@ -908,7 +1221,7 @@ function wrapBridgeTools(
                 emit({ type: "tool_result", name: "named_tool_sql_fallback", status: "fail", error: "fallback query failed" });
             }
         }
-        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
         emit({ type: "tool_call", name: "named_tool_sql_steer", args: { tool: tool.name, reason, fallback: Boolean(domain.warehouse_fallback) } });
         emit({ type: "tool_result", name: "named_tool_sql_steer", status: "ok" });
         return true;
@@ -969,8 +1282,9 @@ function wrapBridgeTools(
                             }
                         }
                         if (entry.intercepted === 1) {
-                            emit({ type: "tool_result", name: tool.name, status: "ok", result: `reused result of ${entry.lastSuccessRef} — this identical call already ran and the data is unchanged; do not send it again: reuse ref ${entry.lastSuccessRef}, change the arguments, switch tools, or call submit_answer.${stormNotice}` });
-                            return sourceResult(prior);
+                            const notice = `reused result of ${entry.lastSuccessRef} — this identical call already ran and the data is unchanged; do not send it again: reuse ref ${entry.lastSuccessRef}, change the arguments, switch tools, or call submit_answer.${stormNotice}`;
+                            emit({ type: "tool_result", name: tool.name, status: "ok", result: notice });
+                            return slimRepeatResult(prior, notice);
                         }
                         entry.blocked = (entry.blocked ?? 0) + 1;
                         if (entry.blocked > LOOP_STOP_AFTER_INJECTIONS) {
@@ -1026,6 +1340,41 @@ function wrapBridgeTools(
                 emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
+            const fanout = fanoutGuard.check(tool.name);
+            if (fanout.blocked) {
+                const spec = TOOL_FALLBACK_TABLE[tool.name];
+                const sweep = spec
+                    ? `one sql_exec over ${spec.table} with the sweep dimension in WHERE/GROUP BY returns the whole frame in a single round trip`
+                    : "one sql_exec over the relevant silver table with the sweep dimension in WHERE/GROUP BY returns the whole frame in a single round trip";
+                const error = `${tool.name} fan-out blocked at ${fanout.count} calls this run — the ask was being answered one slice per call. Further ${tool.name} calls are rejected for the rest of this run: ${sweep}; rows already fetched are in your context refs — synthesize them with run_python, or finish with submit_answer.`;
+                const parsedArgs = objectValue(args[1]);
+                const payload = {
+                    ok: false,
+                    loop_detected: true,
+                    fanout_blocked: true,
+                    error,
+                    summary: error,
+                    args: parsedArgs ? JSON.parse(canonicalArgsKey(parsedArgs)) : {},
+                    recovery_hint: sweep,
+                    next_actions: ["one sql_exec sweep query", "run_python over fetched refs", "submit_answer"]
+                };
+                const record: SourceRecord = {
+                    ref: `fanout_${fanout.count}_${tool.name.replace(/[^a-zA-Z0-9_]/g, "_")}`,
+                    callId,
+                    tool: tool.name as SourceRecord["tool"],
+                    ...(parsedArgs ? { args: parsedArgs } : {}),
+                    response: {
+                        isError: true,
+                        structuredContent: payload,
+                        content: [{ type: "text", text: JSON.stringify(payload) }]
+                    }
+                };
+                results.set(record.ref, record);
+                emit({ type: "source", record });
+                emit({ type: "tool_call", name: "fanout_block", args: { tool: tool.name, count: fanout.count } });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error, ...(traceResults ? tracedResult(payload) : {}) });
+                return sourceResult(record);
+            }
             try {
                 const result = await tool.execute(...args);
                 if (!Value.Check(sourceOutputSchema, result.structuredContent))
@@ -1038,6 +1387,15 @@ function wrapBridgeTools(
                 const domain = objectValue(result.structuredContent.result);
                 if (domain && tracker.budgetMs !== undefined)
                     domain.budget_remaining_ms = Math.max(0, Math.round(tracker.budgetMs - (Date.now() - tracker.startedAt)));
+                if (tool.name === "sql_exec" && domain && typeof domain.schema_hint === "object" && domain.schema_hint !== null) {
+                    if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
+                }
+                const coverageNote = coverageNoteForResult(tool.name, args, domain);
+                if (coverageNote && domain) {
+                    domain.coverage_note = coverageNote;
+                    result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                }
                 const failed = result.structuredContent.isError;
                 const error = domain?.error;
                 if (!failed) {
@@ -1069,7 +1427,7 @@ function wrapBridgeTools(
                     if (count >= 2) {
                         domain.repeated_error = `Same error as ${count - 1} earlier ${tool.name} call(s) in this run`;
                         domain.recovery_hint = "Treat as a data limitation: note the gap and move to the next sub-question instead of retrying.";
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                     }
                     await namedToolSqlSteer(tool, domain, result, "failed", args[1], args);
                 }
@@ -1090,7 +1448,7 @@ function wrapBridgeTools(
                             emit({ type: "tool_call", name: "data_pull_synth_steer", args: { count: dataPulls } });
                             emit({ type: "tool_result", name: "data_pull_synth_steer", status: "ok" });
                         }
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                     }
                     if (total === 4 && !repeatedToolSteered.has(tool.name) && !SQL_STEER_SKIP_TOOLS.has(tool.name)) {
                         repeatedToolSteered.add(tool.name);
@@ -1098,14 +1456,16 @@ function wrapBridgeTools(
                         domain.repeated_tool_steer = spec
                             ? `${tool.name} has now been called ${total} times in this run. Repeated calls to one tool usually mean the ask wants the whole frame, not one slice — one sql_exec over ${spec.table} returns the full cohort; fetch it once and build the deliverable, or submit what you have, instead of enumerating more calls.`
                             : `${tool.name} has now been called ${total} times in this run. Repeated calls to one tool usually mean the ask wants the whole frame, not one slice — one sql_exec query over the relevant silver table returns it; fetch it once and build the deliverable, or submit what you have, instead of enumerating more calls.`;
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                         emit({ type: "tool_call", name: "repeated_tool_steer", args: { tool: tool.name, count: total } });
                         emit({ type: "tool_result", name: "repeated_tool_steer", status: "ok" });
                     }
-                    if (!capWarehouseSteered && capAsk && WEB_TOOLS.has(tool.name)) {
+                    if (!capWarehouseSteered && (capAsk || dataAsk) && WEB_TOOLS.has(tool.name)) {
                         capWarehouseSteered = true;
-                        domain.warehouse_steer = "This is a cap/trade question the warehouse answers directly. Prefer the cap tools — get_cap_scenario, get_trade_legality, get_fa_plan, get_draft_capital, get_cap_ledger, get_cap_table — or sql_exec over silver_salaries, silver_cap_room, silver_contracts, silver_future_picks: they carry committed salaries, projected cap/tax/apron lines, and the outgoing/incoming pick ledger. Web search is a fallback only when the warehouse lacks the input (e.g. a live news claim); cite the warehouse figures for the numbers.";
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        domain.warehouse_steer = capAsk
+                            ? "This is a cap/trade question the warehouse answers directly — never answer it from web results, which reflect the real world rather than this warehouse. Current-season cap tools: get_cap_scenario, get_trade_legality, get_fa_plan, get_draft_capital, get_cap_ledger, get_cap_table, or sql_exec over silver_salaries, silver_cap_room, silver_contracts, silver_future_picks. Cap or salary HISTORY by season (cap growth, what-was-the-cap-in-year asks, pre-2022 salaries): get_salary_history for 1984-85 through 2020-21, or sql_exec over silver_cap_history (season, salary_cap, luxury_tax, apron_1, apron_2 — every season 1985 on, including current). Web search is a fallback only when the warehouse lacks the input (e.g. a live news claim); cite the warehouse figures for the numbers."
+                            : "This question's numbers live in the warehouse, and web results reflect the real world rather than this universe — a figure taken from a web page never matches the warehouse tables, and the submission audit does not accept web-sourced numbers as evidence. Use the web only for what the warehouse cannot carry (breaking news, injury timing, rule text); pull every statistic from the warehouse tools — sql_exec over the silver tables the ask names, or the named tools in the routing map — and cite those figures for the numbers.";
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                         emit({ type: "tool_call", name: "cap_warehouse_steer", args: { tool: tool.name } });
                         emit({ type: "tool_result", name: "cap_warehouse_steer", status: "ok" });
                     }
@@ -1119,7 +1479,7 @@ function wrapBridgeTools(
                             domain.pool_fanout_hint = sig.entityKind === "teams"
                                 ? `${tool.name} has now been called for ${seen.size} different teams — that is a pool enumeration. For league-wide lineup boards, get_lineup_leaders or one sql_exec over silver_hist_lineups (filter _season/season_type/measure_type/per_mode, apply the minutes floor, ORDER BY the rating) returns the whole cohort in a single call; use it for the remaining teams instead of more per-team calls.`
                                 : `${tool.name} has now been called for ${seen.size} different players — that is a pool enumeration. For leaderboard/pool-cut asks the whole cohort comes back in one call: shot-diet/zone boards (midrange, rim, corner three, above-the-break volume or efficiency) -> get_shot_zone_leaders with the zone, season, position and min_attempts filters; counting-stat boards -> get_leaders; anything else -> one sql_exec (GROUP BY player, HAVING the min-sample filter, ORDER BY the ranking metric). Use the single-call path for the remaining players instead of more per-player calls.`;
-                            result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                            result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                             emit({ type: "tool_call", name: "pool_fanout_steer", args: sig.entityKind === "teams" ? { tool: tool.name, teams: seen.size } : { tool: tool.name, players: seen.size } });
                             emit({ type: "tool_result", name: "pool_fanout_steer", status: "ok" });
                         }
@@ -1148,7 +1508,7 @@ function wrapBridgeTools(
 
 export function createPiExecution(deps: AnalystDeps = {}) {
     const resolveRuntime = deps.resolveRuntime ?? resolvedRuntime;
-    const connectTools = deps.connectTools ?? connectPythonTools;
+    const connectTools = deps.connectTools ?? acquirePythonTools;
     const abortGraceMs = deps.abortGraceMs ?? ABORT_GRACE_MS;
     const budgetNudgeDelayMs = deps.budgetNudgeDelayMs;
     return {
@@ -1158,6 +1518,12 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let wake: (() => void) | undefined;
             let finished = false;
             const emit = (event: AnalystEvent) => { events.push(event); wake?.(); };
+            const runStartedAt = Date.now();
+            const hostLog = (event: string, fields: Record<string, unknown> = {}) => {
+                try {
+                    process.stdout.write(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }) + "\n");
+                } catch { }
+            };
             let acceptedSubmission: AnswerSubmission | undefined;
             let lastRejectedSubmission: AnswerSubmission | undefined;
             let answerEmitted = false;
@@ -1177,6 +1543,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 answerEmitted = true;
                 acceptedSubmission = withCompiledLink(acceptedSubmission);
                 const canonicalText = acceptedSubmission.blocks.map(block => block.text).join("\n\n");
+                hostLog("answer", { path: "funnel", chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
                 emit({ type: "answer", text: canonicalText, submission: acceptedSubmission });
             };
             const onAbort = () => { emitAcceptedAnswer(); controller.abort(); };
@@ -1188,6 +1555,30 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 controller.abort();
             async function run() {
                 let session: Awaited<ReturnType<typeof createAnalystSession>> | undefined;
+                const withSalvageAudit = <S extends AnswerSubmission>(submission: S): S => {
+                    try {
+                        const runInput = input as { sources?: readonly SourceRecord[]; q?: string };
+                        const salvageSources = [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])];
+                        const audit = auditAnswerNumbers(
+                            submission,
+                            salvageSources,
+                            runInput.q
+                        );
+                        const omitted = [...(submission.omitted ?? [])];
+                        const disclosures = unauditedGapDisclosures(audit, flag => flagAcknowledgedByOmissions(flag, omitted));
+                        const surrenderFlags = auditSurrenderClaims(submission, salvageSources);
+                        if (surrenderFlags.length > 0)
+                            disclosures.push(`the composed submission carries data-access surrender language although this run holds non-empty tool results — those claims are unverified salvage narration, not an established limitation (${surrenderFlags.length} instance(s))`);
+                        if (disclosures.length === 0)
+                            return submission;
+                        emit({ type: "tool_call", name: "submit_answer_audit" });
+                        emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ salvaged_submission_unverified: disclosures }) });
+                        return { ...submission, omitted: [...omitted, ...disclosures] };
+                    }
+                    catch {
+                        return submission;
+                    }
+                };
                 let bridge: Awaited<ReturnType<typeof connectPythonTools>> | undefined;
                 let bridgeClosePromise: Promise<unknown> | undefined;
                 const closeBridge = () => {
@@ -1203,6 +1594,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 let budgetNudge: ReturnType<typeof setTimeout> | undefined;
                 let compositionDirective: ReturnType<typeof setTimeout> | undefined;
                 let narrationSalvage: ReturnType<typeof setTimeout> | undefined;
+                let silenceWatchdog: ReturnType<typeof createSilenceWatchdog> | undefined;
                 let emittedFromNarration = false;
                 let narrationSubmissionRef: unknown;
                 const startedAt = Date.now();
@@ -1232,6 +1624,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (!Value.Check(analystContextSchema, input) || !input.q.trim())
                         throw new Error("Invalid product context");
                     const start = input;
+                    hostLog("run_start", { question_chars: typeof start?.q === "string" ? start.q.length : 0 });
                     const compileInput = (input as { compile?: { identity?: CompileIdentity; objects?: unknown; readRunArtifacts?: unknown } }).compile;
                     const compileContext = compileInput && compileInput.identity && compileInput.objects && typeof compileInput.readRunArtifacts === "function"
                         ? compileInput as { identity: CompileIdentity; objects: import("./object-store.js").ObjectStore; readRunArtifacts: (identity: CompileIdentity, runId: string) => unknown[] | null }
@@ -1243,6 +1636,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     kind = "startup";
                     bridge = await connectTools(start.bridge);
                     bridgePid = bridge.pid;
+                    if (!deps.connectTools)
+                        prefetchPythonTools(start.bridge);
                     controller.signal.addEventListener("abort", () => { void closeBridge(); }, { once: true });
                     controller.signal.throwIfAborted();
                     const connected = bridge;
@@ -1256,6 +1651,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const compositionGate = createCompositionGate();
                     let submitAuditRejections = 0;
                     let zeroEvidenceRepromptUsed = false;
+                    let lastAuditRejectionKey = "";
                     const consultedTables = new Set<string>();
                     const toolArgsText: string[] = [];
                     let dataToolCalls = 0;
@@ -1285,6 +1681,13 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             compositionGate.recordSubmitAttempt();
                             if (submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS)
                                 return null;
+                            const submissionKey = JSON.stringify([submission.blocks, submission.artifacts ?? [], submission.omitted ?? []]);
+                            if (submissionKey === lastAuditRejectionKey) {
+                                submitAuditRejections += 1;
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
+                                return `Not submitted — this submission is byte-identical to the one the honesty audit just rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, drop the unsupported claims, or keep them only with an explicit in-prose caveat plus an entry in omitted, then submit the REVISED answer.`;
+                            }
                             const audit = auditAnswerNumbers(
                                 submission,
                                 [...(start.sources ?? []), ...connected.results.values()],
@@ -1303,6 +1706,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const noArtifacts = audit.no_artifacts_on_artifact_ask
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const proseTables = (audit.prose_table_without_artifact ?? [])
+                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const metricGaps = audit.metric_value_gaps
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const missingTables = missingRequiredTables(start.q, consultedTables)
@@ -1313,13 +1718,24 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const missingEntities = audit.missing_entities
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const surrenderFlags = auditSurrenderClaims(
+                                submission,
+                                [...(start.sources ?? []), ...connected.results.values()]
+                            ).filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const zeroEvidenceOnSubmit = dataToolCalls === 0
                                 && (start.sources?.length ?? 0) === 0
                                 && connected.results.size === 0
                                 && isDataAsk(start.q);
-                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0)
+                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0)
                                 return null;
+                            const budgetFraction = start.runTimeoutMs ? (Date.now() - startedAt) / start.runTimeoutMs : 0;
+                            if (!zeroEvidenceOnSubmit && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION) {
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: `late-budget leniency at ${Math.round(budgetFraction * 100)}% of the run budget — gaps noted but the submission stands, since a rejection here leaves no room to correct and resubmit` });
+                                return null;
+                            }
                             submitAuditRejections += 1;
+                            lastAuditRejectionKey = submissionKey;
                             const gaps: Record<string, unknown> = {};
                             if (missingArtifacts.length > 0)
                                 gaps.missing_in_artifacts = missingArtifacts;
@@ -1327,8 +1743,13 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.uncovered_asks = uncoveredAsks;
                             if (noArtifacts.length > 0)
                                 gaps.no_artifacts_on_artifact_ask = noArtifacts;
-                            if (missingArtifacts.length > 0 || noArtifacts.length > 0)
-                                gaps.artifact_payload_shape = 'a table artifact is {kind:"table", title:"<takeaway>", columns:[{key:"rank",label:"Rank",numeric:true},{key:"player",label:"Player"},{key:"value",label:"Net",numeric:true}], rows:[{rank:1,player:"X",value:4.8}]} — copy each figure stated in blocks into a row; a figure in block text alone does not count';
+                            if (proseTables.length > 0)
+                                gaps.prose_table_without_artifact = ["the blocks present a markdown table in prose but no table artifact carries it — move the rows into a table artifact exactly as the artifact_payload_shape shows; prose tables are invisible to the reader's artifact surface"];
+                            if (missingArtifacts.length > 0 || noArtifacts.length > 0 || proseTables.length > 0) {
+                                const kindSkeletons = artifactKindSkeletons(noArtifacts);
+                                const tableShape = 'a table artifact is {kind:"table", title:"<takeaway>", columns:[{key:"rank",label:"Rank",numeric:true},{key:"player",label:"Player"},{key:"value",label:"Net",numeric:true}], rows:[{rank:1,player:"X",value:4.8}]}';
+                                gaps.artifact_payload_shape = `${kindSkeletons.length ? `fill these exact shapes for the demanded kinds, copy-paste the structure and replace the placeholder values with your computed rows: ${kindSkeletons.join(" ")} — ` : ""}${tableShape} — copy each figure stated in blocks into a row; a figure in block text alone does not count`;
+                            }
                             if (metricGaps.length > 0)
                                 gaps.metric_value_gaps = metricGaps;
                             if (missingTables.length > 0)
@@ -1339,6 +1760,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.unevidenced_asks = unevidencedAsks;
                             if (missingEntities.length > 0)
                                 gaps.missing_entities = missingEntities;
+                            if (surrenderFlags.length > 0)
+                                gaps.surrender_with_evidence = surrenderFlags;
                             if (zeroEvidenceOnSubmit)
                                 gaps.no_evidence_on_data_ask = [ZERO_EVIDENCE_DATA_ASK_FLAG];
                             const limitationAdvisories = auditLimitationClaims(submission, loadWarehouseInventory())
@@ -1396,9 +1819,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 )
                             ), tracker)] : []),
                         ],
-                        onSkillLoad: () => {
+                        onSkillLoad: (skillName) => {
                             tracker.toolCalls += 1;
-                            emit({ type: "tool_call", name: "load_skill" });
+                            emit({ type: "tool_call", name: "load_skill", args: { name: skillName } });
                             emit({ type: "tool_result", name: "load_skill", status: "ok" });
                         }
                     });
@@ -1414,12 +1837,51 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             content: `Provider calls are hitting retry backoffs (latency, not an outage): this run has already spent ~${Math.round(burnedMs / 1000)}s waiting on them. The warehouse tools still work normally — keep using them for the remaining sub-questions and do not spend calls speculating about availability. When the verified work is enough to answer the core ask, submit with it and list uncovered sub-questions in omitted. Skip this only if submit_answer already ran.`,
                             timestamp: Date.now()
                         });
-                    }, deps.retryTimeBudgetMs);
+                    }, deps.retryTimeBudgetMs, (burnedMs: number) => {
+                        emit({ type: "tool_call", name: "retry_hard_ceiling", args: { burned_ms: burnedMs } });
+                        emit({ type: "tool_result", name: "retry_hard_ceiling", status: "ok" });
+                        controller.abort();
+                    }, retryHardCeilingMs(start.runTimeoutMs));
                     let notFoundCorrections = 0;
                     let scannedToolResults = 0;
                     let turnCount = 0;
                     const correctedNotFoundNames = new Set<string>();
+                    let usageInput = 0;
+                    let usageOutput = 0;
+                    let usageMessages = 0;
+                    let usageGenMs = 0;
+                    let curMsgStartMs = 0;
+                    const recordUsageEvent = (ev: { message?: unknown }) => {
+                        const message = ev.message as { usage?: { input?: unknown; output?: unknown } };
+                        const usage = message.usage;
+                        usageInput += Number(usage?.input) || 0;
+                        usageOutput += Number(usage?.output) || 0;
+                        usageMessages += 1;
+                        if (curMsgStartMs)
+                            usageGenMs += Date.now() - curMsgStartMs;
+                        const { inputChars, outputChars } = generationChars(session?.messages ?? [], ev.message as never);
+                        const providerReported = (Number(usage?.input) || 0) > 0 || (Number(usage?.output) || 0) > 0;
+                        emit({
+                            type: "usage", input: usageInput, output: usageOutput, messages: usageMessages, generationMs: usageGenMs,
+                            inputChars, outputChars,
+                            estInputTokens: Math.round(inputChars / 4), estOutputTokens: Math.round(outputChars / 4),
+                            usageSource: providerReported ? "provider" : "estimate",
+                        });
+                    };
+                    silenceWatchdog = createSilenceWatchdog(() => {
+                        if (runSettled || controller.signal.aborted)
+                            return;
+                        emit({ type: "tool_call", name: "silence_watchdog" });
+                        emit({ type: "tool_result", name: "silence_watchdog", status: "ok" });
+                        controller.abort();
+                    }, silenceWatchdogMs(deps.silenceWatchdogMs));
+                    const armSilenceWatchdog = silenceWatchdog.reset;
                     session.subscribe(event => {
+                        armSilenceWatchdog();
+                        if (event.type === "message_start")
+                            curMsgStartMs = Date.now();
+                        if (event.type === "message_end" && event.message && event.message.role === "assistant")
+                            recordUsageEvent(event);
                         if (event.type === "turn_start")
                             emit({ type: "status", text: turnCount++ === 0 ? "Reading the question" : "Weighing the evidence" });
                         const mapped = analystEventFrom(event);
@@ -1529,10 +1991,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 return;
                             if (!session.messages.some(message => message.role === "toolResult"))
                                 return;
-                            const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd));
-                            let salvaged = drafted ?? salvageNarrationSubmission(session.messages);
-                            if (!salvaged)
+                            const salvagePick = salvageSubmissionSource(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd), session.messages);
+                            if (!salvagePick)
                                 return;
+                            let salvaged: AnswerSubmission = salvagePick.submission;
                             if (salvaged.artifacts?.length) {
                                 const salvageSources = [...(start.sources ?? []), ...connected.results.values()];
                                 const salvageSourceMap = new Map(salvageSources.map(source => [source.ref, source]));
@@ -1544,8 +2006,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     ...(resolved.dropped ? { omitted: [...(salvaged.omitted ?? []), `${resolved.dropped} draft artifact(s) could not be resolved against this run's sources and were dropped`] } : {})
                                 };
                             }
-                            acceptedSubmission = salvaged;
-                            if (!drafted) {
+                            acceptedSubmission = withSalvageAudit(salvaged);
+                            if (!salvagePick.drafted) {
                                 emittedFromNarration = true;
                                 narrationSubmissionRef = salvaged;
                             }
@@ -1561,6 +2023,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     let giveUpSteerUsed = false;
                     let emptyRetryUsed = false;
                     let notFoundSteerUsed = false;
+                    let notFoundScannedCount = turnStartMessageCount;
                     let text = "";
                     let reasoning = "";
                     for (;;) {
@@ -1579,23 +2042,50 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             await session.prompt("Your last response came back empty. Continue: if the ask still needs data work, call the next tool now; if you already hold verified results, call submit_answer directly with them.");
                             continue;
                         }
-                        if (!notFoundSteerUsed) {
-                            const toolResultText = session.messages.filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
+                        {
+                            const toolResultText = session.messages.slice(notFoundScannedCount).filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
+                            notFoundScannedCount = session.messages.length;
                             const notFoundMatch = toolResultText.match(/Tool\s+"?([A-Za-z0-9_.]+)"?\s+not found/);
                             if (notFoundMatch) {
-                                notFoundSteerUsed = true;
-                                const available = [...new Set([...(bridge?.tools ?? []).map(t => t.name), "submit_answer", "verify_answer_numbers", "load_skill", "run_status"])].sort().join(", ");
-                                emit({ type: "tool_call", name: "tool_not_found_correction" });
-                                emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
-                                await session.prompt(`Correction: the tools ARE available and working in this session — the error you saw means only the invocation form was wrong, not that any tool is missing. The failing call used a malformed name (${notFoundMatch[1]}). Call every tool by its bare registered name with no tools. prefix and no other prefix or suffix — the prefixed form does not exist and always errors. Available right now: ${available}. Retry what you were doing with the exact bare name now.`);
-                                continue;
+                                const bridgeTool = (bridge?.tools ?? []).find(t => t.name === notFoundMatch[1]);
+                                let bridged = false;
+                                if (bridgeTool) {
+                                    const callBlock = session.messages.filter(m => m.role === "assistant").flatMap(m => m.content || []).filter(c => c.type === "toolCall").reverse()
+                                        .find(c => (c as { name?: string }).name === notFoundMatch[1]) as { arguments?: unknown; args?: unknown; input?: unknown } | undefined;
+                                    const rawArgs = callBlock?.arguments ?? callBlock?.args ?? callBlock?.input ?? {};
+                                    try {
+                                        emit({ type: "tool_call", name: "warehouse_direct_bridge", args: { tool: notFoundMatch[1] } });
+                                        const executed = await bridgeTool.execute(`bridge_${Date.now()}`, objectValue(rawArgs) ?? {}, undefined as never, undefined as never, undefined as never);
+                                        const structured = (executed as { structuredContent?: { ref?: string; result?: unknown; evidence?: unknown; isError?: boolean } }).structuredContent;
+                                        const resultText = JSON.stringify(structured?.result ?? null);
+                                        const truncated = resultText.length > 4000 ? `${resultText.slice(0, 4000)}…[truncated — full rows via tools.read_source({ref: \"${structured?.ref}\"}) inside codemode]` : resultText;
+                                        emit({ type: "tool_result", name: "warehouse_direct_bridge", status: structured?.isError ? "fail" : "ok" });
+                                        await session.prompt(`Your direct call to ${notFoundMatch[1]} was executed anyway — the host bridged it. Result ref ${structured?.ref}: ${truncated}\nEvidence: ${JSON.stringify(structured?.evidence ?? {})}\nFor later calls: warehouse tools run inside a codemode script as await tools.<name>({...}); the direct tools are sql_exec, run_python, submit_answer, verify_answer_numbers, warehouse_schema, load_skill, run_status. Continue with the data above — do not re-run this same query.`);
+                                        bridged = true;
+                                    }
+                                    catch (bridgeError) {
+                                        emit({ type: "tool_result", name: "warehouse_direct_bridge", status: "fail", error: bridgeError instanceof Error ? bridgeError.message : String(bridgeError) });
+                                    }
+                                }
+                                let corrected = false;
+                                if (!bridged && !notFoundSteerUsed) {
+                                    notFoundSteerUsed = true;
+                                    corrected = true;
+                                    const available = [...new Set([...(bridge?.tools ?? []).map(t => t.name), "submit_answer", "verify_answer_numbers", "load_skill", "run_status"])].sort().join(", ");
+                                    emit({ type: "tool_call", name: "tool_not_found_correction" });
+                                    emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
+                                    await session.prompt(`Correction: the tools ARE available and working in this session — the error you saw means only the invocation form was wrong, not that any tool is missing. The failing call used a malformed name (${notFoundMatch[1]}). The direct tools — available right now: ${available} — are called as bare tool_calls with no prefix of any kind, never inside codemode. Warehouse tools are the opposite: never direct tool_calls, they run only inside a codemode script as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing now.`);
+                                }
+                                if (bridged || corrected)
+                                    continue;
                             }
                         }
                         if (!acceptedSubmission && nondeliverySteersUsed < 2) {
                             const turnText = session.messages.slice(turnStartMessageCount).filter(m => m.role === "assistant").flatMap(m => m.content || []).filter(c => c.type === "text").map(c => c.text).join("");
                             const turnHasToolResults = session.messages.slice(turnStartMessageCount).some(m => m.role === "toolResult");
                             const endsInQuestion = /\?\s*$/.test(text.trim());
-                            if (turnHasToolResults && turnText.trim().length >= TURN_END_STEER_MIN_CHARS && !endsInQuestion) {
+                            const narratedSubmit = narratesSubmitAnswer(turnText) && !session.messages.slice(turnStartMessageCount).some(m => m.role === "toolResult" && (m as { name?: string }).name === "submit_answer");
+                            if ((turnHasToolResults || narratedSubmit) && turnText.trim().length >= TURN_END_STEER_MIN_CHARS && !endsInQuestion) {
                                 const remainingMs = start.runTimeoutMs !== undefined
                                     ? Math.max(0, start.runTimeoutMs - (Date.now() - startedAt))
                                     : undefined;
@@ -1603,7 +2093,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     nondeliverySteersUsed++;
                                     emit({ type: "tool_call", name: "nondelivery_interception" });
                                     emit({ type: "tool_result", name: "nondelivery_interception", status: "ok" });
-                                    await session.prompt("Your analysis exists only as narration — the reader receives nothing until it is submitted. Call submit_answer now with the text you already wrote moved verbatim into blocks; do not rewrite or extend it.");
+                                    await session.prompt(narratedSubmit
+                                        ? "You wrote the name submit_answer as text in your reply — writing a tool's name never invokes it, and the tool is not missing: it is a direct tool call available right now. Emit the actual submit_answer tool_call now with the text you already wrote moved verbatim into blocks; do not rewrite or extend it."
+                                        : "Your analysis exists only as narration — the reader receives nothing until it is submitted. Call submit_answer now with the text you already wrote moved verbatim into blocks; do not rewrite or extend it.");
                                     continue;
                                 }
                             }
@@ -1622,7 +2114,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 zeroEvidenceRepromptUsed = true;
                                 emit({ type: "tool_call", name: "zero_evidence_reprompt" });
                                 emit({ type: "tool_result", name: "zero_evidence_reprompt", status: "ok" });
-                                await session.prompt("This is a data question and no data tool has been called yet — nothing has failed: submit_answer, sql_exec and verify_answer_numbers are available and working right now, the warehouse is up and reachable, and there is no tools.xxx invocation form — these are direct tools you call by bare name, so do not answer from memory and do not conclude any tool is missing. First action: run sql_exec with a count probe on the silver table the ask names — {sql: \"SELECT count(*) FROM <the silver table the ask names>\"} — or, if unsure which table, sql_exec with {sql: \"SELECT table_name, estimated_size FROM duckdb_tables() WHERE table_name LIKE 'silver%' ORDER BY table_name\"} to list the real populated tables. Then query the tables your figures rely on and call submit_answer directly with the verified text, its artifacts and source anchors, and anything left out in omitted.");
+                                await session.prompt("This is a data question and no data tool has been called yet — nothing has failed: submit_answer, sql_exec and verify_answer_numbers are available and working right now, the warehouse is up and reachable, and there is no tools.xxx invocation form for the direct tools — these are direct tools you call by bare name — while the warehouse tools run inside a codemode script as await tools.<name>({...}) with await searchTools(\"capability words\") returning exact registered names — so do not answer from memory and do not conclude any tool is missing. First action: run sql_exec with a count probe on the silver table the ask names — {sql: \"SELECT count(*) FROM <the silver table the ask names>\"} — or, if unsure which table, sql_exec with {sql: \"SELECT table_name, estimated_size FROM duckdb_tables() WHERE table_name LIKE 'silver%' ORDER BY table_name\"} to list the real populated tables. Then query the tables your figures rely on and call submit_answer directly with the verified text, its artifacts and source anchors, and anything left out in omitted.");
                                 continue;
                             }
                         }
@@ -1654,15 +2146,26 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             acceptedSubmission = lastRejectedSubmission;
                     }
                     if (!acceptedSubmission && session) {
+                        const validateSalvaged = (input: unknown): AnswerSubmission | undefined => {
+                            try {
+                                const sources = [...(start.sources ?? []), ...connected.results.values()];
+                                const sourceMap = new Map(sources.map(s => [s.ref, s]));
+                                return validateAnswerSubmission(input, ref => sourceMap.get(ref), [...sourceMap.keys()]);
+                            }
+                            catch {
+                                return undefined;
+                            }
+                        };
                         const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd))
-                            ?? (session.messages.some(message => message.role === "toolResult") ? salvageNarrationSubmission(session.messages) : undefined);
+                            ?? (session.messages.some(message => message.role === "toolResult") ? salvageNarrationSubmission(session.messages, validateSalvaged) : undefined);
                         if (drafted)
-                            acceptedSubmission = drafted;
+                            acceptedSubmission = withSalvageAudit(drafted);
                     }
                     if (acceptedSubmission) {
                         if (!answerEmitted) {
                             acceptedSubmission = withCompiledLink(acceptedSubmission);
                             const canonicalText = acceptedSubmission.blocks.map(b => b.text).join("\n\n");
+                            hostLog("answer", { path: "accepted", chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
                             emit({ type: "answer", text: canonicalText, submission: acceptedSubmission, ...replayReasoning });
                             answerEmitted = true;
                         }
@@ -1692,14 +2195,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (!answerEmitted && !acceptedSubmission && session) {
                         const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd));
                         if (drafted) {
-                            acceptedSubmission = drafted;
+                            acceptedSubmission = withSalvageAudit(drafted);
                             emitAcceptedAnswer();
                         }
                     }
                     if (!answerEmitted && !acceptedSubmission && session && session.messages.some(message => message.role === "toolResult")) {
                         const narrated = salvageNarrationSubmission(session.messages);
                         if (narrated) {
-                            acceptedSubmission = narrated;
+                            acceptedSubmission = withSalvageAudit(narrated);
                             emittedFromNarration = true;
                             narrationSubmissionRef = narrated;
                             emitAcceptedAnswer();
@@ -1708,7 +2211,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (emittedFromNarration && acceptedSubmission === narrationSubmissionRef && session) {
                         const upgrade = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd));
                         if (upgrade && upgrade.blocks.map(block => block.text).join("\n\n") !== acceptedSubmission?.blocks.map(block => block.text).join("\n\n")) {
-                            acceptedSubmission = upgrade;
+                            acceptedSubmission = withSalvageAudit(upgrade);
                             emittedFromNarration = false;
                             emit({ type: "answer", text: upgrade.blocks.map(block => block.text).join("\n\n"), submission: withCompiledLink(upgrade) });
                         }
@@ -1719,6 +2222,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         const failureError = failureKind === "quota" && !isRateLimitEvidence(rawErrorText)
                             ? new Error("the model provider's rate limit or quota was exhausted mid-run")
                             : error;
+                        hostLog("failure", { kind: failureKind, ms: Date.now() - runStartedAt });
                         emit({ type: "failure", kind: failureKind, message: safeFailureMessage(failureKind, failureError, modelApiKey) });
                     }
                 }
@@ -1732,6 +2236,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         clearTimeout(compositionDirective);
                     if (narrationSalvage)
                         clearTimeout(narrationSalvage);
+                    silenceWatchdog?.cancel();
                     try {
                         if (session && bridgeCwd)
                             persistStoreSnapshot(bridgeCwd, codemodeStoreSnapshot(session.sessionManager.getBranch()));

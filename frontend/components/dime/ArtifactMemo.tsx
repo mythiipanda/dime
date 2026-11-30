@@ -1,6 +1,5 @@
 "use client";
 
-import { Button } from "@/components/ds/Button";
 import { memoToMarkdown, type MemoArtifactPayload } from "@/lib/dime-stream";
 
 function fileSlug(title: string): string {
@@ -37,10 +36,10 @@ export default function ArtifactMemo({ artifact }: { artifact: MemoArtifactPaylo
     </div>
     <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
       <p className="break-words text-xs text-ink-3">{artifact.footnote || "Section citations reference queried source rows."}</p>
-      <div className="flex gap-2">
-        <Button size="sm" variant="quiet" aria-label={`Download ${artifact.title} as markdown`} onClick={downloadMd}>Markdown</Button>
-        <Button size="sm" variant="quiet" aria-label={`Download ${artifact.title} as PDF`} onClick={downloadPdf}>PDF</Button>
-      </div>
+      <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+        <button type="button" aria-label={`Download ${artifact.title} as markdown`} onClick={downloadMd} className="text-[11.5px] text-ink-3 underline decoration-line underline-offset-2 transition-colors hover:text-ink">markdown</button>
+        <button type="button" aria-label={`Download ${artifact.title} as PDF`} onClick={downloadPdf} className="text-[11.5px] text-ink-3 underline decoration-line underline-offset-2 transition-colors hover:text-ink">pdf</button>
+      </span>
     </div>
   </div>;
 }

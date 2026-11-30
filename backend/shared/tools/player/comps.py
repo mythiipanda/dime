@@ -2,6 +2,7 @@ import sys
 from typing import Any
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -445,7 +446,7 @@ def get_era_comps(player_id: str | int, season: str | None = None, k: int = 5,
         return {"tool": "get_era_comps", "ok": False,
                 "error": f"warehouse unavailable: {exc}"[:240]}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_player_seasons" not in tables:
             return {"tool": "get_era_comps", "ok": False,
                     "error": "silver_hist_player_seasons not loaded; era comps unavailable"}

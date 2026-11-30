@@ -1,12 +1,13 @@
 import { BACKEND, ModelsResponse } from "./chat";
+import { humanDate } from "./provenance";
 
-export const SEASON = "2025-26";
+const SEASON = "2025-26";
 
 export function apiPath(p: string): string {
   return `/api${p}`;
 }
 
-export interface GameRow {
+interface GameRow {
   HOME_TEAM_ABBREVIATION?: string;
   VISITOR_TEAM_ABBREVIATION?: string;
   HOME_TEAM_PTS?: number | null;
@@ -14,7 +15,7 @@ export interface GameRow {
   GAME_STATUS_TEXT?: string;
 }
 
-export interface TodayMover {
+interface TodayMover {
   PLAYER?: string;
   TEAM?: string;
   RANK_CHANGE?: string;
@@ -22,7 +23,7 @@ export interface TodayMover {
   note?: string;
 }
 
-export interface TeamStreak {
+interface TeamStreak {
   TEAM?: string;
   W?: number;
   L?: number;
@@ -30,7 +31,7 @@ export interface TeamStreak {
   GAMES?: number;
 }
 
-export interface TodayRows {
+interface TodayRows {
   last_night: GameRow[];
   tonight: GameRow[];
   movers: TodayMover[];
@@ -51,14 +52,14 @@ interface WatchSnapshot {
   record?: string | null;
 }
 
-export interface WatchItem {
+interface WatchItem {
   entity_type: "player" | "team";
   entity_id: string;
   added_at?: string;
   snapshot: WatchSnapshot;
 }
 
-export interface Mover {
+interface Mover {
   player?: string;
   team?: string;
   rank_base?: number;
@@ -69,14 +70,14 @@ export interface Mover {
   pts_change?: number;
 }
 
-export interface NewEntry {
+interface NewEntry {
   player?: string;
   team?: string;
   pts?: number;
   rank?: number;
 }
 
-export interface MoversRows {
+interface MoversRows {
   climbers: Mover[];
   fallers: Mover[];
   new_entries: NewEntry[];
@@ -112,63 +113,10 @@ async function getEnvelope<T>(path: string): Promise<T> {
   return rows;
 }
 
-export function getToday(season = SEASON): Promise<TodayRows> {
-  return getEnvelope<TodayRows>(
-    apiPath(`/today?season=${encodeURIComponent(season)}`),
-  );
-}
 
-export function getWatchlist(season = SEASON): Promise<WatchItem[]> {
-  return getEnvelope<WatchItem[]>(
-    apiPath(`/watchlist?season=${encodeURIComponent(season)}`),
-  );
-}
 
-export async function addWatchlist(
-  entity_type: "player" | "team",
-  entity_id: string,
-  season = SEASON,
-): Promise<boolean> {
-  const res = await fetch(`${BACKEND}${apiPath("/watchlist")}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ entity_type, entity_id, season }),
-  });
-  if (!res.ok) throw new Error(`add failed: ${res.status}`);
-  const data = (await res.json()) as {
-    ok?: boolean;
-    rows?: { added?: boolean };
-    error?: string;
-  };
-  if (data && data.ok === false) throw new Error(data.error || "add failed");
-  bustEnvelopeCache("/watchlist");
-  return Boolean(data.rows?.added);
-}
 
-export async function removeWatchlist(
-  entity_type: "player" | "team",
-  entity_id: string,
-): Promise<boolean> {
-  const q = new URLSearchParams({ entity_type, entity_id });
-  const res = await fetch(`${BACKEND}${apiPath(`/watchlist?${q.toString()}`)}`, {
-    method: "DELETE",
-  });
-  if (!res.ok) throw new Error(`remove failed: ${res.status}`);
-  const data = (await res.json()) as {
-    ok?: boolean;
-    rows?: { removed?: boolean };
-    error?: string;
-  };
-  if (data && data.ok === false) throw new Error(data.error || "remove failed");
-  bustEnvelopeCache("/watchlist");
-  return Boolean(data.rows?.removed);
-}
 
-export function getMovers(season = SEASON, days = 7): Promise<MoversRows> {
-  return getEnvelope<MoversRows>(
-    apiPath(`/movers?season=${encodeURIComponent(season)}&days=${days}`),
-  );
-}
 
 export interface FreshRow {
   table: string;
@@ -403,7 +351,7 @@ export async function postChatStream(
   handlers.onDone();
 }
 
-export function datasetUrl(
+function datasetUrl(
   name: string,
   params: Record<string, string>,
   fmt: string,
@@ -581,37 +529,13 @@ export interface PlayerHit {
   name: string;
 }
 
-export interface DebateCardRows {
+interface DebateCardRows {
   path: string;
   players: string[];
   url: string;
 }
 
-export async function getDebateCard(
-  a: string,
-  b: string,
-  season = SEASON,
-  topic?: string,
-): Promise<DebateCardRows> {
-  const q = new URLSearchParams({ a, b, season });
-  if (topic) q.set("topic", topic);
-  const res = await fetch(`${BACKEND}${apiPath(`/debate-card?${q.toString()}`)}`);
-  if (!res.ok) throw new Error(`debate card failed: ${res.status}`);
-  const data = (await res.json()) as {
-    ok?: boolean;
-    rows?: DebateCardRows;
-    error?: string;
-  };
-  if (data.ok === false || !data.rows)
-    throw new Error(data.error || "debate card failed");
-  return data.rows;
-}
 
-export function debateFileUrl(pathOrUrl: string): string {
-  if (pathOrUrl.startsWith("http")) return pathOrUrl;
-  if (pathOrUrl.startsWith("/")) return `${BACKEND}${pathOrUrl}`;
-  return `${BACKEND}${apiPath(`/debate-card/file?name=${encodeURIComponent(pathOrUrl)}`)}`;
-}
 
 export async function resolvePlayers(q: string, limit = 4): Promise<PlayerHit[]> {
   try {
@@ -630,12 +554,12 @@ export async function resolveFirstPlayerId(q: string): Promise<number | null> {
   return hit ? hit.id : null;
 }
 
-export interface ResolvePlayerRow {
+interface ResolvePlayerRow {
   id: number;
   full_name: string;
 }
 
-export interface ResolveTeamRow {
+interface ResolveTeamRow {
   id: number;
   full_name: string;
   abbreviation?: string | null;
@@ -646,46 +570,8 @@ interface ResolveHits {
   teams: ResolveTeamRow[];
 }
 
-export async function resolveEntities(q: string, limit = 4): Promise<ResolveHits> {
-  try {
-    const res = await fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(q)}`)}`);
-    const data = (await res.json()) as unknown;
-    if (typeof data !== "object" || data === null || !("rows" in data)) return { players: [], teams: [] };
-    const rows = (data as {
-      rows: {
-        players?: { id: number; full_name: string }[];
-        teams?: { id: number; full_name: string; abbreviation?: string }[];
-      };
-    }).rows;
-    return {
-      players: (rows.players || []).slice(0, limit).map((v) => ({ id: v.id, full_name: v.full_name })),
-      teams: (rows.teams || []).slice(0, limit).map((v) => ({
-        id: v.id,
-        full_name: v.full_name,
-        abbreviation: typeof v.abbreviation === "string" && v.abbreviation ? v.abbreviation : null,
-      })),
-    };
-  } catch {
-    return { players: [], teams: [] };
-  }
-}
 
-export function getQueryParam(key: string): string | null {
-  if (typeof window === "undefined") return null;
-  return new URLSearchParams(window.location.search).get(key);
-}
 
-export function setQueryParam(key: string, value: string, push = false) {
-  if (typeof window === "undefined") return;
-  const sp = new URLSearchParams(window.location.search);
-  if (value) sp.set(key, value);
-  else sp.delete(key);
-  const qs = sp.toString();
-  const url = window.location.pathname + (qs ? `?${qs}` : "");
-  const cur = window.location.pathname + window.location.search;
-  if (url === cur) return;
-  window.history[push ? "pushState" : "replaceState"](null, "", url);
-}
 
 interface CitationInput {
   title?: string;
@@ -695,19 +581,4 @@ interface CitationInput {
   qualification?: string;
   coverage?: string;
   warnings?: string[];
-}
-
-export function buildCitation(c: CitationInput): string {
-  const bits = [
-    c.title || "NBA data",
-    `via ${c.source || "dime warehouse"}`,
-    c.season ? `covering ${c.season}` : "",
-    c.fetchedAt ? `fetched ${String(c.fetchedAt).slice(0, 10)}` : "",
-  ].filter(Boolean);
-  const limitations = [c.qualification, c.coverage, ...(c.warnings ?? [])]
-    .filter(Boolean);
-  const suffix = limitations.length > 0
-    ? `. Limits: ${limitations.join(" ")}`
-    : "";
-  return `${bits.join(", ")} — Dime NBA Analyst${suffix}`;
 }

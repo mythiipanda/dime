@@ -2508,7 +2508,7 @@ test("cap-ask web_search gets one warehouse steer, never blocks the call", async
   }
 });
 
-test("cap-ask does not steer web calls on non-cap questions", async () => {
+test("warehouse steer does not fire on web calls for non-data questions", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "dime-cap-steer-off-"));
   const agentDir = join(cwd, "agent");
   await mkdir(agentDir, { recursive: true });
@@ -2554,10 +2554,65 @@ test("cap-ask does not steer web calls on non-cap questions", async () => {
   });
   try {
     const events = [];
-    for await (const event of pi.stream({ q: "What did the coach say about the rotation?", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd, env: {} } }))
+    for await (const event of pi.stream({ q: "What did the coach say after the game?", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd, env: {} } }))
       events.push(event);
     assert.equal(execCount, 1);
-    assert.equal(events.filter((e) => e.name === "cap_warehouse_steer").length, 0, "no steer on non-cap asks");
+    assert.equal(events.filter((e) => e.name === "cap_warehouse_steer").length, 0, "no steer on non-data asks");
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("warehouse steer fires on web calls for stat data asks", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-data-steer-on-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  let execCount = 0;
+  let turn = 0;
+  const runtime = await makeFixtureRuntime(agentDir, (model) => {
+    turn++;
+    const msg = turn === 1
+      ? {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "toolCall", id: "call-web", name: "codemode", arguments: { code: 'await tools.web_search({ q: "nba news" })' } }],
+        stopReason: "toolUse", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      }
+      : {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: msg.stopReason === "toolUse" ? "toolUse" : "stop", message: msg });
+    stream.end();
+    return stream;
+  });
+
+  const resultsMap = new Map();
+  const webTool = {
+    name: "web_search", label: "web_search", description: "search the web",
+    parameters: Type.Object({ q: Type.String() }),
+    async execute(callId) {
+      execCount++;
+      const ref = `src-web-${execCount}`;
+      const payload = { rows: [{ title: "hit" }] };
+      resultsMap.set(ref, { ref, callId, tool: "web_search", response: { content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent: payload, isError: false } });
+      return { content: [], details: undefined, structuredContent: { ref, tool: "web_search", result: payload, isError: false }, isError: false };
+    },
+  };
+  const mockBridge = { tools: [webTool], results: resultsMap, pid: 1006, close: async () => {} };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+  try {
+    const events = [];
+    for await (const event of pi.stream({ q: "How many points per game did Wembanyama average this season?", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd, env: {} } }))
+      events.push(event);
+    assert.equal(execCount, 1);
+    assert.equal(events.filter((e) => e.type === "tool_result" && e.name === "cap_warehouse_steer").length, 1, "steer fires once per run on data asks");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -3012,7 +3067,11 @@ test("guard chain does not steer or stop same-team lineup volume (dab-v1-189 con
     })) {
       events.push(event);
     }
-    assert.equal(execCount, N);
+    assert.equal(execCount, 7, "first seven calls execute; the eighth is fan-out blocked before execution");
+    assert.ok(
+      events.some((e) => e.type === "tool_call" && e.name === "fanout_block"),
+      "per-turn enumeration escalates to the fan-out block (dab-v1-189's ask is fully covered by two sql_exec sweeps over silver_hist_lineups, so blocking enumeration loses nothing)"
+    );
     assert.equal(
       events.filter((e) => e.type === "tool_call" && e.name === "pool_fanout_steer").length,
       0,
@@ -3099,4 +3158,151 @@ test("composition gate: directive is one-shot even if ignored", async () => {
   gate.noteEvidence();
   assert.equal(gate.fireDirective(), true);
   assert.equal(gate.fireDirective(), false);
+});
+
+function makeSingleToolBridge(toolName, resultsMap, execCounter) {
+  return {
+    tools: [
+      {
+        name: toolName,
+        label: toolName,
+        description: toolName,
+        parameters: Type.Object({}),
+        async execute(callId) {
+          execCounter.n++;
+          const ref = `src-${toolName}-${execCounter.n}`;
+          const payload = { rows: [{ x: 1 }] };
+          const record = {
+            ref,
+            callId,
+            tool: toolName,
+            response: {
+              content: [{ type: "text", text: JSON.stringify(payload) }],
+              structuredContent: payload,
+              isError: false,
+            },
+          };
+          resultsMap.set(ref, record);
+          return {
+            content: [],
+            details: undefined,
+            structuredContent: { ref, tool: toolName, result: payload, isError: false },
+            isError: false,
+          };
+        },
+      },
+    ],
+    results: resultsMap,
+    pid: 1006,
+    close: async () => {},
+  };
+}
+
+function makeRepeatingRuntime(agentDir, toolName, calls) {
+  let seqIdx = 0;
+  return makeFixtureRuntime(agentDir, (model) => {
+    if (seqIdx < calls) {
+      seqIdx++;
+      const code = `return await tools.${toolName}({ season: "2024-25", slice: ${seqIdx} });`;
+      const msg = {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "toolCall", id: `rep-${seqIdx}`, name: "codemode", arguments: { code } }],
+        stopReason: "toolUse", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "toolUse", message: msg });
+      stream.end();
+      return stream;
+    }
+    const msg = {
+      role: "assistant", api: model.api, provider: model.provider, model: model.id,
+      content: [{ type: "text", text: "final answer" }],
+      stopReason: "stop", timestamp: Date.now(),
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: "stop", message: msg });
+    stream.end();
+    return stream;
+  });
+}
+
+async function driveFixture(toolName, calls) {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-replay-mech-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const runtime = await makeRepeatingRuntime(agentDir, toolName, calls);
+  const execCounter = { n: 0 };
+  const resultsMap = new Map();
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => makeSingleToolBridge(toolName, resultsMap, execCounter),
+  });
+  const events = [];
+  try {
+    for await (const event of pi.stream({
+      q: "fixture sweep question",
+      history: [],
+      model: "fixture:fixture",
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd, env: {} },
+    })) {
+      events.push(event);
+    }
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+  return { events, execCount: execCounter.n };
+}
+
+test("repeated_tool_steer actually fires on the fourth same-tool call", async () => {
+  const { events } = await driveFixture("get_tracking_profile", 5);
+  assert.ok(
+    events.some((e) => e.type === "tool_call" && e.name === "repeated_tool_steer"),
+    "repeated_tool_steer fires on a real same-tool fan-out trigger"
+  );
+});
+
+test("data_pull_synth_steer actually fires at the data-pull threshold", async () => {
+  const { events } = await driveFixture("sql_exec", 13);
+  assert.ok(
+    events.some((e) => e.type === "tool_call" && e.name === "data_pull_synth_steer"),
+    "data_pull_synth_steer fires on a real data-pull trigger"
+  );
+});
+
+test("seasonCoverageNote confirms coverage for a present season on zero rows", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_gamelogs: { seasons: { "2020-21": 2500, "2021-22": 2560, "2025-26": 200 } } } };
+  const note = seasonCoverageNote("SELECT * FROM silver_hist_gamelogs WHERE TEAM='DET' AND _season='2021-22'", inventory);
+  assert.ok(note.includes("DOES carry"), note);
+  assert.ok(note.includes("2021-22"), note);
+  assert.ok(note.includes("never substitute"), note);
+});
+
+test("seasonCoverageNote flags a genuinely absent season with the coverage span", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_gamelogs: { seasons: { "2020-21": 2500, "2021-22": 2560 } } } };
+  const note = seasonCoverageNote("SELECT * FROM silver_hist_gamelogs WHERE _season='1995-96'", inventory);
+  assert.ok(note.includes("genuinely lacks"), note);
+  assert.ok(note.includes("1995-96"), note);
+  assert.ok(note.includes("2020-21..2021-22"), note);
+});
+
+test("seasonCoverageNote converts integer season form to the label", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_player_seasons: { seasons: { "2024-25": 600 } } } };
+  const note = seasonCoverageNote("SELECT * FROM silver_hist_player_seasons WHERE season = 2025", inventory);
+  assert.ok(note.includes("DOES carry"), note);
+  assert.ok(note.includes("2024-25"), note);
+});
+
+test("seasonCoverageNote is silent without season filters or known tables", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_gamelogs: { seasons: { "2021-22": 2560 } } } };
+  assert.equal(seasonCoverageNote("SELECT * FROM silver_hist_gamelogs", inventory), undefined);
+  assert.equal(seasonCoverageNote("SELECT * FROM silver_unknown WHERE _season='2021-22'", inventory), undefined);
+  assert.equal(seasonCoverageNote("SELECT * FROM silver_hist_gamelogs WHERE _season='2021-22'", null), undefined);
 });

@@ -6,6 +6,7 @@ import { join, dirname } from "node:path";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const runtimeSource = readFileSync(join(__dirname, "runtime.ts"), "utf8");
+const warehouseGuide = readFileSync(join(__dirname, "skills", "warehouse-guide", "SKILL.md"), "utf8");
 
 test("canonical tool map steers cap audits to silver_cap_room, not named cap tools", () => {
   assert.match(runtimeSource, /sql_exec over silver_cap_room/);
@@ -38,6 +39,66 @@ test("canonical tool map bars web_search for warehouse-covered facts", () => {
 test("load_skill and run_status teaching uses plain direct calls, not the tools. prefix fiction", () => {
   assert.ok(!/await tools\.load_skill/.test(runtimeSource));
   assert.ok(!/await tools\.run_status/.test(runtimeSource));
-  assert.match(runtimeSource, /call load_skill with name 'statistical-modeling' as a plain direct tool call/);
+  assert.match(runtimeSource, /every load_skill call below is a plain direct tool call/);
   assert.match(runtimeSource, /a direct run_status call reports elapsed_ms/);
+});
+
+test("canonical tool map steers cap-history and max-contract asks to silver_cap_history with end-year season semantics", () => {
+  assert.match(runtimeSource, /never get_cap_table or\s+get_cap_ledger even when they return rows \(those carry only the current-season position/);
+  assert.match(runtimeSource, /2026 means the 2025-26 season/);
+  assert.match(runtimeSource, /never relabel a season from the integer/);
+});
+test("canonical tool map steers five-zone frequency distributions to silver_zone_splits, not the hist_shots zone tools", () => {
+  assert.match(runtimeSource, /sql_exec over silver_zone_splits/);
+  assert.match(warehouseGuide, /FGA_PCT \(the zone's attempt share\)/);
+  assert.match(runtimeSource, /different zone binning/);
+});
+test("canonical tool map routes lineup history asks to label-keyed silver_lineups for 2015-16 onward, hist only pre-2015 with end-year encoding stated", () => {
+  assert.match(runtimeSource, /any season from 2015-16 onward, completed or running/);
+  assert.match(runtimeSource, /_season = the season label exactly as the ask phrases it/);
+  assert.match(runtimeSource, /silver_lineups covers 2015-16 through the running season/);
+  assert.match(runtimeSource, /only seasons before 2015-16 -> sql_exec over silver_hist_lineups/);
+  assert.match(runtimeSource, /season=2025 means 2024-25 — never the label string/);
+  assert.match(runtimeSource, /season_type='regular-season' AND measure_type='advanced' AND per_mode='totals'/);
+  assert.match(runtimeSource, /Never answer minutes-or-rating lineup asks from get_lineup_stats/);
+});
+
+test("canonical tool map steers combine-measurement asks to silver_combine, column detail reachable in warehouse-guide", () => {
+  assert.match(runtimeSource, /sql_exec over silver_combine/);
+  assert.match(warehouseGuide, /HEIGHT_WO_SHOES/);
+  assert.match(warehouseGuide, /WINGSPAN/);
+});
+
+test("canonical tool map steers player-vs-player per-game comparisons to silver_hist_player_seasons", () => {
+  assert.match(runtimeSource, /player-vs-player per-game comparison/);
+});
+
+test("canonical tool map steers spec-shaped asks to inline JSON emission with the ask's exact kind string", () => {
+  assert.match(runtimeSource, /spec-shaped ask|structured JSON (chart )?(payload|spec)/);
+  assert.match(runtimeSource, /embed the spec as a JSON code block/);
+  assert.match(runtimeSource, /copy(ing)? the exact kind string/);
+});
+
+test("canonical tool map states the invocation form for named tools up front", () => {
+  assert.match(runtimeSource, /named tools are not direct tool calls/);
+  assert.match(runtimeSource, /await tools\.[A-Za-z]/);
+});
+
+test("canonical tool map steers multi-season team rating trends to one sql_exec, never standings/hub fanout", () => {
+  assert.match(runtimeSource, /rating trend across several seasons/);
+  assert.match(runtimeSource, /never a per-season fanout of get_standings, get_team_hub or get_playoff_team_ratings/);
+});
+
+test("correlation/statistical-relationship asks route to two-column sql_exec over the pool tables, never leaderboard fanout or literature citations", () => {
+    assert.match(runtimeSource, /correlation|CORR\(/);
+    assert.match(runtimeSource, /never (cite|substitute)[^.]{0,80}(literature|research|study|studies|estimate)/i);
+});
+
+test("single-player on/off split asks route to silver_on_off, not tracking or shot-zone tools", () => {
+  assert.match(runtimeSource, /silver_on_off/);
+  assert.match(runtimeSource, /on\/off[^.]{0,200}silver_on_off|silver_on_off[^.]{0,200}on\/off/i);
+});
+
+test("multi-player impact comparisons route to one sql_exec over silver_impact, never per-player get_impact_rank fanout", () => {
+  assert.match(runtimeSource, /silver_impact[^.]{0,300}(comparison|compare|combined|multi)/i);
 });

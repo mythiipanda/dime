@@ -47,6 +47,8 @@ SCHEMA = {
     "score_home_out": pl.Int64,
     "score_away_out": pl.Int64,
     "home_swing": pl.Int64,
+    "poss_home": pl.Int64,
+    "poss_away": pl.Int64,
 }
 
 POSSESSION_COLS = [
@@ -232,41 +234,134 @@ def _completed_entities(season):
         con.close()
 
 
-def _materialize_games(seasons, games, source_db, budget_seconds=0):
+def _schema_incomplete_games(season, planned, source_db=None):
+    result = _schema_incomplete_in(store.DB_PATH, season, planned)
+    if result is not None:
+        return result
+    if source_db and str(source_db) != str(store.DB_PATH):
+        result = _schema_incomplete_in(source_db, season, planned)
+        if result is not None:
+            return result
+    return set()
+
+
+def _schema_incomplete_in(db_path, season, planned):
+    try:
+        con = duckdb.connect(str(db_path), read_only=True)
+    except Exception:
+        return None
+    try:
+        if TABLE not in _tables(con):
+            return None
+        cols = {r[0] for r in con.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = ?", [TABLE]).fetchall()}
+        if not {"poss_home", "poss_away"} <= cols:
+            return set(planned)
+        return {r[0] for r in con.execute(
+            f"SELECT DISTINCT game_id FROM {TABLE} "
+            "WHERE _season = ? AND (poss_home IS NULL OR poss_away IS NULL)",
+            [season]).fetchall() if r[0]}
+    except Exception:
+        return None
+    finally:
+        con.close()
+
+
+def _compute_game(source_db, game_id, season, local):
+    if not hasattr(local, "con"):
+        local.con = duckdb.connect(str(source_db), read_only=True)
+    con = local.con
+    rows, row_season = load_possessions(con, game_id)
+    if not rows:
+        return False, "no possession rows", None, season
+    season = season or row_season
+    if not season:
+        return False, "season unresolvable", None, season
+    placed = resolve_home_away(con, game_id)
+    if placed is None:
+        return False, "home and away unresolvable", None, season
+    frame = stints_frame(game_id, rows, season, placed)
+    if frame.height == 0:
+        return False, "no stints derived", None, season
+    return True, f"{frame.height} stints", frame, season
+
+
+def _materialize_games(seasons, games, source_db, budget_seconds=0, workers=1):
     done = skipped = failed = 0
     started = time.monotonic()
 
     def over_budget():
         return budget_seconds > 0 and time.monotonic() - started >= budget_seconds
 
-    con = duckdb.connect(str(source_db), read_only=True)
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    local = threading.local()
+    if workers and workers > 1:
+        probe = duckdb.connect(str(source_db), read_only=True)
+        probe.close()
+        con = None
+    else:
+        con = duckdb.connect(str(source_db), read_only=True)
     try:
         for season in sorted(seasons, reverse=True):
-            completed = _completed_entities(season)
-            for gid in sorted(games.get(season, []), reverse=True):
-                if over_budget():
-                    print(f"budget reached after {done} games; "
-                          "remaining work resumes on the next run",
-                          flush=True)
-                    return done, skipped, failed
-                if gid in completed:
-                    skipped += 1
-                    continue
+            completed = _completed_entities(season) - _schema_incomplete_games(season, games.get(season, []), source_db)
+            todo = [gid for gid in sorted(games.get(season, []), reverse=True)
+                    if gid not in completed]
+            skipped += len(games.get(season, [])) - len(todo)
+
+            def compute_one(gid):
+                if con is not None:
+                    try:
+                        ok, note = materialize_game(con, gid, season)
+                        return ok, note, None, gid, None
+                    except Exception as exc:
+                        return None, str(exc)[:200], None, gid, None
                 try:
-                    ok, note = materialize_game(con, gid, season)
+                    ok, note, frame, useason = _compute_game(source_db, gid, season, local)
+                    return ok, note, frame, gid, useason
                 except Exception as exc:
-                    print(f"failed {TABLE} {season} {gid}: {exc}"[:200],
-                          flush=True)
-                    failed += 1
-                    continue
-                if ok:
-                    print(f"saved {TABLE} {season} {gid} {note}", flush=True)
-                    done += 1
-                else:
-                    print(f"skip {TABLE} {season} {gid}: {note}", flush=True)
-                    skipped += 1
+                    return None, str(exc)[:200], None, gid, None
+
+            if con is not None:
+                results = (compute_one(gid) for gid in todo)
+            else:
+                pool = ThreadPoolExecutor(max_workers=workers)
+                results = pool.map(compute_one, todo)
+            try:
+                for result in results:
+                    if over_budget():
+                        print(f"budget reached after {done} games; "
+                              "remaining work resumes on the next run",
+                              flush=True)
+                        return done, skipped, failed
+                    ok, note, frame, gid, useason = result
+                    if ok is None:
+                        print(f"failed {TABLE} {season} {gid}: {note}",
+                              flush=True)
+                        failed += 1
+                        continue
+                    if ok and frame is not None:
+                        try:
+                            store.write_unit(TABLE, frame, useason, SOURCE, gid,
+                                             "game_id = ?", [gid])
+                        except Exception as exc:
+                            print(f"failed {TABLE} {season} {gid}: {exc}"[:200],
+                                  flush=True)
+                            failed += 1
+                            continue
+                    if ok:
+                        print(f"saved {TABLE} {season} {gid} {note}", flush=True)
+                        done += 1
+                    else:
+                        print(f"skip {TABLE} {season} {gid}: {note}", flush=True)
+                        skipped += 1
+            finally:
+                if con is None:
+                    pool.shutdown(wait=True)
     finally:
-        con.close()
+        if con is not None:
+            con.close()
     return done, skipped, failed
 
 
@@ -278,6 +373,7 @@ def main(argv=None):
     ap.add_argument("--source-db", default="")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--budget-seconds", type=float, default=0)
+    ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     target = resolve_target(args.db)
@@ -292,7 +388,7 @@ def main(argv=None):
         _print_plan(seasons, games)
         return 0
     done, skipped, failed = _materialize_games(
-        seasons, games, source_db, args.budget_seconds)
+        seasons, games, source_db, args.budget_seconds, workers=args.workers)
     print(f"done games={done} skipped={skipped} failed={failed}")
     return 1 if failed else 0
 

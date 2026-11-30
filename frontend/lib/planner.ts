@@ -2,7 +2,7 @@ import { apiPath } from "./api";
 import { BACKEND } from "./chat";
 import type { ScenarioMove } from "./capsheet-fixture";
 
-export type ProjectionEffect = {
+type ProjectionEffect = {
   move: number;
   kind: string;
   detail: string;
@@ -12,15 +12,15 @@ export type ProjectionEffect = {
   exception?: string;
 };
 
-export type ProjectionPlayer = { player: string; salary: number; option?: string };
+type ProjectionPlayer = { player: string; salary: number; option?: string };
 
-export type ProjectionCapHold = {
+type ProjectionCapHold = {
   player: string;
   amount: number | null;
   fa_type: string;
 };
 
-export type ProjectionException = {
+type ProjectionException = {
   exception: string;
   amount: number;
   amount_basis?: string;
@@ -33,21 +33,23 @@ export type ProjectionException = {
 
 export type ProjectionSeason = {
   season: string;
+  coverage_status?: "lines_official" | "lines_projected" | "beyond_coverage";
+  coverage_disclosure?: string;
   pay_before: number;
   pay_after: number;
-  cap_room: number;
+  cap_room: number | null;
   players: ProjectionPlayer[];
   roster_before: number;
   roster_after: number;
   roster_issues: string[];
   hard_cap: string;
-  hard_cap_violation: string;
-  exception_usage: string[];
+  hard_cap_violation: string | null;
+  exception_usage: string[] | null;
   trade_exceptions?: { amount: number; kind: string; exactness: string; status: string; note: string }[];
   effects: ProjectionEffect[];
   moves_in_season: number;
   ordering_notes: string[];
-  lines: { cap: number; tax: number; apron1: number; apron2: number };
+  lines: { cap: number; tax: number; apron1: number; apron2: number } | null;
   lines_projected: boolean;
   exceptions?: ProjectionException[];
   cap_holds?: number;
@@ -55,6 +57,14 @@ export type ProjectionSeason = {
   cap_hold_details?: ProjectionCapHold[];
   dead_money?: number;
   dead_money_players?: { player: string; salary: number | null; amount_unknown?: boolean; basis?: string }[];
+  component_availability?: {
+    committed: boolean;
+    roster_payroll: boolean;
+    pending_option: boolean;
+    dead_money: boolean;
+    cap_holds: boolean;
+    incomplete_roster_charges: boolean;
+  };
 };
 
 export type ProjectionResponse = {

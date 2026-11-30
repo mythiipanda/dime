@@ -132,9 +132,9 @@ def test_multi_year_signing_carries_salary_across_the_term():
     first_year = block(out, "2026-27")
     second_year = block(out, "2027-28")
     mle_first = next(e for e in first_year["exceptions"] if e["exception"] == "ntmle")
-    mle_second = next(e for e in second_year["exceptions"] if e["exception"] == "ntmle")
     assert mle_first["used"] == 12_000_000
-    assert mle_second["used"] == 0
+    assert second_year["coverage_status"] == "beyond_coverage"
+    assert second_year["exceptions"] == []
     assert first_year["roster_after"] == first_year["roster_before"] + 1
     assert second_year["roster_after"] == second_year["roster_before"] + 1
     assert block(out, "2028-29")["roster_after"] == block(out, "2028-29")["roster_before"]
@@ -270,8 +270,8 @@ def test_non_stretch_waive_leaves_dead_money_across_remaining_years():
     y2 = block(out, "2027-28")
     assert y2["pay_after"] == 10_000_000 + 20_000_000
     dead = [e for e in y2["effects"] if e["kind"] == "waive_dead"]
-    assert dead and dead[0]["exactness"] == "proxy"
-    assert "per-year guarantee allocations unavailable" in dead[0]["disclosure"]
+    assert dead and dead[0]["exactness"] == "exact"
+    assert "fully protected salary schedule" in dead[0]["disclosure"]
 
 
 def test_stretch_waive_spreads_installments_forward():
@@ -518,8 +518,8 @@ def test_extend_stacks_after_contract_end_with_unvalidated_label():
     y4 = block(out, "2029-30")
     assert y4["pay_after"] == 25_000_000
     ext = [e for e in y4["effects"] if e["kind"] == "extend"]
-    assert ext and ext[0]["exactness"] == "unvalidated"
-    assert "unvalidated against max-extension rules" in ext[0]["disclosure"]
+    assert ext and ext[0]["exactness"] in ("exact", "derived")
+    assert "first-year maximum validated" in ext[0]["disclosure"]
 
 
 def test_extend_rejects_players_not_on_team():
@@ -761,18 +761,25 @@ def test_signing_above_exception_amount_is_flagged_not_spilled():
     assert rows["ntmle"]["remaining"] == 0
 
 
-def test_exceptions_scale_with_forward_cap_growth():
+def test_exceptions_suppressed_beyond_line_coverage():
     con = memory_con()
     try:
         out = project(con, [])
     finally:
         con.close()
-    base_rows = {r["exception"]: r for r in block(out, "2026-27")["exceptions"]}
-    forward_rows = {r["exception"]: r for r in block(out, "2027-28")["exceptions"]}
-    base = block(out, "2026-27")
-    forward = block(out, "2027-28")
-    expected = int(15_044_000 * forward["lines"]["cap"] / 164_961_000)
-    assert forward_rows["ntmle"]["amount"] == expected
+    in_coverage = block(out, "2026-27")
+    assert in_coverage["coverage_status"] == "lines_official"
+    assert {r["exception"] for r in in_coverage["exceptions"]}
+    for season in ("2027-28", "2028-29", "2029-30"):
+        beyond = block(out, season)
+        assert beyond["coverage_status"] == "beyond_coverage"
+        assert beyond["lines"] is None
+        assert beyond["cap_room"] is None
+        assert beyond["state"] is None
+        assert beyond["exceptions"] == []
+        assert beyond["coverage_disclosure"]
+        assert "projection of a projection" in beyond["coverage_disclosure"]
+        assert beyond["pay_after"] is not None
 
 
 def test_over_apron_marks_ntmle_unavailable():
@@ -1541,3 +1548,347 @@ def test_renounce_then_resign_adds_salary_without_a_spurious_extinction():
     assert not any(effect["kind"] == "cap_hold_extinguished"
                    for effect in block(out, "2028-29")["effects"])
     assert_hold_lifecycle_reconciles(out)
+
+
+def _waiver_dead_deltas(season_block):
+    return sum(int(effect["delta"]) for effect in season_block["effects"]
+               if effect["kind"] in ("waive", "waive_dead", "waive_stretch")
+               and int(effect["delta"]) > 0)
+
+
+def test_declared_partial_protection_schedule_allocates_exactly_across_seasons():
+    rows = [("Protected", "TST", 1, 30_000_000,
+             12_000_000, 14_000_000, 16_000_000, None,
+             None, None, None, None)]
+    con = memory_con(rows)
+    try:
+        move = {"kind": "waive", "player": "Protected", "season": "2026-27",
+                "protection_schedule": {"2026-27": 8_000_000,
+                                        "2027-28": 10_000_000,
+                                        "2028-29": 12_000_000}}
+        out = project(con, [move])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert _waiver_dead_deltas(block(out, "2026-27")) == 8_000_000
+    assert _waiver_dead_deltas(block(out, "2027-28")) == 10_000_000
+    assert _waiver_dead_deltas(block(out, "2028-29")) == 12_000_000
+    for season in ("2026-27", "2027-28", "2028-29"):
+        dead_effects = [effect for effect in block(out, season)["effects"]
+                        if effect["kind"] in ("waive", "waive_dead") and effect["delta"] > 0]
+        assert dead_effects and all(effect["exactness"] == "exact" for effect in dead_effects)
+
+
+def test_setoff_uses_termination_minimum_offset_and_reduces_each_dead_year():
+    rows = [("Setoff", "TST", 1, 20_000_000,
+             10_000_000, 10_000_000, None, None,
+             None, None, None, None)]
+    con = memory_con(rows)
+    try:
+        move = {"kind": "waive", "player": "Setoff", "season": "2026-27",
+                "subsequent_compensation": 4_185_116,
+                "years_of_service_at_termination": 3}
+        out = project(con, [move])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    for season in ("2026-27", "2027-28"):
+        reductions = [effect for effect in block(out, season)["effects"]
+                      if effect["kind"] == "setoff"]
+        assert [effect["delta"] for effect in reductions] == [-1_000_000]
+        assert reductions[0]["exactness"] == "exact"
+        assert "$2,185,116" in reductions[0]["disclosure"]
+        assert block(out, season)["pay_after"] == 9_000_000
+
+
+def test_later_setoff_move_applies_only_from_its_season_forward():
+    rows = [("Setoff", "TST", 1, 20_000_000,
+             10_000_000, 10_000_000, None, None,
+             None, None, None, None)]
+    con = memory_con(rows)
+    try:
+        moves = [{"kind": "waive", "player": "Setoff", "season": "2026-27"},
+                 {"kind": "setoff", "player": "Setoff", "season": "2027-28",
+                  "subsequent_compensation": 4_185_116,
+                  "years_of_service_at_termination": 3}]
+        out = project(con, moves)
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert not any(effect["kind"] == "setoff" for effect in block(out, "2026-27")["effects"])
+    reductions = [effect for effect in block(out, "2027-28")["effects"]
+                  if effect["kind"] == "setoff"]
+    assert [effect["delta"] for effect in reductions] == [-1_000_000]
+    assert block(out, "2027-28")["pay_after"] == 9_000_000
+
+
+def test_setoff_applies_to_preexisting_known_dead_money_rows():
+    rows = [salary_row("Dead Wing", "TST", 1, 20_000_000,
+                       [10_000_000, 10_000_000], "dead_money")]
+    con = memory_dead_con(rows)
+    try:
+        move = {"kind": "setoff", "player": "Dead Wing", "season": "2026-27",
+                "subsequent_compensation": 4_185_116,
+                "years_of_service_at_termination": 3,
+                "termination_season": "2026-27"}
+        out = project(con, [move])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    for season in ("2026-27", "2027-28"):
+        reductions = [effect for effect in block(out, season)["effects"]
+                      if effect["kind"] == "setoff"]
+        assert [effect["delta"] for effect in reductions] == [-1_000_000]
+        assert block(out, season)["pay_after"] == 9_000_000
+
+
+def _setoff_reductions(season_block):
+    return sum(-int(effect["delta"]) for effect in season_block["effects"]
+               if effect["kind"] == "setoff")
+
+
+def test_stretched_setoff_is_calculated_before_stretch_then_distributed_evenly():
+    rows = [("Setoff", "TST", 1, 20_000_000,
+             10_000_000, 10_000_000, None, None,
+             None, None, None, None)]
+    con = memory_con(rows)
+    try:
+        move = {"kind": "waive", "player": "Setoff", "season": "2026-27",
+                "stretch": True, "subsequent_compensation": 4_185_116,
+                "subsequent_contract_years": 2,
+                "years_of_service_at_termination": 3}
+        out = project(con, [move])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert [_setoff_reductions(block(out, season)) for season in
+            ("2026-27", "2027-28", "2028-29", "2029-30")] == [
+                500_000, 500_000, 500_000, 500_000]
+
+
+def test_stretched_setoff_ignores_compensation_after_original_contract_term():
+    rows = [("Setoff", "TST", 1, 20_000_000,
+             10_000_000, 10_000_000, None, None,
+             None, None, None, None)]
+    con = memory_con(rows)
+    try:
+        move = {"kind": "waive", "player": "Setoff", "season": "2026-27",
+                "stretch": True,
+                "subsequent_compensation_by_season": {
+                    "2026-27": 4_185_116, "2027-28": 4_185_116,
+                    "2028-29": 4_185_116, "2029-30": 4_185_116},
+                "years_of_service_at_termination": 3}
+        out = project(con, [move])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert [_setoff_reductions(block(out, season)) for season in
+            ("2026-27", "2027-28", "2028-29", "2029-30")] == [
+                500_000, 500_000, 500_000, 500_000]
+
+
+def test_stretched_setoff_uses_pre_stretch_protection_shape():
+    rows = [("Shaped", "TST", 1, 20_000_000,
+             12_000_000, 14_000_000, None, None,
+             None, None, None, None)]
+    con = memory_con(rows)
+    try:
+        move = {"kind": "waive", "player": "Shaped", "season": "2026-27",
+                "stretch": True,
+                "protection_schedule": {"2026-27": 6_000_000, "2027-28": 14_000_000},
+                "subsequent_compensation_by_season": {
+                    "2026-27": 2_185_116, "2027-28": 4_185_116},
+                "years_of_service_at_termination": 3}
+        out = project(con, [move])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert [_setoff_reductions(block(out, season)) for season in
+            ("2026-27", "2027-28", "2028-29", "2029-30")] == [
+                250_000, 250_000, 250_000, 250_000]
+
+
+def test_zero_valued_dead_money_row_is_not_complete_when_marked_unknown():
+    rows = [
+        salary_row("Known Positive", "TST", 1, 5_000_000, [5_000_000], "dead_money"),
+        salary_row("Known Negative", "TST", 2, -5_000_000, [-5_000_000], "dead_money"),
+        salary_row("Unknown Zero", "TST", 3, 0, [0], "dead_money"),
+    ]
+    con = memory_dead_con(rows)
+    try:
+        out = project(con, [])
+    finally:
+        con.close()
+    first = block(out, "2026-27")
+    assert first["dead_money"] == 0
+    assert first["component_availability"]["dead_money"] is False
+
+
+def test_guarantee_trigger_is_unvested_on_june_30_and_vested_on_july_1():
+    rows = [("Trigger", "TST", 1, 30_000_000,
+             8_000_000, 10_000_000, 12_000_000, None,
+             None, None, None, None)]
+    schedule = {"2026-27": 8_000_000,
+                "2027-28": {"amount": 10_000_000, "vesting_date": "2027-07-01"},
+                "2028-29": 12_000_000}
+    outcomes = {}
+    for target, waiver_date in (("2026-27", "2027-06-30"),
+                                ("2027-28", "2027-07-01")):
+        con = memory_con(rows)
+        try:
+            move = {"kind": "waive", "player": "Trigger", "season": target,
+                    "waiver_date": waiver_date, "protection_schedule": schedule}
+            outcomes[waiver_date] = project(con, [move])
+        finally:
+            con.close()
+    before = outcomes["2027-06-30"]
+    after = outcomes["2027-07-01"]
+    assert before["errors"] == [] and after["errors"] == []
+    assert _waiver_dead_deltas(block(before, "2027-28")) == 0
+    assert _waiver_dead_deltas(block(after, "2027-28")) == 10_000_000
+    assert _waiver_dead_deltas(block(before, "2028-29")) == 12_000_000
+    assert _waiver_dead_deltas(block(after, "2028-29")) == 12_000_000
+
+
+def test_mixed_known_unknown_dead_money_exposes_cap_sheet_component_availability():
+    rows = [
+        salary_row("Known Dead", "TST", 1, 5_000_000, [5_000_000], "dead_money"),
+        salary_row("Unknown Dead", "TST", 2, 0, [None], "dead_money"),
+    ]
+    con = memory_dead_con(rows)
+    try:
+        out = project(con, [])
+    finally:
+        con.close()
+    first = block(out, "2026-27")
+    assert first["dead_money"] == 5_000_000
+    assert any(row["player"] == "Unknown Dead" and row["amount_unknown"] is True
+               for row in first["dead_money_detail"])
+    assert first["component_availability"]["dead_money"] is False
+    assert first["component_availability"]["roster_payroll"] is True
+    assert set(first["component_availability"]) == {
+        "committed", "roster_payroll", "pending_option", "dead_money",
+        "cap_holds", "incomplete_roster_charges"}
+
+
+def _seed_projection_cap_room(con):
+    con.execute(
+        "CREATE TABLE silver_cap_room (TEAM VARCHAR, CAP_SEASON VARCHAR, "
+        "PROJECTED_CAP BIGINT, PROJECTED_TAX BIGINT, PROJECTED_APRON1 BIGINT, "
+        "PROJECTED_APRON2 BIGINT, NTMLE_EST BIGINT, BAE_EST BIGINT, ROOM_EST BIGINT, TMLE_EST BIGINT)")
+    con.executemany(
+        "INSERT INTO silver_cap_room VALUES (?,?,?,?,?,?,?,?,?,?)",
+        [("TST", "2027-28", 176_508_270, 214_457_960, 223_646_050, 237_204_020,
+          16_097_080, 5_860_390, 10_021_620, 6_488_480),
+         ("TST", "2028-29", 188_863_850, 229_470_017, 239_301_274, 253_808_301,
+          17_223_875, 6_270_617, 10_723_133, 6_942_673),
+         ("TST", "2029-30", 202_084_318, 245_532_918, 256_052_363, 271_574_882,
+          20_000_000, 7_000_000, 11_000_000, 8_000_000)])
+
+
+def test_rookie_extension_rejects_exact_thirty_percent_boundary_excess():
+    rows = [("Rookie", "TST", 1, 20_000_000,
+             10_000_000, 10_000_000, None, None,
+             None, None, None, None)]
+    con = memory_con(rows)
+    _seed_projection_cap_room(con)
+    move = {"kind": "extend", "player": "Rookie", "years": 4,
+            "first_year_amount": 60_000_000, "season": "2026-27",
+            "extension_type": "rookie_scale", "higher_max_criteria_met": True}
+    try:
+        rejected = project(con, [move])
+        accepted = project(con, [dict(move, first_year_amount=56_659_155)])
+    finally:
+        con.close()
+    assert rejected["errors"] == [{
+        "move": "0",
+        "error": ("Rookie rookie-scale extension first-year salary $60,000,000 exceeds "
+                  "the maximum $56,659,155 for 2028-29 by $3,340,845")}]
+    assert accepted["errors"] == []
+    assert block(accepted, "2028-29")["pay_after"] == 56_659_155
+
+
+def test_veteran_extension_articleII_service_tier_boundaries():
+    cases = [
+        (6, 40_000_000, 50_521_080),
+        (8, 50_000_000, 60_625_295),
+        (10, 51_000_000, 70_729_511),
+    ]
+    for yos, final_salary, maximum in cases:
+        rows = [("VeteranTier", "TST", 1, 100_000_000,
+                 None, 40_000_000, final_salary, None,
+                 None, None, None, None)]
+        con = memory_con(rows)
+        _seed_projection_cap_room(con)
+        move = {"kind": "extend", "player": "VeteranTier", "years": 2,
+                "first_year_amount": maximum, "season": "2027-28",
+                "extension_type": "veteran", "years_of_service": yos}
+        try:
+            accepted = project(con, [move], season="2027-28")
+            rejected = project(con, [dict(move, first_year_amount=maximum + 1)], season="2027-28")
+        finally:
+            con.close()
+        assert accepted["errors"] == []
+        assert rejected["errors"] == [{
+            "move": "0",
+            "error": (f"VeteranTier veteran extension first-year salary ${maximum + 1:,} exceeds "
+                      f"the maximum ${maximum:,} for 2029-30 by $1")}]
+
+
+def test_veteran_extension_articleII_rejects_amount_above_highest_possible_tier():
+    rows = [("VeteranCeiling", "TST", 1, 120_000_000,
+             None, 50_000_000, 60_000_000, None,
+             None, None, None, None)]
+    con = memory_con(rows)
+    _seed_projection_cap_room(con)
+    move = {"kind": "extend", "player": "VeteranCeiling", "years": 2,
+            "first_year_amount": 80_000_000, "season": "2027-28",
+            "extension_type": "veteran"}
+    try:
+        out = project(con, [move], season="2027-28")
+    finally:
+        con.close()
+    assert out["errors"] == [{
+        "move": "0",
+        "error": ("VeteranCeiling veteran extension first-year salary $80,000,000 exceeds "
+                  "the maximum $70,729,511 for 2029-30 by $9,270,489")}]
+
+
+def test_veteran_extension_rejects_exact_140_percent_boundary_excess():
+    rows = [("Veteran", "TST", 1, 10_000_000,
+             10_000_000, None, None, None,
+             None, None, None, None)]
+    con = memory_con(rows)
+    move = {"kind": "extend", "player": "Veteran", "years": 2,
+            "first_year_amount": 25_000_000, "season": "2026-27",
+            "extension_type": "veteran"}
+    try:
+        rejected = project(con, [move])
+        accepted = project(con, [dict(move, first_year_amount=21_228_200)])
+    finally:
+        con.close()
+    assert rejected["errors"] == [{
+        "move": "0",
+        "error": ("Veteran veteran extension first-year salary $25,000,000 exceeds "
+                  "the maximum $21,228,200 for 2027-28 by $3,771,800")}]
+    assert accepted["errors"] == []
+    assert block(accepted, "2027-28")["pay_after"] == 21_228_200
+
+
+def test_exception_vocabulary_aliases_and_warehouse_season_amounts_are_canonical():
+    con = memory_con()
+    _seed_projection_cap_room(con)
+    try:
+        move = {"kind": "signing", "label": "Exception Wing", "amount": 1_000_000,
+                "exception": "Non-Taxpayer MLE", "season": "2029-30"}
+        out = project(con, [move])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    target = block(out, "2029-30")
+    signing = next(effect for effect in target["effects"] if effect["kind"] == "signing")
+    assert signing["exception"] == "ntmle"
+    ntmle = next(row for row in target["exceptions"] if row["exception"] == "ntmle")
+    assert ntmle["amount"] == 20_000_000
+    assert ntmle["amount_basis"] == "warehouse silver_cap_room 2029-30 exception estimates"
+    assert target["exception_usage"] == ["ntmle"]

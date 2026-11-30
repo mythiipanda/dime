@@ -187,6 +187,41 @@ def _schema_rows_for(table: str) -> list[dict[str, Any]] | None:
     return rows
 
 
+_INFO_SCHEMA_RE = _re.compile(r"information_schema", _re.I)
+
+
+def _info_schema_result(query: str) -> dict[str, Any] | None:
+    if not _INFO_SCHEMA_RE.search(query):
+        return None
+    mentioned = [t for t in TABLES if _re.search(rf"\b{_re.escape(t)}\b", query, _re.I)]
+    if "information_schema.tables" in query.lower() or (not mentioned and "columns" not in query.lower()):
+        rows = [{"table_name": t} for t in TABLES]
+        return {"tool": TOOL, "ok": True, "rows": rows,
+                "columns": ["table_name"], "row_count": len(rows),
+                "sql": query,
+                "meta": {"source": SOURCE, "dataset": "warehouse",
+                         **warehouse_identity_meta(),
+                         "sql": query[:500], "tables": [],
+                         "result_type": "schema_listing",
+                         "coverage": "Declared silver table allowlist answered from the schema catalog (information_schema itself is not queryable); warehouse_schema carries columns, units and season notes per table."}}
+    scope = mentioned or list(TABLES)
+    rows = []
+    for table in scope:
+        for row in _schema_rows_for(table) or []:
+            rows.append({"table_name": table, **row})
+    if not rows:
+        return _failure(query, "no declared tables matched the query",
+                        "warehouse_schema lists every declared table with columns, units and season notes.")
+    cols = list(rows[0].keys())
+    return {"tool": TOOL, "ok": True, "rows": rows, "columns": cols,
+            "row_count": len(rows), "sql": query,
+            "meta": {"source": SOURCE, "dataset": "warehouse",
+                     **warehouse_identity_meta(),
+                     "sql": query[:500], "tables": scope,
+                     "result_type": "schema_listing",
+                     "coverage": f"information_schema is not queryable in the warehouse; answered from the declared schema catalog for {', '.join(scope[:6])} with types, units and notes."}}
+
+
 def _introspection_result(query: str) -> dict[str, Any] | None:
     if _SHOW_TABLES_RE.match(query):
         rows = [{"table_name": t} for t in TABLES]
@@ -218,6 +253,35 @@ def _introspection_result(query: str) -> dict[str, Any] | None:
                      "coverage": f"Declared columns on {table} with types, units and notes from the warehouse schema catalog."}}
 
 
+def _mentioned_table_schema(query: str) -> dict[str, str]:
+    try:
+        _, columns = _get_warehouse_schema()
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    for name in TABLES:
+        if name not in columns:
+            continue
+        if not _re.search(rf"\b{_re.escape(name)}\b", query, _re.I):
+            continue
+        cols = columns.get(name, {})
+        parts = []
+        for col, spec in list(cols.items())[:80]:
+            if isinstance(spec, dict):
+                piece = f"{col} {spec.get('type', '')}".rstrip()
+                if spec.get("unit"):
+                    piece += f" ({spec['unit']})"
+                if spec.get("note"):
+                    piece += f" — {spec['note']}"
+                parts.append(piece)
+            else:
+                parts.append(f"{col} {spec}")
+        out[name] = ", ".join(parts)
+        if len(out) >= 3:
+            break
+    return out
+
+
 _TABLE_ERROR_RE = _re.compile(r"(?:no such table|table with name)\s*[:=]?\s*[`\"]?([A-Za-z0-9_]+)", _re.I)
 _COLUMN_ERROR_RE = _re.compile(r"(?:does not have a column|no such column|column)\s*(?:named\s+|called\s+)?[`\"]?([A-Za-z0-9_]+)", _re.I)
 def _error_suggestions(query: str, error: str) -> list[str]:
@@ -241,7 +305,7 @@ def _error_suggestions(query: str, error: str) -> list[str]:
         return [f"{mentioned[0]}.{name}" for name in matches]
     return matches
 
-@tool("sql_exec", description='Run one agent-written read-only analytical query over the warehouse.\n\nThe query must be a single SELECT or WITH statement over the declared\nsilver tables. Writes, stacked statements, and tables outside the\ndeclared set are refused before execution. DESCRIBE <table>, SHOW COLUMNS\nand SHOW TABLES are answered from the schema catalog with column types,\nunits and season notes; information_schema and catalog functions are\nrefused. Results are capped at\nRERUN_ROW_CAP rows with a RERUN_TIMEOUT_S statement timeout; a valid\nquery returning 0 rows returns ok=True, rows=[], row_count=0, and\nmeta.empty_observation=True (unless DIME_STRICT_NONEMPTY_SQL=1).\nName the primary numeric column for what it measures, so a percentage\nanswers as TS_PCT and a count as `n`; the column you alias is the\ncolumn a citation binds to.\n\nEvery ok result also carries meta.basis and meta.profile. If you need\na contributor count for an expression such as AVG, or distinct-value\ncounts, add COUNT(metric) or COUNT(DISTINCT x) columns to your query.')
+@tool("sql_exec", description="Run one agent-written read-only analytical query over the warehouse.\n\nSingle SELECT or WITH over the declared silver tables — writes, stacked statements and undeclared tables are refused before execution. DESCRIBE <table>, SHOW COLUMNS, SHOW TABLES and information_schema queries answer from the schema catalog with column types, units and season notes. Results cap at 200 rows, 30s timeout; a valid 0-row query returns ok=True, rows=[], row_count=0, meta.empty_observation=True (unless DIME_STRICT_NONEMPTY_SQL=1). Name the primary numeric column for what it measures (a percentage answers as TS_PCT, a count as `n`) — the aliased column is what a citation binds to.\n\nColumn casing: silver_hist_* tables are lowercase snake_case; the rest follow raw feed casing (silver_salaries PLAYER_NAME/TEAM, silver_lineups GROUP_ID/TEAM_ABBREVIATION, silver_boxscores camelCase teamTricode/firstName/familyName, minutes 'MM:SS' text). Invented or wrong-case columns are the most common first-query failure — when unsure run DESCRIBE <table> instead of guessing. Named traps: silver_hist_player_seasons carries season (int end-year) + _season (label), no season_type column; silver_hist_shots records makes in shot_result ('Made'/'Missed') — no shot_made_flag exists — seasons in season_type_id int (2 regular, 4 playoffs); silver_hist_possessions keys teams by offense_team_id/defense_team_id, players as ids in off_player_1..5, count_as_possession text 'true'; silver_lineups multiplexes groupings in GROUP_SET — always filter it.\n\nHot table shapes — query directly instead of probing:\nsilver_hist_lineups (lowercase): season int end-year + season_type, group_set (required filter), group_id/group_name, team_abbreviation, gp, min, off_rating/def_rating/net_rating, efg_pct, ts_pct, pace, pie, ast_pct, reb_pct, fgm/fga/fg_pct family, per-stat _rank columns.\nsilver_boxscores (camelCase): GAME_ID, PLAYER_ID, teamTricode, firstName/familyName, minutes 'MM:SS' text, fieldGoalsMade/fieldGoalsAttempted/fieldGoalsPercentage, threePointers*, freeThrows*, reboundsOffensive/reboundsDefensive/reboundsTotal, assists, remaining counting stats.\nsilver_hist_shots (lowercase): game_id, season int, period, clock, person_id, player_name, action_type, sub_type, shot_result, shot_value, shot_distance, x_legacy/y_legacy, season_type_id (2 regular, 4 playoffs).\nsilver_hist_gamelogs (lowercase): season int + season_type, game_id, game_date, matchup, wl, min, fgm/fga/fg_pct, fg3m/fg3a/fg3_pct, ftm/fta/ft_pct, oreb/dreb/reb, ast, stl, blk, tov, pf, pts, plus_minus.\nsilver_hist_possessions (lowercase): game_id, period, offense_team_id/defense_team_id, points, start/end_seconds_remaining, count_as_possession text 'true', off_player_1..5 / def_player_1..5 ids, fg2m/fg2a, fg3m/fg3a, ftm/fta, oreb/dreb/tov.\n\nEvery ok result carries meta.basis and meta.profile. For contributor counts of an expression such as AVG, or distinct-value counts, add COUNT(metric) or COUNT(DISTINCT x) columns to the query.")
 async def sql_exec(sql: str) -> dict[str, Any]:
     query = (sql or "").strip()
     if not query:
@@ -256,6 +320,9 @@ async def sql_exec(sql: str) -> dict[str, Any]:
             f"sql_exec: sql is {len(query)} chars, over the {MAX_SQL_CHARS} cap",
         )
     query = _strip_leading_comments(query)
+    info_schema = _info_schema_result(query)
+    if info_schema is not None:
+        return info_schema
     introspected = _introspection_result(query)
     if introspected is not None:
         return introspected
@@ -268,11 +335,16 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         matches = _error_suggestions(query, err)
         if matches:
             hint += " Closest declared matches: " + ", ".join(matches) + "."
-        return _failure(
+        failed = _failure(
             query,
             f"{out.get('error', 'query failed')}; sql: {query[:500]}",
             hint,
         )
+        schema = _mentioned_table_schema(query)
+        if schema:
+            failed["table_schema"] = schema
+            failed["recovery_hint"] = (failed.get("recovery_hint") or "") + " table_schema below carries every column of the mentioned tables with types — correct the query against it directly; do not probe with further queries."
+        return failed
     rows = out.get("rows") or []
     if not rows and _os.environ.get("DIME_STRICT_NONEMPTY_SQL") == "1":
         return _failure(
@@ -289,6 +361,7 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "row_cap": RERUN_ROW_CAP,
         "timeout_s": RERUN_TIMEOUT_S,
         "capped": out.get("capped", False),
+        "total_rows": out.get("total_rows", len(rows)),
         "ms": out.get("ms", 0),
         "empty_observation": len(rows) == 0,
         "result_type": "agent_sql_result",
@@ -314,6 +387,16 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "sql": query,
         "meta": meta,
     }
+    if out.get("capped"):
+        total = out.get("total_rows", len(rows))
+        result["meta"]["truncation_note"] = (
+            f"Result truncated to {RERUN_ROW_CAP} of {total} rows — statistics computed "
+            "over the returned rows describe a truncated cohort, not the full one. "
+            "Cohort statistics (COUNT, AVG, sums, shares, quadrant means) belong inside "
+            "the SQL query itself so the warehouse aggregates all rows; when the rows "
+            "themselves are needed for a row-level artifact, page the cohort with "
+            "LIMIT ... OFFSET ... chunks."
+        )
     result["meta"].update(count_evidence_meta(query, out_columns, rows))
     schema_tables: dict[str, Any] = {}
     if tables:

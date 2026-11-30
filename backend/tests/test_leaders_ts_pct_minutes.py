@@ -15,14 +15,14 @@ SEASON = "2025-26"
 
 def _sample_rows():
     return [
-        ("Scrub 600", "AAA", 60, 600.0, 0.75, SEASON),
-        ("Scrub 999", "BBB", 74, 999.0, 0.70, SEASON),
-        ("Floor 1000", "CCC", 100, 1000.0, 0.80, SEASON),
-        ("Full Season", "DDD", 70, 2100.0, 0.70, SEASON),
-        ("Tie High", "EEE", 56, 1400.0, 0.60, SEASON),
-        ("Tie Low", "FFF", 80, 1200.0, 0.60, SEASON),
-        ("Zero GP Zombie", "ZZZ", 0, 2100.0, 0.50, SEASON),
-        ("Old Star", "OLD", 70, 2100.0, 0.99, "2024-25"),
+        ("Scrub 600", "AAA", 60, 10.0, 0.75, SEASON),
+        ("Scrub 999", "BBB", 74, 13.5, 0.70, SEASON),
+        ("Floor 1000", "CCC", 40, 25.0, 0.80, SEASON),
+        ("Full Season", "DDD", 70, 30.0, 0.70, SEASON),
+        ("Tie High", "EEE", 56, 25.0, 0.60, SEASON),
+        ("Tie Low", "FFF", 80, 15.0, 0.60, SEASON),
+        ("Zero GP Zombie", "ZZZ", 0, 30.0, 0.50, SEASON),
+        ("Old Star", "OLD", 70, 30.0, 0.99, "2024-25"),
     ]
 
 
@@ -74,13 +74,13 @@ def test_default_board_orders_by_ts_then_total_minutes_desc(warehouse):
     assert names.index("Floor 1000") < names.index("Full Season")
     assert names.index("Full Season") < names.index("Tie High")
     assert names.index("Tie High") < names.index("Tie Low")
-    assert names.index("Tie Low") < names.index("Zero GP Zombie")
+    assert "Zero GP Zombie" not in names
 
 
 def test_asc_direction_keeps_min_desc_tiebreak(warehouse):
     asc = _call(ranking_direction="asc")
     names = _names(asc)
-    assert names[0] == "Zero GP Zombie"
+    assert names[0] == "Tie High"
     assert names.index("Tie High") < names.index("Tie Low")
     desc = _call(ranking_direction="desc")
     assert _names(desc)[0] == "Floor 1000"
@@ -89,7 +89,7 @@ def test_asc_direction_keeps_min_desc_tiebreak(warehouse):
 def test_min_attempts_raises_floor_above_1000(warehouse):
     result = _call(min_attempts=2000)
     names = _names(result)
-    assert names == ["Full Season", "Zero GP Zombie"]
+    assert names == ["Full Season"]
     assert result["meta"]["qualification_floor"]["floor"] == 2000
     assert result["meta"]["qualification"] == "2,000+ total minutes"
 
@@ -109,9 +109,6 @@ def test_display_derives_from_total_minutes_contract(warehouse):
     assert full["TOTAL_MINUTES"] == 2100.0
     assert full["MPG"] == pytest.approx(30.0)
     assert full["TS_PCT"] == pytest.approx(70.0)
-    zombie = rows["Zero GP Zombie"]
-    assert zombie["MPG"] == 0
-    assert zombie["TOTAL_MINUTES"] == 2100.0
 
 
 def test_narration_evidences_total_minutes_floor(warehouse):
@@ -119,7 +116,7 @@ def test_narration_evidences_total_minutes_floor(warehouse):
     assert result["ok"] is True
     answer = result["meta"]["deterministic_answer"]
     assert "1,000+ total minutes" in answer
-    assert "1,000 total minutes over 100 games" in answer
+    assert "1,000 total minutes over 40 games" in answer
     assert result["meta"]["qualification_floor"]["cleared_column"] == "TOTAL_MINUTES"
     assert result["meta"]["qualification_floor"]["metric"] == "total_minutes"
 

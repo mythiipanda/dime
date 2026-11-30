@@ -238,27 +238,31 @@ def scoreboard(game_date: str, season: str) -> FetchResult:
 
     return safe(SOURCE, season, run, accept_empty=True)
 
-def shot_chart(player_id: int, season: str, team_id: int = 0) -> FetchResult:
+def shot_chart(player_id: int, season: str, team_id: int = 0, game_id: str = "") -> FetchResult:
     from nba_api.stats.endpoints import ShotChartDetail
 
     def run() -> pl.DataFrame:
+        kwargs = {}
+        if game_id:
+            kwargs["game_id_nullable"] = str(game_id)
         frames = _frames(
             ShotChartDetail(
                 player_id=player_id, team_id=team_id, season_nullable=season or None,
-                context_measure_simple="FGA", timeout=_t(),
+                context_measure_simple="FGA", timeout=_t(), **kwargs
             )
         )
         return _pl(frames[0])
 
     return safe(SOURCE, season, run)
 
-def lineups(team_id: int, season: str) -> FetchResult:
+def lineups(team_id: int, season: str, measure_type_detailed: str | None = None) -> FetchResult:
     from nba_api.stats.endpoints import LeagueDashLineups
 
     def run() -> pl.DataFrame:
+        kw = {"measure_type_detailed_defense": measure_type_detailed} if measure_type_detailed else {}
         frames = _frames(
             LeagueDashLineups(
-                team_id_nullable=team_id, season=season or None, timeout=_t()
+                team_id_nullable=team_id, season=season or None, timeout=_t(), **kw
             )
         )
         frame = _pl(frames[0])

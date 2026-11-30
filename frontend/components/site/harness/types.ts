@@ -4,7 +4,6 @@ export type Tab = { id: string; label: string };
 
 export const REFERENCE_TAB = "t1";
 
-export const FADE_UP = "fade-up 280ms cubic-bezier(0.23,1,0.32,1) both";
 
 export type ViewKey =
   | "matchups"
@@ -12,7 +11,7 @@ export type ViewKey =
   | "awards"
   | "warehouse";
 
-export type AssistantFailure = { kind: string; message: string };
+type AssistantFailure = { kind: string; message: string };
 
 export type ChatMsg =
   | { role: "user"; text: string }

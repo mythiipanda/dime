@@ -9,16 +9,6 @@ REPO_ROOT = SCRIPTS_DIR.parent.parent
 DEFAULT_WAREHOUSE = REPO_ROOT / "backend" / "data" / "warehouse.duckdb"
 
 
-def season_key_type(values: list) -> str | None:
-    labels = [v for v in values if isinstance(v, str) and len(v) == 7 and v[4] == "-"]
-    if labels:
-        return "season_label"
-    ints = [v for v in values if isinstance(v, int) and 1900 < v < 2100]
-    if ints:
-        return "int_year"
-    return None
-
-
 def build_inventory(warehouse: Path) -> dict:
     import duckdb
     con = duckdb.connect(str(warehouse), read_only=True)

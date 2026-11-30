@@ -4,7 +4,7 @@ import type { ScenarioMove } from "./capsheet-fixture";
 import { writeCapHandoff } from "./cap-handoff";
 import type { MoveGroupsMap } from "./move-groups";
 
-export const TRADE_SEED_KEY = "dime_trade_seed_v1";
+const TRADE_SEED_KEY = "dime_trade_seed_v1";
 
 export function landCapFork(objectId: string, payload: { team: string; season: string; moves: ScenarioMove[]; groups?: MoveGroupsMap }) {
   adoptCapDraft(payload.team, payload.season, objectId);

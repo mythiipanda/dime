@@ -34,6 +34,8 @@ STINT_COLUMNS = [
     "score_home_out",
     "score_away_out",
     "home_swing",
+    "poss_home",
+    "poss_away",
 ]
 
 
@@ -129,7 +131,8 @@ def _stint_row(game_id: str, number: int, home_id: int, away_id: int,
                home_abbr: str, away_abbr: str, floors: tuple,
                first: dict, last: dict,
                score_home_in: int, score_away_in: int,
-               run_home: int, run_away: int) -> dict:
+               run_home: int, run_away: int,
+               poss_home: int, poss_away: int) -> dict:
     home_floor, away_floor = floors
     out: dict[str, Any] = {
         "game_id": game_id,
@@ -154,6 +157,8 @@ def _stint_row(game_id: str, number: int, home_id: int, away_id: int,
         "score_away_out": run_away,
         "home_swing": (run_home - score_home_in)
         - (run_away - score_away_in),
+        "poss_home": poss_home,
+        "poss_away": poss_away,
     }
     for i, pid in enumerate(home_floor, 1):
         out[f"home_player_{i}"] = pid
@@ -170,47 +175,64 @@ def build_stints(game_id: str, possessions: list, home_id: int,
     ordered = sorted(
         [r for r in normed if r is not None],
         key=lambda r: r["possession_number"])
+    for r in ordered:
+        r["end_elapsed"] = elapsed_sec(r["period"], r["end_sec"])
+    max_period = max((r["period"] for r in ordered), default=0)
+    game_end_elapsed = elapsed_sec(max_period, 0.0) if max_period else 0.0
     rows: list[dict] = []
     current: tuple | None = None
     first: dict | None = None
     last: dict | None = None
+    cover_start = 0.0
+    stint_cover_start = 0.0
     score_home_in = 0
     score_away_in = 0
     run = {home_id: 0, away_id: 0}
+    poss_count = {home_id: 0, away_id: 0}
     number = 0
 
-    def close() -> None:
+    def close(cover_end: float) -> None:
         nonlocal number
         if current is None or first is None or last is None:
             return
         number += 1
-        rows.append(_stint_row(
+        built = _stint_row(
             game_id, number, home_id, away_id, home_abbr, away_abbr,
             current, first, last, score_home_in, score_away_in,
-            run[home_id], run[away_id]))
+            run[home_id], run[away_id],
+            poss_count[home_id], poss_count[away_id])
+        duration = cover_end - stint_cover_start
+        built["duration_sec"] = duration if duration > 0.0 else 0.0
+        rows.append(built)
+
+    def count(row: dict) -> None:
+        if row["offense"] == home_id:
+            run[home_id] += row["points"]
+            poss_count[home_id] += 1
+        elif row["offense"] == away_id:
+            run[away_id] += row["points"]
+            poss_count[away_id] += 1
 
     for row in ordered:
         key = _sides(row, home_id, away_id)
         if key is None:
-            close()
-            current = None
-            first = None
-            last = None
             if row["offense"] == home_id:
                 run[home_id] += row["points"]
             elif row["offense"] == away_id:
                 run[away_id] += row["points"]
+            cover_start = row["end_elapsed"]
             continue
         if key != current:
-            close()
+            close(cover_start if current is not None else 0.0)
             current = key
             first = row
+            stint_cover_start = cover_start
             score_home_in = run[home_id]
             score_away_in = run[away_id]
+            poss_count[home_id] = 0
+            poss_count[away_id] = 0
         last = row
-        if row["offense"] == home_id:
-            run[home_id] += row["points"]
-        elif row["offense"] == away_id:
-            run[away_id] += row["points"]
-    close()
+        count(row)
+        cover_start = row["end_elapsed"]
+    close(max(cover_start, game_end_elapsed))
     return rows

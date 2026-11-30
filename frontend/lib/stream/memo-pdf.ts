@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import type { MemoArtifactPayload } from "./types";
 
-export type MemoPdfStyle = "title" | "subtitle" | "heading" | "body" | "meta";
+type MemoPdfStyle = "title" | "subtitle" | "heading" | "body" | "meta";
 
 export interface MemoPdfLine {
   text: string;

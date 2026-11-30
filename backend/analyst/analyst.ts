@@ -15,13 +15,37 @@ import type { AnswerSubmission } from "./submit-tool.js";
 const MAX_TURN_CHARS = 64000;
 const MAX_HISTORY_ITEMS = 24;
 
+const CONTROL_PLANE_TOOLS = new Set([
+    "cap_warehouse_steer",
+    "composition_directive",
+    "data_pull_synth_steer",
+    "dupe_storm_steer",
+    "empty_completion_retry",
+    "fanout_block",
+    "figures_checkpoint",
+    "give_up_correction_steer",
+    "named_tool_sql_fallback",
+    "named_tool_sql_steer",
+    "nondelivery_interception",
+    "pool_fanout_steer",
+    "provider_retry",
+    "repeated_tool_steer",
+    "retry_budget_steer",
+    "retry_hard_ceiling",
+    "silence_watchdog",
+    "submit_answer_audit",
+    "tool_not_found_correction",
+    "turn_end_steer",
+    "warehouse_direct_bridge",
+    "zero_evidence_reprompt",
+]);
+
 const optionalText = (max: number) => Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: max, pattern: "\\S" }), Type.Null()]));
 export const analystRequestSchema = Type.Object({
     q: Type.String({ minLength: 1, maxLength: MAX_TURN_CHARS, pattern: "\\S" }), model: optionalText(256),
     thread: optionalText(80), client: optionalText(80), diagnostics: Type.Optional(Type.Boolean()), context: Type.Optional(Type.Union([viewContextSchema, Type.Null()])),
     history: Type.Optional(Type.Array(Type.Object({ role: Type.Union([Type.Literal("user"), Type.Literal("assistant")]), content: Type.String({ minLength: 1, maxLength: MAX_TURN_CHARS, pattern: "\\S" }) }, { additionalProperties: false }), { maxItems: MAX_HISTORY_ITEMS }))
 }, { additionalProperties: false });
-export type AnalystRequest = Static<typeof analystRequestSchema>;
 export type ProductEvent = {
     type: "ping";
     data: {
@@ -43,6 +67,7 @@ export type ProductEvent = {
         node: "tools";
         name: string;
         data: { args?: unknown };
+        internal?: boolean;
     };
 } | {
     type: "tool_result";
@@ -50,6 +75,7 @@ export type ProductEvent = {
         node: "tools";
         name: string;
         status: "ok" | "fail";
+        internal?: boolean;
         rows?: number;
         error?: string;
         result?: string;
@@ -92,6 +118,19 @@ export type ProductEvent = {
             source_refs: string[];
             submission?: AnswerSubmission;
         };
+    };
+} | {
+    type: "usage";
+    data: {
+        input: number;
+        output: number;
+        messages: number;
+        generationMs: number;
+        inputChars?: number;
+        outputChars?: number;
+        estInputTokens?: number;
+        estOutputTokens?: number;
+        usageSource?: string;
     };
 } | {
     type: "graph_end";
@@ -177,8 +216,10 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
         case "failure":
             state.failed = true;
             return { type: "failure", data: { kind: event.kind, message: event.message } };
+        case "usage":
+            return { type: "usage", data: { input: event.input, output: event.output, messages: event.messages, generationMs: event.generationMs, inputChars: event.inputChars, outputChars: event.outputChars, estInputTokens: event.estInputTokens, estOutputTokens: event.estOutputTokens, usageSource: event.usageSource } };
         case "tool_call":
-            return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args } } };
+            return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args }, ...(CONTROL_PLANE_TOOLS.has(event.name) ? { internal: true } : {}) } };
         case "tool_result":
             return {
                 type: "tool_result",
@@ -186,6 +227,7 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
                     node: "tools",
                     name: event.name,
                     status: event.status,
+                    ...(CONTROL_PLANE_TOOLS.has(event.name) ? { internal: true } : {}),
                     ...(event.rows === undefined ? {} : { rows: event.rows }),
                     ...(event.status === "fail" ? { error: event.error || "Tool failed" } : {}),
                     ...(event.result === undefined ? {} : {

@@ -4,6 +4,7 @@ from typing import Any
 from langchain_core.tools import tool
 
 from ._helpers import _owned_connection, _pkg, _warehouse_tables
+from .pick_protections import parse_protection, protection_summary
 
 PICK_ONE_VALUE_M = 45.0
 
@@ -93,6 +94,8 @@ def _pick_rows(con, team: str, years: list[int] | None) -> list[dict[str, Any]]:
             "orig_team": orig, "status": status,
             "held_by": holders, "direction": direction,
             "protection": prot, "pooled": bool(pooled),
+            "protection_parsed": parse_protection(prot),
+            "protection_resolution": protection_summary(prot),
             "conditional": bool(cond), "summary": summary,
             "est_slot": slot,
             "curve_index": round(idx, 4) if idx is not None else None,

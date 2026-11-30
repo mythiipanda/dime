@@ -105,3 +105,131 @@ def test_silver_lineups_constants_document_measure_multiplex_and_group_columns()
     assert "GROUP_ID" in consts
     assert "no lineup_id" in consts["GROUP_ID"]
     assert "multiplexed" in consts["shape"]
+
+
+def test_binder_error_collects_every_invalid_column_at_once():
+    sql = ("select PLAYER_NAME, season_type, fga_total from silver_salaries "
+           "where TEAM = 'ORL'")
+    res = _fail('Binder Error: Referenced column "season_type" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql, res)
+    names = [entry["column"].lower() for entry in hint["unresolved_columns"]]
+    assert "season_type" in names
+    assert "fga_total" in names
+    assert "player_name" not in names
+    assert "team" not in names
+    assert "fix_all_at_once" in hint
+
+
+def test_unresolved_columns_spares_valid_queries_columns():
+    sql = "select PLAYER_NAME, TEAM, SALARY_2026_27 from silver_salaries where TEAM = 'BOS'"
+    res = _fail('Binder Error: Referenced column "zzz" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql + " and zzz = 1", res)
+    names = [entry["column"].lower() for entry in hint["unresolved_columns"]]
+    assert names == ["zzz"]
+
+
+def test_unresolved_columns_case_insensitive_and_alias_aware():
+    sql = ("select s.player_name, s.nope from silver_salaries s")
+    res = _fail('Binder Error: Referenced column "nope" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql, res)
+    entries = hint["unresolved_columns"]
+    assert len(entries) == 1
+    assert entries[0]["column"] == "nope"
+    assert entries[0]["not_in_table"] == "silver_salaries"
+
+
+def test_unresolved_columns_excludes_select_aliases_and_ctes():
+    sql = ("with x as (select PLAYER_NAME as a, TEAM as b from silver_salaries) "
+           "select a, b, zzz from x")
+    res = _fail('Binder Error: Referenced column "zzz" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql, res)
+    if "unresolved_columns" in hint:
+        names = [entry["column"].lower() for entry in hint["unresolved_columns"]]
+        assert "a" not in names
+        assert "b" not in names
+
+
+def test_single_invalid_column_does_not_preach_batch_rewrite():
+    sql = "select shot_made_flag from silver_hist_shots"
+    res = _fail('Binder Error: Referenced column "shot_made_flag" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql, res)
+    assert "unresolved_columns" in hint
+    assert "fix_all_at_once" not in hint
+
+
+def _ok():
+    return {"tool": "sql_exec", "ok": True, "rows": [{"a": 1}], "row_count": 1}
+
+
+def test_grain_warning_fires_on_unfiltered_hist_lineups_aggregation():
+    sql = "SELECT team_abbreviation, SUM(min) FROM silver_hist_lineups GROUP BY team_abbreviation"
+    warning = sql_hints.grain_warning_for_sql(sql, _ok())
+    assert warning is not None
+    assert "measure_type" in warning["grain_warning"][0]
+
+
+def test_grain_warning_silent_on_canonical_hist_lineups_slice():
+    sql = ("SELECT team_abbreviation, SUM(min) FROM silver_hist_lineups "
+           "WHERE measure_type='advanced' AND per_mode='totals' GROUP BY team_abbreviation")
+    assert sql_hints.grain_warning_for_sql(sql, _ok()) is None
+
+
+def test_grain_warning_fires_on_dashboard_lineups_without_group_set():
+    sql = ("SELECT GROUP_NAME, MIN, POSS FROM silver_lineups "
+           "WHERE TEAM_ABBREVIATION='DEN' GROUP BY GROUP_NAME, MIN, POSS")
+    warning = sql_hints.grain_warning_for_sql(sql, _ok())
+    assert warning is not None
+    assert "GROUP_SET" in warning["grain_warning"][0]
+
+
+def test_grain_warning_spares_schema_probes():
+    sql = "SELECT DISTINCT _season FROM silver_lineups ORDER BY _season DESC"
+    assert sql_hints.grain_warning_for_sql(sql, _ok()) is None
+
+
+def test_grain_warning_fires_on_boxscore_minutes_math():
+    sql = "SELECT PLAYER_ID, SUM(minutes) FROM silver_boxscores GROUP BY PLAYER_ID"
+    warning = sql_hints.grain_warning_for_sql(sql, _ok())
+    assert warning is not None
+    assert "MM:SS" in warning["grain_warning"][0]
+
+
+def test_grain_warning_never_fires_on_failed_queries():
+    sql = "SELECT SUM(min) FROM silver_hist_lineups"
+    assert sql_hints.grain_warning_for_sql(sql, {"ok": False, "error": "x"}) is None
+
+
+def _empty():
+    return {"tool": "sql_exec", "ok": True, "rows": [], "row_count": 0}
+
+
+def test_empty_result_name_filter_gets_diacritic_recipe():
+    sql = "SELECT * FROM silver_salaries WHERE PLAYER_NAME LIKE '%Jokic%'"
+    hint = sql_hints.schema_hint_for_sql_empty(sql, _empty())
+    assert hint is not None
+    assert "name_matching" in hint
+    assert "Jokić" in hint["name_matching"]["why_empty"]
+    assert "%joki%" in hint["name_matching"]["recipe"]
+    assert "case-sensitive LIKE" in hint["name_matching"]["why_empty"]
+
+
+def test_empty_result_ilike_usage_drops_case_note():
+    sql = "SELECT * FROM silver_salaries WHERE PLAYER_NAME ILIKE '%jokic%'"
+    hint = sql_hints.schema_hint_for_sql_empty(sql, _empty())
+    assert hint is not None
+    assert "name_matching" in hint
+    assert "case-sensitive LIKE" not in hint["name_matching"]["why_empty"]
+
+
+def test_empty_result_non_name_filters_skip_name_matching():
+    sql = "SELECT * FROM silver_salaries WHERE TEAM = 'ZZZ'"
+    hint = sql_hints.schema_hint_for_sql_empty(sql, _empty())
+    if hint is not None:
+        assert "name_matching" not in hint
+
+
+def test_empty_result_exact_name_equality_gets_recipe():
+    sql = "SELECT * FROM silver_salaries WHERE PLAYER_NAME = 'Nikola Jokic'"
+    hint = sql_hints.schema_hint_for_sql_empty(sql, _empty())
+    assert hint is not None
+    assert "name_matching" in hint

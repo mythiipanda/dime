@@ -166,7 +166,7 @@ test("Morning page renders blocks with provenance and degrades missing tables", 
     assert.match(host.textContent!, /53 wins pace vs 44\.5 projected/);
     assert.match(host.textContent!, /\$201\.3M/);
     assert.match(host.textContent!, /silver_news not in warehouse/);
-    assert.match(host.textContent!, /silver_scoreboard · as of 2026-09-11/);
+    assert.match(host.textContent!, /silver_scoreboard · as of Sep 11, 2026/);
     assert.match(host.textContent!, /salary|silver_salaries/);
     assert.ok(host.querySelectorAll("button").length > 3);
   });
@@ -221,7 +221,7 @@ test("Compare view renders cited sections for two players", async () => {
     assert.match(host.textContent!, /32\.7/);
     assert.match(host.textContent!, /RAPTOR 8\.4 · #1 of 450 · WAR 17\.2/);
     assert.match(host.textContent!, /no impact row for 2025-26/);
-    assert.match(host.textContent!, /\$52\.0M · MAX/);
+    assert.match(host.textContent!, /\$52\.0M · contract/);
     assert.match(host.textContent!, /silver_hist_player_seasons/);
     assert.match(host.textContent!, /silver_shots/);
     assert.match(host.textContent!, /Points per game by age/);

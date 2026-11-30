@@ -8,6 +8,7 @@ from langchain_core.tools import tool
 from .. import store
 from ._core import resolve_season
 from .wpamodel import TIPOFF_SEC, seconds_remaining, win_probability
+from .league._helpers import _warehouse_tables
 
 MIN_YEAR, MAX_YEAR = 2021, 2025
 MIN_EVENTS_DEFAULT = 100
@@ -200,7 +201,7 @@ def get_wpa_leaders(season: Union[int, str, None] = 2025,
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             if "silver_hist_pbp" not in tables:
                 return {"tool": "get_wpa_leaders", "ok": False, "rows": {},
                         "meta": {"season": year,

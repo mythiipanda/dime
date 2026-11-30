@@ -17,14 +17,14 @@ _JOIN_KEY_NAMES = (
 _TABLE_PURPOSES = {
     "silver_advanced": "per-player advanced season stats (TS_PCT, ratings); MIN is per-game minutes",
     "silver_bbref_gamelogs_2024_25": "Basketball Reference player gamelogs for the 2024-25 season",
-    "silver_boxscores": "per-player per-game traditional box scores through 2024-25",
+    "silver_boxscores": "per-player per-game traditional box scores 2015-16 through the in-progress season",
     "silver_boxscores_ext": "extended box-score fields beyond the traditional line",
     "silver_cap_history": "league salary cap, tax, apron, and max-salary rules by season (1984-85 on)",
     "silver_injury_report": "official NBA game-day injury report snapshots by season (2018-19 on): player, status, reason, report datetime",
     "silver_synergy": "public play-type stats per player-season (PnR ballhandler, isolation, spotup, etc.) regular-season totals, offensive and defensive (2015-16 on)",
     "silver_player_bio": "player bio per season (birth country/city, height, weight, position, college, draft pick) ESPN core (1993-94 on)",
     "silver_gleague_season": "G League player season stats (nba_api league_id=20) 2007-08 on",
-    "silver_hist_salaries": "per-player salary by season for 1984-85 through 2017-18 (hoopshype mirror)",
+    "silver_hist_salaries": "per-player salary by season for 1984-85 through 2020-21 (hoopshype mirror)",
     "silver_games_missed": "games a rostered player did not appear in vs team games, 1996-97 on; NOT injury data — trades, DNP-CDs, G League stints and suspensions look identical; full-season absences are not recorded",
     "silver_cap_players": "player contract and cap figures",
     "silver_clutch": "clutch-time player stats",
@@ -50,7 +50,7 @@ _TABLE_PURPOSES = {
     "silver_leaders_pts": "official season scoring leaders",
     "silver_leaders_reb": "official season rebound leaders",
     "silver_leaders_stl": "official season steal leaders",
-    "silver_lineups": "current dashboard lineup units; coverage ends 2024-25",
+    "silver_lineups": "dashboard lineup units 2015-16 through the in-progress season",
     "silver_on_off": "player on/off court splits",
     "silver_player_gamelogs": "per-player per-game lines; incomplete, never sum for season totals",
     "silver_player_season": "per-player season totals keyed by upstream PLAYER_ID",
@@ -62,6 +62,7 @@ _TABLE_PURPOSES = {
     "silver_raptor_player": "FiveThirtyEight RAPTOR player ratings archive",
     "silver_raptor_team": "FiveThirtyEight RAPTOR team ratings archive",
     "silver_rosters": "current team rosters",
+    "silver_contracts": "player contract rows 2016-17 on; a player/team/season can repeat with different SALARY figures (waiver/buyout/proration components of one contract situation) — CAP_HIT carries the cap amount (largest component keeps the salary, secondary rows zero), sum CAP_HIT never SALARY for totals",
     "silver_salaries": "player salary rows by season",
     "silver_schedule": "upcoming and played schedule entries",
     "silver_scoreboard": "recent scoreboard results",
@@ -78,7 +79,7 @@ _TABLE_CAVEATS = {
         "MIN is per-game minutes, not season totals; use MIN * GP for total minutes.",
     ],
     "silver_boxscores": [
-        "Coverage ends at 2024-25; no 2025-26 rows.",
+        "Recent seasons accrue incrementally; verify game counts before season-total analysis.",
     ],
     "silver_hist_gamelogs": [
         "Holds season_type 'regular-season' and 'playoffs' rows; filter explicitly.",
@@ -96,7 +97,7 @@ _TABLE_CAVEATS = {
     "silver_leaders_reb": ["MIN is total season minutes."],
     "silver_leaders_stl": ["MIN is total season minutes."],
     "silver_lineups": [
-        "Coverage ends at 2024-25; silver_hist_lineups serves past seasons.",
+        "Spans 2015-16 through the in-progress season; silver_hist_lineups carries the measure-resolved history.",
     ],
     "silver_player_gamelogs": [
         "Incomplete per-game rows; season totals live in silver_leaders_* tables.",

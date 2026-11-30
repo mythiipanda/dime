@@ -2,7 +2,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { objectValue, sourceResult, type SourceRecord } from "./python-tools.js";
 import { field, resolveProvenance } from "./player-card.js";
-import { capConstructionFromArgs, constructionSeasonEcho } from "./construction.js";
+import { capConstructionFromArgs, constructionSeasonEcho, numOrNull, stringList, textOrNull } from "./construction.js";
 
 export const capSummarySchema = Type.Object({
     kind: Type.Literal("cap_summary"),
@@ -11,18 +11,6 @@ export const capSummarySchema = Type.Object({
 }, { additionalProperties: false });
 
 const EVALUATION_TOOLS = new Set(["get_cap_scenario"]);
-
-function textOrNull(value: unknown): string | null {
-    return typeof value === "string" && value.trim() ? value : null;
-}
-
-function numOrNull(value: unknown): number | null {
-    return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function stringList(value: unknown): string[] {
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-}
 
 function resolveSteps(value: unknown): { kind: string; detail: string; delta?: number; payroll?: number }[] {
     if (!Array.isArray(value)) return [];

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { humanDate } from "@/lib/provenance";
 import { describeScenarioMove, deadMoneyBasisWords } from "@/lib/capsheet-fixture";
 import type { MoveGroupsMap } from "@/lib/move-groups";
 import { ReadOnlyMoveList } from "@/components/dime/ScenarioMoveList";
@@ -25,7 +26,7 @@ function sharedDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
+export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -36,12 +37,12 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
         </span>
         {disclosure}
       </header>
-      <div className="flex-1">{children}</div>
+      <div>{children}</div>
       <section className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] bg-surface px-5 py-4 shadow-hairline">
         {fork ? (
           <>
             <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
-              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : "trade"} into your own workspace and take it from here. Your copy, your edits, nothing sent back. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
+              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : "trade"} into your own workspace and take it from here. Your copy, your edits, nothing sent back. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
             </p>
             <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
           </>
@@ -168,11 +169,26 @@ export function SharedScenarioView({
                 </span>
               </div>
               <div className="mt-2 space-y-1 font-mono text-[11px] tabular-nums text-ink-3">
-                <div className="flex justify-between"><span>cap room</span><span className={season.cap_room < 0 ? "text-red" : ""}>{money(season.cap_room)}</span></div>
+                {season.lines === null || season.lines === undefined ? (
+                  <>
+                    <div className="flex justify-between"><span>cap room</span><span>—</span></div>
+                    <div className="flex justify-between"><span>cap</span><span>—</span></div>
+                    <div className="flex justify-between"><span>tax line</span><span>—</span></div>
+                    <div className="flex justify-between"><span>first apron</span><span>—</span></div>
+                    <div className="flex justify-between"><span>second apron</span><span>—</span></div>
+                    {season.coverage_disclosure ? (
+                      <p className="pt-1 font-sans text-[11px] leading-[1.5] text-ink-3">{season.coverage_disclosure}</p>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                <div className="flex justify-between"><span>cap room</span><span className={(season.cap_room ?? 0) < 0 ? "text-red" : ""}>{money(season.cap_room ?? 0)}</span></div>
                 <div className="flex justify-between"><span>cap</span><span>{money(season.lines.cap)}</span></div>
                 <div className="flex justify-between"><span>tax line</span><span>{money(season.lines.tax)}</span></div>
                 <div className="flex justify-between"><span>first apron</span><span>{money(season.lines.apron1)}</span></div>
                 <div className="flex justify-between"><span>second apron</span><span>{money(season.lines.apron2)}</span></div>
+                  </>
+                )}
                 {(season.cap_holds ?? 0) > 0 && (
                   <div className="flex justify-between">
                     <span>cap holds{season.cap_holds_exactness ? ` (${season.cap_holds_exactness})` : ""}</span>
@@ -260,9 +276,9 @@ export function SharedScenarioView({
               <h2 className="text-[13px] font-semibold text-ink">Apron state after moves</h2>
               <div className="mt-2 space-y-1.5 text-[12px]">
                 {([
-                  ["tax", baseSeason.pay_after > baseSeason.lines.tax],
-                  ["first apron", baseSeason.pay_after > baseSeason.lines.apron1],
-                  ["second apron", baseSeason.pay_after > baseSeason.lines.apron2],
+                  ["tax", baseSeason.lines != null && baseSeason.pay_after > baseSeason.lines.tax],
+                  ["first apron", baseSeason.lines != null && baseSeason.pay_after > baseSeason.lines.apron1],
+                  ["second apron", baseSeason.lines != null && baseSeason.pay_after > baseSeason.lines.apron2],
                 ] as const).map(([label, over]) => (
                   <div key={label} className="flex items-baseline justify-between">
                     <span className="text-ink-2">{label}</span>
@@ -470,7 +486,7 @@ function evidenceLine(table: TranscriptEntry["tables"][number]): string {
     table.tool ?? "source",
     meta.source ? `source ${meta.source}` : "",
     meta.season ? `season ${meta.season}` : "",
-    meta.fetched_at ? `fetched ${String(meta.fetched_at).slice(0, 10)}` : "",
+    meta.fetched_at ? `fetched ${humanDate(String(meta.fetched_at))}` : "",
   ].filter(Boolean);
   return parts.join(" · ");
 }
@@ -530,7 +546,7 @@ function evidenceMetaLine(ev: SharedArtifactEvidence): string {
     ev.tool ?? "source",
     typeof meta.source === "string" ? `source ${meta.source}` : "",
     typeof meta.season === "string" ? `season ${meta.season}` : "",
-    typeof meta.fetched_at === "string" ? `fetched ${meta.fetched_at.slice(0, 10)}` : "",
+    typeof meta.fetched_at === "string" ? `fetched ${humanDate(meta.fetched_at)}` : "",
   ].filter(Boolean);
   return parts.join(" · ");
 }

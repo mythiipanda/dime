@@ -7,6 +7,7 @@ from langchain_core.tools import tool
 from .. import store
 from ._core import clamp_season, coerce_player_id, coerce_team_id, resolve_season
 from .splits import _resolve_name, opponent_abbr, parse_game_date
+from .league._helpers import _warehouse_tables
 
 SMALL_SAMPLE_GP = 5
 
@@ -70,7 +71,7 @@ def _load_player_games(pid: int, season: str) -> list[dict[str, Any]]:
             "FG3M", "FG3A", "FTM", "FTA", "REB", "AST", "STL", "BLK",
             "TOV", "PTS", "PLUS_MINUS")
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_player_gamelogs" not in tables:
             return []
         have = {r[1] for r in con.execute(
@@ -129,7 +130,7 @@ def _coverage_note() -> str:
             " only; vs-opponent is compared to the season"
             " baseline, not a career baseline")
 
-@tool(description='How a player has done against one opponent team.\n\nplayer: name, nickname, or id (same resolution as every other tool).\nopponent: team name, abbreviation, or id, e.g. "Knicks" or "NYK".\nseason: 2025-26 only in the warehouse; other seasons clamp.\n\nReturns the player\'s game logs against the opponent (most recent\nfirst), vs-opponent averages next to the season baseline, the deltas\nbetween them, and the player\'s team record in those games. Fewer\nthan 5 games sets small_sample and says so plainly. Warehouse only;\nplayer-vs-player is not supported.\nIf `opponent` names a PLAYER (e.g. "Shai Gilgeous-Alexander"), it\nresolves to that player\'s current team so the lane still answers the\nmeetings between the two players\' teams instead of erroring; the\nresolution is disclosed in the note.')
+@tool(description='How a player has done against one opponent team.\n\nplayer: name, nickname, or id (same resolution as every other tool).\nopponent: team name, abbreviation, or id, e.g. "Knicks" or "NYK".\nseason: warehouse covers recent seasons through the in-progress one; other seasons clamp.\n\nReturns the player\'s game logs against the opponent (most recent\nfirst), vs-opponent averages next to the season baseline, the deltas\nbetween them, and the player\'s team record in those games. Fewer\nthan 5 games sets small_sample and says so plainly. Warehouse only;\nplayer-vs-player is not supported.\nIf `opponent` names a PLAYER (e.g. "Shai Gilgeous-Alexander"), it\nresolves to that player\'s current team so the lane still answers the\nmeetings between the two players\' teams instead of erroring; the\nresolution is disclosed in the note.')
 def get_head_to_head(player: str, opponent: str,
                      season: str | None = None) -> dict[str, Any]:
     season = resolve_season(season)

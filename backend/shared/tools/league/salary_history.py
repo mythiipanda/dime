@@ -86,7 +86,7 @@ def _player_mode(con, player: str, season: str) -> dict[str, Any]:
         rows = con.execute(
             f"SELECT PLAYER_NAME, SEASON, TEAM_ABBREVIATION, SALARY, "
             f"SEASON_YEAR FROM {_TABLE} {where} ORDER BY SEASON_YEAR, "
-            f"SALARY DESC LIMIT 200", params).fetchall()
+            f"SALARY DESC", params).fetchall()
     except Exception as exc:
         return _err(f"salary query failed: {exc}")
     if not rows:

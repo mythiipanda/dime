@@ -3,7 +3,7 @@ from typing import Any
 from langchain_core.tools import tool
 
 from ...contracts import canonical_team_abbr
-from ._helpers import _owned_connection, _pkg, declare_money
+from ._helpers import _owned_connection, _pkg, declare_money, _warehouse_tables
 from .cba_cap import CAP, _payroll_source, _salary_date, _resolve_team_abbr
 from .draft_contracts import _contract_norm
 from .._core import season_rows_error, team_error_message
@@ -24,7 +24,7 @@ def _value_score(row: dict, use_w: dict[str, float]) -> float:
 
 
 def _prod_rows(con, season: str) -> tuple[list[dict], set[str], str | None]:
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_leaders_pts" not in tables:
         return [], set(), "silver_leaders_pts missing - no production source"
     cols = {r[1] for r in con.execute(

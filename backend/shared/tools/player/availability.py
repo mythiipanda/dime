@@ -2,6 +2,7 @@ import sys
 from typing import Any
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -11,22 +12,6 @@ def _pkg():
 def _season_year(pkg, season: str) -> int:
     from ..zone import season_year
     return season_year(season)
-
-
-def _minutes_to_float(value: Any) -> float:
-    if isinstance(value, (int, float)):
-        return float(value)
-    text = str(value or "").strip()
-    if ":" in text:
-        mm, _, ss = text.partition(":")
-        try:
-            return float(mm) + float(ss) / 60.0
-        except ValueError:
-            return 0.0
-    try:
-        return float(text)
-    except ValueError:
-        return 0.0
 
 
 _TEAM_GAMES_CTE = """
@@ -225,7 +210,7 @@ def get_availability_impact(player: str = "", season: str | None = None,
         return {"tool": "get_availability_impact", "ok": False,
                 "error": f"warehouse unavailable: {exc}"[:240]}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         missing = [t for t in ("silver_boxscores", "silver_hist_gamelogs") if t not in tables]
         if missing:
             return {"tool": "get_availability_impact", "ok": False,

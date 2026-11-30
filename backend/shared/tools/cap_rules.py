@@ -16,16 +16,6 @@ EXPANDED_TPE_CUSHION_BY_SEASON = {
     "2025-26": 8_527_000,
     "2026-27": 9_096_000,
 }
-EXPANDED_TPE_PROVENANCE = {
-    "rule": ("2023 CBA Article VII Section 6(j)(1)(iv): $7.5 million "
-             "multiplied by the current Salary Cap divided by the 2023-24 "
-             "Salary Cap"),
-    "rule_source": "https://ak-static.cms.nba.com/wp-content/uploads/sites/4/2024/06/2023-NBA-Collective-Bargaining-Agreement-Final.pdf",
-    "rounding": ("seasonal operational values rounded to the nearest $1,000, "
-                 "consistent with league-published exception amounts"),
-    "2024-25_formula_source": "https://official.nba.com/wp-content/uploads/sites/4/2024/11/2024-25-CBA-101.pdf",
-    "2026-27_amount_source": "https://www.hoopsrumors.com/2026/06/salary-cap-tax-line-set-for-2026-27-nba-season.html",
-}
 FROZEN_PICK_OFFSET = 7
 TPE_CUSHION = 250_000
 PAYROLL_PROXY_DISCLOSURE = (
@@ -227,7 +217,12 @@ def matching_election(incoming: int, outgoing: int, cap_room: int = 0,
                       cushion: int = TPE_CUSHION, outgoing_count: int = 1,
                       expanded_matching: bool = False,
                       uses_declared_tpe: bool = False,
-                      transition_tpe: bool = False) -> dict[str, Any]:
+                      transition_tpe: bool = False,
+                      aggregation_used: bool | None = None) -> dict[str, Any]:
+    aggregated = (outgoing_count > 1 if aggregation_used is None
+                  else aggregation_used)
+    simultaneous = ("aggregated_standard" if aggregated
+                    else "standard_simultaneous")
     if incoming <= 0:
         base = "no_salary_matching"
     elif expanded_matching:
@@ -235,13 +230,11 @@ def matching_election(incoming: int, outgoing: int, cap_room: int = 0,
     elif cap_room > 0 and incoming <= outgoing + cap_room + cushion:
         base = "cap_room"
     elif outgoing > 0 and incoming <= outgoing + cushion:
-        base = ("aggregated_standard" if outgoing_count > 1
-                else "standard_simultaneous")
+        base = simultaneous
     elif transition_tpe and outgoing > 0:
         base = "transition_tpe"
     elif uses_declared_tpe and outgoing > 0:
-        base = ("aggregated_standard" if outgoing_count > 1
-                else "standard_simultaneous")
+        base = simultaneous
     elif uses_declared_tpe:
         base = "declared_tpe"
     elif outgoing > 0 and incoming > outgoing + cushion:
@@ -258,11 +251,10 @@ def matching_election(incoming: int, outgoing: int, cap_room: int = 0,
             f"${cushion:,} cushion; no expanded TPE or first-apron "
             "hard-cap trigger"),
         "aggregated_standard": (
-            "inferred least-restrictive simultaneous structure under the "
-            "current conservative multiple-outgoing-player treatment: "
-            "aggregated standard TPE matching covers 100% of combined "
-            f"outgoing salary plus the applicable ${cushion:,} cushion; "
-            "aggregation is a second-apron transaction"),
+            "inferred simultaneous structure: aggregated standard TPE "
+            "matching covers 100% of combined outgoing salary plus the "
+            f"applicable ${cushion:,} cushion; aggregation is a "
+            "second-apron transaction"),
         "cap_room": (
             "inferred structure: cap-room absorption covers the positive "
             "salary surplus under the current room approximation; no "
@@ -322,6 +314,7 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
                           aggregates: bool = False, cash_out: int = 0,
                           prior_tpe: bool = False, snt_tpe: bool = False,
                           is_snt_receiver: bool = False,
+                          snt_receiver_apron: str = "first apron",
                           expanded_matching: bool = False,
                           used_ntmle: bool = False,
                           used_bae: bool = False,
@@ -338,7 +331,7 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
     if snt_tpe:
         triggers.append(("second apron", "a sign-and-trade generated exception"))
     if is_snt_receiver:
-        triggers.append(("first apron", "the sign-and-trade"))
+        triggers.append((snt_receiver_apron, "the sign-and-trade"))
     if expanded_matching:
         triggers.append(("first apron", "expanded salary matching"))
     if used_ntmle:
@@ -361,6 +354,7 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
     issues: list[str] = []
     if "second apron" in violations:
         second_order = ("aggregation", "sending cash",
+                        "the sign-and-trade",
                         "a sign-and-trade generated exception",
                         "the taxpayer mid-level exception")
         second_causes = causes.get("second apron", [])

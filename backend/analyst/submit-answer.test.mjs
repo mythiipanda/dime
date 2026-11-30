@@ -1134,7 +1134,7 @@ test("validateAnswerSubmission rejects malformed typed artifacts with actionable
     [{ kind: "table", title: "Bad", columns: [], rows: [{}] }, /Invalid table artifact.*\/columns: must not have fewer than 1 items/i],
     [{ kind: "table", title: "Bad", columns: [{ key: "player", label: "Player" }], rows: [{ other: "x" }] }, /missing column 'player'/],
     [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [[1, 2]] }, /expected 1 cell\(s\)/],
-    [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [[{}]] }, /string, number or null/],
+    [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [[{}]] }, /string, (finite )?number or null/],
     [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [{ ppg: 30 }], subtitle: "x" }, /must not have additional properties|additional propert/i],
     [{ kind: "compare", title: "Bad", aName: "A", bName: "B", rows: [] }, /Invalid compare artifact/],
     [{ kind: "compare", title: "Bad", aName: "A", bName: "B", rows: [{ label: "PPG", a: "30", b: 27 }] }, /\/rows\/0\/a: must be number/i],
@@ -1800,6 +1800,116 @@ test("createPiExecution formats missing_in_artifacts feedback with the figure na
   assert.ok(String(auditFail.error).includes("359"), "the missing figure itself is named in the feedback");
   assert.ok(String(auditFail.error).includes("artifact payload"), "feedback explains the figure must move into an artifact row");
   assert.ok(!String(auditFail.error).includes("**"), "markdown debris is stripped from the feedback");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("createPiExecution late-budget leniency accepts a gapped submission instead of bouncing with no recovery room", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-exec-leniency-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const currentRecord = makeSourceRecord("src-cur", { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] });
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      if (execRequests === 1) {
+        const code = `
+          await tools.query_tool({ q: "x" });
+          await tools.submit_answer({
+            blocks: [{ text: "Giannis posted 41.2% true shooting across 359 attempts this season, a heavy workload.", anchors: [] }],
+            artifacts: [{ kind: "table", title: "TS leaders", columns: [{ key: "player", label: "Player" }, { key: "ts", label: "TS%", numeric: true }], rows: [{ player: "Giannis", ts: 41.2 }] }]
+          });
+          return { done: true };
+        `;
+        const msg = {
+          role: "assistant", api: model.api, provider: model.provider, model: model.id,
+          content: [{ type: "toolCall", id: "call-1", name: "codemode", arguments: { code } }],
+          stopReason: "toolUse", timestamp: Date.now(),
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        };
+        const stream = createAssistantMessageEventStream();
+        stream.push({ type: "done", reason: "toolUse", message: msg });
+        stream.end();
+        return stream;
+      }
+      const msg = {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "text", text: "Done." }],
+        stopReason: "stop", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = {
+    tools: [
+      {
+        name: "query_tool",
+        label: "Query Tool",
+        description: "Run query",
+        parameters: Type.Object({ q: Type.String() }),
+        async execute() {
+          return {
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] }) }],
+            structuredContent: { ref: "src-cur", tool: "query_tool", isError: false, result: { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] } },
+          };
+        },
+      },
+    ],
+    results: new Map([["src-cur", currentRecord]]),
+    pid: 12345,
+    close: async () => {},
+  };
+
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "How did Giannis shoot?",
+    history: [],
+    model: "fixture:fixture",
+    cwd,
+    agentDir,
+    runTimeoutMs: 1,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const rejection = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail" && String(e.error || "").includes("missing_in_artifacts"));
+  assert.ok(!rejection, "late-budget submission must not bounce on gap rejections");
+  const leniency = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "ok" && String(e.result || "").includes("late-budget leniency"));
+  assert.ok(leniency, "leniency event emitted for observability");
 
   await rm(cwd, { recursive: true, force: true });
 });
@@ -2790,4 +2900,139 @@ test("resolveSalvagedArtifacts drops unresolvable ref artifacts instead of emitt
   assert.equal(artifacts.length, 1);
   assert.equal(artifacts[0].kind, "table");
   assert.ok(!artifacts.some(a => a.kind === "trade_verdict"), "no raw ref-only verdict survives salvage");
+});
+
+test("extractNarratedSubmissionPayload recovers a narrated submit_answer call", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  const narrated = '**submit_answer call**\n\n```json\n{\n  "blocks": [\n    {\n      "text": "Apron audit for 2027-28: two teams sit over the projected first apron."\n    }\n  ],\n  "artifacts": [],\n  "omitted": ["league-wide cap room chart"]\n}\n```';
+  const payload = extractNarratedSubmissionPayload(narrated);
+  assert.ok(payload, "fenced narrated payload recovered");
+  assert.equal(payload.blocks.length, 1);
+  assert.equal(payload.omitted.length, 1);
+});
+
+test("extractNarratedSubmissionPayload recovers a bare-json narration with trailing prose", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  const narrated = '{\n  "blocks": [\n    {\n      "text": "Cap room audit answer text."\n    }\n  ]\n}\n\nThat is my submission.';
+  const payload = extractNarratedSubmissionPayload(narrated);
+  assert.ok(payload, "bare json payload with trailing prose recovered");
+  assert.equal(payload.blocks[0].text, "Cap room audit answer text.");
+});
+
+test("extractNarratedSubmissionPayload returns undefined for plain prose or malformed json", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  assert.equal(extractNarratedSubmissionPayload("The answer is purely narrative prose with no json at all."), undefined);
+  assert.equal(extractNarratedSubmissionPayload('{ "blocks": [ { "text": "unterminated'), undefined);
+  assert.equal(extractNarratedSubmissionPayload('{"notblocks": []}'), undefined);
+});
+
+test("byte-identical resubmission short-circuits with a slim rejection", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "analyst-idem-submit-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  const bridgeResults = new Map();
+  const fakeSqlExec = {
+    name: "sql_exec",
+    label: "SQL",
+    description: "Run SQL",
+    parameters: { type: "object", properties: {} },
+    async execute(callId) {
+      const record = makeSourceRecord("fake-ev-1", { rows: [{ player: "Giannis", ts_pct: 41.2 }] });
+      bridgeResults.set(record.ref, record);
+      return sourceResult(record);
+    },
+  };
+
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      let msg;
+      const code = execRequests === 1
+        ? `await tools.sql_exec({ sql: "select 1", intent: "probe" }); await tools.submit_answer({ blocks: [{ text: "Giannis leads at 99.9 percent, a figure supported by nothing." }], omitted: [] }); return { done: true };`
+        : `await tools.submit_answer({ blocks: [{ text: "Giannis leads at 99.9 percent, a figure supported by nothing." }], omitted: [] }); return { done: true };`;
+      if (execRequests <= 4) {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "c" + execRequests, name: "codemode", arguments: { code } }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      } else {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      }
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: msg.stopReason === "toolUse" ? "toolUse" : "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = { tools: [fakeSqlExec], results: bridgeResults, pid: 12345, close: async () => {} };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Rank the top guards by ts% in 2024-25",
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const failures = events.filter((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail");
+  assert.ok(failures.length >= 2, `expected at least 2 audit rejections, saw ${failures.length}`);
+  assert.equal(String(failures[0].error).includes("identical_resubmission"), false,
+    "the first rejection runs the full audit with the gap list");
+  assert.ok(failures.slice(1).every((e) => String(e.error).includes("identical_resubmission")),
+    "every byte-identical resubmission after the first rejection must short-circuit slim instead of re-injecting the full gap payload");
+  assert.ok(!failures.slice(1).some((e) => String(e.error).includes("unsupported_claims")),
+    "the slim path must not re-inject the full gaps payload already in context");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("validateAnswerSubmission coerces string blocks into text blocks", () => {
+  const submission = {
+    blocks: [
+      "First analysis paragraph with the answer.",
+      { text: "Second block already shaped.", anchors: [] },
+    ],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  assert.equal(validated.blocks.length, 2);
+  assert.equal(validated.blocks[0].text, "First analysis paragraph with the answer.");
+  assert.equal(validated.blocks[1].text, "Second block already shaped.");
+});
+
+test("submit_answer tool accepts string blocks through the input schema", async () => {
+  let accepted = null;
+  const tool = createSubmitAnswerTool(() => [], submission => { accepted = submission; });
+  const result = await tool.execute("call-1", { blocks: ["The whole answer in one string block."] });
+  assert.match(result.content[0].text, /Answer submitted with 1 block/);
+  assert.equal(accepted.blocks[0].text, "The whole answer in one string block.");
 });

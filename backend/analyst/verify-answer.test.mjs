@@ -497,3 +497,258 @@ test("limitation challenge advisory names the table, season, rowcount and _seaso
   assert.ok(text.includes("233,904"));
   assert.ok(text.includes("_season"));
 });
+
+test("auditAnswerNumbers does not accept web-sourced numbers as numeric evidence", () => {
+  const webSource = {
+    ref: "web-1",
+    callId: "call-web-1",
+    tool: "web_fetch",
+    response: {
+      content: [{ type: "text", text: JSON.stringify({ rows: [{ player: "Victor Wembanyama", pts: 24.3, blk: 3.8 }] }) }],
+      structuredContent: { rows: [{ player: "Victor Wembanyama", pts: 24.3, blk: 3.8 }] },
+      isError: false,
+    },
+  };
+  const audit = auditAnswerNumbers(
+    { blocks: [{ text: "Wembanyama averaged 24.3 points and 3.8 blocks per game." }] },
+    [webSource],
+    "How many points and blocks per game did Wembanyama average this season?"
+  );
+  const unsupported = audit.unsupported.map((claim) => claim.raw);
+  assert.ok(unsupported.includes("24.3"));
+  assert.ok(unsupported.includes("3.8"));
+});
+
+test("auditAnswerNumbers keeps warehouse evidence authoritative when web mirrors it", () => {
+  const warehouse = makeSourceRecord("src-1", { rows: [{ player: "Victor Wembanyama", pts: 24.3 }] });
+  const webSource = {
+    ref: "web-1",
+    callId: "call-web-1",
+    tool: "web_search",
+    response: {
+      content: [{ type: "text", text: JSON.stringify({ rows: [{ pts: 24.3, blk: 3.8 }] }) }],
+      structuredContent: { rows: [{ pts: 24.3, blk: 3.8 }] },
+      isError: false,
+    },
+  };
+  const audit = auditAnswerNumbers(
+    { blocks: [{ text: "Wembanyama averaged 24.3 points and 3.8 blocks per game." }] },
+    [warehouse, webSource],
+    "How many points and blocks per game did Wembanyama average this season?"
+  );
+  const unsupported = audit.unsupported.map((claim) => claim.raw);
+  assert.equal(unsupported.includes("24.3"), false);
+  assert.ok(unsupported.includes("3.8"));
+});
+
+test("auditAnswerNumbers still accepts web evidence for news asks the warehouse doesn't cover", () => {
+  const webSource = {
+    ref: "web-1",
+    callId: "call-web-1",
+    tool: "web_fetch",
+    response: {
+      content: [{ type: "text", text: JSON.stringify({ rows: [{ status: "out", weeks: 4, games_missed: 12 }] }) }],
+      structuredContent: { rows: [{ status: "out", weeks: 4, games_missed: 12 }] },
+      isError: false,
+    },
+  };
+  const audit = auditAnswerNumbers(
+    { blocks: [{ text: "Wembanyama is expected to miss 4 weeks, roughly 12 games." }] },
+    [webSource],
+    "What's the latest injury news on Wembanyama?"
+  );
+  assert.equal(audit.unsupported.length, 0);
+});
+
+test("auditAnswerNumbers accepts web evidence for trade-rumor asks", () => {
+  const webSource = {
+    ref: "web-1",
+    callId: "call-web-1",
+    tool: "web_search",
+    response: {
+      content: [{ type: "text", text: JSON.stringify({ rows: [{ picks: 2, salary_millions: 41.5 }] }) }],
+      structuredContent: { rows: [{ picks: 2, salary_millions: 41.5 }] },
+      isError: false,
+    },
+  };
+  const audit = auditAnswerNumbers(
+    { blocks: [{ text: "The rumored deal sends out 2 first-round picks for a $41.5M salary." }] },
+    [webSource],
+    "What trade rumors are circulating around the Lakers this week?"
+  );
+  assert.equal(audit.unsupported.length, 0);
+});
+
+test("isDataAsk precision table — positive and negative example asks", async () => {
+  const { isDataAsk } = await import("./dist/verify-answer.js");
+  const positives = [
+    ["stat metric", "Who led the league in true shooting percentage in 2024-25?"],
+    ["stat abbreviation", "Rank the top 10 players by TS% with at least 58 games."],
+    ["rating ask", "What was the Nuggets offensive rating after the All-Star break?"],
+    ["usage-efficiency", "Compute the correlation between usage rate and true shooting for qualified players in 2024-25."],
+    ["named table", "Pull the rows from silver_hist_player_seasons for 2024-25."],
+    ["season anchor", "How deep was Denver's rotation in 2024-25?"],
+    ["inventory frame", "Which players are on the Lakers roster right now?"],
+    ["quantity frame", "How many minutes per game does Jokic play?"],
+    ["ranking frame", "Who has the most wins in the league this season?"],
+    ["comparison frame", "Compare the Thunder and Celtics rotations."],
+    ["cap data", "What is the salary cap for 2025-26 and the first apron line?"],
+    ["entity-possessive rotation", "What does Denver's rotation look like?"],
+    ["per-game frame", "List the lineup minutes per game for the Celtics."],
+  ];
+  const negatives = [
+    ["quoted rotation", "What did the coach mean by \"tightening the rotation\"?"],
+    ["quoted games", "In the interview he said \"games like this define us\" — what was he referring to?"],
+    ["conceptual rotation", "Why do NBA coaches shorten rotations in the playoffs?"],
+    ["conceptual shooting", "Explain why shooting matters more in the modern game."],
+    ["definition ask", "What is a rotation in basketball?"],
+    ["opinion frame", "Do you think lineup continuity matters more than talent?"],
+    ["hypothetical mechanics", "If a team could freeze its rotation at seven players, would that help?"],
+    ["quoted minutes", "When he said \"minutes don't matter in April\", was he right about rest?"],
+    ["coaching philosophy", "How has the philosophy of rotations changed since the 90s — conceptually?"],
+    ["metaphorical wins", "What wins in the long run: process or talent?"],
+  ];
+  const failures = [];
+  for (const [name, q] of positives)
+    if (!isDataAsk(q))
+      failures.push(`positive missed (${name}): ${q}`);
+  for (const [name, q] of negatives)
+    if (isDataAsk(q))
+      failures.push(`negative snagged (${name}): ${q}`);
+  assert.deepEqual(failures, []);
+});
+
+test("ask coverage ignores constraint stipulations and format directives but keeps real asks", async () => {
+  const { auditAskCoverage } = await import("./dist/verify-answer.js");
+  const input = { blocks: [{ text: "The answer discusses nothing relevant at all, plain filler." }], artifacts: [] };
+  const stipulations = [
+    "Treat raw row sums as the stipulated team salary, ignoring holds, bonuses, dead money, roster charges and all other transactions.",
+    "Assume both restrictions apply throughout this transaction.",
+    "Use silver_hist_possessions for possession counts.",
+    "Count only regular-season games in the pool.",
+    "Report per-100 numbers to one decimal.",
+  ];
+  for (const clause of stipulations)
+    assert.deepEqual(auditAskCoverage(clause, input), [], `stipulation flagged: ${clause}`);
+  const asks = [
+    "Which five-man lineup dominated the 2025 playoffs?",
+    "Explain how garbage-time filtering changes each team's apparent offensive rating.",
+  ];
+  for (const clause of asks)
+    assert.ok(auditAskCoverage(clause, input).length > 0, `real ask missed: ${clause}`);
+});
+
+test("entity recall does not treat the minutes stat MIN as the Minnesota tricode", async () => {
+  const { auditEntityRecall } = await import("./dist/verify-answer.js");
+  const input = { blocks: [{ text: "LeBron James played 1838 total minutes this season." }], artifacts: [] };
+  assert.deepEqual(
+    auditEntityRecall("Compute the naive inflated MIN leaderboard for 2024-25.", input),
+    []
+  );
+  const noWolves = { blocks: [{ text: "Denver leads the league." }], artifacts: [] };
+  assert.deepEqual(
+    auditEntityRecall("Compare Minnesota and Denver defensive ratings.", noWolves),
+    ["MIN"]
+  );
+});
+
+test("ask coverage ignores declarative stipulations, injunctions and pool labels", async () => {
+  const { auditAskCoverage } = await import("./dist/verify-answer.js");
+  const input = { blocks: [{ text: "The answer discusses nothing relevant at all, plain filler." }], artifacts: [] };
+  const stipulations = [
+    "The line is projected at $221,152,800.",
+    "Don't confuse swap rights with picks owed outright.",
+    "Pool: groups with at least 120 regular-season minutes.",
+    "Cohort: players with at least 500 minutes.",
+  ];
+  for (const clause of stipulations)
+    assert.deepEqual(auditAskCoverage(clause, input), [], `stipulation flagged: ${clause}`);
+  const asks = [
+    "For every 2027 pick where a swap right exists: which team's pick is it?",
+    "Explain how garbage-time filtering changes each team's apparent offensive rating.",
+  ];
+  for (const clause of asks)
+    assert.ok(auditAskCoverage(clause, input).length > 0, `real ask missed: ${clause}`);
+});
+
+test("unauditedGapDisclosures narrates unsupported figures and skips acknowledged flags", async () => {
+  const { unauditedGapDisclosures } = await import("./dist/verify-answer.js");
+  const audit = {
+    checked: 5, supported: 3, unsupported: [], evidence_count: 10,
+    missing_in_artifacts: [], uncovered_asks: [], no_artifacts_on_artifact_ask: [],
+    prose_table_without_artifact: [], metric_value_gaps: [],
+    unsupported_claims: ["250 | deficit:not-in-tool-results | fix:drop-claim — no tool output contains this figure"],
+    unevidenced_asks: ["Report every metric side by side."],
+    missing_entities: [],
+  };
+  const none = unauditedGapDisclosures(audit, () => false);
+  assert.ok(none.some(line => line.includes("1 figure(s)")));
+  assert.ok(none.some(line => line.includes("narrated ask facet")));
+  const acknowledged = unauditedGapDisclosures(audit, () => true);
+  assert.deepEqual(acknowledged, []);
+});
+
+test("artifactKindSkeletons map demand tokens to validator-passing skeletons", async () => {
+  const { artifactKindSkeletons } = await import("./dist/verify-answer.js");
+  const { artifactRejectionReason } = await import("./dist/submit-tool.js");
+  for (const token of ["table", "compare", "chart", "scatter", "shot_chart", "memo", "card"]) {
+    const skeletons = artifactKindSkeletons([token]);
+    assert.ok(skeletons.length === 1, `${token} yields one skeleton`);
+    assert.equal(artifactRejectionReason(JSON.parse(skeletons[0])), null, `${token} skeleton passes artifact validation`);
+  }
+});
+
+test("artifactKindSkeletons ignores non-kind noise tokens and caps at three", async () => {
+  const { artifactKindSkeletons } = await import("./dist/verify-answer.js");
+  assert.deepEqual(artifactKindSkeletons(["visualization", "payload", "deliverable"]), []);
+  assert.ok(artifactKindSkeletons(["table", "compare", "chart", "scatter"]).length === 3);
+});
+
+test("surrender audit fires on blanket inability claims when the run holds non-empty results", async () => {
+  const { auditSurrenderClaims } = await import("./dist/verify-answer.js");
+  const sources = [
+    makeSourceRecord("src-board", {
+      rows: [
+        { TEAM_ABBREVIATION: "WAS", GROUP_NAME: "K. Kuzma - J. Poole", NET_RATING: -33.5, MIN: 207.7 },
+        { TEAM_ABBREVIATION: "POR", GROUP_NAME: "Unit B", NET_RATING: -30.5, MIN: 150.2 },
+      ],
+    }),
+  ];
+  const submission = {
+    blocks: [{
+      text: "I was unable to retrieve the 2024-25 five-man lineup data from the warehouse tools. The warehouse appears to have limited coverage for this historical season, so the following sub-questions remain uncovered.",
+    }],
+  };
+  const flags = auditSurrenderClaims(submission, sources);
+  assert.equal(flags.length, 1);
+  assert.ok(flags[0].includes("sql_exec"));
+});
+
+test("surrender audit stays silent when the run genuinely holds no evidence", async () => {
+  const { auditSurrenderClaims } = await import("./dist/verify-answer.js");
+  const submission = {
+    blocks: [{
+      text: "I was unable to retrieve the lineup data from the warehouse tools.",
+    }],
+  };
+  assert.equal(auditSurrenderClaims(submission, []).length, 0);
+  const errored = [makeSourceRecord("src-err", { rows: [], isError: true, error: "boom" })];
+  assert.equal(auditSurrenderClaims(submission, errored).length, 0);
+});
+
+test("surrender audit stays silent on sufficiency hedges", async () => {
+  const { auditSurrenderClaims } = await import("./dist/verify-answer.js");
+  const sources = [makeSourceRecord("src-x", { rows: [{ v: 1.5 }] })];
+  const hedge = {
+    blocks: [{
+      text: "The lineup sample is a small sample, so confidence is limited.",
+    }],
+  };
+  assert.equal(auditSurrenderClaims(hedge, sources).length, 0);
+  const answered = {
+    blocks: [{
+      text: "The worst five-man lineup was WAS at -33.5 net over 207.7 minutes.",
+    }],
+  };
+  assert.equal(auditSurrenderClaims(answered, sources).length, 0);
+});

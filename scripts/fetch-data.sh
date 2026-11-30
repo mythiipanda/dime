@@ -36,5 +36,15 @@ if [ "$actual" != "$expected" ]; then
   fi
   mv "$TMP/warehouse.duckdb" backend/data/warehouse.duckdb
 fi
+runtime="backend/data/warehouse-runtime.duckdb"
+runtime_actual=""
+if [ -f "$runtime" ]; then
+  runtime_actual="$(sha256sum "$runtime" | awk '{print $1}')"
+fi
+if [ "$runtime_actual" != "$expected" ]; then
+  cp backend/data/warehouse.duckdb "$TMP/warehouse-runtime.duckdb"
+  mv "$TMP/warehouse-runtime.duckdb" "$runtime"
+  echo "fetch-data: warehouse-runtime.duckdb synced to canonical ($expected)"
+fi
 ls -la backend/data/warehouse.duckdb
 echo "fetch-data: warehouse ready at backend/data/warehouse.duckdb ($expected)"
