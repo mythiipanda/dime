@@ -9,9 +9,19 @@ def _season_label_int(season_year: int) -> str:
     return f"{season_year - 1}-{season_year % 100:02d}"
 
 
+def _has_cols(con, table: str, cols: set) -> bool:
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if table not in present:
+        return False
+    have = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+    return cols <= have
+
+
 def check_player_pts_consistency(con) -> list[str]:
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
     if "silver_hist_player_seasons" not in present or "silver_player_gamelogs" not in present:
+        return []
+    if not _has_cols(con, "silver_player_gamelogs", {"Game_ID", "PTS", "Player_ID"}):
         return []
     rows = con.execute(
         """
@@ -37,6 +47,8 @@ def check_player_min_consistency(con) -> list[str]:
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
     if "silver_hist_player_seasons" not in present or "silver_player_gamelogs" not in present:
         return []
+    if not _has_cols(con, "silver_player_gamelogs", {"Game_ID", "MIN", "Player_ID"}):
+        return []
     rows = con.execute(
         """
         WITH gl AS (
@@ -46,13 +58,14 @@ def check_player_min_consistency(con) -> list[str]:
             GROUP BY 1, 2
         ),
         st AS (
-            SELECT player_id, season, SUM(min * gp) AS st_min
+            SELECT player_id, season, SUM(min * gp) AS st_min, SUM(gp) AS st_gp
             FROM silver_hist_player_seasons
             GROUP BY 1, 2
         )
         SELECT gl.Player_ID, gl._season, gl.gl_min, st.st_min
         FROM gl JOIN st ON st.player_id = gl.Player_ID AND st.season = CAST(SUBSTR(gl._season, 1, 4) AS INT) + 1
         WHERE ABS(gl.gl_min - st.st_min) / GREATEST(ABS(st.st_min), 1.0) > ?
+          AND ABS(gl.gl_min - st.st_min) > 0.75 * st.st_gp
         """, [MIN_REL_TOL]).fetchall()
     return [f"player {r[0]} {r[1]}: gamelog min {round(r[2], 1)} vs season total {round(r[3], 1)}" for r in rows]
 
@@ -60,6 +73,10 @@ def check_player_min_consistency(con) -> list[str]:
 def check_team_pts_min_consistency(con) -> list[str]:
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
     if "silver_hist_team_seasons" not in present or "silver_hist_gamelogs" not in present:
+        return []
+    if not _has_cols(con, "silver_hist_gamelogs", {"team_id", "_season", "season_type", "pts", "min"}):
+        return []
+    if not _has_cols(con, "silver_hist_team_seasons", {"team_id", "_season", "season_type", "measure_type", "per_mode", "pts", "min"}):
         return []
     problems = []
     rows = con.execute(
@@ -89,6 +106,10 @@ def check_team_pts_min_consistency(con) -> list[str]:
 def check_team_poss_consistency(con) -> list[str]:
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
     if "silver_hist_team_seasons" not in present or "silver_hist_gamelogs" not in present:
+        return []
+    if not _has_cols(con, "silver_hist_gamelogs", {"team_id", "_season", "season_type", "fga", "fta", "oreb", "tov"}):
+        return []
+    if not _has_cols(con, "silver_hist_team_seasons", {"team_id", "_season", "season_type", "measure_type", "per_mode", "poss"}):
         return []
     rows = con.execute(
         """

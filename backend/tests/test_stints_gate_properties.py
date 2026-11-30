@@ -16,9 +16,9 @@ spec.loader.exec_module(rw)
 
 EX = dict(max_examples=20, deadline=None, derandomize=True)
 
-DDL = ('CREATE TABLE silver_stints (game_id VARCHAR, home_team_id BIGINT, away_team_id BIGINT, '
-       'period_out INTEGER, duration_sec DOUBLE, poss_home DOUBLE, poss_away DOUBLE, '
-       '_season VARCHAR)')
+DDL = ('CREATE TABLE silver_stints (game_id VARCHAR, stint_number INTEGER, home_team_id BIGINT, away_team_id BIGINT, '
+       'period_in INTEGER, clock_in_sec DOUBLE, period_out INTEGER, duration_sec DOUBLE, '
+       'poss_home DOUBLE, poss_away DOUBLE, _season VARCHAR)')
 
 
 def make_db(rows):
@@ -26,9 +26,18 @@ def make_db(rows):
     con = duckdb.connect(str(db))
     con.execute(DDL)
     if rows:
-        con.executemany('INSERT INTO silver_stints VALUES (?,?,?,?,?,?,?,?)', rows)
+        con.executemany('INSERT INTO silver_stints VALUES (?,?,?,?,?,?,?,?,?,?,?)', rows)
     con.close()
     return db
+
+
+def elapsed_to_clock(elapsed):
+    if elapsed < 2880.0:
+        period = int(elapsed // 720.0) + 1
+        return period, 720.0 - (elapsed - (period - 1) * 720.0)
+    ot = int((elapsed - 2880.0) // 300.0)
+    period = 5 + ot
+    return period, 300.0 - (elapsed - 2880.0 - ot * 300.0)
 
 
 def game_rows(game_id, max_period, cover=0.89, season="2024-25", nstints=10):
@@ -36,8 +45,13 @@ def game_rows(game_id, max_period, cover=0.89, season="2024-25", nstints=10):
     per = total / nstints
     rows = []
     for i in range(nstints):
-        period = 4 if i < nstints - 1 else max_period
-        rows.append((game_id, 100, 200, period, per, 10.0, 10.0, season))
+        period_in, clock_in = elapsed_to_clock(i * per)
+        end_elapsed = (i + 1) * per
+        period_out, _ = elapsed_to_clock(min(end_elapsed, total) - 0.001)
+        if i == nstints - 1:
+            period_out = max_period
+        rows.append((game_id, i + 1, 100, 200, period_in, clock_in, period_out,
+                     per, 10.0, 10.0, season))
     return rows
 
 
@@ -58,13 +72,27 @@ def test_partial_coverage_passes_any_ot(cover, max_period):
     assert not tiling, tiling
 
 
-def test_overlap_flagged():
+def test_duplicated_stint_keys_flagged():
     rows = []
     for g in range(1, 8):
         rows += game_rows(f"00200000{g:02d}", 4, cover=0.89)
-    rows += game_rows("0020000099", 4, cover=1.10)
+    dup = game_rows("0020000099", 4, cover=0.89)
+    rows += dup + [dup[0]]
     db = make_db(rows)
-    assert any("overlapping" in p for p in stints_problems(db)), stints_problems(db)
+    assert any("multiplication" in p for p in stints_problems(db)), stints_problems(db)
+
+
+def test_contiguous_ot_absorption_passes():
+    rows = []
+    for g in range(1, 8):
+        rows += game_rows(f"00200000{g:02d}", 4, cover=0.89)
+    per = 3180.0 / 10
+    for i in range(10):
+        pin, ckin = elapsed_to_clock(i * per)
+        rows.append(("0020000098", i + 1, 100, 200, pin, ckin, 4, per, 10.0, 10.0, "2024-25"))
+    db = make_db(rows)
+    tiling = [p for p in stints_problems(db) if "multiplication" in p]
+    assert not tiling, tiling
 
 
 def test_mass_loss_flagged_at_season_level():
@@ -90,7 +118,7 @@ def test_tail_loss_games_do_not_fire_median():
 def test_poss_sum_bounds_still_fire(poss):
     rows = game_rows("0020000001", 4)
     per = poss / len(rows)
-    rows = [(g, h, a, p, d, per, per, s) for g, h, a, p, d, _ph, _pa, s in rows]
+    rows = [(g, sn, h, a, pi, ck, po, d, per, per, s) for g, sn, h, a, pi, ck, po, d, _ph, _pa, s in rows]
     db = make_db(rows)
     if 50.0 <= poss <= 160.0:
         assert not [x for x in stints_problems(db) if "poss" in x], stints_problems(db)
