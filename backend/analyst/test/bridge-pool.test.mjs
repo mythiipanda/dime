@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { acquirePythonTools, prefetchPythonTools } from "../dist/bridge-pool.js";
+import { acquirePythonTools, prefetchPythonTools, enableBridgePrefetch } from "../dist/bridge-pool.js";
+
+enableBridgePrefetch();
 
 const OPTS = { python: "/bin/python", cwd: "/tmp", env: { DIME_WAREHOUSE: "/tmp/w.duckdb" } };
 const OPTS2 = { python: "/bin/python", cwd: "/tmp", env: { DIME_WAREHOUSE: "/tmp/other.duckdb" } };

@@ -4,11 +4,19 @@ type Bridge = Awaited<ReturnType<typeof connectPythonTools>>;
 
 const inflight = new Map<string, Promise<Bridge>>();
 
+let prefetchEnabled = false;
+
+export function enableBridgePrefetch(): void {
+    prefetchEnabled = true;
+}
+
 function poolKey(options: PythonToolsOptions): string {
     return `${options.python}|${options.cwd}|${options.env.DIME_WAREHOUSE ?? ""}`;
 }
 
 export function prefetchPythonTools(options: PythonToolsOptions, connect: typeof connectPythonTools = connectPythonTools): void {
+    if (!prefetchEnabled)
+        return;
     const key = poolKey(options);
     if (inflight.has(key))
         return;

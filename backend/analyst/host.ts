@@ -5,6 +5,7 @@ import { resolve, dirname, join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createAnalyst, dataEnvironment, productPaths } from "./analyst.js";
+import { enableBridgePrefetch } from "./bridge-pool.js";
 import { connectDirectData } from "./direct-data.js";
 import { createProductServer } from "./http.js";
 import { runtimeManifest, preflight } from "./manifest.js";
@@ -34,6 +35,7 @@ export async function openProduct(env: NodeJS.ProcessEnv, resolveModel?: Resolve
     return { data, analyst };
 }
 export async function main(args: string[], env = process.env, resolveModel?: ResolveModel) {
+    enableBridgePrefetch();
     const product = await openProduct(env, resolveModel);
     let server: ReturnType<typeof createProductServer> | undefined;
     try {
