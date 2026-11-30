@@ -632,6 +632,45 @@ SEASON_FORMAT_EXEMPTIONS = {
     "silver_prospect_stats": ("^[0-9]{4}$", "class year"),
     "silver_news": ("^news$", "non-seasonal feed"),
 }
+SEASON_SPAN_EXPECTATIONS = {
+    "silver_four_factors_team": ("2023-24", "2026-27"),
+    "silver_hist_draft": ("1996-97", "2026-27"),
+    "silver_hist_gamelogs": ("1996-97", "2026-27"),
+    "silver_hist_hustle": ("2015-16", "2024-25"),
+    "silver_hist_lineups": ("2009-10", "2025-26"),
+    "silver_hist_pbp": ("2020-21", "2024-25"),
+    "silver_hist_player_seasons": ("1996-97", "2025-26"),
+    "silver_hist_possessions": ("2009-10", "2025-26"),
+    "silver_hist_shots": ("2009-10", "2026-27"),
+    "silver_hist_standings": ("2009-10", "2025-26"),
+    "silver_hist_team_seasons": ("1996-97", "2025-26"),
+    "silver_impact": ("2021-22", "2025-26"),
+    "silver_leaders_ast": ("2024-25", "2026-27"),
+    "silver_leaders_blk": ("2024-25", "2026-27"),
+    "silver_leaders_dreb": ("2025-26", "2026-27"),
+    "silver_leaders_fg_pct": ("2024-25", "2026-27"),
+    "silver_leaders_pts": ("2019-20", "2026-27"),
+    "silver_leaders_reb": ("2024-25", "2026-27"),
+    "silver_leaders_stl": ("2024-25", "2026-27"),
+    "silver_lineups": ("2015-16", "2026-27"),
+    "silver_on_off": ("2024-25", "2026-27"),
+    "silver_on_off_derived": ("2024-25", "2026-27"),
+    "silver_player_gamelogs": ("2024-25", "2026-27"),
+    "silver_playoff_gamelogs": ("2010-11", "2025-26"),
+    "silver_preseason_projections": ("2022-23", "2026-27"),
+    "silver_rapm_prior": ("2021-22", "2024-25"),
+    "silver_rosters": ("2023-24", "2026-27"),
+    "silver_standings": ("2023-24", "2026-27"),
+    "silver_stints": ("2009-10", "2025-26"),
+    "silver_team_games": ("2023-24", "2026-27"),
+    "silver_team_ratings": ("2015-16", "2026-27"),
+    "silver_tracking_pt_defend": ("2013-14", "2026-27"),
+    "silver_tracking_pt_shot": ("2013-14", "2026-27"),
+    "silver_tracking_pt_stats": ("2013-14", "2026-27"),
+    "silver_transactions": ("2014-15", "2026-27"),
+    "silver_wowy_derived": ("2009-10", "2025-26"),
+}
+SEASON_RANGE_LABEL_TABLES = {"silver_games_missed", "silver_hist_salaries"}
 MINUTES_CONSERVATION_TOLERANCE_MIN = 0.5
 MINUTES_CONSERVATION_VIOLATION_RATE = 0.005
 SHOTS_BOXSCORE_MISMATCH_RATE = 0.005
@@ -847,6 +886,36 @@ def check_invariants(warehouse: Path,
             if bad:
                 problems.append(
                     f"{table}: {bad} season labels outside the YYYY-YY format")
+
+        for table in sorted(SEASON_SPAN_EXPECTATIONS):
+            if table not in present or "_season" not in cols_of(table):
+                continue
+            seasons = sorted({
+                r[0] for r in con.execute(
+                    f'SELECT DISTINCT _season FROM "{table}"').fetchall()
+                if r[0] and len(str(r[0])) == 7 and str(r[0])[4] == '-'
+            })
+            if not seasons:
+                continue
+            expected_start, expected_end = SEASON_SPAN_EXPECTATIONS[table]
+            for earlier, later in zip(seasons, seasons[1:]):
+                if int(later[:4]) - int(earlier[:4]) > 1:
+                    missing = []
+                    year = int(earlier[:4]) + 1
+                    while year < int(later[:4]):
+                        missing.append(f"{year}-{str(year + 1)[2:]}")
+                        year += 1
+                    problems.append(
+                        f"{table}: season gap {earlier} -> {later}, "
+                        f"missing {', '.join(missing)} inside the span")
+            if seasons[0] > expected_start:
+                problems.append(
+                    f"{table}: span starts at {seasons[0]}, expected coverage "
+                    f"back to {expected_start} — historical seasons dropped")
+            if seasons[-1] < expected_end:
+                problems.append(
+                    f"{table}: span ends at {seasons[-1]}, expected coverage "
+                    f"through {expected_end} — recent seasons missing or dropped")
 
         for table, (pattern, kind) in sorted(SEASON_FORMAT_EXEMPTIONS.items()):
             if table not in present or "_season" not in cols_of(table):
