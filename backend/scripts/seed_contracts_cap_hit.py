@@ -8,27 +8,31 @@ from shared import store
 TABLE = "silver_contracts"
 
 
+def apply_cap_hit(con) -> None:
+    con.execute(f"ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS CAP_HIT DOUBLE")
+    con.execute(f"UPDATE {TABLE} SET CAP_HIT = SALARY")
+    con.execute(
+        f"""
+        UPDATE {TABLE} SET CAP_HIT = 0
+        WHERE rowid IN (
+            SELECT rowid FROM (
+                SELECT rowid,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY PLAYER_ID, TEAM, SEASON_YEAR
+                           ORDER BY SALARY DESC
+                       ) AS rn
+                FROM {TABLE}
+            ) ranked
+            WHERE rn > 1
+        )
+        """
+    )
+
+
 def main() -> None:
     con = store.connect(read_only=False)
     try:
-        con.execute(f"ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS CAP_HIT DOUBLE")
-        con.execute(f"UPDATE {TABLE} SET CAP_HIT = SALARY")
-        con.execute(
-            f"""
-            UPDATE {TABLE} SET CAP_HIT = 0
-            WHERE rowid IN (
-                SELECT rowid FROM (
-                    SELECT rowid,
-                           ROW_NUMBER() OVER (
-                               PARTITION BY PLAYER_ID, TEAM, SEASON_YEAR
-                               ORDER BY SALARY DESC
-                           ) AS rn
-                    FROM {TABLE}
-                ) ranked
-                WHERE rn > 1
-            )
-            """
-        )
+        apply_cap_hit(con)
         rows = con.execute(f"SELECT COUNT(*) FROM {TABLE}").fetchone()[0]
         zeroed = con.execute(
             f"SELECT COUNT(*) FROM {TABLE} WHERE CAP_HIT = 0 AND SALARY > 0"
