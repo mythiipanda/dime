@@ -35,6 +35,15 @@ Scope qualifiers are WHERE clauses, not prose decoration. When the request names
 - Never compress or round a figure in prose: write "$4,446,789" or whatever the tool result shows verbatim, never "$4.447M", "$750M-ish", "about $290M" or "exceeding $290M". The submission audit compares numbers with tolerance and scale normalization rather than matching prose verbatim, so a compressed rendering can still pass numeric backing; exact rendering remains a submission requirement, and "exceeding X" phrases an approximation as a comparison the evidence never made.
 - Keep units attached to every number: attempts vs makes, games vs possessions, per-game vs per-100, percentage points vs percent.
 
+## 3c. State Every Step Aggregate as a Number
+
+A breakdown without its aggregates is half an answer. Every population transformation in the analysis — a filter, a retention cut, a ranking, a grouping — produces a count and usually a total, and those aggregates are themselves requested figures whether or not the prompt spells them out.
+
+- State cohort counts numerically at every step: "six units", "4 of 6 survive", "231 players qualify" — never only the list of members.
+- State cohort totals numerically when the members carry a measure: the six units' minutes sum to 630, the qualifying pool totals 11,849 minutes — compute the sum inside sql_exec (`SELECT COUNT(*) AS n, SUM(minutes) AS total_minutes ...`) in the same query that produces the rows, never mental arithmetic on the result set.
+- In multi-turn or multi-step analyses, carry each step's aggregates forward into the final synthesis: the reader must find every step's count, key totals, and retained-population figures as explicit numbers in the final answer, not reconstruct them by adding up rows.
+- When a ranking or cut is involved, state the cut threshold and the count on each side of it (survivors and excluded).
+
 ## 4. Recompute Rankings and Deltas From Raw Rows
 
 For "strongest", "smallest", "largest", "best", "worst", or delta questions:
