@@ -1804,6 +1804,116 @@ test("createPiExecution formats missing_in_artifacts feedback with the figure na
   await rm(cwd, { recursive: true, force: true });
 });
 
+test("createPiExecution late-budget leniency accepts a gapped submission instead of bouncing with no recovery room", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-exec-leniency-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const currentRecord = makeSourceRecord("src-cur", { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] });
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      if (execRequests === 1) {
+        const code = `
+          await tools.query_tool({ q: "x" });
+          await tools.submit_answer({
+            blocks: [{ text: "Giannis posted 41.2% true shooting across 359 attempts this season, a heavy workload.", anchors: [] }],
+            artifacts: [{ kind: "table", title: "TS leaders", columns: [{ key: "player", label: "Player" }, { key: "ts", label: "TS%", numeric: true }], rows: [{ player: "Giannis", ts: 41.2 }] }]
+          });
+          return { done: true };
+        `;
+        const msg = {
+          role: "assistant", api: model.api, provider: model.provider, model: model.id,
+          content: [{ type: "toolCall", id: "call-1", name: "codemode", arguments: { code } }],
+          stopReason: "toolUse", timestamp: Date.now(),
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        };
+        const stream = createAssistantMessageEventStream();
+        stream.push({ type: "done", reason: "toolUse", message: msg });
+        stream.end();
+        return stream;
+      }
+      const msg = {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "text", text: "Done." }],
+        stopReason: "stop", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = {
+    tools: [
+      {
+        name: "query_tool",
+        label: "Query Tool",
+        description: "Run query",
+        parameters: Type.Object({ q: Type.String() }),
+        async execute() {
+          return {
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] }) }],
+            structuredContent: { ref: "src-cur", tool: "query_tool", isError: false, result: { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] } },
+          };
+        },
+      },
+    ],
+    results: new Map([["src-cur", currentRecord]]),
+    pid: 12345,
+    close: async () => {},
+  };
+
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "How did Giannis shoot?",
+    history: [],
+    model: "fixture:fixture",
+    cwd,
+    agentDir,
+    runTimeoutMs: 1,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const rejection = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail" && String(e.error || "").includes("missing_in_artifacts"));
+  assert.ok(!rejection, "late-budget submission must not bounce on gap rejections");
+  const leniency = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "ok" && String(e.result || "").includes("late-budget leniency"));
+  assert.ok(leniency, "leniency event emitted for observability");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
 test("createPiExecution salvages a rejected submission over a thin meta-echo ending", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-exec-salvage-"));
   const agentDir = join(cwd, "agent");
