@@ -56,10 +56,15 @@ _season_span_cache: dict[str, object] = {"at": 0.0, "spans": {}}
 
 def _describe_warehouse_schema(cols: dict[str, dict]) -> str:
     display, budget = _schema_for_display(cols)
+    present = sorted(cols)
+    spans = _get_warehouse_season_spans(present, cols)
     lines = []
     truncated = budget["truncated_tables"]
     for table, columns in display.items():
         line = f"{table}: {', '.join(columns)}"
+        span = spans.get(table)
+        if span:
+            line += f" [seasons: {span}]"
         if table == 'silver_hist_draft':
             line += (". Raw draft rows only: value-curve, median-career-WAR-by-slot,"
                      " and pick-value-index asks belong to silver_draft_value_curve"
