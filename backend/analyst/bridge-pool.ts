@@ -1,0 +1,39 @@
+import { connectPythonTools, type PythonToolsOptions } from "./python-tools.js";
+
+type Bridge = Awaited<ReturnType<typeof connectPythonTools>>;
+
+const inflight = new Map<string, Promise<Bridge>>();
+
+function poolKey(options: PythonToolsOptions): string {
+    return `${options.python}|${options.cwd}|${options.env.DIME_WAREHOUSE ?? ""}`;
+}
+
+export function prefetchPythonTools(options: PythonToolsOptions, connect: typeof connectPythonTools = connectPythonTools): void {
+    const key = poolKey(options);
+    if (inflight.has(key))
+        return;
+    const pending = connect(options);
+    inflight.set(key, pending);
+    pending.catch(() => {
+        if (inflight.get(key) === pending)
+            inflight.delete(key);
+    });
+}
+
+export async function acquirePythonTools(options: PythonToolsOptions, connect: typeof connectPythonTools = connectPythonTools): Promise<Bridge> {
+    const key = poolKey(options);
+    const pending = inflight.get(key);
+    if (pending) {
+        inflight.delete(key);
+        try {
+            return await pending;
+        }
+        catch {
+        }
+    }
+    return connect(options);
+}
+
+export function prefetchedBridgeCount(): number {
+    return inflight.size;
+}
