@@ -79,14 +79,17 @@ def _comps_archetype(feats: dict[str, Any]) -> str:
 
 
 def _comps_mins(v: object) -> float | None:
+    import math
+
     m = _pkg()._num(v)
     if m is not None:
-        return m
+        return m if math.isfinite(m) else None
     s = str(v or "").strip()
     if ":" in s:
         try:
             mm, ss = s.split(":")[:2]
-            return float(mm) + float(ss) / 60
+            out = float(mm) + float(ss) / 60
+            return out if math.isfinite(out) else None
         except (TypeError, ValueError):
             return None
     return None
@@ -198,7 +201,7 @@ def _feature_stats(pool, features):
             continue
         mean = sum(vals) / len(vals)
         var = sum((v - mean) ** 2 for v in vals) / len(vals)
-        if var <= 0:
+        if var <= 1e-12 * max(mean * mean, 1.0):
             dropped.append(feat)
             continue
         stats[feat] = (mean, math.sqrt(var))
@@ -397,7 +400,7 @@ def _era_season_stats(pool: list[dict[str, Any]], features: list[str]) -> dict[s
             if len(vals) >= 2:
                 mean = sum(vals) / len(vals)
                 var = sum((v - mean) ** 2 for v in vals) / len(vals)
-                if var > 0:
+                if var > 1e-12 * max(mean * mean, 1.0):
                     per[f] = (mean, math.sqrt(var))
         stats[season] = per
     return stats
