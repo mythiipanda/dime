@@ -21,7 +21,6 @@ export const analystRequestSchema = Type.Object({
     thread: optionalText(80), client: optionalText(80), diagnostics: Type.Optional(Type.Boolean()), context: Type.Optional(Type.Union([viewContextSchema, Type.Null()])),
     history: Type.Optional(Type.Array(Type.Object({ role: Type.Union([Type.Literal("user"), Type.Literal("assistant")]), content: Type.String({ minLength: 1, maxLength: MAX_TURN_CHARS, pattern: "\\S" }) }, { additionalProperties: false }), { maxItems: MAX_HISTORY_ITEMS }))
 }, { additionalProperties: false });
-export type AnalystRequest = Static<typeof analystRequestSchema>;
 export type ProductEvent = {
     type: "ping";
     data: {
