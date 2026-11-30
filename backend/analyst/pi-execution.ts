@@ -282,6 +282,24 @@ function persistStoreSnapshot(dir: string, snapshot: Record<string, unknown>): v
     }
 }
 
+export function createRunLifecycle() {
+    const counts = { tool_calls: 0, provider_retries: 0, provider_retry_failures: 0 };
+    return {
+        observe(event: AnalystEvent) {
+            if (event.type === "tool_call") {
+                counts.tool_calls += 1;
+                if ((event as { name?: string }).name === "provider_retry")
+                    counts.provider_retries += 1;
+            }
+            if (event.type === "tool_result"
+                && (event as { name?: string }).name === "provider_retry"
+                && (event as { status?: string }).status === "fail")
+                counts.provider_retry_failures += 1;
+        },
+        counts,
+    };
+}
+
 export function analystEventFrom(event: AgentSessionEvent): AnalystEvent | undefined {
     if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta")
         return { type: "token", text: event.assistantMessageEvent.delta };
@@ -2254,14 +2272,17 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     }
                 }
             }
+            const lifecycle = createRunLifecycle();
             const pending = run().finally(() => { finished = true; wake?.(); });
             try {
                 while ((!finished && !abandoned) || events.length) {
                     const next = events.shift();
                     if (next === ABANDON_SENTINEL)
                         break;
-                    if (next)
+                    if (next) {
+                        lifecycle.observe(next as AnalystEvent);
                         yield next as AnalystEvent;
+                    }
                     else
                         await new Promise<void>(resolve => { wake = resolve; });
                 }
@@ -2271,6 +2292,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 controller.abort();
                 await Promise.race([pending, abandon]);
                 signal?.removeEventListener("abort", onAbort);
+                hostLog("run_end", {
+                    ms: Date.now() - runStartedAt,
+                    outcome: answerEmitted ? "answer" : abandoned ? "abandoned" : "ended",
+                    ...lifecycle.counts,
+                });
             }
         }
     };
