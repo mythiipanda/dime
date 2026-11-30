@@ -274,6 +274,110 @@ def seeder_timeout_for(name: str) -> int:
     return SEEDER_TIMEOUTS.get(name, DEFAULT_SEEDER_TIMEOUT_S)
 
 
+
+SLICE_PARALLEL_SEEDERS = {"stints": 4}
+
+
+def _stints_season_plan() -> list[str]:
+    sys.path.insert(0, str(SCRIPTS_DIR.parent))
+    import duckdb as _ddb
+    from shared import store as _store
+    try:
+        con = _ddb.connect(str(_store.CANONICAL_DB_PATH), read_only=True)
+    except Exception:
+        return []
+    try:
+        if "silver_hist_possessions" not in [
+                r[0] for r in con.execute(
+                    "SELECT table_name FROM information_schema.tables").fetchall()]:
+            return []
+        return [r[0] for r in con.execute(
+            "SELECT DISTINCT _season FROM silver_hist_possessions "
+            "ORDER BY _season").fetchall() if r[0]]
+    finally:
+        con.close()
+
+
+def _merge_stints_scratch(warehouse: Path, scratch_files: list[Path]) -> None:
+    import duckdb as _ddb
+    con = _ddb.connect(str(warehouse))
+    try:
+        for i, scratch in enumerate(scratch_files):
+            con.execute(f"ATTACH '{scratch}' AS slice{i}")
+            games = [r[0] for r in con.execute(
+                f"SELECT DISTINCT game_id FROM slice{i}.silver_stints").fetchall()]
+            if games:
+                con.execute(
+                    f"DELETE FROM silver_stints WHERE game_id IN "
+                    f"(SELECT game_id FROM slice{i}.silver_stints)")
+                con.execute(
+                    f"INSERT INTO silver_stints BY NAME "
+                    f"SELECT * FROM slice{i}.silver_stints")
+            try:
+                log_rows = con.execute(
+                    f"SELECT COUNT(*) FROM slice{i}.fetch_log").fetchone()[0]
+            except Exception:
+                log_rows = 0
+            if log_rows:
+                con.execute(
+                    f"DELETE FROM fetch_log WHERE (dataset, season, entity) IN "
+                    f"(SELECT dataset, season, entity FROM slice{i}.fetch_log)")
+                con.execute(
+                    f"INSERT INTO fetch_log BY NAME SELECT * FROM slice{i}.fetch_log")
+            con.execute(f"DETACH slice{i}")
+    finally:
+        con.close()
+
+
+def run_stints_parallel(warehouse: Path, workers: int, budget_seconds: str,
+                        work_dir: Path, env: dict) -> int:
+    seasons = _stints_season_plan()
+    if not seasons:
+        print("stints parallel: no seasons resolvable; falling back to serial")
+        return -1
+    slices = [seasons[i::workers] for i in range(workers)]
+    slices = [s for s in slices if s]
+    scratch_files = []
+    procs = []
+    per_slice_budget = max(60, int(float(budget_seconds or 5400) / max(1, len(slices)) * 1.5))
+    import duckdb as _ddb
+    for i, slice_seasons in enumerate(slices):
+        scratch = work_dir / f"stints-slice-{i}.duckdb"
+        if scratch.exists():
+            scratch.unlink()
+        scon = _ddb.connect(str(scratch))
+        try:
+            scon.execute(f"ATTACH '{warehouse}' AS mainwh (READ_ONLY)")
+            try:
+                scon.execute(
+                    "CREATE TABLE fetch_log AS SELECT * FROM mainwh.fetch_log "
+                    "WHERE dataset = 'silver_stints'")
+            except Exception:
+                pass
+            scon.execute("DETACH mainwh")
+        finally:
+            scon.close()
+        scratch_files.append(scratch)
+        cmd = [sys.executable, str(SCRIPTS_DIR / "seed_stints.py"),
+               "--season", ",".join(slice_seasons),
+               "--db", str(scratch),
+               "--budget-seconds", str(per_slice_budget)]
+        print(f"=== stints slice {i}: {len(slice_seasons)} seasons -> {scratch.name}", flush=True)
+        procs.append(subprocess.Popen(cmd, env=env, cwd=str(SCRIPTS_DIR.parent),
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      text=True))
+    rc = 0
+    for i, proc in enumerate(procs):
+        out, _ = proc.communicate()
+        print("\n".join((out or "").splitlines()[-4:]))
+        if proc.returncode != 0:
+            print(f"stints slice {i} failed rc={proc.returncode}")
+            rc = 1
+    if rc == 0:
+        _merge_stints_scratch(warehouse, scratch_files)
+        print(f"stints parallel merge: {len(scratch_files)} slices merged", flush=True)
+    return rc
+
 def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 dry_run: bool, env_extra: dict | None = None,
                 resume_done: set[str] | None = None,
@@ -301,6 +405,25 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 for a in args if a != "--season"]
         if dry_run and supports_dry:
             cmd.append("--dry-run")
+        if name in SLICE_PARALLEL_SEEDERS and not dry_run:
+            print(f"=== seeder {name}: parallel season slices x{SLICE_PARALLEL_SEEDERS[name]}", flush=True)
+            budget = "5400"
+            for j, a in enumerate(args):
+                if a == "--budget-seconds" and j + 1 < len(args):
+                    budget = resolve_seeder_arg(args[j + 1], season, completed)
+            prc = run_stints_parallel(warehouse=warehouse,
+                                      workers=SLICE_PARALLEL_SEEDERS[name],
+                                      budget_seconds=budget,
+                                      work_dir=work_dir or warehouse.parent,
+                                      env=env)
+            if prc == 0:
+                if checkpoint is not None and work_dir is not None:
+                    checkpoint.setdefault("completed", []).append(name)
+                    write_checkpoint(work_dir, checkpoint)
+                continue
+            if prc > 0:
+                failures.append(name)
+                break
         print(f"=== seeder {name}: {' '.join(cmd)}", flush=True)
         try:
             proc = subprocess.run(cmd, env=env, cwd=str(SCRIPTS_DIR.parent),
