@@ -100,6 +100,11 @@ export type ProductEvent = {
         output: number;
         messages: number;
         generationMs: number;
+        inputChars?: number;
+        outputChars?: number;
+        estInputTokens?: number;
+        estOutputTokens?: number;
+        usageSource?: string;
     };
 } | {
     type: "graph_end";
@@ -186,7 +191,7 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
             state.failed = true;
             return { type: "failure", data: { kind: event.kind, message: event.message } };
         case "usage":
-            return { type: "usage", data: { input: event.input, output: event.output, messages: event.messages, generationMs: event.generationMs } };
+            return { type: "usage", data: { input: event.input, output: event.output, messages: event.messages, generationMs: event.generationMs, inputChars: event.inputChars, outputChars: event.outputChars, estInputTokens: event.estInputTokens, estOutputTokens: event.estOutputTokens, usageSource: event.usageSource } };
         case "tool_call":
             return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args } } };
         case "tool_result":

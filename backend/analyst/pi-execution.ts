@@ -472,6 +472,11 @@ export type AnalystEvent = {
     output: number;
     messages: number;
     generationMs: number;
+    inputChars?: number;
+    outputChars?: number;
+    estInputTokens?: number;
+    estOutputTokens?: number;
+    usageSource?: string;
 } | {
     type: "closed";
     pid?: number;
@@ -1633,14 +1638,34 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             curMsgStartMs = Date.now();
                         if (event.type === "message_end" && event.message && event.message.role === "assistant") {
                             const usage = event.message.usage;
-                            if (usage) {
-                                usageInput += Number(usage.input) || 0;
-                                usageOutput += Number(usage.output) || 0;
-                                usageMessages += 1;
-                                if (curMsgStartMs)
-                                    usageGenMs += Date.now() - curMsgStartMs;
-                                emit({ type: "usage", input: usageInput, output: usageOutput, messages: usageMessages, generationMs: usageGenMs });
+                            usageInput += Number(usage?.input) || 0;
+                            usageOutput += Number(usage?.output) || 0;
+                            usageMessages += 1;
+                            if (curMsgStartMs)
+                                usageGenMs += Date.now() - curMsgStartMs;
+                            const messageChars = (m: any): number => {
+                                const content = m?.content;
+                                if (typeof content === "string")
+                                    return content.length;
+                                if (Array.isArray(content))
+                                    return content.reduce((acc: number, c: any) => acc + (typeof c?.text === "string" ? c.text.length : 0), 0);
+                                return 0;
+                            };
+                            const allMessages = session?.messages ?? [];
+                            let inputChars = 0;
+                            for (const m of allMessages) {
+                                if (m === event.message)
+                                    continue;
+                                inputChars += messageChars(m);
                             }
+                            const outputChars = messageChars(event.message);
+                            const providerReported = (Number(usage?.input) || 0) > 0 || (Number(usage?.output) || 0) > 0;
+                            emit({
+                                type: "usage", input: usageInput, output: usageOutput, messages: usageMessages, generationMs: usageGenMs,
+                                inputChars, outputChars,
+                                estInputTokens: Math.round(inputChars / 4), estOutputTokens: Math.round(outputChars / 4),
+                                usageSource: providerReported ? "provider" : "estimate",
+                            });
                         }
                         if (event.type === "turn_start")
                             emit({ type: "status", text: turnCount++ === 0 ? "Reading the question" : "Weighing the evidence" });
