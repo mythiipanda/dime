@@ -114,3 +114,42 @@ test("laneGateFromEnv defaults to a ceiling of eight and honours overrides", () 
     assert.equal(laneGateFromEnv("NIM_TEST_GATE2").concurrencyTarget, 3);
     delete process.env.NIM_TEST_GATE2_MAX_IN_FLIGHT;
 });
+
+test("throttles widen send spacing and successes decay it back", async () => {
+    const gate = new LaneGate({ maxInFlight: 2, pauseMs: 5 });
+    assert.equal(gate.sendSpacingMs, 0);
+    for (let i = 0; i < 4; i += 1)
+        gate.recordOutcome(429);
+    assert.ok(gate.sendSpacingMs >= 2000, `spacing ${gate.sendSpacingMs}`);
+    for (let i = 0; i < 8; i += 1)
+        gate.recordOutcome(429);
+    assert.equal(gate.sendSpacingMs, 5000, "spacing caps at 5s");
+    for (let i = 0; i < 20; i += 1)
+        gate.recordOutcome(200);
+    assert.ok(gate.sendSpacingMs < 5000, "spacing decays on success");
+});
+
+test("acquire enforces the adapted spacing between send starts", async () => {
+    const gate = new LaneGate({ maxInFlight: 4, pauseMs: 5 });
+    gate.recordOutcome(429);
+    const spacing = gate.sendSpacingMs;
+    assert.equal(spacing, 500);
+    await gate.acquire();
+    gate.release();
+    const t0 = Date.now();
+    await gate.acquire();
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed >= spacing - 25, `second acquire not spaced: ${elapsed}ms < ${spacing}ms`);
+    gate.release();
+});
+
+test("throttleFraction reflects the rolling outcome window", () => {
+    const gate = new LaneGate({ maxInFlight: 2 });
+    assert.equal(gate.throttleFraction, 0);
+    gate.recordOutcome(429);
+    gate.recordOutcome(200);
+    assert.ok(Math.abs(gate.throttleFraction - 0.5) < 0.01);
+    gate.recordOutcome(200);
+    gate.recordOutcome(200);
+    assert.ok(gate.throttleFraction < 0.3);
+});

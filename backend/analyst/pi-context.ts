@@ -265,9 +265,11 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                 return res;
             }
         }
+        const stormScale = 1 + Math.min(3, Math.floor(nimLaneGate.throttleFraction * 6));
+        const scaledWindowMs = retryWindowMs * stormScale;
         await nimLaneGate.acquire();
         try {
-            const retryDeadline = Date.now() + retryWindowMs;
+            const retryDeadline = Date.now() + scaledWindowMs;
             for (let attempt = 0; ; attempt++) {
                 const res = await realFetch(input, init);
                 nimLaneGate.recordOutcome(res.status);
@@ -277,7 +279,7 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                 }
                 if (res.status === 429 || res.status === 503) {
                     const detail = await res.clone().text().catch(() => "");
-                    return new Response(JSON.stringify({ error: { message: `nvidia nim saturated lane: infra retries exhausted over ${Math.round(retryWindowMs / 1000)}s, 429 rate_limit window (nvidia nim: ${detail.slice(0, 300)})` } }),
+                    return new Response(JSON.stringify({ error: { message: `nvidia nim saturated lane: infra retries exhausted over ${Math.round(scaledWindowMs / 1000)}s, 429 rate_limit window (nvidia nim: ${detail.slice(0, 300)})` } }),
                         { status: 429, statusText: "Too Many Requests", headers: { "content-type": "application/json" } });
                 }
                 return res;

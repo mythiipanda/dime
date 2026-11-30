@@ -17,6 +17,8 @@ export class LaneGate {
     private pauseUntil = 0;
     private outcomes: boolean[] = [];
     private consecutiveSuccesses = 0;
+    private spacingMs = 0;
+    private lastSendStart = 0;
     private readonly windowSize: number;
     private readonly stormFraction: number;
     private readonly pauseMs: number;
@@ -42,6 +44,16 @@ export class LaneGate {
         return this.inFlight;
     }
 
+    get throttleFraction(): number {
+        if (this.outcomes.length === 0)
+            return 0;
+        return this.outcomes.filter(Boolean).length / this.outcomes.length;
+    }
+
+    get sendSpacingMs(): number {
+        return this.spacingMs;
+    }
+
     async acquire(): Promise<void> {
         for (;;) {
             const waitMs = this.pauseUntil - this.now();
@@ -50,7 +62,13 @@ export class LaneGate {
                 continue;
             }
             if (this.inFlight < this.target) {
+                const gap = this.spacingMs - (this.now() - this.lastSendStart);
+                if (gap > 0) {
+                    await sleep(gap + Math.random() * Math.min(250, gap));
+                    continue;
+                }
                 this.inFlight += 1;
+                this.lastSendStart = this.now();
                 return;
             }
             await new Promise<void>(resolve => this.queue.push(resolve));
@@ -69,6 +87,7 @@ export class LaneGate {
             this.outcomes.splice(0, this.outcomes.length - this.windowSize);
         if (throttled) {
             this.consecutiveSuccesses = 0;
+            this.spacingMs = Math.min(this.spacingMs + 500, 5000);
             this.pauseUntil = Math.max(this.pauseUntil, this.now() + this.pauseMs + Math.floor(Math.random() * 500));
             if (this.outcomes.length >= Math.min(8, this.windowSize)) {
                 const hits = this.outcomes.filter(Boolean).length;
@@ -84,6 +103,7 @@ export class LaneGate {
         }
         if (status >= 200 && status < 400) {
             this.consecutiveSuccesses += 1;
+            this.spacingMs = Math.max(0, this.spacingMs - 250);
             if (this.consecutiveSuccesses >= this.recoverAfter && this.target < Math.max(1, Math.floor(this.options.maxInFlight))) {
                 this.target += 1;
                 this.consecutiveSuccesses = 0;
