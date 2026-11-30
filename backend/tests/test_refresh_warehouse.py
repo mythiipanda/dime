@@ -1038,6 +1038,7 @@ def test_main_preflight_skipped_for_skip_seed_and_dry_run(tmp_path, monkeypatch)
     assert seen == []
 
 
+
 def _seed_lineup_recon(con, season_ratios, nteams=20):
     con.execute(
         'CREATE TABLE silver_lineups ("TEAM_ID" VARCHAR, "GP" INTEGER, "W" INTEGER, "L" INTEGER, "MIN" DOUBLE, _season VARCHAR)')
@@ -1103,3 +1104,19 @@ def test_invariants_lineup_reconciliation_band_edges(tmp_path):
     con.close()
     problems = rw.check_invariants(db2)
     assert any("reconcile" in p and "2023-24" in p for p in problems)
+
+
+def test_required_columns_season_floor_scopes_null_check(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, poss_home INTEGER, poss_away INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_stints VALUES ('g1', NULL, NULL, '2021-22')")
+    con.execute("INSERT INTO silver_stints VALUES ('g2', 50, 50, '2022-23')")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("NULL poss" in p for p in problems), problems
+    con = duckdb.connect(str(db))
+    con.execute("INSERT INTO silver_stints VALUES ('g3', NULL, NULL, '2022-23')")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("NULL poss_home" in p and "2022-23" in p for p in problems), problems
