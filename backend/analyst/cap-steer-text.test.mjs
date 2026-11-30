@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 test("cap warehouse steer redirects to the tables that actually carry cap history", () => {
     const src = readFileSync(new URL("./pi-execution.ts", import.meta.url), "utf8");
-    const steerMatch = src.match(/domain\.warehouse_steer = "([^"]+)"/);
+    const steerMatch = src.match(/domain\.warehouse_steer = ([\s\S]*?);/);
     assert.ok(steerMatch, "warehouse_steer text must exist");
     const text = steerMatch[1];
     assert.ok(text.includes("silver_cap_history"), "steer must name silver_cap_history — the table carrying cap/tax/apron lines by season (1985+); without it a cap-history ask gets redirected only to tools that cannot answer");
