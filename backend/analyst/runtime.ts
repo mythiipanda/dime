@@ -11,6 +11,7 @@ import {
     SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
+import { compactAgedToolResults } from "./context-compaction.js";
 import { loadSkillTool } from "./pi-context.js";
 
 type SessionOptions = Pick<Parameters<typeof createAgentSession>[0] & {}, "cwd" | "agentDir" | "model" | "modelRuntime" | "customTools">;
@@ -189,11 +190,17 @@ export async function createAnalystSession({
         };
         if (streamAgent.streamFunction)
             streamAgent.streamFunction = withStreamTimeout(streamAgent.streamFunction);
+        const agentForCompaction = session.agent as unknown as {
+            transformContext?: (messages: Message[], signal?: AbortSignal) => Promise<Message[]>;
+        };
+        const priorTransform = agentForCompaction.transformContext;
+        agentForCompaction.transformContext = async (messages, signal) => {
+            const transformed = priorTransform ? await priorTransform(messages, signal) : messages;
+            return compactAgedToolResults(transformed);
+        };
         const compat = (model as { compat?: Record<string, unknown> }).compat;
         if (compat?.["requiresReasoningContentOnAssistantMessages"]) {
-            const agent = session.agent as unknown as {
-                transformContext?: (messages: Message[], signal?: AbortSignal) => Promise<Message[]>;
-            };
+            const agent = agentForCompaction;
             const previous = agent.transformContext;
             agent.transformContext = async (messages, signal) => {
                 const transformed = previous ? await previous(messages, signal) : messages;
