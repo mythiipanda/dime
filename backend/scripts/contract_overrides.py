@@ -88,7 +88,6 @@ def apply_overrides(con) -> dict:
              row["proof"], row["date"], OVERRIDE_VERSION, status])
         results.append((row["player"], row["kind"], status))
     return {"rows": len(OVERRIDES), "results": results}
-    return {"rows": 0, "results": []}
 
 
 def main() -> int:

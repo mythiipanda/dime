@@ -69,10 +69,6 @@ class ContractLedger:
         return self._add_contract(
             player, team, start, end, "trade_in", salary_by_season=salary_by_season)
 
-    @staticmethod
-    def contract_key(player: object) -> str:
-        return normalize_name(player)
-
     def _paid_in_season(self, contract: dict[str, Any], season: str) -> bool:
         schedule = contract.get("salary_by_season") or {}
         if schedule:
