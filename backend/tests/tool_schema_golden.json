@@ -782,7 +782,7 @@
     },
     "get_clutch_stats": {
       "name": "get_clutch_stats",
-      "description": "Clutch stats (last 5 min, margin 5 or less), player or team scope. For league-wide clutch leaderboards or qualifying counts, run one sql_exec GROUP BY over silver_clutch with GROUP_SET='Players' (the table multiplexes group sets) — never loop this tool per player. Warehouse-backed with live fallback.",
+      "description": "Clutch stats (last 5 min, margin 5 or less). scope=\"league\" returns the league-wide clutch leaderboard with canonical true shooting (PTS / (2 * (FGA + 0.44 * FTA))), min_fga qualification cutoff, ties broken by FGA, and pool_size — use it for any \"most efficient clutch scorer\" or qualifying-count ask instead of hand-computing in sql_exec. Player or team scope for single entities; never loop per player. Warehouse-backed with live fallback.",
       "args_schema": {
         "description": "NBA clutch statistics (last 5 min, margin <= 5) for player or team scope.",
         "properties": {
