@@ -20,7 +20,13 @@ def _load():
 
 def _scratch(tmp_path):
     target = tmp_path / "scratch.duckdb"
-    shutil.copy(WAREHOUSE, target)
+    con = duckdb.connect(str(target))
+    con.execute(f"ATTACH '{WAREHOUSE}' AS canon (READ_ONLY)")
+    for table in ("silver_contracts", "silver_cap_players", "silver_cap_room"):
+        con.execute(
+            f"CREATE TABLE {table} AS SELECT * FROM canon.{table}")
+    con.execute("DETACH canon")
+    con.close()
     return target
 
 
@@ -106,3 +112,36 @@ def test_null_exception_gate_fires_on_nulling(tmp_path):
     con.close()
     probs = rw.check_invariants(scratch)
     assert any("exception figures must be positive" in p for p in probs)
+
+def test_terminated_rows_excluded_from_cross_source_gate(tmp_path):
+    rw = _load()
+    scratch = _scratch(tmp_path)
+    con = duckdb.connect(str(scratch))
+    cols = [r[1] for r in con.execute(
+        "PRAGMA table_info(silver_contracts)").fetchall()]
+    idx = {c: i for i, c in enumerate(cols)}
+    row = list(con.execute(
+        "SELECT * FROM silver_contracts WHERE _season = '2026-27' "
+        "AND PLAYER_NAME = 'Kam Jones' AND TEAM = 'CHI' LIMIT 1").fetchone())
+    row[idx["TERMINATED"]] = True
+    con.execute("DELETE FROM silver_contracts WHERE PLAYER_NAME = 'Kam Jones' "
+                "AND TEAM = 'CHI' AND _season = '2026-27'")
+    con.execute(
+        f"INSERT INTO silver_contracts VALUES "
+        f"({', '.join(['?'] * len(cols))})", row)
+    con.close()
+    probs = rw.check_invariants(scratch)
+    assert not any("Kam Jones" in p for p in probs), (
+        f"terminated dead money still compared: "
+        f"{[p for p in probs if 'cross-source' in p][:3]}")
+
+
+def test_missing_cap_hit_column_is_explicit_problem(tmp_path):
+    rw = _load()
+    probs = rw.check_invariants(WAREHOUSE)
+    missing = [p for p in probs if "CAP_HIT column missing" in p]
+    if "CAP_HIT" not in {
+            r[1] for r in duckdb.connect(str(WAREHOUSE), read_only=True)
+            .execute("PRAGMA table_info(silver_contracts)").fetchall()}:
+        assert missing, "inert silent skip — gate must report missing CAP_HIT"
+        assert "contracts_cap_hit" in missing[0]
