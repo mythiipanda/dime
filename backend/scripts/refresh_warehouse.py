@@ -319,6 +319,16 @@ def _merge_stints_scratch(warehouse: Path, scratch_files: list[Path]) -> None:
             except Exception:
                 games = []
             if games:
+                cur = con.execute(
+                    f"SELECT * FROM slice{i}.silver_stints LIMIT 0")
+                slice_cols = {d[0]: d[1] for d in cur.description}
+                cur = con.execute("SELECT * FROM silver_stints LIMIT 0")
+                main_cols = {d[0] for d in cur.description}
+                for col, ctype in slice_cols.items():
+                    if col not in main_cols:
+                        con.execute(
+                            f'ALTER TABLE silver_stints ADD COLUMN "{col}" {ctype}')
+                        print(f"merge: added column {col} {ctype} to silver_stints", flush=True)
                 con.execute(
                     f"DELETE FROM silver_stints WHERE game_id IN "
                     f"(SELECT game_id FROM slice{i}.silver_stints)")
