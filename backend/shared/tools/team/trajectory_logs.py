@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -129,7 +130,7 @@ def get_team_game_log(team: str, limit: int = 10,
 
     con = _store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         games, err = _team_games_rows(con, tables, tid, abbr, season,
                                       limit, playoffs)
         if err is not None:
@@ -426,7 +427,7 @@ def get_season_series(team_a: str, team_b: str,
     con = _store.connect(read_only=True)
     try:
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             coverage, games = _series_from(
                 con, tables, _SeriesQuery(season, a, b, id_a, id_b))
         except Exception as exc:

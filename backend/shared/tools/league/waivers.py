@@ -1,6 +1,7 @@
 import re as _re
 from datetime import date as _date, datetime as _dt
 from typing import Any
+from ._helpers import _warehouse_tables
 
 WAIVER_BASIS = (
     "waiver dead money uses the remaining guaranteed pool in salary-sheet year order; "
@@ -51,7 +52,7 @@ def resolve_waiver_timing(raw: object, season: str) -> tuple[dict[str, Any] | No
 
 
 def player_contract_tail(con, player: str, team: str, season: str) -> dict[str, Any] | None:
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_salaries" not in tables:
         return None
     table_cols = {r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()}

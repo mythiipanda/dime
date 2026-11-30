@@ -5,6 +5,7 @@ from typing import Any, Callable
 from langchain_core.tools import tool
 
 from ._core import clamp_season, clamp_scope, resolve_season
+from .league._helpers import _warehouse_tables
 
 STAT_ALIASES = {
     "points": "PTS", "point": "PTS", "pts": "PTS",
@@ -140,7 +141,7 @@ def _load_player_games(season: str) -> tuple[list[dict], dict]:
 
     con = _store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_player_gamelogs" not in tables:
             return [], {"error": "player gamelogs empty"}
         rows = con.execute(
@@ -172,7 +173,7 @@ def _load_team_games(season: str) -> tuple[list[dict], dict]:
 
     con = _store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_gamelogs" not in tables:
             return [], {"error": "team history empty"}
         cols = {r[1] for r in

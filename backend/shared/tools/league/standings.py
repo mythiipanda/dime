@@ -216,7 +216,7 @@ def _standings_pct(w: int, loss: int) -> float:
 
 
 def _standings_deep_query(con, season: str) -> list[tuple]:
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_standings" in tables:
         rows = con.execute(
             f"SELECT {_STANDINGS_DEEP_COLUMNS} "
@@ -317,8 +317,7 @@ def get_standings_deep(season: str | None = None, top: int = 5) -> dict[str, Any
 
     con = pkg.store.connect(read_only=True)
     try:
-        if "silver_standings" not in {
-                r[0] for r in con.execute("SHOW TABLES").fetchall()}:
+        if "silver_standings" not in _warehouse_tables(con):
             return {"tool": "get_standings_deep", "ok": False,
                     "error": "standings empty"}
         rows = _standings_deep_query(con, season)
@@ -543,7 +542,7 @@ def get_team_trajectory(
                 "error": f"invalid season count: {seasons!r}"}
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_standings" not in tables:
             return {"tool": "get_team_trajectory", "ok": False,
                     "error": "historical standings are unavailable"}

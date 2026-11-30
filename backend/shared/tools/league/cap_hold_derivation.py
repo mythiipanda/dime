@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Any
 
+from ._helpers import _warehouse_tables
 from ..cap_holds import (
     EXACTNESS_APPROXIMATE,
     EXACTNESS_ESTIMATED,
@@ -38,7 +39,7 @@ _OPTION_FA_TYPES = {"player_option", "team_option", "early_termination"}
 
 def _tables(con) -> set[str]:
     try:
-        return {str(r[0]) for r in con.execute("SHOW TABLES").fetchall()}
+        return set(_warehouse_tables(con))
     except Exception:
         return set()
 

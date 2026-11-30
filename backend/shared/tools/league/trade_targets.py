@@ -8,6 +8,7 @@ from .cba_cap import CAP, _payroll_source, _salary_date, _resolve_team_abbr
 from .draft_contracts import _contract_norm
 from .._core import team_error_message
 from .value_contracts import _cap_band, _prod_rows, _PROD_WEIGHTS, _value_score
+from ._helpers import _warehouse_tables
 
 _MIN_GP = 25
 _MIN_MPG = 12.0
@@ -29,8 +30,7 @@ def _table_cols(con, table: str) -> set[str]:
 
 
 def _position_map(con) -> tuple[dict[str, str], str | None]:
-    if "silver_boxscores" not in {r[0] for r in con.execute(
-            "SHOW TABLES").fetchall()}:
+    if "silver_boxscores" not in _warehouse_tables(con):
         return {}, "silver_boxscores missing"
     cols = _table_cols(con, "silver_boxscores")
     need = {"firstName", "familyName", "position", "_season"}

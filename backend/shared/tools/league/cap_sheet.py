@@ -51,6 +51,7 @@ from .cba_cap import (
     _salary_date,
 )
 from .waivers import WAIVER_BASIS, resolve_waiver_timing, waiver_move
+from ._helpers import _warehouse_tables
 
 _SEASON_LABEL_RE = _re.compile(r"\d{4}-\d{2}")
 
@@ -110,7 +111,7 @@ def _scenario_season(requested: str, moves_in: list[Any]) -> tuple[str, dict[int
 def _player_option_year(con, player: str, team: str, season: str) -> dict[str, Any]:
     if not _valid_season_label(season):
         return {"ok": False, "error": f"option season '{season}' is invalid; use YYYY-YY"}
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_salaries" not in tables:
         return {"ok": False, "error": "silver_salaries not in warehouse"}
     cols = {r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()}
@@ -162,7 +163,7 @@ def exception_amounts_for_season(con, season: str) -> dict[str, int]:
     mapping = {"ntmle": "NTMLE_EST", "bae": "BAE_EST",
                "room_exception": "ROOM_EST", "tmle": "TMLE_EST"}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_cap_room" not in tables:
             return {}
         cols = {r[1] for r in con.execute("PRAGMA table_info(silver_cap_room)").fetchall()}
@@ -206,7 +207,7 @@ def _cap_room_charge_inputs(con, team: str, season: str) -> dict[str, Any]:
                 "minimum_source": "unavailable", "stored_charges": 0,
                 "available": False}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
     except Exception:
         return fallback
     if "silver_cap_room" not in tables:
@@ -321,7 +322,7 @@ def _dead_money_components(con, team: str, seasons: list[str],
 
 
 def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_salaries" not in tables:
         return {"ok": False, "error": "silver_salaries not in warehouse"}
     try:

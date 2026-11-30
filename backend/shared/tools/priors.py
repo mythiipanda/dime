@@ -4,6 +4,7 @@ from typing import Any
 from langchain_core.tools import tool
 
 from ._core import last_completed_season
+from .league._helpers import _warehouse_tables
 
 PRIOR_SEASONS = {2022: "2021-22", 2023: "2022-23",
                  2024: "2023-24", 2025: "2024-25"}
@@ -54,7 +55,7 @@ def get_rapm_prior(player: str = "", seasons: object = None) -> dict[str, Any]:
     labels = [PRIOR_SEASONS[y] for y in want]
     con = _store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_rapm_prior" not in tables:
             return {"tool": "get_rapm_prior", "ok": False, "rows": {},
                     "meta": {"estimate": ESTIMATE_LABEL},

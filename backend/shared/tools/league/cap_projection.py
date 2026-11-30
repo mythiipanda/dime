@@ -5,7 +5,7 @@ from ...contracts import canonical_team_abbr, dead_money_row_predicate, normaliz
 from ..cap_rules import payroll_proxy_meta
 from ..cap_sheet import season_column
 from .cap_hold_derivation import derive_cap_holds
-from ._helpers import declare_money
+from ._helpers import declare_money, _warehouse_tables
 from .cap_projection_moves import ProjectionMoveProcessor
 from .cap_projection_output import render_projection_blocks
 from .cap_projection_rules import row_protection_schedule
@@ -82,7 +82,7 @@ def _player_schedules(con, salary_season: str,
                       seasons: list[str] | None = None) -> dict[str, dict[str, Any]]:
     schedules: dict[str, dict[str, Any]] = {}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
     except Exception:
         tables = set()
     states = two_way_states(con, salary_season, tables)
@@ -133,7 +133,7 @@ def _player_schedules(con, salary_season: str,
 
 def _dead_money_rows(con) -> list[dict[str, Any]]:
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_salaries" not in tables:
             return []
         cols = {r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()}

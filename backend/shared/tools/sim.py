@@ -1,6 +1,7 @@
 import math
 import random
 from ._core import resolve_season
+from .league._helpers import _warehouse_tables
 SEED = 42
 HOME_ELO = 400 * math.log10(0.55 / 0.45)
 
@@ -10,7 +11,7 @@ def _amap():
 
 def _strengths(con, season, amap):
     season = resolve_season(season)
-    tabs = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tabs = _warehouse_tables(con)
     if "silver_hist_gamelogs" in tabs:
         rows = con.execute(
             "SELECT team_abbreviation, game_id, game_date, matchup, wl,"

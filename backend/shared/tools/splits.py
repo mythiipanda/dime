@@ -7,6 +7,7 @@ from langchain_core.tools import tool
 from .. import store
 from ..sources import nba_stats
 from ._core import (TTL_GAMELOG, _warehouse_or_live, clamp_season, clamp_stat, coerce_player_id, resolve_season)
+from .league._helpers import _warehouse_tables
 
 VERDICT_RULES = [
     'window gp < 5 -> "too early", note "fewer than 5 games in the window".',
@@ -322,7 +323,7 @@ def _career_baseline(pid: int, stat: str) -> dict[str, Any]:
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
         finally:
             con.close()
         if "silver_hist_player_seasons" not in tables:

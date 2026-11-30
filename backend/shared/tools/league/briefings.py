@@ -6,6 +6,7 @@ from ...lineup_variants import DEFAULT_FILTER
 
 from .._core import IN_SEASON_MONTHS as _IN_SEASON_MONTHS, TTL_LEADERS, TTL_SCOREBOARD_PAST
 from ._helpers import _pkg
+from ._helpers import _warehouse_tables
 
 _DAY = 24 * 3600
 
@@ -149,9 +150,8 @@ def _freshness_row(table: str, rows: int, last_fetch: object,
 def _warehouse_table_meta() -> list[tuple[str, int, str | None]]:
     con = _pkg().store.connect(read_only=True)
     try:
-        tables = sorted(
-            r[0] for r in con.execute("SHOW TABLES").fetchall()
-            if r[0].startswith("silver_"))
+        tables = sorted(t for t in _warehouse_tables(con)
+            if t.startswith("silver_"))
         if not tables:
             return []
         has_ts = {}

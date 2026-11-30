@@ -387,7 +387,7 @@ def _payroll(team: str, con: object = None,
     if own:
         con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         team_code = canonical_team_abbr(team)
         if "silver_salaries" in tables:
             result = _silver_salary_payroll(con, team_code, season, tables)
@@ -420,7 +420,7 @@ def _season_player_team(con: object, name: str, season: str,
                         tables: set[str] | None = None,
                         player_id: object = None) -> str | None:
     if tables is None:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
     lookups = (
         ("silver_leaders_pts", "PLAYER", "TEAM", "PLAYER_ID"),
         ("silver_player_season", "PLAYER", "TEAM", "PLAYER_ID"),
@@ -457,7 +457,7 @@ def _salary_vintage(con: object = None) -> tuple[str, int, str | None]:
     if own:
         con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_salaries" not in tables:
             return "", 0, None
         row = con.execute(
@@ -480,7 +480,7 @@ def _payroll_source(con: object = None) -> str:
     if own:
         con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_salaries" in tables:
             season, n, fetched = _salary_vintage(con)
             if n > 300 and season:
@@ -499,7 +499,7 @@ def _salary_date(con: object = None) -> str | None:
     if own:
         con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         for table in ("silver_salaries", "silver_cap_players"):
             if table not in tables:
                 continue

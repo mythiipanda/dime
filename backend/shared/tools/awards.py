@@ -7,6 +7,7 @@ from langchain_core.tools import tool
 from .. import store
 from ._core import clamp_season, resolve_season
 from .award_results import normalize_award
+from .league._helpers import _warehouse_tables
 
 MIP_MSG = ("MIP needs prior-season per-player stats; silver_hist_gamelogs "
            "is team-level and there is no player-seasons table in the warehouse")
@@ -62,7 +63,7 @@ class StandingsUnavailable(Exception):
 def _standings_for(season: str) -> dict[str, str]:
     con = store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         present = [s for s in STANDINGS_SOURCES if s["table"] in tables]
         for source in present:
             covered = con.execute(
@@ -134,7 +135,7 @@ def _missing_table() -> str | None:
     except Exception:
         return None
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
     finally:
         con.close()
     for table in ("silver_leaders_pts", "silver_advanced"):

@@ -17,7 +17,7 @@ from ..cap_rules import (
     transition_matching_state as _transition_matching_state,
     transition_tpe_active as _transition_tpe_active,
 )
-from ._helpers import _owned_connection, _pkg, declare_money
+from ._helpers import _owned_connection, _pkg, declare_money, _warehouse_tables
 from .cap_lines import resolve_cap_lines
 from .cba_cap import (
     SalaryColumnError,
@@ -512,7 +512,7 @@ def _in_stepien_window(year: int, season_start: int) -> bool:
 def _pick_inventory(con, season_start: int
                     ) -> tuple[dict[str, set[int]] | None,
                                dict[str, str] | None]:
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_future_picks" not in tables:
         return None, None
     held: dict[str, set[int]] = {}

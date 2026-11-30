@@ -11,6 +11,7 @@ from .. import store
 from ._core import clamp_season, coerce_player_id, is_scope_game, last_completed_season, resolve_season
 from .headtohead import _team_abbr
 from .splits import _resolve_name, is_home, opponent_abbr, parse_game_date
+from .league._helpers import _warehouse_tables
 
 MAX_LIMIT = 50
 
@@ -87,7 +88,7 @@ def _load_games(table: str, season: str,
             "BLK", "TOV", "PF", "PTS", "PLUS_MINUS")
     con = store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if table not in tables:
             return []
 
@@ -151,7 +152,7 @@ def _playoff_coverage(season: str | None = None) -> str:
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             player_seasons = (sorted(
                 row[0] for row in con.execute(
                     "SELECT DISTINCT _season FROM silver_playoff_gamelogs"
@@ -188,7 +189,7 @@ def playoff_inactive_note(pid: int, season: str, name: str | None = None) -> str
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             if "silver_playoff_inactive" not in tables:
                 return None
             rows = con.execute(

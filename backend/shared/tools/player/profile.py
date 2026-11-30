@@ -3,6 +3,7 @@ import sys
 from typing import Any
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -232,7 +233,7 @@ def get_playoff_intel(player_id: str | int, season: str | None = None) -> dict[s
         try:
             con = pkg.store.connect(read_only=True)
             try:
-                tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+                tables = _warehouse_tables(con)
                 if "silver_playoff_gamelogs" in tables:
                     seasons = sorted(
                         r[0]
