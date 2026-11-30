@@ -30,6 +30,7 @@ SEEDERS = [
     ("tracking_history", "seed_tracking.py", ["--seasons", "2013-14,2014-15,2015-16,2016-17,2017-18,2018-19,2019-20,2020-21,2021-22,2022-23,2023-24"], False),
     ("playoffs", "seed_historical_playoffs.py", ["--season"], False),
     ("playoff_gamelogs", "seed_playoff_gamelogs.py", [], True),
+    ("player_dimension", "seed_player_dimension.py", [], True),
     ("team_ratings", "seed_team_ratings.py", [], True),
     ("impact", "seed_bref_impact.py", [], True),
     ("awards", "seed_bbref_awards.py", [], False),
@@ -1342,6 +1343,7 @@ def check_invariants(warehouse: Path,
                     "so the derivation silently dropped a season")
 
         player_dim_sources = [
+            ("silver_player_dimension", ["player_id", "PLAYER_ID"]),
             ("silver_boxscores", ["PLAYER_ID"]),
             ("silver_hist_pbp", ["person_id"]),
             ("silver_player_season", ["player_id", "PLAYER_ID"]),
