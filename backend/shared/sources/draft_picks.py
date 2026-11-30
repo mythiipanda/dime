@@ -56,12 +56,16 @@ def _parse(payload: dict) -> pl.DataFrame:
                 (orig, int(pick["draft_year"]), int(pick["round"])))
             if override and status == "traded":
                 status = "swap"
+            if status == "forfeited":
+                holders = []
+            elif not holders and status == "own":
+                holders = [orig]
             rows.append({
                 "DRAFT_YEAR": int(pick["draft_year"]),
                 "ROUND": int(pick["round"]),
                 "ORIG_TEAM": orig,
                 "STATUS": status,
-                "HELD_BY": ";".join(holders),
+                "HELD_BY": ";".join(holders) if holders else None,
                 "PROTECTION": pick.get("protection"),
                 "POOLED": bool(pick.get("pooled")),
                 "CONDITIONAL": bool(pick.get("conditional")),

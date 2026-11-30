@@ -33,12 +33,26 @@ def _value_curve(con) -> pl.DataFrame:
         "from silver_raptor_player group by player_name").fetchall()
     career = {_norm_name(name): (float(mp or 0.0), float(war or 0.0))
               for name, mp, war in careers}
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    played: set[str] = set()
+    if "silver_hist_player_seasons" in present:
+        played = {_norm_name(r[0]) for r in con.execute(
+            "select distinct player_name from silver_hist_player_seasons"
+        ).fetchall()}
     by_slot: dict[int, list[tuple[float, float]]] = {}
+    excluded = 0
     for slot, rnd, name in picks:
         if slot is None:
             continue
-        mp, war = career.get(_norm_name(name), (0.0, 0.0))
+        key = _norm_name(name)
+        if key not in career and key in played:
+            excluded += 1
+            continue
+        mp, war = career.get(key, (0.0, 0.0))
         by_slot.setdefault(int(slot), []).append((mp, war))
+    if excluded:
+        print(f"value curve: excluded {excluded} picks missing from raptor "
+              "coverage despite NBA minutes (not genuine zeros)")
     if not by_slot:
         raise SystemExit("no draft rows in sample range")
     def med(vals: list[float]) -> float:
