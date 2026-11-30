@@ -1406,15 +1406,22 @@ def check_invariants(warehouse: Path,
                 rows = con.execute(
                     "SELECT game_id, SUM(duration_sec), MAX(period_out) "
                     "FROM silver_stints GROUP BY game_id").fetchall()
-                overlaps = []
                 medians = {}
-                for gid, total, maxp in rows:
-                    if maxp is None or int(maxp) < 4:
-                        continue
-                    expect = 2880.0 + max(0, int(maxp) - 4) * 300.0
-                    ratio = float(total) / expect if expect else 0.0
-                    if ratio > 1.005:
-                        overlaps.append((gid, ratio))
+                if "stint_number" in stint_cols:
+                    dup_rows = con.execute(
+                        "SELECT COUNT(*) FROM ("
+                        "SELECT game_id, stint_number, COUNT(*) c "
+                        "FROM silver_stints GROUP BY 1, 2 HAVING c > 1)"
+                    ).fetchone()[0]
+                    if dup_rows:
+                        worst = con.execute(
+                            "SELECT game_id, stint_number, COUNT(*) c "
+                            "FROM silver_stints GROUP BY 1, 2 "
+                            "ORDER BY c DESC LIMIT 1").fetchone()
+                        problems.append(
+                            f"silver_stints: {dup_rows} duplicated "
+                            "(game_id, stint_number) keys — row multiplication; "
+                            f"worst {worst[0]} stint {worst[1]} x{worst[2]}")
                 ratios_by_season: dict[str, list[float]] = {}
                 if "_season" in stint_cols:
                     season_of = {}
@@ -1433,12 +1440,6 @@ def check_invariants(warehouse: Path,
                     if len(ratios) >= 100:
                         ordered = sorted(ratios)
                         medians[season] = ordered[len(ordered) // 2]
-                if overlaps:
-                    gid, ratio = overlaps[0]
-                    problems.append(
-                        f"silver_stints: {len(overlaps)} games have duration_sec "
-                        "sums over the game length — overlapping stints; "
-                        f"worst {gid} at {ratio:.3f}x")
                 thin_seasons = {s: m for s, m in medians.items() if m < 0.85}
                 for season, median in sorted(thin_seasons.items()):
                     problems.append(

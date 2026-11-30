@@ -863,18 +863,17 @@ def test_invariants_pass_when_stints_tile_game_clock(tmp_path):
     con.execute("INSERT INTO silver_stints VALUES ('g1', 1440.0, 4, 50, 50, '2025-26'), ('g1', 1440.0, 4, 50, 50, '2025-26')")
     con.close()
     problems = rw.check_invariants(db)
-    assert not any("tile" in p for p in problems)
+    assert not any("silver_stints" in p and "multiplication" in p for p in problems)
 
 
-def test_invariants_flag_stints_duration_off_clock(tmp_path):
+def test_invariants_flag_duplicated_stint_keys(tmp_path):
     db = tmp_path / "w.duckdb"
     con = duckdb.connect(str(db))
-    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, duration_sec DOUBLE, period_out INTEGER, poss_home INTEGER, poss_away INTEGER, _season VARCHAR)")
-    rows = ", ".join(f"('g{g}', 1290.0, 4, 50, 50, '2025-26')" for g in range(20))
-    con.execute(f"INSERT INTO silver_stints VALUES {rows}")
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, stint_number INTEGER, duration_sec DOUBLE, period_out INTEGER, poss_home INTEGER, poss_away INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_stints VALUES ('g1', 1, 1440.0, 4, 50, 50, '2025-26'), ('g1', 1, 1440.0, 4, 50, 50, '2025-26')")
     con.close()
     problems = rw.check_invariants(db)
-    assert any("silver_stints" in p and "tile" in p for p in problems)
+    assert any("silver_stints" in p and "multiplication" in p for p in problems)
 
 
 def test_run_seeders_skips_dependents_of_failed_seeders(tmp_path, monkeypatch):
