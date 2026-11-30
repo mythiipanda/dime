@@ -818,7 +818,7 @@ def check_invariants(warehouse: Path) -> list[str]:
                         "minutes exceed silver_team_games minutes — double-counted lineups")
                 ghost = con.execute(
                     "SELECT COUNT(*) FROM ("
-                    'SELECT z.team, z.season FROM ('
+                    'SELECT z.team, z.season, z.m / t.tmin ratio FROM ('
                     'SELECT "TEAM_ID" team, _season season, SUM("MIN") m '
                     "FROM silver_lineups GROUP BY 1, 2) z "
                     'JOIN (SELECT "Team_ID" team, _season season, SUM("MIN") tmin '
@@ -829,6 +829,21 @@ def check_invariants(warehouse: Path) -> list[str]:
                     problems.append(
                         f"silver_lineups: {ghost} team-seasons where summed lineup "
                         "minutes cover under 10% of team minutes — lineups missing or lost")
+                dup = con.execute(
+                    "SELECT COUNT(*) FROM ("
+                    'SELECT z.team, z.season FROM ('
+                    'SELECT "TEAM_ID" team, _season season, SUM("MIN") m '
+                    "FROM silver_lineups GROUP BY 1, 2) z "
+                    'JOIN (SELECT "Team_ID" team, _season season, SUM("MIN") tmin '
+                    "FROM silver_team_games GROUP BY 1, 2) t "
+                    "ON t.team = z.team AND t.season = z.season "
+                    "WHERE t.tmin > 1000 AND z.m / t.tmin > 0.2001 * 1.02 "
+                    "AND z.m / t.tmin < 5) q").fetchone()[0]
+                if dup:
+                    problems.append(
+                        f"silver_lineups: {dup} team-seasons where summed lineup "
+                        "minutes exceed the 0.2 share of team minutes — measure-type "
+                        "duplication or count inflation")
 
         stints_cols = cols_of("silver_stints")
         if {"game_id", "home_team_id", "away_team_id", "poss_home", "poss_away"} <= stints_cols:

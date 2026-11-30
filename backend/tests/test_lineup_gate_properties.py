@@ -35,7 +35,7 @@ def problems(db):
 
 
 def healthy():
-    lineups = [(1610612737, "2024-25", 5, 3, 2, 200.0), (1610612737, "2024-25", 8, 4, 4, 300.0)]
+    lineups = [(1610612737, "2024-25", 5, 3, 2, 200.0), (1610612737, "2024-25", 8, 4, 4, 280.0)]
     tg = [(1610612737, "2024-25", 2400.0)]
     return lineups, tg
 
@@ -44,9 +44,16 @@ CANONICAL = Path(__file__).resolve().parent.parent / "data" / "warehouse-runtime
 
 
 @pytest.mark.skipif(not CANONICAL.exists(), reason="canonical warehouse fixture not present")
-def test_canonical_warehouse_passes_lineup_gates():
+def test_canonical_warehouse_flags_pre_refresh_duplication():
     probs = problems(CANONICAL)
-    assert not [p for p in probs if "silver_lineups" in p], probs
+    assert any("0.2 share" in p for p in probs), probs
+
+
+@pytest.mark.skipif(not CANONICAL.exists(), reason="canonical warehouse fixture not present")
+def test_canonical_warehouse_winloss_and_negativity_gates_pass():
+    probs = problems(CANONICAL)
+    leftovers = [p for p in probs if "silver_lineups" in p and "0.2 share" not in p]
+    assert not leftovers, leftovers
 
 
 def test_healthy_fixture_passes():
@@ -73,6 +80,13 @@ def test_double_counted_minutes_flagged():
     lineups.append((1610612737, "2024-25", 60, 30, 30, 5000.0))
     probs = problems(make_db(lineups, tg))
     assert any("exceed silver_team_games minutes" in p for p in probs), probs
+
+
+def test_measure_duplication_flagged():
+    lineups, tg = healthy()
+    lineups = lineups + [(team, s, gp, w, l, m) for team, s, gp, w, l, m in lineups]
+    probs = problems(make_db(lineups, tg))
+    assert any("0.2 share" in p for p in probs), probs
 
 
 def test_missing_lineups_flagged():
