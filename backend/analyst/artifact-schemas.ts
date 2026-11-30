@@ -237,6 +237,18 @@ function normalizeShotChart(artifact: Record<string, unknown>): Record<string, u
     };
 }
 
+export function normalizeScatterReferenceLines(artifact: Record<string, unknown>): Record<string, unknown> {
+    const points = artifact.points as { x: unknown; y: unknown }[];
+    const xs = points.map(p => Number(p.x)).filter(v => Number.isFinite(v));
+    const ys = points.map(p => Number(p.y)).filter(v => Number.isFinite(v));
+    const out = { ...artifact };
+    if (out.xMid === undefined && xs.length)
+        out.xMid = xs.reduce((a, b) => a + b, 0) / xs.length;
+    if (out.yMid === undefined && ys.length)
+        out.yMid = ys.reduce((a, b) => a + b, 0) / ys.length;
+    return out;
+}
+
 export function validateAnswerArtifact(artifact: Record<string, unknown>, index: number): Record<string, unknown> {
     const kind = typeof artifact.kind === "string" ? artifact.kind : "";
     if (!isKnownArtifactKind(kind))
@@ -250,5 +262,7 @@ export function validateAnswerArtifact(artifact: Record<string, unknown>, index:
         validateTableRows(artifact, index);
     if (kind === "chart")
         validateChartValues(artifact, index);
+    if (kind === "scatter")
+        return normalizeScatterReferenceLines(artifact);
     return kind === "shot_chart" ? normalizeShotChart(artifact) : artifact;
 }
