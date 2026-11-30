@@ -4,6 +4,7 @@ from typing import Any
 import polars as pl
 
 from .. import store
+from ..store.schema import _connection_db_path as _conn_db_path, tables as _cached_tables
 from ..sources.base import FetchResult
 
 HIST_SEASON_START = "2009-10"
@@ -348,7 +349,9 @@ def _warehouse_player_rows(known_ids: set[int]) -> list[dict]:
     except Exception:
         return rows
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        path = _conn_db_path(con)
+        tables = (_cached_tables(path) if path is not None
+                  else {r[0] for r in con.execute("SHOW TABLES").fetchall()})
         salary_sources = [t for t in ("silver_salaries", "silver_contracts")
                           if t in tables]
         active_ids: set[int] = set()
@@ -888,7 +891,9 @@ def league_games_played_baseline(season: str) -> int | None:
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            path = _conn_db_path(con)
+            tables = (_cached_tables(path) if path is not None
+                      else {r[0] for r in con.execute("SHOW TABLES").fetchall()})
             row = None
             if "silver_hist_gamelogs" in tables:
                 row = con.execute(

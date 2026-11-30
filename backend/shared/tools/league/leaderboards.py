@@ -5,7 +5,7 @@ import unicodedata as _ud
 
 from langchain_core.tools import tool
 
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 
 @tool(description='Current rookie class leaderboard (first-year NBA players only).\n\nRookies are defined structurally: a player in the current-season\nstats table with NO row in any prior season (hist or warehouse).\nNever an age proxy, never historical seasons (F46: a "rookies 20+\nppg" query answered from 2023-24 listed Edwards/LaMelo/Wemby; the\nright answer was the current draft class, e.g. Cooper Flagg).\nstat is a per-game column: ppg, rpg, apg, spg, bpg, mpg.')
@@ -286,7 +286,7 @@ def get_leaderboard_deltas(season: str | None = None, days: int = 7) -> dict[str
         days = 7
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "leaderboard_snapshots" not in tables:
             return {"tool": "get_leaderboard_deltas", "ok": False,
                     "error": "not enough snapshots \u2014 run snapshot_leaderboard daily"}

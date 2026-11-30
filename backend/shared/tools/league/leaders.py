@@ -4,7 +4,7 @@ from typing import Any
 from langchain_core.tools import tool
 
 from ..leader_metrics import COUNTING_METRICS, per_game_column, per_game_value
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 _BOX_TOTAL_COLUMNS = {
     "PTS": "points", "REB": "reboundsTotal", "AST": "assists",
@@ -26,7 +26,7 @@ def _completed_season_totals(stat_category, season, order="DESC"):
         return None
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         raw = []
         box_games = 0
         if "silver_boxscores" in tables:
@@ -508,7 +508,7 @@ def _deduped_team_totals(stat: str, season: str):
         return None
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_boxscores" not in tables:
             return None
         return con.execute(
@@ -595,7 +595,7 @@ def get_team_compare(stat_category: str = "PTS", top: int = 3,
                 "error": "no team totals data in the warehouse"}
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         records: dict[str, tuple[int, int]] = {}
         if "silver_standings" in tables:
             for city, name, w, loss in con.execute(

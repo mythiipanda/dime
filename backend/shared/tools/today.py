@@ -3,6 +3,7 @@ from typing import Any
 from langchain_core.tools import tool
 
 from ._core import IN_SEASON_MONTHS, season_static, resolve_season
+from .league._helpers import _warehouse_tables
 
 def _in_offseason() -> bool:
     from datetime import datetime
@@ -131,7 +132,7 @@ def _streaks(season: str) -> list[dict[str, Any]]:
 
         con = _store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             if "silver_standings" in tables:
                 rows = con.execute(
                     "SELECT TeamCity, TeamName, WINS, LOSSES,"

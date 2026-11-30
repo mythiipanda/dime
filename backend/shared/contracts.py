@@ -3,6 +3,7 @@ import unicodedata
 from functools import lru_cache
 
 import polars as pl
+from .tools.league._helpers import _warehouse_tables
 
 
 @lru_cache(maxsize=32768)
@@ -114,7 +115,7 @@ def contract_details(row: dict | None) -> dict:
 
 def salary_records(con, season: str | None = None, salary_season: str | None = None,
                    include_fallback: bool = False) -> list[dict]:
-    tables = {r[0] for r in con.execute('SHOW TABLES').fetchall()}
+    tables = _warehouse_tables(con)
     order = ['silver_salaries', 'silver_cap_players', 'silver_contracts']
     want = season or salary_season
     if want and 'silver_contracts' in tables:
@@ -209,7 +210,7 @@ def match_record(records: list[dict], name: str, player_id=None, team: str = '',
 
 def warehouse_player_ids(con) -> list[dict]:
     records = []
-    tables = {r[0] for r in con.execute('SHOW TABLES').fetchall()}
+    tables = _warehouse_tables(con)
     for table in ('silver_leaders_pts', 'silver_advanced', 'silver_player_season'):
         if table not in tables:
             continue

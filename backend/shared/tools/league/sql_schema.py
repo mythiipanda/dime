@@ -8,7 +8,7 @@ from langchain_core.tools import tool
 from .._core import warehouse_identity_meta
 from ..season_semantics import annotate_schema
 from ..splits import _resolve_name as _rname
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 _SQL_TABLES = [
     "silver_standings", "silver_playoffs", "silver_team_ratings",
@@ -437,7 +437,7 @@ def _get_warehouse_schema() -> tuple[list[str], dict[str, dict[str, dict]]]:
     _schema_cache_stats["misses"] += 1
     con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         present = [t for t in _SQL_TABLES if t in tables]
         cols: dict[str, dict[str, dict[str, str]]] = {}
         for t in present:

@@ -6,6 +6,7 @@ from langchain_core.tools import tool
 
 from .. import store
 from ._core import resolve_season
+from .league._helpers import _warehouse_tables
 
 def _norm_type(entity_type: object) -> str:
     return str(entity_type or "").strip().lower()
@@ -67,7 +68,7 @@ def _player_snapshot(name: str, season: str) -> dict[str, Any]:
     season = resolve_season(season)
     con = store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_leaders_pts" not in tables:
             return {"found": False}
         row = con.execute(
@@ -103,7 +104,7 @@ def _team_snapshot(abbrev: str, season: str) -> dict[str, Any]:
         tid = None
     con = store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_standings" not in tables:
             return {"found": False}
         if tid is not None:
@@ -204,7 +205,7 @@ def get_watchlist(season: str | None = None) -> dict[str, Any]:
     season = str(season or "").strip() or resolve_season(None)
     con = store.state_connect()
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "watchlists" not in tables:
             entries: list = []
         else:

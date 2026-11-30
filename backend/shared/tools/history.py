@@ -6,6 +6,7 @@ from langchain_core.tools import tool
 
 from .. import store
 from ..contracts import player_name_key_sql as _player_name_key_sql
+from .league._helpers import _warehouse_tables
 
 MIN_YEAR, MAX_YEAR = 2015, 2026
 MIN_GP = 20
@@ -104,7 +105,7 @@ RAPTOR_JOIN = ("LEFT JOIN silver_raptor_player r ON "
 def _tables() -> set[str]:
     con = store.connect(read_only=True)
     try:
-        return {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        return _warehouse_tables(con)
     finally:
         con.close()
 

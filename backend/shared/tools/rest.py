@@ -7,6 +7,7 @@ import duckdb
 from langchain_core.tools import tool
 
 from ._core import clamp_season, resolve_season, team_error_message
+from .league._helpers import _warehouse_tables
 
 _REST_NOTE = (
     "Rest = calendar days since the team's previous game minus 1; "
@@ -190,7 +191,7 @@ def _load_scoreboard(
 
     con = _store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_scoreboard" not in tables:
             return [], {"null_score": 0, "unknown_game_type": 0,
                         "unparseable_date": 0}, \

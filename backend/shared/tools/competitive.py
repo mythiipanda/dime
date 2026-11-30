@@ -6,6 +6,7 @@ import duckdb
 from langchain_core.tools import tool
 
 from ._core import clamp_season, resolve_season, team_error_message
+from .league._helpers import _warehouse_tables
 
 _TOOL_NAME = "get_competitive_ratings"
 
@@ -270,7 +271,7 @@ def _fetch_scope(seasons, season_type, abbr):
     try:
         con = _store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             if "silver_hist_gamelogs" not in tables:
                 return None, seasons, None, ("warehouse is empty "
                                             "(silver_hist_gamelogs missing)")

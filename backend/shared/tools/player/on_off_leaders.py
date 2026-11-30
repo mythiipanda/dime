@@ -2,6 +2,7 @@ import sys
 from typing import Any
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -212,7 +213,7 @@ def get_on_off_leaders(player: str = "", team: str = "", pair: str = "",
         return {"tool": "get_on_off_leaders", "ok": False,
                 "error": f"warehouse unavailable: {exc}"[:240]}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_stints" not in tables:
             return {"tool": "get_on_off_leaders", "ok": False,
                     "error": "silver_stints not loaded; on/off splits unavailable"}
