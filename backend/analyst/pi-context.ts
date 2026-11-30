@@ -229,11 +229,25 @@ function nimRetryWindowMs() {
 
 const nimLaneGate = laneGateFromEnv("NIM_LANE_GATE", message => console.error(`[nim-lane-gate] ${message}`));
 
+export function withLowReasoningEffort(init: RequestInit | undefined): RequestInit | undefined {
+    if (!init || typeof init.body !== "string")
+        return init;
+    let parsed: Record<string, unknown>;
+    try {
+        parsed = JSON.parse(init.body);
+    } catch {
+        return init;
+    }
+    if (!parsed || typeof parsed !== "object" || parsed.reasoning_effort !== undefined)
+        return init;
+    return { ...init, body: JSON.stringify({ ...parsed, reasoning_effort: "low" }) };
+}
 export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fetch): typeof globalThis.fetch {
     return async (input, init) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (!url.startsWith(baseUrl))
             return realFetch(input, init);
+        init = withLowReasoningEffort(init);
         const retryWindowMs = nimRetryWindowMs();
         if (!nimLaneGate) {
             const retryDeadline = Date.now() + retryWindowMs;
