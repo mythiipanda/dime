@@ -401,7 +401,7 @@ def eval_command(args: argparse.Namespace) -> list[str]:
         "--out-dir", f"runs/{args.out_name}",
     ])
     if args.no_llm_judge:
-        cmd.append("--no-llm-judge")
+        cmd.extend(["--no-llm-judge", "--det-only"])
     else:
         cmd.extend([
             "--judge-model", args.judge_model,
