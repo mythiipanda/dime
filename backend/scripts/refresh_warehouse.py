@@ -1009,6 +1009,32 @@ def check_invariants(warehouse: Path,
                     problems.append(
                         f"silver_lineups: {ghost} team-seasons where summed lineup "
                         "minutes cover under 2% of team minutes — lineups missing or lost")
+                recon = con.execute(
+                    "WITH z AS ("
+                    'SELECT "TEAM_ID" team, _season season, SUM("MIN") m '
+                    "FROM silver_lineups GROUP BY 1, 2), "
+                    "t AS ("
+                    'SELECT "Team_ID" team, _season season, SUM("MIN") tmin '
+                    "FROM silver_team_games GROUP BY 1, 2), "
+                    "r AS ("
+                    "SELECT z.season, z.team, z.m / t.tmin ratio "
+                    "FROM z JOIN t ON t.team = z.team AND t.season = z.season "
+                    "WHERE t.tmin > 1000) "
+                    "SELECT season, AVG(ratio), MIN(ratio), MAX(ratio), COUNT(*) "
+                    "FROM r GROUP BY 1 ORDER BY 1").fetchall()
+                if recon:
+                    max_season = max(r[0] for r in recon)
+                    bad = [r for r in recon
+                           if r[0] != max_season
+                           and r[4] >= 20
+                           and not 0.19 <= r[1] <= 0.21]
+                    for season, avg_r, min_r, max_r, nt in bad:
+                        problems.append(
+                            f"silver_lineups: season {season} lineup minutes reconcile "
+                            f"to team minutes at {avg_r:.3f} avg (min {min_r:.3f}, "
+                            f"max {max_r:.3f}) across {nt} teams — expected 0.200 "
+                            "(lineup time vs player minutes); wrong minute units "
+                            "or row inflation in the seeding path")
                 dup = 0
                 if "GROUP_ID" in cols_of("silver_lineups"):
                     dup = con.execute(
