@@ -153,3 +153,26 @@ def test_preflight_refuses_missing_provider_key(monkeypatch):
 
 def test_preflight_passes_keyless_kilo():
     assert dab_run.preflight_model_form("kilo:nvidia/nemotron-3.5-lightning:free", {}) == []
+
+
+def test_apply_lane_gate_env_scales_with_workers():
+    env: dict[str, str] = {}
+    dab_run.apply_lane_gate_env(env, "nvidia", 4)
+    assert env["NIM_LANE_GATE_MAX_IN_FLIGHT"] == "8"
+    env = {}
+    dab_run.apply_lane_gate_env(env, "nvidia", 1)
+    assert env["NIM_LANE_GATE_MAX_IN_FLIGHT"] == "2"
+
+
+def test_apply_lane_gate_env_respects_existing_setting():
+    env = {"NIM_LANE_GATE_MAX_IN_FLIGHT": "3"}
+    dab_run.apply_lane_gate_env(env, "nvidia", 4)
+    assert env["NIM_LANE_GATE_MAX_IN_FLIGHT"] == "3"
+
+
+def test_apply_lane_gate_env_noop_for_other_providers():
+    env: dict[str, str] = {}
+    dab_run.apply_lane_gate_env(env, "amd", 4)
+    assert "NIM_LANE_GATE_MAX_IN_FLIGHT" not in env
+    dab_run.apply_lane_gate_env(env, "", 4)
+    assert "NIM_LANE_GATE_MAX_IN_FLIGHT" not in env

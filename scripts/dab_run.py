@@ -552,6 +552,12 @@ def report_results(args: argparse.Namespace) -> bool:
     return True
 
 
+def apply_lane_gate_env(env: dict[str, str], provider: str, workers: int) -> None:
+    if provider != "nvidia" or "NIM_LANE_GATE_MAX_IN_FLIGHT" in env:
+        return
+    env["NIM_LANE_GATE_MAX_IN_FLIGHT"] = str(max(2, workers * 2))
+
+
 def terminate_host(host: subprocess.Popen | None, keep: bool) -> None:
     if host is None:
         print("reused host left running")
@@ -590,6 +596,7 @@ def main(argv: list[str] | None = None) -> int:
         "PORT": str(args.port),
         "DIME_V2_RUN_TIMEOUT_S": str(max(60.0, args.timeout_s - 30.0)),
     })
+    apply_lane_gate_env(env, provider, args.workers)
     if provider:
         env[f"DIME_ENABLE_{provider.upper()}"] = "true"
 
@@ -631,6 +638,8 @@ def main(argv: list[str] | None = None) -> int:
         "recorded_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         **warehouse_metadata(),
     }
+    if provider == "nvidia":
+        run_metadata["nim_lane_gate_max_in_flight"] = env.get("NIM_LANE_GATE_MAX_IN_FLIGHT", "8")
 
     manifest_dir = Path(tempfile.mkdtemp(prefix="dab-manifest-"))
     manifest_path = manifest_dir / "asset-manifest.json"
