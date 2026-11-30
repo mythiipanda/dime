@@ -130,9 +130,12 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
     sql = f"""
         SELECT b.TEAM_ABBREVIATION, b.GROUP_NAME, b.GP,
                ROUND(b.MIN, 1) AS MIN, b.PLUS_MINUS,
-               a.OFF_RATING, a.DEF_RATING, a.NET_RATING, a.PACE
+               COALESCE(b.OFF_RATING, a.OFF_RATING) AS OFF_RATING,
+               COALESCE(b.DEF_RATING, a.DEF_RATING) AS DEF_RATING,
+               COALESCE(b.NET_RATING, a.NET_RATING) AS NET_RATING,
+               COALESCE(b.PACE, a.PACE) AS PACE
         FROM silver_lineups b
-        JOIN silver_lineups a
+        LEFT JOIN silver_lineups a
           ON a.GROUP_ID = b.GROUP_ID AND a._season = b._season
          AND a.MEASURE = 'advanced'
         WHERE b._season = ? AND b.MEASURE = 'base' AND b.MIN >= ?
