@@ -57,10 +57,6 @@ def season_start_date(start_year: int) -> str:
     return f"{start_year}-07-01"
 
 
-def season_end_date(start_year: int) -> str:
-    return f"{start_year + 1}-06-30"
-
-
 def load(con):
     contracts = defaultdict(lambda: defaultdict(list))
     for row in con.execute(

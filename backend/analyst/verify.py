@@ -81,12 +81,20 @@ def run():
                         ("fanout-guard", "fanout-guard.test.mjs"),
                         ("slim-repeat-result", "slim-repeat-result.test.mjs"),
                         ("loadskill-idem", "loadskill-idem.test.mjs"),
-                        ("schema-hint-slim", "schema-hint-slim.test.mjs")):
+                        ("schema-hint-slim", "schema-hint-slim.test.mjs"),
+                        ("cache-stability", "cache-stability.test.mjs"),
+                        ("cap-steer-text", "cap-steer-text.test.mjs"),
+                        ("compile-link-funnel", "compile-link-funnel.test.mjs"),
+                        ("failure-kind", "failure-kind.test.mjs"),
+                        ("inventory-boot", "inventory-boot.test.mjs"),
+                        ("narrated-submit", "narrated-submit.test.mjs"),
+                        ("retry-schedule", "retry-schedule.test.mjs")):
         env = environment(name)
         owned_warehouse(env)
         node_suite(env, suite, "--test")
 
     node_suite(environment("object-store"), "object-store.test.mjs", "--test")
+    node_suite(environment("object-store-property"), "object-store.property.test.mjs", "--test")
     node_suite(environment("compile-tool"), "compile-tool.test.mjs", "--test")
     node_suite(environment("boards-routes"), "boards-route.test.mjs", "--test")
     node_suite(environment("objects-routes"), "objects-route.test.mjs", "--test")
