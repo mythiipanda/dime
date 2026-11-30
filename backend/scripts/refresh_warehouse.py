@@ -845,17 +845,6 @@ def check_invariants(warehouse: Path) -> list[str]:
                             f"{(payroll or 0) / 1e6:.1f}M outside the plausible band "
                             f"[{lo / 1e6:.0f}M, {hi / 1e6:.0f}M] for season year "
                             f"{current_year} — contract rows lost, duplicated or misvalued")
-                multi_team = con.execute(
-                    "SELECT COUNT(*) FROM ("
-                    "SELECT PLAYER_ID FROM silver_contracts "
-                    "WHERE SEASON_YEAR = ? AND PLAYER_ID IS NOT NULL AND CAP_HIT > 0 "
-                    "GROUP BY PLAYER_ID HAVING COUNT(DISTINCT TEAM) > 1) z",
-                    [current_year]).fetchone()[0]
-                if multi_team:
-                    problems.append(
-                        f"silver_contracts: {multi_team} players carry positive CAP_HIT "
-                        f"on multiple teams in season year {current_year} — "
-                        "one player must map to exactly one team")
                 room_cols = cols_of("silver_cap_room")
                 if {"TEAM", "CAP_SEASON", "COMMITTED_SALARY"} <= room_cols:
                     cap_season = f"{current_year - 1}-{str(current_year)[2:]}"
@@ -882,6 +871,20 @@ def check_invariants(warehouse: Path) -> list[str]:
             if bad_ids:
                 problems.append(
                     f"silver_team_games: {bad_ids} game ids outside the 10-character format")
+
+        sal_cols = cols_of("silver_salaries")
+        if {"ROW_KIND", "PLAYER_NAME", "TEAM"} <= sal_cols:
+            multi_team = con.execute(
+                "SELECT COUNT(*) FROM ("
+                "SELECT PLAYER_NAME FROM silver_salaries "
+                "WHERE LOWER(REPLACE(COALESCE(ROW_KIND, 'roster'), '-', '_')) = 'roster' "
+                "AND PLAYER_NAME IS NOT NULL "
+                "GROUP BY PLAYER_NAME HAVING COUNT(DISTINCT TEAM) > 1) z").fetchone()[0]
+            if multi_team:
+                problems.append(
+                    f"silver_salaries: {multi_team} players carry active roster "
+                    "rows on multiple teams — one player must map to exactly "
+                    "one team (dead-money components may span teams)")
 
         draft_cols = cols_of("silver_hist_draft")
         if {"DRAFT_YEAR", "OVERALL_PICK"} <= draft_cols:
