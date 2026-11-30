@@ -36,4 +36,3 @@ export function updatePinNote(sections: ReportSection[], index: number, note: st
 export function composeReady(sections: ReportSection[]): boolean {
   return sections.length > 0 && sections.some((section) => section.kind === "pin");
 }
-

@@ -50,4 +50,3 @@ export async function loadReport(objectId: string): Promise<{ title: string; pay
   if (!payload) return null;
   return { title: typeof shape.title === "string" ? shape.title : "", payload };
 }
-
