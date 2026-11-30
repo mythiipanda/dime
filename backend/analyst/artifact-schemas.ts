@@ -146,7 +146,9 @@ function retryHint(kind: string): string {
 }
 
 function isCell(value: unknown): value is string | number | null {
-    return value === null || typeof value === "string" || typeof value === "number";
+    if (value === null || typeof value === "string")
+        return true;
+    return typeof value === "number" && Number.isFinite(value);
 }
 
 function validateTableRows(artifact: Record<string, unknown>, index: number) {
@@ -158,7 +160,7 @@ function validateTableRows(artifact: Record<string, unknown>, index: number) {
             if (row.length !== columns.length)
                 throw new Error(`Invalid table artifact at ${at}: expected ${columns.length} cell(s) to match the declared columns, got ${row.length}.${retryHint("table")}`);
             if (!row.every(isCell))
-                throw new Error(`Invalid table artifact at ${at}: array cells must be string, number or null.${retryHint("table")}`);
+                throw new Error(`Invalid table artifact at ${at}: array cells must be string, finite number or null.${retryHint("table")}`);
             return;
         }
         const record = objectValue(row);
@@ -170,7 +172,7 @@ function validateTableRows(artifact: Record<string, unknown>, index: number) {
         }
         for (const [key, value] of Object.entries(record)) {
             if (!isCell(value))
-                throw new Error(`Invalid table artifact at ${at}.${key}: cell values must be string, number or null.${retryHint("table")}`);
+                throw new Error(`Invalid table artifact at ${at}.${key}: cell values must be string, finite number or null.${retryHint("table")}`);
         }
     });
 }
@@ -179,6 +181,13 @@ function validateChartValues(artifact: Record<string, unknown>, index: number) {
     const series = artifact.series as { values: (number | null)[] }[];
     if (!series.some(entry => entry.values.some(value => value !== null)))
         throw new Error(`Invalid chart artifact at artifacts[${index}]: every series value is null, so nothing would render. Include at least one numeric observation or omit the artifact.${retryHint("chart")}`);
+    const xLabels = artifact.xLabels as unknown[] | undefined;
+    if (Array.isArray(xLabels)) {
+        for (const entry of series) {
+            if (entry.values.length !== xLabels.length)
+                throw new Error(`Invalid chart artifact at artifacts[${index}]: xLabels has ${xLabels.length} entries but a series has ${entry.values.length} values — axis labels must align one-to-one with series points.${retryHint("chart")}`);
+        }
+    }
 }
 
 function normalizeShotChart(artifact: Record<string, unknown>): Record<string, unknown> {
