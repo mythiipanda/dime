@@ -3,13 +3,24 @@
 import { contractLabel } from "@/lib/contract-labels";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
 import { listBoards, pinArtifact, saveBoard } from "@/lib/boards";
 import { consumeCapHandoff } from "@/lib/cap-handoff";
-import { syncCapDraft, loadCapDraft, shareCapDraft, fetchWarehouseBasis } from "@/lib/cap-draft";
+import {
+  syncCapDraft,
+  loadCapDraft,
+  shareCapDraft,
+  fetchWarehouseBasis,
+} from "@/lib/cap-draft";
 import { toast } from "sonner";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
@@ -27,9 +38,36 @@ import {
 } from "@/lib/capsheet-fixture";
 
 const TEAMS = [
-  "ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW",
-  "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK",
-  "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS",
+  "ATL",
+  "BOS",
+  "BKN",
+  "CHA",
+  "CHI",
+  "CLE",
+  "DAL",
+  "DEN",
+  "DET",
+  "GSW",
+  "HOU",
+  "IND",
+  "LAC",
+  "LAL",
+  "MEM",
+  "MIA",
+  "MIL",
+  "MIN",
+  "NOP",
+  "NYK",
+  "OKC",
+  "ORL",
+  "PHI",
+  "PHX",
+  "POR",
+  "SAC",
+  "SAS",
+  "TOR",
+  "UTA",
+  "WAS",
 ];
 
 function money(value: number | null | undefined): string {
@@ -47,11 +85,6 @@ function deadMoneyHasUnknown(base: CapTotals | undefined): boolean {
   return (base?.dead_money_detail ?? []).some((row) => row.amount_unknown);
 }
 
-function floorMoney(value: number | null | undefined, isFloor: boolean): string {
-  const rendered = money(value);
-  return isFloor && rendered !== "–" ? `${rendered}+` : rendered;
-}
-
 function shortSeason(season: string): string {
   return `’${season.slice(5)}`;
 }
@@ -66,39 +99,113 @@ type YearTotals = {
   base: CapTotals;
 };
 
-type ComponentKey = "roster_payroll" | "dead_money" | "cap_holds" | "incomplete_roster_charges";
+type ComponentKey =
+  "roster_payroll" | "dead_money" | "cap_holds" | "incomplete_roster_charges";
 
-function componentAvailable(base: CapTotals, key: ComponentKey): boolean {
+function componentStatus(
+  base: CapTotals,
+  key: ComponentKey,
+): "counted" | "partial" | "undeclared" {
   const declared = base.component_availability?.[key];
-  if (typeof declared === "boolean") return declared;
-  return base[key] !== 0;
+  if (declared === true) return "counted";
+  const detailCount =
+    key === "dead_money" ? (base.dead_money_detail ?? []).length : 0;
+  if (base[key] !== 0 || detailCount > 0) return "partial";
+  return "undeclared";
+}
+
+function committedPartial(totals: YearTotals | null | undefined): boolean {
+  if (!totals) return false;
+  return (
+    componentStatus(totals.base, "roster_payroll") !== "counted" ||
+    componentStatus(totals.base, "dead_money") !== "counted"
+  );
+}
+
+function payrollPartial(totals: YearTotals | null | undefined): boolean {
+  if (!totals) return false;
+  return (
+    [
+      "roster_payroll",
+      "dead_money",
+      "cap_holds",
+      "incomplete_roster_charges",
+    ] as ComponentKey[]
+  ).some((key) => componentStatus(totals.base, key) !== "counted");
 }
 
 type BreakdownRow = {
   label: string;
   amount: number | null;
-  status: "counted" | "excluded" | "undeclared";
+  status: "counted" | "partial" | "excluded" | "undeclared";
 };
 
-function payrollBreakdownRows(totals: YearTotals, includePending: boolean): BreakdownRow[] {
+function payrollBreakdownRows(
+  totals: YearTotals,
+  includePending: boolean,
+): BreakdownRow[] {
   const rows: BreakdownRow[] = [
-    { label: "Roster payroll", amount: totals.rosterPayroll, status: componentAvailable(totals.base, "roster_payroll") ? "counted" : "undeclared" },
-    { label: "Dead money", amount: totals.base.dead_money, status: componentAvailable(totals.base, "dead_money") ? "counted" : "undeclared" },
-    { label: "Cap holds", amount: totals.base.cap_holds, status: componentAvailable(totals.base, "cap_holds") ? "counted" : "undeclared" },
-    { label: "Minimum-roster charges", amount: totals.base.incomplete_roster_charges, status: componentAvailable(totals.base, "incomplete_roster_charges") ? "counted" : "undeclared" },
-    { label: "Team-option salary", amount: totals.pending, status: includePending ? "counted" : "excluded" },
+    {
+      label: "Roster payroll",
+      amount: totals.rosterPayroll,
+      status: componentStatus(totals.base, "roster_payroll"),
+    },
+    {
+      label: "Dead money",
+      amount: totals.base.dead_money,
+      status: componentStatus(totals.base, "dead_money"),
+    },
+    {
+      label: "Cap holds",
+      amount: totals.base.cap_holds,
+      status: componentStatus(totals.base, "cap_holds"),
+    },
+    {
+      label: "Minimum-roster charges",
+      amount: totals.base.incomplete_roster_charges,
+      status: componentStatus(totals.base, "incomplete_roster_charges"),
+    },
+    {
+      label: "Team-option salary",
+      amount: totals.pending,
+      status: includePending ? "counted" : "excluded",
+    },
   ];
-  return rows.map((row) => row.status === "undeclared" ? { ...row, amount: null } : row);
+  return rows.map((row) =>
+    row.status === "undeclared" ? { ...row, amount: null } : row,
+  );
 }
 
-function BreakdownRows({ rows, muted = false, afterDeadMoney }: { rows: BreakdownRow[]; muted?: boolean; afterDeadMoney?: ReactNode }) {
+function BreakdownRows({
+  rows,
+  muted = false,
+  afterDeadMoney,
+}: {
+  rows: BreakdownRow[];
+  muted?: boolean;
+  afterDeadMoney?: ReactNode;
+}) {
   return (
     <div className="mt-1.5 space-y-1">
       {rows.map((row) => (
         <div key={row.label}>
           <div className="flex items-baseline justify-between gap-4 text-[12px]">
             <span className="text-ink-2">{row.label}</span>
-            <span className={`shrink-0 tabular-nums ${muted ? "text-ink-3" : "text-ink"}`}>{exactMoney(row.amount)}</span>
+            <span
+              className={`shrink-0 tabular-nums ${muted ? "text-ink-3" : "text-ink"}`}
+            >
+              {exactMoney(row.amount)}
+              {row.status === "partial" && (
+                <span className="ml-1 font-sans text-[9.5px] normal-case text-ink-3">
+                  partial
+                </span>
+              )}
+              {row.status === "undeclared" && (
+                <span className="ml-1 font-sans text-[9.5px] normal-case text-ink-3">
+                  not declared
+                </span>
+              )}
+            </span>
           </div>
           {row.label === "Dead money" && afterDeadMoney}
         </div>
@@ -107,7 +214,14 @@ function BreakdownRows({ rows, muted = false, afterDeadMoney }: { rows: Breakdow
   );
 }
 
-function PayrollMathPopover({ team, season, totals, lines, includePending, children }: {
+function PayrollMathPopover({
+  team,
+  season,
+  totals,
+  lines,
+  includePending,
+  children,
+}: {
   team: string;
   season: string;
   totals: YearTotals;
@@ -116,9 +230,18 @@ function PayrollMathPopover({ team, season, totals, lines, includePending, child
   children: ReactNode;
 }) {
   const rows = payrollBreakdownRows(totals, includePending);
-  const counted = rows.filter((row) => row.status === "counted" && row.label !== "Team-option salary");
-  const committedRows = counted.filter((row) => row.label === "Roster payroll" || row.label === "Dead money");
-  const payrollAdditionRows = counted.filter((row) => row.label === "Cap holds" || row.label === "Minimum-roster charges");
+  const counted = rows.filter(
+    (row) =>
+      (row.status === "counted" || row.status === "partial") &&
+      row.label !== "Team-option salary",
+  );
+  const committedRows = counted.filter(
+    (row) => row.label === "Roster payroll" || row.label === "Dead money",
+  );
+  const payrollAdditionRows = counted.filter(
+    (row) =>
+      row.label === "Cap holds" || row.label === "Minimum-roster charges",
+  );
   const optionRows = rows.filter((row) => row.label === "Team-option salary");
   const excluded = rows.filter((row) => row.status === "excluded");
   const undeclared = rows.filter((row) => row.status === "undeclared");
@@ -132,46 +255,99 @@ function PayrollMathPopover({ team, season, totals, lines, includePending, child
       >
         {children}
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" aria-label={`Payroll components for ${season}`} className="w-80 bg-surface text-ink">
-        <PopoverTitle>{team} payroll · {season}</PopoverTitle>
+      <PopoverContent
+        side="top"
+        align="end"
+        aria-label={`Payroll components for ${season}`}
+        className="w-80 bg-surface text-ink"
+      >
+        <PopoverTitle>
+          {team} payroll · {season}
+        </PopoverTitle>
         <PopoverDescription className="text-[12px] leading-[1.5]">
-          Exact US dollars. Committed salary is roster payroll plus dead money; payroll adds declared cap holds and minimum-roster charges. Unavailable components are not shown as zero.
+          Exact US dollars for declared rows. Committed salary is roster payroll
+          plus dead money; payroll adds cap holds and minimum-roster charges.
+          Partial amounts are known sums, not exact totals; unavailable
+          components are not shown as zero.
         </PopoverDescription>
         <div className="border-t border-line pt-2">
-          <p className="text-[11px] font-medium text-ink-3">Counted in payroll</p>
-          <BreakdownRows rows={committedRows} afterDeadMoney={(totals.base.dead_money_detail ?? []).length > 0 && (
+          <p className="text-[11px] font-medium text-ink-3">
+            Counted in payroll
+          </p>
+          <BreakdownRows
+            rows={committedRows}
+            afterDeadMoney={
+              (totals.base.dead_money_detail ?? []).length > 0 && (
             <div className="mt-1 space-y-1 pl-2">
               {(totals.base.dead_money_detail ?? []).map((row) => (
-                <div key={`${row.player}-${row.salary}`} className="flex items-baseline justify-between gap-4 text-[11px]">
-                  <span className="min-w-0 text-ink-3" title={row.amount_unknown ? deadMoneyBasisWords(row.basis) : undefined}>{row.player}</span>
+                    <div
+                      key={`${row.player}-${row.salary}`}
+                      className="flex items-baseline justify-between gap-4 text-[11px]"
+                    >
+                      <span
+                        className="min-w-0 text-ink-3"
+                        title={
+                          row.amount_unknown
+                            ? deadMoneyBasisWords(row.basis)
+                            : undefined
+                        }
+                      >
+                        {row.player}
+                      </span>
                   {row.amount_unknown ? (
-                    <span className="shrink-0 text-ink-3" title={deadMoneyBasisWords(row.basis)}>amount unknown</span>
+                        <span
+                          className="shrink-0 text-ink-3"
+                          title={deadMoneyBasisWords(row.basis)}
+                        >
+                          amount unknown
+                        </span>
                   ) : (
-                    <span className="shrink-0 tabular-nums text-ink-3">{exactMoney(row.salary)}</span>
+                        <span className="shrink-0 tabular-nums text-ink-3">
+                          {exactMoney(row.salary)}
+                        </span>
                   )}
                 </div>
               ))}
-              {(totals.base.dead_money_detail ?? []).some((row) => row.amount_unknown) && (
+                  {(totals.base.dead_money_detail ?? []).some(
+                    (row) => row.amount_unknown,
+                  ) && (
                 <p className="pt-1 text-[10.5px] leading-snug text-ink-3">
-                  dead money excludes {(totals.base.dead_money_detail ?? []).filter((row) => row.amount_unknown).length} obligations of unknown amount; totals are a floor, not an exact figure
+                      dead money excludes{" "}
+                      {
+                        (totals.base.dead_money_detail ?? []).filter(
+                          (row) => row.amount_unknown,
+                        ).length
+                      }{" "}
+                      obligations of unknown amount; totals are a floor, not an
+                      exact figure
                 </p>
               )}
             </div>
-          )} />
+              )
+            }
+          />
           <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-line pt-2 text-[12px]">
             <span className="text-ink-2">Committed salary subtotal</span>
-            <span className="shrink-0 tabular-nums text-ink">{exactMoney(totals.committed)}{deadMoneyHasUnknown(totals.base) ? "+" : ""}</span>
+            <span className="shrink-0 tabular-nums text-ink">
+              {exactMoney(totals.committed)}
+              {deadMoneyHasUnknown(totals.base) ? "+" : ""}
+            </span>
           </div>
           <BreakdownRows rows={payrollAdditionRows} />
           {includePending && <BreakdownRows rows={optionRows} />}
           <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-line pt-2 text-[12.5px]">
             <span className="font-medium text-ink">Payroll estimate</span>
-            <span className="shrink-0 font-medium tabular-nums text-ink">{exactMoney(totals.payroll)}{deadMoneyHasUnknown(totals.base) ? "+" : ""}</span>
+            <span className="shrink-0 font-medium tabular-nums text-ink">
+              {exactMoney(totals.payroll)}
+              {deadMoneyHasUnknown(totals.base) ? "+" : ""}
+            </span>
           </div>
         </div>
         {excluded.length > 0 && (
           <div className="border-t border-line pt-2">
-            <p className="text-[11px] font-medium text-ink-3">Outside this estimate</p>
+            <p className="text-[11px] font-medium text-ink-3">
+              Outside this estimate
+            </p>
             <BreakdownRows rows={excluded} muted />
           </div>
         )}
@@ -185,9 +361,24 @@ function PayrollMathPopover({ team, season, totals, lines, includePending, child
           <div className="border-t border-line pt-2">
             <p className="text-[11px] font-medium text-ink-3">Room math</p>
             <div className="mt-1.5 space-y-1 text-[12px]">
-              <div className="flex items-baseline justify-between gap-4"><span className="text-ink-2">Salary cap</span><span className="shrink-0 tabular-nums text-ink">{exactMoney(lines.cap)}</span></div>
-              <div className="flex items-baseline justify-between gap-4"><span className="text-ink-2">Cap room estimate</span><span className="shrink-0 tabular-nums text-ink">{exactMoney(capRoom)}</span></div>
-              <div className="flex items-baseline justify-between gap-4"><span className="text-ink-2">Room under second apron</span><span className="shrink-0 tabular-nums text-ink">{exactMoney(apronRoom)}</span></div>
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="text-ink-2">Salary cap</span>
+                <span className="shrink-0 tabular-nums text-ink">
+                  {exactMoney(lines.cap)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="text-ink-2">Cap room estimate</span>
+                <span className="shrink-0 tabular-nums text-ink">
+                  {exactMoney(capRoom)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="text-ink-2">Room under second apron</span>
+                <span className="shrink-0 tabular-nums text-ink">
+                  {exactMoney(apronRoom)}
+                </span>
+              </div>
             </div>
           </div>
         )}
@@ -197,21 +388,35 @@ function PayrollMathPopover({ team, season, totals, lines, includePending, child
 }
 
 function useFixture(): boolean {
-  return process.env.NODE_ENV === "development"
-    && typeof window !== "undefined"
-    && new URLSearchParams(window.location.search).get("fixture") === "cap";
+  return (
+    process.env.NODE_ENV === "development" &&
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("fixture") === "cap"
+  );
 }
 
 const DEFAULT_SCENARIO_SEASON = "2026-27";
 
 function scenarioSeasonForMoves(moves: ScenarioMove[]): string | null {
   const optionMoves = moves.filter((move) => move.kind === "option_decision");
-  if (optionMoves.length === 0 || optionMoves.length !== moves.length) return DEFAULT_SCENARIO_SEASON;
-  const seasons = new Set(optionMoves.map((move) => move.season || DEFAULT_SCENARIO_SEASON));
+  if (optionMoves.length === 0 || optionMoves.length !== moves.length)
+    return DEFAULT_SCENARIO_SEASON;
+  const seasons = new Set(
+    optionMoves.map((move) => move.season || DEFAULT_SCENARIO_SEASON),
+  );
   return seasons.size === 1 ? Array.from(seasons)[0] : null;
 }
 
-export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; seed?: import("@/lib/workbench-navigation").CapScenarioSeed | null }) {
+export default function CapSheetView({
+  onAsk,
+  seed,
+}: {
+  onAsk?: (
+    text: string,
+    context?: import("@/lib/view-context").ViewContext,
+  ) => void;
+  seed?: import("@/lib/workbench-navigation").CapScenarioSeed | null;
+}) {
   const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
   const [sheet, setSheet] = useState<CapSheetResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -225,7 +430,12 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const [evaluating, setEvaluating] = useState(false);
   const [saveState, setSaveState] = useState<string | null>(null);
-  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" }>({ phase: "idle" });
+  const [share, setShare] = useState<
+    | { phase: "idle" }
+    | { phase: "minting" }
+    | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] }
+    | { phase: "error" }
+  >({ phase: "idle" });
   const [signingAmount, setSigningAmount] = useState("");
   const [signingLabel, setSigningLabel] = useState("");
   const fixture = useFixture();
@@ -236,7 +446,9 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
     setTeam(seed.team);
     setMoves(seed.moves as ScenarioMove[]);
     setGroups({});
-    setHandoffNote("Opened from a chat artifact. The scenario is a one-way copy: edits here don't affect the artifact.");
+    setHandoffNote(
+      "Opened from a chat artifact. The scenario is a one-way copy: edits here don't affect the artifact.",
+    );
   }, [seed]);
 
   const handoffConsumed = useRef(false);
@@ -247,7 +459,11 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
     setTeam(handoff.team);
     setMoves(handoff.moves);
     if (handoff.groups) setGroups(handoff.groups);
-    setHandoffNote(handoff.source ? `Imported from the trade machine (${handoff.source}). The trade is a one-way copy: edits here don't affect it.` : null);
+    setHandoffNote(
+      handoff.source
+        ? `Imported from the trade machine (${handoff.source}). The trade is a one-way copy: edits here don't affect it.`
+        : null,
+    );
   }, []);
 
   const draftKey = `${team}:${scenarioSeason ?? DEFAULT_SCENARIO_SEASON}`;
@@ -267,7 +483,8 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
       return;
     }
     let active = true;
-    loadCapDraft(team, scenarioSeason ?? DEFAULT_SCENARIO_SEASON).then((restored) => {
+    loadCapDraft(team, scenarioSeason ?? DEFAULT_SCENARIO_SEASON).then(
+      (restored) => {
       if (!active) return;
       settledDrafts.current.add(draftKey);
       setDraftSettled((count) => count + 1);
@@ -275,23 +492,37 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
       if (restored.groups) setGroups(restored.groups);
       if (restored.basis?.warehouse_revision) {
         void fetchWarehouseBasis().then((current) => {
-          if (current && current !== restored.basis?.warehouse_revision) setBasisNote(`The warehouse has been updated since this scenario was last evaluated. The figures shown are current.`);
+            if (current && current !== restored.basis?.warehouse_revision)
+              setBasisNote(
+                `The warehouse has been updated since this scenario was last evaluated. The figures shown are current.`,
+              );
         });
       }
-      setMoves((current) => current.length === 0 ? restored.moves : current);
-    });
-    return () => { active = false; };
+        setMoves((current) =>
+          current.length === 0 ? restored.moves : current,
+        );
+      },
+    );
+    return () => {
+      active = false;
+    };
   }, [draftKey, team, scenarioSeason]);
 
   useEffect(() => {
     if (!settledDrafts.current.has(draftKey)) return;
     const currentSeason = scenarioSeason ?? DEFAULT_SCENARIO_SEASON;
     const timer = setTimeout(() => {
-      void syncCapDraft(team, currentSeason, moves, pruneGroups(moves, groups)).then((ok) => {
+      void syncCapDraft(
+        team,
+        currentSeason,
+        moves,
+        pruneGroups(moves, groups),
+      ).then((ok) => {
         if (!ok) {
           toast.error("Scenario changes aren't saving", {
             id: `cap-sync-${draftKey}`,
-            description: "The working scenario could not be written to the object store. It retries as you keep editing.",
+            description:
+              "The working scenario could not be written to the object store. It retries as you keep editing.",
           });
         }
       });
@@ -307,10 +538,15 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
       setLoading(false);
       return;
     }
-    fetch(`${BACKEND}${apiPath(`/cap/sheet?team=${encodeURIComponent(team)}&season=2026-27`)}`)
+    fetch(
+      `${BACKEND}${apiPath(`/cap/sheet?team=${encodeURIComponent(team)}&season=2026-27`)}`,
+    )
       .then(async (response) => {
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(body?.error || `cap sheet request failed (${response.status})`);
+        if (!response.ok)
+          throw new Error(
+            body?.error || `cap sheet request failed (${response.status})`,
+          );
         return body as CapSheetResponse;
       })
       .then((value) => {
@@ -342,7 +578,9 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
     }
     if (scenarioSeason === null) {
       setScenario(null);
-      setScenarioError("Option decisions span multiple seasons. Evaluate one season at a time.");
+      setScenarioError(
+        "Option decisions span multiple seasons. Evaluate one season at a time.",
+      );
       setEvaluating(false);
       return;
     }
@@ -360,7 +598,10 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
     })
       .then(async (response) => {
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(body?.error || `scenario eval failed (${response.status})`);
+        if (!response.ok)
+          throw new Error(
+            body?.error || `scenario eval failed (${response.status})`,
+          );
         return body as ScenarioResponse;
       })
       .then((value) => {
@@ -372,7 +613,9 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
       .catch((err) => {
         if (cancelled) return;
         setScenario(null);
-        setScenarioError(err instanceof Error ? err.message : "scenario eval unavailable");
+        setScenarioError(
+          err instanceof Error ? err.message : "scenario eval unavailable",
+        );
         setEvaluating(false);
       });
     return () => {
@@ -390,20 +633,40 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
   function optionToggled(player: CapPlayer, season: string) {
     setMoves((current) => {
       const existing = current.findIndex(
-        (m) => m.kind === "option_decision" && m.player === player.player && m.season === season,
+        (m) =>
+          m.kind === "option_decision" &&
+          m.player === player.player &&
+          m.season === season,
       );
       if (existing >= 0) return current.filter((_, i) => i !== existing);
-      return [...current, { kind: "option_decision", player: player.player, season, exercise: false }];
+      return [
+        ...current,
+        {
+          kind: "option_decision",
+          player: player.player,
+          season,
+          exercise: false,
+        },
+      ];
     });
   }
 
   function toggledOption(player: CapPlayer, season: string): boolean {
-    return moves.some((m) => m.kind === "option_decision" && m.player === player.player && m.season === season);
+    return moves.some(
+      (m) =>
+        m.kind === "option_decision" &&
+        m.player === player.player &&
+        m.season === season,
+    );
   }
 
   function removedFromSeason(player: CapPlayer): string | null {
     const removal = moves
-      .filter((m) => (m.kind === "waive" || m.kind === "trade_out") && m.player === player.player)
+      .filter(
+        (m) =>
+          (m.kind === "waive" || m.kind === "trade_out") &&
+          m.player === player.player,
+      )
       .map((m) => m.season ?? seasons[0])
       .filter((s): s is string => typeof s === "string")
       .sort()[0];
@@ -417,24 +680,33 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
     let rosterPayroll = base.roster_payroll;
     let pending = base.pending_option ?? 0;
     for (const move of moves) {
-      if (move.kind === "option_decision" && move.season === season && move.exercise === false) {
+      if (
+        move.kind === "option_decision" &&
+        move.season === season &&
+        move.exercise === false
+      ) {
         const player = sheet.players.find((p) => p.player === move.player);
         const year = player?.years.find((y) => y.season === season);
         if (year?.counts_as_standard === false) continue;
-        if (year?.salary && year.option === "player") rosterPayroll -= year.salary;
+        if (year?.salary && year.option === "player")
+          rosterPayroll -= year.salary;
         if (year?.salary && year.option === "team") pending -= year.salary;
       }
     }
     const committed = rosterPayroll + base.dead_money;
-    const payroll = committed + (includePending ? Math.max(0, pending) : 0)
-      + base.cap_holds + base.incomplete_roster_charges;
+    const payroll =
+      committed +
+      (includePending ? Math.max(0, pending) : 0) +
+      base.cap_holds +
+      base.incomplete_roster_charges;
     return { committed, rosterPayroll, pending, payroll, base };
   }
 
   const state = scenario?.state ?? sheet?.state;
 
   function scenarioContext(): import("@/lib/view-context").ViewContext {
-    const evaluationSeason = scenario?.season ?? scenarioSeason ?? DEFAULT_SCENARIO_SEASON;
+    const evaluationSeason =
+      scenario?.season ?? scenarioSeason ?? DEFAULT_SCENARIO_SEASON;
     return {
       kind: "cap_scenario",
       summary: `${sheet?.team ?? team} cap scenario · ${evaluationSeason} · ${moves.length} move${moves.length === 1 ? "" : "s"}`,
@@ -449,20 +721,29 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
 
   function serializeScenario(): string {
     const lines = moves.map((move) => {
-      if (move.kind === "signing") return `- sign ${move.label} at ${money(move.amount)}/yr`;
-      if (move.kind === "option_decision") return `- ${move.exercise ? "exercise" : "decline"} ${move.player}'s ${move.season} ${move.exercise ? "option" : "option"}`;
-      if (move.kind === "waive") return `- waive ${move.player}${move.stretch ? " using the stretch provision" : ""}`;
+      if (move.kind === "signing")
+        return `- sign ${move.label} at ${money(move.amount)}/yr`;
+      if (move.kind === "option_decision")
+        return `- ${move.exercise ? "exercise" : "decline"} ${move.player}'s ${move.season} ${move.exercise ? "option" : "option"}`;
+      if (move.kind === "waive")
+        return `- waive ${move.player}${move.stretch ? " using the stretch provision" : ""}`;
       if (move.kind === "trade_out") return `- trade out ${move.player}`;
       return `- trade in ${move.player}`;
     });
-    const evaluationSeason = scenario?.season ?? scenarioSeason ?? "mixed seasons";
+    const evaluationSeason =
+      scenario?.season ?? scenarioSeason ?? "mixed seasons";
     return `Cap scenario for ${sheet?.team ?? team} (${evaluationSeason}):\n${lines.join("\n")}\nPost-scenario payroll: ${scenario ? money(scenario.pay_after) : "not evaluated"}. Analyze this scenario: what restrictions trigger, what is the apron exposure, and what are the basketball consequences?`;
   }
 
   function mintShare() {
     if (moves.length === 0 || share.phase === "minting") return;
     setShare({ phase: "minting" });
-    shareCapDraft(team, scenarioSeason ?? DEFAULT_SCENARIO_SEASON, moves, groups)
+    shareCapDraft(
+      team,
+      scenarioSeason ?? DEFAULT_SCENARIO_SEASON,
+      moves,
+      groups,
+    )
       .then((shared) => {
         if (!shared) throw new Error("share failed");
         setShare({ phase: "minted", link: shared.link, copied: false, moves });
@@ -470,7 +751,11 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
       .catch(() => setShare({ phase: "error" }));
   }
   function copyShareLink(link: string) {
-    copyToClipboard(link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current));
+    copyToClipboard(link, () =>
+      setShare((current) =>
+        current.phase === "minted" ? { ...current, copied: true } : current,
+      ),
+    );
   }
   function saveToBoard() {
     const boards = listBoards();
@@ -483,7 +768,11 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
       kind: "cap_scenario",
       title: `${sheet?.team ?? team} cap scenario · ${moves.length} move${moves.length === 1 ? "" : "s"}`,
       team: sheet?.team ?? team,
-      season: scenario?.season ?? scenarioSeason ?? sheet?.season ?? DEFAULT_SCENARIO_SEASON,
+      season:
+        scenario?.season ??
+        scenarioSeason ??
+        sheet?.season ??
+        DEFAULT_SCENARIO_SEASON,
       moves,
       pay_after: scenario?.pay_after ?? null,
       pinned_from: "cap_sheet_view",
@@ -496,9 +785,16 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
   function loadFromBoard() {
     const boards = listBoards();
     for (const board of boards) {
-      const pin = (board.pins ?? []).filter((p) => (p.artifact as { kind?: string }).kind === "cap_scenario").pop();
+      const pin = (board.pins ?? [])
+        .filter(
+          (p) => (p.artifact as { kind?: string }).kind === "cap_scenario",
+        )
+        .pop();
       if (pin) {
-        const artifact = pin.artifact as { team?: string; moves?: ScenarioMove[] };
+        const artifact = pin.artifact as {
+          team?: string;
+          moves?: ScenarioMove[];
+        };
         if (artifact.team && Array.isArray(artifact.moves)) {
           setTeam(artifact.team);
           setMoves(artifact.moves);
@@ -520,41 +816,70 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
           </span>
         )}
         <div className="ml-auto flex items-center gap-1.5 text-[12.5px]">
-          <label className="text-ink-3" htmlFor="cap-team">Team</label>
+          <label className="text-ink-3" htmlFor="cap-team">
+            Team
+          </label>
           <select
             id="cap-team"
             value={team}
-            onChange={(e) => { setTeam(e.target.value); setMoves([]); }}
+            onChange={(e) => {
+              setTeam(e.target.value);
+              setMoves([]);
+            }}
             className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-[12.5px] text-ink"
           >
-            {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
+            {TEAMS.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
           </select>
         </div>
       </div>
 
       {loading && (
-        <div className="mt-4 flex flex-col gap-3 lg:flex-row" aria-label="loading the cap sheet">
+        <div
+          className="mt-4 flex flex-col gap-3 lg:flex-row"
+          aria-label="loading the cap sheet"
+        >
           <div className="min-w-0 flex-1 rounded-[10px] bg-surface p-4 shadow-hairline">
             <Skeleton className="h-4 w-52" />
             <div className="mt-4 space-y-2.5">
-              {Array.from({ length: 12 }).map((_, i) => <Skeleton key={i} className="h-[22px]" />)}
+              {Array.from({ length: 12 }).map((_, i) => (
+                <Skeleton key={i} className="h-[22px]" />
+              ))}
             </div>
           </div>
           <div className="w-full shrink-0 space-y-3 lg:w-[300px]">
             <Skeleton className="h-[150px] rounded-[10px]" />
             <Skeleton className="h-[110px] rounded-[10px]" />
+            <p className="px-1 text-[11.5px] leading-[1.5] text-ink-3">
+              Loading the warehouse salary ledger. The first team can take up to
+              half a minute.
+            </p>
           </div>
         </div>
       )}
 
       {!loading && error && (
-        <div role="alert" className="mt-4 rounded-[10px] border border-line bg-surface p-8 text-center shadow-hairline">
-          <DataState tone="error" label={error} detail="No substitute data is shown." />
+        <div
+          role="alert"
+          className="mt-4 rounded-[10px] border border-line bg-surface p-8 text-center shadow-hairline"
+        >
+          <DataState
+            tone="error"
+            label={error}
+            detail="No substitute data is shown."
+          />
         </div>
       )}
 
       {!loading && !error && sheet && (
-        <div key={team} className="mt-4 flex flex-col gap-3 lg:flex-row" style={{ animation: "fade-up 180ms var(--ease-out-strong) both" }}>
+        <div
+          key={team}
+          className="mt-4 flex flex-col gap-3 lg:flex-row"
+          style={{ animation: "fade-up 180ms var(--ease-out-strong) both" }}
+        >
           <div className="min-w-0 flex-1 rounded-[10px] bg-surface shadow-hairline">
             <div className="flex items-center justify-between px-4 pt-3">
               <span className="text-[13px] font-semibold text-ink">
@@ -578,10 +903,15 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                       player
                     </th>
                     {seasons.map((season) => (
-                      <th key={season} className="whitespace-nowrap px-2 py-1.5 text-right font-mono text-[10px] font-normal uppercase tracking-wide text-ink-3">
+                      <th
+                        key={season}
+                        className="whitespace-nowrap px-2 py-1.5 text-right font-mono text-[10px] font-normal uppercase tracking-wide text-ink-3"
+                      >
                         ’{season.slice(2)}
                         {sheet.lines[season]?.projected && (
-                          <span className="ml-1 text-[9px] text-ink-3">proj</span>
+                          <span className="ml-1 text-[9px] text-ink-3">
+                            proj
+                          </span>
                         )}
                       </th>
                     ))}
@@ -589,24 +919,50 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                 </thead>
                 <tbody>
                   {sheet.players.map((player) => (
-                    <tr key={player.player_id ?? `unsigned-${player.player}`} className="group">
+                    <tr
+                      key={player.player_id ?? `unsigned-${player.player}`}
+                      className="group"
+                    >
                       <td className="sticky left-0 z-10 max-w-[220px] border-t border-line bg-surface px-2 py-1.5 leading-snug">
-                        <span className="block text-[12.5px] text-ink">{player.player}</span>
-                        <span className="block font-mono text-[9.5px] text-ink-3">{contractLabel(player.contract_type)}</span>
+                        <span className="block text-[12.5px] text-ink">
+                          {player.player}
+                        </span>
+                        <span className="block font-mono text-[9.5px] text-ink-3">
+                          {contractLabel(player.contract_type)}
+                        </span>
                       </td>
                       {seasons.map((season) => {
-                        const year = player.years.find((y) => y.season === season);
-                        if (!year) return <td key={season} className="border-t border-line px-2 py-1.5 text-right font-mono tabular-nums text-ink-3">–</td>;
+                        const year = player.years.find(
+                          (y) => y.season === season,
+                        );
+                        if (!year)
+                          return (
+                            <td
+                              key={season}
+                              className="border-t border-line px-2 py-1.5 text-right font-mono tabular-nums text-ink-3"
+                            >
+                              –
+                            </td>
+                          );
                         const declined = toggledOption(player, year.season);
                         const removal = removedFromSeason(player);
-                        const removed = removal != null && year.season >= removal;
+                        const removed =
+                          removal != null && year.season >= removal;
                         const nonStandard = year.counts_as_standard === false;
-                        const clickable = !!year.option && year.salary != null && !removed && !nonStandard;
+                        const clickable =
+                          !!year.option &&
+                          year.salary != null &&
+                          !removed &&
+                          !nonStandard;
                         return (
                           <td
                             key={season}
                             className={`border-t border-line px-2 py-1.5 text-right font-mono tabular-nums ${
-                              nonStandard ? "text-ink-3 opacity-60" : !year.guaranteed ? "text-ink-3" : "text-ink-2"
+                              nonStandard
+                                ? "text-ink-3 opacity-60"
+                                : !year.guaranteed
+                                  ? "text-ink-3"
+                                  : "text-ink-2"
                             } ${declined || removed ? "line-through opacity-40" : ""} ${clickable ? "p-0" : ""}`}
                             title={
                               removed
@@ -622,16 +978,22 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                                 className="block w-full cursor-pointer px-2 py-1.5 text-right font-mono tabular-nums transition-colors hover:bg-field"
                                 title={`${year.option} option: activate to mark ${declined ? "exercised" : "declined"} in the scenario`}
                                 aria-pressed={declined}
-                                onClick={() => optionToggled(player, year.season)}
+                                onClick={() =>
+                                  optionToggled(player, year.season)
+                                }
                               >
                                 {money(year.salary)}
-                                <span className="ml-1 text-[9px] uppercase text-ink-3">{year.option?.[0]}</span>
+                                <span className="ml-1 text-[9px] uppercase text-ink-3">
+                                  {year.option?.[0]}
+                                </span>
                               </button>
                             ) : (
                               <>
                                 {money(year.salary)}
                                 {year.option && year.salary != null && (
-                                  <span className="ml-1 rounded-sm border border-line px-0.5 text-[8.5px] uppercase">{year.option[0]}</span>
+                                  <span className="ml-1 rounded-sm border border-line px-0.5 text-[8.5px] uppercase">
+                                    {year.option[0]}
+                                  </span>
                                 )}
                               </>
                             )}
@@ -644,24 +1006,62 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                 <tfoot>
                   {(["committed", "payroll"] as const).map((row) => (
                     <tr key={row}>
-                      <td className={`sticky left-0 z-10 border-t border-line bg-surface px-2 py-1.5 text-[11px] ${row === "payroll" ? "font-medium text-ink" : "text-ink-3"}`}>
-                        {row === "payroll" ? "payroll estimate" : "committed salary"}
+                      <td
+                        className={`sticky left-0 z-10 border-t border-line bg-surface px-2 py-1.5 text-[11px] ${row === "payroll" ? "font-medium text-ink" : "text-ink-3"}`}
+                      >
+                        {row === "payroll"
+                          ? "payroll estimate"
+                          : "committed salary"}
                       </td>
                       {seasons.map((season) => {
                         const totals = yearTotals(season);
-                        const value = row === "payroll" ? totals?.payroll : totals?.committed;
+                        const value =
+                          row === "payroll"
+                            ? totals?.payroll
+                            : totals?.committed;
                         const lines = sheet.lines[season];
-                        const over = row === "payroll" && value != null && lines && value > lines.apron2;
-                        const isFloor = deadMoneyHasUnknown(totals?.base);
+                        const over =
+                          row === "payroll" &&
+                          value != null &&
+                          lines &&
+                          value > lines.apron2;
+                        const partial =
+                          row === "payroll"
+                            ? payrollPartial(totals)
+                            : committedPartial(totals);
+                        const amount = (
+                          <span>
+                            {money(value)}
+                            {partial && (
+                              <span className="ml-1 font-sans text-[8.5px] font-normal normal-case text-ink-3">
+                                partial
+                              </span>
+                            )}
+                          </span>
+                        );
                         return (
-                          <td key={season} className={`border-t border-line px-2 py-1.5 text-right font-mono tabular-nums ${row === "payroll" ? "font-medium text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
-                            title={isFloor ? "excludes dead-money obligations of unknown amount; this figure is a floor, not an exact total" : undefined}
+                          <td
+                            key={season}
+                            className={`border-t border-line px-2 py-1.5 text-right font-mono tabular-nums ${row === "payroll" ? "font-medium text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
+                            title={
+                              partial
+                                ? "uses the declared salary ledger; incomplete or unknown components make this a partial known sum, not exact apron team salary"
+                                : undefined
+                            }
                           >
                             {row === "payroll" && totals ? (
-                              <PayrollMathPopover team={sheet.team} season={season} totals={totals} lines={lines} includePending={includePending}>
-                                {floorMoney(value, isFloor)}
+                              <PayrollMathPopover
+                                team={sheet.team}
+                                season={season}
+                                totals={totals}
+                                lines={lines}
+                                includePending={includePending}
+                              >
+                                {amount}
                               </PayrollMathPopover>
-                            ) : floorMoney(value, isFloor)}
+                            ) : (
+                              amount
+                            )}
                           </td>
                         );
                       })}
@@ -670,15 +1070,25 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                   {(["cap", "tax", "apron1", "apron2"] as const).map((line) => (
                     <tr key={line}>
                       <td className="sticky left-0 z-10 border-t border-line bg-surface px-2 py-1 font-mono text-[9.5px] uppercase tracking-wide text-ink-3">
-                        {line === "apron1" ? "apron 1" : line === "apron2" ? "apron 2" : line}
+                        {line === "apron1"
+                          ? "apron 1"
+                          : line === "apron2"
+                            ? "apron 2"
+                            : line}
                       </td>
                       {seasons.map((season) => {
                         const lines = sheet.lines[season];
                         const totals = yearTotals(season);
                         const threshold = lines?.[line];
-                        const breached = threshold != null && totals != null && totals.payroll > threshold;
+                        const breached =
+                          threshold != null &&
+                          totals != null &&
+                          totals.payroll > threshold;
                         return (
-                          <td key={season} className={`border-t border-line px-2 py-1 text-right font-mono text-[10.5px] tabular-nums ${breached ? "text-red" : "text-ink-3"}`}>
+                          <td
+                            key={season}
+                            className={`border-t border-line px-2 py-1 text-right font-mono text-[10.5px] tabular-nums ${breached ? "text-red" : "text-ink-3"}`}
+                          >
                             {money(threshold)}
                           </td>
                         );
@@ -689,9 +1099,17 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
               </table>
             </div>
             <div className="px-4 pb-3 text-[11px] leading-[1.55] text-ink-3">
-              <p>{sheet.meta.source} · salaries as of {sheet.meta.salary_date}</p>
+              <p>
+                {sheet.meta.source} · salaries as of {sheet.meta.salary_date}
+              </p>
               <p className="mt-1">
-                Committed salary is roster payroll plus dead money. Payroll adds declared cap holds and minimum-roster charges; select a payroll figure for exact season math. Team-option salary is counted only when enabled. Lines beyond 2027-28 use a 7% growth assumption. p/t = player/team option.
+                Committed salary is roster payroll plus dead money. Payroll adds
+                declared cap holds and minimum-roster charges; select a payroll
+                figure for exact declared-row math. Amounts marked partial are
+                known sums from incomplete inputs, not zero-filled exact team
+                salary. Team-option salary is counted only when enabled. Lines
+                beyond 2027-28 use a 7% growth assumption. p/t = player/team
+                option.
               </p>
             </div>
           </div>
@@ -700,11 +1118,14 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
               <h3 className="text-[13px] font-semibold text-ink">Scenario</h3>
               {moves.length > 0 && (
-                <p className="mt-1 text-[11px] text-ink-2">evaluation season {scenarioSeason ?? "mixed"}</p>
+                <p className="mt-1 text-[11px] text-ink-2">
+                  evaluation season {scenarioSeason ?? "mixed"}
+                </p>
               )}
               {moves.length === 0 ? (
                 <p className="mt-2 text-[12.5px] leading-[1.55] text-ink-3">
-                  No moves yet. Toggle an option cell or add a signing below. The grid re-prices instantly.
+                  No moves yet. Toggle an option cell or add a signing below.
+                  The grid re-prices instantly.
                 </p>
               ) : (
                 <div className="mt-2 space-y-1.5">
@@ -713,16 +1134,33 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                     groups={groups}
                     labels={{
                       describe: describeScenarioMove,
-                      waiverBasis: (move) => move.kind === "waive"
-                        ? scenario?.steps.find((step) => step.kind === "waive" && step.player === move.player)?.estimate_basis
+                      waiverBasis: (move) =>
+                        move.kind === "waive"
+                          ? scenario?.steps.find(
+                              (step) =>
+                                step.kind === "waive" &&
+                                step.player === move.player,
+                            )?.estimate_basis
                         : undefined,
                     }}
                     onChange={setMoves}
                   />
-                  {evaluating && <p className="text-[11.5px] text-ink-3">evaluating…</p>}
-                  {handoffNote && <p className="text-[11px] leading-[1.45] text-ink-3">{handoffNote}</p>}
-                  {basisNote && <p className="text-[11px] leading-[1.45] text-ink-3">{basisNote}</p>}
-                  {scenarioError && <p className="text-[11.5px] text-red">{scenarioError}</p>}
+                  {evaluating && (
+                    <p className="text-[11.5px] text-ink-3">evaluating…</p>
+                  )}
+                  {handoffNote && (
+                    <p className="text-[11px] leading-[1.45] text-ink-3">
+                      {handoffNote}
+                    </p>
+                  )}
+                  {basisNote && (
+                    <p className="text-[11px] leading-[1.45] text-ink-3">
+                      {basisNote}
+                    </p>
+                  )}
+                  {scenarioError && (
+                    <p className="text-[11.5px] text-red">{scenarioError}</p>
+                  )}
                   {scenario && (
                     <p className="border-t border-line pt-1.5 font-mono text-[11px] tabular-nums text-ink">
                       payroll after: {money(scenario.pay_after)}M
@@ -735,7 +1173,9 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                   {onAsk && (
                     <button
                       className="h-7 rounded-[7px] border border-line px-2 text-[11.5px] text-ink-2 hover:bg-field"
-                      onClick={() => onAsk(serializeScenario(), scenarioContext())}
+                      onClick={() =>
+                        onAsk(serializeScenario(), scenarioContext())
+                      }
                     >
                       Ask about this scenario
                     </button>
@@ -746,13 +1186,18 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                   >
                     Save to board
                   </button>
-                  {(share.phase !== "minted" || JSON.stringify(moves) !== JSON.stringify(share.moves)) && (
+                  {(share.phase !== "minted" ||
+                    JSON.stringify(moves) !== JSON.stringify(share.moves)) && (
                     <button
                       className="h-7 rounded-[7px] border border-line px-2 text-[11.5px] text-ink-2 hover:bg-field disabled:opacity-50"
                       onClick={mintShare}
                       disabled={share.phase === "minting"}
                     >
-                      {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share"}
+                      {share.phase === "minting"
+                        ? "Sharing…"
+                        : share.phase === "minted"
+                          ? "Share updated"
+                          : "Share"}
                     </button>
                   )}
                   <button
@@ -761,7 +1206,11 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                   >
                     Load saved
                   </button>
-                  {saveState && <span className="w-full text-[11px] text-ink-2">{saveState}</span>}
+                  {saveState && (
+                    <span className="w-full text-[11px] text-ink-2">
+                      {saveState}
+                    </span>
+                  )}
                   {share.phase === "minted" && (
                     <MintedLink
                       link={share.link}
@@ -769,7 +1218,8 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                       onCopy={copyShareLink}
                       note={
                         <>
-                          The link shows exactly what you last shared: a fixed capture, evaluated live.
+                          The link shows exactly what you last shared: a fixed
+                          capture, evaluated live.
                           {JSON.stringify(moves) !== JSON.stringify(share.moves)
                             ? " You've edited since the last share; the link still shows the earlier capture. Share updated moves the same link to your current moves."
                             : " Editing here never changes what recipients see until you Share updated."}
@@ -779,7 +1229,8 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                   )}
                   {share.phase === "error" && (
                     <p className="w-full text-[11px] leading-[1.45] text-red">
-                      The scenario couldn't be shared. The backend didn't accept the mint. Your moves are untouched; try again.
+                      The scenario couldn't be shared. The backend didn't accept
+                      the mint. Your moves are untouched; try again.
                     </p>
                   )}
                 </div>
@@ -790,7 +1241,10 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                   e.preventDefault();
                   const amount = Math.round(parseFloat(signingAmount) * 1e6);
                   if (!signingLabel || !amount || amount <= 0) return;
-                  setMoves((current) => [...current, { kind: "signing", label: signingLabel, amount }]);
+                  setMoves((current) => [
+                    ...current,
+                    { kind: "signing", label: signingLabel, amount },
+                  ]);
                   setSigningAmount("");
                   setSigningLabel("");
                 }}
@@ -810,60 +1264,103 @@ export default function CapSheetView({ onAsk, seed }: { onAsk?: (text: string, c
                   inputMode="decimal"
                   className="h-7 w-[64px] rounded-[7px] border border-line bg-surface px-2 text-[12px] text-ink placeholder:text-ink-3"
                 />
-                <button type="submit" className="h-7 rounded-[7px] border border-line px-2 text-[11.5px] text-ink-2 hover:bg-field">
+                <button
+                  type="submit"
+                  className="h-7 rounded-[7px] border border-line px-2 text-[11.5px] text-ink-2 hover:bg-field"
+                >
                   add
                 </button>
               </form>
             </section>
 
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h3 className="text-[13px] font-semibold text-ink">Apron state</h3>
+              <h3 className="text-[13px] font-semibold text-ink">
+                Apron state
+              </h3>
               {state ? (
+                (() => {
+                  const selectedTotals = yearTotals(sheet.season);
+                  const estimated =
+                    sheet.meta.ats_exact === false ||
+                    Boolean(sheet.meta.salary_basis) ||
+                    payrollPartial(selectedTotals);
+                  return (
                 <div className="mt-2 space-y-1 text-[12px]">
-                  {([
+                      {estimated && (
+                        <p className="pb-1 text-[11px] leading-[1.45] text-ink-3">
+                          Screening estimate from the salary ledger; not a final
+                          CBA legality determination.
+                        </p>
+                      )}
+                      {(
+                        [
                     ["tax", state.over_tax],
                     ["first apron", state.over_apron1],
                     ["second apron", state.over_apron2],
-                  ] as const).map(([label, over]) => (
-                    <div key={label} className="flex items-baseline justify-between">
+                        ] as const
+                      ).map(([label, over]) => (
+                        <div
+                          key={label}
+                          className="flex items-baseline justify-between gap-3"
+                        >
                       <span className="text-ink-2">{label}</span>
-                      <span className={`font-mono text-[10.5px] uppercase tracking-wide ${over ? "text-red" : "text-ink-3"}`}>
+                          <span
+                            className={`text-right font-mono text-[10.5px] ${over ? "text-red" : "text-ink-3"}`}
+                          >
                         {over ? "over" : "under"}
+                            {estimated ? " in estimate" : ""}
                       </span>
                     </div>
                   ))}
                 </div>
+                  );
+                })()
               ) : (
-                <DataState tone="absent" label="Apron state unavailable." className="mt-2" />
+                <DataState
+                  tone="absent"
+                  label="Apron state unavailable."
+                  className="mt-2"
+                />
               )}
             </section>
 
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h3 className="text-[13px] font-semibold text-ink">Restrictions</h3>
+              <h3 className="text-[13px] font-semibold text-ink">
+                Restrictions
+              </h3>
               {scenario?.restrictions?.length ? (
                 <div className="mt-2 space-y-2">
                   {scenario.restrictions.map((r, i) => (
                     <div key={i}>
                       <div className="flex items-baseline gap-1.5">
-                        <span className={`text-[10px] font-medium uppercase tracking-wide ${r.status === "active" ? "text-red" : r.status === "trigger" ? "text-ink" : "text-ink-3"}`}>
+                        <span
+                          className={`text-[10px] font-medium uppercase tracking-wide ${r.status === "active" ? "text-red" : r.status === "trigger" ? "text-ink" : "text-ink-3"}`}
+                        >
                           {r.status}
                         </span>
-                        <span className="text-[11px] text-ink-3">{r.threshold}</span>
+                        <span className="text-[11px] text-ink-3">
+                          {r.threshold}
+                        </span>
                       </div>
-                      <p className="mt-0.5 text-[12px] leading-[1.55] text-ink-2">{r.rule}</p>
+                      <p className="mt-0.5 text-[12px] leading-[1.55] text-ink-2">
+                        {r.rule}
+                      </p>
                     </div>
                   ))}
                 </div>
               ) : (
                 <p className="mt-2 text-[12.5px] leading-[1.55] text-ink-3">
-                  CBA restriction triggers appear here once a scenario is evaluated: hard caps, frozen picks, matching limits.
+                  CBA restriction triggers appear here once a scenario is
+                  evaluated: hard caps, frozen picks, matching limits.
                 </p>
               )}
               {scenario?.errors?.length ? (
                 <div className="mt-2 border-t border-line pt-2">
                   {scenario.errors.map((err, i) => (
                     <p key={i} className="text-[11.5px] text-red">
-                      {typeof err === "string" ? err : `move ${err.move ?? i}: ${err.error ?? "invalid move"}`}
+                      {typeof err === "string"
+                        ? err
+                        : `move ${err.move ?? i}: ${err.error ?? "invalid move"}`}
                     </p>
                   ))}
                 </div>
