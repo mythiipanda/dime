@@ -47,6 +47,7 @@ _SQL_TABLES = [
 
 RERUN_ROW_CAP = 200
 RERUN_TIMEOUT_S = 30
+RERUN_RESULT_BYTES = int(__import__('os').environ.get('DIME_SQL_RESULT_BYTES', '12288'))
 
 _SCHEMA_TTL_S = 3600.0
 _SCHEMA_DISPLAY_COLUMN_LIMIT = 40
@@ -846,10 +847,22 @@ async def rerun_sql(sql: str) -> dict[str, Any]:
                 "error": _duplicate_output_error(duplicate),
                 "sql": sql}
     capped = len(rows) > RERUN_ROW_CAP
+    import json as _json_mod
+    dicts = [dict(zip(names, r)) for r in rows[:RERUN_ROW_CAP]]
+    bytes_capped = False
+    if len(_json_mod.dumps(dicts[:1], default=str)) > RERUN_RESULT_BYTES and dicts:
+        dicts = [dicts[0]]
+        bytes_capped = True
+    elif dicts:
+        while len(_json_mod.dumps(dicts, default=str)) > RERUN_RESULT_BYTES and len(dicts) > 1:
+            dicts = dicts[: len(dicts) // 2] or dicts[:1]
+        if len(dicts) < min(len(rows), RERUN_ROW_CAP):
+            bytes_capped = True
     return {"tool": "rerun_sql", "ok": True,
             "columns": names,
-            "rows": [dict(zip(names, r)) for r in rows[:RERUN_ROW_CAP]],
+            "rows": dicts,
             "tables": validated_tables,
-            "sql": sql, "capped": capped,
+            "sql": sql, "capped": capped or bytes_capped,
+            "bytes_capped": bytes_capped,
             "total_rows": len(rows),
             "ms": int((_time.time() - t0) * 1000)}
