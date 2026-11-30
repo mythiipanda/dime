@@ -42,7 +42,7 @@ _SQL_TABLES = [
     "silver_tracking_pt_defend", "silver_tracking_pt_shot",
     "silver_tracking_pt_stats", "silver_wowy", "silver_zone_splits",
     "silver_on_off_derived", "silver_wowy_derived", "silver_games_missed",
-    "silver_player_dimension",
+    "silver_player_dimension", "silver_contract_overrides",
 ]
 
 RERUN_ROW_CAP = 200

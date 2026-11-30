@@ -876,6 +876,17 @@ def test_invariants_flag_duplicated_stint_keys(tmp_path):
     assert any("silver_stints" in p and "multiplication" in p for p in problems)
 
 
+def test_invariants_flag_stints_possession_sum_out_of_range(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, home_team_id VARCHAR, away_team_id VARCHAR, duration_sec DOUBLE, period_out INTEGER, poss_home INTEGER, poss_away INTEGER, _season VARCHAR)")
+    rows = ", ".join(f"('g{g}', 'h', 'a', 1290.0, 4, 500, 500, '2025-26')" for g in range(20))
+    con.execute(f"INSERT INTO silver_stints VALUES {rows}")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("silver_stints" in p and "possession sums" in p for p in problems)
+
+
 def test_run_seeders_skips_dependents_of_failed_seeders(tmp_path, monkeypatch):
     ran = []
 
