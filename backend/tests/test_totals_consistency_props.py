@@ -136,3 +136,19 @@ def test_full_check_deterministic(tmp_path):
     b = check_totals_consistency(path)
     assert a == b
     assert any("player 1" in p for p in a)
+
+
+def test_minutes_integer_rounding_noise_passes():
+    con = make_con()
+    con.execute("INSERT INTO silver_hist_player_seasons VALUES (7, 2026, 'BOS', 4, 3.9, 5.0)")
+    for g, mins in enumerate([4, 4, 4, 4]):
+        con.execute("INSERT INTO silver_player_gamelogs VALUES (7, ?, ?, 5.0, '2025-26')",
+                    [f"0022500{g:02d}", float(mins)])
+    assert check_player_min_consistency(con) == []
+
+
+def test_minutes_missing_games_still_fires():
+    con = make_con()
+    seed_player(con, 1, 2025, "2024-25", 10, 20, 30)
+    con.execute("DELETE FROM silver_player_gamelogs WHERE Game_ID IN ('002230000','002230001')")
+    assert check_player_min_consistency(con) != []
