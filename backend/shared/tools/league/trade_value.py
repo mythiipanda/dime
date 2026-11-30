@@ -1044,7 +1044,7 @@ def get_trade_value(
                 "- check the team names")
         team_a, team_b = norm
     with _owned_connection(None, read_only=True) as vintage_con:
-        sal_season, sal_rows, _ = _salary_vintage(vintage_con)
+        sal_season, _, _ = _salary_vintage(vintage_con)
     sal_season = sal_season or "2026-27"
     prod_season = _pkg().last_completed_season()
     disclaimer = (f"All dollar figures are rough estimates from {prod_season} "

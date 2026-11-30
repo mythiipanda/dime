@@ -28,7 +28,6 @@ STATUS_PENALTY = {
     "DAY-TO-DAY": 0.3,
 }
 MAX_INJURY_PENALTY = 3.0
-STALE_HOURS = 72
 
 def _err(message: str) -> dict[str, Any]:
     return {"tool": "get_game_prediction", "ok": False, "error": message}

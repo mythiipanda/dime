@@ -8,7 +8,7 @@ from .cap_projection_rules import (compensation_map, equal_installments,
                                    service_years_at_termination, setoff_amount)
 from .cap_projection_state import CapHoldLifecycleLedger, ContractLedger, shift_season
 from .cap_sheet import cap_lines_for_season
-from .cba_cap import _locate_player_team, _match_trade_players
+from .cba_cap import _locate_player_team
 from .waivers import resolve_waiver_timing
 
 _EXCEPTION_ALIASES = {
@@ -101,15 +101,17 @@ def _stretch_installment_effects(name: str, index: int, target: str, seasons: li
 
 
 def _waive_effects(con, team: str, raw: dict[str, Any], index: int, target: str,
-                   seasons: list[str], schedules: dict[str, dict[str, Any]],
+                   seasons: list[str], contracts: ContractLedger,
                    warnings: list[str]) -> tuple[list[dict[str, Any]], str | None, str | None, dict[str, int], dict[str, Any]]:
     player = str(raw.get("player") or "").strip()
     stretch = bool(raw.get("stretch"))
-    total, matched, unknown = _match_trade_players(team, player, con, target)
-    if unknown or not matched:
+    contract, resolution_error = contracts.resolve_contract(player, team, target)
+    if resolution_error:
+        return [], None, resolution_error, {}, {}
+    if contract is None:
         return [], None, f"could not match {player} on {team}", {}, {}
-    name = matched[0]
-    schedule = schedules.get(name.lower()) or {}
+    name = str(contract.get("player") or player)
+    _committed, schedule = contracts.commitment_schedule(name, team, target)
     window, timing_error = _waiver_timing_error(con, team, target, raw)
     if timing_error:
         return [], None, timing_error, {}, {}
@@ -149,20 +151,24 @@ def _waive_effects(con, team: str, raw: dict[str, Any], index: int, target: str,
 
 
 def _trade_in_effects(con, team: str, raw: dict[str, Any], index: int, target: str,
-                      seasons: list[str], schedules: dict[str, dict[str, Any]]) -> tuple[list[dict[str, Any]], str | None]:
+                      seasons: list[str], schedules: dict[str, dict[str, Any]]
+                      ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, str | None]:
     player = str(raw.get("player") or "").strip()
     found = _locate_player_team(player, con, target)
     if found is None:
-        return [], f"could not locate {player}"
+        return [], None, f"could not locate {player}"
     cname, cteam, csal = found
     if canonical_team_abbr(str(cteam)) == canonical_team_abbr(team):
-        return [], f"{cname} is already on {team}"
+        return [], None, f"{cname} is already on {team}"
     schedule = schedules.get(cname.lower())
     if not schedule or not schedule.get("salary_by_season"):
+        salary_by_season = {target: int(csal or 0)} if int(csal or 0) else {}
+        acquisition = {"player": cname, "from": cteam,
+                       "salary_by_season": salary_by_season}
         return [{"move": index, "kind": "trade_in", "detail": f"in {cname}",
                  "delta": int(csal or 0), "roster_delta": 1, "exactness": "unresolved",
                  "season": target,
-                 "disclosure": "no contract schedule; first-season salary only"}], None
+                 "disclosure": "no contract schedule; first-season salary only"}], acquisition, None
     effects = []
     for season in seasons:
         if season < target:
@@ -173,7 +179,9 @@ def _trade_in_effects(con, team: str, raw: dict[str, Any], index: int, target: s
                             "detail": f"in {cname} (from {cteam})",
                             "delta": salary, "roster_delta": 1,
                             "exactness": "exact", "season": season})
-    return effects, None
+    acquisition = {"player": cname, "from": cteam,
+                   "salary_by_season": dict(schedule["salary_by_season"])}
+    return effects, acquisition, None
 
 
 def _latest_committed_contract(contracts: ContractLedger, player: object,
@@ -386,22 +394,30 @@ class ProjectionMoveProcessor:
 
     def remove_player_forward(self, name: str, from_season: str, move_index: int, kind: str,
                               detail: str | None = None) -> None:
-        contract = self.contracts.terminate(name, from_season)
-        if contract is None:
+        contracts = self.contracts.terminate_commitments(name, self.team, from_season)
+        if not contracts:
             return
-        self.remove_roster_row(name, from_season, int(contract["id"]))
-        schedule = self.schedules.get(name.lower())
-        for season in self.seasons:
-            if season < from_season:
-                continue
-            salary = self.contracts.salary(contract, season)
-            if not salary and contract.get("source") == "warehouse":
-                salary = int((schedule or {}).get("salary_by_season", {}).get(season) or 0)
-            if salary:
-                self.add_effect(season, {"move": move_index, "kind": kind,
-                                         "detail": detail or f"{name} off the books",
-                                         "delta": -salary, "roster_delta": -1,
-                                         "exactness": "exact" if schedule else "unresolved"})
+        removal_salaries: dict[str, int] = {}
+        exact_by_season: dict[str, bool] = {}
+        for contract in contracts:
+            self.remove_roster_row(name, from_season, int(contract["id"]))
+            schedule = self.schedules.get(str(contract.get("player") or name).lower())
+            for season in self.seasons:
+                if season < from_season:
+                    continue
+                salary = self.contracts.salary(contract, season)
+                if not salary and contract.get("source") == "warehouse":
+                    salary = int((schedule or {}).get("salary_by_season", {}).get(season) or 0)
+                if not salary:
+                    continue
+                removal_salaries[season] = int(removal_salaries.get(season) or 0) + salary
+                exact = bool(contract.get("salary_by_season") or (schedule or {}).get("salary_by_season"))
+                exact_by_season[season] = exact_by_season.get(season, True) and exact
+        for season, salary in sorted(removal_salaries.items()):
+            self.add_effect(season, {"move": move_index, "kind": kind,
+                                     "detail": detail or f"{name} off the books",
+                                     "delta": -salary, "roster_delta": -1,
+                                     "exactness": "exact" if exact_by_season.get(season) else "unresolved"})
 
     def process(self, moves_by_season: dict[str, list[tuple[int, dict[str, Any]]]]) -> None:
         for season in self.seasons:
@@ -490,7 +506,10 @@ class ProjectionMoveProcessor:
         if hold_effect is not None:
             self.add_effect(target, hold_effect)
         contract = self.contracts.add_signing(
-            signed_name, self.team, target, term_len, int(effect["delta"]))
+            signed_name, self.team, target, term_len, int(effect["delta"]),
+            guaranteed=raw.get("guaranteed"),
+            protection_schedule=(raw.get("protection_schedule") or raw.get("protection")
+                                 or raw.get("guarantee_schedule")))
         self._add_signing_contract_rows(effect, target, term_len, int(contract["id"]))
         self._add_signing_continuations(effect, target, term_years)
 
@@ -507,8 +526,11 @@ class ProjectionMoveProcessor:
         extension_end = str(plan["end"])
         years = int(raw.get("years") or 1)
         amount = int(raw.get("first_year_amount") or 0)
-        contract = self.contracts.add_extension(extended_player, self.team, extension_start,
-                                                years, amount)
+        contract = self.contracts.add_extension(
+            extended_player, self.team, extension_start, years, amount,
+            guaranteed=raw.get("guaranteed"),
+            protection_schedule=(raw.get("protection_schedule") or raw.get("protection")
+                                 or raw.get("guarantee_schedule")))
         self.holds.sign(extended_player, extension_start, extension_end, amount,
                         index, "extension")
         if extension_start not in self.seasons:
@@ -524,37 +546,40 @@ class ProjectionMoveProcessor:
 
     def _trade_out(self, raw: dict[str, Any], index: int, target: str) -> None:
         player = str(raw.get("player") or "").strip()
-        total, matched, unknown = _match_trade_players(self.team, player, self.con, target)
-        if unknown or not matched:
+        contract, resolution_error = self.contracts.resolve_contract(player, self.team, target)
+        if resolution_error:
+            self.add_error(index, resolution_error)
+            return
+        if contract is None:
             self.add_error(index, f"could not match {player} on {self.team}")
             return
-        self.remove_player_forward(matched[0], target, index, "trade_out")
+        self.remove_player_forward(str(contract.get("player") or player), target, index, "trade_out")
 
     def _trade_in(self, raw: dict[str, Any], index: int, target: str) -> None:
-        effects, error = _trade_in_effects(self.con, self.team, raw, index, target,
-                                           self.seasons, self.schedules)
-        if error:
-            self.add_error(index, error)
-        incoming_name = None
-        transferred = False
+        effects, acquisition, error = _trade_in_effects(
+            self.con, self.team, raw, index, target, self.seasons, self.schedules)
+        if error or acquisition is None:
+            self.add_error(index, str(error or "could not locate incoming player"))
+            return
+        incoming_name = str(acquisition["player"])
+        schedule = self.schedules.get(incoming_name.lower()) or {}
+        contract = self.contracts.transfer(
+            incoming_name, self.team, target,
+            acquisition.get("salary_by_season") or {},
+            option_years=schedule.get("option_years"),
+            guaranteed=schedule.get("guaranteed"),
+            protection_schedule=schedule.get("protection_schedule"),
+            player_id=(schedule.get("source_row") or {}).get("PLAYER_ID"))
         for effect in effects:
             season_key = effect.pop("season")
-            detail = str(effect.get("detail") or "")
-            if detail.startswith("in "):
-                incoming_name = detail[3:].split(" (from ")[0]
-            if incoming_name:
-                if not transferred:
-                    schedule = self.schedules.get(incoming_name.lower()) or {}
-                    self.contracts.transfer(incoming_name, self.team, target,
-                                            schedule.get("salary_by_season") or {})
-                    transferred = True
-                self.add_roster_row(season_key, {"player": incoming_name,
-                                                 "salary": int(effect["delta"]), "option": None})
+            self.add_roster_row(season_key, {"player": incoming_name,
+                                             "salary": int(effect["delta"]), "option": None,
+                                             "contract_id": int(contract["id"])})
             self.add_effect(season_key, effect)
 
     def _waive(self, raw: dict[str, Any], index: int, target: str) -> None:
         effects, waived_name, error, allocation, waiver_details = _waive_effects(
-            self.con, self.team, raw, index, target, self.seasons, self.schedules, self.warnings)
+            self.con, self.team, raw, index, target, self.seasons, self.contracts, self.warnings)
         if error:
             self.add_error(index, error)
             return
