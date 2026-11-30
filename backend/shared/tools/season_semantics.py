@@ -176,47 +176,6 @@ def _annotation(table: str, column: str) -> dict[str, Any] | None:
     return entry
 
 
-_VOCAB_CACHE: dict[str, dict[str, list[Any]]] = {}
-_VOCAB_SKIP_RE = re.compile(r"(^|_)id$|_id$|^game_|^person$|player_id|game_id", re.IGNORECASE)
-
-
-def column_vocabulary(table: str) -> dict[str, list[Any]]:
-    table = str(table or "").lower()
-    if table in _VOCAB_CACHE:
-        return _VOCAB_CACHE[table]
-    vocab: dict[str, list[Any]] = {}
-    try:
-        from shared import store as _store
-        con = _store.connect(read_only=True)
-        try:
-            rows = con.execute(
-                f"SELECT * FROM {table} LIMIT 2000"
-            ).fetchall()
-            names = [d[0] for d in con.description]
-        finally:
-            con.close()
-        for idx, col in enumerate(names):
-            distinct: list[Any] = []
-            seen: set[str] = set()
-            for row in rows:
-                value = row[idx]
-                if value is None:
-                    continue
-                key = repr(value)
-                if key in seen:
-                    continue
-                seen.add(key)
-                distinct.append(value)
-                if len(distinct) > 12:
-                    break
-            if len(rows) >= 20 and 1 <= len(distinct) <= 12 and len(distinct) <= len(rows) // 4:
-                vocab[str(col)] = sorted(distinct, key=str)[:12]
-    except Exception:
-        vocab = {}
-    _VOCAB_CACHE[table] = vocab
-    return vocab
-
-
 def annotate_schema(schema: Mapping[str, Any] | None) -> dict[str, Any]:
     tables = (schema or {}).get("tables")
     if not isinstance(tables, Mapping):
@@ -235,9 +194,6 @@ def _annotated_column(table: str, column: str, metadata: Any) -> dict[str, Any]:
     semantics = _annotation(table, column)
     if semantics is not None:
         item["season_semantics"] = semantics
-    vocab = column_vocabulary(table).get(str(column))
-    if vocab is not None:
-        item["sample_values"] = vocab
     return item
 
 
@@ -414,9 +370,33 @@ def _attribution(sql: object, tables: list[str]) -> dict[str, Any]:
     return result
 
 
+def _result_vocabulary(rows: Any, output: str, cap: int = 12) -> list[Any]:
+    if not isinstance(rows, list) or len(rows) < 3:
+        return []
+    distinct: list[Any] = []
+    seen: set[str] = set()
+    for row in rows:
+        if not isinstance(row, Mapping) or output not in row:
+            continue
+        value = row[output]
+        if value is None or isinstance(value, float):
+            continue
+        key = repr(value)
+        if key in seen:
+            continue
+        seen.add(key)
+        distinct.append(value)
+        if len(distinct) > cap:
+            return []
+    if 1 < len(distinct) <= cap and len(distinct) <= max(2, len(rows) // 4):
+        return sorted(distinct, key=str)
+    return []
+
+
 def _declared_column_semantics(
     schema: Mapping[str, Any] | None,
     attribution: Mapping[str, Any],
+    rows: Any = None,
 ) -> dict[str, dict[str, str]]:
     tables = (schema or {}).get("tables") or {}
     lineage = attribution.get("columns") or {}
@@ -444,8 +424,8 @@ def _declared_column_semantics(
             semantics["unit"] = unit
         if isinstance(note, str) and note.strip():
             semantics["note"] = note
-        samples = metadata.get("sample_values")
-        if isinstance(samples, list) and samples:
+        samples = _result_vocabulary(rows, str(output))
+        if samples:
             semantics["sample_values"] = samples
         if "unit" in semantics or "note" in semantics or "sample_values" in semantics:
             declared[output] = semantics
@@ -669,7 +649,7 @@ def annotate_result(
         if name.lower() in candidates or name.lower() in _SEASON_NAMES
     ]
     attribution = _attribution(result.get("sql"), tables)
-    declared = _declared_column_semantics(schema, attribution)
+    declared = _declared_column_semantics(schema, attribution, rows)
     if not declared and len(tables) > 1:
         declared = _join_unambiguous_units(schema, tables, outputs)
     output["declared_column_semantics"] = declared
