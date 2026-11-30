@@ -4,7 +4,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_routing_bullet_carries_max_tier_math():
-    src = (ROOT / "backend/analyst/runtime.ts").read_text()
+    src = (ROOT / "backend/analyst/skills/tool-routing-detail/SKILL.md").read_text()
     assert "25%/30%/35% of the cap" in src
     assert "0-6/7-9/10+ years of service" in src
 

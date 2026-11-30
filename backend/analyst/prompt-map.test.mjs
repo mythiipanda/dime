@@ -7,11 +7,12 @@ import { join, dirname } from "node:path";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const runtimeSource = readFileSync(join(__dirname, "runtime.ts"), "utf8");
 const warehouseGuide = readFileSync(join(__dirname, "skills", "warehouse-guide", "SKILL.md"), "utf8");
+const routingDetail = readFileSync(join(__dirname, "skills", "tool-routing-detail", "SKILL.md"), "utf8");
 
 test("canonical tool map steers cap audits to silver_cap_room, not named cap tools", () => {
   assert.match(runtimeSource, /sql_exec over silver_cap_room/);
-  assert.match(runtimeSource, /do not answer from get_cap_table or get_cap_ledger output even when they return rows/);
-  assert.match(runtimeSource, /COMMITTED_SALARY plus the projected cap\/tax\/apron lines/);
+  assert.match(routingDetail, /do not answer from get_cap_table or get_cap_ledger output even when they return rows/);
+  assert.match(routingDetail, /COMMITTED_SALARY plus the projected cap\/tax\/apron lines/);
 });
 
 test("canonical tool map has no rebase conflict debris", () => {
@@ -22,18 +23,18 @@ test("canonical tool map has no rebase conflict debris", () => {
 
 test("canonical tool map steers per-game leaderboards to the rate categories, not totals", () => {
   assert.match(runtimeSource, /PPG\/RPG\/APG\/SPG\/BPG\/TS_PCT/);
-  assert.match(runtimeSource, /season-totals boards/);
+  assert.match(routingDetail, /season-totals boards/);
 });
 
 test("canonical tool map steers raw impact metrics and salary-value mismatch audits to the impact tables", () => {
-  assert.match(runtimeSource, /silver_rapm \(one row per player-season: name, rapm, possessions, _season\)/);
-  assert.match(runtimeSource, /silver_impact \(BPM, VORP per player-season\)/);
-  assert.match(runtimeSource, /neither substitutes for the raw impact tables/);
+  assert.match(routingDetail, /silver_rapm \(one row per player-season: name, rapm, possessions, _season\)/);
+  assert.match(routingDetail, /silver_impact \(BPM, VORP per player-season\)/);
+  assert.match(routingDetail, /neither substitutes for the raw impact tables/);
 });
 
 test("canonical tool map bars web_search for warehouse-covered facts", () => {
-  assert.match(runtimeSource, /web results reflect the real world, not this warehouse/);
-  assert.match(runtimeSource, /web_search can never resolve a player's team, stats, salary, contract, trade/);
+  assert.match(routingDetail, /web results reflect the real world, not this warehouse/);
+  assert.match(routingDetail, /web_search can never resolve a player's team, stats, salary, contract, trade/);
 });
 
 test("load_skill and run_status teaching uses plain direct calls, not the tools. prefix fiction", () => {
@@ -44,23 +45,23 @@ test("load_skill and run_status teaching uses plain direct calls, not the tools.
 });
 
 test("canonical tool map steers cap-history and max-contract asks to silver_cap_history with end-year season semantics", () => {
-  assert.match(runtimeSource, /never get_cap_table or\s+get_cap_ledger even when they return rows \(those carry only the current-season position/);
-  assert.match(runtimeSource, /2026 means the 2025-26 season/);
-  assert.match(runtimeSource, /never relabel a season from the integer/);
+  assert.match(routingDetail, /never get_cap_table or\s+get_cap_ledger even when they return rows \(those carry only the current-season position/);
+  assert.match(routingDetail, /2026 means the 2025-26 season/);
+  assert.match(routingDetail, /never relabel a season from the integer/);
 });
 test("canonical tool map steers five-zone frequency distributions to silver_zone_splits, not the hist_shots zone tools", () => {
   assert.match(runtimeSource, /sql_exec over silver_zone_splits/);
   assert.match(warehouseGuide, /FGA_PCT \(the zone's attempt share\)/);
-  assert.match(runtimeSource, /different zone binning/);
+  assert.match(routingDetail, /different zone binning/);
 });
 test("canonical tool map routes lineup history asks to label-keyed silver_lineups for 2015-16 onward, hist only pre-2015 with end-year encoding stated", () => {
-  assert.match(runtimeSource, /any season from 2015-16 onward, completed or running/);
-  assert.match(runtimeSource, /_season = the season label exactly as the ask phrases it/);
-  assert.match(runtimeSource, /silver_lineups covers 2015-16 through the running season/);
-  assert.match(runtimeSource, /only seasons before 2015-16 -> sql_exec over silver_hist_lineups/);
-  assert.match(runtimeSource, /season=2025 means 2024-25 — never the label string/);
-  assert.match(runtimeSource, /season_type='regular-season' AND measure_type='advanced' AND per_mode='totals'/);
-  assert.match(runtimeSource, /Never answer minutes-or-rating lineup asks from get_lineup_stats/);
+  assert.match(routingDetail, /any season from 2015-16 onward, completed or running/);
+  assert.match(routingDetail, /_season = the season label exactly as the ask phrases it/);
+  assert.match(routingDetail, /silver_lineups covers 2015-16 through the running season/);
+  assert.match(routingDetail, /only seasons before 2015-16 -> sql_exec over silver_hist_lineups/);
+  assert.match(routingDetail, /season=2025 means 2024-25 — never the label string/);
+  assert.match(routingDetail, /season_type='regular-season' AND measure_type='advanced' AND per_mode='totals'/);
+  assert.match(routingDetail, /Never answer minutes-or-rating lineup asks from get_lineup_stats/);
 });
 
 test("canonical tool map steers combine-measurement asks to silver_combine, column detail reachable in warehouse-guide", () => {
@@ -85,7 +86,7 @@ test("canonical tool map states the invocation form for named tools up front", (
 });
 
 test("canonical tool map steers multi-season team rating trends to one sql_exec, never standings/hub fanout", () => {
-  assert.match(runtimeSource, /rating trend across several seasons/);
+  assert.match(routingDetail, /rating trend across several seasons/);
   assert.match(runtimeSource, /never a per-season fanout of get_standings, get_team_hub or get_playoff_team_ratings/);
 });
 
