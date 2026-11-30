@@ -1152,6 +1152,83 @@ def test_standard_waiver_claim_explicit_roster_rows_follow_claiming_team_ownersh
     assert lal_dead == []
 
 
+def test_expired_short_contract_does_not_evict_new_team_roster_row():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+            ("Expired Chain", "NYK", 950010, 2_449_421, 2_449_421,
+             2_449_421, None, "2026-27", "roster"))
+        _transaction_table(con)
+        con.executemany(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            [
+                ("2025-07-07", "Signing", "expired-chain", 950010,
+                 "pacers", 1610612754,
+                 "Indiana Pacers signed forward Expired Chain to a Contract.", "2024-25"),
+                ("2025-10-28", "Waive", "expired-chain", 950010,
+                 "pacers", 1610612754,
+                 "Indiana Pacers waived forward Expired Chain.", "2025-26"),
+                ("2025-12-20", "Signing", "expired-chain", 950010,
+                 "pacers", 1610612754,
+                 "Indiana Pacers signed forward Expired Chain to a 10-Day Contract.", "2025-26"),
+            ])
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Expired Chain", 950010)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Expired Chain", "TEAM": "NYK", "PLAYER_ID": 950010,
+             "salary": 2_449_421, "SALARY_2026_27": 2_449_421,
+             "_season": "2026-27", "ROW_KIND": "roster"},
+            state, "NYK", "2026-27")
+        total, roster, dead = _payroll("NYK", con, "2026-27")
+    finally:
+        con.close()
+    assert state["owner_team"] == "IND"
+    assert state["standard_team"] == ""
+    assert state["standard_expired"] == {
+        "team": "IND", "date": "2025-12-30", "formation_date": "2025-12-20"}
+    assert status["standard_team_mismatch"] is False
+    assert status["counts_as_standard"] is True
+    assert total == 2_449_421
+    assert [row["player"] for row in roster] == ["Expired Chain"]
+    assert dead == []
+
+
+def test_expired_two_way_ownership_does_not_evict_new_team_roster_row():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+            ("Expired Two Way Owner", "NYK", 950011, 1_000_000, 1_000_000,
+             1_000_000, None, "2026-27", "roster"))
+        _transaction_table(con)
+        con.execute(
+            "INSERT INTO silver_transactions VALUES (?,?,?,?,?,?,?,?)",
+            ("2024-08-15", "Signing", "expired-two-way-owner", 950011,
+             "mavericks", 1610612742,
+             "Dallas Mavericks signed forward Expired Two Way Owner to a Two-Way Contract.",
+             "2024-25"))
+        states = two_way_states(con, "2026-27", {"silver_transactions"})
+        state = two_way_state_for_record(states, "Expired Two Way Owner", 950011)
+        status = salary_row_cap_status(
+            {"PLAYER_NAME": "Expired Two Way Owner", "TEAM": "NYK", "PLAYER_ID": 950011,
+             "salary": 1_000_000, "SALARY_2026_27": 1_000_000,
+             "_season": "2026-27", "ROW_KIND": "roster"},
+            state, "NYK", "2026-27")
+        total, roster, dead = _payroll("NYK", con, "2026-27")
+    finally:
+        con.close()
+    assert state["owner_team"] == "DAL"
+    assert state["active_team"] == "DAL"
+    assert status["standard_team_mismatch"] is False
+    assert status["counts_as_standard"] is True
+    assert total == 1_000_000
+    assert [row["player"] for row in roster] == ["Expired Two Way Owner"]
+    assert dead == []
+
+
 def test_claimed_contract_later_waived_by_claiming_team_leaves_waiving_team_clean():
     con = _claim_ownership_con(final_waive=True)
     try:
