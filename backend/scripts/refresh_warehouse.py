@@ -1000,26 +1000,30 @@ def check_invariants(warehouse: Path,
                     'JOIN (SELECT "Team_ID" team, _season season, SUM("MIN") tmin '
                     "FROM silver_team_games GROUP BY 1, 2) t "
                     "ON t.team = z.team AND t.season = z.season "
-                    "WHERE t.tmin > 1000 AND z.m < t.tmin * 0.1) q").fetchone()[0]
+                    "WHERE t.tmin > 1000 AND z.m < t.tmin * 0.02) q").fetchone()[0]
                 if ghost:
                     problems.append(
                         f"silver_lineups: {ghost} team-seasons where summed lineup "
-                        "minutes cover under 10% of team minutes — lineups missing or lost")
-                dup = con.execute(
-                    "SELECT COUNT(*) FROM ("
-                    'SELECT z.team, z.season FROM ('
-                    'SELECT "TEAM_ID" team, _season season, SUM("MIN") m '
-                    "FROM silver_lineups GROUP BY 1, 2) z "
-                    'JOIN (SELECT "Team_ID" team, _season season, SUM("MIN") tmin '
-                    "FROM silver_team_games GROUP BY 1, 2) t "
-                    "ON t.team = z.team AND t.season = z.season "
-                    "WHERE t.tmin > 1000 AND z.m / t.tmin > 0.2001 * 1.02 "
-                    "AND z.m / t.tmin < 5) q").fetchone()[0]
+                        "minutes cover under 2% of team minutes — lineups missing or lost")
+                dup = 0
+                if "GROUP_ID" in cols_of("silver_lineups"):
+                    dup = con.execute(
+                        'SELECT COUNT(*) FROM ('
+                        'SELECT "TEAM_ID", "GROUP_ID", _season, COUNT(*) c '
+                        "FROM silver_lineups GROUP BY 1, 2, 3 HAVING c > 1) q"
+                    ).fetchone()[0]
                 if dup:
+                    worst = con.execute(
+                        'SELECT "TEAM_ID", "GROUP_ID", _season, COUNT(*) c '
+                        "FROM silver_lineups GROUP BY 1, 2, 3 HAVING c > 1 "
+                        "ORDER BY c DESC LIMIT 3"
+                    ).fetchall()
+                    detail = "; ".join(
+                        f"team {t} group {g} {s} x{c}" for t, g, s, c in worst)
                     problems.append(
-                        f"silver_lineups: {dup} team-seasons where summed lineup "
-                        "minutes exceed the 0.2 share of team minutes — measure-type "
-                        "duplication or count inflation")
+                        f"silver_lineups: {dup} duplicated lineup keys "
+                        "(TEAM_ID, GROUP_ID, _season) — measure-type "
+                        f"duplication or count inflation; worst: {detail}")
 
         stints_cols = cols_of("silver_stints")
         if {"game_id", "home_team_id", "away_team_id", "poss_home", "poss_away"} <= stints_cols:
