@@ -10,11 +10,13 @@ from shared.tools.signing_rules import (
 )
 
 
-def validate(payroll, amount, years, mechanism="auto", yos=None, state=None):
+def validate(payroll, amount, years, mechanism="auto", yos=None, state=None, schedule=None):
     move = {"player": "Vector Player", "amount": amount,
             "years": years, "mechanism": mechanism}
     if yos is not None:
         move["years_of_service"] = yos
+    if schedule is not None:
+        move["salary_schedule"] = schedule
     return validate_signing(
         move, team="TST", payroll_before=payroll,
         exception_state=state or {})
@@ -74,7 +76,8 @@ def test_vector_4_cap_room_one_dollar_over_is_illegal_without_rescue():
 
 
 def test_vector_5_ntmle_boundary_amount_and_term_are_legal_approximation():
-    out = validate(190_000_000, 15_044_000, 4, "ntmle")
+    out = validate(190_000_000, 15_044_000, 4, "ntmle",
+                   schedule=[15_044_000] * 4)
     assert out["outcome"] == "legal_approximation"
     assert out["mechanism_selected"] == "ntmle"
     assert out["hard_cap_trigger"] == "first apron"
@@ -97,7 +100,8 @@ def test_vector_7_ntmle_five_years_is_illegal():
 
 
 def test_vector_8_ntmle_can_finish_exactly_at_first_apron():
-    out = validate(203_500_000, 5_515_000, 2, "ntmle")
+    out = validate(203_500_000, 5_515_000, 2, "ntmle",
+                   schedule=[5_515_000] * 2)
     assert out["outcome"] == "legal_approximation"
     assert out["post_move_payroll"] == CAP["apron1"]
     assert out["post_move_apron_room"] == 0
@@ -113,7 +117,8 @@ def test_vector_9_ntmle_cannot_finish_one_thousand_over_first_apron():
 
 
 def test_vector_10_tmle_can_finish_exactly_at_second_apron():
-    out = validate(216_000_000, 5_686_000, 2, "tmle")
+    out = validate(216_000_000, 5_686_000, 2, "tmle",
+                   schedule=[5_686_000] * 2)
     assert out["outcome"] == "legal_approximation"
     assert out["mechanism_selected"] == "tmle"
     assert out["post_move_payroll"] == CAP["apron2"]
@@ -130,7 +135,8 @@ def test_vector_11_tmle_cannot_finish_one_thousand_over_second_apron():
 
 
 def test_vector_12_bae_boundary_is_legal_approximation():
-    out = validate(190_000_000, 5_477_000, 2, "bae")
+    out = validate(190_000_000, 5_477_000, 2, "bae",
+                   schedule=[5_477_000] * 2)
     assert out["outcome"] == "legal_approximation"
     assert out["mechanism_selected"] == "bae"
     assert out["hard_cap_trigger"] == "first apron"
@@ -145,7 +151,8 @@ def test_vector_13_bae_prior_year_use_is_illegal():
 
 
 def test_vector_14_minimum_exception_is_legal_above_second_apron():
-    out = validate(225_000_000, 1_357_763, 2, "minimum", yos=0)
+    out = validate(225_000_000, 1_357_763, 2, "minimum", yos=0,
+                   schedule=[1_357_763, 2_294_370])
     assert out["outcome"] == "legal_approximation"
     assert out["mechanism_selected"] == "minimum"
     assert out["hard_cap_trigger"] == ""
@@ -169,14 +176,15 @@ def test_auto_does_not_infer_exceptions_when_below_cap_operating_mode_unknown():
 
 
 def test_auto_infers_single_unambiguous_hard_capped_mechanism():
-    out = validate(190_000_000, 15_044_000, 4)
+    out = validate(190_000_000, 15_044_000, 4,
+                   schedule=[15_044_000] * 4)
     assert out["outcome"] == "legal_approximation"
     assert out["mechanism_selected"] == "ntmle"
     assert out["mechanism_inference"] == "least_restrictive_legal"
 
 
 def test_auto_prefers_minimum_over_cap_room_when_exact_minimum():
-    out = validate(100_000_000, 1_357_763, 2, yos=0)
+    out = validate(100_000_000, 1_357_763, 1, yos=0)
     assert out["outcome"] == "legal_approximation"
     assert out["mechanism_selected"] == "minimum"
     assert "cap_room" in out["legal_candidates"]
@@ -356,8 +364,10 @@ def test_auto_tie_breaker_is_disclosed():
 
 
 def test_minimum_salary_schedule_enforces_exact_second_year_minimum():
-    bad = validate(225_000_000, 1_357_763, 2, "minimum", yos=0)
-    assert bad["outcome"] == "legal_approximation"
+    unscheduled = validate(225_000_000, 1_357_763, 2, "minimum", yos=0)
+    assert unscheduled["outcome"] == "unknown"
+    assert any(row["key"] == "salary_schedule"
+               for row in unscheduled["unresolved_dependencies"])
     move = {"player": "Scheduled Minimum", "amount": 1_357_763, "years": 2,
             "mechanism": "minimum", "years_of_service": 0,
             "salary_schedule": [1_357_763, 20_000_000]}
@@ -395,7 +405,7 @@ def test_future_season_exceptions_scale_from_season_cap_line_or_require_lines():
     amount = 16_097_080
     out = validate_signing(
         {"player": "Future MLE", "amount": amount, "years": 4,
-         "mechanism": "ntmle"},
+         "mechanism": "ntmle", "salary_schedule": [amount] * 4},
         team="TST", payroll_before=190_000_000, lines=ratio_lines,
         season="2027-28")
     assert out["outcome"] == "legal_approximation"
@@ -803,6 +813,53 @@ def test_one_year_minimum_reimbursement_uses_two_yos_cap_hit_exactly():
     assert reimbursement["threshold_years_of_service"] == 3
 
 
+def test_scenario_minimum_reimbursement_hit_propagates_end_to_end():
+    from shared.tools.league.cap_sheet import evaluate_cap_scenario
+    con = _payroll_con(206_015_000)
+    try:
+        out = evaluate_cap_scenario(con, {
+            "team": "TST", "season": "2026-27",
+            "moves": [{"kind": "signing", "player": "Veteran",
+                       "amount": 3_876_529, "years": 1,
+                       "mechanism": "minimum", "years_of_service": 10}]})
+    finally:
+        con.close()
+    validation = out["signing_validations"][0]
+    assert validation["team_salary_hit"] == 2_449_421
+    assert validation["post_move_payroll"] == 208_464_421
+    assert out["pay_after"] == 208_464_421
+    assert out["team_salary_after"] == 208_464_421
+    assert out["state"]["room_apron1"] == 550_579
+    signing_step = next(step for step in out["steps"] if step["kind"] == "signing")
+    assert signing_step["delta"] == 2_449_421
+    assert validation["amount"] == 3_876_529
+    assert validation["minimum_reimbursement"]["reimbursement_amount"] == 1_427_108
+
+
+def test_unknown_signing_is_not_consumed_as_legal_in_scenario():
+    from shared.tools.league.cap_sheet import evaluate_cap_scenario
+    con = _payroll_con(190_000_000)
+    try:
+        out = evaluate_cap_scenario(con, {
+            "team": "TST", "season": "2026-27",
+            "moves": [{"kind": "signing", "player": "Pending Option",
+                       "amount": 5_000_000, "years": 1, "mechanism": "ntmle",
+                       "years_of_service": 0,
+                       "option_dependency": "player_option",
+                       "option_decision": "pending"}]})
+    finally:
+        con.close()
+    validation = out["signing_validations"][0]
+    assert validation["outcome"] == "unknown"
+    assert validation["legal"] is False
+    assert validation["exception_use"] is None
+    assert out["includes_unvalidated_moves"] is True
+    assert out["unvalidated_move_indices"] == [0]
+    assert out["signing_exception_state"]["ntmle_used"] == 0
+    assert out["active_hard_caps"] == []
+    assert out["hard_cap"] == ""
+
+
 def test_minimum_reimbursement_threshold_and_multiyear_exclusion_are_exact():
     two_yos = validate_signing(
         {"player": "Two YOS", "amount": 2_449_421, "years": 1,
@@ -860,12 +917,17 @@ def test_raise_validation_surfaces_missing_schedule_and_unresolved_basis_machine
          "mechanism": "cap_room", "prior_team": "OTH"},
         team="TST", payroll_before=100_000_000)
     assert missing["validation_checks"]["annual_salary_change"] == "not_represented"
+    assert missing["outcome"] == "unknown"
+    assert missing["legal"] is False
     assert "salary_schedule" in missing["missing_inputs"]
+    assert any(row["key"] == "salary_schedule" for row in missing["unresolved_dependencies"])
     unknown = validate_signing(
         {"player": "Unknown Rights", "amount": 10_000_000, "years": 2,
          "mechanism": "cap_room", "salary_schedule": [10_000_000, 10_600_000]},
         team="TST", payroll_before=100_000_000)
     assert unknown["validation_checks"]["annual_salary_change"] == "unknown"
+    assert unknown["outcome"] == "unknown"
+    assert unknown["legal"] is False
     assert any(row["key"] == "raise_basis" for row in unknown["unresolved_dependencies"])
 
 
@@ -879,6 +941,13 @@ def test_one_year_rfa_offer_sheet_is_illegal_and_two_year_is_accepted():
     assert "more than one season" in one["blocking_issues"][0]
     assert two["outcome"] == "legal_approximation"
     assert two["validation_checks"]["offer_sheet_term"] == "passed"
+    unknown_mqo = validate_signing(
+        {"player": "Restricted", "amount": 5_000_000, "years": 2,
+         "mechanism": "cap_room", "offer_sheet": True},
+        team="TST", payroll_before=100_000_000)
+    assert unknown_mqo["validation_checks"]["offer_sheet_term"] == "unknown"
+    assert unknown_mqo["outcome"] == "unknown"
+    assert unknown_mqo["legal"] is False
     inferred = validate_signing(
         {"player": "Restricted", "amount": 5_000_000, "years": 1,
          "mechanism": "cap_room", "free_agent_status": "restricted", "prior_team": "OTH"},
@@ -909,7 +978,25 @@ def test_option_dependency_is_enforced_or_surfaced_machine_readably():
     assert exercised["outcome"] == "illegal"
     assert "player option was exercised" in exercised["blocking_issues"][0]
     assert pending["validation_checks"]["option_dependency"] == "unknown"
+    assert pending["outcome"] == "unknown"
+    assert pending["legal"] is False
     assert any(row["key"] == "option_decision" for row in pending["unresolved_dependencies"])
+
+
+def test_early_termination_option_shortening_semantics_are_exact():
+    base = {"player": "ETO Player", "amount": 5_000_000, "years": 1,
+            "mechanism": "cap_room", "option_dependency": "early_termination_option"}
+    exercised = validate_signing(dict(base, option_decision="exercised"), team="TST", payroll_before=100_000_000)
+    declined = validate_signing(dict(base, option_decision="declined"), team="TST", payroll_before=100_000_000)
+    pending = validate_signing(dict(base, option_decision="pending"), team="TST", payroll_before=100_000_000)
+    assert exercised["validation_checks"]["option_dependency"] == "satisfied"
+    assert exercised["outcome"] == "legal_approximation"
+    assert declined["validation_checks"]["option_dependency"] == "failed"
+    assert declined["outcome"] == "illegal"
+    assert "was declined" in declined["blocking_issues"][0]
+    assert pending["validation_checks"]["option_dependency"] == "unknown"
+    assert pending["outcome"] == "unknown"
+    assert pending["legal"] is False
 
 
 def test_unknown_signing_input_keys_are_strict_input_errors():
@@ -949,7 +1036,10 @@ def test_special_thirty_percent_max_tier_exact_boundary_and_dependency():
     unknown = validate_signing({key: value for key, value in base.items() if key != "higher_max_criteria_met"},
                                team="TST", payroll_before=100_000_000)
     assert unknown["validation_checks"]["maximum_salary"] == "unknown"
+    assert unknown["outcome"] == "unknown"
+    assert unknown["legal"] is False
     assert "higher_max_criteria_met" in unknown["missing_inputs"]
+    assert any(row["key"] == "higher_max_criteria_met" for row in unknown["unresolved_dependencies"])
     short = dict(base, years=3, salary_schedule=[49_488_300, 49_488_300, 49_488_300])
     short_out = validate_signing(short, team="TST", payroll_before=100_000_000)
     assert short_out["validation_checks"]["maximum_salary"] == "failed"

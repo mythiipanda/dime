@@ -15,6 +15,7 @@ from .signing_contract_rules import (
     evaluate_offer_sheet,
     evaluate_option_dependency,
     initial_exception_state,
+    legal_outcome_with_decisive_unknowns,
     maximum_salary_check,
     minimum_reimbursement_fields,
     normalize_declared_context,
@@ -933,8 +934,10 @@ def validate_signing(raw: Any, *, team: str, payroll_before: int,
             team_salary_before=team_salary_before)
         if selected:
             evaluation = candidates[selected]
+            legal_outcome = legal_outcome_with_decisive_unknowns(
+                move, selected)
             return _result(
-                move, outcome="legal_approximation", selected=selected,
+                move, outcome=legal_outcome, selected=selected,
                 inference=inference, candidates=candidates, evaluation=evaluation,
                 blocking=[], checks=checks, missing=missing,
                 payroll_before=payroll_before, lines=lines,
@@ -953,8 +956,10 @@ def validate_signing(raw: Any, *, team: str, payroll_before: int,
     if evaluation["ok"]:
         preferred = next((candidate for candidate in AUTO_ORDER
                           if candidates.get(candidate, {}).get("ok")), None)
+        legal_outcome = legal_outcome_with_decisive_unknowns(
+            move, mechanism)
         result = _result(
-            move, outcome="legal_approximation", selected=mechanism,
+            move, outcome=legal_outcome, selected=mechanism,
             inference="explicit", candidates=candidates, evaluation=evaluation,
             blocking=[], checks=checks, missing=missing,
             payroll_before=payroll_before, lines=lines, season=season,

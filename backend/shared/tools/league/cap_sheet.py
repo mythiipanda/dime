@@ -320,10 +320,7 @@ def _dead_money_components(con, team: str, seasons: list[str],
     return details, available
 
 
-def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-    if "silver_salaries" not in tables:
-        return {"ok": False, "error": "silver_salaries not in warehouse"}
+def _load_team_salary_rows(con, team: str) -> tuple[list[dict[str, Any]], list[str], str | None]:
     try:
         cur = con.execute("SELECT * FROM silver_salaries")
         names = [d[0] for d in cur.description]
@@ -335,31 +332,30 @@ def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
             if row["TEAM"] == team_code:
                 rows.append(row)
     except Exception as exc:
-        return {"ok": False, "error": str(exc)[:200]}
-    if not rows:
-        return {"ok": False, "error": f"no silver_salaries rows for {team}"}
-    if "silver_cap_players" in tables:
-        try:
-            type_rows = con.execute(
-                "SELECT player, contract_type FROM silver_cap_players "
-                "WHERE UPPER(team) = UPPER(?) AND _season = (SELECT MAX(_season) FROM silver_cap_players)",
-                [team]).fetchall()
-            types = {str(r[0]).lower(): str(r[1] or "") for r in type_rows}
-            for row in rows:
-                hit = types.get(str(row.get("PLAYER_NAME") or "").lower())
-                if hit:
-                    row["contract_type"] = hit
-        except Exception:
-            pass
-    seasons = horizon_seasons(rows)
-    standard_rows, inferred_dead, unknown_classifications = _classified_sheet_rows(
-        rows, con, season, tables, seasons)
-    row_kinds_declared = _row_kind_present(names)
-    roster_rows = [row for row in standard_rows
-                   if not row_kinds_declared or not is_dead_money_row(row)]
-    sheet = unroll_team_sheet(roster_rows, season, seasons)
-    dead_details, dead_available = _dead_money_components(
-        con, team, sheet["seasons"], inferred_dead, season)
+        return [], [], str(exc)[:200]
+    return rows, names, None
+
+
+def _attach_contract_types(con, tables: set[str], team: str,
+                           rows: list[dict[str, Any]]) -> None:
+    if "silver_cap_players" not in tables:
+        return
+    try:
+        type_rows = con.execute(
+            "SELECT player, contract_type FROM silver_cap_players "
+            "WHERE UPPER(team) = UPPER(?) AND _season = (SELECT MAX(_season) FROM silver_cap_players)",
+            [team]).fetchall()
+        types = {str(r[0]).lower(): str(r[1] or "") for r in type_rows}
+        for row in rows:
+            hit = types.get(str(row.get("PLAYER_NAME") or "").lower())
+            if hit:
+                row["contract_type"] = hit
+    except Exception:
+        pass
+
+
+def _initial_sheet_totals(sheet: dict[str, Any], dead_details: dict[str, Any],
+                          dead_available: set[str], row_kinds_declared: bool) -> dict[str, dict[str, Any]]:
     totals: dict[str, dict[str, Any]] = {}
     for label in sheet["seasons"]:
         base = sheet["totals"].get(label, {"committed": 0, "pending_option": 0})
@@ -383,48 +379,51 @@ def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
                              "cap_holds": False,
                              "incomplete_roster_charges": False,
                          }}
-    holds_note = ("cap_holds are active expired-contract holds; option-dependent "
-                  "potential holds are detailed but excluded until an explicit "
-                  "option decline, and incomplete_roster_charges count positive "
-                  "active holds as occupied roster spots")
+    return totals
+
+
+def _apply_cap_room_components(con, team: str, tables: set[str],
+                               totals: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     hold_payloads: dict[str, dict[str, Any]] = {}
-    if "silver_cap_room" in tables:
-        try:
-            holds = con.execute(
-                "SELECT CAP_SEASON, FA_HOLDS_EST, INCOMPLETE_ROSTER_CHARGES "
-                "FROM silver_cap_room WHERE UPPER(TEAM) = UPPER(?)", [team]).fetchall()
-            for r in holds:
-                label = str(r[0])
-                if label not in totals:
-                    continue
-                payload = _cap_hold_payload(con, team, label)
-                hold_payloads[label] = payload
-                rows_for_label = list(payload.get("rows") or [])
-                if rows_for_label or payload.get("meta", {}).get("derivation_status"):
-                    totals[label]["cap_holds"] = int(payload.get("active_total") or 0)
-                else:
-                    totals[label]["cap_holds"] = int(r[1] or 0)
-                charge_inputs = _cap_room_charge_inputs(con, team, label)
-                players = charge_inputs.get("players_under_contract")
-                active_rows = [item for item in rows_for_label
-                               if item.get("active_in_baseline")]
-                if players is not None:
-                    totals[label]["incomplete_roster_charges"] = _roster_charge(
-                        int(players), _positive_hold_count(active_rows),
-                        int(charge_inputs["minimum"]))
-                else:
-                    totals[label]["incomplete_roster_charges"] = int(r[2] or 0)
-                availability = totals[label]["component_availability"]
-                hold_status = str(payload.get("meta", {}).get("derivation_status") or "")
-                availability["cap_holds"] = bool(
-                    r[1] is not None or (hold_status and hold_status != "error"))
-                availability["incomplete_roster_charges"] = bool(
-                    players is not None or r[2] is not None)
-        except Exception:
-            pass
-    for label, entry in totals.items():
-        entry["payroll"] = (entry["committed"] + entry["cap_holds"]
-                            + entry["incomplete_roster_charges"])
+    if "silver_cap_room" not in tables:
+        return hold_payloads
+    try:
+        holds = con.execute(
+            "SELECT CAP_SEASON, FA_HOLDS_EST, INCOMPLETE_ROSTER_CHARGES "
+            "FROM silver_cap_room WHERE UPPER(TEAM) = UPPER(?)", [team]).fetchall()
+        for r in holds:
+            label = str(r[0])
+            if label not in totals:
+                continue
+            payload = _cap_hold_payload(con, team, label)
+            hold_payloads[label] = payload
+            rows_for_label = list(payload.get("rows") or [])
+            if rows_for_label or payload.get("meta", {}).get("derivation_status"):
+                totals[label]["cap_holds"] = int(payload.get("active_total") or 0)
+            else:
+                totals[label]["cap_holds"] = int(r[1] or 0)
+            charge_inputs = _cap_room_charge_inputs(con, team, label)
+            players = charge_inputs.get("players_under_contract")
+            active_rows = [item for item in rows_for_label
+                           if item.get("active_in_baseline")]
+            if players is not None:
+                totals[label]["incomplete_roster_charges"] = _roster_charge(
+                    int(players), _positive_hold_count(active_rows),
+                    int(charge_inputs["minimum"]))
+            else:
+                totals[label]["incomplete_roster_charges"] = int(r[2] or 0)
+            availability = totals[label]["component_availability"]
+            hold_status = str(payload.get("meta", {}).get("derivation_status") or "")
+            availability["cap_holds"] = bool(
+                r[1] is not None or (hold_status and hold_status != "error"))
+            availability["incomplete_roster_charges"] = bool(
+                players is not None or r[2] is not None)
+    except Exception:
+        pass
+    return hold_payloads
+
+
+def _lines_by_season(con, totals: dict[str, dict[str, Any]]) -> dict[str, Any]:
     lines_by_season: dict[str, Any] = {}
     for label in totals:
         lres = cap_lines_for_season(con, label)
@@ -435,19 +434,54 @@ def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
                 "approximation_basis": lres["approximation_basis"]}
         else:
             lines_by_season[label] = {"unavailable": True, "error": lres["error"]}
+    return lines_by_season
+
+
+def _current_sheet_state(con, season: str, committed_now: int) -> tuple[dict[str, Any], bool]:
     current = cap_lines_for_season(con, season)
+    if not current["ok"]:
+        return {"unavailable": True, "error": current["error"]}, False
+    state = apron_state(int(committed_now), current["lines"])
+    state["room_under_apron2"] = state["room_apron2"]
+    state["cap_lines_source"] = current["source"]
+    state["cap_lines_exact"] = current["exact"]
+    if current["approximation_basis"]:
+        state["approximation_basis"] = current["approximation_basis"]
+    return state, bool(current["projected"])
+
+
+def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
+    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "silver_salaries" not in tables:
+        return {"ok": False, "error": "silver_salaries not in warehouse"}
+    rows, names, load_error = _load_team_salary_rows(con, team)
+    if load_error is not None:
+        return {"ok": False, "error": load_error}
+    if not rows:
+        return {"ok": False, "error": f"no silver_salaries rows for {team}"}
+    _attach_contract_types(con, tables, team, rows)
+    seasons = horizon_seasons(rows)
+    standard_rows, inferred_dead, unknown_classifications = _classified_sheet_rows(
+        rows, con, season, tables, seasons)
+    row_kinds_declared = _row_kind_present(names)
+    roster_rows = [row for row in standard_rows
+                   if not row_kinds_declared or not is_dead_money_row(row)]
+    sheet = unroll_team_sheet(roster_rows, season, seasons)
+    dead_details, dead_available = _dead_money_components(
+        con, team, sheet["seasons"], inferred_dead, season)
+    totals = _initial_sheet_totals(
+        sheet, dead_details, dead_available, row_kinds_declared)
+    hold_payloads = _apply_cap_room_components(con, team, tables, totals)
+    for label, entry in totals.items():
+        entry["payroll"] = (entry["committed"] + entry["cap_holds"]
+                            + entry["incomplete_roster_charges"])
+    lines_by_season = _lines_by_season(con, totals)
     committed_now = totals.get(season, {}).get("payroll", 0)
-    projected = False
-    if current["ok"]:
-        projected = bool(current["projected"])
-        state = apron_state(int(committed_now), current["lines"])
-        state["room_under_apron2"] = state["room_apron2"]
-        state["cap_lines_source"] = current["source"]
-        state["cap_lines_exact"] = current["exact"]
-        if current["approximation_basis"]:
-            state["approximation_basis"] = current["approximation_basis"]
-    else:
-        state = {"unavailable": True, "error": current["error"]}
+    state, projected = _current_sheet_state(con, season, committed_now)
+    holds_note = ("cap_holds are active expired-contract holds; option-dependent "
+                  "potential holds are detailed but excluded until an explicit "
+                  "option decline, and incomplete_roster_charges count positive "
+                  "active holds as occupied roster spots")
     return {"ok": True, "team": str(team).upper(), "season": season,
             "lines": lines_by_season, "lines_projected": projected,
             "players": sheet["players"], "totals": totals,
@@ -468,7 +502,6 @@ def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
                         if unknown_classifications else {}),
                      "cap_hold_derivation": (hold_payloads.get(season) or {}).get("meta", {}),
                      **payroll_proxy_meta()}}
-
 
 def _move_delta(move: dict[str, Any]) -> int:
     amount = int(move.get("amount") or 0)
@@ -628,7 +661,7 @@ def _validated_signing_move(raw: dict[str, Any], move_index: int, team: str,
     display = str(raw.get("label") or raw.get("player")
                   or f"${validation['amount'] / 1_000_000:g}M signing")
     move = {"kind": "signing", "detail": f"sign {display}",
-            "amount": validation["amount"], "validation": validation}
+            "amount": validation["team_salary_hit"], "validation": validation}
     if raw.get("player"):
         move["player"] = str(raw.get("player"))
     return move, validation, None
