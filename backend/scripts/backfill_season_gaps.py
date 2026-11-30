@@ -1,4 +1,5 @@
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -46,7 +47,7 @@ def find_seedable_gaps(warehouse: Path) -> dict[str, list[str]]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--warehouse", default=str(
+    parser.add_argument("--warehouse", default=os.environ.get("DIME_WAREHOUSE") or str(
         Path(__file__).resolve().parents[1] / "data" / "warehouse-runtime.duckdb"))
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
