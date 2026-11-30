@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -406,6 +407,7 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
         if dry_run and supports_dry:
             cmd.append("--dry-run")
         if name in SLICE_PARALLEL_SEEDERS and not dry_run:
+            slice_started = time.monotonic()
             print(f"=== seeder {name}: parallel season slices x{SLICE_PARALLEL_SEEDERS[name]}", flush=True)
             budget = "5400"
             for j, a in enumerate(args):
@@ -416,6 +418,7 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                                       budget_seconds=budget,
                                       work_dir=work_dir or warehouse.parent,
                                       env=env)
+            print(f"=== seeder {name}: {time.monotonic() - slice_started:.1f}s wall (parallel)", flush=True)
             if prc == 0:
                 if checkpoint is not None and work_dir is not None:
                     checkpoint.setdefault("completed", []).append(name)
@@ -425,6 +428,7 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 failures.append(name)
                 break
         print(f"=== seeder {name}: {' '.join(cmd)}", flush=True)
+        seeder_started = time.monotonic()
         try:
             proc = subprocess.run(cmd, env=env, cwd=str(SCRIPTS_DIR.parent),
                                   capture_output=True, text=True,
@@ -435,6 +439,7 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
             break
         tail = "\n".join((proc.stdout + proc.stderr).splitlines()[-8:])
         print(tail)
+        print(f"=== seeder {name}: {time.monotonic() - seeder_started:.1f}s wall rc={proc.returncode}", flush=True)
         if proc.returncode != 0:
             print(f"seeder {name} failed rc={proc.returncode}")
             failures.append(name)
