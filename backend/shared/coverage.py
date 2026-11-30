@@ -8,7 +8,6 @@ from typing import Any, Iterable
 
 from shared.tools.league import _SQL_TABLES as _AGENT_SQL_TABLES
 from .lineup_variants import DEFAULT_FILTER
-from .tools.league._helpers import _warehouse_tables
 
 DEFAULT_TABLE = "silver_boxscores"
 
@@ -289,7 +288,8 @@ def _read_table_names(path: Path) -> frozenset[str]:
 
     connection = duckdb.connect(str(path), read_only=True)
     try:
-        return frozenset(_warehouse_tables(connection))
+        return frozenset(
+            row[0] for row in connection.execute("SHOW TABLES").fetchall())
     finally:
         try:
             connection.close()
