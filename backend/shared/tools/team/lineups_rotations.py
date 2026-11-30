@@ -20,17 +20,24 @@ def _competitive_lineup_nets(
     con = _store.connect(read_only=True)
     try:
         pros = con.execute(
-            "SELECT offense_team_id, defense_team_id, points,"
-            " off_player_1, off_player_2, off_player_3,"
-            " off_player_4, off_player_5,"
-            " def_player_1, def_player_2, def_player_3,"
-            " def_player_4, def_player_5"
+            "SELECT unit, SUM(pf), SUM(pa), COUNT(*) FROM ("
+            " SELECT list_sort(CASE WHEN offense_team_id = ?"
+            "   THEN [off_player_1, off_player_2, off_player_3, off_player_4, off_player_5]"
+            "   ELSE [def_player_1, def_player_2, def_player_3, def_player_4, def_player_5] END) AS unit,"
+            " CASE WHEN offense_team_id = ? THEN COALESCE(points, 0) ELSE 0 END AS pf,"
+            " CASE WHEN offense_team_id = ? THEN 0 ELSE COALESCE(points, 0) END AS pa"
             " FROM silver_hist_possessions"
             " WHERE _season = ?"
             " AND (offense_team_id = ? OR defense_team_id = ?)"
             " AND garbage = 0"
-            " AND count_as_possession = 'true'",
-            [season, team_id, team_id],
+            " AND count_as_possession = 'true'"
+            " AND CASE WHEN offense_team_id = ?"
+            "   THEN (off_player_1 IS NOT NULL AND off_player_2 IS NOT NULL AND off_player_3 IS NOT NULL"
+            "     AND off_player_4 IS NOT NULL AND off_player_5 IS NOT NULL)"
+            "   ELSE (def_player_1 IS NOT NULL AND def_player_2 IS NOT NULL AND def_player_3 IS NOT NULL"
+            "     AND def_player_4 IS NOT NULL AND def_player_5 IS NOT NULL) END)"
+            " GROUP BY unit",
+            [team_id, team_id, team_id, season, team_id, team_id, team_id],
         ).fetchall()
     finally:
         try:
@@ -40,14 +47,8 @@ def _competitive_lineup_nets(
     if not pros:
         return None
     agg: dict[tuple[int, ...], list[float]] = {}
-    for row in pros:
-        unit, pf, pa = _poss_unit(row, team_id)
-        if unit is None:
-            continue
-        a = agg.setdefault(unit, [0.0, 0.0, 0])
-        a[0] += pf
-        a[1] += pa
-        a[2] += 1
+    for unit, pf, pa, poss in pros:
+        agg[tuple(unit)] = [float(pf), float(pa), poss]
     out: dict[tuple[int, ...], tuple[float, int]] = {}
     for unit, (pf, pa, poss) in agg.items():
         net = round((pf - pa) / poss * 100, 1) if poss else 0.0
