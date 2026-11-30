@@ -480,12 +480,16 @@ def _silver_salary_payroll_all(con: object, season: str | None,
     cached = _SILVER_PAYROLL_CACHE.get(key)
     if cached is not None:
         return cached
-    from ...persist_cache import code_salt, disk_read, disk_write
-    disk_key = key + (code_salt(__file__), code_salt(os.path.join(os.path.dirname(__file__), "cba_two_way.py")))
-    disk_value, disk_path = disk_read("payroll", disk_key)
-    if disk_value is not None:
-        _SILVER_PAYROLL_CACHE[key] = disk_value
-        return disk_value
+    from ...persist_cache import code_salt, disk_read, disk_write, warehouse_freshness
+    strict_freshness = warehouse_freshness(con)
+    disk_path = None
+    disk_value = None
+    if strict_freshness is not None:
+        disk_key = key + (code_salt(__file__), code_salt(os.path.join(os.path.dirname(__file__), "cba_two_way.py")))
+        disk_value, disk_path = disk_read("payroll", disk_key)
+        if disk_value is not None:
+            _SILVER_PAYROLL_CACHE[key] = disk_value
+            return disk_value
     cur = con.execute("SELECT * FROM silver_salaries")
     names = [d[0] for d in cur.description]
     records = [dict(zip(names, row)) for row in cur.fetchall()]
