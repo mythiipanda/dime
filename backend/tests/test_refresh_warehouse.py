@@ -1270,3 +1270,198 @@ def test_attribution_matches_on_name_when_ids_missing(tmp_path):
     finally:
         con.close()
     assert len(problems) == 1
+
+
+def _structural_db(path, salaries=None, contracts=None, picks=None,
+                   rosters=None, standings=None):
+    con = duckdb.connect(str(path))
+    if salaries is not None:
+        con.execute("CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR,"
+                    " TEAM VARCHAR, SALARY DOUBLE, SALARY_2026_27 DOUBLE,"
+                    " GUARANTEED DOUBLE, _season VARCHAR)")
+        for r in salaries:
+            con.execute("INSERT INTO silver_salaries VALUES (?,?,?,?,?,?)", r)
+    if contracts is not None:
+        con.execute("CREATE TABLE silver_contracts (PLAYER_NAME VARCHAR,"
+                    " TEAM VARCHAR, SALARY DOUBLE, CAP_HIT DOUBLE)")
+        for r in contracts:
+            con.execute("INSERT INTO silver_contracts VALUES (?,?,?,?)", r)
+    if picks is not None:
+        con.execute('CREATE TABLE silver_future_picks (DRAFT_YEAR INTEGER,'
+                    ' "ROUND" INTEGER, ORIG_TEAM VARCHAR, "HELD_BY" VARCHAR)')
+        for r in picks:
+            con.execute("INSERT INTO silver_future_picks VALUES (?,?,?,?)", r)
+    if rosters is not None:
+        con.execute("CREATE TABLE silver_rosters (TEAM_ID BIGINT,"
+                    " TEAM VARCHAR, COACH_NAME VARCHAR)")
+        for r in rosters:
+            con.execute("INSERT INTO silver_rosters VALUES (?,?,?)", r)
+    if standings is not None:
+        con.execute('CREATE TABLE silver_standings ("TeamID" BIGINT,'
+                    ' "TeamCity" VARCHAR)')
+        for r in standings:
+            con.execute("INSERT INTO silver_standings VALUES (?,?)", r)
+    con.close()
+    return path
+
+
+def _open(db):
+    return duckdb.connect(str(db), read_only=True)
+
+
+def test_money_negative_salary_detected(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        salaries=[("A", "BOS", -1000.0, 100.0, 0.0, "2026-27")])
+    con = _open(db)
+    try:
+        probs = rw.check_money_value_invariants(con)
+    finally:
+        con.close()
+    assert len(probs) == 1
+    assert "silver_salaries" in probs[0] and "SALARY" in probs[0]
+
+
+def test_money_nan_and_inf_detected(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        salaries=[("A", "BOS", float("nan"), 100.0, 0.0, "2026-27"),
+                                  ("B", "NYK", float("inf"), 100.0, 0.0, "2026-27")])
+    con = _open(db)
+    try:
+        probs = rw.check_money_value_invariants(con)
+    finally:
+        con.close()
+    assert len(probs) == 1
+    assert "2 rows" in probs[0]
+
+
+def test_money_clean_passes(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        salaries=[("A", "BOS", 1000.0, 100.0, 500.0, "2026-27")],
+                        contracts=[("A", "BOS", 1000.0, 1000.0)])
+    con = _open(db)
+    try:
+        assert rw.check_money_value_invariants(con) == []
+    finally:
+        con.close()
+
+
+def test_money_null_is_not_violation(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        salaries=[("A", "BOS", None, None, None, "2026-27")])
+    con = _open(db)
+    try:
+        assert rw.check_money_value_invariants(con) == []
+    finally:
+        con.close()
+
+
+def test_money_contracts_negative_cap_hit(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        contracts=[("A", "BOS", 100.0, -5.0)])
+    con = _open(db)
+    try:
+        probs = rw.check_money_value_invariants(con)
+    finally:
+        con.close()
+    assert len(probs) == 1
+    assert "CAP_HIT" in probs[0]
+
+
+def test_picks_round_outside_bounds(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 3, "BOS", "BOS")])
+    con = _open(db)
+    try:
+        probs = rw.check_draft_pick_invariants(con)
+    finally:
+        con.close()
+    assert any("ROUND outside" in p for p in probs)
+
+
+def test_picks_orig_team_noncanonical(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 1, "SEA", "SEA")])
+    con = _open(db)
+    try:
+        probs = rw.check_draft_pick_invariants(con)
+    finally:
+        con.close()
+    assert any("ORIG_TEAM" in p and "SEA" in p for p in probs)
+
+
+def test_picks_duplicate_keys_detected(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 1, "BOS", "BOS"),
+                               (2027, 1, "BOS", "BOS")])
+    con = _open(db)
+    try:
+        probs = rw.check_draft_pick_invariants(con)
+    finally:
+        con.close()
+    assert any("duplicate" in p for p in probs)
+
+
+def test_picks_held_by_bad_segments(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 1, "BOS", "NBA"),
+                               (2028, 2, "NYK", "")])
+    con = _open(db)
+    try:
+        probs = rw.check_draft_pick_invariants(con)
+    finally:
+        con.close()
+    assert any("HELD_BY" in p and "NBA" in p for p in probs)
+
+
+def test_picks_pooled_multi_team_valid(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 1, "BOS", "BOS;NYK;WAS")])
+    con = _open(db)
+    try:
+        assert rw.check_draft_pick_invariants(con) == []
+    finally:
+        con.close()
+
+
+def test_picks_clean_passes(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 1, "BOS", "BOS"),
+                               (2027, 2, "BOS", "LAL")])
+    con = _open(db)
+    try:
+        assert rw.check_draft_pick_invariants(con) == []
+    finally:
+        con.close()
+
+
+def test_identity_bad_tricode_detected(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        rosters=[(1610612738, "zzz", "Coach")])
+    con = _open(db)
+    try:
+        probs = rw.check_team_identity_invariants(con)
+    finally:
+        con.close()
+    assert any("tricodes" in p for p in probs)
+
+
+def test_identity_bad_team_id_detected(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        standings=[(999999, "Nowhere")])
+    con = _open(db)
+    try:
+        probs = rw.check_team_identity_invariants(con)
+    finally:
+        con.close()
+    assert any("franchise ids" in p for p in probs)
+
+
+def test_identity_valid_passes(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        rosters=[(1610612738, "BOS", "Coach")],
+                        standings=[(1610612738, "Boston")])
+    con = _open(db)
+    try:
+        assert rw.check_team_identity_invariants(con) == []
+    finally:
+        con.close()
