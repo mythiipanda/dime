@@ -11,7 +11,11 @@
     "test:generative": "tsx --test generative-ui.test.tsx",
     "test:api": "tsx --test lib/api.test.ts",
     "test:chat": "tsx --test lib/chat.test.ts",
-    "qa": "node qa-verify.mjs"
+    "qa": "node qa-verify.mjs",
+    "test:browser": "node e2e/run.mjs",
+    "test:browser:smoke": "node e2e/run.mjs smoke",
+    "test:browser:regression": "node e2e/run.mjs regression",
+    "test:browser:live": "node e2e/run.mjs live"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "1.1.15",
