@@ -237,12 +237,23 @@ def load_player_season(season: str, dry_run: bool) -> int:
                 "league", dry_run)
 
 
+def with_team_tricode(frame: "pl.DataFrame") -> "pl.DataFrame":
+    from shared.tools._core import _STATIC_TEAMS
+    tricode_by_id = {team_id: abbr for abbr, _full, team_id in _STATIC_TEAMS}
+    return frame.with_columns(
+        pl.col("TeamID").map_elements(
+            lambda tid: tricode_by_id.get(int(tid)), return_dtype=pl.String
+        ).alias("team_tricode")
+    )
+
+
 def load_standings(season: str, dry_run: bool) -> int:
     from shared.sources import nba_stats
     res = nba_stats.standings(season)
     if not res.ok or res.frame.height == 0:
         print("standings fetch failed:", res.error)
         return 0
+    res.frame = with_team_tricode(res.frame)
     if dry_run:
         print(f"silver_standings: {res.frame.height} rows (dry-run)")
         return 0
