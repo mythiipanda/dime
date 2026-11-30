@@ -374,7 +374,17 @@ def backfill_lineups(season: str, sleep_s: float, ctr: Counters) -> None:
             return
         frames.append(res.frame.with_columns(
             pl.lit(measure).alias("MEASURE")))
-    frame = pl.concat(frames, how="diagonal")
+    keyed = [f for f in frames if "GROUP_ID" in f.columns]
+    if len(keyed) == 2:
+        base, advanced = keyed[0], keyed[1]
+        keys = [c for c in ("GROUP_ID", "TEAM_ID", "GROUP_NAME", "GROUP_SET")
+                if c in base.columns and c in advanced.columns]
+        drop = [c for c in advanced.columns
+                if c in base.columns and c not in keys and c != "MEASURE"]
+        frame = base.join(advanced.drop(drop + ["MEASURE"]), on=keys, how="left")
+        frame = frame.with_columns(pl.lit("base").alias("MEASURE"))
+    else:
+        frame = pl.concat(frames, how="diagonal")
     frame = _canon(frame)
 
     store.write_unit(LINEUP_TABLE, frame, season, "nba_api", entity,
