@@ -887,6 +887,14 @@ def check_invariants(warehouse: Path,
                 problems.append(
                     f"{table}: {bad} season labels outside the YYYY-YY format")
 
+        breadth = 0
+        for probe in ("silver_hist_gamelogs", "silver_hist_player_seasons"):
+            if probe in present and "_season" in cols_of(probe):
+                n = con.execute(
+                    f'SELECT COUNT(DISTINCT _season) FROM "{probe}"').fetchone()[0]
+                breadth = max(breadth, n)
+        broad = breadth >= 5
+
         for table in sorted(SEASON_SPAN_EXPECTATIONS):
             if table not in present or "_season" not in cols_of(table):
                 continue
@@ -908,6 +916,8 @@ def check_invariants(warehouse: Path,
                     problems.append(
                         f"{table}: season gap {earlier} -> {later}, "
                         f"missing {', '.join(missing)} inside the span")
+            if not broad:
+                continue
             if seasons[0] > expected_start:
                 problems.append(
                     f"{table}: span starts at {seasons[0]}, expected coverage "

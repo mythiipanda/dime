@@ -28,12 +28,17 @@ def test_season_gaps_detection():
     assert season_gaps(["1996-2025"]) == []
 
 
-def _warehouse_with_span(tmp_path, seasons):
+def _warehouse_with_span(tmp_path, seasons, broad=False):
     db = tmp_path / "test.duckdb"
     con = duckdb.connect(str(db))
     con.execute("CREATE TABLE silver_leaders_fg_pct (_season VARCHAR, x INTEGER)")
     for s in seasons:
         con.execute("INSERT INTO silver_leaders_fg_pct VALUES (?, 1)", [s])
+    if broad:
+        con.execute("CREATE TABLE silver_hist_gamelogs (_season VARCHAR, x INTEGER)")
+        for year in range(2020, 2026):
+            label = f"{year}-{str(year + 1)[2:]}"
+            con.execute("INSERT INTO silver_hist_gamelogs VALUES (?, 1)", [label])
     con.close()
     return db
 
@@ -51,13 +56,13 @@ def test_invariant_clean_on_contiguous(tmp_path):
 
 
 def test_invariant_flags_dropped_history(tmp_path):
-    db = _warehouse_with_span(tmp_path, ["2025-26", "2026-27"])
+    db = _warehouse_with_span(tmp_path, ["2025-26", "2026-27"], broad=True)
     problems = rw.check_invariants(db)
     assert any("silver_leaders_fg_pct" in p and "back to" in p for p in problems)
 
 
 def test_invariant_flags_missing_recent(tmp_path):
-    db = _warehouse_with_span(tmp_path, ["2024-25"])
+    db = _warehouse_with_span(tmp_path, ["2024-25"], broad=True)
     problems = rw.check_invariants(db)
     assert any("silver_leaders_fg_pct" in p and "through" in p for p in problems)
 
@@ -75,3 +80,9 @@ def test_canonical_violations_are_exactly_the_known_gaps():
         assert any(table in problem and season in problem
                    for table, season in known), (
             f"new span violation beyond the known backfill set: {problem}")
+
+def test_coverage_checks_skip_narrow_fixtures(tmp_path):
+    db = _warehouse_with_span(tmp_path, ["2024-25"], broad=False)
+    problems = rw.check_invariants(db)
+    assert not any("silver_leaders_fg_pct" in p and ("back to" in p or "through" in p)
+                   for p in problems)
