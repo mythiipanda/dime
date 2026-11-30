@@ -577,6 +577,13 @@ COVERAGE_PAIRS = [
 ]
 COVERAGE_MIN_RATIO = 0.9
 
+SEASON_DERIVATION_PARITY = {
+    "silver_stints": "silver_hist_possessions",
+    "silver_wowy_derived": "silver_stints",
+    "silver_on_off_derived": "silver_on_off",
+    "silver_four_factors": "silver_boxscores",
+}
+
 SEASON_FORMAT_TABLES = [
     "silver_boxscores", "silver_team_games", "silver_stints", "silver_shots",
     "silver_hist_shots", "silver_hist_possessions", "silver_hist_gamelogs",
@@ -887,6 +894,21 @@ def check_invariants(warehouse: Path) -> list[str]:
                     problems.append(
                         f"{cov_t}: season {season} covers {cov_games} distinct games "
                         f"vs {ref_games} in {ref_t} — partial coverage")
+
+        for child, parent in sorted(SEASON_DERIVATION_PARITY.items()):
+            if child not in present or parent not in present:
+                continue
+            if "_season" not in cols_of(child) or "_season" not in cols_of(parent):
+                continue
+            parent_max = con.execute(
+                f'SELECT MAX(_season) FROM "{parent}"').fetchone()[0]
+            child_max = con.execute(
+                f'SELECT MAX(_season) FROM "{child}"').fetchone()[0]
+            if parent_max and (not child_max or child_max < parent_max):
+                problems.append(
+                    f"{child}: latest season {child_max or 'none'} lags "
+                    f"{parent} at {parent_max} — the source data carries it, "
+                    "so the derivation silently dropped a season")
 
         return problems
     finally:
