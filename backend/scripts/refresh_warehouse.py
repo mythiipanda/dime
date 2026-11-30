@@ -411,6 +411,7 @@ def check_currency(warehouse: Path, season: str, completed: str) -> tuple[bool, 
 
 
 UNIQUENESS_KEYS = {
+    "silver_boxscores": "(GAME_ID, PLAYER_ID)",
     "silver_shots": "(GAME_ID, GAME_EVENT_ID)",
     "silver_team_games": "(Team_ID, Game_ID)",
     "silver_combine": "(PLAYER_NAME, _season)",
@@ -441,6 +442,14 @@ COVERAGE_PAIRS = [
     ("silver_boxscores", "GAME_ID", "silver_team_games", "Game_ID"),
 ]
 COVERAGE_MIN_RATIO = 0.9
+
+SEASON_FORMAT_TABLES = [
+    "silver_boxscores", "silver_team_games", "silver_stints", "silver_shots",
+    "silver_hist_shots", "silver_hist_possessions", "silver_hist_gamelogs",
+    "silver_player_gamelogs",
+]
+POSS_SUM_MIN = 50.0
+POSS_SUM_MAX = 160.0
 
 INVARIANT_WARN_ONLY: list[tuple[str, str]] = []
 
@@ -494,9 +503,16 @@ def check_invariants(warehouse: Path) -> list[str]:
     try:
         present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
         problems: list[str] = []
+        table_cols = {
+            t: {r[0] for r in con.execute(f'DESCRIBE "{t}"').fetchall()}
+            for t in present
+        }
+
+        def cols_of(table: str) -> set[str]:
+            return table_cols.get(table, set())
 
         for table, game_col in sorted(DENSITY_TABLES.items()):
-            if table not in present:
+            if table not in present or "_season" not in cols_of(table):
                 continue
             rows = con.execute(
                 f'SELECT _season, COUNT(*) * 1.0 / COUNT(DISTINCT "{game_col}"), '
@@ -528,7 +544,7 @@ def check_invariants(warehouse: Path) -> list[str]:
                     problems.append(f"{table}: {n} rows with NULL {c}")
 
         for table, (team_col, bound) in sorted(GP_BOUNDS.items()):
-            if table not in present:
+            if table not in present or "_season" not in cols_of(table):
                 continue
             rows = con.execute(
                 f'SELECT _season, "{team_col}", COUNT(*) c FROM "{table}" '
@@ -540,8 +556,91 @@ def check_invariants(warehouse: Path) -> list[str]:
                     f"{table}: {team} has {c} rows in {season} — over the "
                     f"{bound}-game bound, count inflation")
 
+        for table in sorted(SEASON_FORMAT_TABLES):
+            if table not in present or "_season" not in cols_of(table):
+                continue
+            bad = con.execute(
+                f'SELECT COUNT(DISTINCT _season) FROM "{table}" '
+                "WHERE _season !~ '^[0-9]{4}-[0-9]{2}$'").fetchone()[0]
+            if bad:
+                problems.append(
+                    f"{table}: {bad} season labels outside the YYYY-YY format")
+
+        bs_cols = cols_of("silver_boxscores")
+        tg_cols = cols_of("silver_team_games")
+        if {"GAME_ID", "TEAM_ID", "points"} <= bs_cols and {"Game_ID", "Team_ID", "PTS"} <= tg_cols:
+            mismatches = con.execute(
+                "SELECT COUNT(*) FROM ("
+                "SELECT bs.GAME_ID, bs.TEAM_ID, SUM(bs.points) ppts, MAX(tg.PTS) tpts "
+                'FROM silver_boxscores bs JOIN silver_team_games tg '
+                'ON tg."Game_ID" = bs.GAME_ID AND tg."Team_ID" = bs.TEAM_ID '
+                "GROUP BY bs.GAME_ID, bs.TEAM_ID) z WHERE ppts != tpts").fetchone()[0]
+            if mismatches:
+                problems.append(
+                    f"silver_boxscores: {mismatches} team-games where summed player "
+                    "points diverge from silver_team_games PTS — scoring answers corrupt")
+
+        stints_cols = cols_of("silver_stints")
+        if {"game_id", "home_team_id", "away_team_id", "poss_home", "poss_away"} <= stints_cols:
+            out_of_range = con.execute(
+                "SELECT COUNT(*) FROM ("
+                "SELECT game_id, home_team_id tid, SUM(poss_home) p "
+                "FROM silver_stints GROUP BY game_id, home_team_id "
+                "UNION ALL "
+                "SELECT game_id, away_team_id, SUM(poss_away) "
+                "FROM silver_stints GROUP BY game_id, away_team_id"
+                f") z WHERE p < {POSS_SUM_MIN} OR p > {POSS_SUM_MAX}").fetchone()[0]
+            if out_of_range:
+                problems.append(
+                    f"silver_stints: {out_of_range} team-games with possession sums "
+                    f"outside [{POSS_SUM_MIN:.0f}, {POSS_SUM_MAX:.0f}] — count inflation or loss")
+        if "duration_sec" in stints_cols:
+            negative = con.execute(
+                "SELECT COUNT(*) FROM silver_stints WHERE duration_sec < 0").fetchone()[0]
+            if negative:
+                problems.append(
+                    f"silver_stints: {negative} rows with negative duration_sec")
+
+        cap_cols = cols_of("silver_cap_history")
+        if {"salary_cap", "luxury_tax", "apron_1", "apron_2"} <= cap_cols:
+            disordered = con.execute(
+                "SELECT COUNT(*) FROM silver_cap_history WHERE NOT ("
+                "salary_cap < luxury_tax AND luxury_tax <= apron_1 AND apron_1 < apron_2)"
+            ).fetchone()[0]
+            if disordered:
+                problems.append(
+                    f"silver_cap_history: {disordered} seasons violate "
+                    "cap < tax <= apron1 < apron2 ordering")
+
+        contract_cols = cols_of("silver_contracts")
+        if "SALARY" in contract_cols:
+            negative = con.execute(
+                "SELECT COUNT(*) FROM silver_contracts WHERE SALARY < 0").fetchone()[0]
+            if negative:
+                problems.append(
+                    f"silver_contracts: {negative} rows with negative SALARY")
+
+        if "Game_ID" in tg_cols:
+            bad_ids = con.execute(
+                'SELECT COUNT(DISTINCT "Game_ID") FROM silver_team_games '
+                'WHERE length("Game_ID") != 10').fetchone()[0]
+            if bad_ids:
+                problems.append(
+                    f"silver_team_games: {bad_ids} game ids outside the 10-character format")
+
+        if "PLAYER_ID" in bs_cols:
+            bad_players = con.execute(
+                "SELECT COUNT(*) FROM silver_boxscores "
+                "WHERE PLAYER_ID IS NULL OR PLAYER_ID <= 0").fetchone()[0]
+            if bad_players:
+                problems.append(
+                    f"silver_boxscores: {bad_players} rows with missing or "
+                    "non-positive PLAYER_ID")
+
         for cov_t, cov_g, ref_t, ref_g in COVERAGE_PAIRS:
             if cov_t not in present or ref_t not in present:
+                continue
+            if "_season" not in cols_of(cov_t) or "_season" not in cols_of(ref_t):
                 continue
             ref_rows = dict(con.execute(
                 f'SELECT _season, COUNT(DISTINCT "{ref_g}") FROM "{ref_t}" '
