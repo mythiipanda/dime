@@ -4,7 +4,7 @@ import unicodedata as _ud
 
 from langchain_core.tools import tool
 
-from ...contracts import contract_details, match_record, normalize_name, salary_records
+from ...contracts import RecordMatcher, contract_details, match_record, normalize_name, salary_records
 from .._core import coerce_team_id
 from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money
 from .cba_cap import _salary_vintage
@@ -208,9 +208,10 @@ def _contract_fitted(cap: list, by_name: dict, min_gp: int,
     fitted = []
     production = [{'PLAYER_NAME': r[0], 'TEAM': r[1], 'PLAYER_ID': r[9], 'production': r}
                   for r in by_name.values()]
+    matcher = RecordMatcher(production)
     for contract in cap:
         player, team, salary = contract['PLAYER_NAME'], contract['TEAM'], contract['salary']
-        match = match_record(production, player, contract.get('PLAYER_ID'), team)
+        match = matcher.match(player, contract.get('PLAYER_ID'), team)
         if match is None:
             continue
         _, lteam, gp, pts, reb, ast, stl, blk, tov = match['production'][:9]
