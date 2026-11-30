@@ -268,13 +268,22 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
         const stormScale = 1 + Math.min(3, Math.floor(nimLaneGate.throttleFraction * 6));
         const scaledWindowMs = retryWindowMs * stormScale;
         await nimLaneGate.acquire();
+        let held = true;
         try {
             const retryDeadline = Date.now() + scaledWindowMs;
             for (let attempt = 0; ; attempt++) {
                 const res = await realFetch(input, init);
                 nimLaneGate.recordOutcome(res.status);
                 if ((res.status === 429 || res.status === 503) && Date.now() < retryDeadline) {
-                    await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                    const retryAfter = Number(res.headers.get("retry-after"));
+                    const backoffMs = Number.isFinite(retryAfter) && retryAfter > 0
+                        ? retryAfter * 1000 + Math.random() * 500
+                        : Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750;
+                    nimLaneGate.release();
+                    held = false;
+                    await sleep(backoffMs);
+                    await nimLaneGate.acquire();
+                    held = true;
                     continue;
                 }
                 if (res.status === 429 || res.status === 503) {
@@ -286,7 +295,8 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
             }
         }
         finally {
-            nimLaneGate.release();
+            if (held)
+                nimLaneGate.release();
         }
     };
 }
