@@ -815,6 +815,218 @@ def check_declared_tables(warehouse: Path,
         con.close()
 
 
+def check_salary_team_attribution(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if not {"silver_salaries", "silver_transactions"} <= present:
+        return problems
+    sal_cols = {r[0] for r in con.execute('DESCRIBE "silver_salaries"').fetchall()}
+    txn_cols = {r[0] for r in con.execute('DESCRIBE "silver_transactions"').fetchall()}
+    if not {"TEAM", "PLAYER_NAME", "_season"} <= sal_cols:
+        return problems
+    if not {"txn_date", "txn_type", "team_id"} <= txn_cols:
+        return problems
+    from shared.contracts import canonical_team_abbr, normalize_name
+    from shared.tools._core import _STATIC_TEAMS
+    team_abbr = {tid: abbr for abbr, _full, tid in _STATIC_TEAMS}
+    sal_rows = con.execute(
+        "SELECT PLAYER_NAME, PLAYER_ID, TEAM, ROW_KIND, SALARY, _season"
+        " FROM silver_salaries").fetchall() if "SALARY" in sal_cols else []
+    if not sal_rows:
+        return problems
+    latest = max(str(r[5] or "") for r in sal_rows)
+    roster = [r for r in sal_rows
+              if str(r[5] or "") == latest
+              and str(r[3] or "roster") == "roster"]
+    if not roster:
+        return problems
+    txn_rows = con.execute(
+        "SELECT player, player_id, team, team_id, txn_type, txn_date"
+        " FROM silver_transactions ORDER BY txn_date").fetchall()
+    pid_key = lambda v: str(v).strip() if v is not None else ""
+    txn_by_pid: dict[str, list] = {}
+    txn_by_name: dict[str, list] = {}
+    for player, pid, team, tid, ttype, tdate in txn_rows:
+        abbr = team_abbr.get(int(tid)) if tid is not None else None
+        if abbr is None:
+            continue
+        entry = (str(ttype or ""), str(tdate or ""), abbr)
+        k = pid_key(pid)
+        if k and k != "None":
+            txn_by_pid.setdefault(k, []).append(entry)
+        slug = str(player or "").replace("-", "").lower()
+        if slug:
+            txn_by_name.setdefault(slug, []).append(entry)
+    affirming = {"signing", "trade"}
+    findings = []
+    for name, pid, team, _kind, salary, _season in roster:
+        entries = txn_by_pid.get(pid_key(pid))
+        if entries is None:
+            entries = txn_by_name.get(normalize_name(name), [])
+        if not entries:
+            continue
+        row_team = canonical_team_abbr(team)
+        linked = {canonical_team_abbr(a) for _t, _d, a in entries}
+        if row_team in linked:
+            continue
+        affirmed = [(d, a) for t, d, a in entries if t.lower() in affirming]
+        if not affirmed:
+            continue
+        affirmed.sort()
+        latest_date, latest_team = affirmed[-1]
+        amount = f" ${float(salary):,.0f}" if salary is not None else ""
+        findings.append(
+            f"{name} roster row {row_team}{amount} — no transaction ever links"
+            f" the player to {row_team}; latest team-affirming transaction"
+            f" places them with {canonical_team_abbr(latest_team)} ({latest_date})")
+    for f in sorted(set(findings)):
+        problems.append(f"silver_salaries: team-attribution skew — {f}")
+    return problems
+
+
+
+TEAM_TRICODES_30 = frozenset({
+    "ATL", "BKN", "BOS", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW",
+    "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK",
+    "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS",
+})
+
+TEAM_IDS_30 = frozenset({
+    1610612737, 1610612751, 1610612738, 1610612766, 1610612741, 1610612739,
+    1610612742, 1610612743, 1610612765, 1610612744, 1610612745, 1610612754,
+    1610612746, 1610612747, 1610612763, 1610612748, 1610612749, 1610612750,
+    1610612740, 1610612752, 1610612760, 1610612753, 1610612755, 1610612756,
+    1610612757, 1610612758, 1610612759, 1610612761, 1610612762, 1610612764,
+})
+
+
+def check_money_value_invariants(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    for table in ("silver_salaries", "silver_contracts"):
+        if table not in present:
+            continue
+        cols = {r[0]: str(r[1]) for r in con.execute(
+            f'DESCRIBE "{table}"').fetchall()}
+        money = [c for c in cols
+                 if c in ("CAP_HIT", "GUARANTEED", "SALARY")
+                 or c.startswith("SALARY_")]
+        for c in sorted(money):
+            ctype = cols[c].upper()
+            if not any(k in ctype for k in ("DOUBLE", "FLOAT", "DECIMAL",
+                                            "BIGINT", "INTEGER", "HUGEINT")):
+                continue
+            n = con.execute(
+                f'SELECT COUNT(*) FROM "{table}" WHERE "{c}" IS NOT NULL'
+                f' AND ("{c}" < 0 OR isnan("{c}"::DOUBLE) OR isinf("{c}"::DOUBLE))'
+            ).fetchone()[0]
+            if n:
+                examples = con.execute(
+                    f'SELECT "{c}" FROM "{table}" WHERE "{c}" IS NOT NULL'
+                    f' AND ("{c}" < 0 OR isnan("{c}"::DOUBLE) OR isinf("{c}"::DOUBLE))'
+                    f" LIMIT 3").fetchall()
+                problems.append(
+                    f"{table}: {n} rows with negative/NaN/infinite {c}"
+                    " — salary and cap-hit values must be non-negative finite"
+                    f" (examples: {[r[0] for r in examples]})")
+    return problems
+
+
+def check_draft_pick_invariants(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "silver_future_picks" not in present:
+        return problems
+    cols = {r[0] for r in con.execute('DESCRIBE "silver_future_picks"').fetchall()}
+    if not {"DRAFT_YEAR", "ROUND", "ORIG_TEAM"} <= cols:
+        return problems
+    n = con.execute(
+        'SELECT COUNT(*) FROM silver_future_picks WHERE "ROUND" IS NULL'
+        ' OR "ROUND" NOT IN (1, 2)').fetchone()[0]
+    if n:
+        problems.append(
+            f"silver_future_picks: {n} rows with ROUND outside {{1, 2}}"
+            " — NBA drafts have exactly two rounds")
+    rows = con.execute(
+        "SELECT DISTINCT ORIG_TEAM FROM silver_future_picks"
+        " WHERE ORIG_TEAM IS NOT NULL").fetchall()
+    bad = sorted(str(r[0]) for r in rows if str(r[0]) not in TEAM_TRICODES_30)
+    if bad:
+        problems.append(
+            "silver_future_picks: ORIG_TEAM values outside the canonical"
+            f" 30-team tricodes: {bad[:6]}")
+    null_orig = con.execute(
+        "SELECT COUNT(*) FROM silver_future_picks WHERE ORIG_TEAM IS NULL"
+    ).fetchone()[0]
+    if null_orig:
+        problems.append(
+            f"silver_future_picks: {null_orig} rows with NULL ORIG_TEAM")
+    total_dups = con.execute(
+        'SELECT COUNT(*) FROM (SELECT DRAFT_YEAR, "ROUND", ORIG_TEAM'
+        " FROM silver_future_picks GROUP BY 1, 2, 3 HAVING COUNT(*) > 1) q"
+    ).fetchone()[0]
+    if total_dups:
+        dups = con.execute(
+            'SELECT DRAFT_YEAR, "ROUND", ORIG_TEAM, COUNT(*) c'
+            " FROM silver_future_picks GROUP BY 1, 2, 3 HAVING c > 1"
+            " ORDER BY c DESC LIMIT 3").fetchall()
+        problems.append(
+            f"silver_future_picks: {total_dups} duplicate (DRAFT_YEAR, ROUND,"
+            " ORIG_TEAM) pick keys — a franchise holds at most one of its own"
+            f" pick per round (worst: {dups})")
+    if "HELD_BY" in cols:
+        vals = [r[0] for r in con.execute(
+            'SELECT DISTINCT "HELD_BY" FROM silver_future_picks'
+            ' WHERE "HELD_BY" IS NOT NULL').fetchall()]
+        bad_holders: dict[str, list[str]] = {}
+        for v in vals:
+            invalid = [seg for seg in str(v).split(";")
+                       if seg not in TEAM_TRICODES_30]
+            for seg in invalid:
+                bad_holders.setdefault(seg, []).append(str(v))
+        if bad_holders:
+            detail = "; ".join(
+                f"'{seg}' in [{', '.join(sorted(set(v))[:3])}]"
+                for seg, v in sorted(bad_holders.items())[:4])
+            problems.append(
+                "silver_future_picks: HELD_BY values with non-canonical team"
+                " segments (semicolon-joined holder lists must carry only"
+                f" 30-team tricodes): {detail}")
+    return problems
+
+
+def check_team_identity_invariants(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    for table in ("silver_rosters", "silver_standings"):
+        if table not in present:
+            continue
+        cols = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+        for col in sorted(c for c in cols
+                          if c in ("TEAM", "TEAM_ABBREVIATION", "TEAM_ABBR")):
+            rows = con.execute(
+                f'SELECT DISTINCT "{col}" FROM "{table}" WHERE "{col}" IS NOT NULL'
+            ).fetchall()
+            bad = sorted({str(r[0]) for r in rows
+                          if str(r[0]) not in TEAM_TRICODES_30})
+            if bad:
+                problems.append(
+                    f"{table}: {col} values outside the canonical 30-team"
+                    f" tricodes: {bad[:6]}")
+        for col in sorted(c for c in cols if c in ("TEAM_ID", "TeamID")):
+            rows = con.execute(
+                f'SELECT DISTINCT "{col}" FROM "{table}" WHERE "{col}" IS NOT NULL'
+            ).fetchall()
+            bad_ids = sorted({int(r[0]) for r in rows
+                              if int(r[0]) not in TEAM_IDS_30})
+            if bad_ids:
+                problems.append(
+                    f"{table}: {col} values outside the 30 franchise ids"
+                    f" (franchise-stable across relocations): {bad_ids[:6]}")
+    return problems
+
+
+
 def check_invariants(warehouse: Path,
                      declared: list[str] | None = None) -> list[str]:
     import duckdb
@@ -1599,6 +1811,11 @@ def check_invariants(warehouse: Path,
         check_entity_resolution(
             team_facts, build_dim(team_dim_sources, "tid"), "tid", "team")
 
+
+        problems.extend(check_salary_team_attribution(con))
+        problems.extend(check_money_value_invariants(con))
+        problems.extend(check_draft_pick_invariants(con))
+        problems.extend(check_team_identity_invariants(con))
 
         from totals_consistency import (
             check_player_min_consistency,

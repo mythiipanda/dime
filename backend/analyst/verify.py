@@ -85,6 +85,7 @@ def run():
                         ("cap-steer-text", "cap-steer-text.test.mjs"),
                         ("compile-link-funnel", "compile-link-funnel.test.mjs"),
                         ("failure-kind", "failure-kind.test.mjs"),
+                        ("run-lifecycle", "run-lifecycle.test.mjs"),
                         ("inventory-boot", "inventory-boot.test.mjs"),
                         ("narrated-submit", "narrated-submit.test.mjs"),
                         ("retry-schedule", "retry-schedule.test.mjs"),

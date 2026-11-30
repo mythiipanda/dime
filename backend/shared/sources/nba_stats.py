@@ -1,5 +1,9 @@
 
+import os
+import threading
+import time
 from typing import Any
+
 import polars as pl
 
 from ..config import settings
@@ -289,11 +293,22 @@ def hustle(scope: str, season: str) -> FetchResult:
 
     return safe(SOURCE, season, run)
 
+_COMBINE_CACHE: dict[str, tuple[float, FetchResult]] = {}
+_COMBINE_CACHE_LOCK = threading.Lock()
+_COMBINE_TTL_S = float(os.environ.get("DIME_COMBINE_CACHE_TTL_S", "3600"))
+
+
 def combine(season: str) -> FetchResult:
     from nba_api.stats.endpoints import (
         DraftCombinePlayerAnthro,
         DraftCombineSpotShooting,
     )
+
+    now = time.monotonic()
+    with _COMBINE_CACHE_LOCK:
+        hit = _COMBINE_CACHE.get(season)
+        if hit and now - hit[0] < _COMBINE_TTL_S:
+            return hit[1]
 
     def run() -> pl.DataFrame:
         kw = {"season_year": season, "timeout": _t()}
@@ -305,7 +320,16 @@ def combine(season: str) -> FetchResult:
         except Exception:
             return a
 
-    return safe(SOURCE, season, run)
+    res = safe(SOURCE, season, run)
+    if res.ok and res.frame.height > 0:
+        with _COMBINE_CACHE_LOCK:
+            _COMBINE_CACHE[season] = (time.monotonic(), res)
+    return res
+
+
+def _reset_combine_cache_for_tests() -> None:
+    with _COMBINE_CACHE_LOCK:
+        _COMBINE_CACHE.clear()
 
 def team_roster(team_id: int, season: str) -> FetchResult:
     from nba_api.stats.endpoints import CommonTeamRoster

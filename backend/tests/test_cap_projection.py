@@ -248,6 +248,140 @@ def test_trade_in_adds_contract_schedule_in_trade_season_and_forward():
     assert block(out, "2029-30")["pay_after"] == 12_000_000
 
 
+def test_acquired_contract_trade_out_composes_across_seasons():
+    con = memory_con()
+    try:
+        out = project(con, [
+            {"kind": "trade_in", "player": "Charlie", "season": "2026-27"},
+            {"kind": "trade_out", "player": "Charlie", "season": "2027-28"},
+        ])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert block(out, "2026-27")["pay_after"] == 42_000_000
+    assert block(out, "2027-28")["pay_after"] == 30_000_000
+    assert block(out, "2028-29")["pay_after"] == 30_000_000
+    assert block(out, "2029-30")["pay_after"] == 0
+    assert "Charlie" in rows_of(out, "2026-27")
+    for season in ("2027-28", "2028-29", "2029-30"):
+        assert "Charlie" not in rows_of(out, season)
+
+
+def test_scenario_signing_then_waive_produces_exact_dead_money():
+    con = memory_con()
+    try:
+        out = project(con, [
+            {"kind": "signing", "player": "Demo Wing", "amount": 12_000_000,
+             "years": 2, "season": "2026-27"},
+            {"kind": "waive", "player": "Demo Wing", "season": "2027-28"},
+        ])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert block(out, "2026-27")["pay_after"] == 42_000_000
+    assert block(out, "2027-28")["pay_after"] == 42_000_000
+    assert block(out, "2028-29")["pay_after"] == 30_000_000
+    assert "Demo Wing" in rows_of(out, "2026-27")
+    assert "Demo Wing" not in rows_of(out, "2027-28")
+    waive = [effect for effect in block(out, "2027-28")["effects"]
+             if effect["kind"] == "waive" and effect["delta"] > 0]
+    assert waive and waive[0]["delta"] == 12_000_000
+    assert waive[0]["exactness"] == "exact"
+
+
+def test_scenario_signing_then_trade_out_removes_the_contract():
+    con = memory_con()
+    try:
+        out = project(con, [
+            {"kind": "signing", "player": "Demo Wing", "amount": 12_000_000,
+             "years": 2, "season": "2026-27"},
+            {"kind": "trade_out", "player": "Demo Wing", "season": "2027-28"},
+        ])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert block(out, "2026-27")["pay_after"] == 42_000_000
+    assert block(out, "2027-28")["pay_after"] == 30_000_000
+    assert block(out, "2028-29")["pay_after"] == 30_000_000
+    assert "Demo Wing" in rows_of(out, "2026-27")
+    for season in ("2027-28", "2028-29"):
+        assert "Demo Wing" not in rows_of(out, season)
+
+
+def test_acquired_contract_then_waive_composes_dead_money():
+    con = memory_con()
+    try:
+        out = project(con, [
+            {"kind": "trade_in", "player": "Charlie", "season": "2026-27"},
+            {"kind": "waive", "player": "Charlie", "season": "2027-28"},
+        ])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert block(out, "2026-27")["pay_after"] == 42_000_000
+    assert block(out, "2027-28")["pay_after"] == 42_000_000
+    assert block(out, "2028-29")["pay_after"] == 42_000_000
+    assert block(out, "2029-30")["pay_after"] == 12_000_000
+    assert "Charlie" in rows_of(out, "2026-27")
+    for season in ("2027-28", "2028-29", "2029-30"):
+        assert "Charlie" not in rows_of(out, season)
+
+
+def test_future_extension_is_terminated_with_an_outgoing_trade():
+    con = memory_con()
+    try:
+        out = project(con, [
+            {"kind": "extend", "player": "Alpha", "years": 2,
+             "first_year_amount": 25_000_000, "season": "2026-27"},
+            {"kind": "trade_out", "player": "Alpha", "season": "2027-28"},
+        ])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert block(out, "2027-28")["pay_after"] == 10_000_000
+    assert block(out, "2028-29")["pay_after"] == 10_000_000
+    assert block(out, "2029-30")["pay_after"] == 0
+    assert "Alpha" not in rows_of(out, "2029-30")
+
+
+def test_outgoing_resolution_uses_unique_prefix_only_in_scenario_team_context():
+    rows = [
+        ("Alpha Prime", "TST", 1, 10_000_000,
+         10_000_000, None, None, None, None, None, None, None),
+        ("Alpha Power", "OTH", 2, 20_000_000,
+         20_000_000, None, None, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [{"kind": "trade_out", "player": "Alpha P", "season": "2026-27"}])
+        non_prefix = project(con, [{"kind": "trade_out", "player": "Prime", "season": "2026-27"}])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert block(out, "2026-27")["pay_after"] == 0
+    assert non_prefix["errors"]
+    assert "could not match Prime on TST" in non_prefix["errors"][0]["error"]
+
+
+def test_outgoing_resolution_fails_closed_on_ambiguous_prefix():
+    rows = [
+        ("Alpha Prime", "TST", 1, 10_000_000,
+         10_000_000, None, None, None, None, None, None, None),
+        ("Alpha Power", "TST", 2, 10_000_000,
+         10_000_000, None, None, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [{"kind": "trade_out", "player": "Alpha P", "season": "2026-27"}])
+    finally:
+        con.close()
+    assert out["errors"]
+    assert "ambiguous on TST" in out["errors"][0]["error"]
+    assert block(out, "2026-27")["pay_after"] == 20_000_000
+    assert "Alpha Prime" in rows_of(out, "2026-27")
+    assert "Alpha Power" in rows_of(out, "2026-27")
+
+
 def test_future_trade_applies_only_from_its_season():
     con = memory_con()
     try:
