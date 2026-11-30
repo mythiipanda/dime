@@ -414,6 +414,38 @@ def _clutch_team_row(row: dict[str, Any]) -> dict[str, Any]:
             **_clutch_row_common(row)}
 
 
+
+def _clutch_league_board(rows: list[dict[str, Any]], min_fga: float,
+                         limit: int) -> tuple[list[dict[str, Any]], int]:
+    pool = []
+    for r in rows:
+        try:
+            fga = float(r.get("FGA") or 0)
+        except (TypeError, ValueError):
+            continue
+        if fga < min_fga:
+            continue
+        try:
+            fta = float(r.get("FTA") or 0)
+            pts = float(r.get("PTS") or 0)
+        except (TypeError, ValueError):
+            continue
+        denom = 2.0 * (fga + 0.44 * fta)
+        ts = round(pts / denom, 3) if denom > 0 else 0.0
+        pool.append({
+            "PLAYER_NAME": r.get("PLAYER_NAME"),
+            "PLAYER_ID": r.get("PLAYER_ID"),
+            "TEAM": r.get("TEAM_ABBREVIATION"),
+            "GP": r.get("GP"),
+            "FGA": int(fga),
+            "FTA": int(fta),
+            "PTS": int(pts),
+            "TS_PCT": ts,
+        })
+    pool.sort(key=lambda d: (-d["TS_PCT"], -d["FGA"]))
+    return pool[:limit], len(pool)
+
+
 def _clutch_slim(scope: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     shape = _clutch_team_row if scope == "team" else _clutch_player_row
     return sorted((shape(r) for r in rows),
@@ -449,18 +481,55 @@ def _clutch_team_abbr(value: object) -> str | None:
     return None
 
 
-@tool(description='Clutch stats (last 5 min, margin 5 or less), player or team scope. '
-                  'For league-wide clutch leaderboards or qualifying counts, run one '
-                  'sql_exec GROUP BY over silver_clutch with GROUP_SET=\'Players\' '
-                  '(the table multiplexes group sets) — never loop this tool per player.')
+@tool(description='Clutch stats (last 5 min, margin 5 or less). scope="league" '
+                  'returns the league-wide clutch leaderboard with canonical true '
+                  'shooting (PTS / (2 * (FGA + 0.44 * FTA))), min_fga qualification '
+                  'cutoff, ties broken by FGA, and pool_size — use it for any '
+                  '"most efficient clutch scorer" or qualifying-count ask instead '
+                  'of hand-computing in sql_exec. Player or team scope for single '
+                  'entities; never loop per player.')
 def get_clutch(scope: str = "player", season: str | None = None,
                player: str = "",
                clutch_seconds: int = _CLUTCH_SECONDS_DEFAULT,
                clutch_margin: int = _CLUTCH_MARGIN_DEFAULT,
-               season_type: str = _CLUTCH_SEASON_TYPE_DEFAULT
+               season_type: str = _CLUTCH_SEASON_TYPE_DEFAULT,
+               min_fga: float = 0, limit: int = 30
                ) -> dict[str, Any]:
     pkg = _pkg()
     season = pkg.resolve_season(season)
+
+    if str(scope).lower().startswith("league"):
+        try:
+            con = pkg.store.connect(read_only=True)
+        except Exception as exc:
+            return {"tool": "get_clutch", "ok": False, "rows": [],
+                    "error": f"warehouse unavailable: {exc}"[:240]}
+        try:
+            board_rows = con.execute(
+                "SELECT PLAYER_NAME, PLAYER_ID, TEAM_ABBREVIATION, GP, FGA,"
+                " FTA, PTS FROM silver_clutch WHERE _season = ? AND"
+                " GROUP_SET = 'Players'", [season]).fetchall()
+            cols = ["PLAYER_NAME", "PLAYER_ID", "TEAM_ABBREVIATION", "GP",
+                    "FGA", "FTA", "PTS"]
+            dicts = [dict(zip(cols, r)) for r in board_rows]
+        except Exception as exc:
+            try:
+                con.close()
+            except Exception:
+                pass
+            return {"tool": "get_clutch", "ok": False, "rows": [],
+                    "error": f"silver_clutch unavailable: {exc}"[:240]}
+        try:
+            con.close()
+        except Exception:
+            pass
+        board, pool_size = _clutch_league_board(dicts, min_fga, int(limit or 30))
+        return {"tool": "get_clutch", "ok": True, "rows": board,
+                "row_count": len(board), "pool_size": pool_size,
+                "meta": {"season": season, "scope": "league",
+                         "ts_definition": "PTS / (2 * (FGA + 0.44 * FTA))",
+                         "tie_break": "higher FGA ranks first",
+                         "min_fga": min_fga}}
     scope = "team" if str(scope).lower().startswith("team") else "player"
     seconds, seconds_warning = _clutch_seconds_of(clutch_seconds)
     margin, margin_warning = _clutch_margin_of(clutch_margin)
