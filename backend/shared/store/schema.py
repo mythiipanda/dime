@@ -182,7 +182,21 @@ class WriteConflictError(TimeoutError):
         )
 
 
+_con_path_cache: dict = {}
+try:
+    import weakref as _weakref
+    _con_path_cache = _weakref.WeakKeyDictionary()
+except Exception:
+    pass
+
+
 def _connection_db_path(con) -> Path | None:
+    try:
+        cached = _con_path_cache.get(con)
+    except TypeError:
+        cached = None
+    if cached is not None:
+        return cached
     try:
         rows = con.execute("PRAGMA database_list").fetchall()
     except Exception:
@@ -191,7 +205,12 @@ def _connection_db_path(con) -> Path | None:
         for row in rows:
             file = row[2] if len(row) > 2 else None
             if file:
-                return Path(str(file))
+                result = Path(str(file))
+                try:
+                    _con_path_cache[con] = result
+                except TypeError:
+                    pass
+                return result
         return None
     except Exception:
         return None
