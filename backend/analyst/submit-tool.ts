@@ -23,7 +23,6 @@ export const answerBlockSchema = Type.Object({
     anchors: Type.Optional(Type.Array(anchorSelectorSchema))
 }, { additionalProperties: false });
 
-export type AnswerBlock = Static<typeof answerBlockSchema>;
 
 export const submitAnswerSchema = Type.Object({
     blocks: Type.Array(answerBlockSchema, { minItems: 1 }),

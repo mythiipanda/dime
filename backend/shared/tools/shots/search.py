@@ -106,7 +106,7 @@ def search_shots(
             )
         return _run_search(
             con, season, player, team, player_id, team_id, wanted_zones, folded,
-            three_only, made_filter, late_seconds, exclude_heaves, lim, group, ot, periods, late_clock,
+            three_only, made_filter, late_seconds, exclude_heaves, lim, group, ot, periods,
         )
     finally:
         con.close()
@@ -116,7 +116,7 @@ def _run_search(
     con: Any, season: str, player: str, team: str, player_id: int | None, team_id: int | None,
     wanted_zones: set[str], folded: set[int] | None, three_only: bool, made_filter: str,
     late_seconds: int | None, exclude_heaves: bool, lim: int, group: str, ot: bool,
-    periods_raw: str, late_raw: str,
+    periods_raw: str,
 ) -> dict[str, Any]:
     pkg = _pkg()
     season = pkg.resolve_season(season, "silver_shots")
