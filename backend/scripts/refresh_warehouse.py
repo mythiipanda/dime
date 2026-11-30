@@ -483,6 +483,36 @@ def dedupe_unique_tables(warehouse: Path) -> dict[str, int]:
         con.close()
 
 
+def relabel_constant_seasons(warehouse: Path) -> dict[str, int]:
+    import duckdb
+    relabels = [
+        ("silver_cap_history", "season_label", "league"),
+        ("silver_games_missed", "SEASON", "1996-2025"),
+        ("silver_hist_salaries", "SEASON", "1984-2021"),
+    ]
+    con = duckdb.connect(str(warehouse))
+    try:
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        rewritten: dict[str, int] = {}
+        for table, label_col, legacy in relabels:
+            if table not in present:
+                continue
+            have = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+            if label_col not in have or "_season" not in have:
+                continue
+            n = con.execute(
+                f'SELECT COUNT(*) FROM "{table}" WHERE _season = ?',
+                [legacy]).fetchone()[0]
+            if n:
+                con.execute(
+                    f'UPDATE "{table}" SET _season = "{label_col}" '
+                    "WHERE _season = ?", [legacy])
+                rewritten[table] = n
+        return rewritten
+    finally:
+        con.close()
+
+
 def check_uniqueness(warehouse: Path) -> list[str]:
     import duckdb
     keys = UNIQUENESS_KEYS
@@ -864,6 +894,8 @@ def main(argv: list[str] | None = None) -> int:
         fresh_hard = fresh_hard + curr_hard
         for table, dupes in dedupe_unique_tables(warehouse).items():
             print(f"  dedupe removed {dupes} duplicate rows from {table}")
+        for table, n in relabel_constant_seasons(warehouse).items():
+            print(f"  relabel migration rewrote {n} constant-label rows in {table}")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))
