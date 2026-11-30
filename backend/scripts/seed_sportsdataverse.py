@@ -41,6 +41,31 @@ def have_player_seasons(year: int) -> int:
     )
     return len(df)
 
+
+def shot_zone_basic(x, y, is_three):
+    ax = abs(x)
+    if y >= 419:
+        return "Backcourt"
+    if ax >= 220 and y <= 87.5:
+        return "Left Corner 3" if x < 0 else "Right Corner 3"
+    if is_three:
+        return "Above the Break 3"
+    if x * x + y * y <= 1600 and y <= 39:
+        return "Restricted Area"
+    if ax <= 80 and y <= 138:
+        return "In The Paint (Non-RA)"
+    return "Mid-Range"
+
+def with_zone_labels(frame):
+    if "shot_zone_basic" in frame.columns:
+        return frame
+    is3 = frame["shot_value"] == 3
+    xs = frame["x_legacy"].to_list()
+    ys = frame["y_legacy"].to_list()
+    i3 = is3.to_list()
+    labels = [shot_zone_basic(x, y, t) for x, y, t in zip(xs, ys, i3)]
+    return frame.with_columns(pl.Series("shot_zone_basic", labels))
+
 def seed_shots(year: int) -> int:
     have = have_shots(year)
     expected = EXPECTED["shots"].get(year)
@@ -51,7 +76,7 @@ def seed_shots(year: int) -> int:
         print(f"shots {label(year)}: warehouse has {have} rows vs expected "
               f"{expected}; re-seeding")
     dest = download(f"{BASE}/nba_stats_shots/shots_{year}.csv", DATA / f"shots_{year}.csv")
-    frame = pl.read_csv(dest)
+    frame = with_zone_labels(pl.read_csv(dest))
     n = len(frame)
     if expected is not None:
         assert abs(n - expected) <= expected * SHOT_TOL, (
