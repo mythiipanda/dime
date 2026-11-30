@@ -413,7 +413,12 @@ def _group_moves(moves_in: list[Any], seasons: list[str], base_season: str,
 def _contract_ledger(schedules: dict[str, dict[str, Any]]) -> ContractLedger:
     contracts = ContractLedger()
     for entry in schedules.values():
-        contracts.add_schedule(entry["player"], entry["team"], entry["salary_by_season"])
+        contracts.add_schedule(
+            entry["player"], entry["team"], entry["salary_by_season"],
+            option_years=entry.get("option_years"),
+            guaranteed=entry.get("guaranteed"),
+            protection_schedule=entry.get("protection_schedule"),
+            player_id=(entry.get("source_row") or {}).get("PLAYER_ID"))
     return contracts
 
 
