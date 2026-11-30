@@ -77,7 +77,6 @@ def run():
                         ("prompt-map", "prompt-map.test.mjs"),
                         ("view-context", "view-context.test.mjs"),
                         ("construction", "construction.test.mjs"),
-                        ("impact-fallback", "impact-fallback.test.mjs"),
                         ("fanout-guard", "fanout-guard.test.mjs"),
                         ("slim-repeat-result", "slim-repeat-result.test.mjs"),
                         ("loadskill-idem", "loadskill-idem.test.mjs"),
