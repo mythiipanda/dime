@@ -24,6 +24,7 @@ import PinButton from "@/components/dime/PinButton";
 import {
   memoToMarkdown,
   originPhrase,
+  toolLabelFor,
   undeclaredProvenance,
   type ChartSeriesPayload,
   type DimeArtifact,
@@ -113,12 +114,27 @@ function ProvenanceRow({ label, children }: { label: string; children: ReactNode
   );
 }
 
+function capabilityText(raw: string | undefined): string {
+  if (!raw) return "Not declared by the source";
+  return raw.split(/\s+\+\s+/).map(part => {
+    const label = toolLabelFor(part, "ok");
+    return label === "Ran a tool" ? part.replace(/_/g, " ") : label;
+  }).join(" + ");
+}
+
+function liveSourceText(id: string): string {
+  if (id === "nba_api") return "NBA statistics feed";
+  if (id === "basketball_reference") return "Basketball Reference";
+  if (id === "espn") return "ESPN";
+  return id.replace(/_/g, " ");
+}
+
 function ProvenanceFields({ provenance }: { provenance: DimeProvenance }) {
   const hasSources =
     provenance.liveSources.length > 0 || (provenance.liveSourceIds?.length ?? 0) > 0;
   return (
     <>
-      <ProvenanceRow label="Capability">{provenance.capability ?? "not provided"}</ProvenanceRow>
+      <ProvenanceRow label="Capability">{capabilityText(provenance.capability)}</ProvenanceRow>
       <ProvenanceRow label="Origin">{originPhrase(provenance)}</ProvenanceRow>
       {provenance.warehouseId && (
         <ProvenanceRow label="Warehouse">{provenance.warehouseId}</ProvenanceRow>
@@ -129,8 +145,8 @@ function ProvenanceFields({ provenance }: { provenance: DimeProvenance }) {
       {provenance.sql && (
         <ProvenanceRow label="SQL"><span className="break-all font-mono text-[11px]">{provenance.sql}</span></ProvenanceRow>
       )}
-      <ProvenanceRow label="Season">{provenance.season ?? "not provided"}</ProvenanceRow>
-      <ProvenanceRow label="As of">{provenance.asOf ?? "not provided"}</ProvenanceRow>
+      <ProvenanceRow label="Season">{provenance.season ?? "Not declared by the source"}</ProvenanceRow>
+      <ProvenanceRow label="As of">{provenance.asOf ?? "Not declared by the source"}</ProvenanceRow>
       <ProvenanceRow label="Live sources">
         {hasSources ? (
           <span className="flex flex-col gap-0.5">
@@ -147,7 +163,7 @@ function ProvenanceFields({ provenance }: { provenance: DimeProvenance }) {
             ))}
             {(provenance.liveSourceIds ?? []).map((id) => (
               <span key={id} className="break-all text-ink-2">
-                {id}
+                {liveSourceText(id)}
               </span>
             ))}
           </span>

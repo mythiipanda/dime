@@ -63,7 +63,7 @@ export default async function SharedScenarioPage({ params }: Params) {
     case "ok-ranked-board":
       return <SharedRankedBoardView object={state.object} token={token} />;
     case "ok-artifact":
-      return <SharedArtifactView object={state.object} artifact={state.artifact} evidence={state.evidence} capturedAt={state.captured_at} unavailable={state.unavailable} />;
+      return <SharedArtifactView object={state.object} artifact={state.artifact} evidence={state.evidence} capturedAt={state.captured_at} unavailable={state.unavailable} token={token} />;
     case "archived":
       return <SharedScenarioNotice tone="archived" kind={state.object.kind} />;
     case "not_found":

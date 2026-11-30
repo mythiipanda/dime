@@ -470,10 +470,33 @@ export function createProductServer(options: {
             throw new HttpError(404, "object not found");
         if (source.archived)
             throw new HttpError(410, "object archived");
-        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board")
-            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects — fork covers cap scenarios, trade constructions, reports and ranked boards`, source.kind)]);
+        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board" && source.kind !== "artifact_ref")
+            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects — fork covers analytical artifacts, cap scenarios, trade constructions, reports and ranked boards`, source.kind)]);
         const created = objects.fork(source, objectOwner(req));
-        json(res, { object_id: created.object_id, owner_token: created.owner_token, forked_from: source.object_id }, 201);
+        const copy = objects.get(created.object_id);
+        if (!copy)
+            throw new Error("object fork lost");
+        if (source.kind === "artifact_ref") {
+            let copied = false;
+            try {
+                copied = objects.copyArtifactSnapshot(source.object_id, copy.object_id);
+            }
+            catch (error) {
+                console.warn("artifact snapshot copy failed during fork", error);
+            }
+            if (!copied) {
+                const resolvedRef = resolveArtifactRef(source.payload);
+                if (!resolvedRef.unavailable && resolvedRef.artifact) {
+                    try {
+                        objects.writeArtifactSnapshot(copy.object_id, { artifact: resolvedRef.artifact, evidence: resolvedRef.evidence, captured_at: copy.created_at });
+                    }
+                    catch (error) {
+                        console.warn("artifact snapshot write failed during fork", error);
+                    }
+                }
+            }
+        }
+        json(res, { object_id: created.object_id, owner_token: created.owner_token, read_token: copy.read_token, forked_from: source.object_id }, 201);
     });
     const resolveThreadTranscript = async (payload: unknown) => {
         const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
@@ -512,7 +535,35 @@ export function createProductServer(options: {
             const artifact = index >= 0 && index < artifacts.length ? artifacts[index] : null;
             if (!artifact)
                 throw new Error("artifact missing");
-            const selectors = artifact && typeof artifact === "object" && Array.isArray((artifact as Record<string, unknown>).sources) ? (artifact as Record<string, unknown>).sources as { ref?: string; rows?: number[]; columns?: string[] }[] : [];
+            const artifactShape = artifact && typeof artifact === "object" ? artifact as Record<string, unknown> : {};
+            let selectors = Array.isArray(artifactShape.sources) ? artifactShape.sources as { ref?: string; rows?: number[]; columns?: string[] }[] : [];
+            if (selectors.length === 0 && typeof artifactShape.sourceRef === "string") {
+                const mergedSelectors: { ref?: string; rows?: number[]; columns?: string[] }[] = [];
+                const addSelector = (ref: unknown, row: unknown, columns: unknown) => {
+                    if (typeof ref !== "string" || typeof row !== "number" || !Number.isInteger(row) || row < 0)
+                        return;
+                    const cols = Array.isArray(columns) ? columns.filter((column): column is string => typeof column === "string") : [];
+                    const existing = mergedSelectors.find(selector => selector.ref === ref);
+                    if (!existing) {
+                        mergedSelectors.push({ ref, rows: [row], columns: cols });
+                        return;
+                    }
+                    existing.rows = [...new Set([...(existing.rows ?? []), row])];
+                    existing.columns = [...new Set([...(existing.columns ?? []), ...cols])];
+                };
+                const metricColumns = (value: unknown) => [
+                    ...((value as Record<string, unknown>)?.nameColumn ? [(value as Record<string, unknown>).nameColumn] : []),
+                    ...((value as Record<string, unknown>)?.teamColumn ? [(value as Record<string, unknown>).teamColumn] : []),
+                    ...(Array.isArray((value as Record<string, unknown>)?.metrics) ? ((value as Record<string, unknown>).metrics as Record<string, unknown>[]).map(metric => metric.column) : []),
+                    ...(Array.isArray((value as Record<string, unknown>)?.fields) ? ((value as Record<string, unknown>).fields as Record<string, unknown>[]).map(field => field.column) : []),
+                ];
+                addSelector(artifactShape.sourceRef, artifactShape.sourceRow, metricColumns(artifactShape));
+                if (Array.isArray(artifactShape.sections)) {
+                    for (const section of artifactShape.sections as Record<string, unknown>[])
+                        addSelector(section?.sourceRef, section?.sourceRow, metricColumns(section));
+                }
+                selectors = mergedSelectors;
+            }
             const records = new Map((resolved.sources ?? []).map(record => [record.ref, record]));
             const evidence = selectors.map(selector => {
                 const record = selector.ref ? records.get(selector.ref) : undefined;

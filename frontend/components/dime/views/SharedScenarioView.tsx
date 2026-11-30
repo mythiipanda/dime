@@ -7,6 +7,7 @@ import type { SharedArtifactEvidence, SharedArtifactObject, SharedObject, Shared
 import { captureDisclosureText } from "@/lib/shared";
 import { ArtifactBody, ProvenancePanel } from "@/components/site/harness/ArtifactsView";
 import { undeclaredProvenance } from "@/lib/stream/provenance";
+import { toolLabelFor } from "@/lib/stream/labels";
 import { RecordsTable } from "@/components/ds/RecordsTable";
 import { Button } from "@/components/ds/Button";
 import { ForkButton } from "@/components/dime/ForkButton";
@@ -26,7 +27,7 @@ function sharedDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
+export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "artifact_ref"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -42,7 +43,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
         {fork ? (
           <>
             <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
-              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : "trade"} into your own workspace and take it from here. Your copy, your edits, nothing sent back. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
+              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : fork.kind === "artifact_ref" ? "artifact" : "trade"} into your own workspace and take it from here. Your copy stays independent; nothing is sent back to the original analysis. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
             </p>
             <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
           </>
@@ -64,7 +65,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
   );
 }
 
-const kindNoun: Record<string, string> = { cap_scenario: "scenario", trade_scenario: "trade construction", thread_grant: "analysis thread", board: "board" };
+const kindNoun: Record<string, string> = { cap_scenario: "scenario", trade_scenario: "trade construction", thread_grant: "analysis thread", board: "board", artifact_ref: "artifact" };
 
 export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_found" | "invalid" | "unsupported" | "unavailable"; kind?: string }) {
   const noun = kindNoun[kind ?? ""] ?? "object";
@@ -542,9 +543,9 @@ export function SharedThreadView({
 }
 function evidenceMetaLine(ev: SharedArtifactEvidence): string {
   const meta = ev.meta ?? {};
+  const tool = ev.tool ? toolLabelFor(ev.tool, "ok") : "Evidence source";
   const parts = [
-    ev.tool ?? "source",
-    typeof meta.source === "string" ? `source ${meta.source}` : "",
+    tool === "Ran a tool" ? "Evidence source" : tool,
     typeof meta.season === "string" ? `season ${meta.season}` : "",
     typeof meta.fetched_at === "string" ? `fetched ${humanDate(meta.fetched_at)}` : "",
   ].filter(Boolean);
@@ -557,17 +558,19 @@ export function SharedArtifactView({
   evidence,
   capturedAt,
   unavailable,
+  token,
 }: {
   object: SharedArtifactObject;
   artifact: Record<string, unknown> | null;
   evidence: SharedArtifactEvidence[];
   capturedAt: string | null;
   unavailable: boolean;
+  token: string;
 }) {
   const resolved = artifact ? asResolvedArtifacts([artifact]) : [];
   const resolvedArtifact = resolved.length > 0 ? resolved[0] : null;
   return (
-    <SharedFrame label="shared artifact">
+    <SharedFrame label="shared artifact" fork={{ readToken: token, kind: "artifact_ref", payload: {} }}>
       <div className="mt-6">
         <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
         <p className="mt-1 text-[12.5px] text-ink-3">
@@ -580,7 +583,7 @@ export function SharedArtifactView({
           <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
             <h2 className="text-[13px] font-semibold text-ink">This artifact can&apos;t be resolved</h2>
             <p className="mt-2 text-[12px] leading-[1.6] text-ink-3">
-              The analysis run this artifact points into is no longer available on the server. The link itself is valid; the underlying data is gone.
+              The link itself is valid, but the captured artifact payload is unavailable or is not renderable by this version of the workbench. Nothing is substituted or recomputed in its place.
             </p>
           </section>
         ) : (
@@ -600,7 +603,7 @@ export function SharedArtifactView({
                 <div className="mt-2 space-y-2">
                   {evidence.map((ev, i) => {
                     const rows = Array.isArray(ev.rows) ? ev.rows : [];
-                    const line = ev.missing ? `${ev.ref} — source record no longer resolvable` : evidenceMetaLine(ev);
+                    const line = ev.missing ? `Evidence source ${i + 1} — no longer resolvable` : evidenceMetaLine(ev);
                     if (ev.missing || rows.length === 0) {
                       return (
                         <p key={i} className="font-mono text-[10.5px] leading-[1.6] text-ink-3">{line}</p>
@@ -612,7 +615,7 @@ export function SharedArtifactView({
                           {line} · {rows.length} {rows.length === 1 ? "row" : "rows"}
                         </summary>
                         <div className="mt-2">
-                          <RecordsTable rows={rows} title={ev.tool ?? ev.ref ?? "evidence"} />
+                          <RecordsTable rows={rows} title={`Pinned evidence ${i + 1}`} />
                         </div>
                       </details>
                     );
@@ -626,7 +629,7 @@ export function SharedArtifactView({
         <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
           <h2 className="text-[13px] font-semibold text-ink">About this link</h2>
           <p className="mt-2 text-[12px] leading-[1.6] text-ink-3">
-            This artifact is pinned to the exact evidence rows it was built from, captured when the analysis ran. Where the warehouse has been refreshed since, the numbers reflect the capture-time snapshot; the pinned evidence above shows what the figures rest on. This is a read-only view.
+            This artifact preserves the payload available when the share link was created. {evidence.length > 0 ? "The pinned evidence above shows the source rows preserved with it." : "No source rows were preserved with it, so the provenance panel is the complete available lineage."} Where the warehouse has been refreshed since, the numbers still reflect this capture-time snapshot; they are not recomputed here. This is a read-only view.
           </p>
         </section>
       </div>

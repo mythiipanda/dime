@@ -75,6 +75,48 @@ for (const mode of ["http", "network", "cached"]) test(`Library exposes ${mode} 
   } finally { await act(async () => root.unmount()); globalThis.fetch = previous; globalThis.localStorage = previousStorage; dom.window.close(); }
 });
 
+test("Library opens a forked durable artifact from the artifact query with human provenance", async () => {
+  const objectId = "obj-" + "a".repeat(32);
+  const dom = new JSDOM("<div id='root'></div>", { url: `http://localhost/?tab=briefs&artifact=${objectId}` });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  dom.window.localStorage.setItem(`dime_object_rtoken:${objectId}`, "read-token");
+  const previous = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/api/objects")) return Response.json({ objects: [{ object_id: objectId, kind: "artifact_ref", title: "Forked scoring table", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z", archived: false, parent_id: "obj-" + "b".repeat(32), root_id: "obj-" + "b".repeat(32) }] });
+    if (url.includes("/api/projects")) return Response.json({ projects: [] });
+    if (url.includes("/api/threads")) return Response.json({ threads: [] });
+    if (url.includes("/s/read-token")) return Response.json({
+      kind: "artifact_ref",
+      title: "Forked scoring table",
+      payload: { artifact_index: 0 },
+      schema_version: 1,
+      updated_at: "2026-01-02T00:00:00Z",
+      archived: false,
+      captured_at: "2026-01-02T00:00:00Z",
+      artifact: {
+        kind: "table",
+        title: "Forked scoring table",
+        columns: [{ key: "player", label: "Player" }, { key: "pts", label: "Points per game", numeric: true }],
+        rows: [["Aja Wilson", 23.4]],
+        provenance: { capability: "sql_exec", origin: "warehouse", season: "2025-26", as_of: "2026-01-02" },
+      },
+      evidence: [{ ref: "ref-1", tool: "sql_exec", rows: [{ player: "Aja Wilson", pts: 23.4 }], meta: { season: "2025-26" } }],
+    });
+    return new Response("unexpected", { status: 500 });
+  };
+  const host = dom.window.document.getElementById("root")!, root = createRoot(host);
+  try {
+    await act(async () => root.render(<LibraryView onThread={() => {}} />));
+    assert.match(host.textContent!, /Forked artifact/);
+    assert.match(host.textContent!, /Aja Wilson/);
+    assert.match(host.textContent!, /1 pinned evidence source is preserved/);
+    assert.match(host.textContent!, /Queried warehouse/);
+    assert.match(host.textContent!, /2025-26/);
+    assert.doesNotMatch(host.textContent!, /sql_exec/);
+  } finally { await act(async () => root.unmount()); globalThis.fetch = previous; dom.window.close(); }
+});
+
 test("PromptBar has a real ellipsis, clean model labels and disabled unavailable models", async () => {
   const html = renderToStaticMarkup(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "gemini:flash", label: "Gemini Flash", available: false }]} model={null} onModelChange={() => {}} onRetry={() => {}} />);
   assert.match(html, /basketball decision…/); assert.doesNotMatch(html, /\\u2026/);

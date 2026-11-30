@@ -222,7 +222,7 @@ test("objects route contract: create, ownership, update, share rotation, public 
     assert.equal((await archivedShare.json()).archived, true);
 
     const spec = await (await fetch(url + "/openapi.json")).json();
-    for (const path of ["/api/objects", "/api/objects/{object_id}", "/api/objects/{object_id}/rotate-share", "/s/{read_token}"])
+    for (const path of ["/api/objects", "/api/objects/{object_id}", "/api/objects/{object_id}/pin-share", "/api/objects/{object_id}/rotate-share", "/api/fork", "/s/{read_token}"])
       assert.ok(spec.paths[path], `openapi missing ${path}`);
 
     console.log("Objects route contract: create validation, owner-token auth, metadata listing, patch, share rotation, archived flag and public read passed");
@@ -541,6 +541,18 @@ test("artifact_ref mint captures a snapshot that survives run-store loss", async
     assert.equal(second.unavailable, undefined);
     assert.equal(second.artifact.title, "Snap Player card");
     assert.equal(second.evidence[0].rows[0].player, "Snap Player");
+    const forkResponse = await fetch(`${url}/api/fork`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dime-owner": "client-snap-recipient" },
+      body: JSON.stringify({ read_token: object.read_token }),
+    });
+    assert.equal(forkResponse.status, 201, await forkResponse.clone().text());
+    const forked = await forkResponse.json();
+    assert.ok(forked.read_token, "artifact fork returns its public token for workspace hydration");
+    assert.equal(forked.forked_from, object.object_id);
+    const forkShare = await (await fetch(`${url}/s/${forked.read_token}`)).json();
+    assert.equal(forkShare.artifact.title, "Snap Player card");
+    assert.equal(forkShare.evidence[0].rows[0].player, "Snap Player");
   } finally {
     server.close();
     rm(root, { recursive: true, force: true });

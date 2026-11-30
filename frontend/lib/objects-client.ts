@@ -95,7 +95,33 @@ export async function pinShare(objectId: string): Promise<boolean> {
 export interface ForkedObject {
   object_id: string;
   owner_token: string;
+  read_token?: string;
   forked_from: string;
+}
+
+export interface ObjectMetadata {
+  object_id: string;
+  kind: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  archived: boolean;
+  parent_id?: string | null;
+  root_id?: string | null;
+}
+
+export async function listObjects(kind?: string): Promise<ObjectMetadata[]> {
+  try {
+    const suffix = kind ? `?kind=${encodeURIComponent(kind)}` : "";
+    const response = await fetch(`${BACKEND}/api/objects${suffix}`, {
+      headers: { "x-dime-owner": getClientId() },
+    });
+    if (!response.ok) return [];
+    const body = await response.json().catch(() => null);
+    return Array.isArray(body?.objects) ? body.objects : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function forkObject(input: { read_token?: string; object_id?: string }): Promise<ForkedObject> {
@@ -112,6 +138,7 @@ export async function forkObject(input: { read_token?: string; object_id?: strin
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.object_id || !body?.owner_token) throw new Error("fork failed");
   retainOwnerToken(body.object_id, body.owner_token);
+  if (typeof body.read_token === "string") retainReadToken(body.object_id, body.read_token);
   return body as ForkedObject;
 }
 
