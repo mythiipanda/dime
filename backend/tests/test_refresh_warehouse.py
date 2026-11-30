@@ -587,6 +587,7 @@ def test_resume_skips_completed_seeders(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(rw, "check_currency", lambda *a, **k: ([], []))
     monkeypatch.setattr(rw, "dedupe_unique_tables", lambda *a, **k: {})
     monkeypatch.setattr(rw, "check_uniqueness", lambda *a, **k: [])
+    monkeypatch.setattr(rw, "declared_tables", lambda: [])
     rc = rw.main(["--from-local", "--work-dir", str(work), "--resume",
                   "--skip-publish", "--season", "2026-27"])
     assert rc == 0
@@ -599,6 +600,24 @@ def _shot_rows(con, season: str, games: int, per_game: int, prefix: str = "g"):
         "INSERT INTO silver_shots "
         "SELECT ? || '-' || g::VARCHAR, ? FROM range(?) t(g), range(?) u(i)",
         [prefix, season, games, per_game])
+
+
+def _create_declared_tables(con, skip: set[str] | None = None,
+                            keep_empty: set[str] | None = None) -> None:
+    skip = skip or set()
+    keep_empty = keep_empty or set()
+    existing = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    for table in rw.declared_tables():
+        if table in skip or table in existing:
+            continue
+        required = rw.REQUIRED_COLUMNS.get(table, [])
+        cols = ", ".join(f'"{c}" DOUBLE' for c in required)
+        cols = (cols + ", " if cols else "") + "declared_probe VARCHAR"
+        con.execute(f'CREATE TABLE "{table}" ({cols})')
+        if table not in keep_empty:
+            vals = ", ".join("0.0" for _ in required)
+            vals = (vals + ", " if vals else "") + "'x'"
+            con.execute(f'INSERT INTO "{table}" VALUES ({vals})')
 
 
 def test_invariants_pass_on_healthy_warehouse(tmp_path):
@@ -615,6 +634,7 @@ def test_invariants_pass_on_healthy_warehouse(tmp_path):
         con.execute(
             "INSERT INTO silver_team_games SELECT 't' || (g % 30)::VARCHAR, "
             "lpad(g::VARCHAR, 10, '0'), ? FROM range(300) t(g)", [season])
+    _create_declared_tables(con)
     con.close()
     assert rw.check_invariants(db) == []
 
@@ -706,7 +726,7 @@ def test_invariants_pass_on_clean_semantics(tmp_path):
     con.execute("INSERT INTO silver_cap_history VALUES ('2025-26', 140000000, 170000000, 190000000, 200000000)")
     con.execute("INSERT INTO silver_contracts VALUES (101, 5000000, '2025-26')")
     con.close()
-    problems = rw.check_invariants(db)
+    problems = rw.check_invariants(db, declared=[])
     assert not any("points" in p or "possession" in p or "cap" in p.lower()
                    or "SALARY" in p or "season labels" in p or "game ids" in p
                    or "duration" in p or "PLAYER_ID" in p for p in problems)

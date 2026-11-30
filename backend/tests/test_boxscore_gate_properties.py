@@ -82,7 +82,7 @@ def test_ladder_gate_passes_on_legal_totals(overtimes):
     total = 240 + 25 * overtimes
     rows = minutes_rows_ladder("0020000001", 100, total)
     db = make_db([('CREATE TABLE silver_boxscores_ext (GAME_ID VARCHAR, TEAM_ID BIGINT, PLAYER_ID BIGINT, MINUTES VARCHAR)', rows)])
-    problems = rw.check_invariants(db)
+    problems = rw.check_invariants(db, declared=[])
     assert not any("minutes" in p and "ladder" in p for p in problems), problems
 
 
@@ -92,7 +92,7 @@ def test_ladder_gate_flags_off_ladder_totals(offset):
     total = 240 + offset
     rows = minutes_rows_ladder("0020000001", 100, total)
     db = make_db([('CREATE TABLE silver_boxscores_ext (GAME_ID VARCHAR, TEAM_ID BIGINT, PLAYER_ID BIGINT, MINUTES VARCHAR)', rows)])
-    problems = rw.check_invariants(db)
+    problems = rw.check_invariants(db, declared=[])
     deviation = abs(offset - round(offset / 25.0) * 25.0)
     if deviation > 1.6:
         assert any("ladder" in p for p in problems), f"off-ladder total {total} not flagged: {problems}"
@@ -106,9 +106,9 @@ def test_ladder_gate_multi_game_mixed(overtimes):
     rows += minutes_rows_ladder("0020000002", 100, 240)
     rows += minutes_rows_ladder("0020000002", 200, 265)
     db = make_db([('CREATE TABLE silver_boxscores_ext (GAME_ID VARCHAR, TEAM_ID BIGINT, PLAYER_ID BIGINT, MINUTES VARCHAR)', rows)])
-    problems = rw.check_invariants(db)
+    problems = rw.check_invariants(db, declared=[])
     assert not any("ladder" in p for p in problems), problems
     rows = rows + [("0020000002", 200, 99, "6:00")]
     db2 = make_db([('CREATE TABLE silver_boxscores_ext (GAME_ID VARCHAR, TEAM_ID BIGINT, PLAYER_ID BIGINT, MINUTES VARCHAR)', rows)])
-    problems2 = rw.check_invariants(db2)
+    problems2 = rw.check_invariants(db2, declared=[])
     assert any("ladder" in p for p in problems2), "inflated team-game not flagged"

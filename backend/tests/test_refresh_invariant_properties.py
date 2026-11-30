@@ -33,7 +33,7 @@ def fixture(_unused, ddl_rows):
 
 
 def problems_for(db):
-    return rw.check_invariants(db)
+    return rw.check_invariants(db, declared=[])
 
 
 posf = st.floats(min_value=1.0, max_value=3e8, allow_nan=False, allow_infinity=False)
