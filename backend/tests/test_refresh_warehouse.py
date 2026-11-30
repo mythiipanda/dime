@@ -1465,3 +1465,193 @@ def test_identity_valid_passes(tmp_path):
         assert rw.check_team_identity_invariants(con) == []
     finally:
         con.close()
+
+
+def _refdb(tables_sql):
+    con = duckdb.connect()
+    for sql in tables_sql:
+        con.execute(sql)
+    return con
+
+
+def test_referential_clean_playoffs_pass():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " PTS INT, MIN INT, FGM INT, FGA INT, FG3M INT, FG3A INT, FTM INT,"
+        " FTA INT, FG_PCT DOUBLE, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'W', 110, 240, 40, 90,"
+        " 12, 30, 18, 20, 0.44, 'g1', 1610612738)",
+    ])
+    assert rw.check_referential_range_invariants(con) == []
+
+
+def test_referential_bad_playoff_tricode_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " PTS INT, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('ZZZ', 'W', 100, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("tricodes" in p for p in probs)
+
+
+def test_referential_bad_wl_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " PTS INT, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'T', 100, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("WL" in p for p in probs)
+
+
+def test_referential_makes_exceed_attempts_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " FGM INT, FGA INT, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'W', 50, 40, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("FGM > FGA" in p for p in probs)
+
+
+def test_referential_negative_stats_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " PTS INT, MIN INT, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'W', -3, 240, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("negative counting" in p for p in probs)
+
+
+def test_referential_pct_out_of_range_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " FG_PCT DOUBLE, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'W', 1.4, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("[0, 1]" in p for p in probs)
+
+
+def test_referential_dup_game_team_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " PTS INT, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'W', 100, 'g1', 1),"
+        " ('BOS', 'W', 100, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("duplicate (GAME_ID, TEAM_ID)" in p for p in probs)
+
+
+def test_referential_clean_standings_pass():
+    con = _refdb([
+        "CREATE TABLE silver_standings (Conference VARCHAR, PlayoffRank INT,"
+        " WINS INT, LOSSES INT, WinPCT DOUBLE, SeasonID VARCHAR, TeamID INT)",
+        "INSERT INTO silver_standings VALUES ('East', 3, 50, 32, 0.61,"
+        " '22024', 1610612738)",
+    ])
+    assert rw.check_referential_range_invariants(con) == []
+
+
+def test_referential_bad_conference_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_standings (Conference VARCHAR, WINS INT,"
+        " LOSSES INT, SeasonID VARCHAR, TeamID INT)",
+        "INSERT INTO silver_standings VALUES ('Central', 50, 32, 's', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("Conference" in p for p in probs)
+
+
+def test_referential_bad_playoff_rank_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_standings (Conference VARCHAR, PlayoffRank INT,"
+        " WINS INT, LOSSES INT, SeasonID VARCHAR, TeamID INT)",
+        "INSERT INTO silver_standings VALUES ('East', 16, 50, 32, 's', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("PlayoffRank" in p for p in probs)
+
+
+def test_referential_impossible_record_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_standings (Conference VARCHAR, WINS INT,"
+        " LOSSES INT, SeasonID VARCHAR, TeamID INT)",
+        "INSERT INTO silver_standings VALUES ('East', 70, 30, 's', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("impossible" in p for p in probs)
+
+
+def test_referential_dup_season_team_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_standings (Conference VARCHAR, WINS INT,"
+        " LOSSES INT, SeasonID VARCHAR, TeamID INT)",
+        "INSERT INTO silver_standings VALUES ('East', 50, 32, 's1', 7),"
+        " ('East', 49, 33, 's1', 7)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("duplicate (SeasonID, TeamID)" in p for p in probs)
+
+
+def test_referential_clean_prospects_pass():
+    con = _refdb([
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR,"
+        " _season VARCHAR, TEAM VARCHAR, GP INT, PTS INT, REB INT, AST INT,"
+        " TS_PCT DOUBLE)",
+        "INSERT INTO silver_prospect_stats VALUES ('A Player', '2027',"
+        " 'Duke', 30, 500, 200, 100, 0.58)",
+    ])
+    assert rw.check_referential_range_invariants(con) == []
+
+
+def test_referential_transfer_rows_legitimate():
+    con = _refdb([
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR,"
+        " _season VARCHAR, TEAM VARCHAR, GP INT, PTS INT, TS_PCT DOUBLE)",
+        "INSERT INTO silver_prospect_stats VALUES ('A Player', '2027',"
+        " 'Duke', 10, 100, 0.55), ('A Player', '2027', 'Kansas', 12, 130,"
+        " 0.60)",
+    ])
+    assert rw.check_referential_range_invariants(con) == []
+
+
+def test_referential_dup_prospect_same_team_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR,"
+        " _season VARCHAR, TEAM VARCHAR, GP INT, PTS INT, TS_PCT DOUBLE)",
+        "INSERT INTO silver_prospect_stats VALUES ('A Player', '2027',"
+        " 'Duke', 10, 100, 0.55), ('A Player', '2027', 'Duke', 12, 130, 0.60)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("duplicate" in p and "PLAYER_NAME" in p for p in probs)
+
+
+def test_referential_bad_prospect_season_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR,"
+        " _season VARCHAR, TEAM VARCHAR, GP INT, PTS INT, TS_PCT DOUBLE)",
+        "INSERT INTO silver_prospect_stats VALUES ('A Player', '1800',"
+        " 'Duke', 10, 100, 0.55)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("_season year bounds" in p for p in probs)
+
+
+def test_referential_negative_prospect_stats_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR,"
+        " _season VARCHAR, TEAM VARCHAR, GP INT, PTS INT, TS_PCT DOUBLE)",
+        "INSERT INTO silver_prospect_stats VALUES ('A Player', '2027',"
+        " 'Duke', -1, 100, 0.55)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("negative" in p for p in probs)
+
+
+def test_referential_missing_tables_pass():
+    con = _refdb(["CREATE TABLE unrelated (x INT)"])
+    assert rw.check_referential_range_invariants(con) == []
