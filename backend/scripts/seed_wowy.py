@@ -1,7 +1,5 @@
 import argparse
 import sys
-import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -56,7 +54,9 @@ def main(argv=None) -> int:
     ap.add_argument("--sleep", type=float, default=0.25)
     args = ap.parse_args(argv)
 
-    from shared.sources.pbpstats import wowy
+    from shared.sources.pbpstats import awowy, make_client
+    from shared.sources.wallclock import fetch_wallclock
+    import asyncio
 
     con = duckdb.connect(args.warehouse)
     tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
@@ -101,20 +101,21 @@ def main(argv=None) -> int:
     fetched_at = datetime.now(timezone.utc).isoformat()
     ins, fail = 0, 0
 
-    def fetch(pair):
+    async def afetch(pair, client):
         pid, tid = pair
-        time.sleep(args.sleep)
+        if args.sleep:
+            await asyncio.sleep(args.sleep)
         try:
-            res = wowy([pid], tid, args.season)
+            frame = await awowy(client, [pid], tid, args.season)
         except Exception:
             return pid, None
-        frame = getattr(res, "frame", None)
         return pid, parse_wowy_frame(frame, pid, args.season, fetched_at, f"wowy:{pid}")
 
     if not args.dry_run:
         done = 0
-        with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-            for pid, parsed in pool.map(fetch, todo):
+        results = fetch_wallclock(todo, afetch, max(1, args.workers), client_factory=make_client)
+        for pair, out, err in results:
+                pid, parsed = out if out is not None else (pair[0], None)
                 done += 1
                 if parsed is None:
                     fail += 1
