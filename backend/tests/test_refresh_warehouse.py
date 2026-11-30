@@ -76,7 +76,7 @@ def test_failed_seeder_rolls_back(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
     monkeypatch.setattr(rw, "run_seeders",
-                        lambda *a, **k: ["fake_seeder"])
+                        lambda *a, **k: (["fake_seeder"], {}))
     work = tmp_path / "work"
     rc = rw.main(["--from-local", "--dry-run",
                   "--work-dir", str(work)])
@@ -429,7 +429,7 @@ def test_run_seeders_passes_per_seeder_timeout(tmp_path, monkeypatch):
     seeders = [("current_season", "seed_current_season.py", [], True),
                ("shots", "seed_shots.py", [], True)]
     monkeypatch.setattr(rw, "SEEDERS", seeders)
-    failures = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False)
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False)
     assert failures == []
     assert seen["seed_current_season.py"] == 7500
     assert seen["seed_shots.py"] == 3600
@@ -489,7 +489,7 @@ def test_run_seeders_skips_completed_and_marks_success(tmp_path, monkeypatch):
                ("gamma", "seed_gamma.py", [], True)]
     monkeypatch.setattr(rw, "SEEDERS", seeders)
     checkpoint = {"fingerprint": {}, "completed": ["alpha"], "before": {"t": 1}}
-    failures = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False,
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False,
                               resume_done={"alpha"}, checkpoint=checkpoint,
                               work_dir=tmp_path)
     assert failures == []
@@ -499,7 +499,7 @@ def test_run_seeders_skips_completed_and_marks_success(tmp_path, monkeypatch):
     assert on_disk["completed"] == ["alpha", "beta", "gamma"]
 
 
-def test_run_seeders_fail_fast_stops_after_first_failure(tmp_path, monkeypatch):
+def test_run_seeders_continue_and_collect_after_failure(tmp_path, monkeypatch):
     ran = []
 
     class FakeProc:
@@ -520,17 +520,18 @@ def test_run_seeders_fail_fast_stops_after_first_failure(tmp_path, monkeypatch):
                ("gamma", "seed_gamma.py", [], True)]
     monkeypatch.setattr(rw, "SEEDERS", seeders)
     checkpoint = {"fingerprint": {}, "completed": [], "before": {"t": 1}}
-    failures = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False,
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False,
                               checkpoint=checkpoint, work_dir=tmp_path)
     assert failures == ["beta"]
-    assert ran == ["seed_alpha.py", "seed_beta.py"]
-    assert checkpoint["completed"] == ["alpha"]
+    assert skipped == {}
+    assert ran == ["seed_alpha.py", "seed_beta.py", "seed_gamma.py"]
+    assert checkpoint["completed"] == ["alpha", "gamma"]
 
 
 def test_failed_run_keeps_state_and_writes_checkpoint(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
-    monkeypatch.setattr(rw, "run_seeders", lambda *a, **k: ["fake_seeder"])
+    monkeypatch.setattr(rw, "run_seeders", lambda *a, **k: (["fake_seeder"], {}))
     work = tmp_path / "work"
     rc = rw.main(["--from-local", "--work-dir", str(work), "--skip-publish"])
     assert rc == 3
@@ -580,7 +581,7 @@ def test_resume_skips_completed_seeders(tmp_path, monkeypatch, capsys):
                      resume_done=None, checkpoint=None, work_dir=None):
         seen["resume_done"] = resume_done
         seen["before"] = (checkpoint or {}).get("before")
-        return []
+        return [], {}
 
     monkeypatch.setattr(rw, "run_seeders", fake_seeders)
     monkeypatch.setattr(rw, "check_freshness", lambda *a, **k: ([], []))
@@ -868,3 +869,90 @@ def test_invariants_flag_stints_duration_off_clock(tmp_path):
     con.close()
     problems = rw.check_invariants(db)
     assert any("silver_stints" in p and "tile" in p for p in problems)
+
+
+def test_run_seeders_skips_dependents_of_failed_seeders(tmp_path, monkeypatch):
+    ran = []
+
+    class FakeProc:
+        def __init__(self, rc):
+            self.returncode = rc
+            self.stdout = ""
+            self.stderr = ""
+
+    def fake_run(cmd, env=None, cwd=None, capture_output=None, text=None,
+                 timeout=None):
+        name = Path(cmd[1]).name
+        ran.append(name)
+        return FakeProc(1 if name == "seed_alpha.py" else 0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    seeders = [("alpha", "seed_alpha.py", [], True),
+               ("beta", "seed_beta.py", [], True),
+               ("gamma", "seed_gamma.py", [], True)]
+    monkeypatch.setattr(rw, "SEEDERS", seeders)
+    monkeypatch.setattr(rw, "SEEDER_DEPENDS", {"beta": ["alpha"]})
+    checkpoint = {"fingerprint": {}, "completed": [], "before": {"t": 1}}
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None,
+                                       False, checkpoint=checkpoint,
+                                       work_dir=tmp_path)
+    assert failures == ["alpha"]
+    assert skipped == {"beta": ["alpha"]}
+    assert ran == ["seed_alpha.py", "seed_gamma.py"]
+    assert checkpoint["completed"] == ["gamma"]
+
+
+def test_run_seeders_skips_transitive_dependents(tmp_path, monkeypatch):
+    ran = []
+
+    class FakeProc:
+        returncode = 1
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, env=None, cwd=None, capture_output=None, text=None,
+                 timeout=None):
+        ran.append(Path(cmd[1]).name)
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    seeders = [("alpha", "seed_alpha.py", [], True),
+               ("beta", "seed_beta.py", [], True),
+               ("gamma", "seed_gamma.py", [], True)]
+    monkeypatch.setattr(rw, "SEEDERS", seeders)
+    monkeypatch.setattr(rw, "SEEDER_DEPENDS", {"beta": ["alpha"], "gamma": ["beta"]})
+    checkpoint = {"fingerprint": {}, "completed": [], "before": {"t": 1}}
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None,
+                                       False, checkpoint=checkpoint,
+                                       work_dir=tmp_path)
+    assert failures == ["alpha"]
+    assert skipped == {"beta": ["alpha"], "gamma": ["beta"]}
+    assert ran == ["seed_alpha.py"]
+
+
+def test_run_seeders_satisfied_dependency_runs_normally(tmp_path, monkeypatch):
+    ran = []
+
+    class FakeProc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, env=None, cwd=None, capture_output=None, text=None,
+                 timeout=None):
+        ran.append(Path(cmd[1]).name)
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    seeders = [("alpha", "seed_alpha.py", [], True),
+               ("beta", "seed_beta.py", [], True)]
+    monkeypatch.setattr(rw, "SEEDERS", seeders)
+    monkeypatch.setattr(rw, "SEEDER_DEPENDS", {"beta": ["alpha"]})
+    checkpoint = {"fingerprint": {}, "completed": [], "before": {"t": 1}}
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None,
+                                       False, checkpoint=checkpoint,
+                                       work_dir=tmp_path)
+    assert failures == []
+    assert skipped == {}
+    assert ran == ["seed_alpha.py", "seed_beta.py"]
+
