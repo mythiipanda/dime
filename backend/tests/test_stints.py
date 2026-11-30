@@ -183,4 +183,3 @@ def test_team_possessions_are_not_game_counter_scale():
     game_counter = first["poss_end"] - first["poss_start"]
     assert game_counter == 13
     assert first["poss_home"] != game_counter
-

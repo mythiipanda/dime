@@ -485,7 +485,7 @@ def _available_sorted(seasons: frozenset[str]) -> list[str]:
     return known if known else sorted(seasons)
 
 def coverage_check(
-    metric: str, season: str, table: str | None = None,
+    season: str, table: str | None = None,
 ) -> dict[str, Any]:
     resolved = table or DEFAULT_TABLE
     seasons = table_seasons(resolved)
