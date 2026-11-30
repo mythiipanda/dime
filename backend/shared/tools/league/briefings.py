@@ -58,6 +58,7 @@ FRESHNESS_RULES: dict[str, tuple[str, float | None]] = {
     "silver_cap_players": ("weekly", 7 * _DAY),
     "silver_cap_room": ("weekly", 7 * _DAY),
     "silver_contracts": ("weekly", 7 * _DAY),
+    "silver_contract_overrides": ("static", None),
     "silver_free_agents": ("weekly", 7 * _DAY),
     "silver_prospect_stats": ("weekly", 7 * _DAY),
     "silver_transactions": ("daily in season", 36 * 3600),
