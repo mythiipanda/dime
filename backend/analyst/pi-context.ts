@@ -51,9 +51,9 @@ const UVARC_STALL_MS = (() => {
     return Number.isFinite(n) && n >= 5000 ? n : 75000;
 })();
 
-function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8Array>>, ms: number): Promise<ReadableStreamReadResult<Uint8Array>> {
+function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8Array>>, ms: number, lane = "uvarc"): Promise<ReadableStreamReadResult<Uint8Array>> {
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`uvarc stream stall: no bytes for ${ms}ms`)), ms);
+        const timer = setTimeout(() => reject(new Error(`${lane} stream stall: no bytes for ${ms}ms`)), ms);
         read().then(
             result => { clearTimeout(timer); resolve(result); },
             error => { clearTimeout(timer); reject(error); }
@@ -61,9 +61,9 @@ function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8
     });
 }
 
-async function openWatchedStream(res: Response, stallMs: number): Promise<Response> {
+async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc"): Promise<Response> {
     const reader = res.body!.getReader();
-    const first = await readWithStallTimeout(() => reader.read(), stallMs);
+    const first = await readWithStallTimeout(() => reader.read(), stallMs, lane);
     const stream = new ReadableStream<Uint8Array>({
         start(controller) {
             if (first.done) {
@@ -78,7 +78,7 @@ async function openWatchedStream(res: Response, stallMs: number): Promise<Respon
                 return;
             try {
                 for (;;) {
-                    const result = await readWithStallTimeout(() => reader.read(), stallMs);
+                    const result = await readWithStallTimeout(() => reader.read(), stallMs, lane);
                     if (result.done) {
                         controller.close();
                         return;
@@ -90,7 +90,7 @@ async function openWatchedStream(res: Response, stallMs: number): Promise<Respon
                 }
             }
             catch (error) {
-                console.error(`[uvarc-stall-watchdog] mid-stream stall: zero bytes for ${stallMs}ms — erroring the stream so the generation retry fires`);
+                console.error(`[${lane}-stall-watchdog] mid-stream stall: zero bytes for ${stallMs}ms — erroring the stream so the generation retry fires`);
                 reader.cancel().catch(() => {});
                 controller.error(error instanceof Error ? error : new Error(String(error)));
             }
@@ -227,6 +227,17 @@ function nimRetryWindowMs() {
     return Number.isFinite(n) && n >= 1000 ? n : 120000;
 }
 
+function nimStallMs() {
+    const n = Number(process.env.NIM_STALL_MS ?? 90000);
+    return Number.isFinite(n) && n >= 100 ? n : 90000;
+}
+
+async function nimWatchedResponse(res: Response, stallMs: number): Promise<Response> {
+    if (!res.ok || !res.body)
+        return res;
+    return openWatchedStream(res, stallMs, "nvidia nim");
+}
+
 export const nimLaneGate = laneGateFromEnv("NIM_LANE_GATE", message => console.error(`[nim-lane-gate] ${message}`));
 
 export function withLowReasoningEffort(init: RequestInit | undefined): RequestInit | undefined {
@@ -262,7 +273,17 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                     return new Response(JSON.stringify({ error: { message: `nvidia nim saturated lane: infra retries exhausted over ${Math.round(retryWindowMs / 1000)}s, 429 rate_limit window (nvidia nim: ${detail.slice(0, 300)})` } }),
                         { status: 429, statusText: "Too Many Requests", headers: { "content-type": "application/json" } });
                 }
-                return res;
+                try {
+                    return await nimWatchedResponse(res, nimStallMs());
+                }
+                catch (error) {
+                    if (Date.now() < retryDeadline && error instanceof Error && error.message.includes("stream stall")) {
+                        console.error(`[nim-stall-watchdog] first-byte stall: zero bytes for ${nimStallMs()}ms — aborting generation and retrying`);
+                        await sleep(Math.min(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750, Math.max(250, retryDeadline - Date.now())));
+                        continue;
+                    }
+                    throw error;
+                }
             }
         }
         const stormScale = 1 + Math.min(3, Math.floor(nimLaneGate.throttleFraction * 6));
@@ -292,7 +313,21 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                     return new Response(JSON.stringify({ error: { message: `nvidia nim saturated lane: infra retries exhausted over ${Math.round(scaledWindowMs / 1000)}s, 429 rate_limit window (nvidia nim: ${detail.slice(0, 300)})` } }),
                         { status: 429, statusText: "Too Many Requests", headers: { "content-type": "application/json" } });
                 }
-                return res;
+                try {
+                    return await nimWatchedResponse(res, nimStallMs());
+                }
+                catch (error) {
+                    if (Date.now() < retryDeadline && error instanceof Error && error.message.includes("stream stall")) {
+                        console.error(`[nim-stall-watchdog] first-byte stall: zero bytes for ${nimStallMs()}ms — aborting generation and retrying`);
+                        nimLaneGate.release();
+                        held = false;
+                        await sleep(Math.min(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750, Math.max(250, retryDeadline - Date.now())));
+                        await nimLaneGate.acquire();
+                        held = true;
+                        continue;
+                    }
+                    throw error;
+                }
             }
         }
         finally {
