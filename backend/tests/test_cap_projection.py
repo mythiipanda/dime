@@ -1797,7 +1797,7 @@ def test_stretched_setoff_is_calculated_before_stretch_then_distributed_evenly()
     assert out["errors"] == []
     assert [_setoff_reductions(block(out, season)) for season in
             ("2026-27", "2027-28", "2028-29", "2029-30")] == [
-                500_000, 500_000, 500_000, 500_000]
+                400_000, 400_000, 400_000, 400_000]
 
 
 def test_stretched_setoff_ignores_compensation_after_original_contract_term():
@@ -1818,7 +1818,7 @@ def test_stretched_setoff_ignores_compensation_after_original_contract_term():
     assert out["errors"] == []
     assert [_setoff_reductions(block(out, season)) for season in
             ("2026-27", "2027-28", "2028-29", "2029-30")] == [
-                500_000, 500_000, 500_000, 500_000]
+                400_000, 400_000, 400_000, 400_000]
 
 
 def test_stretched_setoff_uses_pre_stretch_protection_shape():
@@ -1839,7 +1839,116 @@ def test_stretched_setoff_uses_pre_stretch_protection_shape():
     assert out["errors"] == []
     assert [_setoff_reductions(block(out, season)) for season in
             ("2026-27", "2027-28", "2028-29", "2029-30")] == [
-                250_000, 250_000, 250_000, 250_000]
+                200_000, 200_000, 200_000, 200_000]
+
+
+def test_stretched_setoff_uses_full_installment_count_beyond_visible_horizon():
+    rows = [("LongStretch", "TST", 1, 30_000_000,
+             10_000_000, 10_000_000, 10_000_000, None,
+             None, None, None, None)]
+    con = memory_con(rows)
+    try:
+        move = {"kind": "waive", "player": "LongStretch", "season": "2026-27",
+                "stretch": True, "subsequent_compensation": 4_185_116,
+                "subsequent_contract_years": 3,
+                "years_of_service_at_termination": 3}
+        out = project(con, [move])
+    finally:
+        con.close()
+    assert out["errors"] == []
+    assert [_setoff_reductions(block(out, season)) for season in
+            ("2026-27", "2027-28", "2028-29", "2029-30")] == [
+                428_571, 428_571, 428_571, 428_571]
+    assert [_waiver_dead_deltas(block(out, season)) for season in
+            ("2026-27", "2027-28", "2028-29", "2029-30")] == [
+                4_285_714, 4_285_714, 4_285_714, 4_285_714]
+    assert any("beyond the projection horizon" in warning for warning in out["warnings"])
+
+
+def test_installment_shares_conserve_exact_reduction_across_full_series():
+    from shared.tools.league.cap_projection_moves import _installment_shares
+    shares = _installment_shares(3_000_000, 7)
+    assert shares == [428_571, 428_571, 428_571, 428_571,
+                      428_572, 428_572, 428_572]
+    assert sum(shares) == 3_000_000
+
+
+def test_successive_termination_setoff_excess_passes_in_order():
+    rows = [
+        salary_row("Successive", "TST", 60, 1_000_000,
+                   [None, 500_000, 500_000], "dead_money"),
+        salary_row("Successive", "TST", 61, 10_000_000,
+                   [None, 10_000_000], "roster"),
+    ]
+    con = memory_dead_con(rows)
+    try:
+        moves = [
+            {"kind": "waive", "player": "Successive", "season": "2027-28",
+             "protection_schedule": {"2027-28": 10_000_000}},
+            {"kind": "setoff", "player": "Successive", "season": "2027-28",
+             "subsequent_compensation_by_season": {"2027-28": 4_185_116},
+             "years_of_service_at_termination": 3},
+        ]
+        out = project(con, moves)
+    finally:
+        con.close()
+    assert out["errors"] == []
+    reductions = [effect for effect in block(out, "2027-28")["effects"]
+                  if effect["kind"] == "setoff"]
+    assert [effect["delta"] for effect in reductions] == [-500_000, -500_000]
+    assert _setoff_reductions(block(out, "2027-28")) == 1_000_000
+    assert _setoff_reductions(block(out, "2028-29")) == 0
+
+
+def _manual_setoff_application(specs, credit, season="2029-30"):
+    from shared.tools.league.cap_projection_moves import ProjectionMoveProcessor
+    con = memory_con()
+    try:
+        processor = ProjectionMoveProcessor(con, "TST", ["2026-27", "2027-28", "2028-29", "2029-30"],
+                                            {}, None, None, [])
+        for termination, allocation in specs:
+            processor.register_waiver_record("manual", {
+                "player": "Manual", "termination_season": termination,
+                "allocation": dict(allocation), "original_allocation": dict(allocation),
+                "original_end": max(allocation), "stretched": False})
+        raw = {"kind": "setoff", "player": "Manual", "season": season,
+               "subsequent_compensation_by_season": {season: 2_185_116 + 2 * credit},
+               "years_of_service_at_termination": 3}
+        processor._apply_setoff(raw, 0, "manual", season)
+        return ([dict(effect) for effect in processor.carried[season]],
+                dict(processor.setoff_applied))
+    finally:
+        con.close()
+
+
+def test_successive_exact_fit_credit_passes_zero_excess():
+    effects, applied = _manual_setoff_application([
+        ("2026-27", {"2029-30": 1_000_000}),
+        ("2027-28", {"2029-30": 10_000_000}),
+    ], 1_000_000)
+    assert [effect["delta"] for effect in effects] == [-1_000_000]
+    assert applied == {(1, "2029-30"): 1_000_000}
+
+
+def test_successive_credit_cascades_through_multiple_open_terminations():
+    effects, applied = _manual_setoff_application([
+        ("2026-27", {"2029-30": 500_000}),
+        ("2027-28", {"2029-30": 400_000}),
+        ("2028-29", {"2029-30": 300_000}),
+    ], 1_200_000)
+    assert [effect["delta"] for effect in effects] == [-500_000, -400_000, -300_000]
+    assert applied == {(1, "2029-30"): 500_000,
+                       (2, "2029-30"): 400_000,
+                       (3, "2029-30"): 300_000}
+
+
+def test_credit_exceeding_all_open_terminations_is_not_overapplied():
+    effects, applied = _manual_setoff_application([
+        ("2026-27", {"2029-30": 500_000}),
+        ("2027-28", {"2029-30": 400_000}),
+    ], 1_200_000)
+    assert [effect["delta"] for effect in effects] == [-500_000, -400_000]
+    assert sum(applied.values()) == 900_000
 
 
 def test_zero_valued_dead_money_row_is_not_complete_when_marked_unknown():
