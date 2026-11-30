@@ -162,3 +162,57 @@ def test_gp_bound_gate_matches_count_truth(n_rows):
     probs = problems_for(db)
     hit = any("game bound" in p or "count inflation" in p for p in probs)
     assert hit == (n_rows > 110), (n_rows, probs)
+
+
+season_label = st.integers(min_value=2013, max_value=2027).map(
+    lambda y: f"{y}-{str((y + 1) % 100).zfill(2)}")
+
+
+@given(parent_seasons=st.lists(season_label, min_size=1, max_size=4, unique=True),
+       child_seasons=st.lists(season_label, max_size=4, unique=True))
+@settings(**EX)
+def test_season_parity_fires_exactly_when_child_lags_parent(parent_seasons, child_seasons):
+    db = fixture(None, [
+        ("CREATE TABLE silver_hist_possessions(_season VARCHAR, x INT)",
+         [(s, 1) for s in parent_seasons]),
+        ("CREATE TABLE silver_stints(_season VARCHAR, y INT)",
+         [(s, 1) for s in child_seasons])])
+    probs = problems_for(db)
+    hit = any("silver_stints" in p and "lags" in p for p in probs)
+    parent_max = max(parent_seasons)
+    child_max = max(child_seasons) if child_seasons else None
+    expected = child_max is None or child_max < parent_max
+    assert hit == expected, (parent_seasons, child_seasons, probs)
+
+
+@given(season=season_label)
+@settings(**EX)
+def test_season_parity_silent_when_child_matches_parent(season):
+    db = fixture(None, [
+        ("CREATE TABLE silver_hist_possessions(_season VARCHAR, x INT)", [(season, 1)]),
+        ("CREATE TABLE silver_stints(_season VARCHAR, y INT)", [(season, 1)]),
+        ("CREATE TABLE silver_wowy_derived(_season VARCHAR, z INT)", [(season, 1)])])
+    assert not any("lags" in p for p in problems_for(db))
+
+
+@given(season=season_label)
+@settings(**EX)
+def test_season_parity_hard_severity_not_warn(season):
+    probs = [f"silver_stints: latest season 2020-21 lags silver_hist_possessions at {season}"]
+    hard, warnings = rw.split_invariant_severity(probs)
+    assert len(hard) == 1
+    assert not warnings
+
+
+def test_season_parity_skips_missing_tables_without_firing():
+    db = fixture(None, [
+        ("CREATE TABLE silver_hist_possessions(_season VARCHAR, x INT)", [("2026-27", 1)])])
+    assert not any("lags" in p for p in problems_for(db))
+
+
+def test_season_parity_chain_covers_all_declared_pairs():
+    db = fixture(None, [
+        ("CREATE TABLE silver_stints(_season VARCHAR, y INT)", [("2025-26", 1)]),
+        ("CREATE TABLE silver_wowy_derived(_season VARCHAR, z INT)", [("2020-21", 1)])])
+    probs = problems_for(db)
+    assert any("silver_wowy_derived" in p and "lags" in p for p in probs)
