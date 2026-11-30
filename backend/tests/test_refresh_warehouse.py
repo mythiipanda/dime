@@ -783,3 +783,47 @@ def test_invariants_flag_negative_stint_duration(tmp_path):
 def test_boxscores_uniqueness_key_registered():
     assert "silver_boxscores" in rw.UNIQUENESS_KEYS
     assert rw.UNIQUENESS_KEYS["silver_boxscores"] == "(GAME_ID, PLAYER_ID)"
+
+
+def test_dedupe_prefers_filled_rows(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores_ext (GAME_ID VARCHAR, PLAYER_ID INTEGER, MINUTES VARCHAR, ADV_RATING DOUBLE)")
+    con.execute("INSERT INTO silver_boxscores_ext VALUES "
+                "('g1', 1, '', 0.0), ('g1', 1, '18:25', 131.6), ('g1', 1, '', 0.0), "
+                "('g1', 2, '11:00', 100.0), ('g1', 2, '11:00', 100.0)")
+    con.close()
+    removed = rw.dedupe_unique_tables(db)
+    assert removed["silver_boxscores_ext"] == 3
+    con = duckdb.connect(str(db), read_only=True)
+    rows = con.execute("SELECT PLAYER_ID, MINUTES FROM silver_boxscores_ext ORDER BY PLAYER_ID").fetchall()
+    con.close()
+    assert rows == [(1, "18:25"), (2, "11:00")]
+
+
+def test_invariants_flag_off_ladder_minutes(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores_ext (GAME_ID VARCHAR, TEAM_ID VARCHAR, PLAYER_ID INTEGER, MINUTES VARCHAR)")
+    for pid in range(1, 6):
+        con.execute("INSERT INTO silver_boxscores_ext VALUES ('g1', 't1', ?, '48:00')", [pid])
+        con.execute("INSERT INTO silver_boxscores_ext VALUES ('g1', 't1', ?, '48:00')", [pid + 10])
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("off the minutes ladder" in p for p in problems)
+
+
+def test_invariants_pass_on_ladder_minutes(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores_ext (GAME_ID VARCHAR, TEAM_ID VARCHAR, PLAYER_ID INTEGER, MINUTES VARCHAR)")
+    for pid in range(1, 6):
+        con.execute("INSERT INTO silver_boxscores_ext VALUES ('g1', 't1', ?, '48:00')", [pid])
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("minutes ladder" in p for p in problems)
+
+
+def test_boxscores_ext_uniqueness_key_and_preference_registered():
+    assert rw.UNIQUENESS_KEYS["silver_boxscores_ext"] == "(GAME_ID, PLAYER_ID)"
+    assert rw.UNIQUENESS_PREFER_NONEMPTY["silver_boxscores_ext"] == "MINUTES"
