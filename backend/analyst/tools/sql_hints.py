@@ -2,8 +2,20 @@ import difflib
 import re
 from typing import Any
 
-import sqlglot
-from sqlglot import exp as _exp
+class _LazySqlglot:
+    def __getattr__(self, name):
+        import sqlglot
+        return getattr(sqlglot, name)
+
+
+class _LazyExp:
+    def __getattr__(self, name):
+        from sqlglot import exp
+        return getattr(exp, name)
+
+
+sqlglot = _LazySqlglot()
+_exp = _LazyExp()
 
 _MISSING_COLUMN_RES = (
     re.compile(r'Referenced column "([^"]+)" not found', re.IGNORECASE),
