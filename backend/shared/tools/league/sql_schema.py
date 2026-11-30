@@ -470,13 +470,37 @@ _TABLE_FREE_UNSAFE_NODES = {
 }
 
 
+def _blank_string_literals(sql: str) -> str:
+    out = []
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            j = i + 1
+            while j < n:
+                if sql[j] == "'":
+                    if j + 1 < n and sql[j + 1] == "'":
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            out.append(" " * (j - i))
+            i = j
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]:
     sql = (sql or "").strip().rstrip(";").strip()
     if not _SELECT_RE.match(sql):
         raise ValueError("only SELECT/WITH queries are allowed")
     if ";" in sql:
         raise ValueError("stacked statements are not allowed")
-    if _WRITE_RE.search(sql):
+    if _WRITE_RE.search(_blank_string_literals(sql)):
         raise ValueError("write operations are not allowed")
     from sqlglot import exp as _sql_exp, parse_one as _parse_one
     from sqlglot.errors import ParseError as _ParseError
