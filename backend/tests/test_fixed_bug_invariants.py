@@ -1,8 +1,3 @@
-"""Property/invariant tests for recently fixed bug classes.
-
-Each test encodes the invariant a fixed bug violated, so a regression
-fails CI before it reaches the warehouse or the lane.
-"""
 import duckdb
 import polars as pl
 import pytest
@@ -11,9 +6,6 @@ from scripts.refresh_warehouse import UNIQUENESS_KEYS, dedupe_unique_tables
 
 
 def test_dedupe_removes_byte_identical_insert_duplication(tmp_path):
-    """The dup class fixed in #1162: byte-identical insert duplication.
-    After dedupe, every uniqueness key is unique and the first-inserted
-    row survives."""
     wh = tmp_path / "test.duckdb"
     con = duckdb.connect(str(wh))
     con.execute(
@@ -30,8 +22,6 @@ def test_dedupe_removes_byte_identical_insert_duplication(tmp_path):
 
 
 def test_dedupe_is_idempotent(tmp_path):
-    """Running dedupe twice removes nothing the second time — the
-    invariant is stable, not a one-time repair."""
     wh = tmp_path / "test.duckdb"
     con = duckdb.connect(str(wh))
     con.execute(
@@ -45,10 +35,6 @@ def test_dedupe_is_idempotent(tmp_path):
 
 
 def test_dedupe_false_positive_guard_distinct_payloads_same_key(tmp_path):
-    """Rows sharing a uniqueness key but differing in other columns are
-    the documented insert-duplication class only when byte-identical on
-    the key columns themselves; dedupe must not invent data loss beyond
-    the key collision."""
     wh = tmp_path / "test.duckdb"
     con = duckdb.connect(str(wh))
     con.execute(
@@ -63,17 +49,12 @@ def test_dedupe_false_positive_guard_distinct_payloads_same_key(tmp_path):
 
 
 def test_uniqueness_keys_cover_fixed_tables():
-    """Every table deduped in #1162 must carry a declared uniqueness key,
-    or the regression loses its guard."""
     for table in ("silver_hist_salaries", "silver_hist_shots", "silver_zone_splits",
                   "silver_injury_entries", "silver_on_off"):
         assert table in UNIQUENESS_KEYS, f"{table} lost its uniqueness-key declaration"
 
 
 def test_contract_resolution_never_crosses_surname_family():
-    """#1113/#1174/#1175 invariant: resolution may stay null, but must
-    never return an id belonging to a different player — wrong ids are
-    strictly worse than nulls."""
     from shared.contracts import resolve_player_ids
     frame = pl.DataFrame([
         {"PLAYER_NAME": "Jayson Tatum", "TEAM": "BOS", "_season": "2023-24"},
@@ -88,8 +69,6 @@ def test_contract_resolution_never_crosses_surname_family():
 
 
 def test_contract_resolution_null_is_stable_under_frame_expansion():
-    """Adding more rows to the evidence frame must never flip a correct
-    resolution to a wrong one — resolution quality is monotone in evidence."""
     from shared.contracts import resolve_player_ids
     one = pl.DataFrame([{"PLAYER_NAME": "Patty Mills", "TEAM": "ATL", "_season": "2023-24"}])
     many = pl.DataFrame([
