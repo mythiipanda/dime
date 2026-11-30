@@ -26,6 +26,23 @@ EXPANDED_TPE_PROVENANCE = {
     "2024-25_formula_source": "https://official.nba.com/wp-content/uploads/sites/4/2024/11/2024-25-CBA-101.pdf",
     "2026-27_amount_source": "https://www.hoopsrumors.com/2026/06/salary-cap-tax-line-set-for-2026-27-nba-season.html",
 }
+def cap_context_payload() -> dict:
+    return {
+        "season": "2026-27",
+        "cap": CAP["cap"], "tax": CAP["tax"], "apron1": CAP["apron1"], "apron2": CAP["apron2"],
+        "cap_display": f"cap ${CAP['cap']/1e6:.3f}M, tax ${CAP['tax']/1e6:.3f}M, first apron ${CAP['apron1']/1e6:.3f}M, second apron ${CAP['apron2']/1e6:.3f}M",
+        "matching_bands": ("below the first apron: 200% plus $250k up to $8.846M outgoing, "
+                           "outgoing plus $9.096M from there to $35.384M, and 125% plus $250k above — "
+                           "100% of outgoing with no cushion above the first apron; "
+                           "aggregating outgoing salaries triggers a second-apron hard cap"),
+        "exception_fork": ("structural and mutually exclusive: a cap-room team spends its room then gets only "
+                           "the smaller room exception, while an over-cap team keeps the midlevel "
+                           "(non-taxpayer or taxpayer by apron position) and bi-annual — every plan must state "
+                           "which path the team is on and what it gives up"),
+        "note": "official 2026-27 lines from the CBA constants — cite these, never web-search them",
+    }
+
+
 FROZEN_PICK_OFFSET = 7
 TPE_CUSHION = 250_000
 PAYROLL_PROXY_DISCLOSURE = (

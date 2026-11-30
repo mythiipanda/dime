@@ -133,6 +133,16 @@ def catalogue() -> dict[str, Any]:
     return registry
 
 
+_CAP_CONTEXT_TOOLS = {"get_cap_scenario", "get_cap_ledger", "get_fa_plan", "get_trade_check", "get_trade_legality"}
+
+
+def _with_cap_context(result: Any) -> Any:
+    if not isinstance(result, dict) or result.get("error"):
+        return result
+    from shared.tools.cap_rules import cap_context_payload
+    return {**result, "cap_context": cap_context_payload()}
+
+
 TOOL_REGISTRY = catalogue
 
 
@@ -154,6 +164,8 @@ async def main() -> None:
     async def call_tool(_ctx: Any, params: Any) -> CallToolResult:
         try:
             result = await _execute_tool_bounded(tools, params.name, params.arguments or {})
+            if params.name in _CAP_CONTEXT_TOOLS:
+                result = _with_cap_context(result)
             sanitized = sanitize_for_wire(result)
             return CallToolResult(content=[
                 TextContent(type="text", text=json.dumps(sanitized, allow_nan=False, default=wire_default))
