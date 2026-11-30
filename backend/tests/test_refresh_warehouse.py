@@ -1120,3 +1120,43 @@ def test_required_columns_season_floor_scopes_null_check(tmp_path):
     con.close()
     problems = rw.check_invariants(db)
     assert any("NULL poss_home" in p and "2022-23" in p for p in problems), problems
+
+def test_boxscores_incremental_keeps_lineups_enabled():
+    entry = [s for s in rw.SEEDERS if s[0] == "boxscores_incremental"][0]
+    assert "--no-lineups" not in entry[2]
+
+
+def test_repair_boxscores_ext_in_chain_after_incremental():
+    names = [s[0] for s in rw.SEEDERS]
+    assert "repair_boxscores_ext" in names
+    assert names.index("repair_boxscores_ext") > names.index("boxscores_incremental")
+    entry = [s for s in rw.SEEDERS if s[0] == "repair_boxscores_ext"][0]
+    assert entry[1] == "repair_boxscores_ext.py"
+    assert entry[3] is True
+    assert "boxscores_incremental" in rw.SEEDER_DEPENDS["repair_boxscores_ext"]
+
+
+def test_repair_boxscores_ext_honors_dime_warehouse(tmp_path):
+    import os
+    import subprocess
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute(
+        'CREATE TABLE silver_boxscores_ext ("GAME_ID" VARCHAR, "TEAM_ID" VARCHAR, '
+        '"PLAYER_ID" VARCHAR, "MINUTES" VARCHAR, "PTS" VARCHAR, '
+        '_season VARCHAR, _entity VARCHAR, _source VARCHAR, _fetched_at VARCHAR)')
+    con.execute(
+        "INSERT INTO silver_boxscores_ext VALUES "
+        "('g1','t1','p1','',NULL,'2025-26','e','s','f'),"
+        "('g1','t1','p1','30:00','20','2025-26','e','s','f')")
+    con.close()
+    env = dict(os.environ, DIME_WAREHOUSE=str(db))
+    script = Path(rw.__file__).resolve().parent / "repair_boxscores_ext.py"
+    res = subprocess.run([sys.executable, str(script)], capture_output=True,
+                         text=True, env=env)
+    assert res.returncode == 0, res.stderr[-300:]
+    con = duckdb.connect(str(db), read_only=True)
+    n, best = con.execute(
+        'SELECT COUNT(*), MAX("MINUTES") FROM silver_boxscores_ext').fetchone()
+    con.close()
+    assert n == 1 and best == "30:00"
