@@ -286,6 +286,7 @@ SEEDER_DEPENDS = {
     "four_factors_team": ["current_season"],
     "repair_shot_names": ["shots", "current_season"],
     "repair_boxscores_ext": ["boxscores_incremental"],
+    "draft_capital": ["draft"],
 }
 SLICE_PARALLEL_SEEDERS = {"stints": 4}
 
