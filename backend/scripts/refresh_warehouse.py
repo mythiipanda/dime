@@ -1167,6 +1167,176 @@ def check_referential_range_invariants(con) -> list[str]:
 
 
 
+def check_shot_combine_contract_invariants(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+
+    if "silver_hist_shots" in present:
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_shots"').fetchall()}
+        if "team_id" in cols:
+            bad = sorted({int(r[0]) for r in con.execute(
+                "SELECT DISTINCT team_id FROM silver_hist_shots"
+                " WHERE team_id IS NOT NULL").fetchall()
+                if int(r[0]) not in TEAM_IDS_30})
+            if bad:
+                problems.append(
+                    f"silver_hist_shots: team_id values outside the 30"
+                    f" franchise ids: {bad[:6]}")
+        if "shot_value" in cols:
+            bad = sorted({str(r[0]) for r in con.execute(
+                "SELECT DISTINCT shot_value FROM silver_hist_shots"
+                " WHERE shot_value IS NOT NULL").fetchall()
+                if str(r[0]) not in ("2", "3")})
+            if bad:
+                problems.append(
+                    f"silver_hist_shots: shot_value outside {{2, 3}}: {bad[:6]}")
+        if "shot_result" in cols:
+            bad = sorted({str(r[0]) for r in con.execute(
+                "SELECT DISTINCT shot_result FROM silver_hist_shots"
+                " WHERE shot_result IS NOT NULL").fetchall()
+                if str(r[0]) not in ("Made", "Missed")})
+            if bad:
+                problems.append(
+                    f"silver_hist_shots: shot_result outside"
+                    f" {{Made, Missed}}: {bad[:6]}")
+        if "shot_distance" in cols:
+            n = con.execute(
+                "SELECT COUNT(*) FROM silver_hist_shots WHERE shot_distance < 0"
+                ).fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_hist_shots: {n} rows with negative shot_distance")
+        if "period" in cols:
+            n = con.execute(
+                "SELECT COUNT(*) FROM silver_hist_shots WHERE period < 1 OR"
+                " period > 10").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_hist_shots: {n} rows with period outside [1, 10]"
+                    f" (overtime periods up to 6OT are legitimate)")
+        key_cols = ["game_id", "period", "clock", "person_id", "description"]
+        extra = [c for c in ("season_type_id", "_season") if c in cols]
+        if all(c in cols for c in key_cols):
+            expr = " || '|' || ".join(
+                f"COALESCE(CAST({c} AS VARCHAR), '')" for c in key_cols + extra)
+            n = con.execute(
+                f"SELECT COUNT(*) - COUNT(DISTINCT {expr}) FROM silver_hist_shots"
+                ).fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_hist_shots: {n} duplicate shot rows on"
+                    f" (game_id, period, clock, person_id, description) —"
+                    f" double-seeded play-by-play events")
+
+    if "silver_combine" in present:
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_combine"').fetchall()}
+        pairs = sorted({c[:-len("_MADE")] for c in cols if c.endswith("_MADE")
+                        and c[:-len("_MADE")] + "_ATTEMPT" in cols})
+        for prefix in pairs:
+            n = con.execute(
+                f'SELECT COUNT(*) FROM silver_combine WHERE "{prefix}_MADE" >'
+                f' "{prefix}_ATTEMPT"').fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_combine: {n} rows with {prefix}_MADE exceeding"
+                    f" {prefix}_ATTEMPT")
+        measure_cols = [c for c in ("HEIGHT_WO_SHOES", "WEIGHT", "WINGSPAN",
+                                    "STANDING_REACH", "HAND_LENGTH",
+                                    "HAND_WIDTH") if c in cols]
+        for c in measure_cols:
+            n = con.execute(
+                f'SELECT COUNT(*) FROM silver_combine WHERE'
+                f' TRY_CAST("{c}" AS DOUBLE) IS NOT NULL AND'
+                f' TRY_CAST("{c}" AS DOUBLE) <= 0').fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_combine: {n} rows with non-positive {c}")
+        pct_cols = sorted(c for c in cols if c.endswith("_PCT")
+                          and not c.startswith("BODY_FAT"))
+        if pct_cols:
+            nullish = []
+            for c in pct_cols:
+                n = con.execute(
+                    f'SELECT COUNT("{c}") FROM silver_combine').fetchone()[0]
+                if n == 0:
+                    nullish.append(c)
+            if len(nullish) == len(pct_cols) and pct_cols:
+                problems.append(
+                    f"silver_combine: every shooting-drill percentage column"
+                    f" entirely NULL — derived percentages never seeded")
+
+    if "silver_hist_draft" in present:
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_draft"').fetchall()}
+        if "ROUND_NUMBER" in cols:
+            n = con.execute(
+                "SELECT COUNT(*) FROM silver_hist_draft WHERE ROUND_NUMBER"
+                " IS NOT NULL AND ROUND_NUMBER NOT IN (1, 2)").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_hist_draft: {n} rows with ROUND_NUMBER outside"
+                    f" {{1, 2}}")
+        if "OVERALL_PICK" in cols:
+            n = con.execute(
+                "SELECT COUNT(*) FROM silver_hist_draft WHERE"
+                " TRY_CAST(OVERALL_PICK AS INTEGER) IS NOT NULL AND"
+                " (TRY_CAST(OVERALL_PICK AS INTEGER) < 1 OR"
+                " TRY_CAST(OVERALL_PICK AS INTEGER) > 60)").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_hist_draft: {n} rows with OVERALL_PICK outside"
+                    f" [1, 60]")
+            n = con.execute(
+                "SELECT COUNT(*) - COUNT(DISTINCT DRAFT_YEAR || '|' ||"
+                " CAST(OVERALL_PICK AS VARCHAR)) FROM silver_hist_draft"
+                " WHERE OVERALL_PICK IS NOT NULL AND"
+                " CAST(OVERALL_PICK AS VARCHAR) <> ''").fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_hist_draft: {n} duplicate"
+                    f" (DRAFT_YEAR, OVERALL_PICK) rows")
+        if "TEAM_ID" in cols:
+            bad = sorted({int(r[0]) for r in con.execute(
+                "SELECT DISTINCT TRY_CAST(TEAM_ID AS INTEGER) FROM"
+                " silver_hist_draft WHERE TRY_CAST(TEAM_ID AS INTEGER)"
+                " IS NOT NULL").fetchall()
+                if int(r[0]) not in TEAM_IDS_30})
+            if bad:
+                problems.append(
+                    f"silver_hist_draft: TEAM_ID values outside the 30"
+                    f" franchise ids: {bad[:6]}")
+
+    if "silver_contracts" in present:
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_contracts"').fetchall()}
+        if {"PLAYER_NAME", "TEAM", "SEASON_YEAR", "SALARY"} <= cols:
+            expr = ("COALESCE(CAST(PLAYER_NAME AS VARCHAR), '') || '|' ||"
+                    " COALESCE(CAST(TEAM AS VARCHAR), '') || '|' ||"
+                    " COALESCE(CAST(SEASON_YEAR AS VARCHAR), '') || '|' ||"
+                    " COALESCE(CAST(SALARY AS VARCHAR), '') || '|' ||"
+                    " COALESCE(CAST(CONTRACT_SOURCE AS VARCHAR), '')")
+            n = con.execute(
+                f"SELECT COUNT(*) - COUNT(DISTINCT {expr}) FROM silver_contracts"
+                ).fetchone()[0]
+            if n:
+                problems.append(
+                    f"silver_contracts: {n} exact-duplicate rows on"
+                    f" (PLAYER_NAME, TEAM, SEASON_YEAR, SALARY,"
+                    f" CONTRACT_SOURCE) — double-seeded contract rows")
+
+    if "silver_transactions" in present:
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_transactions"').fetchall()}
+        if "team" in cols:
+            bad = sorted({str(r[0]) for r in con.execute(
+                "SELECT DISTINCT team FROM silver_transactions WHERE team"
+                " IS NOT NULL AND length(CAST(team AS VARCHAR)) = 3").fetchall()
+                if str(r[0]) not in TEAM_TRICODES_30})
+            if bad:
+                problems.append(
+                    f"silver_transactions: team values outside the canonical"
+                    f" 30-team tricodes: {bad[:6]}")
+    return problems
+
+
+
 def check_invariants(warehouse: Path,
                      declared: list[str] | None = None) -> list[str]:
     import duckdb
@@ -1957,6 +2127,7 @@ def check_invariants(warehouse: Path,
         problems.extend(check_draft_pick_invariants(con))
         problems.extend(check_team_identity_invariants(con))
         problems.extend(check_referential_range_invariants(con))
+        problems.extend(check_shot_combine_contract_invariants(con))
 
         from totals_consistency import (
             check_player_min_consistency,
