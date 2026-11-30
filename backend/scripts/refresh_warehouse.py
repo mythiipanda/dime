@@ -946,6 +946,77 @@ def check_invariants(warehouse: Path,
                 problems.append(
                     f"silver_contracts: {negative} rows with negative SALARY")
 
+        if {"PLAYER_ID", "TEAM", "SALARY"} <= contract_cols and "_season" in contract_cols:
+            dup_rows = con.execute(
+                "SELECT COALESCE(CAST(PLAYER_ID AS VARCHAR), PLAYER_NAME) pid, "
+                "TEAM, _season, SALARY, COUNT(*) c, "
+                "STRING_AGG(DISTINCT PLAYER_NAME) AS name_list "
+                "FROM silver_contracts GROUP BY 1, 2, 3, 4 HAVING c > 1 "
+                "ORDER BY c DESC LIMIT 5").fetchall()
+            for pid, team, season, salary, c, name_list in dup_rows:
+                problems.append(
+                    f"silver_contracts: player_id {pid} ({name_list}) on {team} in "
+                    f"{season} carries {c} identical contract rows at "
+                    f"${salary:,} — duplicated seeding, payroll double-counts")
+            dead = con.execute(
+                "SELECT PLAYER_ID, _season, STRING_AGG(DISTINCT TEAM) AS team_list, "
+                "COUNT(DISTINCT TEAM) t FROM silver_contracts "
+                "WHERE COALESCE(TERMINATED, FALSE) "
+                "GROUP BY 1, 2 HAVING t > 1 LIMIT 5").fetchall()
+            for pid, season, team_list, t in dead:
+                problems.append(
+                    f"silver_contracts: terminated player_id {pid} in {season} "
+                    f"carries dead money on {t} teams ({team_list}) — dead money "
+                    "must attribute to exactly one team")
+
+        room_cols2 = cols_of("silver_cap_room")
+        exception_cols = {"TEAM", "CAP_SEASON", "NTMLE_EST", "BAE_EST",
+                          "ROOM_EST", "TMLE_EST", "PROJECTED_CAP"}
+        if exception_cols <= room_cols2:
+            for col, label in (("NTMLE_EST", "non-taxpayer MLE"),
+                               ("BAE_EST", "bi-annual"),
+                               ("ROOM_EST", "room exception"),
+                               ("TMLE_EST", "taxpayer MLE")):
+                bad = con.execute(
+                    f'SELECT TEAM, CAP_SEASON, "{col}" FROM silver_cap_room '
+                    f'WHERE "{col}" IS NULL OR "{col}" <= 0 LIMIT 5').fetchall()
+                for team, cap_season, value in bad:
+                    problems.append(
+                        f"silver_cap_room: {team} {cap_season} {label} estimate "
+                        f"{value} — exception figures must be positive")
+                nonuniform = con.execute(
+                    f'SELECT CAP_SEASON, COUNT(DISTINCT "{col}") v '
+                    f"FROM silver_cap_room GROUP BY 1 HAVING v > 1").fetchall()
+                for cap_season, v in nonuniform:
+                    problems.append(
+                        f"silver_cap_room: {cap_season} {label} carries {v} "
+                        "distinct values across teams — one league-wide "
+                        "exception amount per season")
+            inconsistent_caps = con.execute(
+                "SELECT CAP_SEASON, COUNT(DISTINCT PROJECTED_CAP) v "
+                "FROM silver_cap_room GROUP BY 1 HAVING v > 1").fetchall()
+            for cap_season, v in inconsistent_caps:
+                problems.append(
+                    f"silver_cap_room: {cap_season} PROJECTED_CAP carries {v} "
+                    "distinct values across teams — one cap line per season")
+
+        cp_cols = cols_of("silver_cap_players")
+        if {"team", "player", "salary"} <= cp_cols and {"PLAYER_NAME", "TEAM", "SALARY"} <= contract_cols:
+            offenders = con.execute(
+                "SELECT cp.player, cp.team, cp.salary, ct.SALARY "
+                "FROM silver_cap_players cp "
+                "JOIN silver_contracts ct ON ct.PLAYER_NAME = cp.player "
+                "AND ct.TEAM = cp.team AND ct._season = cp._season "
+                "WHERE ct.SALARY > 0 "
+                "AND ABS(cp.salary - ct.SALARY) * 1.0 / ct.SALARY > 0.05 "
+                "ORDER BY ABS(cp.salary - ct.SALARY) DESC LIMIT 5").fetchall()
+            for player, team, cap_salary, contract_salary in offenders:
+                problems.append(
+                    f"silver_cap_players: {player} ({team}) cap salary "
+                    f"${cap_salary:,} disagrees with silver_contracts "
+                    f"${contract_salary:,} beyond 5% — cross-source payroll "
+                    "misalignment")
+
         if {"CAP_HIT", "SEASON_YEAR", "TEAM", "PLAYER_ID"} <= contract_cols:
             current_year = con.execute(
                 "SELECT MAX(SEASON_YEAR) FROM silver_contracts").fetchone()[0]
