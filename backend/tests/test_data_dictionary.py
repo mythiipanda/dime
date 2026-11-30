@@ -180,6 +180,7 @@ def test_refresh_regenerates_dictionary(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb")
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
     monkeypatch.setattr(rw, "declared_tables", lambda: [])
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     work = tmp_path / "work"
     rc = rw.main(["--from-local", "--skip-seed", "--skip-publish",
                   "--work-dir", str(work)])

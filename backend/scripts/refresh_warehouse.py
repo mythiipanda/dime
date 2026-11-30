@@ -1261,6 +1261,60 @@ def rollback_copy(warehouse: Path, backup: Path) -> None:
     print(f"rollback: restored {backup} over {warehouse}")
 
 
+PREFLIGHT_HOSTS = [
+    "huggingface.co",
+    "cas-server.xethub.hf.co",
+    "github.com",
+    "raw.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "stats.nba.com",
+    "cdn.nba.com",
+    "pr.nba.com",
+    "official.nba.com",
+    "ak-static.cms.nba.com",
+    "www.nba.com",
+    "site.api.espn.com",
+    "www.espn.com",
+    "www.basketball-reference.com",
+    "sports.yahoo.com",
+    "www.cbssports.com",
+    "betiq.teamrankings.com",
+    "parlay-api.com",
+    "api.pbpstats.com",
+    "barttorvik.com",
+    "tankathon.com",
+    "thedraftday.com",
+    "www.hoopsrumors.com",
+    "www.spotrac.com",
+]
+
+
+def preflight_upstream_hosts(hosts: list[str] | None = None,
+                             timeout_s: float = 5.0) -> list[str]:
+    import concurrent.futures
+    import urllib.error
+    import urllib.request
+    if hosts is None:
+        hosts = PREFLIGHT_HOSTS
+
+    def probe(host: str) -> str | None:
+        try:
+            req = urllib.request.Request(
+                f"https://{host}/", method="HEAD",
+                headers={"User-Agent": "Mozilla/5.0"})
+            urllib.request.urlopen(req, timeout=timeout_s)
+            return None
+        except urllib.error.HTTPError:
+            return None
+        except Exception:
+            return host
+
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=max(1, len(hosts))) as pool:
+        return sorted(h for h in pool.map(probe, hosts) if h)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", default=os.environ.get(
@@ -1283,6 +1337,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not args.season:
         args.season = default_season()
+
+    if not args.skip_seed and not args.dry_run:
+        blocked = preflight_upstream_hosts()
+        if blocked:
+            print("FAILED: preflight — upstream hosts unreachable "
+                  "(network allowlist or outage):")
+            for h in blocked:
+                print(f"  {h}")
+            print("aborting before any seeding work; allowlist the hosts "
+                  "above or wait out the outage, then rerun")
+            return 8
 
     work_dir = (Path(args.work_dir).expanduser().resolve() if args.work_dir
                 else Path(tempfile.mkdtemp(prefix="dime-refresh-")))
