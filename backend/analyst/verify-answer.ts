@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { sourceResult, type SourceRecord } from "./python-tools.js";
 import { submitAnswerSchema, type AnswerSubmission } from "./submit-tool.js";
 
-export type NumericClaim = {
+type NumericClaim = {
     values: number[];
     raw: string;
     context: string;
@@ -131,7 +131,7 @@ function walkEvidence(value: unknown, values: number[]) {
     addEvidenceValue(values, value);
 }
 
-export function collectEvidenceNumbers(sources: readonly SourceRecord[]): number[] {
+function collectEvidenceNumbers(sources: readonly SourceRecord[]): number[] {
     const values: number[] = [];
     const seenRefs = new Set<string>();
     for (const record of sources) {
@@ -323,7 +323,7 @@ const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|apply
 const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
 const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;
 const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?|scatters?|shot_?charts?|memos?|cards?|visualizations?|visualisations?|deliverables?|dashboards?|payloads?|artifacts?|artefacts?|specs?)\b/gi;
-export const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
+const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
 
 const ARTIFACT_KIND_SKELETONS: Record<string, string> = {
     table: '{"kind":"table","title":"<takeaway>","columns":[{"key":"player","label":"Player"},{"key":"value","label":"Net","numeric":true}],"rows":[{"player":"First Last","value":4.8}]}',
@@ -711,7 +711,7 @@ export function isDataAsk(question: string | undefined): boolean {
     return hasDataContext(stripped);
 }
 
-export function auditMetricCoverage(
+function auditMetricCoverage(
     question: string,
     input: Pick<AnswerSubmission, "blocks" | "artifacts">
 ): string[] {
@@ -732,7 +732,7 @@ export function auditMetricCoverage(
     return gaps;
 }
 
-export function collectEvidenceText(sources: readonly SourceRecord[]): string {
+function collectEvidenceText(sources: readonly SourceRecord[]): string {
     const parts: string[] = [];
     const seenRefs = new Set<string>();
     for (const record of sources) {
@@ -777,7 +777,7 @@ function evidenceAnchors(clause: string): Set<string> {
     );
 }
 
-export function auditEvidenceCoverage(
+function auditEvidenceCoverage(
     question: string,
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     evidenceText: string
