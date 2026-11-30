@@ -110,6 +110,41 @@ def test_positive_team_season_evidence_resolves_despite_contemporary_rivals():
         con.close()
 
 
+def test_compound_surname_resolves_via_first_family_token():
+    con = _evidence_con([
+        (1642357, "David Jones Garcia", "SAS", "2025-26"),
+    ])
+    try:
+        import polars as pl
+        frame = pl.DataFrame([
+            {"PLAYER_NAME": "David Jones", "TEAM": "SAS", "_season": "2025-26"},
+        ])
+        out = resolve_player_ids(frame, con)
+        ids = {r["PLAYER_NAME"]: r["PLAYER_ID"] for r in out.to_dicts()}
+        assert ids["David Jones"] == 1642357, (
+            "compound surnames key on first family token so positive team-season evidence can resolve them")
+    finally:
+        con.close()
+
+
+def test_unique_surname_alias_resolves_by_career_window_elimination():
+    con = _evidence_con([
+        (203090, "Maurice Harkless", "MIA", "2020-21"),
+        (203090, "Maurice Harkless", "SAC", "2021-22"),
+    ])
+    try:
+        import polars as pl
+        frame = pl.DataFrame([
+            {"PLAYER_NAME": "Moe Harkless", "TEAM": "HOU", "_season": "2022-23"},
+        ])
+        out = resolve_player_ids(frame, con)
+        ids = {r["PLAYER_NAME"]: r["PLAYER_ID"] for r in out.to_dicts()}
+        assert ids["Moe Harkless"] == 203090, (
+            "unique-surname alias with era-consistent career window resolves even without team-season playing evidence")
+    finally:
+        con.close()
+
+
 def test_suffix_entry_tokens_key_on_family_name():
     from shared.contracts import _static_player_index
     _, tokens, _ = _static_player_index()
