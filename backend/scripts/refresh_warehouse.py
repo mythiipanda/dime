@@ -40,6 +40,7 @@ SEEDERS = [
     ("combine_history", "seed_combine_history.py", [], False),
     ("stints", "seed_stints.py", ["--budget-seconds", "5400"], True),
     ("wowy_derived", "seed_wowy_derived.py", [], False),
+    ("contract_overrides", "contract_overrides.py", [], False),
     ("contracts_cap_hit", "seed_contracts_cap_hit.py", [], False),
     ("scoreboard", "seed_scoreboard_2025_26.py", [], False),
     ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "600", "--no-lineups", "--workers", "4"], True),
@@ -1028,15 +1029,25 @@ def check_invariants(warehouse: Path,
         cp_cols = cols_of("silver_cap_players")
         if {"team", "player", "salary"} <= cp_cols and {"PLAYER_NAME", "TEAM", "SALARY"} <= contract_cols:
             offenders = con.execute(
-                "SELECT cp.player, cp.team, cp.salary, ct.SALARY "
+                "SELECT cp.player, cp.team, cp.salary, ct.SALARY, ct._season "
                 "FROM silver_cap_players cp "
                 "JOIN silver_contracts ct ON ct.PLAYER_NAME = cp.player "
                 "AND ct.TEAM = cp.team AND ct._season = cp._season "
                 "WHERE ct.SALARY > 0 "
                 "AND NOT COALESCE(ct.TERMINATED, FALSE) "
                 "AND ABS(cp.salary - ct.SALARY) * 1.0 / ct.SALARY > 0.05 "
-                "ORDER BY ABS(cp.salary - ct.SALARY) DESC LIMIT 5").fetchall()
-            for player, team, cap_salary, contract_salary in offenders:
+                "ORDER BY ABS(cp.salary - ct.SALARY) DESC LIMIT 20").fetchall()
+            xs_exemptions = set()
+            if {"player", "team", "season", "kind", "applied_status"} <= cols_of("silver_contract_overrides"):
+                xs_exemptions = {
+                    (r[0], r[1], r[2]) for r in con.execute(
+                        "SELECT player, team, season FROM silver_contract_overrides "
+                        "WHERE kind = 'exemption' AND applied_status = 'documented'"
+                    ).fetchall()
+            }
+            offenders = [o for o in offenders
+                         if (o[0], o[1], o[4]) not in xs_exemptions][:5]
+            for player, team, cap_salary, contract_salary, _season in offenders:
                 problems.append(
                     f"silver_cap_players: {player} ({team}) cap salary "
                     f"${cap_salary:,} disagrees with silver_contracts "
@@ -1047,6 +1058,34 @@ def check_invariants(warehouse: Path,
             problems.append(
                 "silver_contracts: CAP_HIT column missing — the contracts_cap_hit "
                 "seeder did not run; the payroll reconciliation gate cannot evaluate")
+        ov_cols = cols_of("silver_contract_overrides")
+        if {"player", "kind", "applied_status", "citation", "override_date"} <= ov_cols:
+            stale = con.execute(
+                "SELECT player, team, season, kind FROM silver_contract_overrides "
+                "WHERE applied_status IN ('stale', 'absent') LIMIT 5").fetchall()
+            for player, team, season, kind in stale:
+                problems.append(
+                    f"silver_contract_overrides: {player} ({team} {season}) "
+                    f"{kind} is stale or the player is absent — upstream value "
+                    "changed; review or retire the override")
+            undocumented = con.execute(
+                "SELECT player FROM silver_contract_overrides "
+                "WHERE citation IS NULL OR citation = '' "
+                "OR override_date IS NULL OR override_date = '' "
+                "OR proof IS NULL OR proof = '' LIMIT 5").fetchall()
+            for (player,) in undocumented:
+                problems.append(
+                    f"silver_contract_overrides: {player} lacks citation, proof "
+                    "or date — overrides must be independently documented")
+            exemptions = {
+                (r[0], r[1], r[2]) for r in con.execute(
+                    "SELECT player, team, season FROM silver_contract_overrides "
+                    "WHERE kind = 'exemption' AND applied_status = 'documented'"
+                ).fetchall()
+            }
+        else:
+            exemptions = set()
+
         if {"CAP_HIT", "SEASON_YEAR", "TEAM", "PLAYER_ID"} <= contract_cols:
             current_year = con.execute(
                 "SELECT MAX(SEASON_YEAR) FROM silver_contracts").fetchone()[0]
