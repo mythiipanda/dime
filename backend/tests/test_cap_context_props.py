@@ -1,4 +1,3 @@
-"""Property tests for cap_context injection — figures match cap_rules constants exactly."""
 import sys
 from pathlib import Path
 
