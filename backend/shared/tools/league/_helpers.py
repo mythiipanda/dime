@@ -7,6 +7,13 @@ def _pkg():
 
 
 def _warehouse_tables(con) -> set[str]:
+    try:
+        from ...store.schema import _connection_db_path, tables as _cached_tables
+        path = _connection_db_path(con)
+        if path is not None:
+            return _cached_tables(path)
+    except Exception:
+        pass
     return {r[0] for r in con.execute("SHOW TABLES").fetchall()}
 
 

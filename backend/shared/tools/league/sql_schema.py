@@ -763,24 +763,34 @@ async def rerun_sql(sql: str) -> dict[str, Any]:
 
     pkg = _pkg()
     sql = (sql or "").strip()
+    from ._helpers import _warehouse_tables
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
     except Exception as exc:
+        try:
+            con.close()
+        except Exception:
+            pass
         return {"tool": "rerun_sql", "ok": False,
                 "error": str(exc)[:160]}
-    finally:
-        con.close()
     present = tables & set(pkg._SQL_TABLES)
     if not present:
+        try:
+            con.close()
+        except Exception:
+            pass
         return {"tool": "rerun_sql", "ok": False,
                 "error": "warehouse empty"}
     try:
         sql, validated_tables = pkg._validate_readonly_sql(sql, present)
     except ValueError as vexc:
+        try:
+            con.close()
+        except Exception:
+            pass
         return {"tool": "rerun_sql", "ok": False, "error": str(vexc)[:160]}
     t0 = _time.time()
-    con = pkg.store.connect(read_only=True)
     try:
         names, rows = pkg._execute_with_timeout(con, sql, RERUN_TIMEOUT_S)
     except Exception as exc:
