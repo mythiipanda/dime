@@ -45,15 +45,15 @@ CANONICAL = Path(__file__).resolve().parent.parent / "data" / "warehouse-runtime
 
 
 @pytest.mark.skipif(not CANONICAL.exists(), reason="canonical warehouse fixture not present")
-def test_canonical_warehouse_flags_pre_refresh_duplication():
+def test_canonical_warehouse_has_zero_duplicated_lineup_keys():
     probs = problems(CANONICAL)
-    assert any("duplicated lineup keys" in p for p in probs), probs
+    assert not any("duplicated lineup keys" in p for p in probs), probs
 
 
 @pytest.mark.skipif(not CANONICAL.exists(), reason="canonical warehouse fixture not present")
 def test_canonical_warehouse_winloss_and_negativity_gates_pass():
     probs = problems(CANONICAL)
-    leftovers = [p for p in probs if "silver_lineups" in p and "duplicated lineup keys" not in p]
+    leftovers = [p for p in probs if "silver_lineups" in p]
     assert not leftovers, leftovers
 
 
