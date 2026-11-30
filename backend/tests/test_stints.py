@@ -128,17 +128,40 @@ def test_empty_possessions_yields_no_stints():
     assert _build([]) == []
 
 
-def test_null_floor_breaks_run_but_keeps_score():
+def test_null_floor_absorbed_but_keeps_score():
     rows = _game_rows()
     broken = dict(rows[5])
     broken["off_player_3"] = None
     rows[5] = broken
     out = _build(rows)
-    assert [r["stint_number"] for r in out] == [1, 2, 3]
-    assert out[0]["poss_end"] == 5
-    assert out[1]["poss_start"] == 7
+    assert [r["stint_number"] for r in out] == [1, 2]
+    assert out[0]["poss_end"] == 14
     assert out[-1]["score_home_out"] == 6
     assert out[-1]["score_away_out"] == 5
+
+
+def test_durations_tile_the_full_game_clock():
+    rows = _build()
+    total = sum(r["duration_sec"] for r in rows)
+    assert total == stints.elapsed_sec(1, 0.0)
+    for prev, nxt in zip(rows, rows[1:]):
+        assert prev["duration_sec"] >= 0.0
+        assert nxt["duration_sec"] >= 0.0
+    assert rows[0]["duration_sec"] == 251.0
+    assert rows[-1]["duration_sec"] == stints.elapsed_sec(1, 0.0) - 251.0
+
+
+def test_dead_time_between_possessions_attributes_to_incoming_floor():
+    rows = _game_rows()
+    stretched = []
+    for row in rows:
+        row = dict(row)
+        if row["possession_number"] > 1:
+            row["start_seconds_remaining"] = row["start_seconds_remaining"] - 5.0
+        stretched.append(row)
+    out = _build(stretched)
+    total = sum(r["duration_sec"] for r in out)
+    assert total == stints.elapsed_sec(1, 0.0)
 
 
 def test_unordered_input_sorted_by_possession():
