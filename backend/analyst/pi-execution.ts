@@ -1409,6 +1409,29 @@ function wrapBridgeTools(
                     if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
                         result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                 }
+                if (tool.name === "sql_exec" && domain && typeof domain.table_schema === "object" && domain.table_schema !== null && !Array.isArray(domain.table_schema)) {
+                    const schema = domain.table_schema as Record<string, unknown>;
+                    const fresh: Record<string, unknown> = {};
+                    let repeated = 0;
+                    for (const [tbl, def] of Object.entries(schema)) {
+                        if (hintedSchemaTables.has(tbl))
+                            repeated += 1;
+                        else
+                            fresh[tbl] = def;
+                    }
+                    if (repeated > 0) {
+                        for (const tbl of Object.keys(fresh))
+                            hintedSchemaTables.add(tbl);
+                        if (Object.keys(fresh).length > 0)
+                            domain.table_schema = fresh;
+                        else
+                            delete domain.table_schema;
+                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                    } else {
+                        for (const tbl of Object.keys(schema))
+                            hintedSchemaTables.add(tbl);
+                    }
+                }
                 const coverageNote = coverageNoteForResult(tool.name, args, domain);
                 if (coverageNote && domain) {
                     domain.coverage_note = coverageNote;
