@@ -596,6 +596,8 @@ SEASON_FORMAT_EXEMPTIONS = {
     "silver_prospect_stats": ("^[0-9]{4}$", "class year"),
     "silver_news": ("^news$", "non-seasonal feed"),
 }
+TEAM_GAMES_COMPLETE_MIN = 60
+TEAM_GAMES_THIN_SLACK = 5
 CONTRACT_PAYROLL_MIN_CAP_RATIO = 0.5
 CONTRACT_PAYROLL_MAX_CAP_RATIO = 1.6
 CONTRACT_PAYROLL_ROOM_TOLERANCE = 0.10
@@ -880,6 +882,66 @@ def check_invariants(warehouse: Path) -> list[str]:
             if bad_ids:
                 problems.append(
                     f"silver_team_games: {bad_ids} game ids outside the 10-character format")
+
+        draft_cols = cols_of("silver_hist_draft")
+        if {"DRAFT_YEAR", "OVERALL_PICK"} <= draft_cols:
+            dup_picks = con.execute(
+                "SELECT COUNT(*) FROM ("
+                "SELECT DRAFT_YEAR, OVERALL_PICK, COUNT(*) c FROM silver_hist_draft "
+                "GROUP BY DRAFT_YEAR, OVERALL_PICK HAVING c > 1) z").fetchone()[0]
+            if dup_picks:
+                problems.append(
+                    f"silver_hist_draft: {dup_picks} (year, overall pick) slots "
+                    "carrying multiple players — draft duplication")
+            gap_years = con.execute(
+                "SELECT COUNT(*) FROM ("
+                "SELECT DRAFT_YEAR FROM ("
+                "SELECT DRAFT_YEAR, OVERALL_PICK, "
+                "MAX(OVERALL_PICK) OVER (PARTITION BY DRAFT_YEAR) mx, "
+                "ROW_NUMBER() OVER (PARTITION BY DRAFT_YEAR ORDER BY OVERALL_PICK) rn "
+                "FROM silver_hist_draft) z WHERE OVERALL_PICK != rn "
+                "GROUP BY DRAFT_YEAR) g").fetchone()[0]
+            if gap_years:
+                problems.append(
+                    f"silver_hist_draft: {gap_years} draft years with non-contiguous "
+                    "overall pick numbering — picks missing")
+
+        cp_cols = cols_of("silver_cap_players")
+        if {"_season", "team", "player"} <= cp_cols:
+            latest_season = con.execute(
+                "SELECT MAX(_season) FROM silver_cap_players").fetchone()[0]
+            if latest_season:
+                multi = con.execute(
+                    "SELECT COUNT(*) FROM ("
+                    "SELECT player FROM silver_cap_players WHERE _season = ? "
+                    "GROUP BY player HAVING COUNT(DISTINCT team) > 1) z",
+                    [latest_season]).fetchone()[0]
+                if multi:
+                    problems.append(
+                        f"silver_cap_players: {multi} players on multiple teams in "
+                        f"{latest_season} — one roster player must map to one team")
+                n_teams = con.execute(
+                    "SELECT COUNT(DISTINCT team) FROM silver_cap_players "
+                    "WHERE _season = ?", [latest_season]).fetchone()[0]
+                if n_teams != 30:
+                    problems.append(
+                        f"silver_cap_players: {n_teams} teams present in {latest_season} "
+                        "instead of 30 — roster rows lost or duplicated")
+
+        if {"Game_ID", "Team_ID"} <= tg_cols and "_season" in tg_cols:
+            rows = con.execute(
+                'SELECT _season, "Team_ID", COUNT(DISTINCT "Game_ID") c '
+                "FROM silver_team_games GROUP BY _season, \"Team_ID\"").fetchall()
+            season_max = {}
+            for season, _team, c in rows:
+                season_max[season] = max(season_max.get(season, 0), c)
+            thin = [(s, t, c) for s, t, c in rows
+                    if season_max[s] >= TEAM_GAMES_COMPLETE_MIN
+                    and c < season_max[s] - TEAM_GAMES_THIN_SLACK]
+            for season, team, c in thin[:5]:
+                problems.append(
+                    f"silver_team_games: {team} has {c} games in {season} vs season "
+                    f"max {season_max[season]} — team rows lost")
 
         ext_cols = cols_of("silver_boxscores_ext")
         if {"GAME_ID", "TEAM_ID", "MINUTES"} <= ext_cols:
