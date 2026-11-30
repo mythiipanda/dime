@@ -2,7 +2,7 @@ import type { DimeArtifact, TableArtifactPayload, ChartSeriesPayload } from "./d
 import type { MemoArtifactPayload } from "./stream/types";
 
 export type NotebookCellKind = "sql" | "ask";
-export type NotebookCellRow = (string | number | null)[];
+type NotebookCellRow = (string | number | null)[];
 export interface NotebookCellResult {
   columns?: string[];
   rows?: NotebookCellRow[];
@@ -26,9 +26,9 @@ export interface Notebook {
   updated_at: string;
 }
 
-export const MAX_CELLS = 40;
+const MAX_CELLS = 40;
 export const MAX_STORED_ROWS = 100;
-export const MAX_CONTEXT_ROWS = 10;
+const MAX_CONTEXT_ROWS = 10;
 
 const KEY = "dime_notebooks_v1";
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);

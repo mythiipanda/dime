@@ -7,7 +7,7 @@ export interface MintedObject {
   owner_token: string;
 }
 
-export function ownerTokenFor(objectId: string): string | null {
+function ownerTokenFor(objectId: string): string | null {
   try {
     return window.localStorage.getItem(`dime_object_token:${objectId}`);
   } catch {

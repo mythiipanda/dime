@@ -11,7 +11,7 @@ export interface BriefDoc {
   rev?: number;
 }
 
-export function docRev(doc: BriefDoc | null): number {
+function docRev(doc: BriefDoc | null): number {
   return doc && typeof doc.rev === "number" ? doc.rev : 0;
 }
 
@@ -188,15 +188,6 @@ export function updateBrief(
   return { ok: true, doc: next };
 }
 
-export function briefFieldDiff(
-  prev: { title: string; question: string },
-  next: { title: string; question: string },
-): string[] {
-  const out: string[] = [];
-  if (prev.title !== next.title) out.push("title");
-  if (prev.question !== next.question) out.push("question");
-  return out;
-}
 
 export function briefViewerSeen(): boolean {
   try {

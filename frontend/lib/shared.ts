@@ -45,7 +45,7 @@ export type SharedTradeObject = {
   warehouse_moved?: boolean;
 };
 
-export type TradeLegTeamRow = {
+type TradeLegTeamRow = {
   team: string;
   incoming?: number;
   outgoing?: number;

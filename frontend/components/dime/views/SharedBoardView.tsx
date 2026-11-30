@@ -95,7 +95,7 @@ function PinCard({ pin }: { pin: SharedBoardPin }) {
   );
 }
 
-export function BoardPinsSection({ pins }: { pins: SharedBoardPin[] }) {
+function BoardPinsSection({ pins }: { pins: SharedBoardPin[] }) {
   if (pins.length === 0) return null;
   return (
     <div className="mt-8">

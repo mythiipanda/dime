@@ -16,9 +16,6 @@ export const PopoverContent = forwardRef<HTMLDivElement, ComponentPropsWithoutRe
   </PopoverPrimitive.Portal>;
 });
 
-export function PopoverHeader({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("flex flex-col gap-0.5 text-sm", className)} {...props} />;
-}
 
 export function PopoverTitle({ className, ...props }: ComponentProps<"h3">) {
   return <h3 className={cn("font-medium", className)} {...props} />;

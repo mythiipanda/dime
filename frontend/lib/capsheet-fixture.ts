@@ -13,7 +13,7 @@ export type CapPlayer = {
   years: CapYear[];
 };
 
-export type CapLines = {
+type CapLines = {
   cap: number;
   tax: number;
   apron1: number;
@@ -21,7 +21,7 @@ export type CapLines = {
   projected: boolean;
 };
 
-export type CapMoneyDetail = {
+type CapMoneyDetail = {
   player: string;
   team: string;
   salary: number | null;
@@ -81,7 +81,7 @@ export type CapSheetResponse = {
   error?: string;
 };
 
-export type SigningExceptionState = {
+type SigningExceptionState = {
   ntmle_used?: number;
   tmle_used?: number;
   bae_used?: number;
@@ -174,7 +174,7 @@ export function shortSeason(season: string): string {
   return `\u2019${season.slice(5)}`;
 }
 
-export function moneyMillions(value: number | null | undefined): string {
+function moneyMillions(value: number | null | undefined): string {
   if (value == null) return "\u2013";
   const sign = value < 0 ? "\u2212" : "";
   return `${sign}$${(Math.abs(value) / 1e6).toFixed(1)}M`;

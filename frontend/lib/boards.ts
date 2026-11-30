@@ -1,6 +1,6 @@
 import type { DimeArtifact } from "./dime-stream";
 
-export type MetricCategory = "Scoring" | "Efficiency" | "Playmaking" | "Rebounding" | "Defense" | "Impact" | "Contract";
+type MetricCategory = "Scoring" | "Efficiency" | "Playmaking" | "Rebounding" | "Defense" | "Impact" | "Contract";
 export interface BoardMetric {
   id: string; label: string; category: MetricCategory;
   unit: "per_game" | "pct" | "rating" | "usd" | "count";
@@ -13,14 +13,14 @@ export interface BoardColumn { metric_id: string; presentation?: BoardPresentati
 export function metricPresentation(metric: BoardMetric): BoardPresentation {
   return { label: metric.label, unit: metric.unit, format: metric.unit === "usd" ? "currency" : metric.unit === "pct" ? "percent" : metric.unit === "count" ? "integer" : "decimal" };
 }
-export interface BoardCitation {
+interface BoardCitation {
   table: string | null; column: string | null; season: string;
   sql: string | null; params: unknown[]; source: string | null; fetched_at: string | null;
   row_key: Record<string, unknown>; salary_vintage?: { season: string; fetched_at: string | null };
   identity_resolution?: Record<string, unknown>;
 }
 export interface BoardCell { value: number | null; reason?: string; citation: BoardCitation }
-export type BoardCells = Record<string, Record<string, BoardCell>>;
+type BoardCells = Record<string, Record<string, BoardCell>>;
 export interface BoardRow { player_id: number; name: string; team: string }
 export interface Board {
   id: string; title: string; season: string; rows: BoardRow[]; columns: BoardColumn[];

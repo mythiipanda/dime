@@ -56,13 +56,6 @@ export function viewTargetForArtifact(artifact: DimeArtifact): ViewTarget | null
   return null;
 }
 
-export function viewHref(target: ViewTarget): string {
-  const url = new URL(window.location.href);
-  url.searchParams.set("tab", target.tab);
-  if (target.team) url.searchParams.set("team", target.team);
-  else url.searchParams.delete("team");
-  return `${url.pathname}${url.search}${url.hash}`;
-}
 
 export function navigateToView(target: ViewTarget): void {
   const url = new URL(window.location.href);

@@ -1,6 +1,6 @@
 import type { ScenarioMove } from "./capsheet-fixture";
 
-export interface MoveGroupMeta {
+interface MoveGroupMeta {
   partner?: string;
   verdict?: boolean | null;
   evaluated_at?: string;

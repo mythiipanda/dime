@@ -32,7 +32,7 @@ const PROVIDERS: Record<string, string> = {
 
 
 
-export function modelSlug(id: string): string {
+function modelSlug(id: string): string {
   const i = id.indexOf(":");
   const slug = i >= 0 ? id.slice(i + 1) : id;
   return slug.replace(/:free$/, "");
@@ -40,10 +40,6 @@ export function modelSlug(id: string): string {
 
 
 
-export function modelEngine(id: string): string {
-  const i = id.indexOf(":");
-  return i >= 0 ? id.slice(0, i) : "";
-}
 
 
 
@@ -65,9 +61,3 @@ export function modelDisplayName(id: string): string {
 
 
 
-export function providerDisplayName(engine: string): string {
-  return (
-    PROVIDERS[engine] ||
-    (engine ? engine.charAt(0).toUpperCase() + engine.slice(1) : "")
-  );
-}
