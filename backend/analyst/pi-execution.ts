@@ -1038,10 +1038,6 @@ const TOOL_FALLBACK_TABLE: Record<string, FallbackSpec> = {};
         TOOL_FALLBACK_TABLE[t] = rapm;
 }
 
-export function fallbackSqlForTool(toolName: string, toolArgs: unknown): string | null {
-    const spec = TOOL_FALLBACK_TABLE[toolName];
-    return spec ? fallbackSql(spec, toolArgs) : null;
-}
 const FALLBACK_LIMIT = 25;
 
 function fallbackWhere(spec: FallbackSpec, toolArgs: unknown): string[] {
