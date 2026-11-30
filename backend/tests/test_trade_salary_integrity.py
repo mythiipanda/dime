@@ -545,3 +545,115 @@ def test_single_column_null_dead_money_preserves_vintage_boundaries(monkeypatch)
                 assert dead == []
         finally:
             con.close()
+
+
+def test_explicit_dead_rows_follow_latest_salary_vintage(monkeypatch):
+    from shared.tools.league.cba_cap import _payroll
+
+    rows = [
+        _schedule_roster_row("2026-27"),
+        _memory_schedule_row("Stale Interior Dead", "BOS", None, 5_000_000,
+                             None, 5_000_000, "2025-26"),
+        _memory_schedule_row("Stale Known Dead", "BOS", None, 5_000_000,
+                             5_000_000, 5_000_000, "2025-26"),
+    ]
+    con = _memory_schedule_con(rows)
+    try:
+        _use_memory_store(monkeypatch, con)
+        total, roster, dead = _payroll("BOS", con, "2026-27")
+        assert total == 10_000_000
+        assert [row["player"] for row in roster] == ["Known Roster"]
+        assert dead == []
+        public = _cap_table_row(con, monkeypatch, "2026-27")
+        assert public["payroll"] == 10_000_000
+        assert public["dead_money"] == 0
+        assert public["payroll_semantics"] == "exact"
+        assert public["dead_money_semantics"] == "exact"
+        assert public["amount_unknown"] is False
+        assert public["unknown_amount_count"] == 0
+    finally:
+        con.close()
+
+
+def test_target_start_boundary_uses_exact_contract_coverage(monkeypatch):
+    from shared.tools.league.cba_cap import _payroll
+
+    rows = [
+        _schedule_roster_row("2026-27"),
+        _memory_schedule_row("Target Missing", "BOS", None, None, None,
+                             10_000_000, "2026-27", "roster"),
+        _memory_schedule_row("Future Prestart", "BOS", None, None, None,
+                             10_000_000, "2026-27", "roster"),
+    ]
+    con = _memory_schedule_con(rows)
+    try:
+        con.execute(
+            "CREATE TABLE silver_contracts (PLAYER_NAME VARCHAR, PLAYER_ID BIGINT, "
+            "TEAM VARCHAR, SALARY BIGINT, TWO_WAY BOOLEAN, TERMINATED BOOLEAN, "
+            "_season VARCHAR)")
+        con.execute(
+            "INSERT INTO silver_contracts VALUES (?,?,?,?,?,?,?)",
+            ["Target Missing", 920010, "BOS", None, False, False, "2026-27"])
+        _use_memory_store(monkeypatch, con)
+        _total, roster, _dead = _payroll("BOS", con, "2026-27")
+        by_name = {row["player"]: row for row in roster}
+        assert by_name["Target Missing"]["salary"] is None
+        assert by_name["Target Missing"]["amount_unknown"] is True
+        assert "Future Prestart" not in by_name
+        public = _cap_table_row(con, monkeypatch, "2026-27")
+        assert public["roster_unknown_amount_count"] == 1
+        assert public["payroll_semantics"] == "known_amounts_partial_sum"
+    finally:
+        con.close()
+
+
+def test_target_start_boundary_uses_typed_cap_player_coverage(monkeypatch):
+    from shared.tools.league.cba_cap import _payroll
+
+    rows = [
+        _schedule_roster_row("2026-27"),
+        _memory_schedule_row("Typed Target Missing", "BOS", None, None, None,
+                             10_000_000, "2026-27", "roster"),
+    ]
+    con = _memory_schedule_con(rows)
+    try:
+        con.execute(
+            "CREATE TABLE silver_cap_players (player VARCHAR, team VARCHAR, "
+            "salary BIGINT, contract_type VARCHAR, _season VARCHAR)")
+        con.execute(
+            "INSERT INTO silver_cap_players VALUES (?,?,?,?,?)",
+            ["Typed Target Missing", "BOS", None, "Veteran", "2026-27"])
+        _use_memory_store(monkeypatch, con)
+        _total, roster, _dead = _payroll("BOS", con, "2026-27")
+        row = next(row for row in roster if row["player"] == "Typed Target Missing")
+        assert row["salary"] is None
+        assert row["amount_unknown"] is True
+    finally:
+        con.close()
+
+
+def test_target_option_marks_boundary_null_as_contract_coverage(monkeypatch):
+    import duckdb
+
+    from shared.tools.league.cba_cap import _payroll
+
+    con = duckdb.connect(":memory:")
+    try:
+        con.execute(
+            "CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR, TEAM VARCHAR, "
+            "SALARY BIGINT, SALARY_2025_26 BIGINT, SALARY_2026_27 BIGINT, "
+            "SALARY_2027_28 BIGINT, OPTION_2026_27 VARCHAR, _season VARCHAR, "
+            "ROW_KIND VARCHAR)")
+        con.executemany(
+            "INSERT INTO silver_salaries VALUES (?,?,?,?,?,?,?,?,?)",
+            [("Known Roster", "BOS", 10_000_000, 10_000_000, 10_000_000,
+              10_000_000, None, "2026-27", "roster"),
+             ("Option Boundary", "BOS", None, None, None, 10_000_000,
+              "team", "2026-27", "roster")])
+        _use_memory_store(monkeypatch, con)
+        _total, roster, _dead = _payroll("BOS", con, "2026-27")
+        row = next(row for row in roster if row["player"] == "Option Boundary")
+        assert row["salary"] is None
+        assert row["amount_unknown"] is True
+    finally:
+        con.close()

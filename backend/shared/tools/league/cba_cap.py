@@ -7,6 +7,8 @@ from ...contracts import (
     canonical_team_abbr,
     contract_details,
     dead_money_row_predicate,
+    is_dead_money_row,
+    normalize_name,
     resolve_salary_column,
     row_kind_column,
     salary_records,
@@ -16,6 +18,7 @@ from ..competitive import _resolve_team_abbr
 from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money
 from .cap_lines import resolve_cap_lines
 from .cba_two_way import (
+    _case_insensitive_value,
     _salary_column_season,
     merge_dead_rows,
     payroll_evidence_season,
@@ -306,8 +309,102 @@ def _known_salary_span(row: dict) -> tuple[str, str] | None:
     return min(labels), max(labels)
 
 
+def _int_identity(value: object) -> int | None:
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _truthy_flag(value: object) -> bool:
+    if isinstance(value, (int, float)):
+        return bool(value)
+    return str(value or "").strip().lower() in {"true", "1", "yes"}
+
+
+def _table_rows(con: object, table: str, season: str | None) -> list[dict]:
+    try:
+        columns = [r[1] for r in con.execute(f"PRAGMA table_info({table})").fetchall()]
+        if "_season" in columns and season:
+            cur = con.execute(f"SELECT * FROM {table} WHERE _season = ?", [season])
+        else:
+            cur = con.execute(f"SELECT * FROM {table}")
+        return [dict(zip(columns, values, strict=False)) for values in cur.fetchall()]
+    except Exception:
+        return []
+
+
+def _empty_contract_coverage() -> dict[str, set]:
+    return {"names": set(), "ids": set()}
+
+
+def _add_contract_identity(coverage: dict[str, set], row: dict) -> None:
+    team = canonical_team_abbr(_case_insensitive_value(row, "team"))
+    raw_name = (_case_insensitive_value(row, "player_name")
+                or _case_insensitive_value(row, "player"))
+    name = normalize_name(raw_name)
+    if team and name:
+        coverage["names"].add((team, name))
+    player_id = _case_insensitive_value(row, "player_id")
+    if player_id is None:
+        player_id = _case_insensitive_value(row, "source_player_id")
+    player_id = _int_identity(player_id)
+    if team and player_id is not None:
+        coverage["ids"].add((team, player_id))
+
+
+def _target_contract_coverage(con: object, tables: set[str],
+                              target_season: str | None) -> dict[str, set]:
+    coverage = _empty_contract_coverage()
+    if not target_season:
+        return coverage
+    if "silver_contracts" in tables:
+        for row in _table_rows(con, "silver_contracts", target_season):
+            if _truthy_flag(_case_insensitive_value(row, "terminated")):
+                continue
+            _add_contract_identity(coverage, row)
+    if "silver_cap_players" in tables:
+        for row in _table_rows(con, "silver_cap_players", target_season):
+            contract_type = str(_case_insensitive_value(row, "contract_type") or "").strip().lower()
+            if contract_type and contract_type != "nan":
+                _add_contract_identity(coverage, row)
+    return coverage
+
+
+def _coverage_match(row: dict, coverage: dict[str, set] | None) -> bool:
+    if not coverage:
+        return False
+    team = canonical_team_abbr(row.get("TEAM"))
+    player_id = _int_identity(row.get("PLAYER_ID"))
+    if player_id is not None and (team, player_id) in coverage["ids"]:
+        return True
+    name = normalize_name(row.get("PLAYER_NAME"))
+    return bool(team and name and (team, name) in coverage["names"])
+
+
+def _target_option_evidence(row: dict, target_season: str | None) -> bool:
+    if not target_season:
+        return False
+    value = row.get("OPTION_" + target_season.replace("-", "_"))
+    return (value is not None
+            and str(value).strip().lower() not in {"", "none", "nan"})
+
+
+def _row_target_contract_evidence(row: dict, target_season: str | None,
+                                  coverage: dict[str, set] | None) -> bool:
+    if not target_season:
+        return False
+    if _target_option_evidence(row, target_season):
+        return True
+    if (str(row.get("_season") or "") == target_season
+            and row.get("SALARY") is not None):
+        return True
+    return _coverage_match(row, coverage)
+
+
 def _null_salary_amount_unknown(row: dict, salary_column: str,
-                                evidence_season: str | None = None) -> bool:
+                                evidence_season: str | None = None,
+                                contract_coverage: dict[str, set] | None = None) -> bool:
     if row.get("salary") is not None:
         return False
     label = _salary_column_season(salary_column)
@@ -315,7 +412,8 @@ def _null_salary_amount_unknown(row: dict, salary_column: str,
         label = str(evidence_season or row.get("_season") or "")
     span = _known_salary_span(row)
     if label and span is not None:
-        return span[0] <= label <= span[1]
+        return (span[0] <= label <= span[1]
+                or _row_target_contract_evidence(row, label, contract_coverage))
     if str(salary_column) == "SALARY":
         return True
     if label is None:
@@ -333,7 +431,8 @@ def _known_amount_sum(values) -> int:
 def _collect_salary_payroll(records: list[dict], con: object, team_code: str,
                             season: str | None, tables: set[str],
                             evidence_season: str | None,
-                            salary_column: str) -> tuple[list, list[dict], list[dict]]:
+                            salary_column: str,
+                            contract_coverage: dict[str, set] | None = None) -> tuple[list, list[dict], list[dict]]:
     states_by_player = two_way_states(con, evidence_season, tables)
     team_cache: dict[str, str] = {}
     rows = []
@@ -354,7 +453,7 @@ def _collect_salary_payroll(records: list[dict], con: object, team_code: str,
         if canonical_team_abbr(record_team) != team_code:
             continue
         if salary is None and not _null_salary_amount_unknown(
-                row, salary_column, evidence_season):
+                row, salary_column, evidence_season, contract_coverage):
             continue
         rows.append((row['PLAYER_NAME'], salary))
         item = {"player": row['PLAYER_NAME'], "salary": salary,
@@ -365,26 +464,21 @@ def _collect_salary_payroll(records: list[dict], con: object, team_code: str,
     return rows, players, inferred_dead
 
 
-def _explicit_dead_rows(con: object, scols: list[str], scol: str,
-                        team_code: str, evidence_season: str | None) -> list[dict]:
-    kind_column = row_kind_column(scols)
-    if not kind_column:
-        return []
-    try:
-        cur = con.execute(
-            "SELECT * FROM silver_salaries WHERE " + dead_money_row_predicate(kind_column))
-        names = [d[0] for d in cur.description]
-        rows = [dict(zip(names, row, strict=False)) for row in cur.fetchall()]
-    except Exception:
+def _explicit_dead_rows(records: list[dict], scols: list[str], scol: str,
+                        team_code: str, evidence_season: str | None,
+                        contract_coverage: dict[str, set] | None = None) -> list[dict]:
+    if not row_kind_column(scols):
         return []
     dead = []
-    for row in rows:
+    for row in records:
+        if not is_dead_money_row(row):
+            continue
         if canonical_team_abbr(row.get("TEAM")) != team_code:
             continue
         value = row.get(scol)
         row["salary"] = value
         if value is None and not _null_salary_amount_unknown(
-                row, scol, evidence_season):
+                row, scol, evidence_season, contract_coverage):
             continue
         item = {"player": str(row.get("PLAYER_NAME") or ""),
                 "salary": value,
@@ -414,9 +508,12 @@ def _silver_salary_payroll(con: object, team_code: str, season: str | None,
     if not any(row["TEAM"] == team_code for row in records):
         return None
     evidence_season = payroll_evidence_season(records, scol, season)
+    contract_coverage = _target_contract_coverage(con, tables, evidence_season)
     rows, players, inferred = _collect_salary_payroll(
-        records, con, team_code, season, tables, evidence_season, scol)
-    explicit = _explicit_dead_rows(con, scols, scol, team_code, evidence_season)
+        records, con, team_code, season, tables, evidence_season, scol,
+        contract_coverage)
+    explicit = _explicit_dead_rows(records, scols, scol, team_code, evidence_season,
+                                   contract_coverage)
     dead = merge_dead_rows(explicit, inferred, team_code)
     dead_total = _known_amount_sum(row["salary"] for row in dead)
     return _known_amount_sum(row[1] for row in rows) + dead_total, players, dead
