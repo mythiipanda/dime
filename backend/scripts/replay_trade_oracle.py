@@ -2,7 +2,9 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from collections import defaultdict
+from difflib import SequenceMatcher
 from pathlib import Path
 
 _BACKEND = str(Path(__file__).resolve().parent.parent)
@@ -128,7 +130,8 @@ SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 
 
 def norm_name(text):
-    parts = (text or "").lower().replace("-", " ").replace(".", "").replace("'", "").split()
+    text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii")
+    parts = text.lower().replace("-", " ").replace(".", "").replace("'", "").split()
     parts = [p for p in parts if p not in SUFFIXES]
     return " ".join(parts)
 
@@ -148,18 +151,8 @@ def player_season_salary(contracts, start_year, pid, team_abbr, slug=None):
             for key, prows in contracts.get(start_year, {}).items():
                 for r in prows:
                     rparts = norm_name(r["name"]).split()
-                    if len(rparts) >= 2 and rparts[-1] == last and rparts[0] and first and rparts[0][0] == first[0]:
-                        rows.append(r)
-    if not rows and slug:
-        parts = norm_name(slug).split()
-        if len(parts) >= 2:
-            first, last = parts[0], parts[-1]
-            for key, prows in contracts.get(start_year, {}).items():
-                for r in prows:
-                    rparts = norm_name(r["name"]).split()
-                    if (len(rparts) >= 2 and rparts[0] == first
-                            and abs(len(rparts[-1]) - len(last)) <= 2
-                            and rparts[-1][:4] == last[:4]):
+                    if len(rparts) >= 2 and rparts[0] == first and (
+                            rparts[-1] == last or SequenceMatcher(None, rparts[-1], last).ratio() >= 0.86):
                         rows.append(r)
     if not rows:
         return None, "missing_contract_row"
