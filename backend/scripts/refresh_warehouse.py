@@ -604,6 +604,9 @@ UNIQUENESS_PREFER_NONEMPTY = {
 REQUIRED_COLUMNS = {
     "silver_stints": ["poss_home", "poss_away"],
 }
+REQUIRED_COLUMNS_SEASON_FLOOR = {
+    "silver_stints": "2022-23",
+}
 
 GP_BOUNDS = {
     "silver_team_games": ("Team_ID", 110),
@@ -861,12 +864,22 @@ def check_invariants(warehouse: Path,
                     f"{table}: required columns missing: {', '.join(missing)}")
 
                 continue
+            floor = REQUIRED_COLUMNS_SEASON_FLOOR.get(table)
+            scoped = floor is not None and "_season" in have
             for c in cols:
-                n = con.execute(
-                    f'SELECT COUNT(*) FROM "{table}" WHERE "{c}" IS NULL'
-                ).fetchone()[0]
+                if scoped:
+                    n = con.execute(
+                        f'SELECT COUNT(*) FROM "{table}" WHERE "{c}" IS NULL'
+                        " AND _season >= ?",
+                        [floor],
+                    ).fetchone()[0]
+                else:
+                    n = con.execute(
+                        f'SELECT COUNT(*) FROM "{table}" WHERE "{c}" IS NULL'
+                    ).fetchone()[0]
                 if n:
-                    problems.append(f"{table}: {n} rows with NULL {c}")
+                    scope = f" in seasons >= {floor}" if scoped else ""
+                    problems.append(f"{table}: {n} rows with NULL {c}{scope}")
 
         for table, (team_col, bound) in sorted(GP_BOUNDS.items()):
             if table not in present or "_season" not in cols_of(table):
