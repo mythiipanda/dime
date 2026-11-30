@@ -47,6 +47,7 @@ test("unsent drafts survive remount (navigation/reload) and are keyed per thread
     await act(async () => (suggestion as HTMLElement).click());
     await flush();
     assert.equal(first.dom.window.localStorage.getItem("dime.chat-draft:thread-a")?.includes("Can Miami aggregate"), true, "draft persisted on change");
+    assert.equal(first.dom.window.document.activeElement?.tagName, "TEXTAREA", "composer receives focus after choosing a suggestion");
     await act(async () => first.root.unmount());
 
     const second = await boot("thread-a");
