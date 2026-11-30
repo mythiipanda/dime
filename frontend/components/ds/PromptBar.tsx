@@ -130,7 +130,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
       if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!busy && selected) onSend(value); }
     }} />
     <div className="mt-3 flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2" data-model-picker>
+      <div className="flex min-w-0 items-center gap-2" data-model-picker>
         {modelError ? <button type="button" className="text-[11px] text-red" onClick={onRetry}>Models unavailable · Retry</button> : <button
           ref={triggerRef}
           type="button"
@@ -138,10 +138,10 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           aria-label="Choose model"
           title={selected?.id || "Configure a provider to send messages"}
           onClick={() => setOpen((current) => !current)}
-          className="flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[12px] font-medium text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
+          className="flex h-7 min-w-0 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-[12px] font-medium text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
         >
-          {selected?.label ?? (modelsLoading ? "Loading models…" : "No model")}
-          <span className="text-ink-3"><ChevronDown width={11} height={11} strokeWidth={2.4} /></span>
+          <span className="min-w-0 truncate">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model")}</span>
+          <span className="shrink-0 text-ink-3"><ChevronDown width={11} height={11} strokeWidth={2.4} /></span>
         </button>}
       </div>
       <button type={busy ? "button" : "submit"} onClick={busy ? onStop : undefined} disabled={!busy && !!disabledReason} title={busy ? "Stop response" : disabledReason} aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined} aria-label={busy ? "Stop response" : "Send message"} className="flex size-7 items-center justify-center rounded-lg bg-ink text-page transition-opacity hover:opacity-80 disabled:bg-hover-2 disabled:text-ink-3">{busy ? <Square width={13} height={13} /> : <ArrowUp width={17} height={17} />}</button>
