@@ -76,15 +76,11 @@ def _binder_hint(query: str, error: str) -> str:
             "passed; CAST the column to a numeric type "
             "(e.g. CAST(x AS DOUBLE)) or check its type first.")
     if referenced:
-        listed = []
-        for t in referenced[:2]:
-            names = list(columns.get(t, {}))
-            listed.append(
-                f"{t}({', '.join(names[:60])}"
-                + (", ..." if len(names) > 60 else "") + ")")
         hints.append(
-            "Columns on the queried tables: " + "; ".join(listed)
-            + ". Rewrite the query against these names; use warehouse_schema for units and notes.")
+            "Rewrite against the exact column names of "
+            + ", ".join(str(t) for t in referenced[:3])
+            + " — table_schema (shown on the first failure per table) carries them with "
+            "types; use warehouse_schema for units and notes.")
     for t in referenced:
         note = _TABLE_GUIDANCE.get(str(t).lower())
         if note:
