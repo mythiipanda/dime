@@ -450,3 +450,46 @@ def grain_warning_for_sql(sql: str, res: dict[str, Any]) -> dict[str, Any] | Non
             "described above before using these numbers in the answer"
         ),
     }
+
+
+def _safe_column_candidate(bad: str, real_cols: list[str]) -> str | None:
+    case_hits = [c for c in real_cols if c.lower() == bad.lower() and c != bad]
+    if len(case_hits) == 1:
+        return case_hits[0]
+    prefix_hits = [c for c in real_cols if c == "_" + bad]
+    if len(prefix_hits) == 1:
+        return prefix_hits[0]
+    return None
+
+
+def safe_autocorrect_sql(sql: str, error_text: str, columns: dict[str, Any]) -> tuple[str, list[tuple[str, str]]] | None:
+    bad = _first_capture(_MISSING_COLUMN_RES, error_text)
+    if not bad or not sql:
+        return None
+    tables = _referenced_tables(sql, columns)
+    candidate = None
+    for table in tables:
+        real = _column_names(columns.get(table, {}))
+        candidate = _safe_column_candidate(bad, real)
+        if candidate:
+            break
+    if not candidate:
+        return None
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except Exception:
+        return None
+    corrections: list[tuple[str, str]] = []
+    rewritten = False
+    for node in tree.walk():
+        if isinstance(node, _exp.Column) and node.name == bad and not node.table:
+            node.set("this", sqlglot.exp.to_identifier(candidate))
+            rewritten = True
+    if not rewritten:
+        return None
+    corrections.append((bad, candidate))
+    try:
+        out = tree.sql(dialect="duckdb")
+    except Exception:
+        return None
+    return out, corrections

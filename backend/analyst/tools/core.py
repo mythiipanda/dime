@@ -215,6 +215,22 @@ def register() -> dict[str, Any]:
                 res = {"tool": "sql_exec", "ok": False, "error": str(res)}
         except Exception as exc:
             res = {"tool": "sql_exec", "ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        if not res.get("ok"):
+            from .sql_hints import safe_autocorrect_sql, _warehouse_columns
+            corrected = safe_autocorrect_sql(sql, str(res.get("error") or ""), _warehouse_columns())
+            if corrected is not None:
+                fixed_sql, corrections = corrected
+                try:
+                    retry = await _orig_sql_exec.ainvoke({"sql": fixed_sql})
+                    if isinstance(retry, dict) and retry.get("ok"):
+                        notes = ", ".join(f"{a}->{b}" for a, b in corrections)
+                        retry["auto_corrected"] = (
+                            f"auto-corrected {notes} — the only unambiguous match in the table's real columns; "
+                            "use the corrected column name in later queries"
+                        )
+                        res = retry
+                except Exception:
+                    pass
         hint = schema_hint_for_sql_failure(sql, res)
         if hint is not None:
             res["schema_hint"] = hint
