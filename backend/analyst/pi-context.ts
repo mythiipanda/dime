@@ -102,7 +102,7 @@ async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc")
     return new Response(stream, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
 
-const UVARC_ELIDE_KEEP_RECENT = Math.max(2, Number(process.env.UVARC_ELIDE_KEEP_RECENT ?? 8) || 8);
+const UVARC_ELIDE_KEEP_RECENT = Math.max(2, Number(process.env.UVARC_ELIDE_KEEP_RECENT ?? 4) || 4);
 const UVARC_ELIDE_MIN_BYTES = Math.max(200, Number(process.env.UVARC_ELIDE_MIN_BYTES ?? 500) || 500);
 
 function elideOldToolResults(messages: unknown[]): { messages: unknown[]; dirty: boolean } {
