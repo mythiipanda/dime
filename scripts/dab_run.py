@@ -470,12 +470,33 @@ def verify_runtime_warehouse() -> tuple[list[str], int]:
     return [], len(present)
 
 
+def _hash_cache_path() -> Path:
+    return ROOT / "backend" / "data" / ".warehouse-sha256-cache.json"
+
+
 def _sha256_file(path: Path) -> str:
+    stat = path.stat()
+    key = str(path.resolve())
+    cache_file = _hash_cache_path()
+    try:
+        cached_map = json.loads(cache_file.read_text(encoding="utf-8"))
+    except Exception:
+        cached_map = {}
+    entry = cached_map.get(key)
+    if (entry is not None and entry.get("mtime_ns") == stat.st_mtime_ns
+            and entry.get("size") == stat.st_size and entry.get("sha256")):
+        return entry["sha256"]
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(8 * 1024 * 1024), b""):
             digest.update(chunk)
-    return digest.hexdigest()
+    hexval = digest.hexdigest()
+    cached_map[key] = {"mtime_ns": stat.st_mtime_ns, "size": stat.st_size, "sha256": hexval}
+    try:
+        cache_file.write_text(json.dumps(cached_map), encoding="utf-8")
+    except Exception:
+        pass
+    return hexval
 
 
 def warehouse_divergence() -> dict[str, object]:
