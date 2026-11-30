@@ -45,3 +45,9 @@ export async function acquirePythonTools(options: PythonToolsOptions, connect: t
 export function prefetchedBridgeCount(): number {
     return inflight.size;
 }
+
+export async function closeIdlePrefetches(): Promise<void> {
+    const pending = [...inflight.values()];
+    inflight.clear();
+    await Promise.all(pending.map(p => p.then(bridge => bridge.close()).catch(() => undefined)));
+}

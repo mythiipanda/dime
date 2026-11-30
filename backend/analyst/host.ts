@@ -5,7 +5,7 @@ import { resolve, dirname, join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createAnalyst, dataEnvironment, productPaths } from "./analyst.js";
-import { enableBridgePrefetch } from "./bridge-pool.js";
+import { closeIdlePrefetches, enableBridgePrefetch } from "./bridge-pool.js";
 import { connectDirectData } from "./direct-data.js";
 import { createProductServer } from "./http.js";
 import { runtimeManifest, preflight } from "./manifest.js";
@@ -85,7 +85,7 @@ export async function main(args: string[], env = process.env, resolveModel?: Res
         preflight(manifest, env.DIME_EXPECTED_ASSET_MANIFEST);
         server = createProductServer({ ...product, env, manifest });
         await new Promise<void>(resolve => server?.listen(Number(env.PORT ?? 8000), "0.0.0.0", resolve));
-        await new Promise<void>(resolve => { const stop = () => { server?.close(() => resolve()); server?.closeAllConnections(); }; process.once("SIGTERM", stop); process.once("SIGINT", stop); });
+        await new Promise<void>(resolve => { const stop = () => { void closeIdlePrefetches().finally(() => { server?.close(() => resolve()); server?.closeAllConnections(); }); }; process.once("SIGTERM", stop); process.once("SIGINT", stop); });
     }
     finally {
         await product.data.close();
