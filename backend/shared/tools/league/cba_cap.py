@@ -356,10 +356,56 @@ def _explicit_dead_rows(con: object, scols: list[str], scol: str,
     return dead
 
 
-def _silver_salary_payroll(con: object, team_code: str, season: str | None,
-                           tables: set[str]) -> tuple[int, list[dict], list[dict]] | None:
+_SILVER_PAYROLL_CACHE: dict[tuple, dict[str, tuple]] = {}
+
+
+def _warehouse_freshness_key(con: object) -> tuple:
+    try:
+        from ...store.schema import _connection_db_path
+        path = _connection_db_path(con)
+        if path is not None:
+            stat = Path(path).stat()
+            return (str(path), stat.st_mtime_ns, stat.st_size)
+    except Exception:
+        pass
+    return (id(con),)
+
+
+def _explicit_dead_rows_from(dead_records: list[dict], scol: str,
+                             team_code: str) -> list[dict]:
+    dead = []
+    for row in dead_records:
+        if canonical_team_abbr(row.get("TEAM")) != team_code:
+            continue
+        value = row.get(scol)
+        amount_columns = [key for key in row
+                          if _re.fullmatch(r"SALARY_\d{4}_\d{2}", str(key))]
+        if (value is None and any(row.get(key) is not None for key in amount_columns)):
+            continue
+        if value is None and row.get("_season"):
+            match = _re.fullmatch(r"SALARY_(\d{4})_(\d{2})", str(scol))
+            row_season = f"{match.group(1)}-{match.group(2)}" if match else ""
+            if row_season != str(row.get("_season")):
+                continue
+        item = {"player": str(row.get("PLAYER_NAME") or ""),
+                "salary": value,
+                "team": canonical_team_abbr(row.get("TEAM"))}
+        if row.get("PLAYER_ID") is not None:
+            item["_player_id"] = row.get("PLAYER_ID")
+        if item["salary"] is None:
+            item["amount_unknown"] = True
+        dead.append(item)
+    return dead
+
+
+def _silver_salary_payroll_all(con: object, season: str | None,
+                               tables: set[str]) -> dict[str, tuple | None]:
     scols = [r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()]
     scol = _salary_column_or_raise(scols, season)
+    key = (_warehouse_freshness_key(con), scol, str(season))
+    cached = _SILVER_PAYROLL_CACHE.get(key)
+    if cached is not None:
+        return cached
     cur = con.execute("SELECT * FROM silver_salaries")
     names = [d[0] for d in cur.description]
     records = [dict(zip(names, row)) for row in cur.fetchall()]
@@ -370,15 +416,67 @@ def _silver_salary_payroll(con: object, team_code: str, season: str | None,
     for row in records:
         row["TEAM"] = canonical_team_abbr(row.get("TEAM"))
         row["salary"] = row.get(scol)
-    if not any(row["TEAM"] == team_code for row in records):
-        return None
     evidence_season = payroll_evidence_season(records, scol, season)
-    rows, players, inferred = _collect_salary_payroll(
-        records, con, team_code, season, tables, evidence_season)
-    explicit = _explicit_dead_rows(con, scols, scol, team_code)
-    dead = merge_dead_rows(explicit, inferred, team_code)
-    dead_total = sum(row["salary"] or 0 for row in dead)
-    return sum(row[1] or 0 for row in rows) + dead_total, players, dead
+    states_by_player = two_way_states(con, evidence_season, tables)
+    team_cache: dict[str, str] = {}
+    per_team_rows: dict[str, list] = {}
+    per_team_players: dict[str, list[dict]] = {}
+    per_team_inferred: dict[str, list[dict]] = {}
+    for row in records:
+        name = str(row.get('PLAYER_NAME') or '')
+        row_team = row["TEAM"]
+        state = two_way_state_for_record(states_by_player, name, row.get('PLAYER_ID'))
+        status = salary_row_cap_status(row, state, row_team, evidence_season)
+        entry = status.get("dead_entry")
+        if entry is not None:
+            per_team_inferred.setdefault(
+                canonical_team_abbr(entry.get("team") or row_team), []).append(entry)
+        if not status["counts_as_standard"]:
+            continue
+        record_team = _season_record_team(row, con, season, tables, team_cache)
+        salary = row.get('salary')
+        if salary is None:
+            continue
+        bucket = canonical_team_abbr(record_team)
+        per_team_rows.setdefault(bucket, []).append((row['PLAYER_NAME'], salary))
+        per_team_players.setdefault(bucket, []).append(
+            {"player": row['PLAYER_NAME'], "salary": salary,
+             "team": record_team, **contract_details(row)})
+    kind_column = row_kind_column(scols)
+    explicit_by_team: dict[str, list[dict]] = {}
+    if kind_column:
+        try:
+            cur2 = con.execute(
+                "SELECT * FROM silver_salaries WHERE " + dead_money_row_predicate(kind_column))
+            names2 = [d[0] for d in cur2.description]
+            dead_records = [dict(zip(names2, r, strict=False)) for r in cur2.fetchall()]
+        except Exception:
+            dead_records = []
+        teams_present = {row["TEAM"] for row in records}
+        for team_code in teams_present:
+            explicit_by_team[team_code] = _explicit_dead_rows_from(
+                dead_records, scol, team_code)
+    teams = sorted({row["TEAM"] for row in records})
+    result: dict[str, tuple | None] = {}
+    for team_code in teams:
+        rows = per_team_rows.get(team_code, [])
+        players = per_team_players.get(team_code, [])
+        inferred = per_team_inferred.get(team_code, [])
+        explicit = explicit_by_team.get(team_code)
+        if explicit is None:
+            explicit = _explicit_dead_rows(con, scols, scol, team_code)
+        dead = merge_dead_rows(explicit, inferred, team_code)
+        dead_total = sum(row["salary"] or 0 for row in dead)
+        result[team_code] = (sum(row[1] or 0 for row in rows) + dead_total, players, dead)
+    if len(_SILVER_PAYROLL_CACHE) > 8:
+        _SILVER_PAYROLL_CACHE.clear()
+    _SILVER_PAYROLL_CACHE[key] = result
+    return result
+
+
+def _silver_salary_payroll(con: object, team_code: str, season: str | None,
+                           tables: set[str]) -> tuple[int, list[dict], list[dict]] | None:
+    return _silver_salary_payroll_all(con, season, tables).get(team_code)
 
 
 def _payroll(team: str, con: object = None,
