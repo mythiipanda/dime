@@ -50,6 +50,7 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
   node_update: (d) =>
     d.status === "running" ? [{ type: "thinking", label: thinkingLabelFor(d.node) }] : [],
   tool_call: (d) => {
+    if (d.internal === true) return [];
     const name = asString(d.name) || "tool";
     return [
       {
@@ -63,6 +64,7 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
     ];
   },
   tool_result: (d) => {
+    if (d.internal === true) return [];
     const name = asString(d.name) || "tool";
     const status: ToolActivityStatus = d.status === "fail" ? "fail" : "ok";
     return [
