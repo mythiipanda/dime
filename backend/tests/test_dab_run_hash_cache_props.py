@@ -1,12 +1,3 @@
-"""Hypothesis properties for dab_run's warehouse sha256 cache.
-
-Accepted bound, written down per the dispatch: the cache key is
-(path, mtime_ns, size). A content swap preserving BOTH the exact
-mtime_ns AND byte size is a false hit by construction. Real warehouse
-updates rewrite the file wholesale (new inode, new mtime), so this
-bound does not occur in practice; every other mutation class is
-covered by the properties here.
-"""
 import hashlib
 import importlib.util
 import json
