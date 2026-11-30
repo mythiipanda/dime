@@ -58,6 +58,3 @@ export function modelDisplayName(id: string): string {
     })
     .join(" ");
 }
-
-
-
