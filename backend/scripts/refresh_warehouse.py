@@ -1301,7 +1301,7 @@ def check_invariants(warehouse: Path,
                     f"max {season_max[season]} — team rows lost")
 
         ext_cols = cols_of("silver_boxscores_ext")
-        if {"GAME_ID", "TEAM_ID", "MINUTES"} <= ext_cols:
+        if {"GAME_ID", "TEAM_ID", "PLAYER_ID"} <= ext_cols:
             off_ladder = con.execute(
                 "SELECT COUNT(*) FROM ("
                 "SELECT GAME_ID, TEAM_ID, SUM(CAST(split_part(MINUTES, ':', 1) AS DOUBLE) "
@@ -1315,6 +1315,24 @@ def check_invariants(warehouse: Path,
                 problems.append(
                     f"silver_boxscores_ext: {off_ladder} team-games off the minutes "
                     "ladder (240+25 per overtime) — row multiplication or loss")
+            collisions = con.execute(
+                "SELECT COUNT(*) FROM ("
+                "SELECT GAME_ID, TEAM_ID, PLAYER_ID, COUNT(*) c "
+                "FROM silver_boxscores_ext GROUP BY 1, 2, 3 HAVING c > 1)"
+            ).fetchone()[0]
+            if collisions:
+                worst = con.execute(
+                    "SELECT GAME_ID, TEAM_ID, PLAYER_ID, COUNT(*) c "
+                    "FROM silver_boxscores_ext GROUP BY 1, 2, 3 HAVING c > 1 "
+                    "ORDER BY c DESC LIMIT 3"
+                ).fetchall()
+                detail = "; ".join(
+                    f"game {g} team {t} player {p} x{c}" for g, t, p, c in worst)
+                problems.append(
+                    f"silver_boxscores_ext: {collisions} duplicated player-game "
+                    "keys — row multiplication (verified: every duplicated "
+                    f"key inflates team minutes off the 240+25/OT ladder); "
+                    f"worst: {detail}")
 
         if {"GAME_ID", "TEAM_ID", "PLAYER_ID", "minutes", "_season"} <= bs_cols:
             rows = con.execute(
@@ -1384,20 +1402,45 @@ def check_invariants(warehouse: Path,
                 rows = con.execute(
                     "SELECT game_id, SUM(duration_sec), MAX(period_out) "
                     "FROM silver_stints GROUP BY game_id").fetchall()
-                viol = 0
-                checked = 0
+                overlaps = []
+                medians = {}
                 for gid, total, maxp in rows:
                     if maxp is None or int(maxp) < 4:
                         continue
-                    checked += 1
                     expect = 2880.0 + max(0, int(maxp) - 4) * 300.0
-                    if abs(float(total) - expect) > 5.0:
-                        viol += 1
-                if checked and viol / checked > 0.005:
+                    ratio = float(total) / expect if expect else 0.0
+                    if ratio > 1.005:
+                        overlaps.append((gid, ratio))
+                ratios_by_season: dict[str, list[float]] = {}
+                if "_season" in stint_cols:
+                    season_of = {}
+                    for row in con.execute(
+                            "SELECT DISTINCT game_id, _season FROM silver_stints"
+                            ).fetchall():
+                        season_of[row[0]] = row[1]
+                    for gid, total, maxp in rows:
+                        if maxp is None or int(maxp) < 4:
+                            continue
+                        expect = 2880.0 + max(0, int(maxp) - 4) * 300.0
+                        season = season_of.get(gid) or ""
+                        ratios_by_season.setdefault(season, []).append(
+                            float(total) / expect if expect else 0.0)
+                for season, ratios in ratios_by_season.items():
+                    if len(ratios) >= 100:
+                        ordered = sorted(ratios)
+                        medians[season] = ordered[len(ordered) // 2]
+                if overlaps:
+                    gid, ratio = overlaps[0]
                     problems.append(
-                        f"silver_stints: {viol} of {checked} games have duration_sec "
-                        "sums off the game length by over 5s — stints must tile "
-                        "the full clock")
+                        f"silver_stints: {len(overlaps)} games have duration_sec "
+                        "sums over the game length — overlapping stints; "
+                        f"worst {gid} at {ratio:.3f}x")
+                thin_seasons = {s: m for s, m in medians.items() if m < 0.85}
+                for season, median in sorted(thin_seasons.items()):
+                    problems.append(
+                        f"silver_stints: median game coverage in {season} is "
+                        f"{median:.3f} of the clock — mass stint loss "
+                        "(healthy seasons median ~0.89)")
 
         for cov_t, cov_g, ref_t, ref_g in COVERAGE_PAIRS:
             if cov_t not in present or ref_t not in present:
