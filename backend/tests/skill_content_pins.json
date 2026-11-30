@@ -44,6 +44,10 @@
       "bytes": 19708,
       "sha256": "0f3da8843e5af1f24717b7149bb31b2a6f3125836a61b96734117dc043dd32c3"
     },
+    "backend/analyst/skills/tool-routing-detail/SKILL.md": {
+      "bytes": 16685,
+      "sha256": "60dc32ec98e9fa00eadc05d61362ee01142548efd2d3cb42f48c0d13942d15a6"
+    },
     "backend/analyst/skills/tracking-and-synergy/SKILL.md": {
       "bytes": 2537,
       "sha256": "23653d17b89328d3e0b87e1c4c346a815f60f2e8edaf0da69959261b3981efab"
