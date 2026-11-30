@@ -6,6 +6,17 @@ description: Select grounded generative answer components from Dime's bounded ca
 
 Dime empowers analysts to generate rich, interactive visual artifacts directly rendered in the user interface. This guide establishes selection criteria, schemas, and evidence grounding standards.
 
+## 0. The Existence Rule — Narrated Artifacts Do Not Exist
+
+An artifact exists only when it is emitted in the structured payload the host parses: the artifact entries of `submit_answer`, or an inline `"kind"` JSON spec in the answer text when the ask names one. Prose that describes an artifact — "**Table Artifact (kind: table)** — Columns: Player, AST/36…", "**Scatter Artifact** — x = assists/36…", "the chart below shows…" — emits NOTHING. The reader sees no table, no scatter, no chart. Describing a deliverable is the fabrication of that deliverable, and an answer that narrates its artifacts has zero artifacts.
+
+Before submitting, count what you actually emitted, not what you wrote about:
+
+- If the ask names a table, scatter, chart, compare, memo or card, the submission's artifact entries must contain it — one real payload per promised deliverable, built per the schemas in section 2.
+- If the ask names a spec shape verbatim (`"kind": "bar"`, `"kind": "line"`, `"kind": "pie"`), the exact JSON spec sits in the answer text as a code block, per section 1b.
+- Never write the words for an artifact as a substitute for emitting it: no "Artifact (kind: …)" prose headers, no column lists of a table that was never emitted, no "the scatter below" with no scatter in the payload.
+- If emission keeps failing schema validation, fix the payload against the rejection text and re-emit — do not fall back to describing what the artifact would have shown.
+
 ## 1. Artifact Selection Matrix
 
 | Query Intent / Data Shape | Optimal Artifact | Key Features & Attributes |
