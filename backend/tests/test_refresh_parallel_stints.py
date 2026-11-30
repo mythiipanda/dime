@@ -81,3 +81,20 @@ def test_merge_stints_scratch_tolerates_empty_slice(tmp_path):
     rows = con.execute("SELECT game_id FROM silver_stints").fetchall()
     assert rows == [("g2",)]
     con.close()
+
+
+def test_merge_stints_scratch_adds_missing_columns(tmp_path):
+    s0 = tmp_path / "s0.duckdb"
+    _make_scratch(s0, {"g1": [(1, 10.0)]})
+    target = tmp_path / "target.duckdb"
+    con = duckdb.connect(str(target))
+    con.execute("CREATE TABLE silver_stints(game_id VARCHAR, stint_number INTEGER)")
+    con.execute("CREATE TABLE fetch_log(dataset VARCHAR, season VARCHAR, entity VARCHAR, a VARCHAR, b VARCHAR, c VARCHAR)")
+    con.close()
+    rw._merge_stints_scratch(target, [s0])
+    con = duckdb.connect(str(target), read_only=True)
+    cols = [d[0] for d in con.execute("SELECT * FROM silver_stints LIMIT 0").description]
+    assert "poss_home" in cols
+    rows = con.execute("SELECT game_id, stint_number, poss_home FROM silver_stints").fetchall()
+    assert rows == [("g1", 1, 10.0)]
+    con.close()
