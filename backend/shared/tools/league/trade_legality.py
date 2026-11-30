@@ -11,6 +11,7 @@ from langchain_core.tools import tool
 
 from ...contracts import canonical_team_abbr
 from ..cap_rules import (
+    FROZEN_PICK_OFFSET as _CAP_FROZEN_PICK_OFFSET,
     matching_election as _matching_election,
     parse_league_evaluation_date as _parse_evaluation_date,
     payroll_proxy_meta as _payroll_proxy_meta,
@@ -46,7 +47,7 @@ def _trade_cash_limit(season_start: int | None) -> int | None:
     if season_start is None:
         return TRADE_CASH_LIMIT_2026_27
     return _TRADE_CASH_LIMIT_BY_START_YEAR.get(season_start)
-_FROZEN_PICK_OFFSET = 8
+_FROZEN_PICK_OFFSET = _CAP_FROZEN_PICK_OFFSET + 1
 _TPE_CUSHION = 250_000
 _TPE_KINDS = {
     "ordinary": "ordinary",
