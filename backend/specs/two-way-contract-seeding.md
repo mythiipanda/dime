@@ -139,7 +139,10 @@ Use case-insensitive detail parsing:
 - detail containing `to a two-way contract` starts or continues active two-way
   state for the transaction team, for both `Signing` and `ContractConverted`;
 - `ContractConverted` detail containing `to an nba contract` ends active
-  two-way state and starts standard-contract treatment;
+  two-way state and starts standard-contract treatment. The converted contract
+  is a standard contract instance from that point forward, so a later waive is
+  reconstructed under standard termination rules even when static salary
+  inventory carries `ROW_KIND='roster'`;
 - any later non-two-way signing ends active two-way state and starts
   standard-contract treatment;
 - a waive of the active two-way team ends active two-way state. After that
@@ -150,8 +153,13 @@ Use case-insensitive detail parsing:
   receiving team;
 - an `AwardOnWaivers` row claims the most recent unclaimed waive. The claimed
   contract continues with the claiming team, so a known two-way state resumes
-  as two-way and a known standard state resumes as standard. A claimed waive is
-  not terminated-contract evidence;
+  as two-way and a known standard state resumes as standard. The claiming team
+  assumes current and future contract ownership; rows for the waiving team are
+  stale transferred inventory, count for neither roster payroll nor dead money,
+  and must not become live again merely because the claiming team later waives
+  the contract. If the warehouse has no claiming-team salary row, the evaluator
+  must not fabricate one. A claimed waive is not terminated-contract evidence
+  for the waiving team;
 - preserve every waive event, even when the waived contract was not itself a
   two-way contract, because it is needed to connect later dead-money rows;
 - bind a waive to the contract instance active at the waive time. When an
@@ -221,12 +229,20 @@ synthetic key only if it is stable across reseeds; otherwise contract identity
 is unavailable and must be disclosed rather than invented. This is why exact
 coexistence cannot be reconstructed for every legacy row.
 
-Recognized explicit `ROW_KIND` is authoritative for the row's cap-ledger role:
-`roster` counts as roster payroll, `two_way` is excluded as two-way
-compensation, and `dead_money` counts as dead salary. Values are read
-case-insensitively after trimming the full Python whitespace class and
-normalizing hyphens to underscores, so whitespace pollution cannot fall
-between the Python and SQL predicates. That class includes the control
+Recognized explicit `ROW_KIND` is authoritative for the cap-ledger role of the
+contract instance it describes: `roster` counts as roster payroll, `two_way` is
+excluded as two-way compensation, and `dead_money` counts as dead salary. It is
+static instance evidence, not proof that ownership remained with the row team
+after later causal transaction evidence. When reconstruction transfers the
+contract instance to another team or terminates that instance without a later
+live contract on the row team, a static `roster` row for the old instance is
+excluded as mismatched inventory or classified as terminated-standard evidence.
+That override is instance-causal only; it does not make a later same-team
+contract row non-roster merely because an earlier instance was waived, and it
+never fabricates a missing salary row for the acquiring or claiming team.
+Values are read case-insensitively after trimming the full Python whitespace
+class and normalizing hyphens to underscores, so whitespace pollution cannot
+fall between the Python and SQL predicates. That class includes the control
 characters VT (U+000B), NEL (U+0085), and FS/GS/RS/US (U+001C-U+001F) in
 addition to ordinary and Unicode separators. `ROW_KIND='unknown'` is an
 explicit lack of declaration rather than a recognized role: it falls through
@@ -234,10 +250,8 @@ to transaction reconstruction, never counts as roster payroll merely because a
 salary row is present, and produces an honest `amount_unknown` dead-money
 detail when reconstruction cannot resolve the obligation.
 `CONTRACT_TYPE='two_way'` is exclusion evidence only when `ROW_KIND` is absent
-or undeclared. Transaction reconstruction is only a compatibility fallback for
-those incompletely annotated rows; it must not override a recognized explicit
-row kind. Detection of both `ROW_KIND` and `RESURRECTED` is column-optional
-because older warehouses may lack one or both columns.
+or undeclared. Detection of both `ROW_KIND` and `RESURRECTED` is
+column-optional because older warehouses may lack one or both columns.
 
 ## Clayton end state
 
@@ -327,8 +341,11 @@ The evaluator-side compatibility path:
   metadata or projection disclosures. A static fallback row is positive evidence
   only for its own `_season`; later seasons remain unknown;
 - transfers reconstructed contract state on `Trade` rows and honors
-  `AwardOnWaivers` as continuation with the claiming team when the waived
-  contract type is known;
+  `AwardOnWaivers` as continuation with the claiming team. The chain also
+  carries a latest causal contract-owner team through formations, trades,
+  claims, and noncontradictory waives; ownership transfer is evidence even when
+  reconstruction cannot determine whether the transferred contract is standard
+  or two-way;
 - maps transaction dates to cap league years rather than trusting the storage
   `_season` partition;
 - uses `group_sort`/`additional_sort` when present and a documented deterministic
@@ -364,10 +381,11 @@ The evaluator-side compatibility path:
   not depend on a later two-way formation. Claimed waives, waives known to end
   a two-way contract, and unknown waives contradicted by another reconstructed
   contract active at the waive time are not standard termination evidence;
-- binds standard-roster inclusion to the row instance's team. When
-  reconstruction has a live standard-contract team, rows for other teams are
-  stale transferred inventory: they neither count as roster payroll nor create
-  dead-money rows unless that row's own team has termination evidence;
+- binds standard-roster inclusion to the reconstructed contract-owner team.
+  When ownership is live with another team or was transferred before a later
+  termination, rows for other teams are stale transferred inventory: they
+  neither count as roster payroll nor create dead-money rows unless that row's
+  own team has unclaimed termination evidence;
 - binds active two-way exclusion to the salary row's team in the same way. A
   stale row for a prior team does not become the live two-way row merely because
   the player currently has a two-way contract elsewhere;
@@ -556,3 +574,12 @@ Minimum seeder/evaluator regression cases:
     coverage and retains the legacy positive-salary fallback, while relevant
     in-window coverage makes a genuinely unrepresented positive-salary row
     unknown-excluded.
+35. A standard contract claimed on waivers follows the claiming team even when
+    static rows are explicitly `ROW_KIND='roster'`: the waiving team's row is
+    excluded with no dead-money fabrication, the claiming team's row counts as
+    roster while live, and a later waive by the claiming team binds termination
+    evidence to the claiming team rather than reviving the waiving team's row.
+36. A two-way contract converted to an NBA contract and then waived produces
+    standard termination treatment despite a static roster annotation: no roster
+    payroll remains, the dead amount is exact only under the deterministic
+    protection rules, and otherwise it is null with `amount_unknown`.

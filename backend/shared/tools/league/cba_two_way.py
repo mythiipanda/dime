@@ -17,20 +17,10 @@ def _player_id_value(player_id: object) -> int | None:
 def _identity_name(name: object) -> str:
     return normalize_name(str(name or "").replace("-", " "))
 
-def _identity_keys(name: object, player_id: object = None) -> list[tuple[str, object]]:
-    keys: list[tuple[str, object]] = []
-    pid = _player_id_value(player_id)
-    if pid is not None:
-        keys.append(("id", pid))
-    normalized = _identity_name(name)
-    if normalized:
-        keys.append(("name", normalized))
-    return keys
-
 def _empty_contract_state() -> dict:
     return {"active_team": "", "active_date": "", "active_season": "", "evidence": "",
             "waives": [], "terminations": [], "standard_team": "", "standard_date": "",
-            "two_way_end": None, "standard_end": None, "standard_signings": [],
+            "owner_team": "", "two_way_end": None, "standard_end": None, "standard_signings": [],
             "resurrections": [], "two_way_formations": [], "contract_events": [],
             "standard_expiry": "", "standard_expired": None}
 
@@ -40,8 +30,7 @@ def _state_entries(index: dict) -> list[dict]:
 def _new_state_entry() -> dict:
     return {"state": _empty_contract_state(), "ids": set(), "names": set()}
 
-def _contract_state(index: dict, name: object, player_id: object = None) -> dict:
-    entries = _state_entries(index)
+def _candidate_state_entries(entries: list[dict], name: object, player_id: object) -> list[dict]:
     pid = _player_id_value(player_id)
     normalized = _identity_name(name)
     candidates = []
@@ -51,19 +40,23 @@ def _contract_state(index: dict, name: object, player_id: object = None) -> dict
         candidates = [entry for entry in entries
                       if normalized in entry["names"]
                       and (pid is None or not entry["ids"])]
+    return candidates
+
+def _contract_state(index: dict, name: object, player_id: object = None) -> dict:
+    entries = _state_entries(index)
+    candidates = _candidate_state_entries(entries, name, player_id)
     if candidates:
         entry = candidates[0]
     else:
         entry = _new_state_entry()
         entries.append(entry)
+    pid = _player_id_value(player_id)
+    normalized = _identity_name(name)
     if pid is not None:
         entry["ids"].add(pid)
     if normalized:
         entry["names"].add(normalized)
-    state = entry["state"]
-    for key in _identity_keys(name, player_id):
-        index.setdefault(key, state)
-    return state
+    return entry["state"]
 
 def _missing_record_state(index: dict) -> dict | None:
     if index.get(_TRANSACTION_COVERAGE_KEY) == "present":
@@ -72,23 +65,10 @@ def _missing_record_state(index: dict) -> dict | None:
 
 def two_way_state_for_record(index: dict, name: object, player_id: object = None) -> dict | None:
     entries = index.get(_STATE_ENTRIES_KEY) or []
-    pid = _player_id_value(player_id)
-    normalized = _identity_name(name)
     if entries:
-        candidates = []
-        if pid is not None:
-            candidates = [entry for entry in entries if pid in entry["ids"]]
-            if not candidates and normalized:
-                candidates = [entry for entry in entries
-                              if normalized in entry["names"] and not entry["ids"]]
-        elif normalized:
-            candidates = [entry for entry in entries if normalized in entry["names"]]
+        candidates = _candidate_state_entries(entries, name, player_id)
         if candidates:
             return candidates[0]["state"]
-        return _missing_record_state(index)
-    for key in _identity_keys(name, player_id):
-        if key in index:
-            return index[key]
     return _missing_record_state(index)
 
 def _transaction_identity_matches(row: dict, name: object, player_id: object) -> bool:
@@ -132,6 +112,7 @@ def _seed_contract_two_way_states(index: dict, con: object, season: str | None,
         state = _contract_state(index, row.get("PLAYER_NAME"), row.get("PLAYER_ID"))
         if not state["active_team"]:
             state["active_team"] = canonical_team_abbr(row.get("TEAM"))
+            state["owner_team"] = state["active_team"]
             state["active_season"] = str(row.get("_season") or season or "")
             state["evidence"] = "silver_contracts.TWO_WAY"
 
@@ -459,6 +440,8 @@ def _apply_waive_transaction(state: dict, team: str, date: str, order: int | Non
         formation_date = str(state.get("standard_date") or "")
     active_elsewhere = (not contract_kind
                         and bool(state.get("active_team") or state.get("standard_team")))
+    if not active_elsewhere:
+        state["owner_team"] = team
     _record_contract_event(state, "waive", team, date, order, contract_kind, detail)
     state["waives"].append({"team": team, "date": date, "contract_kind": contract_kind,
                             "formation_date": formation_date,
@@ -474,6 +457,7 @@ def _apply_waive_transaction(state: dict, team: str, date: str, order: int | Non
         state["standard_expiry"] = ""
 
 def _apply_trade_transaction(state: dict, team: str) -> None:
+    state["owner_team"] = team
     if state.get("active_team"):
         state["active_team"] = team
     if state.get("standard_team"):
@@ -493,6 +477,7 @@ def _apply_waiver_claim_transaction(state: dict, team: str, date: str) -> None:
     if waive is None:
         return
     waive["claimed"] = True
+    state["owner_team"] = team
     if waive.get("contract_kind") == "two_way":
         _resume_claimed_two_way(state, team, date, waive)
     elif waive.get("contract_kind") == "standard":
@@ -502,7 +487,7 @@ def _start_two_way_contract(state: dict, team: str, date: str,
                             evidence: str, order: int | None) -> None:
     _record_two_way_formation(state, team, date, order)
     state.update({"active_team": team, "active_date": date, "evidence": evidence,
-                  "standard_team": "", "standard_date": "", "standard_expiry": "",
+                  "owner_team": team, "standard_team": "", "standard_date": "", "standard_expiry": "",
                   "standard_expired": None, "two_way_end": None})
 
 def _standard_contract_expiry(date: str, detail: str) -> str:
@@ -525,7 +510,8 @@ def _start_standard_contract(state: dict, team: str, date: str, order: int | Non
                              detail: str = "") -> None:
     _record_standard_start(state, team, date, order)
     state.update({"active_team": "", "active_date": "", "standard_team": team,
-                  "standard_date": date, "standard_expiry": _standard_contract_expiry(date, detail),
+                  "owner_team": team, "standard_date": date,
+                  "standard_expiry": _standard_contract_expiry(date, detail),
                   "standard_expired": None, "two_way_end": None})
 
 def _contract_event_kind(txn_type: str, detail: str) -> str:
@@ -880,8 +866,8 @@ def _reconstruction_has_contract_evidence(state: dict | None) -> bool:
 def _standard_team_mismatch(state: dict | None, row_team: str) -> bool:
     if not state:
         return False
-    live_team = canonical_team_abbr(state.get("standard_team"))
-    return bool(live_team and canonical_team_abbr(row_team) != live_team)
+    owner_team = canonical_team_abbr(state.get("owner_team") or state.get("standard_team"))
+    return bool(owner_team and canonical_team_abbr(row_team) != owner_team)
 
 def _two_way_team_mismatch(state: dict | None, row_team: str) -> bool:
     if not state:
@@ -902,15 +888,8 @@ def _missing_contract_evidence(row: dict, state: dict | None, season: str | None
         return True
     return not _positive_row_salary(row, season)
 
-def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
-                          season: str | None) -> dict:
-    explicit = explicit_two_way_record(row)
-    explicit_dead = explicit_dead_money_record(row)
-    undeclared_unknown = unknown_row_kind_record(row)
-    reconstruct = explicit_row_kind(row) is None and not explicit
-    active_state = active_two_way_for_season(state, season, row_team) if reconstruct else False
-    active = active_state is True
-    unknown = reconstruct and active_state is None
+def _contract_instance_classification(row: dict, state: dict | None, row_team: str,
+                                      ownership_evidence: bool) -> dict:
     termination = terminated_contract_fact(state, row_team)
     resurrection = resurrected_contract_fact(state, row_team)
     superseded = _resurrection_superseded(state, resurrection)
@@ -921,12 +900,30 @@ def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
         termination_overridden or (termination is None and resurrection is not None))
     resurrected = (resurrection_applies
                    or (explicit_resurrected_record(row) and not superseded))
-    terminated = (reconstruct and termination is not None
+    terminated = (ownership_evidence and termination is not None
                   and not termination_overridden and not prior_instance)
+    return {"resurrected": bool(resurrected), "terminated": terminated,
+            "prior_instance": prior_instance}
+
+def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
+                          season: str | None) -> dict:
+    explicit = explicit_two_way_record(row)
+    explicit_dead = explicit_dead_money_record(row)
+    undeclared_unknown = unknown_row_kind_record(row)
+    row_kind = explicit_row_kind(row)
+    reconstruct = row_kind is None and not explicit
+    ownership_evidence = reconstruct or row_kind == "roster"
+    active_state = active_two_way_for_season(state, season, row_team) if reconstruct else False
+    active = active_state is True
+    unknown = reconstruct and active_state is None
+    instance = _contract_instance_classification(row, state, row_team, ownership_evidence)
+    resurrected = instance["resurrected"]
+    terminated = instance["terminated"]
+    prior_instance = instance["prior_instance"]
     no_standard = reconstruct and bool(
         state and (state.get("two_way_end") or state.get("standard_end"))
         and not state.get("standard_team"))
-    team_mismatch = reconstruct and _standard_team_mismatch(state, row_team)
+    team_mismatch = ownership_evidence and _standard_team_mismatch(state, row_team)
     two_way_mismatch = reconstruct and _two_way_team_mismatch(state, row_team)
     expired_standard = reconstruct and _standard_expired_for_row(state, row_team)
     missing_evidence = reconstruct and _missing_contract_evidence(row, state, season)
@@ -938,7 +935,7 @@ def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
         dead_entry = resurrected_dead_entry(row, state, row_team)
     elif not explicit_dead and prior_instance:
         dead_entry = prior_instance_dead_entry(row, row_team)
-    elif reconstruct:
+    elif reconstruct or terminated:
         dead_entry = inferred_dead_entry(row, state, row_team, season)
     if dead_entry is None and undeclared_unknown and not active:
         dead_entry = unknown_row_kind_dead_entry(row, row_team)
