@@ -225,4 +225,3 @@ def test_ambiguous_common_names_stay_null_with_mismatched_evidence():
             "rather than risking a wrong-id assignment")
     finally:
         con.close()
-

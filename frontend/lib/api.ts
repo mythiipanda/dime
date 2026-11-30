@@ -582,4 +582,3 @@ interface CitationInput {
   coverage?: string;
   warnings?: string[];
 }
-
