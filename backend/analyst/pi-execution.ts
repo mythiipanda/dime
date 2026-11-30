@@ -596,6 +596,7 @@ type AnalystDeps = {
     abortGraceMs?: number;
     budgetNudgeDelayMs?: number;
     retryTimeBudgetMs?: number;
+    silenceWatchdogMs?: number;
 };
 
 const PRIOR_SUBMISSION_ITEM_LIMIT = 24;
@@ -970,22 +971,43 @@ function poolSignature(toolName: string, rawArgs: unknown): { key: string; entit
 }
 
 const DEFAULT_RETRY_TIME_BUDGET_MS = 90_000;
+const DEFAULT_RETRY_HARD_CEILING_MS = 300_000;
+const RETRY_HARD_CEILING_BUDGET_FRACTION = 0.4;
+
+const DEFAULT_SILENCE_WATCHDOG_MS = 300_000;
+
+export function silenceWatchdogMs(overrideMs?: number): number {
+    return overrideMs ?? DEFAULT_SILENCE_WATCHDOG_MS;
+}
+
+export function retryHardCeilingMs(runTimeoutMs: number | undefined, ceilingMs: number = DEFAULT_RETRY_HARD_CEILING_MS): number {
+    if (runTimeoutMs === undefined)
+        return ceilingMs;
+    return Math.min(ceilingMs, runTimeoutMs * RETRY_HARD_CEILING_BUDGET_FRACTION);
+}
 
 export function createProviderRetryStormGuard(
     emit: (event: AnalystEvent) => void,
     stopRun: (reason: string) => void,
     onRetryBudget?: (burnedMs: number) => void,
-    retryBudgetMs: number = DEFAULT_RETRY_TIME_BUDGET_MS
+    retryBudgetMs: number = DEFAULT_RETRY_TIME_BUDGET_MS,
+    onHardCeiling?: (burnedMs: number) => void,
+    hardCeilingMs: number = DEFAULT_RETRY_HARD_CEILING_MS
 ) {
     let exhausted = 0;
     let retryDelayMs = 0;
     let budgetFired = false;
+    let ceilingFired = false;
     return (event: AgentSessionEvent) => {
         if (event.type === "auto_retry_start") {
             retryDelayMs += event.delayMs;
             if (!budgetFired && retryDelayMs >= retryBudgetMs && onRetryBudget) {
                 budgetFired = true;
                 onRetryBudget(retryDelayMs);
+            }
+            if (!ceilingFired && retryDelayMs >= hardCeilingMs && onHardCeiling) {
+                ceilingFired = true;
+                onHardCeiling(retryDelayMs);
             }
             return;
         }
@@ -1512,6 +1534,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 let budgetNudge: ReturnType<typeof setTimeout> | undefined;
                 let compositionDirective: ReturnType<typeof setTimeout> | undefined;
                 let narrationSalvage: ReturnType<typeof setTimeout> | undefined;
+                let silenceTimer: ReturnType<typeof setTimeout> | undefined;
                 let emittedFromNarration = false;
                 let narrationSubmissionRef: unknown;
                 const startedAt = Date.now();
@@ -1746,7 +1769,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             content: `Provider calls are hitting retry backoffs (latency, not an outage): this run has already spent ~${Math.round(burnedMs / 1000)}s waiting on them. The warehouse tools still work normally — keep using them for the remaining sub-questions and do not spend calls speculating about availability. When the verified work is enough to answer the core ask, submit with it and list uncovered sub-questions in omitted. Skip this only if submit_answer already ran.`,
                             timestamp: Date.now()
                         });
-                    }, deps.retryTimeBudgetMs);
+                    }, deps.retryTimeBudgetMs, (burnedMs: number) => {
+                        emit({ type: "tool_call", name: "retry_hard_ceiling", args: { burned_ms: burnedMs } });
+                        emit({ type: "tool_result", name: "retry_hard_ceiling", status: "ok" });
+                        controller.abort();
+                    }, retryHardCeilingMs(start.runTimeoutMs));
                     let notFoundCorrections = 0;
                     let scannedToolResults = 0;
                     let turnCount = 0;
@@ -1756,25 +1783,42 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     let usageMessages = 0;
                     let usageGenMs = 0;
                     let curMsgStartMs = 0;
+                    const recordUsageEvent = (ev: { message?: unknown }) => {
+                        const message = ev.message as { usage?: { input?: unknown; output?: unknown } };
+                        const usage = message.usage;
+                        usageInput += Number(usage?.input) || 0;
+                        usageOutput += Number(usage?.output) || 0;
+                        usageMessages += 1;
+                        if (curMsgStartMs)
+                            usageGenMs += Date.now() - curMsgStartMs;
+                        const { inputChars, outputChars } = generationChars(session?.messages ?? [], ev.message as never);
+                        const providerReported = (Number(usage?.input) || 0) > 0 || (Number(usage?.output) || 0) > 0;
+                        emit({
+                            type: "usage", input: usageInput, output: usageOutput, messages: usageMessages, generationMs: usageGenMs,
+                            inputChars, outputChars,
+                            estInputTokens: Math.round(inputChars / 4), estOutputTokens: Math.round(outputChars / 4),
+                            usageSource: providerReported ? "provider" : "estimate",
+                        });
+                    };
+                    const armSilenceWatchdog = () => {
+                        if (silenceTimer)
+                            clearTimeout(silenceTimer);
+                        silenceTimer = setTimeout(() => {
+                            if (runSettled || controller.signal.aborted)
+                                return;
+                            emit({ type: "tool_call", name: "silence_watchdog" });
+                            emit({ type: "tool_result", name: "silence_watchdog", status: "ok" });
+                            controller.abort();
+                        }, silenceWatchdogMs(deps.silenceWatchdogMs));
+                        silenceTimer.unref();
+                    };
+                    armSilenceWatchdog();
                     session.subscribe(event => {
+                        armSilenceWatchdog();
                         if (event.type === "message_start")
                             curMsgStartMs = Date.now();
-                        if (event.type === "message_end" && event.message && event.message.role === "assistant") {
-                            const usage = event.message.usage;
-                            usageInput += Number(usage?.input) || 0;
-                            usageOutput += Number(usage?.output) || 0;
-                            usageMessages += 1;
-                            if (curMsgStartMs)
-                                usageGenMs += Date.now() - curMsgStartMs;
-                            const { inputChars, outputChars } = generationChars(session?.messages ?? [], event.message);
-                            const providerReported = (Number(usage?.input) || 0) > 0 || (Number(usage?.output) || 0) > 0;
-                            emit({
-                                type: "usage", input: usageInput, output: usageOutput, messages: usageMessages, generationMs: usageGenMs,
-                                inputChars, outputChars,
-                                estInputTokens: Math.round(inputChars / 4), estOutputTokens: Math.round(outputChars / 4),
-                                usageSource: providerReported ? "provider" : "estimate",
-                            });
-                        }
+                        if (event.type === "message_end" && event.message && event.message.role === "assistant")
+                            recordUsageEvent(event);
                         if (event.type === "turn_start")
                             emit({ type: "status", text: turnCount++ === 0 ? "Reading the question" : "Weighing the evidence" });
                         const mapped = analystEventFrom(event);
@@ -2129,6 +2173,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         clearTimeout(compositionDirective);
                     if (narrationSalvage)
                         clearTimeout(narrationSalvage);
+                    if (silenceTimer)
+                        clearTimeout(silenceTimer);
                     try {
                         if (session && bridgeCwd)
                             persistStoreSnapshot(bridgeCwd, codemodeStoreSnapshot(session.sessionManager.getBranch()));
