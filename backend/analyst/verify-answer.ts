@@ -552,6 +552,7 @@ export function auditSurrenderClaims(
     );
     if (hits.length === 0)
         return [];
+    const evidenceNumbers: number[] = [];
     const evidence: string[] = [];
     const seenRefs = new Set<string>();
     for (const record of sources) {
@@ -564,13 +565,25 @@ export function auditSurrenderClaims(
                 continue;
             const values: number[] = [];
             walkEvidence(result.structuredContent.result, values);
-            if (values.length > 0)
+            if (values.length > 0) {
                 evidence.push(`${record.tool} ref ${record.ref}`);
+                evidenceNumbers.push(...values);
+            }
         }
         catch {
         }
     }
     if (evidence.length === 0)
+        return [];
+    const stripped = text.replace(SEASON_RE, " ");
+    const proseFigures = (stripped.match(NUMBER_RE) ?? [])
+        .map(raw => Number(raw.replace(/,/g, "")))
+        .filter(value => Number.isFinite(value));
+    const substantive = proseFigures.filter(value =>
+        Math.abs(value) >= 10 || !Number.isInteger(value));
+    const bound = substantive.filter(value =>
+        evidenceNumbers.some(ev => numbersClose(value, ev) || numbersCloseScaled(value, ev)));
+    if (bound.length >= 3)
         return [];
     const cited = hits.slice(0, 2).map(sentence => sentence.replace(/\s+/g, " ").slice(0, 110));
     return [
