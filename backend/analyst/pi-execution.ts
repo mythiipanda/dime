@@ -447,6 +447,14 @@ export function seasonCoverageNote(sql: string, inventory: { tables: Record<stri
     return parts.length ? parts.join(". ") : undefined;
 }
 
+export function coverageNoteForResult(toolName: string, args: unknown, domain: Record<string, unknown> | null | undefined): string | undefined {
+    if (toolName !== "sql_exec" || !domain || !Array.isArray(domain.rows) || (domain.rows as unknown[]).length !== 0)
+        return undefined;
+    const sqlArg = objectValue((args as unknown[])?.[1])?.sql;
+    const sqlText = typeof sqlArg === "string" ? sqlArg : "";
+    return sqlText ? seasonCoverageNote(sqlText, loadWarehouseInventory()) : undefined;
+}
+
 export function slimSchemaHint(hint: Record<string, unknown>, hintedTables: Set<string>): boolean {
     const refd = hint.referenced_tables;
     if (!refd || typeof refd !== "object" || Array.isArray(refd))
@@ -1302,13 +1310,10 @@ function wrapBridgeTools(
                     if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
                         result.content = [{ type: "text", text: JSON.stringify(domain) }];
                 }
-                if (tool.name === "sql_exec" && domain && Array.isArray(domain.rows) && (domain.rows as unknown[]).length === 0) {
-                    const sqlText = typeof objectValue(args[1])?.sql === "string" ? objectValue(args[1])?.sql as string : "";
-                    const note = sqlText ? seasonCoverageNote(sqlText, loadWarehouseInventory()) : undefined;
-                    if (note) {
-                        domain.coverage_note = note;
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
-                    }
+                const coverageNote = coverageNoteForResult(tool.name, args, domain);
+                if (coverageNote && domain) {
+                    domain.coverage_note = coverageNote;
+                    result.content = [{ type: "text", text: JSON.stringify(domain) }];
                 }
                 const failed = result.structuredContent.isError;
                 const error = domain?.error;
