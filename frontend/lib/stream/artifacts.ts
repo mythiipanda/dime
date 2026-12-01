@@ -56,8 +56,21 @@ function parseChartSeries(raw: unknown): ChartSeriesPayload[] {
     const tone = parseChartTone(record.tone);
     const values = (Array.isArray(record.values) ? record.values : [])
       .map(value => finiteNumber(value) ?? null);
+    const valueLabels = Array.isArray(record.valueLabels)
+      ? record.valueLabels.map(value => {
+          if (value === null) return null;
+          if (typeof value === "string" && value) return value;
+          const number = finiteNumber(value);
+          return number !== undefined ? number : null;
+        })
+      : undefined;
     if (name && values.some(value => value !== null)) {
-      series.push({ name, values, ...(tone ? { tone } : {}) });
+      series.push({
+        name,
+        values,
+        ...(valueLabels && valueLabels.length === values.length ? { valueLabels } : {}),
+        ...(tone ? { tone } : {}),
+      });
     }
   }
   return series;
@@ -96,7 +109,18 @@ function resolveChart(
         : null;
     })
     .filter((a): a is { index: number; text: string } => a !== null);
-  const variant = entry.variant === "bar" ? "bar" : entry.variant === "line" ? "line" : undefined;
+  const variant = entry.variant === "bar" ? "bar" : entry.variant === "line" ? "line" : entry.variant === "percentile" ? "percentile" : undefined;
+  if (variant === "percentile") {
+    const profile = series[0];
+    if (
+      series.length !== 1 ||
+      !xLabels?.length ||
+      xLabels.length !== profile.values.length ||
+      !profile.valueLabels ||
+      profile.values.some(value => value !== null && (value < 0 || value > 100)) ||
+      marks.some(mark => mark.value < 0 || mark.value > 100)
+    ) return null;
+  }
   return {
     kind: "chart",
     title,
@@ -251,7 +275,7 @@ function resolveCompare(
 
 function parseScatterPoint(
   line: unknown,
-): { label: string; x: number; y: number; highlight?: boolean } | null {
+): { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean } | null {
   if (typeof line !== "object" || line === null) return null;
   const p = line as Record<string, unknown>;
   const label = typeof p.label === "string" ? p.label : "";
@@ -259,7 +283,14 @@ function parseScatterPoint(
   const y = finiteNumber(p.y);
   if (!label || x === undefined || y === undefined) return null;
   const highlight = typeof p.highlight === "boolean" ? p.highlight : undefined;
-  return { label, x, y, ...(highlight !== undefined ? { highlight } : {}) };
+  const labelFew = typeof p.labelFew === "boolean" ? p.labelFew : undefined;
+  return {
+    label,
+    x,
+    y,
+    ...(highlight !== undefined ? { highlight } : {}),
+    ...(labelFew !== undefined ? { labelFew } : {}),
+  };
 }
 
 function resolveScatter(
@@ -273,7 +304,7 @@ function resolveScatter(
   const yMid = finiteNumber(entry.yMid);
   const footnote =
     typeof entry.footnote === "string" && entry.footnote ? entry.footnote : undefined;
-  const points: { label: string; x: number; y: number; highlight?: boolean }[] = [];
+  const points: { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean }[] = [];
   for (const line of Array.isArray(entry.points) ? entry.points : []) {
     const parsed = parseScatterPoint(line);
     if (parsed) points.push(parsed);

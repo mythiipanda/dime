@@ -11,6 +11,7 @@ const expectedArtifacts = [
   "Illustrative player snapshot",
   "Illustrative scoring trend",
   "Illustrative cap-space leaderboard",
+  "Illustrative percentile profile",
   "Illustrative shortlist",
   "Illustrative head-to-head",
   "Illustrative usage vs efficiency",
