@@ -77,6 +77,8 @@ def seed_shots(year: int) -> int:
               f"{expected}; re-seeding")
     dest = download(f"{BASE}/nba_stats_shots/shots_{year}.csv", DATA / f"shots_{year}.csv")
     frame = with_zone_labels(pl.read_csv(dest))
+    from scripts.hist_shot_geometry import patch_zero_distances
+    frame = patch_zero_distances(frame)
     n = len(frame)
     if expected is not None:
         assert abs(n - expected) <= expected * SHOT_TOL, (
