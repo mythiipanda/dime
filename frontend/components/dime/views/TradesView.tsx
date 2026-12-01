@@ -303,6 +303,13 @@ export default function TradesView({
 
   const multi = teams.length > 2;
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("team") === teams[0]) return;
+    url.searchParams.set("team", teams[0]);
+    window.history.replaceState(null, "", url);
+  }, [teams]);
+
   const loadAssets = useCallback((abbr: string) => {
     setAssets((previous) => {
       const existing = previous[abbr];
@@ -943,7 +950,7 @@ export default function TradesView({
       >
         {pkg.players.length === 0 && pkg.picks.length === 0 ? (
           <span className="px-1 text-[11px] text-ink-2">
-            drag players or picks here, or click to add
+            Drag players or picks here, or click to add
           </span>
         ) : (
           <div className="flex flex-wrap gap-1">
@@ -1044,7 +1051,7 @@ export default function TradesView({
               <div className="px-3 py-2 text-xs text-red">
                 {roster.error}{" "}
                 <button className="underline" onClick={() => loadAssets(abbr)}>
-                  retry
+                  Try again
                 </button>
               </div>
             )}
