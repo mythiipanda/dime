@@ -10,10 +10,10 @@ const CONTRACT_LABELS: Record<string, string> = {
 };
 
 export function contractLabel(tag: string | null | undefined): string {
-  if (!tag) return "contract type unavailable";
+  if (!tag) return "type unavailable";
   if (CONTRACT_LABELS[tag]) return CONTRACT_LABELS[tag];
   if (/^[A-Z][A-Za-z0-9]*(?:[ -][A-Za-z0-9]+)*$/.test(tag) && /[a-z]/.test(tag)) return tag;
-  return "contract type unavailable";
+  return "type unavailable";
 }
 
 const FA_TYPE_LABELS: Record<string, string> = {

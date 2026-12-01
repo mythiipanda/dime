@@ -19,11 +19,11 @@ test("already-human labels pass through", () => {
 });
 
 test("unknown machine strings never render raw", () => {
-  assert.equal(contractLabel("nan"), "contract type unavailable");
-  assert.equal(contractLabel("rookie-maximum-extension"), "contract type unavailable");
-  assert.equal(contractLabel(""), "contract type unavailable");
-  assert.equal(contractLabel(null), "contract type unavailable");
-  assert.equal(contractLabel(undefined), "contract type unavailable");
+  assert.equal(contractLabel("nan"), "type unavailable");
+  assert.equal(contractLabel("rookie-maximum-extension"), "type unavailable");
+  assert.equal(contractLabel(""), "type unavailable");
+  assert.equal(contractLabel(null), "type unavailable");
+  assert.equal(contractLabel(undefined), "type unavailable");
 });
 
 test("faTypeLabel humanizes free-agency status enums and never renders raw keys", async () => {

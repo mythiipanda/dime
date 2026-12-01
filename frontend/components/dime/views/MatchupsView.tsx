@@ -72,6 +72,12 @@ function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   return rows;
 }
 
+function barWidth(value: number, max: number): number {
+  const magnitude = Math.abs(value);
+  if (magnitude === 0) return 0;
+  return Math.max(4, (magnitude / max) * 100);
+}
+
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   return (
     <div>
@@ -98,13 +104,13 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 <div className="h-1 overflow-hidden rounded-md bg-field">
                   <div
                     className={`h-full rounded-md ${aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${Math.max(4, (Math.abs(r.away) / max) * 100)}%` }}
+                    style={{ width: `${barWidth(r.away, max)}%` }}
                   />
                 </div>
                 <div className="h-1 overflow-hidden rounded-md bg-field">
                   <div
                     className={`h-full rounded-md ${!aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${Math.max(4, (Math.abs(r.home) / max) * 100)}%` }}
+                    style={{ width: `${barWidth(r.home, max)}%` }}
                   />
                 </div>
               </div>
