@@ -136,16 +136,19 @@ def test_game_id_length_gate_matches_length_truth(gid):
        thin_rpg=st.integers(min_value=1, max_value=60))
 @settings(max_examples=15, deadline=None, derandomize=True)
 def test_density_gate_matches_ratio_truth(dense_rpg, thin_rpg):
-    rows = []
-    for g in range(210):
-        for p in range(dense_rpg):
-            rows.append(("2023-24", f"d{g:04d}", p))
-    for g in range(25):
-        for p in range(thin_rpg):
-            rows.append(("2024-25", f"t{g:04d}", p))
-    db = fixture(None, [(
-        "CREATE TABLE silver_boxscores(_season VARCHAR, GAME_ID VARCHAR, PLAYER_ID INTEGER)",
-        rows)])
+    import tempfile
+    db = Path(tempfile.mkdtemp(prefix="invfix-")) / "fix.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores(_season VARCHAR, GAME_ID VARCHAR, PLAYER_ID INTEGER)")
+    con.execute(
+        "INSERT INTO silver_boxscores "
+        "SELECT '2023-24', 'd' || lpad(g::VARCHAR, 4, '0'), p "
+        "FROM range(0, 210) t1(g), range(0, ?) t2(p)", [dense_rpg])
+    con.execute(
+        "INSERT INTO silver_boxscores "
+        "SELECT '2024-25', 't' || lpad(g::VARCHAR, 4, '0'), p "
+        "FROM range(0, 25) t1(g), range(0, ?) t2(p)", [thin_rpg])
+    con.close()
     probs = problems_for(db)
     hit = any("density" in p for p in probs)
     expected = thin_rpg < rw.DENSITY_MIN_RATIO * dense_rpg
