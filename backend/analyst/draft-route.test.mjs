@@ -22,12 +22,16 @@ test("Draft routes pass draft-class years and keep prospect names out of NBA pla
     const draft = await fetch(url + "/api/draft?team=NYK&class_year=2026");
     assert.equal(draft.status, 200);
     assert.deepEqual(calls.pop(), { name: "product_draft", args: { team: "NYK", season: "2026" } });
+    const legacy = await fetch(url + "/api/draft?team=NYK&season=2026-27");
+    assert.equal(legacy.status, 200);
+    assert.deepEqual(calls.pop(), { name: "product_draft", args: { team: "NYK", season: "2027" } });
     const compare = await fetch(url + "/api/draft/prospects?class_year=2027&players=Tyran%20Stokes%2CCaleb%20Holt");
     assert.equal(compare.status, 200);
     assert.deepEqual(calls.pop(), { name: "product_prospect_compare", args: { prospect_names: "Tyran Stokes,Caleb Holt", draft_year: "2027" } });
     const before = calls.length;
     assert.equal((await fetch(url + "/api/draft?team=NYK&class_year=2026-27")).status, 422);
     assert.equal((await fetch(url + "/api/draft/prospects?class_year=bad&players=A%2CB")).status, 422);
+    assert.equal((await fetch(url + "/api/draft?team=NYK&season=garbage")).status, 422);
     assert.equal(calls.length, before);
     const spec = await (await fetch(url + "/openapi.json")).json();
     assert.ok(spec.paths["/api/draft"]);

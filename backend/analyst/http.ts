@@ -95,13 +95,15 @@ function seasonParam(url: URL, fallback: string) {
     return raw.trim();
 }
 function draftClassParam(url: URL) {
+    const legacySeason = seasonParam(url, "");
     const raw = url.searchParams.get("class_year") ?? url.searchParams.get("draft_year") ?? "";
-    if (!raw)
-        return "";
-    const value = raw.trim();
-    if (!/^\d{4}$/.test(value))
-        throw new HttpError(422, [validationDetail("draft_class_format", ["query", "class_year"], "class_year must be a four-digit draft year", raw)]);
-    return value;
+    if (raw) {
+        const value = raw.trim();
+        if (!/^\d{4}$/.test(value))
+            throw new HttpError(422, [validationDetail("draft_class_format", ["query", "class_year"], "class_year must be a four-digit draft year", raw)]);
+        return value;
+    }
+    return legacySeason ? String(Number(legacySeason.slice(0, 4)) + 1) : "";
 }
 function enabled(env: NodeJS.ProcessEnv) {
     const mode = (env.DIME_RUNTIME_V2 ?? "").trim().toLowerCase();
