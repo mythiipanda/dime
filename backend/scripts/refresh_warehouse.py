@@ -608,6 +608,12 @@ UNIQUENESS_PREFER_NONEMPTY = {
 
 REQUIRED_COLUMNS = {
     "silver_stints": ["poss_home", "poss_away"],
+    "silver_player_season": ["PLAYER_ID", "PLAYER", "TEAM", "GP"],
+    "silver_hist_player_seasons": ["player_id", "player_name", "team_abbreviation", "gp"],
+    "silver_boxscores": ["GAME_ID", "PLAYER_ID"],
+    "silver_salaries": ["PLAYER_NAME", "TEAM"],
+    "silver_standings": ["TeamID", "WINS", "LOSSES"],
+    "silver_team_games": ["Team_ID", "Game_ID", "MATCHUP", "PTS"],
 }
 REQUIRED_COLUMNS_SEASON_FLOOR = {
     "silver_stints": "2022-23",
