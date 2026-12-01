@@ -1217,32 +1217,39 @@ def check_boxscore_coverage_invariants(con) -> list[str]:
     return problems
 
 
+SHOT_GEOMETRY_SCHEMAS = {
+    "silver_hist_shots": ("x_legacy", "y_legacy", "shot_distance", "shot_zone_basic"),
+    "silver_shots": ("LOC_X", "LOC_Y", "SHOT_DISTANCE", "SHOT_ZONE_BASIC"),
+}
+
+
 def check_shot_geometry_invariants(con) -> list[str]:
     problems: list[str] = []
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-    if "silver_hist_shots" not in present:
-        return problems
-    cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_shots"').fetchall()}
-    if not {"x_legacy", "y_legacy", "shot_distance"} <= cols:
-        return problems
-    suspicious = con.execute(
-        "SELECT COUNT(*) FROM silver_hist_shots "
-        "WHERE shot_distance = 0 "
-        "AND sqrt(x_legacy * x_legacy + y_legacy * y_legacy) / 10.0 >= 5"
-    ).fetchone()[0]
-    if suspicious:
-        problems.append(
-            f"silver_hist_shots: {suspicious} rows with shot_distance = 0 "
-            "at 5+ derived feet — zero-distance corruption (upstream "
-            "sportsdataverse artifact); patch via hist_shot_geometry")
-    if "shot_zone_basic" in cols:
-        null_zones = con.execute(
-            "SELECT COUNT(*) FROM silver_hist_shots "
-            "WHERE shot_zone_basic IS NULL").fetchone()[0]
-        if null_zones:
+    for table, (xcol, ycol, dcol, zcol) in SHOT_GEOMETRY_SCHEMAS.items():
+        if table not in present:
+            continue
+        cols = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+        if not {xcol, ycol, dcol} <= cols:
+            continue
+        suspicious = con.execute(
+            f'SELECT COUNT(*) FROM "{table}" '
+            f'WHERE "{dcol}" = 0 '
+            f'AND sqrt("{xcol}" * "{xcol}" + "{ycol}" * "{ycol}") / 10.0 >= 5'
+        ).fetchone()[0]
+        if suspicious:
             problems.append(
-                f"silver_hist_shots: {null_zones} rows with NULL "
-                "shot_zone_basic — zone derivation must cover every row")
+                f"{table}: {suspicious} rows with {dcol} = 0 "
+                "at 5+ derived feet — zero-distance corruption (upstream "
+                "sportsdataverse artifact); patch via hist_shot_geometry")
+        if zcol in cols:
+            null_zones = con.execute(
+                f'SELECT COUNT(*) FROM "{table}" '
+                f'WHERE "{zcol}" IS NULL').fetchone()[0]
+            if null_zones:
+                problems.append(
+                    f"{table}: {null_zones} rows with NULL "
+                    f"{zcol} — zone derivation must cover every row")
     return problems
 
 
