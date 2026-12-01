@@ -694,7 +694,7 @@ SEASON_SPAN_EXPECTATIONS = {
     "silver_hist_gamelogs": ("1996-97", "2026-27"),
     "silver_hist_hustle": ("2015-16", "2025-26"),
     "silver_hist_lineups": ("2009-10", "2025-26"),
-    "silver_hist_pbp": ("2020-21", "2025-26"),
+    "silver_hist_pbp": ("2021-22", "2025-26"),
     "silver_hist_player_seasons": ("1996-97", "2025-26"),
     "silver_hist_possessions": ("2009-10", "2025-26"),
     "silver_hist_shots": ("2009-10", "2026-27"),
