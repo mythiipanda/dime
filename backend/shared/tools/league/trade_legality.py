@@ -190,9 +190,20 @@ def _last_weekday(year: int, month: int, weekday: int) -> date:
     return last - timedelta(days=(last.weekday() - weekday) % 7)
 
 
+def _observed_fixed(year: int, month: int, day: int) -> set[date]:
+    actual = date(year, month, day)
+    if actual.weekday() == 5:
+        return {actual, actual - timedelta(days=1)}
+    if actual.weekday() == 6:
+        return {actual, actual + timedelta(days=1)}
+    return {actual}
+
+
 def _federal_holidays(year: int) -> set[date]:
-    fixed = {date(year, month, day) for month, day in
-             ((1, 1), (6, 19), (7, 4), (11, 11), (12, 25))}
+    fixed: set[date] = set()
+    for month, day in ((1, 1), (6, 19), (7, 4), (11, 11), (12, 25)):
+        fixed |= _observed_fixed(year, month, day)
+    fixed |= _observed_fixed(year + 1, 1, 1)
     floating = (
         _nth_weekday(year, 1, 0, 3), _nth_weekday(year, 2, 0, 3),
         _last_weekday(year, 5, 0), _nth_weekday(year, 9, 0, 1),
