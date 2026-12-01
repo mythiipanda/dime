@@ -16,8 +16,8 @@ _ALL_ROWS = 100_000
 import math as _math
 
 
-_PLAUSIBLE_LO = 85.0
-_PLAUSIBLE_HI = 135.0
+_PLAUSIBLE_LO = 50.0
+_PLAUSIBLE_HI = 160.0
 
 
 def _ratings_plausible(ratings: dict) -> bool:
@@ -105,7 +105,7 @@ def _best_net_unit(units: list[dict[str, Any]],
     if not eligible:
         return None
     return max(eligible,
-               key=lambda u: (u.get("NET_RATING", 0.0),
+               key=lambda u: (u.get("NET_RATING") if isinstance(u.get("NET_RATING"), (int, float)) else float("-inf"),
                               u.get("poss", 0)))
 
 _POSSESSION_AGGS_SQL = (
