@@ -169,8 +169,16 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     return seeded === "NYK" ? "BOS" : "NYK";
   });
   const [data, setData] = useState<Dossier | null>(null);
+  const [dataTarget, setDataTarget] = useState<{ team: string; opponent: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("team", team);
+    window.history.replaceState(null, "", url);
+  }, [team]);
 
   useEffect(() => {
     if (!team || !opponent || team === opponent) return;
@@ -187,22 +195,21 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
         if (cancelled) return;
         if (!value || value.ok === false) {
           setError(value?.error || "dossier unavailable");
-          setData(null);
         } else {
           setData(value);
+          setDataTarget({ team, opponent });
         }
         setLoading(false);
       })
       .catch((err) => {
         if (cancelled) return;
         setError(err instanceof Error ? err.message : "dossier unavailable");
-        setData(null);
         setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [team, opponent]);
+  }, [team, opponent, attempt]);
 
   const sections = data?.sections ?? {};
   const form = sections.recent_form?.rows as { last10_record?: string; games?: FormGame[]; avg_pts?: number; avg_opp_pts?: number } | undefined;
@@ -224,26 +231,28 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
 
   const freshness = data?.provenance?.sources?.map((source) => source.as_of).filter((value): value is string => Boolean(value)).sort().at(-1);
   const injuryNote = sections.injuries?.note;
+  const shownTeam = dataTarget?.team ?? team;
+  const shownOpponent = dataTarget?.opponent ?? opponent;
 
   return (
     <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
       <div className="flex flex-wrap items-center gap-2">
         <div>
-          <h1 className="text-body font-bold text-ink">{opponent} opponent prep</h1>
-          <p className="mt-0.5 text-meta text-ink-3">Scouted for {team}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · latest source fetch ${compactDate(freshness)}` : ""}</p>
+          <h1 className="text-body font-bold text-ink">{shownOpponent} opponent prep</h1>
+          <p className="mt-0.5 text-meta text-ink-3">Scouted for {shownTeam}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · latest source fetch ${compactDate(freshness)}` : ""}</p>
         </div>
         {onAsk && data && (
           <Button
             size="sm"
             variant="secondary"
             onClick={() => onAsk(
-              `Prep me for ${team} vs ${opponent}: where is ${opponent} dangerous, where are they vulnerable, and what should ${team}'s game plan attack?`,
+              `Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`,
               {
                 kind: "scout_dossier",
-                summary: `${team} vs ${opponent} opponent prep`,
+                summary: `${shownTeam} vs ${shownOpponent} opponent prep`,
                 entities: {
-                  team,
-                  opponent,
+                  team: shownTeam,
+                  opponent: shownOpponent,
                   ...(form?.last10_record ? { opponent_last10: form.last10_record } : {}),
                   ...(h2h?.record ? { head_to_head: h2h.record } : {}),
                   injuries: injuries.slice(0, 8),
@@ -284,7 +293,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
         </div>
       )}
 
-      {loading && team !== opponent && (
+      {loading && !data && team !== opponent && (
         <div className="mt-4 grid items-start gap-3 xl:grid-cols-2" aria-label="assembling the dossier">
           <Skeleton className="h-[86px] rounded-[10px] xl:col-span-2" />
           <Skeleton className="h-[300px] rounded-[10px]" />
@@ -294,14 +303,20 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
         </div>
       )}
 
-      {!loading && error && team !== opponent && (
+      <div aria-live="polite" className="mt-2 min-h-[18px] text-[12px]">
+        {loading && data && team !== opponent && <span role="status" className="text-ink-3">Updating to {team} vs {opponent}…</span>}
+        {!loading && error && data && team !== opponent && <span role="alert" className="text-red">{error}. Showing the last completed dossier; no sample data is substituted. <button type="button" className="ml-2 font-medium underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+      </div>
+
+      {!loading && error && !data && team !== opponent && (
         <div role="alert" className="mt-4 rounded-[10px] border border-line bg-surface p-8 text-center shadow-hairline">
           <DataState tone="error" label={error} detail="No substitute data is shown." />
+          <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button>
         </div>
       )}
 
-      {!loading && !error && data && team !== opponent && (
-        <div key={`${team}-${opponent}`} className="mt-4">
+      {data && team !== opponent && (
+        <div key={`${shownTeam}-${shownOpponent}`} className="mt-4">
           {data.edge && (
             <div className="rounded-[10px] bg-surface p-5 shadow-hairline sm:p-6">
               <span className="text-body font-bold text-ink">Edge</span>
@@ -314,7 +329,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
 
           <div className="mt-3 grid items-start gap-3 xl:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-3">
-              <SectionShell title={`${opponent} recent form`} source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !form)}>
+              <SectionShell title={`${shownOpponent} recent form`} source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !form)}>
                 {form && (
                   <div>
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-ui">
@@ -328,7 +343,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                 )}
               </SectionShell>
 
-              <SectionShell title={`${opponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
+              <SectionShell title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
                 <div className="space-y-2.5">
                   {(() => {
                     const maxShare = Math.max(...zones.map((zone) => zone.share), 0.01);
@@ -351,14 +366,14 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                 <p className="mt-3 text-meta leading-relaxed text-ink-3">Share is shot-volume share. FG% is makes divided by attempts inside that zone.</p>
               </SectionShell>
 
-              <SectionShell title={`${opponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
+              <SectionShell title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
                 {rotationRows(rotationPlayers)}
               </SectionShell>
 
               <SectionShell title="Season series" source={sections.head_to_head?.source} asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !h2h)} note={h2h?.note}>
                 {h2h && (
                   <div>
-                    <div className="text-ui font-bold text-ink">{opponent} {h2h.record ?? "-"} against {team}</div>
+                    <div className="text-ui font-bold text-ink">{shownOpponent} {h2h.record ?? "-"} against {shownTeam}</div>
                     <div className="mt-2">
                       {(h2h.games ?? []).map(gameLine)}
                     </div>

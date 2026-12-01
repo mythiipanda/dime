@@ -17,6 +17,7 @@ export const shellNavigation = [
   { id: "awards", label: "Awards", group: "Tools" },
 ] as const;
 export type ShellTab = typeof shellNavigation[number]["id"];
+const teamContextTabs = new Set<ShellTab>(["trades", "draft", "cap", "planner", "matchups", "scout"]);
 export function parseShellTab(value: string | null): ShellTab {
   return shellNavigation.some(item => item.id === value) ? value as ShellTab : "chat";
 }
@@ -28,6 +29,14 @@ export function shellUrl(href: string, tab: ShellTab, thread: string): URL {
   url.searchParams.set("tab", tab);
   url.searchParams.set("thread", thread);
   url.searchParams.delete("replay");
+  if (!teamContextTabs.has(tab)) url.searchParams.delete("team");
+  if (tab !== "history") {
+    url.searchParams.delete("player");
+    url.searchParams.delete("season");
+    url.searchParams.delete("pin_player");
+    url.searchParams.delete("pin_season");
+    url.searchParams.delete("window");
+  }
   if (tab !== "boards") url.searchParams.delete("board");
   if (tab !== "notebooks") url.searchParams.delete("nb");
   if (tab !== "briefs") url.searchParams.delete("artifact");

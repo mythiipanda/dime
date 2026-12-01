@@ -27,6 +27,12 @@ test("navigation exposes only this port's destinations, with Tools grouped", () 
   const url = shellUrl("http://localhost/?replay=scouting&other=keep", "briefs", "thread-1");
   assert.equal(url.searchParams.get("tab"), "briefs"); assert.equal(url.searchParams.get("thread"), "thread-1");
   assert.equal(url.searchParams.get("replay"), null); assert.equal(url.searchParams.get("other"), "keep");
+  const capUrl = shellUrl("http://localhost/?tab=history&team=BOS&player=Jayson+Tatum", "cap", "thread-1");
+  assert.equal(capUrl.searchParams.get("team"), "BOS"); assert.equal(capUrl.searchParams.get("player"), null);
+  assert.equal(shellUrl("http://localhost/?team=BOS", "planner", "thread-1").searchParams.get("team"), "BOS");
+  const historyUrl = shellUrl("http://localhost/?tab=cap&team=BOS&player=Jayson+Tatum", "history", "thread-1");
+  assert.equal(historyUrl.searchParams.get("player"), "Jayson Tatum"); assert.equal(historyUrl.searchParams.get("team"), null);
+  assert.equal(shellUrl("http://localhost/?team=BOS&player=Jayson+Tatum", "chat", "thread-1").searchParams.get("team"), null);
 });
 
 test("Library keeps conversations available when projects returns 404", async () => {
