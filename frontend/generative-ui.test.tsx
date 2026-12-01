@@ -14,6 +14,7 @@ import { asResolvedArtifacts, DimeStream } from "./lib/dime-stream";
 import { generativeFixtures, playerCardFixture } from "./lib/generative-fixture";
 import { replayName, replayStream } from "./lib/replay";
 import { loadChatRuns } from "./lib/chat-persistence";
+process.env.DIME_REPLAY_PACE_MS = "0";
 
 test("player-card catalog rejects malformed payloads and arbitrary component names", () => {
   assert.equal(asResolvedArtifacts([playerCardFixture])[0].kind, "player_card");
