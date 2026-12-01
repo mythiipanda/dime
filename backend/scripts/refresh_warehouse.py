@@ -1178,6 +1178,35 @@ def check_referential_range_invariants(con) -> list[str]:
 
 
 
+def check_shot_geometry_invariants(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "silver_hist_shots" not in present:
+        return problems
+    cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_shots"').fetchall()}
+    if not {"x_legacy", "y_legacy", "shot_distance"} <= cols:
+        return problems
+    suspicious = con.execute(
+        "SELECT COUNT(*) FROM silver_hist_shots "
+        "WHERE shot_distance = 0 "
+        "AND sqrt(x_legacy * x_legacy + y_legacy * y_legacy) / 10.0 >= 5"
+    ).fetchone()[0]
+    if suspicious:
+        problems.append(
+            f"silver_hist_shots: {suspicious} rows with shot_distance = 0 "
+            "at 5+ derived feet — zero-distance corruption (upstream "
+            "sportsdataverse artifact); patch via hist_shot_geometry")
+    if "shot_zone_basic" in cols:
+        null_zones = con.execute(
+            "SELECT COUNT(*) FROM silver_hist_shots "
+            "WHERE shot_zone_basic IS NULL").fetchone()[0]
+        if null_zones:
+            problems.append(
+                f"silver_hist_shots: {null_zones} rows with NULL "
+                "shot_zone_basic — zone derivation must cover every row")
+    return problems
+
+
 def check_shot_combine_contract_invariants(con) -> list[str]:
     problems: list[str] = []
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
@@ -2167,6 +2196,7 @@ def check_invariants(warehouse: Path,
         problems.extend(check_team_identity_invariants(con))
         problems.extend(check_referential_range_invariants(con))
         problems.extend(check_shot_combine_contract_invariants(con))
+        problems.extend(check_shot_geometry_invariants(con))
 
         from totals_consistency import (
             check_player_min_consistency,
