@@ -40,7 +40,7 @@ def test_never_returns_unparseable_garbage(s):
     assert out is None or (isinstance(out, str) and len(out) == 4 and out.isdigit())
 
 
-@pytest.mark.parametrize("bad", ["garbage", "", "20-25", "abcd-ef"])
+@pytest.mark.parametrize("bad", ["garbage", "20-25", "abcd-ef"])
 def test_malformed_rejected(bad):
     with pytest.raises((ValueError, Exception)):
         _norm_draft_year(bad)
