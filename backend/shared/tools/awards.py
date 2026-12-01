@@ -5,12 +5,9 @@ from typing import Any
 from langchain_core.tools import tool
 
 from .. import store
-from ._core import clamp_season, resolve_season
+from ._core import clamp_season, resolve_season, season_static
 from .award_results import normalize_award
 from .league._helpers import _warehouse_tables
-
-MIP_MSG = ("MIP needs prior-season per-player stats; silver_hist_gamelogs "
-           "is team-level and there is no player-seasons table in the warehouse")
 
 PROJECTION_SPECS: dict[str, dict[str, Any]] = {
     "MVP": {
@@ -34,7 +31,10 @@ PROJECTION_SPECS: dict[str, dict[str, Any]] = {
         "proxy_caveat": "warehouse has no starter/bench split; candidates limited to under 30.0 MPG as a bench-adjacent proxy",
     },
     "MIP": {
-        "components": [], "qualification": {}, "unavailable": MIP_MSG,
+        "components": [("ppg_delta", 0.45, 1), ("eff_pg_delta", 0.25, 1),
+                       ("apg_delta", 0.15, 1), ("rpg_delta", 0.15, 1)],
+        "qualification": {"min_gp": 20, "min_minutes": 400},
+        "prior_qualification": {"min_gp": 20, "min_minutes": 400},
     },
 }
 
@@ -42,6 +42,7 @@ FEATURE_LABELS = {
     "ppg": "PPG", "apg": "APG", "rpg": "RPG", "bpg": "BPG", "spg": "SPG", "dreb_pg": "DREB/G",
     "eff_pg": "EFF/G", "ts_pct": "TS%", "net_rating": "net rating", "def_rating": "DEF rating",
     "team_win_pct": "team win%", "team_opp_ppg": "opp PPG",
+    "ppg_delta": "PPG jump", "eff_pg_delta": "EFF/G jump", "apg_delta": "APG jump", "rpg_delta": "RPG jump",
 }
 
 _PERCENT_FEATURES = {"ts_pct", "team_win_pct"}
@@ -116,8 +117,7 @@ def _formula(spec: dict[str, Any]) -> str:
             out += f" - {tag}" if sign < 0 else f" + {tag}"
     return out
 
-def _qualification(spec: dict[str, Any]) -> str:
-    qual = spec.get("qualification", {})
+def _qualification_text(qual: dict[str, Any]) -> str:
     parts = []
     if "min_gp" in qual:
         parts.append(f"GP>={qual['min_gp']}")
@@ -128,6 +128,30 @@ def _qualification(spec: dict[str, Any]) -> str:
     if "max_mpg" in qual:
         parts.append(f"MPG<={qual['max_mpg']}")
     return ", ".join(parts)
+
+def _effective_qualification(pool: list[dict[str, Any]], qual: dict[str, Any], season: str) -> tuple[dict[str, Any], bool]:
+    effective = dict(qual)
+    if season_static(season) or not qual:
+        return effective, False
+    max_gp = 0
+    for row in pool:
+        try:
+            max_gp = max(max_gp, int(row.get("gp") or 0))
+        except (TypeError, ValueError):
+            continue
+    if max_gp <= 0:
+        return effective, False
+    scaled_games = max(1, math.ceil(max_gp * 0.5))
+    if "min_gp" in effective:
+        effective["min_gp"] = min(int(effective["min_gp"]), scaled_games)
+    if "min_minutes" in effective:
+        full_minutes = float(effective["min_minutes"])
+        if qual.get("min_gp"):
+            minutes = math.ceil(float(effective.get("min_gp", scaled_games)) * full_minutes / float(qual["min_gp"]))
+        else:
+            minutes = math.ceil(full_minutes * max_gp / 82)
+        effective["min_minutes"] = min(int(effective["min_minutes"]), minutes)
+    return effective, effective != dict(qual)
 
 def _missing_table() -> str | None:
     try:
@@ -148,7 +172,7 @@ def _pool(season: str) -> list[dict[str, Any]]:
     season = clamp_season(season, table="silver_leaders_pts")
     source = _standings_for(str(season))
     return store._read_df(
-        f"""SELECT l.PLAYER AS player, l.TEAM AS team,
+        f"""SELECT l.PLAYER_ID AS player_id, l.PLAYER AS player, l.TEAM AS team,
         l.GP AS gp, l.MIN AS mins,
         l.PTS * 1.0 / NULLIF(l.GP, 0) AS ppg,
         l.REB * 1.0 / NULLIF(l.GP, 0) AS rpg,
@@ -173,7 +197,51 @@ def _pool(season: str) -> list[dict[str, Any]]:
         [season],
     )
 
-@tool(description='Award race top 5 for MVP/DPOY/ROY/6MOY.\n\nThe formula is computed from warehouse stats only and listed in meta.')
+def _prior_season_slug(season: str) -> str | None:
+    try:
+        start = int(str(season)[:4]) - 1
+    except (TypeError, ValueError):
+        return None
+    return f"{start}-{(start + 1) % 100:02d}"
+
+def _prior_baselines(season: str) -> dict[Any, dict[str, Any]]:
+    prior = _prior_season_slug(season)
+    if prior is None:
+        return {}
+    rows = store._read_df(
+        """SELECT PLAYER_ID AS player_id,
+        SUM(GP) AS prior_gp, SUM(MIN) AS prior_mins,
+        SUM(PTS) * 1.0 / NULLIF(SUM(GP), 0) AS prior_ppg,
+        SUM(REB) * 1.0 / NULLIF(SUM(GP), 0) AS prior_rpg,
+        SUM(AST) * 1.0 / NULLIF(SUM(GP), 0) AS prior_apg,
+        SUM(EFF) * 1.0 / NULLIF(SUM(GP), 0) AS prior_eff_pg
+        FROM silver_leaders_pts
+        WHERE _season = ?
+        GROUP BY PLAYER_ID""",
+        [prior],
+    )
+    return {row.get("player_id"): row for row in rows}
+
+def _mip_pool(season: str, spec: dict[str, Any]) -> list[dict[str, Any]]:
+    pool = _pool(season)
+    baselines = _prior_baselines(str(season))
+    prior_qual = spec.get("prior_qualification", {})
+    for row in pool:
+        baseline = baselines.get(row.get("player_id"))
+        if not baseline:
+            continue
+        if (baseline.get("prior_gp") or 0) < prior_qual.get("min_gp", 0):
+            continue
+        if (baseline.get("prior_mins") or 0) < prior_qual.get("min_minutes", 0):
+            continue
+        for feature in ("ppg", "eff_pg", "apg", "rpg"):
+            current = _finite(row.get(feature))
+            previous = _finite(baseline.get(f"prior_{feature}"))
+            if current is not None and previous is not None:
+                row[f"{feature}_delta"] = current - previous
+    return pool
+
+@tool(description='Award race top 5 for MVP/DPOY/ROY/6MOY/MIP.\n\nThe formula is computed from warehouse stats only and listed in meta.')
 def get_award_race(award: str, season: str | None = None) -> dict[str, Any]:
     canon = normalize_award(award)
     if canon is None or canon not in PROJECTION_SPECS:
@@ -193,7 +261,7 @@ def get_award_race(award: str, season: str | None = None) -> dict[str, Any]:
                 "error": f"warehouse table missing: {missing}"}
     try:
         standings = _standings_for(str(season))
-        pool = _pool(season)
+        pool = _mip_pool(str(season), spec) if canon == "MIP" else _pool(season)
     except StandingsUnavailable as exc:
         return {"tool": "get_award_race", "ok": False, "rows": {},
                 "meta": {"award": canon, "season": season},
@@ -207,8 +275,9 @@ def get_award_race(award: str, season: str | None = None) -> dict[str, Any]:
                 "meta": {"award": canon, "season": season},
                 "error": f"no rows for season {season}"}
     qual = spec.get("qualification", {})
+    effective_qual, prorated = _effective_qualification(pool, qual, str(season))
     comps = spec["components"]
-    eligible, unscored = _eligible_pool(pool, qual, comps)
+    eligible, unscored = _eligible_pool(pool, effective_qual, comps)
     if not eligible:
         error = f"no qualified candidates for {canon} in season {season}"
         if unscored:
@@ -220,15 +289,18 @@ def get_award_race(award: str, season: str | None = None) -> dict[str, Any]:
     candidates, means, bests, signs = _ranked_candidates(eligible, comps)
     meta: dict[str, Any] = {
         "award": canon, "season": season, "formula": _formula(spec),
-        "qualification": _qualification(spec),
+        "qualification": _qualification_text(effective_qual),
         "standings_coverage": standings["coverage"],
         "qualified_pool": len(eligible),
         "components": [{"feature": feat, "weight": weight,
                         "direction": "higher-is-better" if sign > 0 else "lower-is-better"}
                        for feat, weight, sign in comps],
         "source": "warehouse (nba_api)",
-        "method": ("weighted sum of within-qualified-pool population z-scores; "
-                   "higher composite score ranks first"),
+        "method": (("weighted sum of within-qualified-pool population z-scores over "
+                    "prior-season baseline deltas; higher composite score ranks first")
+                   if canon == "MIP" else
+                   ("weighted sum of within-qualified-pool population z-scores; "
+                    "higher composite score ranks first")),
         "method_kind": "derived",
         "score_unit": "weighted_z_score",
         "score_definition": ("dimensionless model score; not points, probability, "
@@ -236,6 +308,16 @@ def get_award_race(award: str, season: str | None = None) -> dict[str, Any]:
         "results_tool": "get_award_results",
         "advanced_metrics": "EPM/LEBRON/DARKO/RAPTOR not in warehouse; not fabricated",
     }
+    if prorated:
+        effective_text = _qualification_text(effective_qual)
+        full_text = _qualification_text(qual)
+        meta["full_season_qualification"] = full_text
+        meta["qualification_note"] = f"Early-season gates: {effective_text} (full-season gates: {full_text})"
+        meta["qualification_basis"] = ("in-season gates scale to half the maximum games played "
+                                       "and preserve each award's minutes-per-game rate")
+    if canon == "MIP":
+        meta["prior_season"] = _prior_season_slug(str(season))
+        meta["prior_baseline_qualification"] = _qualification_text(spec.get("prior_qualification", {}))
     if spec.get("proxy_caveat"):
         meta["proxy_caveat"] = spec["proxy_caveat"]
     notes: list[str] = []
@@ -244,8 +326,7 @@ def get_award_race(award: str, season: str | None = None) -> dict[str, Any]:
         notes.append(f"only one player qualifies for {canon} in {season}, so "
                      "there is no comparison pool: every z-score is zero and "
                      "the score ranks nothing")
-    from ._core import season_static as _season_static
-    if _season_static(season):
+    if season_static(season):
 
         meta["season_complete"] = True
         notes.append(f"{season} is complete. These are formula-based "
