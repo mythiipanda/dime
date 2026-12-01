@@ -30,12 +30,12 @@ test("thread share control mints a read-only thread grant link", async () => {
   globalThis.fetch = async (input, init) => {
     assert.match(String(input), /\/api\/objects$/);
     requests.push(JSON.parse(String(init?.body ?? "{}")));
-    return Response.json({ object_id: "obj-" + "a".repeat(32), read_token: "read-token-123", owner_token: "owner-token-123" });
+    return Response.json({ object_id: "obj-" + "a".repeat(32), read_token: `read-token-${requests.length}`, owner_token: "owner-token-123" });
   };
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<ThreadShareControl thread="thread-1" title="Trade impact analysis" />));
+    await act(async () => root.render(<ThreadShareControl thread="thread-1" title="Trade impact analysis" turns={2} />));
     const trigger = host.querySelector('button[aria-label="Share conversation"]') as HTMLButtonElement | null;
     assert.ok(trigger);
     await act(async () => trigger.click());
@@ -44,8 +44,15 @@ test("thread share control mints a read-only thread grant link", async () => {
     await act(async () => create.click());
     assert.deepEqual(requests, [{ kind: "thread_grant", title: "Trade impact analysis", payload: { thread: "thread-1" } }]);
     const link = dom.window.document.querySelector('input[aria-label="share link"]') as HTMLInputElement | null;
-    assert.equal(link?.value, "http://localhost/s/read-token-123");
+    assert.equal(link?.value, "http://localhost/s/read-token-1");
     assert.match(dom.window.document.body.textContent!, /Anyone with this link can read a snapshot of the thread/);
+    assert.equal([...dom.window.document.querySelectorAll("button")].some(button => button.textContent === "Create fresh link"), false);
+    await act(async () => root.render(<ThreadShareControl thread="thread-1" title="Trade impact analysis" turns={4} />));
+    const fresh = [...dom.window.document.querySelectorAll("button")].find(button => button.textContent === "Create fresh link") as HTMLButtonElement | undefined;
+    assert.ok(fresh);
+    await act(async () => fresh.click());
+    assert.equal(requests.length, 2);
+    assert.equal((dom.window.document.querySelector('input[aria-label="share link"]') as HTMLInputElement | null)?.value, "http://localhost/s/read-token-2");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previous;
