@@ -808,6 +808,27 @@ class ProjectionMoveProcessor:
             if option_error:
                 self.add_error(index, option_error)
                 return
+            option_kind = str((schedule.get("option_years") or {}).get(target) or "").lower()
+            if option_kind == "early-termination":
+                self.remove_player_forward(schedule["player"], target, index, "option_decision",
+                                           f"{schedule['player']} early-termination option exercised")
+                row = self.holds.activate_option(schedule["player"], target)
+                if row is not None and row.get("cap_hold"):
+                    amount = int(row.get("cap_hold") or 0)
+                    name = str(row.get("PLAYER_NAME") or row.get("player") or schedule["player"])
+                    self.add_effect(target, {"move": index, "kind": "option_cap_hold",
+                                             "detail": f"{name} early-termination cap hold activated",
+                                             "delta": amount, "roster_delta": 0,
+                                             "exactness": _hold_effect_exactness(row),
+                                             "player_key": option_key})
+                self.exercised_options.add(option_key)
+                return
+            salary = int((schedule.get("salary_by_season") or {}).get(target) or 0)
+            self.add_effect(target, {"move": index, "kind": "option_exercised",
+                                     "detail": f"{schedule['player']} {option_kind or 'player'} option exercised for {target} at {salary:,}",
+                                     "delta": 0, "roster_delta": 0,
+                                     "exactness": "exact",
+                                     "player_key": option_key})
             self.exercised_options.add(option_key)
             return
         if option_key in self.exercised_options:

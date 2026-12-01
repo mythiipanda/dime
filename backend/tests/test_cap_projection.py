@@ -2135,3 +2135,95 @@ def test_exception_vocabulary_aliases_and_warehouse_season_amounts_are_canonical
     assert ntmle["amount"] == 20_000_000
     assert ntmle["amount_basis"] == "warehouse silver_cap_room 2029-30 exception estimates"
     assert target["exception_usage"] == ["ntmle"]
+
+
+def test_option_exercise_team_confirms_committed_salary_with_explicit_effect():
+    rows = [
+        ("Alpha", "TST", 1, 60_000_000,
+         20_000_000, 20_000_000, 20_000_000, None, None, None, None, None),
+        ("Opt", "TST", 2, 10_000_000,
+         None, 10_000_000, None, None, None, "team", None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [{"kind": "option_decision", "player": "Opt", "exercise": True, "season": "2027-28"}])
+    finally:
+        con.close()
+    assert not out["errors"], out["errors"]
+    assert block(out, "2027-28")["pay_after"] == 30_000_000
+    effects = block(out, "2027-28")["effects"]
+    exercised = [e for e in effects if e["kind"] == "option_exercised"]
+    assert len(exercised) == 1
+    assert exercised[0]["delta"] == 0
+    assert exercised[0]["exactness"] == "exact"
+    assert "10,000,000" in exercised[0]["detail"]
+
+
+def test_option_exercise_early_termination_removes_player_forward():
+    rows = [
+        ("Alpha", "TST", 1, 60_000_000,
+         20_000_000, 20_000_000, 20_000_000, None, None, None, None, None),
+        ("Eto", "TST", 2, 30_000_000,
+         10_000_000, 10_000_000, 10_000_000, None, None, "early-termination", None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [{"kind": "option_decision", "player": "Eto", "exercise": True, "season": "2027-28"}])
+    finally:
+        con.close()
+    assert not out["errors"], out["errors"]
+    assert block(out, "2026-27")["pay_after"] == 30_000_000
+    assert block(out, "2027-28")["pay_after"] == 20_000_000, (
+        "exercising an early-termination option terminates the contract — the salary must come off the books")
+    assert block(out, "2028-29")["pay_after"] == 20_000_000
+    kinds = [e["kind"] for e in block(out, "2027-28")["effects"]]
+    assert "option_exercised" not in kinds
+
+
+def test_option_exercise_then_decline_errors():
+    rows = [
+        ("Opt", "TST", 2, 10_000_000,
+         None, 10_000_000, None, None, None, "team", None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [
+            {"kind": "option_decision", "player": "Opt", "exercise": True, "season": "2027-28"},
+            {"kind": "option_decision", "player": "Opt", "exercise": False, "season": "2027-28"},
+        ])
+    finally:
+        con.close()
+    assert out["errors"] and "already exercised" in out["errors"][0]["error"]
+
+
+def test_option_double_exercise_errors():
+    rows = [
+        ("Opt", "TST", 2, 10_000_000,
+         None, 10_000_000, None, None, None, "team", None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [
+            {"kind": "option_decision", "player": "Opt", "exercise": True, "season": "2027-28"},
+            {"kind": "option_decision", "player": "Opt", "exercise": True, "season": "2027-28"},
+        ])
+    finally:
+        con.close()
+    assert out["errors"] and "already exercised" in out["errors"][0]["error"]
+
+
+def test_option_exercise_player_option_same_confirmation():
+    rows = [
+        ("Alpha", "TST", 1, 60_000_000,
+         20_000_000, 20_000_000, 20_000_000, None, None, None, None, None),
+        ("Opt", "TST", 2, 10_000_000,
+         None, 10_000_000, None, None, None, "player", None, None),
+    ]
+    con = memory_con(rows)
+    try:
+        out = project(con, [{"kind": "option_decision", "player": "Opt", "exercise": True, "season": "2027-28"}])
+    finally:
+        con.close()
+    assert not out["errors"], out["errors"]
+    assert block(out, "2027-28")["pay_after"] == 30_000_000
+    assert any(e["kind"] == "option_exercised" for e in block(out, "2027-28")["effects"])
