@@ -28,6 +28,12 @@ export const generativeFixtures: DimeArtifact[] = [
     annotations: [{ index: 4, text: "Last fixture that clears a full max slot" }],
     labelValues: true,
     footnote: "Fictional values. 6 fixtures shown of 30." },
+  { kind: "chart", title: "Illustrative percentile profile", subtitle: "Key wing metrics · fictional cohort", variant: "percentile", unit: "Percentile",
+    xLabels: ["Scoring", "Playmaking", "Efficiency", "Rebounding", "Defense"],
+    xLabel: "Percentile vs wings",
+    series: [{ name: "Alex Example", values: [86, 74, 62, null, 31], valueLabels: ["24.6 pts", "7.2 ast", "61.2% TS", null, "+0.8 impact"], tone: "accent" }],
+    marks: [{ value: 50, label: "Wing median" }],
+    footnote: "Fictional values. Rebounding is missing, not zero." },
   { kind: "table", title: "Illustrative shortlist", columns: [{ key: "player", label: "Player" }, { key: "points", label: "Points/game", numeric: true }, { key: "assists", label: "Assists/game", numeric: true }, { key: "impact", label: "Impact", numeric: true }], rows: [
     ["Alex Example", 24.6, 7.2, ""], ["Blake Example", 23.5, 5.8, 1.4], ["Casey Example", 18.2, 8.1, 0],
   ] },
@@ -35,9 +41,13 @@ export const generativeFixtures: DimeArtifact[] = [
     { label: "Points/game", a: 24.6, b: 23.5 }, { label: "Assists/game", a: 7.2, b: 5.8 }, { label: "True shooting", a: 61.2, b: 58.4 },
   ] },
   { kind: "scatter", title: "Illustrative usage vs efficiency", xLabel: "Usage rate", yLabel: "True shooting", xMid: 25, yMid: 58, points: [
-    { label: "Alex Example", x: 31.2, y: 61.2, highlight: true }, { label: "Blake Example", x: 27.8, y: 58.4 },
-    { label: "Casey Example", x: 22.1, y: 55.9 }, { label: "Drew Example", x: 19.4, y: 60.1 },
-  ], footnote: "Fictional values. Above-right is high usage and high efficiency." },
+    { label: "Alex Example", x: 31.2, y: 61.2, highlight: true }, { label: "Blake Example", x: 27.8, y: 58.4, labelFew: true },
+    { label: "Casey Example", x: 22.1, y: 55.9, labelFew: true }, { label: "Drew Example", x: 19.4, y: 60.1, labelFew: true },
+    { label: "Emery Example", x: 29.4, y: 57.6 }, { label: "Finley Example", x: 26.2, y: 56.7 },
+    { label: "Gray Example", x: 24.8, y: 59.3 }, { label: "Harper Example", x: 23.6, y: 57.2 },
+    { label: "Indigo Example", x: 21.7, y: 61.5 }, { label: "Jules Example", x: 18.8, y: 56.4 },
+    { label: "Kai Example", x: 17.6, y: 58.8 }, { label: "Logan Example", x: 16.9, y: 54.7 },
+  ], footnote: "Fictional values. Above-right is high usage and high efficiency. n=12 qualified players." },
   { kind: "shot_chart", title: "Illustrative shot profile", zones: [
     { x: 0, y: 0, att: 120, makes: 79, pct: 65.8, label: "Rim", delta: 3.1 },
     { x: -160, y: 60, att: 44, makes: 18, pct: 40.9, label: "Left mid", delta: -1.2 },
@@ -102,7 +112,7 @@ const generativeTurn1Events: [string, unknown][] = [
   ["tool_result", { event_id: "fx-t2", name: "get_leaders", status: "ok", rows: 48, ms: 620 }],
   ["token", { ms: 90, text: "## Recovery fixture\n\n" }],
   ["token", { ms: 90, text: "One fixture source failed and was retried. Fictional players and values.\n" }],
-  ["custom_data", { artifacts: [generativeFixtures[0], generativeFixtures[3]] }],
+  ["custom_data", { artifacts: [generativeFixtures[0], generativeFixtures[4]] }],
   ["final_answer", { text: "## Recovery fixture\n\nOne fixture source failed and was retried. Fictional players and values.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
   ["graph_end", {}],
 ];
@@ -113,7 +123,7 @@ const generativeTurn2Events: [string, unknown][] = [
   ["tool_result", { event_id: "fx-t1", name: "sql_exec", status: "ok", rows: 12, ms: 88 }],
   ["token", { ms: 90, text: "## Comparison fixture\n\n" }],
   ["token", { ms: 90, text: "Fictional head-to-head values. No provider or warehouse call was made.\n" }],
-  ["custom_data", { artifacts: [generativeFixtures[4], generativeFixtures[3]] }],
+  ["custom_data", { artifacts: [generativeFixtures[5], generativeFixtures[4]] }],
   ["final_answer", { text: "## Comparison fixture\n\nFictional head-to-head values. No provider or warehouse call was made.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
   ["graph_end", {}],
 ];

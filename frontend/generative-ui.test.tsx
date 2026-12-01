@@ -8,6 +8,7 @@ import { JSDOM } from "jsdom";
 import ArtifactPlayerCard from "./components/dime/ArtifactPlayerCard";
 import ArtifactTeamCard from "./components/dime/ArtifactTeamCard";
 import ArtifactTable from "./components/dime/ArtifactTable";
+import ArtifactChart from "./components/dime/ArtifactChart";
 import ArtifactShell from "./components/dime/ArtifactShell";
 import { EvidenceTrace } from "./components/ds/EvidenceTrace";
 import { artifactToCopyText } from "./components/site/harness/ArtifactsView";
@@ -87,6 +88,43 @@ test("numeric chart years and game zero retain labels in the view and CSV", () =
   assert.match(artifactToCopyText(chart), /,2024,,2026,0/);
 });
 
+test("percentile charts resolve exact labels, copy and honest missing gaps", () => {
+  const input = {
+    kind: "chart", title: "Profile", variant: "percentile", unit: "Percentile",
+    xLabels: ["Scoring", "Playmaking", "Rebounding"], xLabel: "Percentile vs wings",
+    series: [{ name: "Player", values: [86, 74, null], valueLabels: ["24.6 pts", "7.2 ast", null], tone: "accent" }],
+    marks: [{ value: 50, label: "Wing median" }],
+  };
+  const [chart] = asResolvedArtifacts([input]);
+  assert.equal(chart.kind, "chart");
+  if (chart.kind !== "chart") return;
+  assert.equal(chart.variant, "percentile");
+  assert.deepEqual(chart.series[0].valueLabels, ["24.6 pts", "7.2 ast", null]);
+  const csv = artifactToCopyText(chart);
+  assert.match(csv, /Metric,Percentile,Exact value/);
+  assert.match(csv, /Scoring,86,24\.6 pts/);
+  assert.match(csv, /Rebounding,,/);
+  const html = renderToStaticMarkup(<ArtifactChart title={chart.title} variant={chart.variant} series={chart.series} xLabels={chart.xLabels} xLabel={chart.xLabel} marks={chart.marks} />);
+  assert.match(html, /Missing observations stay open/);
+  assert.match(html, /Exact value/);
+  assert.match(html, /24\.6 pts/);
+});
+
+test("malformed percentile charts are dropped rather than rendered as zero", () => {
+  for (const input of [
+    { kind: "chart", title: "Missing labels", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "Player", values: [72] }] },
+    { kind: "chart", title: "Out of range", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "Player", values: [104], valueLabels: ["24 pts"] }] },
+    { kind: "chart", title: "Two players", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "Player", values: [72], valueLabels: ["24 pts"] }, { name: "Other", values: [61], valueLabels: ["20 pts"] }] },
+  ]) assert.deepEqual(asResolvedArtifacts([input]), []);
+});
+
+test("scatter labelFew survives stream artifact resolution", () => {
+  const [scatter] = asResolvedArtifacts([{ kind: "scatter", title: "Efficiency", xLabel: "TS", yLabel: "Usage", points: [{ label: "Player", x: 60, y: 28, highlight: true }, { label: "League", x: 57, y: 20, labelFew: true }] }]);
+  assert.equal(scatter.kind, "scatter");
+  if (scatter.kind !== "scatter") return;
+  assert.equal(scatter.points[1].labelFew, true);
+});
+
 test("final submission restores catalog artifacts without duplicating streamed ones", () => {
   const stream = new DimeStream();
   stream.handle("custom_data", { artifacts: generativeFixtures });
@@ -119,7 +157,7 @@ test("generative replay is development-only and completes through the real strea
     await replayStream("generative", { onEvent: (type, data) => stream.handle(type, data), onDone: () => stream.finish(), onError: message => assert.fail(message) });
     assert.equal(stream.snapshot().done, true);
     assert.match(stream.snapshot().text, /Fictional players/);
-    assert.deepEqual(stream.snapshot().artifacts.map(a => a.kind), ["player_card", "chart", "chart", "table", "compare", "scatter", "shot_chart", "team_card", "memo", "report_link"]);
+    assert.deepEqual(stream.snapshot().artifacts.map(a => a.kind), ["player_card", "chart", "chart", "chart", "table", "compare", "scatter", "shot_chart", "team_card", "memo", "report_link"]);
   } finally { Object.assign(process.env, { NODE_ENV: previous }); }
 });
 

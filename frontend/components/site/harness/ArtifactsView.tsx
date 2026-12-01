@@ -38,6 +38,7 @@ function toChartSeries(series: ChartSeriesPayload[]): ChartSeries[] {
     .map((s) => ({
       name: s.name,
       values: s.values,
+      ...(s.valueLabels ? { valueLabels: s.valueLabels } : {}),
       ...(s.tone ? { tone: s.tone } : {}),
     }));
 }
@@ -93,6 +94,7 @@ export function ArtifactBody({ artifact }: { artifact: DimeArtifact }) {
     if (!artifact.points.length) return null;
     return (
       <ArtifactScatter
+        title={artifact.title}
         xLabel={artifact.xLabel}
         yLabel={artifact.yLabel}
         points={artifact.points}
@@ -271,6 +273,16 @@ export function artifactToCopyText(artifact: DimeArtifact): string {
     return [header, ...rows].join("\n");
   }
   if (artifact.kind === "chart") {
+    if (artifact.variant === "percentile") {
+      const profile = artifact.series[0];
+      if (!profile) return "Metric,Percentile,Exact value";
+      const rows = profile.values.map((value, index) => [
+        artifact.xLabels?.[index] ?? `Metric ${index + 1}`,
+        value,
+        profile.valueLabels?.[index] ?? "",
+      ].map(escapeCsvCell).join(","));
+      return ["Metric,Percentile,Exact value", ...rows].join("\n");
+    }
     const maxVals = Math.max(0, ...artifact.series.map((s) => s.values.length));
     const valHeaders =
       artifact.xLabels && artifact.xLabels.length >= maxVals

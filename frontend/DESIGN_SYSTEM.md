@@ -71,7 +71,7 @@ even when a reference suggests custom animation.
 | Source line | `components/ds/SourceLine` | Provenance footer (`text-[11px] text-ink-2` sans, hairline-separated): table plus optional as-of date. Provenance is prose metadata — never mono costume; mono is reserved for data and measurement. |
 | Analyst-specific | `PromptBar`, `CitationChip`, `ThinkingState`, `ToolChips` in `components/ds` | Preserve Pi/SSE state, evidence navigation and provenance. Domain composition is not a new component framework. |
 | Generative answers | `components/site/harness/ArtifactsView`, `components/dime/ArtifactPlayerCard` | Allowlisted payloads from the answer stream, never generated code. Source-resolved player identity and metrics; Radix source-value inspection; exact ratios, zero and missing values. Labels/conclusions remain unassessed. |
-| Trend / sortable evidence | `components/dime/ArtifactChart`, `ArtifactTable`, `ArtifactShell` | Recharts with no animation and a data-table alternative. Shared surface/actions; named overflow region, announced sort direction, record count, wrapping titles and honest clipboard failures. |
+| Trend / percentile / scatter evidence | `components/dime/ArtifactChart`, `ArtifactScatter`, `ArtifactTable`, `ArtifactShell` | Recharts with no animation and a data-table alternative. Percentile ladders carry exact raw values and visible missing gaps; scatter labels avoid collisions and disclose withheld density. Shared surface/actions; named overflow region, announced sort direction, record count, wrapping titles and honest clipboard failures. |
 
 ## Interaction and data rules
 

@@ -190,3 +190,35 @@ test("prop: chart without xLabels never throws on axis grounds", () => {
     const artifact = { kind: "chart", title: "C", series: [{ name: "s", values: [1, 2, 3] }] };
     assert.doesNotThrow(() => validateAnswerArtifact(artifact, 0));
 });
+
+test("percentile charts require one bounded aligned series with exact value labels", () => {
+    const valid = {
+        kind: "chart",
+        title: "C",
+        variant: "percentile",
+        xLabels: ["Scoring", "Playmaking", "Rebounding"],
+        series: [{ name: "s", values: [86, 74, null], valueLabels: ["24.6 pts", "7.2 ast", null] }],
+        marks: [{ value: 50, label: "Median" }],
+    };
+    assert.deepEqual(validateAnswerArtifact(valid, 0), valid);
+    for (const artifact of [
+        { ...valid, series: [{ name: "s", values: [86, 74, null] }] },
+        { ...valid, series: [{ name: "s", values: [104, 74, null], valueLabels: ["24.6 pts", "7.2 ast", null] }] },
+        { ...valid, series: [valid.series[0], valid.series[0]] },
+        { ...valid, xLabels: ["Scoring"] },
+    ]) assert.throws(() => validateAnswerArtifact(artifact, 0), /Invalid chart artifact/);
+});
+
+test("chart valueLabels align with values whenever supplied", () => {
+    const valid = { kind: "chart", title: "C", series: [{ name: "s", values: [1, null], valueLabels: ["1 pt", null] }] };
+    assert.doesNotThrow(() => validateAnswerArtifact(valid, 0));
+    const bad = { kind: "chart", title: "C", series: [{ name: "s", values: [1, null], valueLabels: ["1 pt"] }] };
+    assert.throws(() => validateAnswerArtifact(bad, 0), /valueLabels must align one-to-one/);
+});
+
+test("scatter labelFew is accepted as boolean density metadata", () => {
+    const valid = { kind: "scatter", title: "S", xLabel: "X", yLabel: "Y", points: [{ label: "A", x: 1, y: 2, labelFew: true }] };
+    assert.deepEqual(validateAnswerArtifact(valid, 0), valid);
+    const bad = { kind: "scatter", title: "S", xLabel: "X", yLabel: "Y", points: [{ label: "A", x: 1, y: 2, labelFew: "yes" }] };
+    assert.throws(() => validateAnswerArtifact(bad, 0), /Invalid scatter artifact/);
+});

@@ -103,6 +103,7 @@ export type ChartTone = "ink" | "muted" | "accent" | "good" | "warn";
 export interface ChartSeriesPayload {
   name: string;
   values: (number | null)[];
+  valueLabels?: (string | number | null)[];
   tone?: ChartTone;
   unit?: string;
 }
@@ -121,7 +122,7 @@ export interface ChartArtifactPayload {
   kind: "chart";
   title: string;
   subtitle?: string;
-  variant?: "line" | "bar";
+  variant?: "line" | "bar" | "percentile";
   source?: string;
   provenance?: DimeProvenance;
   series: ChartSeriesPayload[];
@@ -151,7 +152,7 @@ export interface ScatterArtifactPayload {
   provenance?: DimeProvenance;
   xLabel: string;
   yLabel: string;
-  points: { label: string; x: number; y: number; highlight?: boolean }[];
+  points: { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean }[];
   xMid?: number;
   yMid?: number;
   footnote?: string;
