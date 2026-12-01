@@ -142,3 +142,60 @@ def test_team_win_percentage_driver_remains_fraction_scale(awards_warehouse):
     driver = next(row for row in alpha["drivers"] if row["stat"] == "team win%")
     assert driver["value"] == pytest.approx(0.78)
     assert "team win% at 78.0" in alpha["case_for"]
+
+
+def test_inseason_award_race_prorates_games_and_minutes_gates(awards_warehouse):
+    import duckdb
+
+    con = duckdb.connect(str(awards_warehouse))
+    try:
+        con.execute("UPDATE silver_leaders_pts SET GP=10, MIN=260 WHERE _season='2026-27'")
+    finally:
+        con.close()
+
+    from shared.tools.awards import get_award_race
+
+    race = get_award_race.invoke({"award": "MVP", "season": "2026-27"})
+
+    assert race["ok"] is True, race
+    assert race["meta"]["qualification"] == "GP>=5, MIN>=125"
+    assert race["meta"]["full_season_qualification"] == "GP>=20, MIN>=500"
+    assert "half the maximum games played" in race["meta"]["qualification_basis"]
+    assert race["rows"]["candidates"]
+
+
+def test_mip_race_uses_prior_season_per_player_improvement(awards_warehouse):
+    import duckdb
+
+    con = duckdb.connect(str(awards_warehouse))
+    try:
+        con.execute("UPDATE silver_leaders_pts SET PTS=1000, AST=300, REB=350, EFF=800 WHERE _season='2025-26' AND PLAYER_ID=1")
+    finally:
+        con.close()
+
+    from shared.tools.awards import get_award_race
+
+    race = get_award_race.invoke({"award": "MIP", "season": "2026-27"})
+
+    assert race["ok"] is True, race
+    assert race["rows"]["candidates"][0]["player"] == "Current Alpha"
+    assert "prior-season baseline" in race["meta"]["method"]
+    assert "PPG jump" in race["meta"]["formula"]
+
+
+def test_product_awards_includes_prorated_candidates(awards_warehouse):
+    import duckdb
+
+    con = duckdb.connect(str(awards_warehouse))
+    try:
+        con.execute("UPDATE silver_leaders_pts SET GP=10, MIN=260 WHERE _season='2026-27'")
+    finally:
+        con.close()
+
+    from analyst.direct_data import product_awards
+
+    payload = product_awards.invoke({"season": "2026-27"})
+    boards = {board["award"]: board for board in payload["awards"]}
+
+    assert boards["MVP"]["ok"] is True, boards["MVP"]
+    assert boards["MVP"]["candidates"]

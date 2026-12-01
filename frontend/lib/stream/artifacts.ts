@@ -118,7 +118,7 @@ function resolveChart(
 
 function parseShotZone(
   line: unknown,
-): { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number } | null {
+): { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number } | null {
   if (typeof line !== "object" || line === null) return null;
   const z = line as Record<string, unknown>;
   const x = finiteNumber(z.x);
@@ -128,8 +128,11 @@ function parseShotZone(
   if (x === undefined || y === undefined || att === undefined || pct === undefined) {
     return null;
   }
-  const parsed: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number } = { x, y, att, pct };
+  const parsed: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number } = { x, y, att, pct };
   if (typeof z.label === "string" && z.label) parsed.label = z.label;
+  if (typeof z.zone === "string" && z.zone) parsed.zone = z.zone;
+  const leaguePct = finiteNumber(z.league_pct);
+  if (leaguePct !== undefined) parsed.league_pct = leaguePct;
   const makes = finiteNumber(z.makes);
   if (makes !== undefined) parsed.makes = makes;
   const delta = finiteNumber(z.delta) ?? finiteNumber(z.delta_pp);
@@ -142,7 +145,7 @@ function resolveShotChart(
   title: string,
   provenance: DimeProvenance | undefined,
 ): ShotChartArtifactPayload {
-  const zones: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number }[] = [];
+  const zones: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number }[] = [];
   for (const line of Array.isArray(entry.zones) ? entry.zones : []) {
     const parsed = parseShotZone(line);
     if (parsed) zones.push(parsed);

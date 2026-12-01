@@ -111,9 +111,9 @@ export default function WarehouseView() {
 
   return (
     <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-line bg-page">
-      <div className="flex h-11 shrink-0 items-center justify-between px-4">
-        <h1 className="text-ui font-bold text-ink">Warehouse</h1>
-        <div className="flex h-8 w-56 items-center gap-1.5 rounded-[8px] bg-field px-2 text-ink-3 shadow-hairline focus-within:text-ink-2">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-3 px-4">
+        <h1 className="shrink-0 text-ui font-bold text-ink">Warehouse</h1>
+        <div className="flex h-8 w-full max-w-56 items-center gap-1.5 rounded-[8px] bg-field px-2 text-ink-3 shadow-hairline focus-within:text-ink-2">
           <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth={2} strokeLinecap="round" aria-hidden className="shrink-0">
             <circle cx="11" cy="11" r="7" />
@@ -192,6 +192,8 @@ export default function WarehouseView() {
                 <p className="mt-1 text-ui text-ink-2">Data through {table.data_through}.</p>
               )}
 
+              {(selected === "silver_shots" || selected === "silver_zone_splits") && <ShotsExplorer key={selected} season={season || (detail.state === "ready" ? detail.seasons[0] : "") || ""} seasons={detail.state === "ready" ? detail.seasons : []} />}
+
               {detail.state === "loading" && (
                 <p className="mt-5 text-ui text-ink-3">Loading schema…</p>
               )}
@@ -247,8 +249,6 @@ export default function WarehouseView() {
                   </div>
                 </>
               )}
-              {(selected === "silver_shots" || selected === "silver_zone_splits") && <ShotsExplorer key={selected} season={season || (detail.state === "ready" ? detail.seasons[0] : "") || ""} />}
-
               {status && (
                 <p className="mt-6 text-meta text-ink-2">Backend {status}</p>
               )}
