@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCapDraft, syncCapDraft } from "@/lib/cap-draft";
+import { initialTeamParam } from "@/lib/open-in-view";
+import { Skeleton } from "@/components/ds/Skeleton";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import { fetchProjection, formatMoney, type ProjectionResponse, type ProjectionSeason } from "@/lib/planner";
@@ -96,11 +98,15 @@ function moveLabel(move: ScenarioMove): string {
 const actionButton = "rounded px-1.5 py-0.5 text-meta font-bold text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink";
 
 export default function PlannerView() {
-  const [team, setTeam] = useState("BOS");
+  const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
   const [moves, setMoves] = useState<ScenarioMove[]>([]);
   const [projection, setProjection] = useState<ProjectionResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const projectSeq = useRef(0);
   const [hydratedTeam, setHydratedTeam] = useState<string | null>(null);
   const [signName, setSignName] = useState("");
   const [signAmount, setSignAmount] = useState("");
@@ -113,17 +119,37 @@ export default function PlannerView() {
   const [groups, setGroups] = useState<MoveGroupsMap>({});
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" }>({ phase: "idle" });
 
-  const project = useCallback(async (teamCode: string, scenarioMoves: ScenarioMove[]) => {
+  const project = useCallback(async (teamCode: string, scenarioMoves: ScenarioMove[], refresh = false) => {
+    const seq = ++projectSeq.current;
     const result = await fetchProjection(teamCode, BASE_SEASON, scenarioMoves);
+    if (seq !== projectSeq.current) return;
+    if (result === null && refresh) {
+      setRefreshFailed(true);
+      setRefreshing(false);
+      return;
+    }
     setProjection(result);
     setFailed(result === null);
+    setRefreshFailed(false);
     setLoading(false);
+    setRefreshing(false);
   }, []);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("team") === team) return;
+    url.searchParams.set("team", team);
+    window.history.replaceState(null, "", url);
+  }, [team]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setRefreshing(false);
+    setRefreshFailed(false);
     setFailed(false);
+    setProjection(null);
+    projectSeq.current += 1;
     void (async () => {
       const draft = await loadCapDraft(team, BASE_SEASON).catch(() => null);
       const scenarioMoves = draft?.moves ?? [];
@@ -136,7 +162,7 @@ export default function PlannerView() {
     return () => {
       cancelled = true;
     };
-  }, [team, project]);
+  }, [team, project, attempt]);
 
   const applyMoves = useCallback(
     (next: ScenarioMove[]) => {
@@ -145,7 +171,9 @@ export default function PlannerView() {
       const liveGroups = pruneGroups(next, groups);
       if (liveGroups !== groups) setGroups(liveGroups);
       void syncCapDraft(team, BASE_SEASON, next, liveGroups).then((ok) => setSyncFailed(!ok));
-      void project(team, next);
+      setRefreshFailed(false);
+      setRefreshing(true);
+      void project(team, next, true);
     },
     [team, project, groups],
   );
@@ -197,10 +225,14 @@ export default function PlannerView() {
   }, [projection]);
 
   const editing = hydratedTeam === team;
+  const signingAmount = Number(signAmount) * 1_000_000;
+  const canAddSigning = signName.trim().length > 0 && Number.isFinite(signingAmount) && signingAmount > 0;
+  const extensionAmount = Number(extendAmount) * 1_000_000;
+  const canAddExtension = Boolean(extendTarget) && Number.isFinite(extensionAmount) && extensionAmount > 0;
 
   const submitSigning = () => {
-    const amount = Number(signAmount) * 1_000_000;
-    if (!signName.trim() || !Number.isFinite(amount) || amount <= 0) return;
+    const amount = signingAmount;
+    if (!canAddSigning) return;
     const years = Math.max(1, Math.min(4, Number(signYears) || 1));
     addMove({
       kind: "signing",
@@ -215,9 +247,8 @@ export default function PlannerView() {
   };
 
   const submitExtension = () => {
-    if (!extendTarget) return;
-    const amount = Number(extendAmount) * 1_000_000;
-    if (!Number.isFinite(amount) || amount <= 0) return;
+    if (!extendTarget || !canAddExtension) return;
+    const amount = extensionAmount;
     const years = Math.max(1, Math.min(4, Number(extendYears) || 1));
     addMove({
       kind: "extend",
@@ -246,12 +277,31 @@ export default function PlannerView() {
         </select>
       </div>
 
-      {loading && <p className="mt-8 text-ui text-ink-3">Projecting {team} across four seasons…</p>}
+      <div aria-live="polite" className="mt-2 min-h-[18px] text-meta">
+        {refreshing && !loading && <span role="status" className="text-ink-3">Updating the projection…</span>}
+        {refreshFailed && !loading && <span role="alert" className="text-red">The projection could not be updated. Showing the last completed projection. <button type="button" className="ml-2 font-bold underline" onClick={() => { setRefreshFailed(false); setRefreshing(true); void project(team, moves, true); }}>Try again</button></span>}
+      </div>
+
+      {loading && (
+        <div className="mt-4" role="status" aria-label={`Projecting ${team} across four seasons`}>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-[108px] rounded-[10px]" />)}
+          </div>
+          <Skeleton className="mt-6 h-[360px] rounded-[10px]" />
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <Skeleton className="h-[150px] rounded-[10px]" />
+            <Skeleton className="h-[150px] rounded-[10px]" />
+          </div>
+        </div>
+      )}
 
       {failed && !loading && (
-        <div className="mt-8 rounded-[10px] bg-surface p-6 shadow-hairline">
+        <div role="alert" className="mt-8 rounded-[10px] bg-surface p-6 shadow-hairline">
           <h2 className="text-body font-bold text-ink">The projection didn&apos;t complete</h2>
-          <p className="mt-2 max-w-[520px] text-ui leading-[1.6] text-ink-2">The multi-year evaluation is server-side and may be temporarily unavailable. Reload in a moment. Nothing here is ever estimated client-side.</p>
+          <p className="mt-2 max-w-[520px] text-ui leading-[1.6] text-ink-2">The multi-year evaluation is server-side and may be temporarily unavailable. Nothing here is ever estimated client-side.</p>
+          <button type="button" onClick={() => setAttempt((current) => current + 1)} className="mt-4 h-8 rounded-[7px] border border-line px-3 text-meta font-bold text-ink-2 hover:bg-field">
+            Try again
+          </button>
         </div>
       )}
 
@@ -271,7 +321,7 @@ export default function PlannerView() {
             <div className="mt-4 rounded-[10px] border border-red/30 bg-surface px-4 py-3">
               {projection.errors.map((error, i) => (
                 <p key={i} className="text-ui text-red">
-                  move {error.move}: {error.error}
+                  Move {error.move}: {error.error}
                 </p>
               ))}
             </div>
@@ -309,7 +359,7 @@ export default function PlannerView() {
                     {editing && (
                       <td className="px-3 py-2 text-right whitespace-nowrap">
                         <button type="button" className={actionButton} onClick={() => addMove({ kind: "waive", player: row.player })}>
-                          waive
+                          Waive
                         </button>
                         <button
                           type="button"
@@ -322,7 +372,7 @@ export default function PlannerView() {
                             })
                           }
                         >
-                          stretch
+                          Stretch
                         </button>
                         {row.cells[0]?.option && (
                           <button
@@ -336,7 +386,7 @@ export default function PlannerView() {
                               })
                             }
                           >
-                            decline opt
+                            Decline option
                           </button>
                         )}
                         <button
@@ -348,7 +398,7 @@ export default function PlannerView() {
                             setExtendYears("1");
                           }}
                         >
-                          extend
+                          Extend
                         </button>
                       </td>
                     )}
@@ -393,7 +443,7 @@ export default function PlannerView() {
                 Years
                 <input value={extendYears} onChange={(event) => setExtendYears(event.target.value)} inputMode="numeric" className="mt-1 block w-14 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink" />
               </label>
-              <button type="button" onClick={submitExtension} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page">
+              <button type="button" onClick={submitExtension} disabled={!canAddExtension} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page disabled:opacity-50">
                 Add extension
               </button>
               <button type="button" onClick={() => setExtendTarget(null)} className="rounded-[6px] px-3 py-1.5 text-meta font-bold text-ink-3 hover:text-ink">
@@ -435,7 +485,7 @@ export default function PlannerView() {
                     ))}
                   </select>
                 </label>
-                <button type="button" onClick={submitSigning} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page">
+                <button type="button" onClick={submitSigning} disabled={!canAddSigning} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page disabled:opacity-50">
                   Add signing
                 </button>
               </div>

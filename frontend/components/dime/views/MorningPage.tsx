@@ -60,6 +60,26 @@ function BlockError({ block, empty }: { block: { ok?: boolean; error?: string };
   return <p className="py-2 text-meta text-ink-3">{block.error ?? empty}</p>;
 }
 
+function flattenInjuryRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  return rows.flatMap(row => {
+    if (!Array.isArray(row.injuries)) return [row];
+    return row.injuries.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object" && !Array.isArray(entry));
+  });
+}
+
+function injuryPlayer(row: Record<string, unknown>): string {
+  const athlete = row.athlete && typeof row.athlete === "object" && !Array.isArray(row.athlete) ? row.athlete as Record<string, unknown> : null;
+  return String(athlete?.displayName ?? row.player ?? row.PLAYER ?? row.name ?? "player");
+}
+
+function injuryStatus(row: Record<string, unknown>): string {
+  return String(row.status ?? row.STATUS ?? row.injury ?? row.detail ?? "listed");
+}
+
+function injuryDetail(row: Record<string, unknown>): string {
+  return String(row.shortComment ?? row.longComment ?? row.detail ?? "");
+}
+
 function staleness(dateText: string | undefined): string | null {
   if (!dateText) return null;
   const when = new Date(String(dateText).slice(0, 10) + "T12:00:00Z").getTime();
@@ -121,10 +141,10 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
     if (opp) rows.push(["opponent form", `${opp.wins}-${opp.losses} · ${opp.conference} ${opp.playoff_rank} · L10 ${opp.l10}`]);
     return rows;
   };
+  const injuries = flattenInjuryRows(blocks?.injuries.rows ?? []);
   const injuryRows = (): (string | number)[][] => {
-    const rows = blocks?.injuries.rows ?? [];
-    if (!rows.length) return [["status", "no listed injury rows at source vintage"]];
-    return rows.slice(0, 8).map(row => [String(row.player ?? row.PLAYER ?? row.name ?? "player"), String(row.status ?? row.STATUS ?? row.injury ?? row.detail ?? "listed")]);
+    if (!injuries.length) return [["status", "no listed injury rows at source vintage"]];
+    return injuries.slice(0, 8).map(row => [injuryPlayer(row), injuryStatus(row)]);
   };
   const newsRows = (): (string | number)[][] => {
     const rows = blocks?.news.rows ?? [];
@@ -185,7 +205,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
                   next_game: blocks?.next_game.game ?? null,
                   opponent_form: blocks?.opponent.row ?? null,
                   standings: { row: blocks?.standings.row ?? null, projection: blocks?.standings.projection ?? null },
-                  injuries: (blocks?.injuries.rows ?? []).slice(0, 8),
+                  injuries: injuries.slice(0, 8).map(row => ({ player: injuryPlayer(row), status: injuryStatus(row), detail: injuryDetail(row) })),
                   cap: blocks?.cap.row ?? null,
                 },
               },
@@ -223,8 +243,8 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           <Card title="Injuries" cite={blocks.injuries.provenance} artifact={table(`${team} injuries`, injuryRows(), blocks.injuries.provenance)}>
             {blocks.injuries.error
               ? <BlockError block={blocks.injuries} empty="" />
-              : blocks.injuries.rows.length
-                ? <ul className="space-y-1.5">{blocks.injuries.rows.slice(0, 6).map((row, index) => <li key={index} className="text-meta"><span className="text-ink">{String(row.player ?? row.PLAYER ?? row.name ?? "player")}</span><span className="ml-2 text-ink-3">{String(row.status ?? row.STATUS ?? row.injury ?? row.detail ?? "listed")}</span></li>)}</ul>
+              : injuries.length
+                ? <ul className="space-y-1.5">{injuries.slice(0, 6).map((row, index) => <li key={index} className="text-meta" title={injuryDetail(row)}><span className="text-ink">{injuryPlayer(row)}</span><span className="ml-2 text-ink-3">{injuryStatus(row)}</span></li>)}</ul>
                 : <p className="py-2 text-meta text-ink-3">No listed injury rows at source vintage; availability unknown.</p>}
           </Card>
           <Card title="News" cite={blocks.news.provenance} artifact={table(`${team} news`, newsRows(), blocks.news.provenance)}>

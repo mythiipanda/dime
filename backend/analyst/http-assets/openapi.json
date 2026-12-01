@@ -43,7 +43,8 @@
                       "board",
                       "artifact_ref",
                       "report",
-                      "ranked_board"
+                      "ranked_board",
+                      "workflow_template"
                     ]
                   },
                   "title": {

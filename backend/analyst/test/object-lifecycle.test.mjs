@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createAnalyst } from "../dist/analyst.js";
+import { createProductServer } from "../dist/http.js";
+
+function fixture() {
+    const root = mkdtempSync(join(tmpdir(), "dime-objlife-"));
+    const env = { ...process.env, DIME_CONVERSATION_STORE: join(root, "chat.sqlite"), DIME_PROJECT_STORE: join(root, "projects.sqlite"), DIME_WORKSPACE_STORE: join(root, "workspaces.sqlite") };
+    const analyst = createAnalyst({ env, resolveModel: () => { throw new Error("No provider required"); }, saveChat: async () => {}, saveRun: async () => {} });
+    const data = { close: async () => {}, call: async () => ({ ok: true }) };
+    const server = createProductServer({ env, data, analyst, manifest: {} });
+    return { server, root };
+}
+
+async function listen(server) {
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    return `http://127.0.0.1:${server.address().port}`;
+}
+
+const OWNER = { "content-type": "application/json", "x-dime-owner": "lifecycle-owner" };
+const BOARD = { season: "2026-27", rows: [{ player_id: 1 }], columns: [{ metric_id: "pts" }] };
+
+async function call(base, method, path, body, headers = OWNER) {
+    const response = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: response.status, json: JSON.parse(await response.text()) };
+}
+
+test("object lifecycle: create, rename, share, fork, archive end-to-end", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const created = await call(base, "POST", "/api/objects", { kind: "board", title: "v1 board", payload: BOARD });
+        assert.ok(created.status === 200 || created.status === 201, JSON.stringify(created.json).slice(0, 200));
+        const id = created.json.object?.object_id ?? created.json.object_id ?? created.json.id;
+        assert.ok(id, `create must return an object id: ${JSON.stringify(created.json).slice(0, 160)}`);
+        const ownerToken = created.json.owner_token;
+        assert.ok(ownerToken, "create must return an owner_token");
+        const AUTH = { ...OWNER, "x-owner-token": ownerToken };
+        const authCall = (method, path, body) => call(base, method, path, body, AUTH);
+
+        const renamed = await authCall("PATCH", `/api/objects/${id}`, { title: "renamed board" });
+        assert.equal(renamed.status, 200);
+
+        const fetched = await authCall("GET", `/api/objects/${id}`, undefined);
+        assert.equal(fetched.status, 200);
+        assert.equal(JSON.stringify(fetched.json).includes("renamed board"), true, "rename must persist");
+
+        const pinned = await authCall("POST", `/api/objects/${id}/pin-share`, {});
+        assert.ok(pinned.status === 200 || pinned.status === 201, `pin-share: ${pinned.status} ${JSON.stringify(pinned.json).slice(0, 120)}`);
+
+        const scenario = await call(base, "POST", "/api/objects", { kind: "cap_scenario", title: "forkable", payload: { team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "x" }] } });
+        const forkTarget = scenario.json.object_id;
+        const forkToken = scenario.json.owner_token;
+        
+        assert.ok(scenario.status === 200 || scenario.status === 201, `cap_scenario create: ${scenario.status} ${JSON.stringify(scenario.json).slice(0, 140)}`);
+        const forked = await call(base, "POST", "/api/fork", { object_id: forkTarget }, { ...OWNER, "x-owner-token": forkToken });
+        assert.ok(forked.status === 200 || forked.status === 201, `fork: ${forked.status} ${JSON.stringify(forked.json).slice(0, 140)}`);
+        const boardFork = await authCall("POST", "/api/fork", { object_id: id });
+        assert.equal(boardFork.status, 422, "board fork must be rejected with typed 422");
+        assert.ok(JSON.stringify(boardFork.json.detail).includes("kind_not_forkable"));
+
+        const archived = await authCall("PATCH", `/api/objects/${id}`, { archived: true });
+        assert.equal(archived.status, 200);
+
+        const listed = await authCall("GET", "/api/objects?kind=board", undefined);
+        assert.equal(listed.status, 200);
+        const ids = JSON.stringify(listed.json);
+        assert.equal(ids.includes(id), false, "archived object must not appear in listings");
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("object edge inputs: malformed ids and foreign-owner access never 500", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        for (const bad of ["garbage", "obj-xyz", "💯", "obj-" + "0".repeat(31)]) {
+            for (const method of ["GET", "PATCH"]) {
+                const response = await fetch(`${base}/api/objects/${encodeURIComponent(bad)}`, { method, headers: OWNER, body: method === "PATCH" ? JSON.stringify({ title: "x" }) : undefined });
+                const text = await response.text();
+                assert.ok(response.status !== 500, `${method} ${bad}: status ${response.status}, body: ${text.slice(0, 100)}`);
+                if (response.status >= 400)
+                    assert.ok("detail" in JSON.parse(text), `${method} ${bad}: error envelope must carry detail`);
+            }
+        }
+        const noOwner = await fetch(base + "/api/objects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "board", title: "t", payload: BOARD }) });
+        assert.equal(noOwner.status, 401);
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});

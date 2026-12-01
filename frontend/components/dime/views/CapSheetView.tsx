@@ -13,6 +13,7 @@ import {
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
+import { Button } from "@/components/ds/Button";
 import { listBoards, pinArtifact, saveBoard } from "@/lib/boards";
 import { consumeCapHandoff } from "@/lib/cap-handoff";
 import {
@@ -421,6 +422,7 @@ export default function CapSheetView({
   const [sheet, setSheet] = useState<CapSheetResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
   const [includePending, setIncludePending] = useState(false);
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
@@ -553,7 +555,6 @@ export default function CapSheetView({
         if (cancelled) return;
         if (!value || value.ok === false) {
           setError(value?.error || "Could not load the cap sheet.");
-          setSheet(null);
         } else {
           setSheet(value);
         }
@@ -562,13 +563,12 @@ export default function CapSheetView({
       .catch((err) => {
         if (cancelled) return;
         setError(err instanceof Error ? err.message : "Could not load the cap sheet.");
-        setSheet(null);
         setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [team, fixture]);
+  }, [team, fixture, attempt]);
 
   useEffect(() => {
     if (moves.length === 0) {
@@ -837,7 +837,12 @@ export default function CapSheetView({
         </div>
       </div>
 
-      {loading && (
+      <div aria-live="polite" className="mt-2 min-h-[18px] text-[12px]">
+        {loading && sheet && <span role="status" className="text-ink-3">Updating to {team}…</span>}
+        {!loading && error && sheet && <span role="alert" className="text-red">{error} Showing the last completed cap sheet; no sample data is substituted. <button type="button" className="ml-2 font-medium underline" onClick={() => setAttempt((current) => current + 1)}>Try again</button></span>}
+      </div>
+
+      {loading && !sheet && (
         <div
           className="mt-4 flex flex-col gap-3 lg:flex-row"
           aria-label="Loading the cap sheet"
@@ -861,7 +866,7 @@ export default function CapSheetView({
         </div>
       )}
 
-      {!loading && error && (
+      {!loading && error && !sheet && (
         <div
           role="alert"
           className="mt-4 rounded-[10px] border border-line bg-surface p-8 text-center shadow-hairline"
@@ -871,16 +876,19 @@ export default function CapSheetView({
             label={error}
             detail="No substitute data is shown."
           />
+          <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt((current) => current + 1)}>Try again</Button>
         </div>
       )}
 
-      {!loading && !error && sheet && (
+      {sheet && (
         <div
-          key={team}
+          key={sheet.team ?? team}
           className="mt-4 flex flex-col gap-3 lg:flex-row"
+          inert={loading ? true : undefined}
+          aria-busy={loading}
         >
           <div className="min-w-0 flex-1 rounded-[10px] bg-surface shadow-hairline">
-            <div className="flex items-center justify-between px-4 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-3">
               <span className="text-ui font-bold text-ink">
                 {sheet.team} · payroll estimate by season
               </span>

@@ -582,8 +582,23 @@ interface ResolveHits {
   teams: ResolveTeamRow[];
 }
 
+export interface TeamHit {
+  id: number;
+  name: string;
+  abbreviation: string;
+}
 
-
+export async function resolveEntities(q: string, limit = 4): Promise<{ players: PlayerHit[]; teams: TeamHit[] }> {
+  const res = await fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(q)}`)}`);
+  if (!res.ok) throw new Error(`entity search failed (${res.status})`);
+  const data = (await res.json()) as unknown;
+  if (typeof data !== "object" || data === null || !("rows" in data)) return { players: [], teams: [] };
+  const rows = (data as { rows?: Partial<ResolveHits> }).rows;
+  return {
+    players: (rows?.players || []).slice(0, limit).map((v) => ({ id: v.id, name: v.full_name })),
+    teams: (rows?.teams || []).slice(0, limit).map((v) => ({ id: v.id, name: v.full_name, abbreviation: v.abbreviation || v.full_name })),
+  };
+}
 
 interface CitationInput {
   title?: string;

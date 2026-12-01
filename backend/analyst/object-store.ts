@@ -2,21 +2,22 @@ import { randomBytes, randomUUID, createHash, timingSafeEqual } from "node:crypt
 import { namespacedOwner } from "./product-store.js";
 import { constants, copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Type, type Static } from "typebox";
+import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 import { openProductDatabase } from "./product-store.js";
-import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
+import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, workflowTemplatePayloadSchema, type ObjectKind } from "./object-payloads.js";
 export { capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-payloads.js";
 
 
-const payloadValidators: Record<ObjectKind, typeof capScenarioPayloadSchema | typeof tradeScenarioPayloadSchema | typeof threadGrantPayloadSchema | typeof artifactRefPayloadSchema | typeof boardPayloadSchema | typeof reportPayloadSchema | typeof rankedBoardPayloadSchema> = {
+const payloadValidators: Record<ObjectKind, TSchema> = {
     cap_scenario: capScenarioPayloadSchema,
     trade_scenario: tradeScenarioPayloadSchema,
     thread_grant: threadGrantPayloadSchema,
     board: boardPayloadSchema,
     artifact_ref: artifactRefPayloadSchema,
     report: reportPayloadSchema,
-    ranked_board: rankedBoardPayloadSchema
+    ranked_board: rankedBoardPayloadSchema,
+    workflow_template: workflowTemplatePayloadSchema
 };
 
 export function validateObjectPayload(kind: string, payload: unknown): string | null {
@@ -212,13 +213,13 @@ export class ObjectStore {
         const actual = Buffer.from(tokenHash(object.object_id, token));
         return expected.length === actual.length && timingSafeEqual(expected, actual);
     }
-    list(owner: string, kind?: string): Omit<StoredObject, "payload" | "owner_token_hash" | "read_token">[] {
+    list(owner: string, kind?: string, includeArchived = false): Omit<StoredObject, "payload" | "owner_token_hash" | "read_token">[] {
         const db = this.connect();
         try {
             const namespaced = namespacedOwner(owner);
             const rows = kind
-                ? db.prepare("SELECT * FROM objects WHERE owner=? AND kind=? ORDER BY updated_at DESC").all(namespaced, kind)
-                : db.prepare("SELECT * FROM objects WHERE owner=? ORDER BY updated_at DESC").all(namespaced);
+                ? db.prepare(`SELECT * FROM objects WHERE owner=? AND kind=?${includeArchived ? "" : " AND archived=0"} ORDER BY updated_at DESC`).all(namespaced, kind)
+                : db.prepare(`SELECT * FROM objects WHERE owner=?${includeArchived ? "" : " AND archived=0"} ORDER BY updated_at DESC`).all(namespaced);
             return rows.map(row => {
                 const value = materialize(this.row(db, row));
                 const { payload: _payload, owner_token_hash: _hash, read_token: _read, ...metadata } = value;

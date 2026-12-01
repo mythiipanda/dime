@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board"] as const;
+export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template"] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export const signingExceptionStateSchema = Type.Object({
@@ -103,6 +103,11 @@ export const threadGrantPayloadSchema = Type.Object({
     thread: Type.String({ minLength: 1, maxLength: 120 }),
     owner: Type.String({ minLength: 1, maxLength: 80 }),
     granted_before: Type.String({ minLength: 10, maxLength: 40 })
+}, { additionalProperties: false });
+
+export const workflowTemplatePayloadSchema = Type.Object({
+    workflow_id: Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$" }),
+    values: Type.Record(Type.String({ minLength: 1, maxLength: 64 }), Type.String({ maxLength: 600 }), { maxProperties: 20 })
 }, { additionalProperties: false });
 
 const boardPinSchema = Type.Object({

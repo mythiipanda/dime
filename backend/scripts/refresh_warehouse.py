@@ -242,13 +242,27 @@ SHRINK_TOLERANCE = {
 
 
 def check_counts(before: dict[str, int], after: dict[str, int],
-                 allow_shrink: bool) -> tuple[bool, list[str]]:
+                 allow_shrink: bool,
+                 intentional: dict[str, int] | None = None) -> tuple[bool, list[str]]:
+    intentional = intentional or {}
     problems = []
     missing = sorted(set(before) - set(after))
     for t in missing:
         problems.append(f"table dropped: {t}")
     for t in sorted(set(before) & set(after)):
         if after[t] >= before[t]:
+            continue
+        documented = int(intentional.get(t) or 0)
+        if documented:
+            effective_before = before[t] - documented
+            print(f"  shrink gate: {t} carries {documented} documented "
+                  f"intentional repair removals — baseline adjusted "
+                  f"{before[t]} -> {effective_before}")
+            if after[t] >= effective_before:
+                continue
+            problems.append(
+                f"{t}: rows shrank {before[t]} -> {after[t]} beyond the "
+                f"{documented} documented repair removals — unexplained loss")
             continue
         tolerance = SHRINK_TOLERANCE.get(t)
         if not allow_shrink and tolerance is None:
@@ -1933,6 +1947,57 @@ def check_invariants(warehouse: Path,
                     f"${contract_salary:,} beyond 5% — cross-source payroll "
                     "misalignment")
 
+        if {"team", "player"} <= cp_cols and "silver_cap_players" in present:
+            thin_teams = con.execute(
+                "SELECT team, COUNT(*) c FROM silver_cap_players "
+                "GROUP BY 1 HAVING c < 8 ORDER BY c LIMIT 5").fetchall()
+            total_teams = con.execute(
+                "SELECT COUNT(DISTINCT team) FROM silver_cap_players").fetchone()[0]
+            if total_teams >= 25:
+                for team, c in thin_teams:
+                    problems.append(
+                        f"silver_cap_players: {team} carries only {c} players — "
+                        "upstream cap sheet incomplete or stale seed (healthy "
+                        "baseline is 10-13 standard-contract rows per team)")
+            nan_rows = con.execute(
+                "SELECT COUNT(*) FROM silver_cap_players "
+                "WHERE lower(trim(CAST(contract_type AS VARCHAR))) = 'nan' "
+                "OR lower(trim(CAST(player AS VARCHAR))) IN ('nan', 'none', '')"
+                ).fetchone()[0] if "contract_type" in cp_cols else 0
+            if nan_rows:
+                problems.append(
+                    f"silver_cap_players: {nan_rows} rows carry literal 'nan'/"
+                    "empty contract_type or player strings — unnormalized "
+                    "upstream nulls flowing through the seeder")
+            dupes = con.execute(
+                "SELECT team, player, COUNT(*) c FROM silver_cap_players "
+                "GROUP BY 1, 2 HAVING c > 1 LIMIT 5").fetchall()
+            for team, player, c in dupes:
+                problems.append(
+                    f"silver_cap_players: {player} ({team}) duplicated {c}x — "
+                    "active-row uniqueness violated")
+
+        sal_cols = cols_of("silver_salaries")
+        if {"TEAM", "PLAYER_NAME"} <= sal_cols and "silver_salaries" in present:
+            sal_dupes = con.execute(
+                "SELECT TEAM, PLAYER_NAME, COUNT(*) c FROM silver_salaries "
+                "GROUP BY 1, 2 HAVING c > 1 LIMIT 5").fetchall()
+            for team, player, c in sal_dupes:
+                problems.append(
+                    f"silver_salaries: {player} ({team}) duplicated {c}x — "
+                    "one row per player-team contract expected")
+            sal_thin = con.execute(
+                "SELECT TEAM, COUNT(*) c FROM silver_salaries "
+                "GROUP BY 1 HAVING c < 10 ORDER BY c LIMIT 5").fetchall()
+            total_sal_teams = con.execute(
+                "SELECT COUNT(DISTINCT TEAM) FROM silver_salaries").fetchone()[0]
+            if total_sal_teams >= 25:
+                for team, c in sal_thin:
+                    problems.append(
+                        f"silver_salaries: {team} carries only {c} rows — "
+                        "roster coverage hole (13-19 rows per team expected "
+                        "including dead money)")
+
         if {"SEASON_YEAR", "TEAM", "PLAYER_ID", "SALARY"} <= contract_cols and "CAP_HIT" not in contract_cols:
             problems.append(
                 "silver_contracts: CAP_HIT column missing — the contracts_cap_hit "
@@ -2422,6 +2487,50 @@ def check_freshness(warehouse: Path, season: str) -> tuple[bool, list[str]]:
         con.close()
 
 
+def prune_stale_refresh_dirs(max_age_s: float = 48 * 3600,
+                             exclude: Path | None = None) -> list[Path]:
+    import tempfile as _tf
+    root = Path(_tf.gettempdir())
+    now = time.time()
+    pruned: list[Path] = []
+    for child in sorted(root.glob("dime-refresh-*")):
+        if not child.is_dir():
+            continue
+        if exclude is not None and child.resolve() == exclude.resolve():
+            continue
+        try:
+            age = now - child.stat().st_mtime
+        except OSError:
+            continue
+        if age < max_age_s:
+            continue
+        try:
+            shutil.rmtree(child)
+            pruned.append(child)
+        except OSError:
+            continue
+    if pruned:
+        print(f"pruned {len(pruned)} stale refresh workdir(s) older than "
+              f"{max_age_s / 3600:.0f}h: {', '.join(c.name for c in pruned)}")
+    return pruned
+
+
+
+def repair_ledger_path(warehouse: Path) -> Path:
+    return warehouse.parent / (warehouse.name + ".repairs.json")
+
+
+def load_repair_ledger(warehouse: Path) -> dict[str, int]:
+    path = repair_ledger_path(warehouse)
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text())
+        return {str(k): int(v) for k, v in raw.items()}
+    except (ValueError, TypeError):
+        return {}
+
+
 def rollback_copy(warehouse: Path, backup: Path) -> None:
     shutil.copy2(backup, warehouse)
     print(f"rollback: restored {backup} over {warehouse}")
@@ -2524,9 +2633,11 @@ def main(argv: list[str] | None = None) -> int:
                   "above or wait out the outage, then rerun")
             return 8
 
+    auto_workdir = not args.work_dir
     work_dir = (Path(args.work_dir).expanduser().resolve() if args.work_dir
                 else Path(tempfile.mkdtemp(prefix="dime-refresh-")))
     work_dir.mkdir(parents=True, exist_ok=True)
+    prune_stale_refresh_dirs(exclude=work_dir)
     token = os.environ.get("HF_TOKEN")
     only = {s.strip() for s in args.seeders.split(",") if s.strip()} or None
     fingerprint = checkpoint_fingerprint(args.dataset, args.season, only,
@@ -2612,7 +2723,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.dry_run:
         ok, problems = check_counts(before, snapshot_counts(warehouse),
-                                  args.allow_shrink)
+                                  args.allow_shrink,
+                                  intentional=load_repair_ledger(warehouse))
         if not ok:
             rollback_copy(warehouse, backup)
             for p in problems:
@@ -2705,7 +2817,15 @@ def main(argv: list[str] | None = None) -> int:
         print("FAILED: declared tables missing both current and completed "
               "seasons; fresh data WAS published, stale tables named above")
         return 6
-    print("rollback copy kept at", backup)
+    if auto_workdir and not args.dry_run and verdict.get("commit"):
+        try:
+            shutil.rmtree(work_dir)
+            print(f"auto workdir cleaned after successful publish: {work_dir}")
+        except OSError as exc:
+            print(f"warning: workdir cleanup failed ({exc}); "
+                  f"pruned automatically after 48h")
+    else:
+        print("rollback copy kept at", backup)
     return 0
 
 

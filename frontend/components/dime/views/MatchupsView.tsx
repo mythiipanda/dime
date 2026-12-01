@@ -247,10 +247,12 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeId, setActiveId] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
     fetch(`${BACKEND}${apiPath("/matchups")}`)
       .then((response) => {
         if (!response.ok) throw new Error(`matchups request failed (${response.status})`);
@@ -286,7 +288,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const games = useMemo(() => {
     const list = [...(data?.games ?? [])];
@@ -331,6 +333,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       {!loading && error && (
         <div role="alert" className="mt-4 rounded-[10px] border border-line bg-surface p-8 text-center shadow-hairline">
           <DataState tone="error" label={error} detail="No substitute data is shown." />
+          <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt((current) => current + 1)}>Try again</Button>
         </div>
       )}
 
