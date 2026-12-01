@@ -16,14 +16,16 @@ function sqlPrior(rows) {
   };
 }
 
-test("slim repeat result drops the heavy row payload from structuredContent", () => {
+test("repeat interception replays the cached rows into content — compaction-forced refetches resolve as cache hits", () => {
   const rows = Array.from({ length: 200 }, (_, i) => ({ player: `p${i}`, pts: i }));
   const prior = sqlPrior(rows);
   const notice = "reused result of abc123 — do not send it again";
   const slim = slimRepeatResult(prior, notice);
   assert.equal(slim.structuredContent.result, notice);
   assert.equal(slim.structuredContent.ref, "abc123");
-  assert.ok(JSON.stringify(slim).length < JSON.stringify(rows).length / 2);
+  assert.ok(!("rows" in slim.structuredContent));
+  assert.ok(slim.content[0].text.includes("p199"), "cached rows reach the model again");
+  assert.ok(slim.content[0].text.startsWith(notice), "notice first");
 });
 
 test("slim repeat result carries the notice as visible text content", () => {
@@ -32,7 +34,7 @@ test("slim repeat result carries the notice as visible text content", () => {
   const slim = slimRepeatResult(prior, notice);
   assert.equal(slim.content.length, 1);
   assert.equal(slim.content[0].type, "text");
-  assert.equal(slim.content[0].text, notice);
+  assert.ok(slim.content[0].text.startsWith(notice));
 });
 
 test("slim repeat result preserves the evidence card of the prior record", () => {
