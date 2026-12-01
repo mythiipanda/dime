@@ -382,7 +382,13 @@ def main(argv=None):
     target.parent.mkdir(parents=True, exist_ok=True)
     store.DB_PATH = target
     store.LOCK_PATH = target.parent / ".write.lock"
-    source_db = args.source_db or str(store.CANONICAL_DB_PATH)
+    if args.source_db:
+        source_db = args.source_db
+    elif target.exists():
+        source_db = str(target)
+        print(f"source-db defaulting to target warehouse: {source_db}")
+    else:
+        source_db = str(store.CANONICAL_DB_PATH)
     seasons, games = _load_plan(args, source_db)
     if args.dry_run:
         _print_plan(seasons, games)
