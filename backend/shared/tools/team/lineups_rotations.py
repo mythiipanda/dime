@@ -418,8 +418,10 @@ def _closing_candidates(
             continue
         seen.add(key)
         distinct.append(u)
-    eligible = [u for u in distinct if (u.get("poss") or 0) >= min_possessions]
-    ordered = sorted(eligible, key=lambda u: float(u.get("NET_RATING") or 0), reverse=True)
+    eligible = [u for u in distinct if (u.get("poss") or 0) >= min_possessions
+                and isinstance(u.get("NET_RATING"), (int, float))
+                and math.isfinite(float(u.get("NET_RATING")))]
+    ordered = sorted(eligible, key=lambda u: float(u["NET_RATING"]), reverse=True)
     return [_slim_unit_row(u) for u in ordered[:top_units]]
 
 
