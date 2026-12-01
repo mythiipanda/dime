@@ -384,7 +384,16 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "sql": query,
         "meta": meta,
     }
-    if out.get("capped"):
+    if out.get("bytes_capped"):
+        total = out.get("total_rows", len(rows))
+        result["meta"]["truncation_note"] = (
+            f"Result truncated to {len(rows)} of {total} rows by the result-size budget — "
+            "wide rows cost the context window every turn they stay visible. Project only "
+            "the columns the answer needs instead of SELECT *, compute statistics "
+            "(COUNT, AVG, sums, shares) inside the SQL query so the warehouse aggregates "
+            "all rows, and page row-level artifact data with LIMIT ... OFFSET ... chunks."
+        )
+    elif out.get("capped"):
         total = out.get("total_rows", len(rows))
         result["meta"]["truncation_note"] = (
             f"Result truncated to {RERUN_ROW_CAP} of {total} rows — statistics computed "
