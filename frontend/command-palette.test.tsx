@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { JSDOM } from "jsdom";
+
+test("command palette resolves players asynchronously and keyboard-selects the active entity", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=chat", pretendToBeVisual: true });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), MutationObserver: dom.window.MutationObserver, Event: dom.window.Event, CustomEvent: dom.window.CustomEvent, KeyboardEvent: dom.window.KeyboardEvent, MouseEvent: dom.window.MouseEvent, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: dom.window.navigator });
+  dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+  const { default: DimeCommandPalette } = await import("./components/site/DimeCommandPalette");
+  const previous = globalThis.fetch;
+  globalThis.fetch = async input => {
+    assert.match(String(input), /resolve\?q=tatum/);
+    return Response.json({ rows: { players: [{ id: 1628369, full_name: "Jayson Tatum", is_active: true }], teams: [] } });
+  };
+  const root = createRoot(dom.window.document.getElementById("root")!);
+  let picked: { kind: string; name: string } | null = null;
+  let closed = false;
+  try {
+    await act(async () => root.render(<DimeCommandPalette open entries={[]} onClose={() => { closed = true; }} onEntity={(kind, hit) => { picked = { kind, name: hit.name }; }} />));
+    const input = dom.window.document.querySelector("input")!;
+    assert.equal(input.getAttribute("aria-label"), "Search players, teams, views, and actions");
+    const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      input.focus();
+      setValue.call(input, "tatum");
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      input.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: "m", bubbles: true }));
+    });
+    await act(async () => new Promise(resolve => setTimeout(resolve, 180)));
+    assert.match(dom.window.document.body.textContent!, /Jayson Tatum/);
+    assert.match(dom.window.document.body.textContent!, /History/);
+    await act(async () => input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    assert.deepEqual(picked, { kind: "player", name: "Jayson Tatum" });
+    assert.equal(closed, true);
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previous;
+    dom.window.close();
+  }
+});

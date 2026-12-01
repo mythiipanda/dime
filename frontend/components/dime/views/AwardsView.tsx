@@ -106,10 +106,13 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
   const [data, setData] = useState<AwardsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState("MVP");
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     fetch(`${BACKEND}${apiPath("/awards")}`)
       .then((response) => {
         if (!response.ok) throw new Error(`awards request failed (${response.status})`);
@@ -137,7 +140,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const AWARD_ORDER = ["MVP", "DPOY", "ROY", "MIP", "6MOY"];
   const boards = [...(data?.awards ?? [])].sort((a, b) => {
@@ -206,6 +209,15 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
         <div className="px-4 pt-4">
           <div role="alert" className="rounded-card border border-line bg-surface px-5 py-8 text-center shadow-hairline">
             <DataState tone="error" label={error} detail="No substitute data is shown." />
+            <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button>
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && boards.length === 0 && (
+        <div className="px-4 pt-4">
+          <div className="rounded-card border border-line bg-surface px-5 py-8 text-center shadow-hairline">
+            <DataState tone="absent" label="No award boards returned" detail="The backend completed the request but provided no award races for this season. Try again after the next warehouse refresh." />
           </div>
         </div>
       )}

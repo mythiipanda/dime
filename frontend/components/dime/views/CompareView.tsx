@@ -12,6 +12,7 @@ import PinButton from "../PinButton";
 import ArtifactShotChart from "../ArtifactShotChart";
 import ArtifactChart from "../ArtifactChart";
 import { Button } from "../../ds/Button";
+import { Skeleton } from "../../ds/Skeleton";
 
 const PICKS_KEY = "dime_compare_v1";
 const DEFAULT_SEASON = "2025-26";
@@ -58,16 +59,18 @@ function PlayerSearch({ onPick, disabled }: { onPick: (player: ResolvePlayer) =>
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ResolvePlayer[]>([]);
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const search = (value: string) => {
     setQuery(value);
     if (timer.current) clearTimeout(timer.current);
+    setActive(0);
     if (value.trim().length < 2) { setResults([]); setOpen(false); return; }
     timer.current = setTimeout(() => {
       fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(value.trim())}`)}`)
         .then(response => response.json())
-        .then(value => { setResults((value?.rows?.players ?? []).slice(0, 8)); setOpen(true); })
+        .then(value => { setResults((value?.rows?.players ?? []).slice(0, 8)); setActive(0); setOpen(true); })
         .catch(() => setResults([]));
     }, 250);
   };
@@ -80,15 +83,36 @@ function PlayerSearch({ onPick, disabled }: { onPick: (player: ResolvePlayer) =>
         onChange={event => search(event.target.value)}
         onFocus={() => results.length && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={event => {
+          if (!open || results.length === 0) return;
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setActive(current => (current + 1) % results.length);
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setActive(current => (current - 1 + results.length) % results.length);
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            const player = results[active] ?? results[0];
+            onPick(player); setQuery(""); setResults([]); setOpen(false);
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            setOpen(false);
+          }
+        }}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="compare-player-results"
+        aria-activedescendant={open && results.length ? `compare-player-result-${active}` : undefined}
         placeholder="Search a player to add…"
         aria-label="Search players"
         className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-ui text-ink placeholder:text-ink-3 sm:w-72"
       />
       {open && results.length > 0 && (
-        <ul role="listbox" className="absolute left-0 right-0 top-10 z-10 max-h-64 overflow-auto rounded-lg border border-line bg-surface py-1 shadow-lg sm:w-72">
-          {results.map(player => (
+        <ul id="compare-player-results" role="listbox" className="absolute left-0 right-0 top-10 z-10 max-h-64 overflow-auto rounded-lg border border-line bg-surface py-1 shadow-lg sm:w-72">
+          {results.map((player, index) => (
             <li key={player.id}>
-              <button type="button" role="option" aria-selected="false" className="flex w-full items-center justify-between px-3 py-2 text-left text-ui hover:bg-inset" onMouseDown={event => event.preventDefault()} onClick={() => { onPick(player); setQuery(""); setResults([]); setOpen(false); }}>
+              <button id={`compare-player-result-${index}`} type="button" role="option" aria-selected={index === active} className={`flex w-full items-center justify-between px-3 py-2 text-left text-ui [@media(pointer:coarse)]:min-h-[44px] ${index === active ? "bg-inset" : "hover:bg-inset"}`} onMouseMove={() => setActive(index)} onMouseDown={event => event.preventDefault()} onClick={() => { onPick(player); setQuery(""); setResults([]); setOpen(false); }}>
                 <span>{player.full_name}</span>
                 {player.is_active === false && <span className="text-meta text-ink-2">retired</span>}
               </button>
@@ -105,6 +129,7 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
   const [data, setData] = useState<CompareData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -130,13 +155,13 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
       .then(response => response.json())
       .then(value => {
         if (!active) return;
-        if (!value.ok) { setError(value.error ?? "Could not load the comparison"); setData(null); }
+        if (!value.ok) setError(value.error ?? "Could not load the comparison");
         else setData(value);
       })
       .catch(() => { if (active) setError("Could not reach the backend"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [picks, hydrated]);
+  }, [picks, hydrated, attempt]);
 
   const addPick = (player: ResolvePlayer) => {
     if (picks.some(pick => pick.id === player.id) || picks.length >= 4) return;
@@ -271,10 +296,21 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
       </div>
 
       {picks.length < 2 && <p className="rounded-xl border border-dashed border-line-strong bg-inset px-5 py-10 text-center text-ui text-ink-3">Add at least two players to compare.</p>}
-      {loading && picks.length >= 2 && <p role="status" className="py-8 text-ui text-ink-3">Loading the comparison…</p>}
-      {error && !loading && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p></div>}
+      {loading && picks.length >= 2 && !data && (
+        <div role="status" aria-label="Loading the comparison" className="space-y-4">
+          <div className={`grid items-stretch gap-4 ${picks.length === 2 ? "sm:grid-cols-2" : picks.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
+            {picks.map(pick => <Skeleton key={pick.id} className="h-[128px] rounded-xl" />)}
+          </div>
+          <Skeleton className="h-[300px] rounded-xl" />
+        </div>
+      )}
+      <div aria-live="polite" className="min-h-[18px] text-meta">
+        {loading && data && <span role="status" className="text-ink-3">Updating the comparison…</span>}
+        {error && data && !loading && <span role="alert" className="text-red">{error}. Showing the last completed comparison; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+      </div>
+      {error && !loading && !data && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button></div>}
 
-      {!loading && !error && data && (
+      {data && (
         <div className="space-y-4">
           <div className={`grid items-stretch gap-4 ${players.length === 2 ? "sm:grid-cols-2" : players.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
             {players.map(player => {
