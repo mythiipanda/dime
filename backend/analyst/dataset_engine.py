@@ -5,28 +5,199 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-def warehouse_table(table: str, season: str = '') -> dict:
+def _warehouse_table_pattern() -> str:
+    return r'(?:silver|gold)_[a-z0-9_]+'
+
+
+def _declared_column_metadata(table: str) -> dict:
+    try:
+        from shared.tools.league.sql_schema import _get_warehouse_schema
+        _, declared = _get_warehouse_schema()
+        return declared.get(table) or {}
+    except Exception:
+        return {}
+
+
+def _column_payload(schema: list, declared: dict) -> list[dict]:
+    columns = []
+    for row in schema:
+        name = row[0]
+        semantics = declared.get(name) or {}
+        columns.append({
+            'name': name,
+            'type': row[1],
+            'unit': semantics.get('unit') or None,
+            'note': semantics.get('note') or None,
+            'nullable': None if len(row) < 3 else row[2] in ('YES', True),
+        })
+    return columns
+
+
+def _table_sources(con, table: str, columns: list[str]) -> list[str]:
+    if '_source' not in columns:
+        return []
+    rows = con.execute(
+        f'SELECT DISTINCT "_source" FROM "{table}" WHERE "_source" IS NOT NULL LIMIT 12'
+    ).fetchall()
+    return [str(row[0]) for row in rows if row[0] is not None]
+
+
+def _freshness_state(last_fetch, data_through, columns: list[str]) -> str:
+    if last_fetch or data_through:
+        return 'recorded'
+    if any(name in columns for name in ('_fetched_at', '_source', 'GAME_DATE', 'game_date', 'DATE', 'date')):
+        return 'partial'
+    return 'not_recorded'
+
+
+def warehouse_table(table: str, season: str = '', offset: int = 0, limit: int = 50) -> dict:
     from shared import store
-    if not re.fullmatch(r'silver_[a-z0-9_]+', table):
+    if not re.fullmatch(_warehouse_table_pattern(), table):
         return {'ok': False, 'error': 'Table not found'}
     con = store.connect(read_only=True)
     try:
         if table not in {r[0] for r in con.execute('SHOW TABLES').fetchall()}:
             return {'ok': False, 'error': 'Table not found'}
         schema = con.execute(f'DESCRIBE "{table}"').fetchall()
-        columns = [r[0] for r in schema]
-        where = ' WHERE _season = ?' if season and '_season' in columns else ''
+        column_names = [r[0] for r in schema]
+        where = ' WHERE _season = ?' if season and '_season' in column_names else ''
         args = [season] if where else []
         count = con.execute(f'SELECT count(*) FROM "{table}"{where}', args).fetchone()[0]
-        cursor = con.execute(f'SELECT * FROM "{table}"{where} LIMIT 50', args)
-        rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
-        seasons = [r[0] for r in con.execute(f'SELECT DISTINCT _season FROM "{table}" WHERE _season IS NOT NULL ORDER BY 1 DESC LIMIT 100').fetchall()] if '_season' in columns else []
-        fetched = con.execute(f'SELECT max(_fetched_at) FROM "{table}"{where}', args).fetchone()[0] if '_fetched_at' in columns else None
+        bounded_limit = max(1, min(int(limit or 50), 100))
+        bounded_offset = max(0, int(offset or 0))
+        cursor = con.execute(
+            f'SELECT * FROM "{table}"{where} LIMIT {bounded_limit} OFFSET {bounded_offset}',
+            args,
+        )
+        rows = [dict(zip(column_names, row)) for row in cursor.fetchall()]
+        seasons = [r[0] for r in con.execute(f'SELECT DISTINCT _season FROM "{table}" WHERE _season IS NOT NULL ORDER BY 1 DESC LIMIT 100').fetchall()] if '_season' in column_names else []
+        fetched = con.execute(f'SELECT max(_fetched_at) FROM "{table}"{where}', args).fetchone()[0] if '_fetched_at' in column_names else None
         from shared.freshness import table_data_through
-        result = {'ok': True, 'table': table, 'columns': [{'name': r[0], 'type': r[1]} for r in schema], 'rows': rows, 'count': count, 'seasons': seasons, 'last_fetch': fetched, 'data_through': table_data_through(con, table, columns), 'limit': 50}
+        data_through = table_data_through(con, table, column_names)
+        sources = _table_sources(con, table, column_names)
+        columns = _column_payload(schema, _declared_column_metadata(table))
+        result = {
+            'ok': True,
+            'table': table,
+            'layer': table.split('_', 1)[0],
+            'columns': columns,
+            'rows': rows,
+            'count': count,
+            'seasons': seasons,
+            'last_fetch': fetched,
+            'data_through': data_through,
+            'sources': sources,
+            'freshness': {
+                'state': _freshness_state(fetched, data_through, column_names),
+                'last_fetch': fetched,
+                'data_through': data_through,
+                'sources': sources,
+                'metadata_columns': {
+                    'fetched_at': '_fetched_at' in column_names,
+                    'source': '_source' in column_names,
+                    'season': '_season' in column_names,
+                },
+            },
+            'coverage': {
+                'season_count': len(seasons),
+                'season_min': seasons[-1] if seasons else None,
+                'season_max': seasons[0] if seasons else None,
+                'data_through': data_through,
+            },
+            'limit': bounded_limit,
+            'offset': bounded_offset,
+            'returned': len(rows),
+        }
         return json.loads(json.dumps(result, default=str))
     finally:
         con.close()
+
+
+def _catalog_table_summary(con, table: str) -> dict:
+    schema = con.execute(f'DESCRIBE "{table}"').fetchall()
+    column_names = [row[0] for row in schema]
+    count = con.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
+    fetched = con.execute(f'SELECT max(_fetched_at) FROM "{table}"').fetchone()[0] if '_fetched_at' in column_names else None
+    seasons = []
+    if '_season' in column_names:
+        seasons = [str(row[0]) for row in con.execute(f'SELECT DISTINCT _season FROM "{table}" WHERE _season IS NOT NULL ORDER BY 1').fetchall() if row[0] is not None]
+    from shared.freshness import table_data_through
+    data_through = table_data_through(con, table, column_names)
+    sources = _table_sources(con, table, column_names)
+    columns = _column_payload(schema, _declared_column_metadata(table))
+    return {
+        'name': table,
+        'layer': table.split('_', 1)[0],
+        'row_count': count,
+        'column_count': len(columns),
+        'columns': columns,
+        'freshness': {
+            'state': _freshness_state(fetched, data_through, column_names),
+            'last_fetch': fetched,
+            'data_through': data_through,
+            'sources': sources,
+            'metadata_columns': {
+                'fetched_at': '_fetched_at' in column_names,
+                'source': '_source' in column_names,
+                'season': '_season' in column_names,
+            },
+        },
+        'coverage': {
+            'season_count': len(seasons),
+            'season_min': seasons[0] if seasons else None,
+            'season_max': seasons[-1] if seasons else None,
+            'data_through': data_through,
+        },
+    }
+
+
+_WAREHOUSE_CATALOG_TTL_S = 300
+_WAREHOUSE_CATALOG_CACHE = {'at': 0.0, 'payload': None}
+
+
+def _warehouse_catalog_payload() -> dict:
+    from shared import store
+    con = store.connect(read_only=True)
+    try:
+        names = sorted(
+            row[0] for row in con.execute('SHOW TABLES').fetchall()
+            if re.fullmatch(_warehouse_table_pattern(), row[0])
+        )
+        tables = [_catalog_table_summary(con, name) for name in names]
+        layers = {}
+        for layer in ('silver', 'gold'):
+            matching = [table for table in tables if table['layer'] == layer]
+            layers[layer] = {'available': bool(matching), 'table_count': len(matching)}
+        identity = store.warehouse_identity()
+        return {
+            'ok': True,
+            'warehouse': {
+                'warehouse_id': identity.get('warehouse_id'),
+                'sha256': identity.get('warehouse_sha256'),
+            },
+            'layers': layers,
+            'tables': tables,
+            'metadata_scope': {
+                'kind': 'actual_warehouse_tables',
+                'prefixes': ['silver_', 'gold_'],
+                'excludes': 'bronze, operational state, and unpublished tables',
+                'units': 'declared only where the warehouse schema metadata declares them',
+                'freshness': 'reported from row-level metadata columns; absent metadata is explicit',
+            },
+        }
+    finally:
+        con.close()
+
+
+def warehouse_catalog() -> dict:
+    now = time.monotonic()
+    cached = _WAREHOUSE_CATALOG_CACHE
+    if cached['payload'] is not None and now - cached['at'] < _WAREHOUSE_CATALOG_TTL_S:
+        return cached['payload']
+    payload = json.loads(json.dumps(_warehouse_catalog_payload(), default=str))
+    cached['payload'] = payload
+    cached['at'] = now
+    return payload
 
 def home_snapshot() -> dict:
     from shared import store

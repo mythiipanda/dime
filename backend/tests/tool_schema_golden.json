@@ -5064,9 +5064,9 @@
     },
     "product_table_detail": {
       "name": "product_table_detail",
-      "description": "Read a bounded public warehouse table schema and sample.",
+      "description": "Read a bounded public warehouse table schema and paginated sample.",
       "args_schema": {
-        "description": "Read a bounded public warehouse table schema and sample.",
+        "description": "Read a bounded public warehouse table schema and paginated sample.",
         "properties": {
           "table": {
             "description": "Warehouse table name to inspect.",
@@ -5078,12 +5078,33 @@
             "description": "Season id 'YYYY-YY' (e.g. '2026-27'); omit for the latest season.",
             "title": "Season",
             "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Maximum rows returned. Default: 50.",
+            "title": "Limit",
+            "type": "integer"
           }
         },
         "required": [
           "table"
         ],
         "title": "product_table_detail",
+        "type": "object"
+      }
+    },
+    "product_warehouse_catalog": {
+      "name": "product_warehouse_catalog",
+      "description": "List actual public warehouse tables with schema, units, coverage, source and freshness metadata.",
+      "args_schema": {
+        "description": "List actual public warehouse tables with schema, units, coverage, source and freshness metadata.",
+        "properties": {},
+        "title": "product_warehouse_catalog",
         "type": "object"
       }
     },
