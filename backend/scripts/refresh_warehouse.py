@@ -319,12 +319,11 @@ SEEDER_DEPENDS = {
 SLICE_PARALLEL_SEEDERS = {"stints": 4}
 
 
-def _stints_season_plan() -> list[str]:
+def _stints_season_plan(warehouse: Path) -> list[str]:
     sys.path.insert(0, str(SCRIPTS_DIR.parent))
     import duckdb as _ddb
-    from shared import store as _store
     try:
-        con = _ddb.connect(str(_store.CANONICAL_DB_PATH), read_only=True)
+        con = _ddb.connect(str(warehouse), read_only=True)
     except Exception:
         return []
     try:
@@ -385,7 +384,7 @@ def _merge_stints_scratch(warehouse: Path, scratch_files: list[Path]) -> None:
 
 def run_stints_parallel(warehouse: Path, workers: int, budget_seconds: str,
                         work_dir: Path, env: dict) -> int:
-    seasons = _stints_season_plan()
+    seasons = _stints_season_plan(warehouse)
     if not seasons:
         print("stints parallel: no seasons resolvable; falling back to serial")
         return -1
