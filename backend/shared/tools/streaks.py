@@ -4,7 +4,7 @@ from typing import Any, Callable
 
 from langchain_core.tools import tool
 
-from ._core import clamp_season, clamp_scope, resolve_season
+from ._core import canonical_gamelog_sql, clamp_season, clamp_scope, resolve_season
 from .league._helpers import _warehouse_tables
 
 STAT_ALIASES = {
@@ -145,9 +145,10 @@ def _load_player_games(season: str) -> tuple[list[dict], dict]:
         if "silver_player_gamelogs" not in tables:
             return [], {"error": "player gamelogs empty"}
         rows = con.execute(
-            """SELECT Player_ID, GAME_DATE, PTS, REB, AST, STL, BLK, FG3M
-               FROM silver_player_gamelogs WHERE _season = ?
-               ORDER BY Player_ID, GAME_DATE""",
+            "SELECT Player_ID, GAME_DATE, PTS, REB, AST, STL, BLK, FG3M"
+            " FROM silver_player_gamelogs WHERE _season = ?"
+            " AND " + canonical_gamelog_sql() +
+            " ORDER BY Player_ID, GAME_DATE",
             [season],
         ).fetchall()
     finally:

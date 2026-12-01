@@ -5,7 +5,7 @@ from typing import Any
 
 from langchain_core.tools import tool
 
-from .._core import coerce_player_id, coerce_team_id, team_error_message
+from .._core import canonical_gamelog_sql, coerce_player_id, coerce_team_id, team_error_message
 from ..gamelog import playoff_inactive_note as _pin
 from ..splits import _resolve_name as _rn
 from ._helpers import _owned_connection, _pkg, _warehouse_tables
@@ -384,8 +384,9 @@ def _finder_history_rows(con, season: str, team_abbrev: str) -> list | None:
 
 def _finder_player_pts(con, season: str, pid: int) -> list:
     return con.execute(
-        """SELECT PTS FROM silver_player_gamelogs
-        WHERE _season = ? AND Player_ID = ?""", [season, pid]).fetchall()
+        "SELECT PTS FROM silver_player_gamelogs"
+        " WHERE _season = ? AND Player_ID = ? AND " + canonical_gamelog_sql(),
+        [season, pid]).fetchall()
 
 
 def _finder_streak_rows(rows: list) -> dict[str, Any]:
@@ -435,8 +436,9 @@ def _finder_player_game_rows(season: str, pid: int):
         if "silver_player_gamelogs" not in _warehouse_tables(con):
             return "player gamelogs empty", None
         return None, con.execute(
-            """SELECT GAME_DATE, PTS FROM silver_player_gamelogs
-            WHERE _season = ? AND Player_ID = ?""", [season, pid]).fetchall()
+            "SELECT GAME_DATE, PTS FROM silver_player_gamelogs"
+            " WHERE _season = ? AND Player_ID = ? AND " + canonical_gamelog_sql(),
+            [season, pid]).fetchall()
 
 
 def _finder_streak_key(clock: object):
