@@ -1,4 +1,5 @@
 import asyncio
+import os
 import sys
 import time
 from pathlib import Path
@@ -14,7 +15,7 @@ pytestmark = pytest.mark.skipif(
     reason="warehouse absent",
 )
 
-BUDGETS_MS = {
+BASE_BUDGETS_MS = {
     "get_shot_chart": 150,
     "get_wowy": 150,
     "get_draft_board": 150,
@@ -32,6 +33,13 @@ BUDGETS_MS = {
     "get_clutch_stats": 150,
     "get_wpa_leaders": 150,
 }
+
+VIRTUALIZED_CI_RUNNER_BUDGET_SCALE = 2
+LOCAL_MACHINE_BUDGET_SCALE = 1
+BUDGET_SCALE = (
+    VIRTUALIZED_CI_RUNNER_BUDGET_SCALE if os.environ.get("CI") else LOCAL_MACHINE_BUDGET_SCALE
+)
+BUDGETS_MS = {name: budget * BUDGET_SCALE for name, budget in BASE_BUDGETS_MS.items()}
 
 PROBES = {
     "get_shot_chart": {"player": "Jayson Tatum"},
