@@ -152,6 +152,15 @@ def exact_name_rows(season_contracts, slug, key):
     return contract_rows_matching(season_contracts, lambda row: key(row["name"]) == want)
 
 
+def strict_name_parts_match(row_parts, slug_parts):
+    if len(row_parts) < 2 or len(slug_parts) < 2:
+        return False
+    first, last = slug_parts[0], slug_parts[-1]
+    row_first, row_last = row_parts[0], row_parts[-1]
+    return bool(row_first == first and (
+        row_last == last or SequenceMatcher(None, row_last, last).ratio() >= 0.86))
+
+
 def fuzzy_name_parts_match(row_parts, slug_parts):
     if len(row_parts) < 2 or len(slug_parts) < 2:
         return False
@@ -162,14 +171,20 @@ def fuzzy_name_parts_match(row_parts, slug_parts):
     return bool(initial_exact_surname or exact_first_close_surname)
 
 
-def player_season_salary(contracts, start_year, pid, team_abbr, slug=None):
+def player_season_salary(contracts, start_year, pid, team_abbr, slug=None,
+                         allow_name_variants=False):
     rows = contracts.get(start_year, {}).get(pid) or []
     season_contracts = contracts.get(start_year, {})
     if not rows and slug:
-        rows = exact_name_rows(season_contracts, slug, canonical_name_key)
-    if not rows and slug:
         rows = exact_name_rows(season_contracts, slug, norm_name)
     if not rows and slug:
+        parts = norm_name(slug).split()
+        rows = contract_rows_matching(
+            season_contracts,
+            lambda row: strict_name_parts_match(norm_name(row["name"]).split(), parts))
+    if not rows and slug and allow_name_variants:
+        rows = exact_name_rows(season_contracts, slug, canonical_name_key)
+    if not rows and slug and allow_name_variants:
         parts = norm_name(slug).split()
         rows = contract_rows_matching(
             season_contracts,
@@ -257,7 +272,8 @@ def replay(seasons=None, json_out=False):
             in_players = []
             min_exception_in = 0
             for item in flow["in"]:
-                salary, issue = player_season_salary(contracts, start_year, item["pid"], item["from"], item.get("slug"))
+                salary, issue = player_season_salary(contracts, start_year, item["pid"], item["from"], item.get("slug"),
+                                 allow_name_variants=True)
                 if salary is None:
                     gaps.append(f"in:{item['slug'] or item['pid']}:{issue}")
                     continue
@@ -268,7 +284,8 @@ def replay(seasons=None, json_out=False):
                 else:
                     in_total += salary
             for item in flow["out"]:
-                salary, issue = player_season_salary(contracts, start_year, item["pid"], team, item.get("slug"))
+                salary, issue = player_season_salary(contracts, start_year, item["pid"], team, item.get("slug"),
+                                 allow_name_variants=True)
                 if salary is None:
                     gaps.append(f"out:{item['slug'] or item['pid']}:{issue}")
                 else:
@@ -323,14 +340,16 @@ def replay(seasons=None, json_out=False):
                 vet_min = minimum_salary(10, season_label(start_year)) or 0
                 if not flow["in"]:
                     for item in flow["out"]:
-                        salary, _issue = player_season_salary(contracts, start_year, item["pid"], team, item.get("slug"))
+                        salary, _issue = player_season_salary(contracts, start_year, item["pid"], team, item.get("slug"),
+                                 allow_name_variants=True)
                         if salary and salary > vet_min:
                             expiry = f"{int(date[:4]) + 1}{date[4:]}"
                             tpe_pools[team].append({"amount": salary, "expiry": expiry,
                                                     "created": date, "player": item.get("slug")})
                 elif len(flow["out"]) == 1:
                     item = flow["out"][0]
-                    salary, _issue = player_season_salary(contracts, start_year, item["pid"], team, item.get("slug"))
+                    salary, _issue = player_season_salary(contracts, start_year, item["pid"], team, item.get("slug"),
+                                 allow_name_variants=True)
                     diff = (salary or 0) - in_total
                     if salary and salary > vet_min and diff > 0:
                         expiry = f"{int(date[:4]) + 1}{date[4:]}"

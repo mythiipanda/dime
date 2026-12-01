@@ -26,10 +26,22 @@ def _results():
     return _CACHE
 
 
-def test_player_season_salary_matches_canonical_initials_slug():
-    contracts = {2026: {999: [{"name": "AJ Lawson", "team": "TOR", "salary": 1234567,
-                               "two_way": False, "pid": 999}]}}
-    assert player_season_salary(contracts, 2026, None, "TOR", "a-j-lawson") == (1234567, None)
+def test_player_season_salary_matches_contract_name_variants_for_trades():
+    rows = [
+        {"name": "AJ Lawson", "team": "TOR", "salary": 1234567, "two_way": False, "pid": 999},
+        {"name": "Nicolas Claxton", "team": "CHI", "salary": 23320738, "two_way": False, "pid": None},
+        {"name": "Cameron Whitmore", "team": "WAS", "salary": 5458643, "two_way": False, "pid": None},
+    ]
+    contracts = {2026: {999: rows}}
+    cases = [
+        ("a-j-lawson", "TOR", 1234567),
+        ("nic-claxton", "CHI", 23320738),
+        ("cam-whitmore", "WAS", 5458643),
+    ]
+    for slug, team, salary in cases:
+        assert player_season_salary(contracts, 2026, None, team, slug) == (None, "missing_contract_row")
+        assert player_season_salary(contracts, 2026, None, team, slug,
+                                    allow_name_variants=True) == (salary, None)
 
 
 def test_replay_violations_are_only_documented_residuals():
