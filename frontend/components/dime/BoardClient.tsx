@@ -75,13 +75,13 @@ export function BoardClient() {
   }
 
   if (state.phase === "loading")
-    return <main className="mx-auto max-w-[760px] px-5 py-10 text-[13px] text-ink-3">Loading the board…</main>;
+    return <main className="mx-auto max-w-[760px] px-5 py-10 text-ui text-ink-3">Loading the board…</main>;
   if (state.phase === "error")
     return (
       <main className="mx-auto max-w-[760px] px-5 py-10">
-        <h1 className="text-[17px] font-semibold text-ink">This board can&apos;t be edited here</h1>
-        <p className="mt-2 text-[13px] leading-[1.6] text-ink-2">{state.reason}</p>
-        <a href="/" className="mt-4 inline-block text-[12.5px] text-ink-3 underline decoration-line underline-offset-2 hover:text-ink">Back to the workbench</a>
+        <h1 className="text-body font-bold text-ink">This board can&apos;t be edited here</h1>
+        <p className="mt-2 text-ui leading-[1.6] text-ink-2">{state.reason}</p>
+        <a href="/" className="mt-4 inline-block text-ui text-ink-3 underline decoration-line underline-offset-2 hover:text-ink">Back to the workbench</a>
       </main>
     );
   if (state.phase === "create")
@@ -101,21 +101,21 @@ export function BoardClient() {
   return (
     <main className="mx-auto max-w-[760px] px-5 py-8">
       <header className="mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <a href="/" className="text-[15px] font-semibold tracking-tight text-ink">dime</a>
-        <span className="text-[11px] uppercase tracking-[0.08em] text-ink-3">ranked board</span>
+        <a href="/" className="text-body font-bold tracking-tight text-ink">dime</a>
+        <span className="text-meta uppercase tracking-[0.08em] text-ink-3">ranked board</span>
       </header>
       <div className="flex items-baseline justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-wide text-ink-3">{POPULATION_LABELS[payload.population]} · {payload.season}</p>
+          <p className="text-meta uppercase tracking-wide text-ink-3">{POPULATION_LABELS[payload.population]} · {payload.season}</p>
           <input
             value={title}
             onChange={(event) => { setTitle(event.target.value); dirty.current = true; }}
-            className="mt-1 w-full bg-transparent text-[19px] font-semibold text-ink outline-none"
+            className="mt-1 w-full bg-transparent text-title font-bold text-ink outline-none"
             aria-label="Board title"
           />
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {syncNote ? <span className="text-[11.5px] text-red">{syncNote}</span> : null}
+          {syncNote ? <span className="text-meta text-red">{syncNote}</span> : null}
           <Button size="sm" variant="secondary" onClick={() => void shareBoard()} disabled={share.phase === "minting"}>
             {share.phase === "minting" ? "Sharing…" : "Share board"}
           </Button>
@@ -123,36 +123,36 @@ export function BoardClient() {
       </div>
       {share.phase === "minted" ? (
         <div className="mt-3 flex items-center gap-2 rounded-[10px] bg-surface px-4 py-3 shadow-hairline">
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2">{share.link}</span>
+          <span className="min-w-0 flex-1 truncate text-ui text-ink-2">{share.link}</span>
           <button
-            className="shrink-0 text-[12px] text-ink-3 transition-colors hover:text-ink"
+            className="shrink-0 text-meta text-ink-3 transition-colors hover:text-ink"
             onClick={() => copyToClipboard(share.link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current))}
           >{share.copied ? "Copied" : "Copy link"}</button>
         </div>
       ) : null}
-      {share.phase === "error" ? <p className="mt-3 text-[12px] text-red">The share link could not be created. Try again.</p> : null}
+      {share.phase === "error" ? <p className="mt-3 text-meta text-red">The share link could not be created. Try again.</p> : null}
 
       <ol className="mt-6 space-y-1.5">
         {payload.entries.map((entry, index) => (
           <li key={index} className="flex flex-wrap items-center gap-2.5 rounded-[10px] bg-surface px-3 py-2 shadow-hairline">
-            <span className="w-7 shrink-0 text-right text-[13px] font-medium tabular-nums text-ink-3">{index + 1}</span>
+            <span className="w-7 shrink-0 text-right text-ui font-bold tabular-nums text-ink-3">{index + 1}</span>
             <input
               value={entry.name}
               onChange={(event) => updateEntry(index, { name: event.target.value })}
-              className="min-w-0 flex-1 bg-transparent text-[13.5px] font-medium text-ink outline-none"
+              className="min-w-0 flex-1 bg-transparent text-ui font-bold text-ink outline-none"
               aria-label={`Player at rank ${index + 1}`}
             />
             <input
               value={entry.note ?? ""}
               placeholder="note"
               onChange={(event) => updateEntry(index, { note: event.target.value || undefined })}
-              className="w-24 shrink-0 bg-transparent text-[12px] text-ink-2 outline-none placeholder:text-ink-3 sm:w-40"
+              className="w-24 shrink-0 bg-transparent text-meta text-ink-2 outline-none placeholder:text-ink-3 sm:w-40"
               aria-label={`Note for rank ${index + 1}`}
             />
             <select
               value={entry.tier}
               onChange={(event) => updateEntry(index, { tier: Number(event.target.value) })}
-              className="shrink-0 rounded-[6px] bg-transparent px-1 py-0.5 text-[11px] text-ink-3 outline-none transition-colors hover:text-ink"
+              className="shrink-0 rounded-[6px] bg-transparent px-1 py-0.5 text-meta text-ink-3 outline-none transition-colors hover:text-ink"
               aria-label={`Tier for rank ${index + 1}`}
             >
               {Array.from({ length: 12 }, (_, t) => t + 1).map((tier) => (
@@ -177,10 +177,10 @@ export function BoardClient() {
 
       {tierLabels.length > 0 ? (
         <section className="mt-8">
-          <h2 className="text-[11px] uppercase tracking-wide text-ink-3">Tier labels</h2>
+          <h2 className="text-meta uppercase tracking-wide text-ink-3">Tier labels</h2>
           <ol className="mt-2 space-y-1">
             {tierLabels.map((tier, index) => (
-              <li key={index} className="flex items-center gap-2 text-[12.5px] text-ink-2">
+              <li key={index} className="flex items-center gap-2 text-ui text-ink-2">
                 <span className="w-8 text-ink-3">T{index + 1}</span>
                 <input
                   value={tier.label}
@@ -215,7 +215,7 @@ function AddEntry({ onAdd }: { onAdd: (name: string) => void }) {
         value={name}
         onChange={(event) => setName(event.target.value)}
         placeholder="Add a player to the board"
-        className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-3"
+        className="min-w-0 flex-1 bg-transparent text-ui text-ink outline-none placeholder:text-ink-3"
         aria-label="Add a player to the board"
       />
     </form>
@@ -250,25 +250,25 @@ function CreateBoard({ onCreated }: { onCreated: (objectId: string, title: strin
 
   return (
     <main className="mx-auto max-w-[560px] px-5 py-10">
-      <h1 className="text-[19px] font-semibold text-ink">New board</h1>
-      <p className="mt-2 text-[13px] leading-[1.6] text-ink-2">A ranked board is yours: order is rank, tiers carry your labels, notes carry the why. It versions itself as you edit and shares as a pinned capture.</p>
+      <h1 className="text-title font-bold text-ink">New board</h1>
+      <p className="mt-2 text-ui leading-[1.6] text-ink-2">A ranked board is yours: order is rank, tiers carry your labels, notes carry the why. It versions itself as you edit and shares as a pinned capture.</p>
       <div className="mt-6 space-y-4">
-        <label className="block text-[12.5px] text-ink-2">
+        <label className="block text-ui text-ink-2">
           Population
-          <select value={population} onChange={(event) => setPopulation(event.target.value as RankedBoardPayload["population"])} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-[13px] text-ink shadow-hairline">
+          <select value={population} onChange={(event) => setPopulation(event.target.value as RankedBoardPayload["population"])} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-ui text-ink shadow-hairline">
             <option value="draft">Draft big board</option>
             <option value="free_agency">Free-agency target list</option>
           </select>
         </label>
-        <label className="block text-[12.5px] text-ink-2">
+        <label className="block text-ui text-ink-2">
           Season
-          <input value={season} onChange={(event) => setSeason(event.target.value)} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-[13px] text-ink shadow-hairline outline-none" />
+          <input value={season} onChange={(event) => setSeason(event.target.value)} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none" />
         </label>
-        <label className="block text-[12.5px] text-ink-2">
+        <label className="block text-ui text-ink-2">
           Title <span className="text-ink-3">(optional)</span>
-          <input value={boardTitle} onChange={(event) => setBoardTitle(event.target.value)} placeholder={`${POPULATION_LABELS[population]} ${season}`} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-[13px] text-ink shadow-hairline outline-none placeholder:text-ink-3" />
+          <input value={boardTitle} onChange={(event) => setBoardTitle(event.target.value)} placeholder={`${POPULATION_LABELS[population]} ${season}`} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none placeholder:text-ink-3" />
         </label>
-        {error ? <p className="text-[12px] text-red">{error}</p> : null}
+        {error ? <p className="text-meta text-red">{error}</p> : null}
         <Button onClick={() => void create()} disabled={busy}>{busy ? "Creating…" : "Create the board"}</Button>
       </div>
     </main>

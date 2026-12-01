@@ -51,9 +51,9 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
 
 function Section({ title, cite, pin, children, wide }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
-    <section className={`flex min-w-0 flex-col rounded-xl border border-line bg-surface p-5 ${wide ? "sm:col-span-2" : ""}`}>
+    <section className={`flex min-w-0 flex-col rounded-xl bg-surface p-5 ${wide ? "sm:col-span-2" : ""}`}>
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className="font-mono text-[10px] uppercase tracking-wider text-ink-3">{title}</h3>
+        <h3 className=" text-meta uppercase tracking-wider text-ink-3">{title}</h3>
         {pin && <PinButton artifact={pin} />}
       </div>
       <div className="min-h-12 flex-1">{children}</div>
@@ -63,7 +63,7 @@ function Section({ title, cite, pin, children, wide }: { title: string; cite?: P
 }
 
 function BlockError({ block, empty }: { block: { ok?: boolean; error?: string }; empty: string }) {
-  return <p className="py-2 text-[12px] text-ink-3">{block.error ?? empty}</p>;
+  return <p className="py-2 text-meta text-ink-3">{block.error ?? empty}</p>;
 }
 
 export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialTeam?: string }) {
@@ -203,7 +203,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     <div className="workspace-page">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[17px] font-medium">Draft & free agency</h1>
+          <h1 className="text-body font-bold">Draft & free agency</h1>
         </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2">
@@ -215,14 +215,14 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       </div>
 
       <div className="mb-5 flex items-center gap-2">
-        <label htmlFor="draft-team" className="text-[12px] text-ink-3">Fit team</label>
-        <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2.5 text-[12px] text-ink">
+        <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
+        <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2.5 text-meta text-ink">
           {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
         </select>
       </div>
 
-      {loading && <p role="status" className="py-8 text-[13px] text-ink-3">Loading the draft workspace…</p>}
-      {error && !loading && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-[13px] text-red">{error}. No sample data is substituted.</p></div>}
+      {loading && <p role="status" className="py-8 text-ui text-ink-3">Loading the draft workspace…</p>}
+      {error && !loading && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p></div>}
 
       {!loading && !error && blocks && (
         <div className="grid items-stretch gap-4 sm:grid-cols-2">
@@ -244,34 +244,34 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               <div className="space-y-4">
                 {Boolean(fit?.gaps.length) && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[12px] text-ink-3">Roster gaps</span>
-                    {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full border border-line bg-inset px-2.5 py-1 text-[11px]">{gap.label} · #{gap.rank} of {gap.of}</span>)}
+                    <span className="text-meta text-ink-3">Roster gaps</span>
+                    {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-md bg-inset px-2.5 py-1 text-meta">{gap.label} · #{gap.rank} of {gap.of}</span>)}
                   </div>
                 )}
-                {fit?.cap && <p className="text-[12px] text-ink-2">{money(fit.cap.projected_room)} projected room · {money(fit.cap.committed)} committed{fit.cap.option_salary ? ` · ${money(fit.cap.option_salary)} options` : ""}</p>}
+                {fit?.cap && <p className="text-meta text-ink-2">{money(fit.cap.projected_room)} projected room · {money(fit.cap.committed)} committed{fit.cap.option_salary ? ` · ${money(fit.cap.option_salary)} options` : ""}</p>}
                 {fit?.targets.length ? (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-[12px]">
-                      <thead className="border-b border-line text-[10px] text-ink-3">
+                    <table className="w-full text-left text-meta">
+                      <thead className=" text-meta text-ink-3">
                         <tr>{["Player", "Team", "Type", "Prior", "PPG", "RPG", "APG"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
                       </thead>
-                      <tbody className="divide-y divide-line">
+                      <tbody className="">
                         {fit!.targets.map(row => (
                           <tr key={row.name}>
                             <td className="py-2 pr-3 text-ink">{row.name}</td>
                             <td className="py-2 pr-3 text-ink-2">{row.team}</td>
-                            <td className="py-2 pr-3 text-[11px] text-ink-3">{faTypeLabel(row.fa_type)}</td>
-                            <td className="py-2 pr-3 font-mono tabular-nums">{money(row.prior_salary)}</td>
-                            <td className="py-2 pr-3 font-mono tabular-nums">{row.ppg ?? "-"}</td>
-                            <td className="py-2 pr-3 font-mono tabular-nums">{row.rpg ?? "-"}</td>
-                            <td className="py-2 text-right font-mono tabular-nums">{row.apg ?? "-"}</td>
+                            <td className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</td>
+                            <td className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</td>
+                            <td className="py-2 pr-3 tabular-nums">{row.ppg ?? "-"}</td>
+                            <td className="py-2 pr-3 tabular-nums">{row.rpg ?? "-"}</td>
+                            <td className="py-2 text-right tabular-nums">{row.apg ?? "-"}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
                 ) : null}
-                {Boolean(fit?.errors.length) && <p className="text-[12px] text-ink-3">{fit!.errors.join(" · ")}</p>}
+                {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
               </div>
             )}
           </Section>
@@ -279,18 +279,18 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Section title="2027 free agents" cite={blocks.free_agents.provenance} pin={blocks.free_agents.ok ? agentsPin() : undefined}>
             {agentRows.length ? (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-[12px]">
-                  <thead className="border-b border-line text-[10px] text-ink-3">
+                <table className="w-full text-left text-meta">
+                  <thead className=" text-meta text-ink-3">
                     <tr>{["Player", "Team", "Type", "Prior salary", "Cap hold"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
                   </thead>
-                  <tbody className="divide-y divide-line">
+                  <tbody className="">
                     {agentRows.map(row => (
                       <tr key={`${row.name}-${row.team}`}>
                         <td className="py-2 pr-3 text-ink">{row.name}</td>
                         <td className="py-2 pr-3 text-ink-2">{row.team}</td>
-                        <td className="py-2 pr-3 text-[11px] text-ink-3">{faTypeLabel(row.fa_type)}</td>
-                        <td className="py-2 pr-3 font-mono tabular-nums">{money(row.prior_salary)}</td>
-                        <td className="py-2 text-right font-mono tabular-nums">{money(row.cap_hold)}</td>
+                        <td className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</td>
+                        <td className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</td>
+                        <td className="py-2 text-right tabular-nums">{money(row.cap_hold)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -302,19 +302,19 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Section title="2027 cap room" cite={blocks.cap_room.provenance} pin={blocks.cap_room.ok ? roomPin() : undefined}>
             {roomRows.length ? (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-[12px]">
-                  <thead className="border-b border-line text-[10px] text-ink-3">
+                <table className="w-full text-left text-meta">
+                  <thead className=" text-meta text-ink-3">
                     <tr>{["Team", "Committed", "Options", "Holds", "Charges", "Room"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
                   </thead>
-                  <tbody className="divide-y divide-line">
+                  <tbody className="">
                     {roomRows.map(row => (
                       <tr key={row.team} className={row.team === team ? "bg-inset" : ""}>
-                        <td className="py-2 pr-3 font-mono text-[11px] text-ink">{row.team}</td>
-                        <td className="py-2 pr-3 font-mono tabular-nums">{money(row.committed)}</td>
-                        <td className="py-2 pr-3 font-mono tabular-nums">{money(row.option_salary)}</td>
-                        <td className="py-2 pr-3 font-mono tabular-nums">{money(row.fa_holds)}</td>
-                        <td className="py-2 pr-3 font-mono tabular-nums">{money(row.roster_charges)}</td>
-                        <td className="py-2 text-right font-mono tabular-nums">{money(row.projected_room)}</td>
+                        <td className="py-2 pr-3 text-meta text-ink">{row.team}</td>
+                        <td className="py-2 pr-3 tabular-nums">{money(row.committed)}</td>
+                        <td className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</td>
+                        <td className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</td>
+                        <td className="py-2 pr-3 tabular-nums">{money(row.roster_charges)}</td>
+                        <td className="py-2 text-right tabular-nums">{money(row.projected_room)}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -168,8 +168,8 @@ export function DraftBoardPanel({
   if (!rows.length) {
     return (
       <div className="rounded-lg border border-line bg-inset p-4">
-        <p className="text-[13px] font-medium text-ink">No {season || "selected"} draft-board coverage.</p>
-        <p className="mt-1 max-w-[68ch] text-[12.5px] leading-5 text-ink-3">
+        <p className="text-ui font-bold text-ink">No {season || "selected"} draft-board coverage.</p>
+        <p className="mt-1 max-w-[68ch] text-meta leading-5 text-ink-3">
           {error && !error.startsWith("no board rows") ? `The warehouse returned: ${error}. ` : ""}No board rows are stored for this class. Covered classes in this warehouse: {covered}. No substitute class or zero-filled rows are shown.
         </p>
       </div>
@@ -180,13 +180,13 @@ export function DraftBoardPanel({
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[12.5px] leading-5 text-ink-3">
+          <p className="text-meta leading-5 text-ink-3">
             {boardLabel} order is a {orderSemantics === "pick" ? "projected team placement" : "talent rank"}. {statsMatched} of {coverage?.rows ?? rows.length} prospects have matched college production; {statsMissing} remain marked missing rather than zero.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="draft-class" className="text-[12px] text-ink-3">Class</label>
-          <select id="draft-class" value={season} onChange={event => onSeasonChange(event.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2.5 text-[12px] text-ink">
+          <label htmlFor="draft-class" className="text-meta text-ink-3">Class</label>
+          <select id="draft-class" value={season} onChange={event => onSeasonChange(event.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2.5 text-meta text-ink">
             {classOptions(season, availableSeasons).map(option => <option key={option} value={option}>{option}</option>)}
           </select>
           <Button size="sm" variant="secondary" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
@@ -194,11 +194,11 @@ export function DraftBoardPanel({
           </Button>
         </div>
       </div>
-      {boardError ? <p role="alert" className="text-[12px] text-red">{boardError}</p> : null}
+      {boardError ? <p role="alert" className="text-meta text-red">{boardError}</p> : null}
 
       <div ref={tableScrollRef} className="max-h-[26rem] overflow-auto rounded-lg border border-line">
-        <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-[12px] md:min-w-[900px]">
-          <thead className="border-b border-line bg-inset text-[11px] text-ink-3">
+        <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
+          <thead className="bg-inset text-meta text-ink-3">
             <tr>
               <th scope="col" className="sticky top-0 z-10 w-10 bg-inset px-3 py-2 font-normal">Compare</th>
               {draftSortColumns.map(column => {
@@ -217,7 +217,7 @@ export function DraftBoardPanel({
               <th scope="col" className="sticky top-0 z-10 bg-inset px-3 py-2 text-right font-normal">Coverage</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-line bg-surface">
+          <tbody className="bg-surface">
             {sortedRows.map(row => {
               const checked = selected.includes(row.name);
               const disabled = !checked && selected.length >= 4;
@@ -232,12 +232,12 @@ export function DraftBoardPanel({
                     const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                     const value = formatDraftValue(row, column.key);
                     return (
-                      <td key={column.key} className={`px-3 py-2 align-middle ${column.numeric ? "text-right tabular-nums" : ""} ${column.key === "name" ? "font-medium text-ink" : "text-ink-2"} ${hidden}`}>
+                      <td key={column.key} className={`px-3 py-2 align-middle ${column.numeric ? "text-right tabular-nums" : ""} ${column.key === "name" ? "text-ink" : "text-ink-2"} ${hidden}`}>
                         {value}
                       </td>
                     );
                   })}
-                  <td className="px-3 py-2 text-right align-middle text-[11.5px] text-ink-3">{row.stats_available ? "Stats matched" : "Stats missing"}</td>
+                  <td className="px-3 py-2 text-right align-middle text-meta text-ink-3">{row.stats_available ? "Stats matched" : "Stats missing"}</td>
                 </tr>
               );
             })}
@@ -248,28 +248,28 @@ export function DraftBoardPanel({
       <section aria-labelledby="prospect-comparison-heading" className="rounded-lg border border-line bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h4 id="prospect-comparison-heading" className="text-[13px] font-medium text-ink">Prospect comparison</h4>
-            <p className="mt-1 text-[12px] text-ink-3">Select two to four prospects. Production and historical context use the same class coverage.</p>
+            <h4 id="prospect-comparison-heading" className="text-ui font-bold text-ink">Prospect comparison</h4>
+            <p className="mt-1 text-meta text-ink-3">Select two to four prospects. Production and historical context use the same class coverage.</p>
           </div>
           {selectedRows.length ? <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Clear selection</Button> : null}
         </div>
         {selectedRows.length < 2 ? (
-          <p className="mt-4 rounded-lg bg-inset px-3 py-3 text-[12.5px] text-ink-3">Choose one more prospect to compare measurements, production, pick-slot history, and combine neighbors.</p>
+          <p className="mt-4 rounded-lg bg-inset px-3 py-3 text-meta text-ink-3">Choose one more prospect to compare measurements, production, pick-slot history, and combine neighbors.</p>
         ) : compareLoading ? (
-          <p role="status" className="mt-4 text-[12.5px] text-ink-3">Loading prospect comparison…</p>
+          <p role="status" className="mt-4 text-meta text-ink-3">Loading prospect comparison…</p>
         ) : compareError ? (
-          <p role="alert" className="mt-4 text-[12.5px] text-red">{compareError}. No partial zero-filled comparison is shown.</p>
+          <p role="alert" className="mt-4 text-meta text-red">{compareError}. No partial zero-filled comparison is shown.</p>
         ) : compareProspects.length ? (
           <div className="mt-4 space-y-5">
             <div className="overflow-x-auto rounded-lg border border-line">
-              <table aria-label="Selected prospect production comparison" className="w-full min-w-[620px] text-left text-[12px]">
-                <thead className="border-b border-line bg-inset text-ink-3">
+              <table aria-label="Selected prospect production comparison" className="w-full min-w-[620px] text-left text-meta">
+                <thead className="bg-inset text-ink-3">
                   <tr>
                     <th scope="col" className="px-3 py-2 font-normal">Metric</th>
                     {compareProspects.map(prospect => <th key={prospect.requested_name} scope="col" className="px-3 py-2 text-right font-normal">{prospect.player ?? prospect.requested_name}</th>)}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody className="">
                   <tr>
                     <th scope="row" className="px-3 py-2 font-normal text-ink-3">Board</th>
                     {compareProspects.map(prospect => {
@@ -310,11 +310,11 @@ export function DraftBoardPanel({
                 const combineSeason = prospect.combine_comps?.[0]?._season;
                 return (
                 <article key={prospect.requested_name} className="rounded-lg border border-line p-3">
-                  <h5 className="text-[12.5px] font-medium text-ink">{prospect.player ?? prospect.requested_name}</h5>
-                  {!prospect.ok ? <p className="mt-2 text-[12px] text-red">{prospect.error}</p> : (
-                    <div className="mt-3 space-y-3 text-[12px] leading-5">
+                  <h5 className="text-ui font-bold text-ink">{prospect.player ?? prospect.requested_name}</h5>
+                  {!prospect.ok ? <p className="mt-2 text-meta text-red">{prospect.error}</p> : (
+                    <div className="mt-3 space-y-3 text-meta leading-5">
                       <div>
-                        <p className="font-medium text-ink-2">{slotView.exact && slotView.slot ? `Pick ${slotView.slot} history` : "Pick-slot history"}</p>
+                        <p className="font-bold text-ink-2">{slotView.exact && slotView.slot ? `Pick ${slotView.slot} history` : "Pick-slot history"}</p>
                         {slotView.rows.length ? (
                           <ul className="mt-1 space-y-1 text-ink-3">
                             {slotView.rows.map(comp => <li key={`${comp.DRAFT_YEAR}-${comp.OVERALL_PICK}-${comp.PLAYER_NAME}`}>{comp.DRAFT_YEAR} pick {comp.OVERALL_PICK}: {comp.PLAYER_NAME}{comp.TEAM_ABBREVIATION ? ` (${comp.TEAM_ABBREVIATION})` : ""}</li>)}
@@ -322,7 +322,7 @@ export function DraftBoardPanel({
                         ) : <p className="mt-1 text-ink-3">No mock-draft pick slot is available for this prospect. Big-board rank is not treated as draft position.</p>}
                       </div>
                       <div>
-                        <p className="font-medium text-ink-2">Combine neighbors{combineSeason ? ` · ${combineSeason} measurements` : ""}</p>
+                        <p className="font-bold text-ink-2">Combine neighbors{combineSeason ? ` · ${combineSeason} measurements` : ""}</p>
                         {prospect.combine_comps?.length ? (
                           <ul className="mt-1 space-y-1 text-ink-3">
                             {prospect.combine_comps.slice(0, 4).map(comp => <li key={comp.PLAYER_NAME}>{comp.PLAYER_NAME}, {comp.POSITION ?? "position unavailable"} · {formatHeightInches(comp.HEIGHT_WO_SHOES)} · {comp.WEIGHT ? `${Math.round(Number(comp.WEIGHT))} lb` : "weight unavailable"}</li>)}

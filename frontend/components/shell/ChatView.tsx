@@ -40,7 +40,7 @@ export function PiAnswer({ text, carry, prefix }: { text: string; carry: Verific
     <ReactMarkdown remarkPlugins={[remarkGfm]}>{block.text}</ReactMarkdown>
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
-      return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-[11px] text-orange">Source {anchor.ref} unavailable</span>;
+      return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
     })}
   </div>)}</>;
 }
@@ -48,9 +48,9 @@ export function PiAnswer({ text, carry, prefix }: { text: string; carry: Verific
 function FailureNotice({ failure, onRetry }: { failure: { kind: string; message: string }; onRetry?: () => void }) {
   const copy = failureCopy(failure.kind);
   return (
-    <div role="alert" className="my-4 flex items-center gap-3 rounded-lg border border-red/25 bg-red-tint px-4 py-3 text-[12px]">
+    <div role="alert" className="my-4 flex items-center gap-3 rounded-lg border border-red/25 bg-red-tint px-4 py-3 text-meta">
       <div className="flex-1">
-        <div className="font-medium text-ink">{copy.title}</div>
+        <div className="font-bold text-ink">{copy.title}</div>
         <p className="mt-0.5 leading-relaxed text-ink-2">{copy.body}</p>
       </div>
       {onRetry && <button className="failure-retry" onClick={onRetry}>Try again</button>}
@@ -92,7 +92,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry }: 
       {message.text && <CopyAnswerButton text={message.text} />}
     </div>
     {message.failure && <FailureNotice failure={message.failure} onRetry={onRetry} />}
-    {message.suggestions.map(suggestion => <button key={suggestion} className="suggestion-row text-[12px]" onClick={() => onFollowUp(suggestion)}>{suggestion}</button>)}
+    {message.suggestions.map(suggestion => <button key={suggestion} className="suggestion-row text-meta" onClick={() => onFollowUp(suggestion)}>{suggestion}</button>)}
   </article>;
 }
 
@@ -159,7 +159,7 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
     else window.dispatchEvent(new CustomEvent("dime:navigate", { detail: { tab } }));
   };
   return <div className="chat-view">
-    {replay && <div className="border-b border-line bg-inset px-6 py-2 text-center text-[11px] text-ink-2">Development replay · illustrative data, not live analysis</div>}
+    {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
     {empty ? <section className="chat-empty" aria-labelledby="chat-empty-title">
       <div className="chat-empty-layout">
         <div className="chat-empty-main">
@@ -194,14 +194,14 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
           </div>
         </aside>
       </div>
-      {chat.historyLoading && <p role="status" className="mt-4 text-[12px] text-ink-3">Loading conversation…</p>}
-      {chat.historyError && <p role="alert" className="mt-4 text-[12px] text-red">{chat.historyError}</p>}
+      {chat.historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
+      {chat.historyError && <p role="alert" className="mt-4 text-meta text-red">{chat.historyError}</p>}
     </section> : <>
       <div className="conversation" ref={chat.scrollRef} aria-label="Conversation" onScroll={chat.onConversationScroll}>
         {chat.messages.map((message, index) => message.role === "user" ? <UserTurn key={index} text={message.text} /> : <AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} />)}
         {chat.live && <LiveTurn live={chat.live} thread={thread} />}
       </div>
-      <div className="composer-dock">{composer}<p className="mt-2 text-center text-[10px] text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
+      <div className="composer-dock">{composer}<p className="mt-2 text-center text-meta text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
     </>}
   </div>;
 }

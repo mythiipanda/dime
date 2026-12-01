@@ -61,7 +61,7 @@ function sourceLabel(name?: string) {
 function Source({ name, asOf }: { name?: string; asOf?: string }) {
   if (!name) return null;
   return (
-    <span className="text-right text-[11px] leading-4 text-ink-3">
+    <span className="text-right text-meta leading-4 text-ink-3">
       {sourceLabel(name)}
       {asOf && <span className="block">fetched {compactDate(asOf)}</span>}
     </span>
@@ -73,8 +73,8 @@ function SectionShell({ title, source, asOf, error, note, children }: { title: s
     <section className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h3 className="text-[13px] font-medium text-ink">{title}</h3>
-          {note && <p className="mt-1 max-w-[56ch] text-[11.5px] leading-relaxed text-ink-3">{note}</p>}
+          <h3 className="text-ui font-bold text-ink">{title}</h3>
+          {note && <p className="mt-1 max-w-[56ch] text-meta leading-relaxed text-ink-3">{note}</p>}
         </div>
         <Source name={source} asOf={asOf} />
       </div>
@@ -107,10 +107,10 @@ const FACTOR_LABELS: Record<string, string> = {
 
 function gameLine(game: FormGame | H2HGame, index: number) {
   return (
-    <div key={`${game.date}-${game.matchup}-${index}`} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-baseline gap-3 py-1.5 text-[12.5px]">
-      <span className="font-mono text-[11px] tabular-nums text-ink-3">{compactDate(game.date) ?? "-"}</span>
+    <div key={`${game.date}-${game.matchup}-${index}`} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-baseline gap-3 py-1.5 text-ui">
+      <span className=" text-meta tabular-nums text-ink-3">{compactDate(game.date) ?? "-"}</span>
       <span className="min-w-0 truncate text-ink-2">{game.matchup}</span>
-      <span className="font-mono tabular-nums text-ink-3">
+      <span className=" tabular-nums text-ink-3">
         <span className={game.wl === "W" ? "text-ink" : ""}>{game.wl}</span> {game.pts ?? "-"}-{game.opp_pts ?? "-"}
       </span>
     </div>
@@ -120,12 +120,12 @@ function gameLine(game: FormGame | H2HGame, index: number) {
 function factorRows(rows: Record<string, number>, side: "offense" | "defense") {
   return (
     <div>
-      <div className="text-[11.5px] font-medium text-ink-2">{side === "offense" ? "When they have it" : "When you have it"}</div>
+      <div className="text-meta font-bold text-ink-2">{side === "offense" ? "When they have it" : "When you have it"}</div>
       <div className="mt-2 space-y-2">
         {Object.entries(rows).map(([key, value]) => (
-          <div key={key} className="flex items-baseline justify-between gap-3 text-[12.5px]">
+          <div key={key} className="flex items-baseline justify-between gap-3 text-ui">
             <span className="text-ink-2">{FACTOR_LABELS[key] ?? key.replaceAll("_", " ")}</span>
-            <span className="font-mono tabular-nums text-ink">{key === "ftr" ? value.toFixed(3) : key in FACTOR_LABELS ? pct1(value) : value}</span>
+            <span className=" tabular-nums text-ink">{key === "ftr" ? value.toFixed(3) : key in FACTOR_LABELS ? pct1(value) : value}</span>
           </div>
         ))}
       </div>
@@ -143,16 +143,16 @@ function rotationValue(player: RotationPlayer, keys: string[]) {
 
 function rotationRows(players: RotationPlayer[]) {
   return (
-    <div className="divide-y divide-line">
+    <div className="">
       {players.slice(0, 10).map((player, index) => {
         const name = String(player.player ?? player.player_name ?? player.PLAYER ?? "?");
         const mpg = rotationValue(player, ["mpg", "MPG"]);
         const pts = rotationValue(player, ["ppg", "PPG"]);
         const diff = rotationValue(player, ["diff", "DIFF"]);
         return (
-          <div key={`${name}-${index}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-1.5 text-[12.5px]">
+          <div key={`${name}-${index}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-1.5 text-ui">
             <span className="min-w-0 truncate text-ink-2">{name}</span>
-            <span className="font-mono tabular-nums text-ink-3">
+            <span className=" tabular-nums text-ink-3">
               {mpg != null ? `${mpg.toFixed(1)} mpg` : ""}{pts != null ? ` · ${pts.toFixed(1)} ppg` : ""}{diff != null ? ` · ${diff >= 0 ? "+" : ""}${diff.toFixed(1)} on/off` : ""}
             </span>
           </div>
@@ -229,8 +229,8 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
       <div className="flex flex-wrap items-center gap-2">
         <div>
-          <h1 className="text-[15px] font-medium text-ink">{opponent} opponent prep</h1>
-          <p className="mt-0.5 text-[12px] text-ink-3">Scouted for {team}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · latest source fetch ${compactDate(freshness)}` : ""}</p>
+          <h1 className="text-body font-bold text-ink">{opponent} opponent prep</h1>
+          <p className="mt-0.5 text-meta text-ink-3">Scouted for {team}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · latest source fetch ${compactDate(freshness)}` : ""}</p>
         </div>
         {onAsk && data && (
           <Button
@@ -255,13 +255,13 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             Ask Dime about this prep
           </Button>
         )}
-        <div className="ml-auto flex items-center gap-1.5 text-[12.5px]">
+        <div className="ml-auto flex items-center gap-1.5 text-ui">
           <label className="text-ink-3" htmlFor="scout-team">Our team</label>
           <select
             id="scout-team"
             value={team}
             onChange={(e) => setTeam(e.target.value)}
-            className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-[12.5px] text-ink"
+            className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-ui text-ink"
           >
             {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
@@ -271,7 +271,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             id="scout-opponent"
             value={opponent}
             onChange={(e) => setOpponent(e.target.value)}
-            className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-[12.5px] text-ink"
+            className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-ui text-ink"
           >
             {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
@@ -279,7 +279,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       </div>
 
       {team === opponent && (
-        <div className="mt-4 rounded-[10px] bg-surface p-8 text-center text-[13px] text-ink-3 shadow-hairline">
+        <div className="mt-4 rounded-[10px] bg-surface p-8 text-center text-ui text-ink-3 shadow-hairline">
           Pick two different teams to build the dossier.
         </div>
       )}
@@ -301,12 +301,12 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       )}
 
       {!loading && !error && data && team !== opponent && (
-        <div key={`${team}-${opponent}`} className="mt-4" style={{ animation: "fade-up 180ms var(--ease-out-strong) both" }}>
+        <div key={`${team}-${opponent}`} className="mt-4">
           {data.edge && (
             <div className="rounded-[10px] bg-surface p-5 shadow-hairline sm:p-6">
-              <span className="text-[14px] font-medium text-ink">Edge</span>
-              <p className="mt-1.5 max-w-[68ch] text-[14px] leading-[1.65] text-ink">{data.edge}</p>
-              <p className="mt-2 text-[11px] text-ink-3">
+              <span className="text-body font-bold text-ink">Edge</span>
+              <p className="mt-1.5 max-w-[68ch] text-body leading-[1.65] text-ink">{data.edge}</p>
+              <p className="mt-2 text-meta text-ink-3">
                 {data.season ? `season ${data.season}` : "season unavailable"}{data.provenance?.warehouse_id ? ` · ${data.provenance.warehouse_id.replaceAll("-", " ")}` : ""}{freshness ? ` · latest section fetch ${compactDate(freshness)}` : ""}
               </p>
             </div>
@@ -317,11 +317,11 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               <SectionShell title={`${opponent} recent form`} source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !form)}>
                 {form && (
                   <div>
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
-                      <span className="font-medium text-ink">Last 10: {form.last10_record ?? "-"}</span>
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-ui">
+                      <span className="font-bold text-ink">Last 10: {form.last10_record ?? "-"}</span>
                       {form.avg_pts != null && <span className="text-ink-3">{form.avg_pts} for / {form.avg_opp_pts} against</span>}
                     </div>
-                    <div className="mt-2 divide-y divide-line">
+                    <div className="mt-2">
                       {(form.games ?? []).map(gameLine)}
                     </div>
                   </div>
@@ -334,21 +334,21 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                     const maxShare = Math.max(...zones.map((zone) => zone.share), 0.01);
                     return zones.map((zone) => (
                       <div key={zone.zone}>
-                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 text-[12.5px]">
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 text-ui">
                           <span className="min-w-0 truncate text-ink-2">
                             {zone.zone}
-                            <span className="ml-2 font-mono tabular-nums text-ink">{(zone.share * 100).toFixed(1)}%</span>
+                            <span className="ml-2 tabular-nums text-ink">{(zone.share * 100).toFixed(1)}%</span>
                           </span>
-                          <span className="font-mono tabular-nums text-ink-3">{zone.fga.toLocaleString()} FGA · {(zone.fg_pct * 100).toFixed(1)}% FG</span>
+                          <span className=" tabular-nums text-ink-3">{zone.fga.toLocaleString()} FGA · {(zone.fg_pct * 100).toFixed(1)}% FG</span>
                         </div>
-                        <div className="mt-1 h-1 overflow-hidden rounded-full bg-field" aria-hidden>
-                          <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(3, (zone.share / maxShare) * 100)}%` }} />
+                        <div className="mt-1 h-1 overflow-hidden rounded-md bg-field" aria-hidden>
+                          <div className="h-full rounded-md bg-accent" style={{ width: `${Math.max(3, (zone.share / maxShare) * 100)}%` }} />
                         </div>
                       </div>
                     ));
                   })()}
                 </div>
-                <p className="mt-3 text-[11px] leading-relaxed text-ink-3">Share is shot-volume share. FG% is makes divided by attempts inside that zone.</p>
+                <p className="mt-3 text-meta leading-relaxed text-ink-3">Share is shot-volume share. FG% is makes divided by attempts inside that zone.</p>
               </SectionShell>
 
               <SectionShell title={`${opponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
@@ -358,8 +358,8 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               <SectionShell title="Season series" source={sections.head_to_head?.source} asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !h2h)} note={h2h?.note}>
                 {h2h && (
                   <div>
-                    <div className="text-[13px] font-medium text-ink">{opponent} {h2h.record ?? "-"} against {team}</div>
-                    <div className="mt-2 divide-y divide-line">
+                    <div className="text-ui font-bold text-ink">{opponent} {h2h.record ?? "-"} against {team}</div>
+                    <div className="mt-2">
                       {(h2h.games ?? []).map(gameLine)}
                     </div>
                   </div>
@@ -378,11 +378,11 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               </SectionShell>
 
               <SectionShell title="Top lineups" source={sections.top_lineups?.source} asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, lineups.length === 0)}>
-                <div className="divide-y divide-line">
+                <div className="">
                   {lineups.slice(0, 5).map((lineup, index) => (
                     <div key={`${lineup.group}-${index}`} className="py-2">
-                      <div className="text-[12.5px] leading-[1.5] text-ink-2">{lineup.group}</div>
-                      <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-ink-3">
+                      <div className="text-ui leading-[1.5] text-ink-2">{lineup.group}</div>
+                      <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 text-meta tabular-nums text-ink-3">
                         <span>{Math.round(lineup.min)} min</span>
                         <span className={lineup.plus_minus >= 0 ? "text-ink" : ""}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus} +/-</span>
                         <span>{lineup.w}-{lineup.l}</span>
@@ -391,19 +391,19 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                     </div>
                   ))}
                 </div>
-                <p className="mt-3 text-[11px] leading-relaxed text-ink-3">Minutes are the season base. Treat units under 50 minutes as volatile.</p>
+                <p className="mt-3 text-meta leading-relaxed text-ink-3">Minutes are the season base. Treat units under 50 minutes as volatile.</p>
               </SectionShell>
 
               <SectionShell title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)} note={injuryNote}>
                 {injuries.length === 0 ? (
-                  <p className="text-[12.5px] text-ink-3">No injuries are listed in this warehouse slice. That is not confirmation of full availability.</p>
+                  <p className="text-ui text-ink-3">No injuries are listed in this warehouse slice. That is not confirmation of full availability.</p>
                 ) : (
-                  <div className="divide-y divide-line">
+                  <div className="">
                     {injuries.slice(0, 6).map((injury, index) => (
-                      <div key={`${String(injury.player ?? injury.name ?? index)}-${index}`} className="py-2 text-[12.5px]">
+                      <div key={`${String(injury.player ?? injury.name ?? index)}-${index}`} className="py-2 text-ui">
                         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                          <span className="font-medium text-ink">{String(injury.player ?? injury.name ?? "Unknown player")}</span>
-                          <span className="font-mono text-[11px] text-ink-3">{[typeof injury.status === "string" ? injury.status : null, injury.date ? compactDate(String(injury.date)) : null].filter(Boolean).join(" · ")}</span>
+                          <span className="font-bold text-ink">{String(injury.player ?? injury.name ?? "Unknown player")}</span>
+                          <span className=" text-meta text-ink-3">{[typeof injury.status === "string" ? injury.status : null, injury.date ? compactDate(String(injury.date)) : null].filter(Boolean).join(" · ")}</span>
                         </div>
                         {(typeof injury.injury === "string" || typeof injury.detail === "string") && <p className="mt-1 leading-relaxed text-ink-2">{typeof injury.injury === "string" ? injury.injury : String(injury.detail)}</p>}
                       </div>

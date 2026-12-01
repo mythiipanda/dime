@@ -111,8 +111,8 @@ export default function WarehouseView() {
 
   return (
     <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-line bg-page">
-      <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-line px-4">
-        <h1 className="shrink-0 text-[13.5px] font-medium text-ink">Warehouse</h1>
+      <div className="flex h-11 shrink-0 items-center justify-between gap-3 px-4">
+        <h1 className="shrink-0 text-ui font-bold text-ink">Warehouse</h1>
         <div className="flex h-8 w-full max-w-56 items-center gap-1.5 rounded-[8px] bg-field px-2 text-ink-3 shadow-hairline focus-within:text-ink-2">
           <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth={2} strokeLinecap="round" aria-hidden className="shrink-0">
@@ -124,7 +124,7 @@ export default function WarehouseView() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search tables"
             aria-label="Search tables"
-            className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-3 [@media(pointer:coarse)]:text-[16px]"
+            className="min-w-0 flex-1 bg-transparent text-ui text-ink outline-none placeholder:text-ink-3 [@media(pointer:coarse)]:text-body"
           />
           {query && (
             <button
@@ -143,11 +143,11 @@ export default function WarehouseView() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <div className="max-h-[38dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line sm:max-h-none sm:w-64 sm:border-b-0 sm:border-r">
+        <div className="max-h-[38dvh] w-full shrink-0 overflow-y-auto overscroll-contain sm:max-h-none sm:w-64 sm:border-b-0 sm:border-r">
           {failed ? (
-            <p className="px-4 py-6 text-[13px] text-ink-3">Could not reach the warehouse.</p>
+            <p className="px-4 py-6 text-ui text-ink-3">Could not reach the warehouse.</p>
           ) : filtered.length === 0 ? (
-            <p className="px-4 py-6 text-[13px] text-ink-3">
+            <p className="px-4 py-6 text-ui text-ink-3">
               {tables.length === 0 ? "Loading tables…" : `No tables match “${query.trim()}”.`}
             </p>
           ) : (
@@ -163,10 +163,10 @@ export default function WarehouseView() {
                         active ? "bg-hover-2" : "hover:bg-hover"
                       }`}
                     >
-                      <span className="truncate font-mono text-[12.5px] text-ink" title={t.table}>
+                      <span className="truncate text-ui text-ink" title={t.table}>
                         {t.table}
                       </span>
-                      <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-ink-3">
+                      <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">
                         {fmtRows(t.rows)} rows · {relTime(t.last_fetch)}
                       </span>
                     </button>
@@ -179,66 +179,66 @@ export default function WarehouseView() {
 
         <div className="min-w-0 flex-1 overflow-y-auto px-5 py-4">
           {!table ? (
-            <p className="py-10 text-center text-[13px] text-ink-3">Select a table.</p>
+            <p className="py-10 text-center text-ui text-ink-3">Select a table.</p>
           ) : (
             <>
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 className="break-all font-mono text-[13.5px] font-medium text-ink">{table.table}</h2>
-                <p className="shrink-0 font-mono text-[11px] tabular-nums text-ink-3">
+                <h2 className="break-all text-ui font-bold text-ink">{table.table}</h2>
+                <p className="shrink-0 text-meta tabular-nums text-ink-3">
                   {fmtRows(table.rows)} rows · updated {relTime(table.last_fetch)}
                 </p>
               </div>
               {table.data_through && (
-                <p className="mt-1 text-[13px] text-ink-2">Data through {table.data_through}.</p>
+                <p className="mt-1 text-ui text-ink-2">Data through {table.data_through}.</p>
               )}
 
               {(selected === "silver_shots" || selected === "silver_zone_splits") && <ShotsExplorer key={selected} season={season || (detail.state === "ready" ? detail.seasons[0] : "") || ""} seasons={detail.state === "ready" ? detail.seasons : []} />}
 
               {detail.state === "loading" && (
-                <p className="mt-5 text-[13px] text-ink-3">Loading schema…</p>
+                <p className="mt-5 text-ui text-ink-3">Loading schema…</p>
               )}
               {detail.state === "unavailable" && (
-                <p className="mt-5 text-[13px] text-ink-3">{detail.reason}</p>
+                <p className="mt-5 text-ui text-ink-3">{detail.reason}</p>
               )}
               {detail.state === "ready" && (
                 <>
-                  <div className="mt-4 flex flex-wrap items-center gap-3 text-[12px]"><label>Season <select aria-label="Table season" className="ml-2 rounded border border-line bg-field px-2 py-1" value={season} onChange={event => setSeason(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value}>{value}</option>)}</select></label><span className="text-ink-3">{fmtRows(detail.count)} matching rows · sample limited to 5</span></div>
-                  <h3 className="mb-1 mt-5 text-[12px] font-medium text-ink-3">Schema</h3>
-                  <table className="w-full text-[13px]">
+                  <div className="mt-4 flex flex-wrap items-center gap-3 text-meta"><label>Season <select aria-label="Table season" className="ml-2 rounded border border-line bg-field px-2 py-1" value={season} onChange={event => setSeason(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value}>{value}</option>)}</select></label><span className="text-ink-3">{fmtRows(detail.count)} matching rows · sample limited to 5</span></div>
+                  <h3 className="mb-1 mt-5 text-meta font-bold text-ink-3">Schema</h3>
+                  <table className="w-full text-ui">
                     <thead className="sticky top-0 z-10 bg-page">
-                      <tr className="border-b border-line">
-                        <th className="h-[32px] text-left text-[13px] font-medium text-ink-2">Column</th>
-                        <th className="h-[32px] text-left text-[13px] font-medium text-ink-2">Type</th>
+                      <tr className="">
+                        <th className="h-[32px] text-left text-ui font-bold text-ink-2">Column</th>
+                        <th className="h-[32px] text-left text-ui font-bold text-ink-2">Type</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-line">
+                    <tbody className="">
                       {detail.columns.map((c) => (
                         <tr key={c} className="h-[32px]">
-                          <td className="break-all font-mono text-[12.5px] text-ink">{c}</td>
-                          <td className="font-mono text-[12.5px] text-ink-3">{detail.types[c]}</td>
+                          <td className="break-all text-ui text-ink">{c}</td>
+                          <td className=" text-ui text-ink-3">{detail.types[c]}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
 
-                  <h3 className="mb-1 mt-5 text-[12px] font-medium text-ink-3">Sample rows</h3>
-                  {!detail.sample.length && <p className="py-4 text-[12px] text-ink-3">No rows for this selection. Schema remains available.</p>}
+                  <h3 className="mb-1 mt-5 text-meta font-bold text-ink-3">Sample rows</h3>
+                  {!detail.sample.length && <p className="py-4 text-meta text-ink-3">No rows for this selection. Schema remains available.</p>}
                   <div className="overflow-x-auto">
-                    <table className="w-full text-[13px]">
+                    <table className="w-full text-ui">
                       <thead className="sticky top-0 z-10 bg-page">
-                        <tr className="border-b border-line">
+                        <tr className="">
                           {detail.columns.map((c) => (
-                            <th key={c} className="h-[32px] whitespace-nowrap pr-4 text-left font-mono text-[12px] font-medium text-ink-2">
+                            <th key={c} className="h-[32px] whitespace-nowrap pr-4 text-left text-meta font-bold text-ink-2">
                               {c}
                             </th>
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-line">
+                      <tbody className="">
                         {detail.sample.map((row, i) => (
                           <tr key={i} className="h-[32px] transition-colors duration-100 hover:bg-hover">
                             {row.map((v, j) => (
-                              <td key={j} className="whitespace-nowrap pr-4 font-mono text-[12.5px] tabular-nums text-ink-2">
+                              <td key={j} className="whitespace-nowrap pr-4 text-ui tabular-nums text-ink-2">
                                 {v}
                               </td>
                             ))}
@@ -250,7 +250,7 @@ export default function WarehouseView() {
                 </>
               )}
               {status && (
-                <p className="mt-6 text-[11px] text-ink-2">Backend {status}</p>
+                <p className="mt-6 text-meta text-ink-2">Backend {status}</p>
               )}
             </>
           )}

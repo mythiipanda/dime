@@ -32,9 +32,9 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <a href="/" className="text-[15px] font-semibold tracking-tight text-ink">Dime</a>
-        <span className="text-[11px] uppercase tracking-[0.08em] text-ink-3">{label ?? "shared cap scenario"}</span>
-        <span className="rounded-full border border-line px-2 py-px font-mono text-[9.5px] uppercase tracking-wide text-ink-3">
+        <a href="/" className="text-body font-bold tracking-tight text-ink">Dime</a>
+        <span className="text-meta uppercase tracking-[0.08em] text-ink-3">{label ?? "shared cap scenario"}</span>
+        <span className="rounded-md border border-line px-2 py-px text-meta uppercase tracking-wide text-ink-3">
           read-only
         </span>
         {disclosure}
@@ -43,14 +43,14 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
       <section className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] bg-surface px-5 py-4 shadow-hairline">
         {fork ? (
           <>
-            <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
+            <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
               Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : fork.kind === "artifact_ref" ? "artifact" : "trade"} into your own workspace and take it from here. Your copy stays independent; nothing is sent back to the original analysis. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
             </p>
             <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
           </>
         ) : (
           <>
-            <p className="max-w-[420px] text-[12.5px] leading-[1.55] text-ink-2">
+            <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
               Explore the full analysis in the workbench. Ask follow-up questions, adjust the moves, run the scenarios yourself.
             </p>
             <Button asChild variant="accent" size="sm">
@@ -59,7 +59,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
           </>
         )}
       </section>
-      <footer className="mt-6 border-t border-line pt-4 text-[12px] leading-[1.6] text-ink-3">
+      <footer className="mt-6 pt-4 text-meta leading-[1.6] text-ink-3">
         <p>dime is an AI analyst workbench for NBA data.</p>
       </footer>
     </main>
@@ -96,8 +96,8 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
   return (
     <SharedFrame label={`shared ${noun}`}>
       <section className="mx-auto mt-[18vh] max-w-[560px] rounded-[10px] bg-surface p-8 shadow-hairline">
-        <h1 className="text-[17px] font-semibold text-ink">{title}</h1>
-        <p className="mt-2 text-[13px] leading-[1.6] text-ink-2">{body}</p>
+        <h1 className="text-body font-bold text-ink">{title}</h1>
+        <p className="mt-2 text-ui leading-[1.6] text-ink-2">{body}</p>
       </section>
     </SharedFrame>
   );
@@ -107,7 +107,7 @@ function captureDisclosure(object: { pinned?: boolean; pinned_at?: string; newer
   const text = captureDisclosureText(object);
   if (!text) return null;
   return (
-    <span className="w-full text-[11px] leading-[1.5] text-ink-3">
+    <span className="w-full text-meta leading-[1.5] text-ink-3">
       {text}
     </span>
   );
@@ -132,8 +132,8 @@ export function SharedScenarioView({
   return (
     <SharedFrame fork={{ readToken: token, kind: "cap_scenario", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
-        <p className="mt-1 text-[12.5px] text-ink-3">
+        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <p className="mt-1 text-ui text-ink-3">
           {object.payload.team} · {object.payload.season} · shared {sharedDate(object.updated_at)}
         </p>
       </div>
@@ -141,20 +141,20 @@ export function SharedScenarioView({
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
           <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-            <h2 className="text-[13px] font-semibold text-ink">Moves</h2>
+            <h2 className="text-ui font-bold text-ink">Moves</h2>
             <div className="mt-2 space-y-1.5">
               <ReadOnlyMoveList moves={moves} groups={groupsMeta} />
             </div>
             {evaluation === null && (
-              <p className="mt-3 border-t border-line pt-2 text-[12px] leading-[1.55] text-ink-3">
+              <p className="mt-3 pt-2 text-meta leading-[1.55] text-ink-3">
                 This scenario could not be evaluated live. The stored moves are shown as shared, without computed cap impact.
               </p>
             )}
             {evaluationFailed && (
-              <div className="mt-3 border-t border-line pt-2">
-                <p className="text-[12px] font-medium text-ink-2">The stored moves no longer evaluate cleanly:</p>
+              <div className="mt-3 pt-2">
+                <p className="text-meta font-bold text-ink-2">The stored moves no longer evaluate cleanly:</p>
                 {errors.map((err, i) => (
-                  <p key={i} className="mt-1 text-[11.5px] leading-[1.5] text-red">
+                  <p key={i} className="mt-1 text-meta leading-[1.5] text-red">
                     {typeof err === "string" ? err : `Move ${err.move ?? i}: ${err.error ?? "Move unavailable"}`}
                   </p>
                 ))}
@@ -165,12 +165,12 @@ export function SharedScenarioView({
           {seasons.map((season) => (
             <section key={season.season} className="rounded-[10px] bg-surface p-4 shadow-hairline">
               <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-[13px] font-semibold text-ink">{season.season}</h2>
-                <span className="font-mono text-[12px] tabular-nums text-ink">
+                <h2 className="text-ui font-bold text-ink">{season.season}</h2>
+                <span className=" text-meta tabular-nums text-ink">
                   payroll {money(season.pay_after)}
                 </span>
               </div>
-              <div className="mt-2 space-y-1 font-mono text-[11px] tabular-nums text-ink-3">
+              <div className="mt-2 space-y-1 text-meta tabular-nums text-ink-3">
                 {season.lines === null || season.lines === undefined ? (
                   <>
                     <div className="flex justify-between"><span>cap room</span><span>-</span></div>
@@ -179,7 +179,7 @@ export function SharedScenarioView({
                     <div className="flex justify-between"><span>first apron</span><span>-</span></div>
                     <div className="flex justify-between"><span>second apron</span><span>-</span></div>
                     {season.coverage_disclosure ? (
-                      <p className="pt-1 font-sans text-[11px] leading-[1.5] text-ink-3">{season.coverage_disclosure}</p>
+                      <p className="pt-1 font-sans text-meta leading-[1.5] text-ink-3">{season.coverage_disclosure}</p>
                     ) : null}
                   </>
                 ) : (
@@ -209,16 +209,16 @@ export function SharedScenarioView({
                 )}
               </div>
               {season.effects.length > 0 && (
-                <ol className="mt-2 space-y-1 border-t border-line pt-2">
+                <ol className="mt-2 space-y-1 pt-2">
                   {season.effects.map((effect, i) => (
-                    <li key={i} className="flex items-baseline justify-between gap-3 text-[12px]">
+                    <li key={i} className="flex items-baseline justify-between gap-3 text-meta">
                       <span className="min-w-0 text-ink-2">
                         {effect.detail}
                         {effect.exactness !== "exact" && (
-                          <span className="ml-1.5 rounded-full border border-line px-1.5 py-px font-mono text-[9px] uppercase tracking-wide text-ink-3">{exactnessLabel(effect.exactness)}</span>
+                          <span className="ml-1.5 rounded-md border border-line px-1.5 py-px text-meta uppercase tracking-wide text-ink-3">{exactnessLabel(effect.exactness)}</span>
                         )}
                       </span>
-                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-3">
+                      <span className="shrink-0 text-meta tabular-nums text-ink-3">
                         {effect.delta > 0 ? "+" : ""}{money(effect.delta)}
                       </span>
                     </li>
@@ -226,15 +226,15 @@ export function SharedScenarioView({
                 </ol>
               )}
               {(season.exceptions ?? []).length > 0 && (
-                <div className="mt-2 space-y-1 border-t border-line pt-2">
+                <div className="mt-2 space-y-1 pt-2">
                   {(season.exceptions ?? []).map((ex) => (
-                    <div key={ex.exception} className="flex items-baseline justify-between gap-3 text-[11.5px]">
+                    <div key={ex.exception} className="flex items-baseline justify-between gap-3 text-meta">
                       <span className="text-ink-2">
                         {ex.exception.toUpperCase()}
-                        {ex.hard_caps && <span className="ml-1.5 rounded-full border border-red px-1.5 py-px font-mono text-[9px] uppercase tracking-wide text-red">hard-caps</span>}
-                        {ex.unavailable && <span className="ml-1.5 font-mono text-[9.5px] uppercase tracking-wide text-ink-3">unavailable</span>}
+                        {ex.hard_caps && <span className="ml-1.5 rounded-md border border-red px-1.5 py-px text-meta uppercase tracking-wide text-red">hard-caps</span>}
+                        {ex.unavailable && <span className="ml-1.5 text-meta uppercase tracking-wide text-ink-3">unavailable</span>}
                       </span>
-                      <span className="font-mono text-[10.5px] tabular-nums text-ink-3">
+                      <span className=" text-meta tabular-nums text-ink-3">
                         {ex.used > 0 ? `${money(ex.used)} used · ` : ""}{money(ex.remaining)} left
                       </span>
                     </div>
@@ -242,12 +242,12 @@ export function SharedScenarioView({
                 </div>
               )}
               {((season as { trade_exceptions?: { amount: number; kind: string; exactness: string; status: string; note: string }[] }).trade_exceptions ?? []).length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5 border-t border-line pt-2">
+                <div className="mt-2 flex flex-wrap gap-1.5 pt-2">
                   {((season as { trade_exceptions?: { amount: number; kind: string; exactness: string; status: string; note: string }[] }).trade_exceptions ?? []).map((tpe, i) => (
                     <span
                       key={i}
                       title={tpe.note}
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${tpe.status === "active" ? "bg-field text-ink-2" : "bg-field/50 text-ink-3 line-through"}`}
+                      className={`rounded px-1.5 py-0.5 text-meta ${tpe.status === "active" ? "bg-field text-ink-2" : "bg-field/50 text-ink-3 line-through"}`}
                     >
                       TPE {money(tpe.amount)} · {exactnessLabel(tpe.exactness)}
                     </span>
@@ -255,16 +255,16 @@ export function SharedScenarioView({
                 </div>
               )}
               {season.roster_issues.length > 0 && (
-                <div className="mt-2 border-t border-line pt-2">
+                <div className="mt-2 pt-2">
                   {season.roster_issues.map((issue, i) => (
-                    <p key={i} className="text-[11.5px] leading-[1.5] text-ink-3">{issue}</p>
+                    <p key={i} className="text-meta leading-[1.5] text-ink-3">{issue}</p>
                   ))}
                 </div>
               )}
               {season.ordering_notes.length > 0 && (
-                <div className="mt-2 border-t border-line pt-2">
+                <div className="mt-2 pt-2">
                   {season.ordering_notes.map((note, i) => (
-                    <p key={i} className="text-[11.5px] leading-[1.5] text-ink-3">{note}</p>
+                    <p key={i} className="text-meta leading-[1.5] text-ink-3">{note}</p>
                   ))}
                 </div>
               )}
@@ -275,8 +275,8 @@ export function SharedScenarioView({
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           {baseSeason && !evaluationFailed && (
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-[13px] font-semibold text-ink">Apron state after moves</h2>
-              <div className="mt-2 space-y-1.5 text-[12px]">
+              <h2 className="text-ui font-bold text-ink">Apron state after moves</h2>
+              <div className="mt-2 space-y-1.5 text-meta">
                 {([
                   ["tax", baseSeason.lines != null && baseSeason.pay_after > baseSeason.lines.tax],
                   ["first apron", baseSeason.lines != null && baseSeason.pay_after > baseSeason.lines.apron1],
@@ -284,7 +284,7 @@ export function SharedScenarioView({
                 ] as const).map(([label, over]) => (
                   <div key={label} className="flex items-baseline justify-between">
                     <span className="text-ink-2">{label}</span>
-                    <span className={`font-mono text-[10.5px] lowercase ${over ? "text-red" : "text-ink-3"}`}>
+                    <span className={` text-meta lowercase ${over ? "text-red" : "text-ink-3"}`}>
                       {over ? "over" : "under"}
                     </span>
                   </div>
@@ -294,10 +294,10 @@ export function SharedScenarioView({
           )}
           {(evaluation?.disclosures?.length ?? 0) > 0 && (
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-[13px] font-semibold text-ink">Method disclosures</h2>
+              <h2 className="text-ui font-bold text-ink">Method disclosures</h2>
               <ul className="mt-2 space-y-2.5">
                 {(evaluation?.disclosures ?? []).map((disclosure, i) => (
-                  <li key={i} className="relative pl-3.5 text-[11.5px] leading-[1.6] text-ink-3">
+                  <li key={i} className="relative pl-3.5 text-meta leading-[1.6] text-ink-3">
                     <span aria-hidden="true" className="absolute left-0 top-[7px] h-px w-2 bg-line-strong" />
                     {disclosure}
                   </li>
@@ -306,8 +306,8 @@ export function SharedScenarioView({
             </section>
           )}
           <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-            <h2 className="text-[13px] font-semibold text-ink">About this link</h2>
-            <p className="mt-2 text-[12px] leading-[1.6] text-ink-3">
+            <h2 className="text-ui font-bold text-ink">About this link</h2>
+            <p className="mt-2 text-meta leading-[1.6] text-ink-3">
               Evaluated live against the current warehouse snapshot when you opened it. Numbers recompute at open time and can move as the data moves. This is a read-only view; the scenario can't be edited here.
             </p>
           </section>
@@ -352,8 +352,8 @@ export function SharedTradeView({
   return (
     <SharedFrame label="shared trade construction" fork={{ readToken: token, kind: "trade_scenario", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
-        <p className="mt-1 text-[12.5px] text-ink-3">
+        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <p className="mt-1 text-ui text-ink-3">
           {legs.map((leg) => leg.from).join(" · ")} · {object.payload.season} · shared {sharedDate(object.updated_at)}
         </p>
       </div>
@@ -361,34 +361,34 @@ export function SharedTradeView({
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
           <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-            <h2 className="text-[13px] font-semibold text-ink">Trade legs</h2>
+            <h2 className="text-ui font-bold text-ink">Trade legs</h2>
             <ol className="mt-2 space-y-2">
               {legs.map((leg, i) => (
-                <li key={i} className="text-[12.5px]">
-                  <span className="mr-1.5 font-mono text-[10.5px] text-ink-3">{i + 1}.</span>
+                <li key={i} className="text-ui">
+                  <span className="mr-1.5 text-meta text-ink-3">{i + 1}.</span>
                   <span className="text-ink-2">
-                    <span className="font-medium text-ink">{leg.from}</span>
+                    <span className="font-bold text-ink">{leg.from}</span>
                     <span className="text-ink-3"> sends </span>
                     {describeLeg(leg)}
                     <span className="text-ink-3"> to </span>
-                    <span className="font-medium text-ink">{leg.to}</span>
+                    <span className="font-bold text-ink">{leg.to}</span>
                   </span>
                 </li>
               ))}
             </ol>
             {evaluation === null && (
-              <p className="mt-3 border-t border-line pt-2 text-[12px] leading-[1.55] text-ink-3">
+              <p className="mt-3 pt-2 text-meta leading-[1.55] text-ink-3">
                 This construction could not be evaluated live. The stored legs are shown as shared, without a legality verdict.
               </p>
             )}
             {evaluation !== null && !evaluationFailed && rows.length > 0 && (
-              <p className="mt-3 border-t border-line pt-2 text-[12.5px] font-medium text-ink">
+              <p className="mt-3 pt-2 text-ui font-bold text-ink">
                 {legal ? "Legal under current salary-matching rules" : "Not legal as constructed"}
-                <span className="ml-2 font-sans text-[11px] font-normal text-ink-3">evaluated live in {object.payload.season}</span>
+                <span className="ml-2 font-sans text-meta font-normal text-ink-3">evaluated live in {object.payload.season}</span>
               </p>
             )}
             {evaluationFailed && (
-              <p className="mt-3 border-t border-line pt-2 text-[12px] leading-[1.5] text-red">
+              <p className="mt-3 pt-2 text-meta leading-[1.5] text-red">
                 {evaluation?.error ?? "The stored legs no longer evaluate cleanly against the current roster state."}
               </p>
             )}
@@ -396,23 +396,23 @@ export function SharedTradeView({
 
           {rows.length > 0 && (
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-[13px] font-semibold text-ink">Salary matching by team</h2>
+              <h2 className="text-ui font-bold text-ink">Salary matching by team</h2>
               <div className="mt-2 space-y-3">
                 {rows.map((row) => (
-                  <div key={row.team} className="border-t border-line pt-2 first:border-t-0 first:pt-0">
+                  <div key={row.team} className=" pt-2 first:border-t-0 first:pt-0">
                     <div className="flex items-baseline justify-between">
-                      <span className="text-[12.5px] font-medium text-ink">{row.team}</span>
-                      <span className={`font-mono text-[10.5px] uppercase tracking-wide ${row.matching_ok === false ? "text-red" : "text-ink-3"}`}>
+                      <span className="text-ui font-bold text-ink">{row.team}</span>
+                      <span className={` text-meta uppercase tracking-wide ${row.matching_ok === false ? "text-red" : "text-ink-3"}`}>
                         {row.matching_ok === false ? "fails" : "matches"}
                       </span>
                     </div>
-                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-[11.5px] tabular-nums text-ink-2">
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-meta tabular-nums text-ink-2">
                       <span>out {money(row.outgoing)}</span>
                       <span>in {money(row.incoming)}</span>
                       {row.allowed_incoming != null && <span className="text-ink-3">max in {money(row.allowed_incoming)}</span>}
                     </div>
                     {row.match_rule && (
-                      <p className="mt-0.5 text-[11px] leading-[1.45] text-ink-3">{row.match_rule}</p>
+                      <p className="mt-0.5 text-meta leading-[1.45] text-ink-3">{row.match_rule}</p>
                     )}
                   </div>
                 ))}
@@ -422,11 +422,11 @@ export function SharedTradeView({
 
           {issues.length > 0 && (
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-[13px] font-semibold text-ink">Legality issues</h2>
+              <h2 className="text-ui font-bold text-ink">Legality issues</h2>
               <div className="mt-2 space-y-1">
                 {issues.map((entry, i) => (
-                  <p key={i} className="text-[12px] leading-[1.55] text-ink-2">
-                    <span className="font-medium">{entry.team}:</span> {entry.issue}
+                  <p key={i} className="text-meta leading-[1.55] text-ink-2">
+                    <span className="font-bold">{entry.team}:</span> {entry.issue}
                   </p>
                 ))}
               </div>
@@ -437,19 +437,19 @@ export function SharedTradeView({
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           {rows.length > 0 && (
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-[13px] font-semibold text-ink">Apron state</h2>
+              <h2 className="text-ui font-bold text-ink">Apron state</h2>
               <div className="mt-2 space-y-2">
                 {rows.map((row) => (
                   <div key={row.team}>
-                    <span className="text-[11.5px] font-medium text-ink-2">{row.team}</span>
-                    <div className="mt-0.5 space-y-0.5 text-[11px]">
+                    <span className="text-meta font-bold text-ink-2">{row.team}</span>
+                    <div className="mt-0.5 space-y-0.5 text-meta">
                       {([
                         ["first apron", row.over_apron1],
                         ["second apron", row.over_apron2],
                       ] as const).map(([label, over]) => (
                         <div key={label} className="flex items-baseline justify-between">
                           <span className="text-ink-3">{label}</span>
-                          <span className={`font-mono text-[10px] lowercase ${over ? "text-red" : "text-ink-3"}`}>
+                          <span className={` text-meta lowercase ${over ? "text-red" : "text-ink-3"}`}>
                             {over ? "over" : "under"}
                           </span>
                         </div>
@@ -457,7 +457,7 @@ export function SharedTradeView({
                       {row.hard_cap && (
                         <div className="flex items-baseline justify-between">
                           <span className="text-ink-3">hard cap</span>
-                          <span className="font-mono text-[10px] lowercase text-red">{row.hard_cap}</span>
+                          <span className=" text-meta lowercase text-red">{row.hard_cap}</span>
                         </div>
                       )}
                     </div>
@@ -468,12 +468,12 @@ export function SharedTradeView({
           )}
           {evaluation?.meta?.disclaimer && (
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <p className="text-[11.5px] leading-[1.6] text-ink-3">{evaluation.meta.disclaimer}</p>
+              <p className="text-meta leading-[1.6] text-ink-3">{evaluation.meta.disclaimer}</p>
             </section>
           )}
           <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-            <h2 className="text-[13px] font-semibold text-ink">About this link</h2>
-            <p className="mt-2 text-[12px] leading-[1.6] text-ink-3">
+            <h2 className="text-ui font-bold text-ink">About this link</h2>
+            <p className="mt-2 text-meta leading-[1.6] text-ink-3">
               Evaluated live against the current warehouse snapshot when you opened it. The verdict recomputes at open time and can move as rosters move. This is a read-only view; the construction can't be edited here.
             </p>
           </section>
@@ -504,8 +504,8 @@ export function SharedThreadView({
   return (
     <SharedFrame label="shared analysis thread">
       <div className="mt-6">
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
-        <p className="mt-1 text-[12.5px] text-ink-3">
+        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <p className="mt-1 text-ui text-ink-3">
           {ordered.length} {ordered.length === 1 ? "analysis" : "analyses"} · shared {sharedDate(object.updated_at)}
         </p>
       </div>
@@ -513,19 +513,19 @@ export function SharedThreadView({
       <div className="mt-6 space-y-4">
         {ordered.length === 0 && (
           <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-            <p className="text-[12.5px] leading-[1.6] text-ink-2">
+            <p className="text-ui leading-[1.6] text-ink-2">
               This thread had no analyses to show at the time it was shared.
             </p>
           </section>
         )}
         {ordered.map((entry, i) => (
           <section key={i} className="rounded-[10px] bg-surface p-4 shadow-hairline">
-            <h2 className="text-[13.5px] font-semibold leading-[1.45] text-ink">{entry.question}</h2>
-            <p className="mt-2 whitespace-pre-wrap text-[12.5px] leading-[1.65] text-ink-2">{entry.answer}</p>
+            <h2 className="text-ui font-bold leading-[1.45] text-ink">{entry.question}</h2>
+            <p className="mt-2 whitespace-pre-wrap text-ui leading-[1.65] text-ink-2">{entry.answer}</p>
             {entry.tables.length > 0 && (
-              <div className="mt-3 border-t border-line pt-2">
+              <div className="mt-3 pt-2">
                 {entry.tables.map((table, j) => (
-                  <p key={j} className="font-mono text-[10.5px] leading-[1.6] text-ink-3">{evidenceLine(table)}</p>
+                  <p key={j} className=" text-meta leading-[1.6] text-ink-3">{evidenceLine(table)}</p>
                 ))}
               </div>
             )}
@@ -533,8 +533,8 @@ export function SharedThreadView({
         ))}
 
         <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-          <h2 className="text-[13px] font-semibold text-ink">About this link</h2>
-          <p className="mt-2 text-[12px] leading-[1.6] text-ink-3">
+          <h2 className="text-ui font-bold text-ink">About this link</h2>
+          <p className="mt-2 text-meta leading-[1.6] text-ink-3">
             This is a snapshot of the thread as it existed when the owner shared it; anything added to the conversation afterwards is not visible here. This is a read-only view; the thread can't be continued or edited here.
           </p>
         </section>
@@ -573,8 +573,8 @@ export function SharedArtifactView({
   return (
     <SharedFrame label="shared artifact" fork={{ readToken: token, kind: "artifact_ref", payload: {} }}>
       <div className="mt-6">
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
-        <p className="mt-1 text-[12.5px] text-ink-3">
+        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <p className="mt-1 text-ui text-ink-3">
           {capturedAt ? `captured ${sharedDate(capturedAt)}` : `shared ${sharedDate(object.updated_at)}`}
         </p>
       </div>
@@ -582,8 +582,8 @@ export function SharedArtifactView({
       <div className="mt-6 space-y-4">
         {unavailable || !artifact || !resolvedArtifact ? (
           <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-            <h2 className="text-[13px] font-semibold text-ink">This artifact can&apos;t be resolved</h2>
-            <p className="mt-2 text-[12px] leading-[1.6] text-ink-3">
+            <h2 className="text-ui font-bold text-ink">This artifact can&apos;t be resolved</h2>
+            <p className="mt-2 text-meta leading-[1.6] text-ink-3">
               The link itself is valid, but the captured artifact payload is unavailable or is not renderable by this version of the workbench. Nothing is substituted or recomputed in its place.
             </p>
           </section>
@@ -594,25 +594,25 @@ export function SharedArtifactView({
             </section>
 
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-[13px] font-semibold text-ink">Provenance</h2>
+              <h2 className="text-ui font-bold text-ink">Provenance</h2>
               <ProvenancePanel provenance={resolvedArtifact.provenance ?? undeclaredProvenance()} />
             </section>
 
             {evidence.length > 0 && (
               <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-                <h2 className="text-[13px] font-semibold text-ink">Pinned evidence</h2>
+                <h2 className="text-ui font-bold text-ink">Pinned evidence</h2>
                 <div className="mt-2 space-y-2">
                   {evidence.map((ev, i) => {
                     const rows = Array.isArray(ev.rows) ? ev.rows : [];
                     const line = ev.missing ? `Evidence source ${i + 1} · no longer resolvable` : evidenceMetaLine(ev);
                     if (ev.missing || rows.length === 0) {
                       return (
-                        <p key={i} className="font-mono text-[10.5px] leading-[1.6] text-ink-3">{line}</p>
+                        <p key={i} className=" text-meta leading-[1.6] text-ink-3">{line}</p>
                       );
                     }
                     return (
                       <details key={i} className="group">
-                        <summary className="cursor-pointer font-mono text-[10.5px] leading-[1.6] text-ink-3 underline decoration-line underline-offset-2 hover:text-ink-2">
+                        <summary className="cursor-pointer text-meta leading-[1.6] text-ink-3 underline decoration-line underline-offset-2 hover:text-ink-2">
                           {line} · {rows.length} {rows.length === 1 ? "row" : "rows"}
                         </summary>
                         <div className="mt-2">
@@ -628,8 +628,8 @@ export function SharedArtifactView({
         )}
 
         <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-          <h2 className="text-[13px] font-semibold text-ink">About this link</h2>
-          <p className="mt-2 text-[12px] leading-[1.6] text-ink-3">
+          <h2 className="text-ui font-bold text-ink">About this link</h2>
+          <p className="mt-2 text-meta leading-[1.6] text-ink-3">
             This artifact preserves the payload available when the share link was created. {evidence.length > 0 ? "The pinned evidence above shows the source rows preserved with it." : "No source rows were preserved with it, so the provenance panel is the complete available lineage."} Where the warehouse has been refreshed since, the numbers still reflect this capture-time snapshot; they are not recomputed here. This is a read-only view.
           </p>
         </section>
@@ -658,14 +658,14 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
   if (section.status === "missing" || (!section.captured && section.status !== "archived")) {
     return (
       <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-        <p className="text-[12.5px] leading-[1.6] text-ink-3">This section referenced material that no longer exists. The rest of the document is unaffected.</p>
+        <p className="text-ui leading-[1.6] text-ink-3">This section referenced material that no longer exists. The rest of the document is unaffected.</p>
       </section>
     );
   }
   if (section.status === "archived") {
     return (
       <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-        <p className="text-[12.5px] leading-[1.6] text-ink-3">This section&apos;s source material was archived by its owner after the report was composed.</p>
+        <p className="text-ui leading-[1.6] text-ink-3">This section&apos;s source material was archived by its owner after the report was composed.</p>
       </section>
     );
   }
@@ -675,34 +675,34 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
   return (
     <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-[13px] font-semibold text-ink">{captured.title}</h2>
-        <span className="font-mono text-[10px] uppercase tracking-wide text-ink-3">{reportPinSummary(captured)}</span>
+        <h2 className="text-ui font-bold text-ink">{captured.title}</h2>
+        <span className=" text-meta uppercase tracking-wide text-ink-3">{reportPinSummary(captured)}</span>
       </div>
-      {section.note && <p className="mt-1.5 text-[12.5px] leading-[1.6] text-ink-2">{section.note}</p>}
+      {section.note && <p className="mt-1.5 text-ui leading-[1.6] text-ink-2">{section.note}</p>}
       {moves.length > 0 && (
         <ul className="mt-2 space-y-1">
           {moves.map((move, i) => (
-            <li key={i} className="text-[12.5px] leading-[1.55] text-ink-2">{describeScenarioMove(move as never)}</li>
+            <li key={i} className="text-ui leading-[1.55] text-ink-2">{describeScenarioMove(move as never)}</li>
           ))}
         </ul>
       )}
       {legs.length > 0 && (
         <ol className="mt-2 space-y-1.5">
           {legs.map((leg, i) => (
-            <li key={i} className="text-[12.5px] leading-[1.55]">
-              <span className="mr-1.5 font-mono text-[10.5px] text-ink-3">{i + 1}.</span>
+            <li key={i} className="text-ui leading-[1.55]">
+              <span className="mr-1.5 text-meta text-ink-3">{i + 1}.</span>
               <span className="text-ink-2">
-                <span className="font-medium text-ink">{leg.from}</span>
+                <span className="font-bold text-ink">{leg.from}</span>
                 <span className="text-ink-3"> sends </span>
                 {describeLeg(leg)}
                 <span className="text-ink-3"> to </span>
-                <span className="font-medium text-ink">{leg.to}</span>
+                <span className="font-bold text-ink">{leg.to}</span>
               </span>
             </li>
           ))}
         </ol>
       )}
-      <p className="mt-2.5 font-mono text-[10px] leading-[1.5] text-ink-3">Captured {sharedDate(captured.captured_at)}</p>
+      <p className="mt-2.5 text-meta leading-[1.5] text-ink-3">Captured {sharedDate(captured.captured_at)}</p>
     </section>
   );
 }
@@ -718,24 +718,24 @@ export function SharedReportView({
   return (
     <SharedFrame label="shared report" fork={{ readToken: token, kind: "report", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">{object.title}</h1>
-        <p className="mt-1 text-[12.5px] text-ink-3">
+        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <p className="mt-1 text-ui text-ink-3">
           {object.payload.season ? `${object.payload.season} · ` : ""}shared {sharedDate(object.updated_at)}
         </p>
         <div className="mt-2">
           <ReportExportActions object={object} />
         </div>
         {object.payload.intro && (
-          <p className="mt-4 max-w-[640px] text-[13.5px] leading-[1.65] text-ink-2">{object.payload.intro}</p>
+          <p className="mt-4 max-w-[640px] text-ui leading-[1.65] text-ink-2">{object.payload.intro}</p>
         )}
       </div>
       <div className="mt-6 space-y-4">
         {sections.map((section, i) => section.kind === "text" ? (
           <section key={i} className="rounded-[10px] bg-surface p-4 shadow-hairline">
-            {section.heading && <h2 className="text-[13px] font-semibold text-ink">{section.heading}</h2>}
-            <p className="mt-1.5 whitespace-pre-line text-[13px] leading-[1.65] text-ink-2">{section.body}</p>
+            {section.heading && <h2 className="text-ui font-bold text-ink">{section.heading}</h2>}
+            <p className="mt-1.5 whitespace-pre-line text-ui leading-[1.65] text-ink-2">{section.body}</p>
             {section.authored === "agent" && (
-              <p className="mt-2 text-[11px] leading-[1.5] text-ink-3">Drafted by the analyst.</p>
+              <p className="mt-2 text-meta leading-[1.5] text-ink-3">Drafted by the analyst.</p>
             )}
           </section>
         ) : (
