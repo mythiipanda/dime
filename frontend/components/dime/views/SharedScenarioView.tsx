@@ -9,8 +9,8 @@ import { ArtifactBody, ProvenancePanel } from "@/components/site/harness/Artifac
 import { undeclaredProvenance } from "@/lib/stream/provenance";
 import { toolLabelFor } from "@/lib/stream/labels";
 import { RecordsTable } from "@/components/ds/RecordsTable";
-import { Button } from "@/components/ds/Button";
 import { ForkButton } from "@/components/dime/ForkButton";
+import { OpenInDimeButton } from "@/components/dime/OpenInDimeButton";
 import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
@@ -53,9 +53,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
             <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
               Explore the full analysis in the workbench. Ask follow-up questions, adjust the moves, run the scenarios yourself.
             </p>
-            <Button asChild variant="accent" size="sm">
-              <a href="/">Open in Dime</a>
-            </Button>
+            <OpenInDimeButton />
           </>
         )}
       </section>
