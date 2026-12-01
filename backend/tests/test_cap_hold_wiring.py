@@ -466,25 +466,85 @@ def test_legacy_get_cap_scenario_rejects_pending_early_termination_signing(monke
     finally:
         con.close()
     assert out["ok"] is False
-    assert "signing ETO Player requires a prior option decision decline" in out["error"]
+    assert "signing ETO Player requires the early termination option to be exercised" in out["error"]
     assert "option salary is still committed" in out["error"]
 
 
-def test_early_termination_decline_activates_hold_in_typed_scenario():
+def test_early_termination_exercise_activates_hold_in_typed_scenario():
     con = wiring_con()
     try:
         add_wiring_eto(con)
-        out = evaluate_cap_scenario(con, {
+        exercised = evaluate_cap_scenario(con, {
+            "team": "BOS", "season": "2027-28",
+            "moves": [{"kind": "option_decision", "player": "ETO Player",
+                       "exercise": True}]})
+        declined = evaluate_cap_scenario(con, {
             "team": "BOS", "season": "2027-28",
             "moves": [{"kind": "option_decision", "player": "ETO Player",
                        "exercise": False}]})
     finally:
         con.close()
-    assert out["errors"] == []
-    assert out["team_salary_after"] - out["team_salary_before"] == 8_000_000
-    row = next(row for row in out["cap_hold_details"] if row["player"] == "ETO Player")
+    assert exercised["errors"] == []
+    assert exercised["pay_before"] - exercised["pay_after"] == 22_000_000
+    assert exercised["team_salary_after"] - exercised["team_salary_before"] == 8_000_000
+    row = next(row for row in exercised["cap_hold_details"] if row["player"] == "ETO Player")
     assert row["scenario_dependency"] == "option_decision_required"
     assert row["included_in_team_salary_before"] is False
     assert row["included_in_team_salary_after"] is True
-    assert any(event["kind"] == "option_declined" and event["player"] == "ETO Player"
-               for event in out["cap_hold_events"])
+    assert any(event["kind"] == "early_termination_exercised" and event["player"] == "ETO Player"
+               for event in exercised["cap_hold_events"])
+    assert declined["errors"] == []
+    assert declined["pay_after"] == declined["pay_before"]
+    assert declined["team_salary_after"] == declined["team_salary_before"]
+    declined_row = next(row for row in declined["cap_hold_details"] if row["player"] == "ETO Player")
+    assert declined_row["included_in_team_salary_after"] is False
+    assert declined["cap_hold_events"] == []
+
+
+def test_early_termination_signing_follows_the_contract_ending_decision():
+    con = wiring_con()
+    try:
+        add_wiring_eto(con)
+        signing = {"kind": "signing", "player": "ETO Player", "label": "ETO Player",
+                   "amount": 12_000_000, "years": 1, "mechanism": "cap_room"}
+        exercised = evaluate_cap_scenario(con, {
+            "team": "BOS", "season": "2027-28",
+            "moves": [{"kind": "option_decision", "player": "ETO Player", "exercise": True},
+                      dict(signing)]})
+        declined = evaluate_cap_scenario(con, {
+            "team": "BOS", "season": "2027-28",
+            "moves": [{"kind": "option_decision", "player": "ETO Player", "exercise": False},
+                      dict(signing)]})
+    finally:
+        con.close()
+    assert exercised["errors"] == []
+    assert len(exercised["signing_validations"]) == 1
+    assert exercised["signing_validations"][0]["legal"] is True
+    assert any(event["kind"] == "signed" and event["player"] == "ETO Player"
+               for event in exercised["cap_hold_events"])
+    assert declined["signing_validations"] == []
+    assert declined["pay_after"] == declined["pay_before"]
+    assert any("early termination option to be exercised" in error["error"]
+               or "already under contract" in error["error"]
+               for error in declined["errors"])
+
+
+def test_ordered_option_decisions_apply_first_and_detect_contradiction():
+    con = wiring_con()
+    try:
+        decline_then_exercise = evaluate_cap_scenario(con, {
+            "team": "BOS", "season": "2027-28",
+            "moves": [{"kind": "option_decision", "player": "Option Rookie", "exercise": False},
+                      {"kind": "option_decision", "player": "Option Rookie", "exercise": True}]})
+        exercise_then_decline = evaluate_cap_scenario(con, {
+            "team": "BOS", "season": "2027-28",
+            "moves": [{"kind": "option_decision", "player": "Option Rookie", "exercise": True},
+                      {"kind": "option_decision", "player": "Option Rookie", "exercise": False}]})
+    finally:
+        con.close()
+    assert decline_then_exercise["pay_before"] - decline_then_exercise["pay_after"] == 6_000_000
+    assert any("contradicts the prior declined decision" in error["error"]
+               for error in decline_then_exercise["errors"])
+    assert exercise_then_decline["pay_after"] == exercise_then_decline["pay_before"]
+    assert any("contradicts the prior exercised decision" in error["error"]
+               for error in exercise_then_decline["errors"])
