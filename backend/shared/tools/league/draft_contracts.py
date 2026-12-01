@@ -17,7 +17,20 @@ def _norm_draft_year(season: str) -> str:
         return s
     m = re.fullmatch(r"((?:19|20)\d\d)-(\d\d)", s)
     if m and int(m.group(2)) == (int(m.group(1)) + 1) % 100:
-        return str(int(m.group(1)) + 1)
+        year = str(int(m.group(1)) + 1)
+    elif re.fullmatch(r"(19|20)\d\d", s):
+        year = s
+    else:
+        year = None
+    if year is not None:
+        from datetime import date
+        latest = date.today().year + 1
+        if int(year) < 2008 or int(year) > latest:
+            raise ValueError(
+                f"draft year {year} is outside coverage: college stats run "
+                f"2008 through {latest} — a year past that has no played "
+                "games, so any rows would be fabricated")
+        return year
     raise ValueError(
         f"could not match {s!r} to a draft year "
         "(use a calendar year like 2025 or a season slug like 2024-25)")
