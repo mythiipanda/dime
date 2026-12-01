@@ -16,10 +16,15 @@ def product_board_seed(payload: dict) -> dict:
     from analyst.boards import seed
     return _stamp_ok(seed(payload))
 
-@tool(description='Read a bounded public warehouse table schema and sample.')
-def product_table_detail(table: str, season: str = '') -> dict:
+@tool(description='Read a bounded public warehouse table schema and paginated sample.')
+def product_table_detail(table: str, season: str = '', offset: int = 0, limit: int = 50) -> dict:
     from analyst.dataset_engine import warehouse_table
-    return _stamp_ok(warehouse_table(table, season))
+    return _stamp_ok(warehouse_table(table, season, offset, limit))
+
+@tool(description='List actual public warehouse tables with schema, units, coverage, source and freshness metadata.')
+def product_warehouse_catalog() -> dict:
+    from analyst.dataset_engine import warehouse_catalog
+    return _stamp_ok(warehouse_catalog())
 
 @tool(description='Read the cached schedule and warehouse team ratings snapshot.')
 def product_home() -> dict:
@@ -1388,7 +1393,7 @@ def product_draft(team: str, season: str = '') -> dict:
 
 def internal_catalogue():
     operations = (product_board_metrics, product_board_fill, product_board_seed, product_save_chat, product_save_run, product_threads, product_runs,
-        product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_home,
+        product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_warehouse_catalog, product_home,
         product_rerun, product_resolve, product_trade, product_trade_partners, product_trade_assets, product_morning, product_debate, product_today,
         product_watchlist, product_watchlist_add, product_watchlist_remove, product_movers, product_briefing,
         product_compare, product_shot_chart, product_draft, product_prospect_compare, product_matchups, product_awards, product_scout_dossier,

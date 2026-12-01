@@ -441,7 +441,7 @@ def _warehouse_cache_key() -> str:
     return str(getattr(store, "DB_PATH", "") or "")
 
 
-def _get_warehouse_schema() -> tuple[list[str], dict[str, dict[str, dict]]]:
+def _get_warehouse_schema(con=None) -> tuple[list[str], dict[str, dict[str, dict]]]:
     now = _time.monotonic()
     at = float(_schema_cache.get("at") or 0.0)
     if (now - at < _SCHEMA_TTL_S and _schema_cache.get("present")
@@ -451,7 +451,9 @@ def _get_warehouse_schema() -> tuple[list[str], dict[str, dict[str, dict]]]:
                 {k: dict(v) for k, v in
                  _schema_cache["cols"].items()})
     _schema_cache_stats["misses"] += 1
-    con = _pkg().store.connect(read_only=True)
+    owns_connection = con is None
+    if con is None:
+        con = _pkg().store.connect(read_only=True)
     try:
         tables = _warehouse_tables(con)
         present = [t for t in _SQL_TABLES if t in tables]
@@ -464,7 +466,8 @@ def _get_warehouse_schema() -> tuple[list[str], dict[str, dict[str, dict]]]:
                 cols[t][row[1]] = {
                     "type": _compact_type(str(row[2])), "unit": unit, "note": note}
     finally:
-        con.close()
+        if owns_connection:
+            con.close()
     _schema_cache["at"] = now
     _schema_cache["db"] = _warehouse_cache_key()
     _schema_cache["present"] = present
