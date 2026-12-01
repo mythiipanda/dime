@@ -1005,6 +1005,21 @@ def _draft_as_of(con, table: str) -> str | None:
     except Exception:
         return None
 
+def _draft_empty_extras(con, tables: set, use: str, available: list) -> dict:
+    out = {"empty_meaning": (
+        f"big boards/mock drafts cover upcoming classes only ({', '.join(available)}); "
+        f"class {use} is a completed or unavailable draft — completed pick history "
+        "lives in silver_hist_draft")}
+    if "silver_hist_draft" in tables and str(use).isdigit():
+        try:
+            n = con.execute("SELECT count(*) FROM silver_hist_draft WHERE SEASON = ?", [int(use)]).fetchone()[0]
+            if n:
+                out["hist_draft_rows"] = n
+        except Exception:
+            pass
+    return out
+
+
 def _draft_board(con, tables: set, season: str) -> dict:
     if "silver_draft_boards" not in tables:
         return {"ok": False, "error": "silver_draft_boards not in warehouse",
@@ -1024,7 +1039,8 @@ def _draft_board(con, tables: set, season: str) -> dict:
     if not board_kind:
         return {"ok": False, "season": use, "board": None, "order_semantics": None, "rows": [],
                 "available_seasons": available, "coverage": {"rows": 0, "stats_matched": 0, "stats_missing": 0},
-                "error": f"no board rows for {use or 'the requested class'}", "provenance": cite}
+                "error": f"no board rows for {use or 'the requested class'}", "provenance": cite,
+                **_draft_empty_extras(con, tables, use, available)}
     base_rows = con.execute(
         'SELECT "ORDER", PLAYER_NAME, POSITION, SCHOOL, PLAYER_SLUG, TEAM_ABBREVIATION, HEIGHT, WEIGHT_LBS, CLASS_YEAR, AGE '
         'FROM silver_draft_boards WHERE _season = ? AND BOARD = ? ORDER BY "ORDER"', [use, board_kind]).fetchall()
