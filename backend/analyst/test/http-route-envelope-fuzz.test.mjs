@@ -313,3 +313,20 @@ test("wave-2 beta surfaces: explorer/notebook/share edge inputs never 500, envel
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+test("oversized bodies yield typed 413 payload_too_large, server healthy after", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const big = JSON.stringify({ team: "BOS", pad: "x".repeat(2_000_000) });
+        const response = await fetch(base + "/api/trade/check", { method: "POST", headers: { "content-type": "application/json" }, body: big });
+        const text = await response.text();
+        assert.equal(response.status, 413, `oversized body must be 413, got ${response.status}`);
+        assert.ok(JSON.stringify(JSON.parse(text).detail).includes("payload_too_large"));
+        const after = await fetch(base + "/api/trade/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ team_a: "BOS" }) });
+        assertEnvelope(after.status, await after.text(), "post-413 server health");
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
