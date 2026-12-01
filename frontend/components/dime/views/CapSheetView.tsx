@@ -845,6 +845,7 @@ export default function CapSheetView({
       {loading && !sheet && (
         <div
           className="mt-4 flex flex-col gap-3 lg:flex-row"
+          role="status"
           aria-label="Loading the cap sheet"
         >
           <div className="min-w-0 flex-1 rounded-[10px] bg-surface p-4 shadow-hairline">

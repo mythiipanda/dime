@@ -946,6 +946,7 @@ export default function TradesView({
           setDragOver(null);
           onPackageDrop(side, event);
         }}
+        role="group"
         aria-label={`${abbr} outgoing package`}
       >
         {pkg.players.length === 0 && pkg.picks.length === 0 ? (
@@ -1033,9 +1034,9 @@ export default function TradesView({
             {abbr} roster{" "}
             {roster?.state === "ready" ? `· ${roster.season}` : ""}
           </div>
-          <div className="max-h-[max(18rem,52vh)] overflow-y-auto">
+          <div className="max-h-[max(18rem,52vh)] overflow-y-auto" role="region" aria-label={`${abbr} roster`} tabIndex={0}>
             {roster?.state === "loading" && (
-              <div className="space-y-2 px-3 py-2" aria-label="loading roster">
+              <div className="space-y-2 px-3 py-2" role="status" aria-label="Loading roster">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <Skeleton key={i} className="h-[20px]" />
                 ))}
