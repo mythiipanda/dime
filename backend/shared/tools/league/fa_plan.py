@@ -5,7 +5,7 @@ from langchain_core.tools import tool
 from ._helpers import (_cap_season_for_fa_year, _owned_connection, _pkg,
                        _warehouse_tables, declare_money)
 from .cap_hold_derivation import CAP_HOLD_CONTRACT, derive_cap_holds, hold_amount
-from .._core import team_error_message
+from .._core import team_error_message, current_class_year
 from ..competitive import _resolve_team_abbr
 
 _FA_COLS = ["PLAYER_NAME", "FA_TYPE", "PRIOR_SALARY", "CAP_HOLD_EST",
@@ -188,7 +188,7 @@ def _fa_plan_row(f: dict[str, Any], cap: int) -> dict[str, Any]:
     "answer keep-vs-renounce questions. Pair with get_free_agents for the "
     "league-wide class and get_cap_scenario for explicit hypothetical "
     "signing amounts."))
-def get_fa_plan(team: str = "", fa_year: str = "2027") -> dict[str, Any]:
+def get_fa_plan(team: str = "", fa_year: str = "") -> dict[str, Any]:
     _pkg()
     raw_team = str(team or "").strip()
     abbr = _resolve_team_abbr(raw_team.upper())
@@ -196,6 +196,7 @@ def get_fa_plan(team: str = "", fa_year: str = "2027") -> dict[str, Any]:
         return {"tool": "get_fa_plan", "ok": False,
                 "error": "team needed" if not raw_team
                          else team_error_message(raw_team)}
+    fa_year = str(fa_year or "").strip() or (current_class_year() or "2027")
     cap_season = _cap_season_for_fa_year(fa_year)
     if cap_season is None:
         return {"tool": "get_fa_plan", "ok": False,
