@@ -888,7 +888,7 @@ export default function CapSheetView({
           aria-busy={loading}
         >
           <div className="min-w-0 flex-1 rounded-[10px] bg-surface shadow-hairline">
-            <div className="flex items-center justify-between px-4 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-3">
               <span className="text-ui font-bold text-ink">
                 {sheet.team} · payroll estimate by season
               </span>

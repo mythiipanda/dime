@@ -163,7 +163,7 @@ test("Morning page renders blocks with provenance and degrades missing tables", 
       next_game: { ok: true, game: { date: "2026-04-13T00:30Z", name: "Utah Jazz at New York Knicks", short_name: "UTAH @ NY", season_type: "Regular Season", opponent: "UTA" }, provenance: { table: "silver_schedule", as_of: "2026-09-10T05:37:42Z" } },
       opponent: { ok: true, row: { team: "Utah Jazz", wins: 22, losses: 60, win_pct: 0.268, playoff_rank: 15, l10: "1-9", conference: "West" }, name: "Utah Jazz", provenance: { table: "silver_standings", as_of: "2026-09-07T20:26:48Z" } },
       standings: { ok: true, row: { team: "New York Knicks", wins: 53, losses: 29, win_pct: 0.646, playoff_rank: 3, l10: "6-4", conference: "East" }, projection: { projected_wins: 44.5, projected_losses: 37.5, make_playoffs_pct: 0.92, win_title_pct: 0.03 }, pace_wins: 53.0, provenance: { table: "silver_standings + silver_preseason_projections", as_of: "2026-09-07T20:26:48Z" } },
-      injuries: { ok: true, rows: [], provenance: { table: "silver_injuries", as_of: null } },
+      injuries: { ok: true, rows: [{ display_name: "New York Knicks", injuries: [{ status: "Day-To-Day", shortComment: "Diawara (finger) didn't play in Friday's game.", athlete: { displayName: "Mohamed Diawara" } }] }], provenance: { table: "silver_injuries", as_of: null } },
       news: { ok: false, rows: [], error: "silver_news not in warehouse", provenance: { table: "silver_news", as_of: null } },
       cap: { ok: true, row: { team: "NYK", payroll: 201332759, room_under_apron2: 5537241, over_tax: true }, meta: { apron1: 178132000, apron2: 206870000 }, provenance: { table: "silver_salaries", as_of: "2026-09-07" } },
     },
@@ -178,6 +178,9 @@ test("Morning page renders blocks with provenance and degrades missing tables", 
     assert.match(host.textContent!, /22-60, West #15/);
     assert.match(host.textContent!, /53 wins pace vs 44\.5 projected/);
     assert.match(host.textContent!, /\$201\.3M/);
+    assert.match(host.textContent!, /Mohamed Diawara/);
+    assert.match(host.textContent!, /Day-To-Day/);
+    assert.doesNotMatch(host.textContent!, /player\s*listed/);
     assert.match(host.textContent!, /silver_news not in warehouse/);
     assert.match(host.textContent!, /silver_scoreboard · as of Sep 11, 2026/);
     assert.match(host.textContent!, /salary|silver_salaries/);
