@@ -93,7 +93,13 @@ jobs:
       - name: Install backend dependencies
         run: pip install -r backend/requirements.txt pytest pytest-xdist hypothesis
       - name: Run backend test suite
-        run: python -m pytest $(ls backend/tests/test_*.py | awk -v n=2 -v i=${{ matrix.shard }} 'NR%n==i') -q -m "not canonical_warehouse" -n 4
+        run: |
+          files=$(for f in backend/tests/test_*.py; do
+            h=$(printf '%s' "$f" | cksum | awk '{print $1}')
+            if [ $((h % 2)) -eq ${{ matrix.shard }} ]; then printf '%s ' "$f"; fi
+          done)
+          echo "shard ${{ matrix.shard }}: $(echo $files | wc -w) files"
+          python -m pytest $files -q -m "not canonical_warehouse" -n 4
   frontend:
     if: github.event_name != 'pull_request' || needs.changes.outputs.frontend == 'true'
     needs: [changes]
