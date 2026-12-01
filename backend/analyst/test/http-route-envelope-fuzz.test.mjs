@@ -59,7 +59,14 @@ const postRoutes = [
     "/api/boards/fill",
     "/api/boards/seed",
     "/api/workspaces",
-    "/api/projects"
+    "/api/projects",
+    "/api/v2/branches",
+    "/api/objects",
+    "/api/objects/garbage-id/pin-share",
+    "/api/objects/garbage-id/rotate-share",
+    "/api/fork",
+    "/api/sql/rerun",
+    "/api/watchlist"
 ];
 
 test("POST routes never 500 and always emit detail envelopes on garbage JSON bodies", async () => {
@@ -383,6 +390,42 @@ test("oversized bodies yield typed 413 payload_too_large, server healthy after",
         assert.ok(JSON.stringify(JSON.parse(text).detail).includes("payload_too_large"));
         const after = await fetch(base + "/api/trade/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ team_a: "BOS" }) });
         assertEnvelope(after.status, await after.text(), "post-413 server health");
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+
+test("chat/stream rejects schema-invalid bodies fast with an error envelope, never a hanging stream", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const invalidBodies = [
+            null, 42, "garbage", [], {}, { q: "" }, { q: "   " },
+            { q: 42 }, { q: null }, { q: "hi", thread: "t-no-client" },
+            { q: "hi", history: [{ role: "system", content: "x" }] },
+            { q: "hi", history: [{ role: "user", content: "" }] },
+            { q: "hi", unknown_key: 1 }
+        ];
+        for (const input of invalidBodies) {
+            const controller = new AbortController();
+            const killer = setTimeout(() => controller.abort(), 8000);
+            let response;
+            try {
+                response = await fetch(base + "/api/v2/chat/stream", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify(input),
+                    signal: controller.signal
+                });
+            } finally {
+                clearTimeout(killer);
+            }
+            const text = await response.text();
+            assertEnvelope(response.status, text, `POST chat/stream ${JSON.stringify(input)}`);
+            assert.notEqual(response.status, 200, `schema-invalid input must never open a stream: ${JSON.stringify(input)}`);
+        }
     } finally {
         server.close();
         rmSync(root, { recursive: true, force: true });
