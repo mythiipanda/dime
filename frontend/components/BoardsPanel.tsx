@@ -19,7 +19,6 @@ import { comparisonObjectIdFromSegment } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
 import { Panel, PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
-import { StatusPill } from "./ds/StatusPill";
 import { TextField } from "./ds/TextField";
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogClose } from "./ui/dialog";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
@@ -190,17 +189,17 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
   if (!boardId) return <div className="workspace-page">
     <PageHeader title="Boards" actions={<Button variant="primary" onClick={() => create(boardTemplates[4])}><Plus size={14} />New board</Button>} />
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h2 className="text-body font-bold">Start with a template</h2><StatusPill dot={false}>Warehouse-backed · no model required</StatusPill></div>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h2 className="text-body font-bold">Start with a template</h2><p className="text-meta text-ink-3">Warehouse-backed. No model required.</p></div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{boardTemplates.map(template => <Panel key={template.id} title={template.title} description={template.summary}><p className="mb-5 text-meta text-ink-3">{template.seed ? `${template.seed.n} players · ${template.columns.length} metrics` : "A blank board"}</p><Button size="sm" onClick={() => create(template)}>Use {template.title}</Button></Panel>)}</div>
     <ComparisonBoardsIndex onOpen={onOpen} />
     <SavedBoards onOpen={onOpen} />
     {notice && <p role="alert" className="mt-5 text-body text-red">{notice}<Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button></p>}
     <p className="mt-6 text-meta leading-relaxed text-ink-3">Boards sync as you edit; this browser controls edit access. Missing values stay visible, and CSV exports keep source citations.</p>
   </div>;
-  if (!board) return <div className="workspace-page"><PageHeader eyebrow="Local research" title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
+  if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
   return <div className="workspace-page">
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><StatusPill dot={false}>{boardsArePersistent() ? "Synced server-side" : "Storage unavailable · session only"}</StatusPill></div>
-    <PageHeader eyebrow="Player board" title={board.title} description={`${board.rows.length} players · ${board.columns.length} metrics · every filled value links to evidence`} />
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><p className="text-meta text-ink-3">{boardsArePersistent() ? "Synced" : "Storage unavailable. Session only."}</p></div>
+    <PageHeader title={board.title} description={`${board.rows.length} players · ${board.columns.length} metrics · every filled value links to evidence`} />
     <div className="mb-6 flex flex-wrap items-end justify-between gap-5"><div className="w-full max-w-sm"><label htmlFor="board-title" className="mb-2 block text-meta text-ink-3">Board title</label><TextField id="board-title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} /></div>
       <div><p className="mb-2 text-meta text-ink-3">Season</p><SegmentedControl label="Board season" options={[...new Set([board.season, "2025-26", "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
     </div>

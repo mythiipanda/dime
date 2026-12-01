@@ -47,7 +47,7 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
   return (
     <section className={`rounded-xl bg-surface p-5 ${wide ? "sm:col-span-2 xl:col-span-4" : ""}`}>
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className=" text-meta uppercase tracking-wider text-ink-3">{title}</h3>
+        <h3 className="text-ui font-bold text-ink">{title}</h3>
         {artifact && <PinButton artifact={artifact} />}
       </div>
       {children}
@@ -307,8 +307,8 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             {onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "compare", summary: `compare ${players.map(p => p.name).join(" vs ")}`, entities: { players: players.map(p => ({ name: p.name, season: p.season })) } })}>Ask Dime to compare</Button>}
             <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>
             <PinButton artifact={pinArtifact()} />
-            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(false)}>Report (.md)</Button>
-            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(true)}>Report (PDF)</Button>
+            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(false)}>Export Markdown</Button>
+            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(true)}>Export PDF</Button>
           </div>
         )}
       </div>
@@ -323,7 +323,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         <PlayerSearch onPick={addPick} disabled={picks.length >= 4} />
       </div>
 
-      {picks.length < 2 && <p className="rounded-xl border border-dashed border-line-strong bg-inset px-5 py-10 text-center text-ui text-ink-3">Add at least two players to compare.</p>}
+      {picks.length < 2 && <p className="rounded-xl bg-inset px-5 py-10 text-center text-ui text-ink-3">Add at least two players to compare.</p>}
       {loading && picks.length >= 2 && !data && (
         <div role="status" aria-label="Loading the comparison" className="space-y-4">
           <div className={`grid items-stretch gap-4 ${picks.length === 2 ? "sm:grid-cols-2" : picks.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
@@ -380,7 +380,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             {players.some(player => !player.season_line.ok) && <p className="mt-2 text-meta text-ink-3">{players.filter(player => !player.season_line.ok).map(player => `${player.name}: ${player.season_line.error}`).join(" · ")}</p>}
           </Section>
 
-          <Section title="Impact & rank" cite={impactCite}>
+          <Section title="Impact and rank" cite={impactCite}>
             <div className="space-y-3">
               {players.map(player => (
                 <div key={player.player_id} className="text-meta">
