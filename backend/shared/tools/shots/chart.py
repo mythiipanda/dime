@@ -96,7 +96,7 @@ def _zones_for(con: Any, where: str, params: list[object]) -> dict[str, dict[str
         if att <= 0:
             continue
         makes = int(r["makes"] or 0)
-        out[(r["region"], str(r["zone"]))] = {
+        out[r["region"] + "\x1f" + str(r["zone"])] = {
             "zone": r["zone"],
             "x": round(float(r["cx"] or 0), 1),
             "y": round(float(r["cy"] or 0), 1),
@@ -234,14 +234,16 @@ def get_shot_chart(
                 "note": empty_note,
             }
         league_by_region: dict[str, dict[str, Any]] = {}
-        for (lregion, _lzone), lz in league.items():
+        for lkey, lz in league.items():
+            lregion = lkey.split("\x1f")[0]
             agg = league_by_region.setdefault(lregion, {"att": 0, "makes": 0})
             agg["att"] += lz["att"]
             agg["makes"] += lz["makes"]
         for agg in league_by_region.values():
             agg["pct"] = round(100.0 * agg["makes"] / agg["att"], 1) if agg["att"] else 0.0
         out = []
-        for (region, _zone), z in sorted(zones.items(), key=lambda kv: (-kv[1]["att"], kv[0][0], kv[0][1])):
+        for zkey, z in sorted(zones.items(), key=lambda kv: (-kv[1]["att"], kv[0])):
+            region = zkey.split("\x1f")[0]
             lg = league_by_region.get(region)
             league_pct = round(lg["pct"], 1) if lg else None
             out.append({
