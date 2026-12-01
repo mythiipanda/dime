@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import fc from "fast-check";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createAnalyst } from "../dist/analyst.js";
+import { createProductServer } from "../dist/http.js";
+
+function fixture() {
+    const root = mkdtempSync(join(tmpdir(), "dime-envelope-fuzz-"));
+    const env = { ...process.env, DIME_CONVERSATION_STORE: join(root, "chat.sqlite"), DIME_PROJECT_STORE: join(root, "projects.sqlite"), DIME_WORKSPACE_STORE: join(root, "workspaces.sqlite") };
+    const analyst = createAnalyst({ env, resolveModel: () => { throw new Error("No provider required"); }, saveChat: async () => {}, saveRun: async () => {} });
+    const data = { close: async () => {}, call: async () => ({ ok: true }) };
+    const server = createProductServer({ env, data, analyst, manifest: {} });
+    return { server, root };
+}
+
+async function listen(server) {
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    return `http://127.0.0.1:${server.address().port}`;
+}
+
+function assertEnvelope(status, rawText, label) {
+    assert.ok(status !== 500, `${label}: status ${status} must never be 500; body: ${rawText.slice(0, 140)}`);
+    assert.ok(!/\n\s+at\s+\S+\s+\(/.test(rawText), `${label}: stack frame leaked into response body`);
+    assert.ok(!/node:internal/.test(rawText), `${label}: internal path leaked into response body`);
+    if (status >= 400) {
+        const parsed = JSON.parse(rawText);
+        assert.ok("detail" in parsed, `${label}: error envelope missing detail key (status ${status})`);
+    }
+}
+
+const garbageJson = fc.oneof(
+    { depthFactor: 0.3, maxDepth: 4 },
+    fc.constant(null),
+    fc.integer(),
+    fc.double({ noNaN: false }),
+    fc.boolean(),
+    fc.string({ maxLength: 300 }),
+    fc.constant(""),
+    fc.constant("\0\0"),
+    fc.constant("💯".repeat(100)),
+    fc.array(fc.oneof(fc.string(), fc.constant(null), fc.integer()), { maxLength: 10 }),
+    fc.dictionary(fc.string({ maxLength: 12 }), fc.oneof(fc.string({ maxLength: 60 }), fc.constant(null), fc.integer(), fc.boolean(), fc.array(fc.integer(), { maxLength: 4 })), { maxKeys: 8 }),
+    fc.constant({ team: null }), fc.constant({ team: 42 }), fc.constant({ team: [] }),
+    fc.constant({ legs: "not-an-array" }),
+    fc.constant({ moves: [null, null] }),
+    fc.constant({ team: "BOS", moves: "x" }),
+    fc.constant({ __proto__: { team: "BOS" }, team: "ok" })
+);
+
+const postRoutes = [
+    "/api/cap/projection",
+    "/api/cap/scenario",
+    "/api/trade/check",
+    "/api/trade/legs",
+    "/api/trade/partners",
+    "/api/boards/fill",
+    "/api/boards/seed",
+    "/api/workspaces",
+    "/api/projects"
+];
+
+test("POST routes never 500 and always emit detail envelopes on garbage JSON bodies", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        for (const route of postRoutes) {
+            await fc.assert(fc.asyncProperty(garbageJson, async (input) => {
+                const response = await fetch(base + route, {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify(input)
+                });
+                const text = await response.text();
+                assertEnvelope(response.status, text, `POST ${route}`);
+            }), { numRuns: 25 });
+        }
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("malformed JSON bodies yield 422 json_invalid, never 500", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const malformed = fc.oneof(
+            fc.constant("{"),
+            fc.constant('{"team":'),
+            fc.constant('{"team":"BOS",}'),
+            fc.constant("[1,2"),
+            fc.constant("not json at all"),
+            fc.constant('{"a": "b"} trailing'),
+            fc.string({ minLength: 1, maxLength: 40 }).filter(s => { try { JSON.parse(s); return false; } catch { return true; } })
+        );
+        for (const route of ["/api/cap/projection", "/api/trade/check",
+    "/api/trade/legs", "/api/projects"]) {
+            await fc.assert(fc.asyncProperty(malformed, async (raw) => {
+                const response = await fetch(base + route, {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: raw
+                });
+                const text = await response.text();
+                assertEnvelope(response.status, text, `malformed ${route}`);
+                assert.equal(response.status, 422, `malformed JSON must be 422 on ${route}, got ${response.status}`);
+            }), { numRuns: 15 });
+        }
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("GET path params with adversarial segments never 500", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const segment = fc.oneof(
+            fc.string({ maxLength: 60 }),
+            fc.constant(".."),
+            fc.constant("%2e%2e"),
+            fc.constant("a".repeat(500)),
+            fc.constant("💯💯"),
+            fc.constant("'; DROP TABLE silver_salaries;--"),
+            fc.constant("\0")
+        );
+        for (const route of ["/api/warehouse/tables/", "/api/datasets/"]) {
+            await fc.assert(fc.asyncProperty(segment, async (seg) => {
+                const response = await fetch(base + route + encodeURIComponent(seg));
+                const text = await response.text();
+                assertEnvelope(response.status, text, `GET ${route}${seg.slice(0, 20)}`);
+            }), { numRuns: 20 });
+        }
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("wrong-method on existing routes yields 405 JSON envelope, unknown paths 404", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        for (const method of ["DELETE", "PUT", "PATCH"]) {
+            const response = await fetch(base + "/api/health", { method });
+            const text = await response.text();
+            assert.equal(response.status, 405, `${method} /api/health`);
+            assertEnvelope(response.status, text, `${method} /api/health`);
+        }
+        const missing = await fetch(base + "/api/definitely-not-a-route");
+        assert.equal(missing.status, 404);
+        assertEnvelope(missing.status, await missing.text(), "GET unknown");
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("trade assets query params with adversarial values never 500", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const param = fc.oneof(
+            fc.string({ maxLength: 80 }),
+            fc.constant(""),
+            fc.constant("BOS"),
+            fc.constant("💯"),
+            fc.constant("x".repeat(2000)),
+            fc.constant("\0\0")
+        );
+        await fc.assert(fc.asyncProperty(param, param, async (team, season) => {
+            const response = await fetch(base + "/api/trade/assets?team=" + encodeURIComponent(team) + "&season=" + encodeURIComponent(season));
+            const text = await response.text();
+            assertEnvelope(response.status, text, `trade/assets team=${team.slice(0, 12)}`);
+        }), { numRuns: 25 });
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});

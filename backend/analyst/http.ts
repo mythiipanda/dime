@@ -158,7 +158,7 @@ export function createProductServer(options: {
     route("GET", /^\/api\/datasets\/freshness$/, async ({ res }) => json(res, await data.call("product_freshness", {})));
     route("GET", /^\/api\/home$/, async ({ res }) => json(res, await data.call("product_home", {})));
     route("GET", /^\/api\/warehouse\/tables\/([^/]+)$/, async ({ res, url, params }) => {
-        if (!/^silver_[a-z0-9_]+$/.test(params[0])) { json(res, { ok: false, error: "Table not found" }, 404); return; }
+        if (!/^silver_[a-z0-9_]+$/.test(params[0])) { json(res, { ok: false, error: "Table not found", detail: [{ type: "not_found", loc: ["table", params[0]], msg: "warehouse tables are silver_* snake_case", url: "" }] }, 404); return; }
         const result = await data.call("product_table_detail", { table: params[0], season: url.searchParams.get("season") ?? "" });
         json(res, result, result.ok ? 200 : 404);
     });
