@@ -1,3 +1,4 @@
+import math
 import sys
 from typing import Any
 
@@ -244,7 +245,10 @@ def _wowy_result(
     both_on = next((row for row in rows if row["split"] == "Both ON"), None)
     net_rating = both_on.get("net_rating") if both_on is not None else None
     net_text = f"{net_rating:+.1f}" if net_rating is not None else "N/A"
-    minutes = both_on["minutes"] if both_on else 0
+    raw_minutes = both_on["minutes"] if both_on else 0
+    minutes = (round(float(raw_minutes), 1)
+               if isinstance(raw_minutes, (int, float)) and math.isfinite(float(raw_minutes))
+               else 0)
     meta: dict[str, Any] = {"source": table, "season": season, "team": tabbr}
     if table != "silver_lineups":
         meta["minutes_note"] = "minutes are clock minutes from the warehouse lineup table"
