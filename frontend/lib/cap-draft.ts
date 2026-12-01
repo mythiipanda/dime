@@ -65,7 +65,10 @@ export async function syncCapDraft(team: string, season: string, moves: Scenario
   const payload = payloadFor(team, season, moves, groups, basis);
   if (existing) {
     const updated = await updateObject(existing, { payload });
-    if (updated) return true;
+    if (updated) {
+      retainMapping(team, season, existing);
+      return true;
+    }
     clearMapping(team, season);
   }
   try {

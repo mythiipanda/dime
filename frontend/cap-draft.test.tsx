@@ -149,3 +149,21 @@ test("latest edited future-season draft is the reload bootstrap while exact seas
     globalThis.fetch = previousFetch;
   }
 });
+
+
+test("successful edits refresh the latest-season bootstrap marker", async () => {
+  freshDom();
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ ok: true });
+  try {
+    const { syncCapDraft } = await import("./lib/cap-draft");
+    window.localStorage.setItem("dime_cap_draft:BOS:2029-30", "obj-future");
+    window.localStorage.setItem("dime_object_token:obj-future", "ot");
+    window.localStorage.setItem("dime_cap_last:BOS", "2026-27");
+    const moves = [{ kind: "option_decision" as const, player: "Future Option", season: "2029-30", exercise: false }];
+    assert.equal(await syncCapDraft("BOS", "2029-30", moves), true);
+    assert.equal(window.localStorage.getItem("dime_cap_last:BOS"), "2029-30");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
