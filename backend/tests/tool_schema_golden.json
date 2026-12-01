@@ -4250,7 +4250,7 @@
     },
     "get_award_race": {
       "name": "get_award_race",
-      "description": "Award race top 5 for MVP/DPOY/ROY/6MOY.\n\nThe formula is computed from warehouse stats only and listed in meta.",
+      "description": "Award race top 5 for MVP/DPOY/ROY/6MOY/MIP.\n\nThe formula is computed from warehouse stats only and listed in meta.",
       "args_schema": {
         "properties": {
           "award": {

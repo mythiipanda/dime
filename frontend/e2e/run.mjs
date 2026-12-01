@@ -113,8 +113,8 @@ async function main() {
   const envFile = path.join(backendRoot, ".env");
   const secrets = existsSync(envFile) ? parseDotEnv(await readFile(envFile, "utf8")) : {};
   const backendEnv = {
-    ...process.env,
     ...secrets,
+    ...process.env,
     PORT: String(backendPort),
     DIME_WAREHOUSE: warehouse,
     DIME_STATE_DB: path.join(runtimeRoot, "state.duckdb"),

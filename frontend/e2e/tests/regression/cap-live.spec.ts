@@ -19,8 +19,8 @@ test("live cap sheet loads warehouse data and reprices an option", async ({ page
   const optionButton = page.locator("button[title$='in the scenario']").first();
   await expect(optionButton).toBeVisible();
   await optionButton.click();
-  await expect(page.getByText(/evaluation season/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+  await expect(page.getByText(/evaluation season/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share scenario", exact: true })).toBeVisible();
   await settle(page);
   await evidenceShot(page, testInfo, "cap-live-option");
 });
