@@ -54,12 +54,12 @@ function AddLineupEntity({ disabled, season, onAdd }: { disabled: boolean; seaso
     return () => { active = false; clearTimeout(timeout); };
   }, [query, season, team]);
   return <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button size="sm" disabled={disabled}><Plus size={14} />Add lineup</Button></PopoverTrigger>
-    <PopoverContent align="start" aria-label="Add a compared lineup" className="w-96 bg-surface text-ink">
-      <div className="grid gap-3 p-1">
-        <TextField autoFocus aria-label="Search lineup players" placeholder="Gobert, Edwards…" value={query} onChange={event => setQuery(event.target.value)} />
-        <TextField aria-label="Team filter" placeholder="Team (optional, MIN)" value={team} maxLength={3} onChange={event => setTeam(event.target.value.toUpperCase())} />
+    <PopoverContent align="start" aria-label="Add a compared lineup" className="w-96 rounded-2xl border-line-strong bg-surface p-2 text-ink">
+      <div className="grid gap-2 p-1 sm:grid-cols-[minmax(0,1fr)_7rem]">
+        <label className="grid gap-1 text-meta font-bold text-ink" htmlFor="lineup-player-search">Players<TextField id="lineup-player-search" autoFocus aria-label="Search lineup players" placeholder="Gobert, Edwards…" value={query} onChange={event => setQuery(event.target.value)} /></label>
+        <label className="grid gap-1 text-meta font-bold text-ink" htmlFor="lineup-team-filter">Team<TextField id="lineup-team-filter" aria-label="Team filter" placeholder="MIN" value={team} maxLength={3} onChange={event => setTeam(event.target.value.toUpperCase())} /></label>
       </div>
-      <div aria-live="polite" className="max-h-72 overflow-auto">{loading ? <p className="p-3 text-meta text-ink-3">Searching warehouse lineups…</p> : error ? <p role="alert" className="p-3 text-meta text-red">Lineup search is unavailable.</p> : rows.length ? rows.map(row => <Button key={row.group_id} variant="quiet" className="h-auto w-full justify-start py-2 text-left" onClick={() => { onAdd(row); setOpen(false); }}><span><span className="block font-bold">{row.group_name}</span><span className="mt-1 block text-meta text-ink-3">{row.team_abbreviation} · {row.min.toFixed(0)} minutes · net {row.net_rating == null ? "-" : `${row.net_rating > 0 ? "+" : ""}${row.net_rating.toFixed(1)}`}</span></span></Button>) : <p className="p-3 text-meta text-ink-3">No regular-season advanced lineup rows match.</p>}</div>
+      <div aria-live="polite" className="max-h-72 overflow-auto">{loading ? <p className="p-3 text-meta text-ink-3">Searching warehouse lineups…</p> : error ? <p role="alert" className="p-3 text-meta text-red">Lineup search is unavailable.</p> : rows.length ? rows.map(row => <Button key={row.group_id} variant="quiet" className="h-auto w-full justify-start rounded-lg px-3 py-2 text-left" onClick={() => { onAdd(row); setOpen(false); }}><span><span className="block font-bold leading-snug">{row.group_name}</span><span className="mt-1 block text-meta tabular-nums text-ink-3">{row.team_abbreviation} · {row.min.toFixed(0)} minutes · net {row.net_rating == null ? "-" : `${row.net_rating > 0 ? "+" : ""}${row.net_rating.toFixed(1)}`}</span></span></Button>) : <p className="p-3 text-meta text-ink-3">No regular-season advanced lineup rows match.</p>}</div>
     </PopoverContent>
   </Popover>;
 }
