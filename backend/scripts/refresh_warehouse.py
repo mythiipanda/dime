@@ -2473,6 +2473,34 @@ def check_freshness(warehouse: Path, season: str) -> tuple[bool, list[str]]:
         con.close()
 
 
+def prune_stale_refresh_dirs(max_age_s: float = 48 * 3600,
+                             exclude: Path | None = None) -> list[Path]:
+    import tempfile as _tf
+    root = Path(_tf.gettempdir())
+    now = time.time()
+    pruned: list[Path] = []
+    for child in sorted(root.glob("dime-refresh-*")):
+        if not child.is_dir():
+            continue
+        if exclude is not None and child.resolve() == exclude.resolve():
+            continue
+        try:
+            age = now - child.stat().st_mtime
+        except OSError:
+            continue
+        if age < max_age_s:
+            continue
+        try:
+            shutil.rmtree(child)
+            pruned.append(child)
+        except OSError:
+            continue
+    if pruned:
+        print(f"pruned {len(pruned)} stale refresh workdir(s) older than "
+              f"{max_age_s / 3600:.0f}h: {', '.join(c.name for c in pruned)}")
+    return pruned
+
+
 def rollback_copy(warehouse: Path, backup: Path) -> None:
     shutil.copy2(backup, warehouse)
     print(f"rollback: restored {backup} over {warehouse}")
@@ -2575,9 +2603,11 @@ def main(argv: list[str] | None = None) -> int:
                   "above or wait out the outage, then rerun")
             return 8
 
+    auto_workdir = not args.work_dir
     work_dir = (Path(args.work_dir).expanduser().resolve() if args.work_dir
                 else Path(tempfile.mkdtemp(prefix="dime-refresh-")))
     work_dir.mkdir(parents=True, exist_ok=True)
+    prune_stale_refresh_dirs(exclude=work_dir)
     token = os.environ.get("HF_TOKEN")
     only = {s.strip() for s in args.seeders.split(",") if s.strip()} or None
     fingerprint = checkpoint_fingerprint(args.dataset, args.season, only,
@@ -2756,7 +2786,15 @@ def main(argv: list[str] | None = None) -> int:
         print("FAILED: declared tables missing both current and completed "
               "seasons; fresh data WAS published, stale tables named above")
         return 6
-    print("rollback copy kept at", backup)
+    if auto_workdir and not args.dry_run and verdict.get("commit"):
+        try:
+            shutil.rmtree(work_dir)
+            print(f"auto workdir cleaned after successful publish: {work_dir}")
+        except OSError as exc:
+            print(f"warning: workdir cleanup failed ({exc}); "
+                  f"pruned automatically after 48h")
+    else:
+        print("rollback copy kept at", backup)
     return 0
 
 
