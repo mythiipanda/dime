@@ -5,7 +5,7 @@ from langchain_core.tools import tool
 
 from .. import store as _store
 
-_TABLE = "silver_possessions"
+_TABLE = "silver_hist_pbp"
 
 
 def _valid_game_id(raw: object) -> str:
@@ -70,11 +70,13 @@ def _no_coverage(game_id: str) -> dict[str, Any]:
 
 
 def _slim(row: dict) -> dict[str, Any]:
-    try:
-        events = json.loads(str(row.get("events") or "[]"))
-        if not isinstance(events, list):
+    events = row.get("events")
+    if isinstance(events, str):
+        try:
+            events = json.loads(events or "[]")
+        except (TypeError, ValueError):
             events = []
-    except (TypeError, ValueError):
+    if not isinstance(events, list):
         events = []
     return {
         "possession_number": int(row["possession_number"]),
@@ -122,7 +124,17 @@ def get_possession_log(game_id: str = "", period: int | None = None,
     frame = _store.read_frame(_TABLE, "game_id = ?", [gid])
     if frame is None or frame.height == 0:
         return _no_coverage(gid)
-    raw = sorted(frame.to_dicts(), key=lambda r: int(r["possession_number"]))
+    game_season = str(frame.to_dicts()[0].get("_season") or "")
+    from shared.possessions import derive_game_log
+
+    derived, note = derive_game_log(frame.to_dicts(), gid)
+    if not derived:
+        return {"tool": "get_possession_log", "ok": False, "rows": [],
+                "error": f"Possession derivation failed for game {gid}: {note}",
+                "meta": {"source": f"warehouse:{_TABLE}",
+                         "game_id": gid,
+                         "deterministic_answer": note}}
+    raw = sorted(derived, key=lambda r: int(r["possession_number"]))
     if wanted_period is not None:
         raw = [r for r in raw if int(r["period"]) == wanted_period]
     if window is not None:
@@ -140,8 +152,8 @@ def get_possession_log(game_id: str = "", period: int | None = None,
                                  "the given filters.",
                          **_store.warehouse_identity()}}
     last = rows[-1]
-    meta: dict[str, Any] = {"source": f"warehouse:{_TABLE}",
-                            "season": str(raw[0].get("_season") or ""),
+    meta: dict[str, Any] = {"source": f"warehouse:{_TABLE} (derived on demand)",
+                            "season": game_season,
                             "game_id": gid,
                             "possessions": len(rows),
                             "period": wanted_period,
