@@ -5,7 +5,7 @@ from langchain_core.tools import tool
 from ._helpers import (_cap_season_for_fa_year, _owned_connection, _pkg,
                        _warehouse_tables, declare_money)
 from .cap_hold_derivation import CAP_HOLD_CONTRACT, derive_cap_holds, hold_amount
-from .._core import team_error_message
+from .._core import team_error_message, current_class_year
 from ..competitive import _resolve_team_abbr
 
 _FA_COLS = ["PLAYER_NAME", "TEAM", "FA_TYPE", "PRIOR_SALARY",
@@ -84,13 +84,14 @@ def _enrich_cap_room(cap_room: list[dict], hold_rows: list[dict]) -> None:
     "this from get_cap_ledger, which only shows one team's current "
     "committed salary. For one team's keep-vs-renounce decision tree use "
     "get_fa_plan; for hypothetical signing amounts use get_cap_scenario."))
-def get_free_agents(team: str = "", fa_year: str = "2027") -> dict[str, Any]:
+def get_free_agents(team: str = "", fa_year: str = "") -> dict[str, Any]:
     _pkg()
     raw_team = str(team or "").strip()
     abbr = _resolve_team_abbr(raw_team.upper()) if raw_team else ""
     if raw_team and not abbr:
         return {"tool": "get_free_agents", "ok": False,
                 "error": team_error_message(raw_team)}
+    fa_year = str(fa_year or "").strip() or (current_class_year() or "2027")
     cap_season = _cap_season_for_fa_year(fa_year)
     if cap_season is None:
         return {"tool": "get_free_agents", "ok": False,

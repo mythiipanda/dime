@@ -6,6 +6,7 @@ from langchain_core.tools import tool
 
 from ._helpers import _owned_connection, _pkg, _warehouse_tables
 from .draft_contracts import _norm_draft_year
+from .._core import current_class_year
 
 
 def _norm(s: object) -> str:
@@ -111,17 +112,17 @@ def _combine_comps(con, position: str, height_in: float | None,
     "Prospect lookup for the upcoming draft: public big-board/mock "
     "placement, current college production stats, pick-slot comps from "
     "historical drafts, and nearest historical combine measurables. "
-    "Player name; draft_year defaults to the current class (2027). "
+    "Player name; draft_year defaults to the current class. "
     "Warehouse only; refresh with seed_prospects.py. International "
     "prospects carry board/physical data without college stats."))
-def get_prospect(player: str = "", draft_year: str = "2027",
+def get_prospect(player: str = "", draft_year: str = "",
                  position: str = "") -> dict[str, Any]:
     _pkg()
     name = str(player or "").strip()
     if not name:
         return {"tool": "get_prospect", "ok": False, "error": "player needed"}
     try:
-        year = _norm_draft_year(str(draft_year or "2027"))
+        year = _norm_draft_year(str(draft_year or current_class_year() or "2027"))
     except ValueError as exc:
         return {"tool": "get_prospect", "ok": False, "error": str(exc)}
     key = _norm(name)

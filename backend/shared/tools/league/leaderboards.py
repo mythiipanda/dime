@@ -238,7 +238,11 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
     season = str(pkg.resolve_season(season) or "").strip() or pkg.resolve_season(None)
     today = datetime.now(timezone.utc).date().isoformat()
-    con = pkg.store.connect(read_only=True)
+    try:
+        con = pkg.store.connect(read_only=False)
+    except Exception as exc:
+        return {"tool": "snapshot_leaderboard", "ok": False,
+                "error": f"warehouse not writable in this runtime: {exc}"}
     try:
         with pkg.store.write_guard():
             _ensure_leaderboard_snapshots(con)

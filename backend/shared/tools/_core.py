@@ -94,6 +94,16 @@ def current_season(today: object = None) -> str | None:
     return f"{start}-{(start + 1) % 100:02d}"
 
 
+def current_class_year(today: object = None) -> str | None:
+    season = current_season(today)
+    if not season:
+        return None
+    try:
+        return str(int(str(season)[:4]) + 1)
+    except (TypeError, ValueError):
+        return None
+
+
 def calendar_last_completed_season(today: object = None) -> str | None:
     if today is None:
         import datetime as _dt
