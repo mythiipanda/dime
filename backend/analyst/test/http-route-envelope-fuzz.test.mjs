@@ -182,3 +182,59 @@ test("trade assets query params with adversarial values never 500", async () => 
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+test("non-empty malformed season yields exactly 422 detail envelope on product GET routes", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const routes = ["/api/cap/sheet?team=BOS", "/api/trade/assets?team=BOS",
+            "/api/draft?team=BOS", "/api/morning?team=BOS", "/api/compare?players=a,b",
+            "/api/movers", "/api/briefing", "/api/today", "/api/matchups", "/api/awards",
+            "/api/scout-dossier?team=BOS"];
+        for (const route of routes) {
+            const response = await fetch(base + route + (route.includes("?") ? "&" : "?") + "season=garbage");
+            const text = await response.text();
+            assert.equal(response.status, 422, `${route}: malformed season must be 422, got ${response.status}: ${text.slice(0, 120)}`);
+            assertEnvelope(response.status, text, `season ${route}`);
+            const parsed = JSON.parse(text);
+            assert.ok(JSON.stringify(parsed.detail).includes("season_format"), `${route}: detail must name season_format`);
+        }
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("well-formed and empty seasons pass through to the data layer on product GET routes", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        for (const season of ["2025-26", "1998-99", ""]) {
+            const response = await fetch(base + "/api/cap/sheet?team=BOS&season=" + season);
+            assert.equal(response.status, 200, `season '${season}' must reach the data layer, got ${response.status}`);
+        }
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("era-comps numeric params reject non-integers with 422, never NaN passthrough", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        for (const bad of ["abc", "1.5.2", "NaN", "", "💯"]) {
+            const response = await fetch(base + "/api/history/era-comps?player_id=" + encodeURIComponent(bad));
+            const text = await response.text();
+            assert.equal(response.status, 422, `player_id='${bad}' must be 422, got ${response.status}`);
+            assertEnvelope(response.status, text, `era-comps player_id=${bad}`);
+        }
+        for (const bad of ["abc", "0", "26", "-3"]) {
+            const response = await fetch(base + "/api/history/era-comps?k=" + encodeURIComponent(bad));
+            assert.equal(response.status, 422, `k='${bad}' must be 422, got ${response.status}`);
+        }
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
