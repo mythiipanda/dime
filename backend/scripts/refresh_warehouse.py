@@ -1178,6 +1178,38 @@ def check_referential_range_invariants(con) -> list[str]:
 
 
 
+def check_boxscore_coverage_invariants(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "silver_boxscores" not in present or "silver_hist_shots" not in present:
+        return problems
+    box_cols = {r[0] for r in con.execute('DESCRIBE "silver_boxscores"').fetchall()}
+    shot_cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_shots"').fetchall()}
+    if "GAME_ID" not in box_cols or "game_id" not in shot_cols:
+        return problems
+    rows = con.execute(
+        "SELECT b._season, b.games, s.games FROM "
+        "(SELECT _season, COUNT(DISTINCT GAME_ID) games FROM silver_boxscores "
+        "GROUP BY 1) b JOIN "
+        "(SELECT _season, COUNT(DISTINCT game_id) games FROM silver_hist_shots "
+        "GROUP BY 1) s ON b._season = s._season").fetchall()
+    from shared.tools._core import current_season
+    in_flight = current_season() or ""
+    for season, box_games, shot_games in rows:
+        if season == in_flight:
+            continue
+        if not shot_games:
+            continue
+        ratio = box_games / shot_games
+        if ratio < 0.9:
+            problems.append(
+                f"silver_boxscores: only {box_games}/{shot_games} games "
+                f"for {season} ({ratio:.0%} of shot-coverage) — "
+                "season-rollover backfill gap; run backfill.py for the "
+                "missing tail before publish")
+    return problems
+
+
 def check_shot_geometry_invariants(con) -> list[str]:
     problems: list[str] = []
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
@@ -2197,6 +2229,7 @@ def check_invariants(warehouse: Path,
         problems.extend(check_referential_range_invariants(con))
         problems.extend(check_shot_combine_contract_invariants(con))
         problems.extend(check_shot_geometry_invariants(con))
+        problems.extend(check_boxscore_coverage_invariants(con))
 
         from totals_consistency import (
             check_player_min_consistency,
