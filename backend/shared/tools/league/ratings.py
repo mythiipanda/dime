@@ -718,10 +718,10 @@ def get_player_risers(season: str | None = None, n: int = 10) -> dict[str, Any]:
             return {"tool": "get_player_risers", "ok": False,
                     "error": "player gamelogs empty"}
         rows = con.execute(
-            "SELECT g._entity, g.GAME_DATE, g.PTS, g.FG_PCT, g.FG3_PCT"
+            "SELECT g.Player_ID, g.GAME_DATE, g.PTS, g.FG_PCT, g.FG3_PCT"
             " FROM silver_player_gamelogs g"
             " WHERE g._season = ? AND " + canonical_gamelog_sql("g.Game_ID") +
-            " ORDER BY g._entity,"
+            " ORDER BY g.Player_ID,"
             " strptime(g.GAME_DATE, '%b %d, %Y')",
             [season]).fetchall()
         names = {}
@@ -746,10 +746,10 @@ def get_player_risers(season: str | None = None, n: int = 10) -> dict[str, Any]:
         return {"tool": "get_player_risers", "ok": False,
                 "error": f"no player games for {season}"}
     by_player: dict[str, list] = {}
-    for ent, _d, pts, fg, fg3 in rows:
+    for pid, _d, pts, fg, fg3 in rows:
         if pts is None:
             continue
-        by_player.setdefault(ent, []).append((pts, fg, fg3))
+        by_player.setdefault(f"player:{pid}", []).append((pts, fg, fg3))
     table = []
     for ent, games in by_player.items():
         if len(games) < 25:

@@ -6,7 +6,7 @@ from langchain_core.tools import tool
 
 from .. import store
 from ..sources import nba_stats
-from ._core import (TTL_GAMELOG, _warehouse_or_live, canonical_gamelog_sql, clamp_season, clamp_stat, coerce_player_id, resolve_season)
+from ._core import (TTL_GAMELOG, _warehouse_or_live, clamp_season, clamp_stat, coerce_player_id, player_gamelog_where, resolve_season)
 from .league._helpers import _warehouse_tables
 
 VERDICT_RULES = [
@@ -234,8 +234,8 @@ def _load_gamelogs(player: str, season: str
     pid = coerce_player_id(player)
     rows, meta = _warehouse_or_live(
         "silver_player_gamelogs",
-        "_season = ? AND _entity = ? AND " + canonical_gamelog_sql(),
-        [season, f"player:{pid}"],
+        player_gamelog_where(),
+        [season, pid],
         lambda: nba_stats.player_gamelog(pid, season), season,
         entity=f"player:{pid}", ttl_s=TTL_GAMELOG, limit=600,
     )

@@ -4,7 +4,7 @@ from typing import Any
 
 from langchain_core.tools import tool
 
-from ._core import clamp_season, coerce_team_id, is_past_game_date, resolve_season, team_error_message
+from ._core import canonical_gamelog_sql, clamp_season, coerce_team_id, is_past_game_date, resolve_season, team_error_message
 
 def _abbrev(who: str) -> str:
     try:
@@ -324,8 +324,9 @@ def _xfactor_card(leaders: list[dict[str, Any]], season: str) -> dict[str, Any]:
             try:
                 grows = con.execute(
                     "SELECT GAME_DATE, PTS FROM silver_player_gamelogs"
-                    " WHERE _season = ? AND _entity = ?",
-                    [season, f"player:{lead['player_id']}"],
+                    " WHERE _season = ? AND Player_ID = ? AND "
+                    + canonical_gamelog_sql(),
+                    [season, lead['player_id']],
                 ).fetchall()
             except Exception:
                 grows = []

@@ -840,6 +840,9 @@ def canonical_gamelog_sql(column: str = "Game_ID") -> str:
     return f"substring({column}, 1, 3) = '{REGULAR_SEASON_GAME_PREFIX}'"
 
 
+def player_gamelog_where() -> str:
+    return "_season = ? AND Player_ID = ? AND " + canonical_gamelog_sql()
+
 def is_scope_game(game_id: object, scope: str) -> bool:
     text = str(game_id or "").strip()
     if not text.isdigit():

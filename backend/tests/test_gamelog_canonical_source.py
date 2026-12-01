@@ -1,3 +1,4 @@
+import re
 import duckdb
 
 from shared.tools._core import canonical_gamelog_sql
@@ -103,7 +104,41 @@ def test_splits_filter_carries_canonical_predicate():
     from shared.tools import splits
     import inspect
     src = inspect.getsource(splits)
-    assert "canonical_gamelog_sql()" in src
+    assert "player_gamelog_where()" in src
+
+
+def test_headtohead_loader_single_counts(monkeypatch):
+    from shared import store
+    from shared.tools import headtohead
+
+    inner = _NoClose(_make_con())
+    monkeypatch.setattr(store, "connect", lambda **_: inner)
+    monkeypatch.setattr(headtohead, "_warehouse_tables",
+                        lambda con: {"silver_player_gamelogs"})
+    rows = headtohead._load_player_games(101, "2025-26")
+    assert len(rows) == 3, f"head-to-head rows double-counted: {len(rows)}"
+    assert all(str(r["Game_ID"]).startswith("002") for r in rows)
+
+
+def test_entity_keyed_consumers_migrated_to_player_id():
+    import inspect
+    from shared.tools import headtohead, preview, splits
+    from shared.tools.league import ratings
+    from shared.tools.player import clutch_splits, profile
+    for mod in (ratings, preview, splits, headtohead, profile, clutch_splits):
+        src = inspect.getsource(mod)
+        combined = src
+        assert ("canonical_gamelog_sql" in combined
+                or "player_gamelog_where" in combined), mod.__name__
+    assert "player_gamelog_where()" in inspect.getsource(splits)
+    assert "g.Player_ID" in inspect.getsource(ratings)
+    pair = re.compile(
+        r'"silver_player_gamelogs",\s*"\s*"_season = \? AND _entity = \?', re.S)
+    for mod in (profile, clutch_splits):
+        body = inspect.getsource(mod)
+        assert not re.search(
+            r'"silver_player_gamelogs",\s+"_season = \? AND _entity = \?"', body), (
+            f"{mod.__name__} still entity-scopes regular-season gamelog rows")
 
 
 def test_sql_schema_guidance_teaches_the_filter():
