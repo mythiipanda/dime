@@ -227,3 +227,38 @@ test("concurrent saves serialize cleanly and share views leak no owner material"
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+test("thread export: markdown envelope, empty-state honesty, edge ids never 500", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        for (const id of ["nonexistent-thread", "💯💯", "a".repeat(300), "%0a%0d", "..", "thread with spaces"]) {
+            const response = await fetch(base + `/api/threads/${encodeURIComponent(id)}/export`);
+            assert.notEqual(response.status, 500, `export ${id.slice(0, 20)}: never 500`);
+            const type = response.headers.get("content-type") ?? "";
+            if (response.status === 200) {
+                assert.ok(type.includes("text/markdown"), `export content-type must be markdown: ${type}`);
+                const text = await response.text();
+                assert.ok(text.startsWith("# Dime analysis thread"), "empty export still emits an honest header");
+            }
+        }
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("debate-card file: traversal and malformed names rejected, never 500", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        for (const name of ["../../../etc/passwd", "..%2f..%2fetc%2fpasswd", "debate_x.html", "debate_.html", "", "debate_a_vs_b_1.html.exe", "%00"]) {
+            const response = await fetch(base + `/api/debate-card/file?name=${encodeURIComponent(name)}`);
+            assert.ok(response.status === 400 || response.status === 404, `${name}: must be rejected or not-found, got ${response.status}`);
+            assert.notEqual(response.status, 500);
+        }
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
