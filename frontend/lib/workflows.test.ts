@@ -22,7 +22,7 @@ describe("workflow registry", () => {
         assert.ok(index > previous);
         previous = index;
       }
-      assert.match(text, /2025-26/);
+      assert.match(text, /current season/); assert.ok(!/20\d\d-\d\d season/.test(text), "season must not be hardcoded");
       assert.match(text, /warehouse.*citations/);
       assert.match(text, /data is missing instead of guessing/);
       assert.deepEqual(validateWorkflow(workflow, values), []);
