@@ -388,3 +388,22 @@ test("ranked boards round-trip entries tiers and population; malformed payloads 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("workflow templates round-trip durable workflow state and reject malformed payloads", () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const payload = { workflow_id: "opponent-scouting", values: { team: "BOS", focus: "drop coverage", game_date: "next week" } };
+    const created = store.create({ kind: "workflow_template", owner: "owner", title: "Boston scout", payload });
+    const loaded = store.get(created.object_id);
+    assert.equal(loaded.kind, "workflow_template");
+    assert.deepEqual(loaded.payload, payload);
+    assert.equal(validateObjectPayload("workflow_template", payload), null);
+    assert.ok(validateObjectPayload("workflow_template", { workflow_id: "Opponent Scouting", values: {} }), "workflow identifiers stay machine-safe");
+    assert.ok(validateObjectPayload("workflow_template", { workflow_id: "opponent-scouting", values: { team: 34 } }), "workflow values must be strings");
+    assert.ok(validateObjectPayload("workflow_template", { workflow_id: "opponent-scouting", values: {}, unexpected: true }), "unknown payload keys reject");
+    assert.equal(store.list("owner", "workflow_template").length, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
