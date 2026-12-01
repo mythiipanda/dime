@@ -187,6 +187,36 @@ type RunState = {
     fresh: SourceRecord[];
 };
 
+export function modelWaitHeartbeatMs(env: Record<string, string | undefined> = process.env) {
+    const n = Number(env.DIME_MODEL_WAIT_HEARTBEAT_MS ?? 10000);
+    return Number.isFinite(n) && n > 0 ? n : 10000;
+}
+
+export async function* withModelWaitHeartbeat<T>(inner: AsyncIterable<T>, intervalMs: number, beat: (elapsedMs: number) => T): AsyncGenerator<T> {
+    const iter = inner[Symbol.asyncIterator]();
+    const started = Date.now();
+    let pending = iter.next();
+    try {
+        for (;;) {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const timeout = new Promise<"beat">(resolve => { timer = setTimeout(() => resolve("beat"), intervalMs); });
+            const result = await Promise.race([pending, timeout]);
+            clearTimeout(timer);
+            if (result === "beat") {
+                yield beat(Date.now() - started);
+                continue;
+            }
+            if (result.done)
+                return;
+            yield result.value;
+            pending = iter.next();
+        }
+    }
+    finally {
+        await iter.return?.();
+    }
+}
+
 function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent | undefined {
     switch (event.type) {
         case "source":
@@ -329,7 +359,7 @@ export function createAnalyst(options: AnalystOptions) {
                 if (identity)
                     await options.saveChat(identity.thread, "human", turnText.slice(0, MAX_TURN_CHARS), identity.owner.slice(0, 80));
                 const bridgeEnv = dataEnvironment(options.env, directory, workspace.workspaceDir);
-                for await (const event of execution.stream({ q: turnText, history, model, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
+                for await (const event of withModelWaitHeartbeat(execution.stream({ q: turnText, history, model, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
                         try {
                             const resolved = store.readSources(compileIdentity, runId);
                             const submission = (resolved as { submission?: unknown }).submission;
@@ -338,7 +368,7 @@ export function createAnalyst(options: AnalystOptions) {
                         catch {
                             return null;
                         }
-                    } } } : {}) }, signal)) {
+                    } } } : {}) }, signal), modelWaitHeartbeatMs(), (elapsed) => ({ type: "status" as const, text: `Waiting on the model — no response for ${Math.round(elapsed / 1000)}s yet, still working.` }))) {
                     const mapped = mapExecutionEvent(event, state);
                     if (mapped)
                         yield mapped;
