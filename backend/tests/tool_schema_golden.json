@@ -5731,6 +5731,23 @@
         "type": "object"
       }
     },
+    "product_league_cap_explorer": {
+      "name": "product_league_cap_explorer",
+      "description": "Read the league-wide cap, apron, exception and expiring-contract explorer from the existing per-team cap-sheet composition.",
+      "args_schema": {
+        "description": "Read the league-wide cap, apron, exception and expiring-contract explorer from the existing per-team cap-sheet composition.",
+        "properties": {
+          "season": {
+            "default": "2026-27",
+            "description": "Season id 'YYYY-YY' (e.g. '2026-27'). Default: '2026-27'.",
+            "title": "Season",
+            "type": "string"
+          }
+        },
+        "title": "product_league_cap_explorer",
+        "type": "object"
+      }
+    },
     "product_cap_scenario_eval": {
       "name": "product_cap_scenario_eval",
       "description": "Evaluate a typed cap scenario (mechanism-aware signings, trades, waives, option decisions) for one team and season; signing validation is a salary-ledger approximation, not exact CBA legality. Output discloses when final payroll/roster/cap-room state includes moves not validated as legal; trade_out of a player signed earlier in the same scenario is rejected because atomic sign-and-trade/BYC treatment is outside validation v1.",

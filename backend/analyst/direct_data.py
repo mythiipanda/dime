@@ -237,6 +237,21 @@ def product_cap_sheet(team: str, season: str = '2026-27') -> dict:
     finally:
         con.close()
 
+@tool(description='Read the league-wide cap, apron, exception and expiring-contract explorer from the existing per-team cap-sheet composition.')
+def product_league_cap_explorer(season: str = '2026-27') -> dict:
+    from shared import store
+    try:
+        con = store.connect(read_only=True)
+    except Exception:
+        return {'ok': False, 'error': 'warehouse unreachable'}
+    try:
+        from shared.tools.league.league_cap_explorer import league_cap_explorer
+        return league_cap_explorer(con, str(season or '2026-27'))
+    except Exception as error:
+        return {'ok': False, 'error': str(error)[:200]}
+    finally:
+        con.close()
+
 @tool(description='Project a typed cap scenario across multiple seasons with carry-forward move effects.')
 def product_cap_projection(payload: dict) -> dict:
     from shared import store
@@ -1433,7 +1448,7 @@ def internal_catalogue():
         product_rerun, product_resolve, product_trade, product_trade_partners, product_trade_assets, product_morning, product_debate, product_today,
         product_watchlist, product_watchlist_add, product_watchlist_remove, product_movers, product_briefing,
         product_compare, product_shot_chart, product_draft, product_prospect_compare, product_matchups, product_awards, product_scout_dossier,
-        product_cap_sheet, product_cap_scenario_eval, product_cap_projection, product_trade_legs, product_history_career, product_history_era_comps, product_history_leaders)
+        product_cap_sheet, product_league_cap_explorer, product_cap_scenario_eval, product_cap_projection, product_trade_legs, product_history_career, product_history_era_comps, product_history_leaders)
     result = {operation.name: operation for operation in operations}
     for operation in operations:
         operation.args_schema.__doc__ = operation.description
