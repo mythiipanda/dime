@@ -2530,15 +2530,29 @@ def load_repair_ledger(warehouse: Path) -> dict[str, int]:
         return {}
 
 
-def rollback_copy(warehouse: Path, backup: Path) -> None:
+def rollback_copy(warehouse: Path, backup: Path,
+                  preserve_completed: set[str] | None = None) -> None:
     shutil.copy2(backup, warehouse)
     print(f"rollback: restored {backup} over {warehouse}")
-    stale = warehouse.parent / CHECKPOINT_NAME
-    if stale.is_file():
-        stale.unlink()
-        print(f"rollback: checkpoint {stale.name} invalidated — completed "
-              "seeder writes were discarded, --resume would skip seeders "
-              "whose rows no longer exist")
+    cp_path = warehouse.parent / CHECKPOINT_NAME
+    if cp_path.is_file():
+        import json as _json
+        keep = sorted(preserve_completed or set())
+        if keep:
+            try:
+                cp = _json.loads(cp_path.read_text())
+                cp["completed"] = [s for s in (cp.get("completed") or [])
+                                   if s in set(keep)]
+                cp_path.write_text(_json.dumps(cp))
+                print(f"rollback: checkpoint trimmed to {len(cp['completed'])} "
+                      "pre-invocation completions still present in the backup")
+            except Exception:
+                cp_path.unlink()
+        else:
+            cp_path.unlink()
+            print(f"rollback: checkpoint {cp_path.name} invalidated — completed "
+                  "seeder writes were discarded, --resume would skip seeders "
+                  "whose rows no longer exist")
 
 
 PREFLIGHT_HOSTS = [
@@ -2663,6 +2677,8 @@ def main(argv: list[str] | None = None) -> int:
         except RuntimeError as exc:
             print(f"FAILED: {exc}")
             return 7
+        shutil.copy2(warehouse, backup)
+        print(f"resume: re-snapshotted rollback copy from current warehouse state")
         resume_done = set(checkpoint.get("completed") or [])
         before = {k: int(v) for k, v in (checkpoint.get("before") or {}).items()}
         if not before:
@@ -2725,7 +2741,7 @@ def main(argv: list[str] | None = None) -> int:
                                   args.allow_shrink,
                                   intentional=load_repair_ledger(warehouse))
         if not ok:
-            rollback_copy(warehouse, backup)
+            rollback_copy(warehouse, backup, preserve_completed=resume_done)
             for p in problems:
                 print(f"  check failed: {p}")
             print("FAILED: row-count checks failed; restored pre-seed "
