@@ -123,7 +123,7 @@ def _order_of(row):
 def _ft_numbers(sub_type):
     nums = []
     for part in str(sub_type or "").split():
-        if part.isdigit():
+        if part.isascii() and part.isdigit():
             nums.append(int(part))
     return nums
 
