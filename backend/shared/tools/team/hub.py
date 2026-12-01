@@ -69,6 +69,13 @@ async def get_preview(
     season = pkg.resolve_season(season)
     from ..league import get_standings, get_win_prob
 
+    for who in (a, b):
+        try:
+            pkg.coerce_team_id(who)
+        except Exception as exc:
+            return {"tool": "get_preview", "ok": False,
+                    "error": str(exc)}
+
     async def one(who: str) -> dict[str, Any]:
         tid = pkg.coerce_team_id(who)
         hub = await pkg.get_team_hub.ainvoke({"team_id": tid, "season": season})
