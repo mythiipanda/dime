@@ -1185,6 +1185,68 @@ def check_referential_range_invariants(con) -> list[str]:
 
 
 
+def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "silver_hist_hustle" in present:
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_hustle"').fetchall()}
+        if "per_mode" in cols:
+            bad = con.execute(
+                "SELECT COUNT(*) FROM silver_hist_hustle WHERE per_mode != 'pergame'"
+            ).fetchone()[0]
+            if bad:
+                problems.append(
+                    f"silver_hist_hustle: {bad} rows with per_mode != 'pergame' "
+                    "— grain contamination (totals parquet mixed into the "
+                    "canonical pergame table)")
+    if "silver_rapm_prior" in present and \
+            "_season" in {r[0] for r in con.execute('DESCRIBE "silver_rapm_prior"').fetchall()}:
+        thin = con.execute(
+            "SELECT _season, COUNT(*) n FROM silver_rapm_prior "
+            "GROUP BY 1 HAVING n < 100"
+        ).fetchall()
+        for season, n in thin:
+            problems.append(
+                f"silver_rapm_prior: only {n} rows for {season} "
+                "(ridge minimum is 100) — partial seed")
+        if completed:
+            row = con.execute(
+                "SELECT MAX(_season) FROM silver_rapm_prior").fetchone()
+            if row and row[0] and str(row[0]) < completed:
+                problems.append(
+                    f"silver_rapm_prior: coverage ends {row[0]}, completed "
+                    f"season is {completed} — rollover-stale priors")
+    if "silver_hist_pbp" in present and \
+            "_season" in {r[0] for r in con.execute('DESCRIBE "silver_hist_pbp"').fetchall()}:
+        thin = con.execute(
+            "SELECT _season, COUNT(*) n FROM silver_hist_pbp "
+            "GROUP BY 1 HAVING n < 400000"
+        ).fetchall()
+        for season, n in thin:
+            problems.append(
+                f"silver_hist_pbp: only {n} rows for {season} "
+                "(full seasons carry 600k+) — partial season ingest")
+    if "silver_playtypes" in present and completed and \
+            "_season" in {r[0] for r in con.execute('DESCRIBE "silver_playtypes"').fetchall()}:
+        row = con.execute(
+            "SELECT MAX(_season) FROM silver_playtypes").fetchone()
+        if row and row[0] and str(row[0]) < completed:
+            problems.append(
+                f"silver_playtypes: coverage ends {row[0]}, completed "
+                f"season is {completed} — rollover-stale playtypes")
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_playtypes"').fetchall()}
+        kind_col = next((c for c in cols if c.lower() in ("kind", "type_grouping")), None)
+        if kind_col:
+            distinct = con.execute(
+                f'SELECT COUNT(DISTINCT "{kind_col}") FROM silver_playtypes'
+            ).fetchone()[0]
+            if distinct < 2:
+                problems.append(
+                    f"silver_playtypes: only {distinct} distinct {kind_col} "
+                    "values — player/team coverage incomplete")
+    return problems
+
+
 def check_boxscore_coverage_invariants(con) -> list[str]:
     problems: list[str] = []
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
@@ -2244,6 +2306,10 @@ def check_invariants(warehouse: Path,
         problems.extend(check_shot_combine_contract_invariants(con))
         problems.extend(check_shot_geometry_invariants(con))
         problems.extend(check_boxscore_coverage_invariants(con))
+        from datetime import date as _date
+        from shared.tools._core import completed_season_for_date as _csd
+        problems.extend(check_grain_rollover_invariants(
+            con, completed=_csd(_date.today()) or ""))
 
         from totals_consistency import (
             check_player_min_consistency,
