@@ -221,11 +221,13 @@ def _comp_row(e, dist, zvec, zt, kept, target, target_arch, pct_round, season):
         tv, cv = target["feats"].get(feat), e["feats"].get(feat)
         nd = 3 if feat in pct_round else 1
         try:
-            t_round = round(float(tv), nd) if tv is not None else None
+            fv_t = float(tv) if tv is not None else None
+            t_round = round(fv_t, nd) if fv_t is not None and math.isfinite(fv_t) else None
         except (TypeError, ValueError):
             t_round = None
         try:
-            c_round = round(float(cv), nd) if cv is not None else None
+            fv_c = float(cv) if cv is not None else None
+            c_round = round(fv_c, nd) if fv_c is not None and math.isfinite(fv_c) else None
         except (TypeError, ValueError):
             c_round = None
         drivers.append({"stat": LABELS[feat], "target": t_round, "comp": c_round})
@@ -257,11 +259,14 @@ def _score_comp_candidates(pool, target, kept, stats, pct_round, season, k):
     corrupted = {e["sid"] for e in pool
                  if any(isinstance(e["feats"].get(f), (int, float)) and not math.isfinite(e["feats"][f])
                         for f in kept)}
-    scored = sorted(
-        ((math.sqrt(sum((zt[f] - zvec[e["sid"]][f]) ** 2 for f in kept)), e)
-         for e in pool if e["sid"] != target["sid"] and e["sid"] not in corrupted),
-        key=lambda t: t[0],
-    )
+    seen: set[str] = set()
+    candidates = []
+    for e in pool:
+        if e["sid"] == target["sid"] or e["sid"] in corrupted or e["sid"] in seen:
+            continue
+        seen.add(e["sid"])
+        candidates.append((math.sqrt(sum((zt[f] - zvec[e["sid"]][f]) ** 2 for f in kept)), e))
+    scored = sorted(candidates, key=lambda t: (t[0], str(t[1]["sid"])))
     target_arch = _comps_archetype(target["feats"])
     rows = [_comp_row(e, dist, zvec, zt, kept, target, target_arch, pct_round, season) for dist, e in scored[:k]]
     return target_arch, rows
