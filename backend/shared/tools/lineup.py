@@ -4,7 +4,7 @@ from typing import Any
 from langchain_core.tools import tool
 
 from .. import store as _store
-from .team import _hist_lineup_rows, _lineup_key
+from .team import _hist_lineup_rows, _lineup_key, _lineup_ratings_missing, _merge_official_lineup_ratings
 from ..sources import nba_stats
 from ._core import MAX_ROWS, TTL_PBPSTATS, InvalidSeasonError, _TEAM_ID_ABBR, _coerce_player_id_cached, _warehouse_or_live, clamp_season, coerce_team_id, resolve_season
 
@@ -209,14 +209,19 @@ def get_lineup_stats(
     else:
         rows, meta, agg = [], {"source": "warehouse"}, _safe_aggs(team_id, season)
     hist = False
-    if not rows:
-        rows = _hist_lineup_rows(team_id, season)
-        hist = bool(rows)
-        if hist and not current:
+    if not rows or _lineup_ratings_missing(rows):
+        hist_rows = _hist_lineup_rows(team_id, season)
+        if hist_rows:
+            rows = hist_rows
+            hist = True
             meta = {**meta, "source": "warehouse",
                     "coverage": "historical_lineups"}
     if not rows and not current:
         rows, meta, agg = _fetch_lineup_inputs(team_id, season)
+    rating_meta = {}
+    if meta.get('coverage') != 'historical_lineups':
+        rows, rating_meta = _merge_official_lineup_ratings(rows, team_id, season)
+        meta = {**meta, **rating_meta}
     if not rows:
         return {"tool": "get_lineup_stats", "ok": True, "rows": [],
                 "meta": {**meta, "data_note": (
@@ -234,31 +239,40 @@ def get_lineup_stats(
         key = _lineup_key(r)
         name = r.get("GROUP_NAME") or "unknown"
         a = agg.get(key) if (agg is not None and key is not None) else None
+        official = all(r.get(k) is not None for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING'))
         if a is not None:
             off_poss, def_poss = a["off_poss"], a["def_poss"]
             pf, pa = float(a["pf"]), float(a["pa"])
             poss = off_poss + def_poss
             blowout_share = round(a["blowout"] / poss, 3) if poss else 0.0
-            if hist:
+            if hist or official:
                 est_min = round(float(r.get("MIN") or 0), 1)
             else:
                 est_min = round(poss / 2, 1)
         else:
-            poss = int(round(float(r.get("MIN") or 0) * 2))
+            official_poss = int(r.get("POSS") or 0)
+            poss = official_poss or int(round(float(r.get("MIN") or 0) * 2))
             off_poss = def_poss = poss // 2
             pf = float(r.get("PTS") or 0)
             pa = pf - float(r.get("PLUS_MINUS") or 0)
             blowout_share = 0.0
             est_min = round(float(r.get("MIN") or 0), 1)
-        estimated_by_unit.append(a is None)
-        flags = _flags(poss, blowout_share, min_possessions, a is None)
+        estimated_by_unit.append(a is None and not official)
+        flags = _flags(poss, blowout_share, min_possessions, a is None and not official)
+        if official:
+            ratings = {k: r[k] for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING')}
+            rating_basis = "official advanced measure"
+        elif a is not None:
+            ratings = _ratings(pf, off_poss, pa, def_poss)
+            rating_basis = "possession-level calculation"
+        else:
+            ratings = _ratings(pf, off_poss, pa, def_poss)
+            rating_basis = "minute-estimated fallback"
         units.append({
             "GROUP_NAME": name, "EST_MIN": est_min, "GP": r.get("GP"),
             "poss": poss, "off_poss": off_poss, "def_poss": def_poss,
-            **({k: r[k] for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING')}
-               if hist and all(r.get(k) is not None for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING'))
-               else _ratings(pf, off_poss, pa, def_poss)),
-            "PLUS_MINUS": r.get("PLUS_MINUS"),
+            **ratings,
+            "PLUS_MINUS": r.get("PLUS_MINUS"), "rating_basis": rating_basis,
             "blowout_share": blowout_share, "flags": flags})
     any_estimated = any(estimated_by_unit)
     all_estimated = bool(estimated_by_unit) and all(estimated_by_unit)

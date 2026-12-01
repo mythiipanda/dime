@@ -2923,6 +2923,15 @@ test("extractNarratedSubmissionPayload recovers a bare-json narration with trail
   assert.equal(payload.blocks[0].text, "Cap room audit answer text.");
 });
 
+test("extractNarratedSubmissionPayload recovers an object-missing lineup payload shape", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  const narrated = '[{"text":"The Lakers most-used lineup is their closing five."}], "artifacts":[{"kind":"table","title":"Lakers lineup ratings","columns":[{"key":"lineup","label":"Lineup"},{"key":"net","label":"Net rating","numeric":true}],"rows":[{"lineup":"Five","net":25.0}]}]';
+  const payload = extractNarratedSubmissionPayload(narrated);
+  assert.ok(payload, "malformed object wrapper recovered");
+  assert.equal(payload.blocks[0].text, "The Lakers most-used lineup is their closing five.");
+  assert.equal(payload.artifacts.length, 1);
+});
+
 test("extractNarratedSubmissionPayload returns undefined for plain prose or malformed json", async () => {
   const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
   assert.equal(extractNarratedSubmissionPayload("The answer is purely narrative prose with no json at all."), undefined);

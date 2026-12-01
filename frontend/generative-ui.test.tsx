@@ -36,6 +36,7 @@ test("player-card markup and CSV keep exact ratios, missing values, zero and sou
   assert.match(html, />0</);
   assert.match(html, /aria-label="Not available"/);
   assert.match(html, /Not a verification/);
+  assert.match(html, /Illustrative season\. Selected from source rows/);
   assert.match(html, /Unit not declared/);
   const csv = artifactToCopyText(playerCardFixture);
   assert.match(csv, /True shooting,0\.612,ratio,design-player-fixture,0,ts/);
