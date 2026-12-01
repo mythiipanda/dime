@@ -4,6 +4,7 @@ import { loadSharedScenario } from "@/lib/shared";
 import { SharedArtifactView, SharedReportView, SharedScenarioNotice, SharedScenarioView, SharedThreadView, SharedTradeView } from "@/components/dime/views/SharedScenarioView";
 import { SharedBoardView } from "@/components/dime/views/SharedBoardView";
 import { SharedRankedBoardView } from "@/components/dime/views/SharedRankedBoardView";
+import { SharedNotebookView } from "@/components/dime/views/SharedNotebookView";
 import { SharedComparisonBoardView } from "@/components/dime/views/SharedComparisonBoardView";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ const OG_DESCRIPTIONS: Record<string, string> = {
   "trade construction": "A trade construction from the Dime workbench, evaluated against current salary-matching rules.",
   "analysis thread": "A snapshot of a Dime analysis thread as it existed when shared.",
   board: "A player board from the Dime workbench.",
+  notebook: "A SQL and analysis notebook from the Dime workbench.",
   "comparison board": "A durable side-by-side comparison from the Dime workbench.",
 };
 
@@ -24,8 +26,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const state = await loadSharedScenario(BACKEND, token);
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
   const metadataBase = siteUrl ? { metadataBase: new URL(siteUrl) } : {};
-  if (state.status === "ok" || state.status === "ok-trade" || state.status === "ok-thread" || state.status === "ok-board" || state.status === "ok-ranked-board" || state.status === "ok-comparison-board" || state.status === "ok-artifact" || state.status === "archived") {
-    const label = state.status === "ok-trade" ? "trade construction" : state.status === "ok-thread" ? "analysis thread" : state.status === "ok-board" || state.status === "ok-ranked-board" ? "board" : state.status === "ok-comparison-board" ? "comparison board" : state.status === "ok-artifact" ? "artifact" : "cap scenario";
+  if (state.status === "ok" || state.status === "ok-trade" || state.status === "ok-thread" || state.status === "ok-board" || state.status === "ok-ranked-board" || state.status === "ok-notebook" || state.status === "ok-comparison-board" || state.status === "ok-artifact" || state.status === "archived") {
+    const label = state.status === "ok-trade" ? "trade construction" : state.status === "ok-thread" ? "analysis thread" : state.status === "ok-board" || state.status === "ok-ranked-board" ? "board" : state.status === "ok-notebook" ? "notebook" : state.status === "ok-comparison-board" ? "comparison board" : state.status === "ok-artifact" ? "artifact" : "cap scenario";
     const title = `${state.object.title} · Dime shared ${label}`;
     const description = OG_DESCRIPTIONS[label] ?? "Shared NBA analysis from Dime.";
     return {
@@ -64,6 +66,8 @@ export default async function SharedScenarioPage({ params }: Params) {
       return <SharedBoardView object={state.object} board={state.board} metrics={state.metrics} pins={state.pins} />;
     case "ok-ranked-board":
       return <SharedRankedBoardView object={state.object} token={token} />;
+    case "ok-notebook":
+      return <SharedNotebookView object={state.object} token={token} />;
     case "ok-comparison-board":
       return <SharedComparisonBoardView object={state.object} evaluation={state.evaluation} token={token} />;
     case "ok-artifact":

@@ -5184,6 +5184,18 @@
             "description": "DuckDB SELECT query over the warehouse tables.",
             "title": "Sql",
             "type": "string"
+          },
+          "offset": {
+            "default": -1,
+            "description": "Zero-based row offset for pagination. Default: -1.",
+            "title": "Offset",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 0,
+            "description": "Maximum rows returned. Default: 0.",
+            "title": "Limit",
+            "type": "integer"
           }
         },
         "required": [

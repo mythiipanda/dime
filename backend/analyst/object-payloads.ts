@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template", "comparison_board"] as const;
+export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template", "notebook", "comparison_board"] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export const signingExceptionStateSchema = Type.Object({
@@ -108,6 +108,38 @@ export const threadGrantPayloadSchema = Type.Object({
 export const workflowTemplatePayloadSchema = Type.Object({
     workflow_id: Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$" }),
     values: Type.Record(Type.String({ minLength: 1, maxLength: 64 }), Type.String({ maxLength: 600 }), { maxProperties: 20 })
+}, { additionalProperties: false });
+
+const notebookCellValueSchema = Type.Union([
+    Type.String({ maxLength: 1000 }),
+    Type.Number(),
+    Type.Boolean(),
+    Type.Null()
+]);
+const notebookResultSchema = Type.Object({
+    columns: Type.Optional(Type.Array(Type.String({ maxLength: 120 }), { maxItems: 60 })),
+    rows: Type.Optional(Type.Array(Type.Array(notebookCellValueSchema, { maxItems: 60 }), { maxItems: 25 })),
+    ms: Type.Optional(Type.Number()),
+    capped: Type.Optional(Type.Boolean()),
+    bytes_capped: Type.Optional(Type.Boolean()),
+    total_rows: Type.Optional(Type.Integer({ minimum: 0 })),
+    offset: Type.Optional(Type.Integer({ minimum: 0 })),
+    limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })),
+    answer: Type.Optional(Type.String({ maxLength: 12000 }))
+}, { additionalProperties: false });
+const notebookCellSchema = Type.Object({
+    id: Type.String({ minLength: 1, maxLength: 80 }),
+    kind: Type.Union([Type.Literal("sql"), Type.Literal("ask")]),
+    source: Type.String({ maxLength: 8000 }),
+    result: Type.Optional(notebookResultSchema),
+    error: Type.Optional(Type.String({ maxLength: 2000 })),
+    error_kind: Type.Optional(Type.Union([Type.Literal("read_only"), Type.Literal("validation"), Type.Literal("execution"), Type.Literal("cancelled"), Type.Literal("unavailable")])),
+    error_line: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+    error_column: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+    ran_at: Type.Optional(Type.String({ maxLength: 40 }))
+}, { additionalProperties: false });
+export const notebookPayloadSchema = Type.Object({
+    cells: Type.Array(notebookCellSchema, { maxItems: 40 })
 }, { additionalProperties: false });
 
 const boardPinSchema = Type.Object({
