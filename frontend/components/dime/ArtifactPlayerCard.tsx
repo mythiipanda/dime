@@ -12,6 +12,7 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
   const provenance = artifact.provenance;
   const originLabel = provenance?.origin === "warehouse" ? "Warehouse" : provenance?.origin === "live" ? "Live" : provenance?.origin === "mixed" ? "Mixed source" : "Undeclared source";
   const sourceLine = [provenance?.dataset || provenance?.capability, provenance?.season, provenance?.asOf || provenance?.as_of ? `through ${provenance?.asOf || provenance?.as_of}` : null].filter(Boolean).join(" · ");
+  const sourcePrefix = sourceLine ? `${sourceLine.replace(/[.!?]+$/, "")}. ` : "Source undeclared. ";
   return <div className="p-4">
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1"><h3 className="mb-1 break-words text-xl font-medium tracking-tight text-ink">{artifact.playerName}</h3><p className="mt-1 break-words text-[13px] text-ink-2">{[artifact.team, artifact.provenance?.season].filter(Boolean).join(" · ")}</p></div>
@@ -33,7 +34,7 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
       </div>;
     })()}
     <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-      <p className="text-xs text-ink-3">{sourceLine || "Source undeclared."} Selected from source rows. Not a verification.</p>
+      <p className="text-xs text-ink-3">{sourcePrefix}Selected from source rows. Not a verification.</p>
       <Popover><PopoverTrigger asChild><Button size="sm" variant="quiet"><Database size={14} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Source values for ${artifact.playerName}`} className="w-80 bg-surface text-ink">
           <PopoverTitle>Source values</PopoverTitle><PopoverDescription>Raw values and declared units, without conversion. Labels and conclusions are not verified.</PopoverDescription>

@@ -55,6 +55,8 @@ from .lineups_rotations import (
     _fetch_rotation_units,
     _hist_lineup_rows,
     _lineup_key,
+    _lineup_ratings_missing,
+    _merge_official_lineup_ratings,
     _lineup_key_fuzzy,
     _slim_unit_row,
     _thin_rotation_flags,

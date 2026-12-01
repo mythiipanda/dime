@@ -102,10 +102,61 @@ _HIST_LINEUP_PAIRS = (
     ("tov", "TOV"), ("fta", "FTA"),
     ("off_rating", "OFF_RATING"), ("def_rating", "DEF_RATING"),
     ("net_rating", "NET_RATING"), ("pace", "PACE"),
+    ("poss", "POSS"),
 )
 
 
 _HIST_LINEUP_ROWS_CACHE: dict[tuple, list[dict[str, Any]]] = {}
+
+_RATING_COLUMNS = ("OFF_RATING", "DEF_RATING", "NET_RATING", "POSS", "PACE", "PIE")
+
+
+def _lineup_ratings_missing(rows: list[dict[str, Any]]) -> bool:
+    return any(
+        any(row.get(key) is None for key in ("OFF_RATING", "DEF_RATING", "NET_RATING"))
+        for row in rows or []
+    )
+
+
+def _lineup_group_id(row: dict[str, Any]) -> str:
+    return str(row.get("GROUP_ID") or row.get("group_id") or "")
+
+
+def _official_advanced_rows(team_id: int, season: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    try:
+        live = _pkg().nba_stats.lineups(team_id, season, measure_type_detailed="Advanced")
+    except Exception as exc:
+        return [], {"official_ratings_error": str(exc)[:160]}
+    if not live.ok or live.frame is None or live.frame.height == 0:
+        return [], {"official_ratings_error": live.error or "empty upstream advanced-lineup response"}
+    return live.frame.to_dicts(), {
+        "official_ratings_source": str(live.meta.source),
+        "official_ratings_fetched_at": live.meta.fetched_at,
+    }
+
+
+def _merge_official_lineup_ratings(rows: list[dict[str, Any]], team_id: int, season: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    if not rows or not _lineup_ratings_missing(rows):
+        return list(rows or []), {}
+    advanced, meta = _official_advanced_rows(team_id, season)
+    by_group = {_lineup_group_id(row): row for row in advanced if _lineup_group_id(row)}
+    merged: list[dict[str, Any]] = []
+    hits = 0
+    for row in rows:
+        source = by_group.get(_lineup_group_id(row))
+        if source is None:
+            merged.append(row)
+            continue
+        fill = {key: source.get(key) for key in _RATING_COLUMNS
+                if row.get(key) is None and source.get(key) is not None}
+        if fill:
+            hits += 1
+        merged.append({**row, **fill})
+    return merged, {
+        **meta,
+        "official_ratings": "live advanced measure merged" if hits else "unavailable",
+        "official_rating_rows": hits,
+    }
 
 
 def _hist_lineup_rows(team_id: int, season: str, season_type: SeasonType = 'regular-season', measure_type: MeasureType = 'base', per_mode: PerMode = 'totals') -> list[dict[str, Any]]:
@@ -224,11 +275,16 @@ def get_lineups(team_id: str | int, season: str | None = None, season_type: Seas
         lambda: pkg.nba_stats.lineups(team_id, season), season,
         entity=f"team:{team_id}", ttl_s=pkg.TTL_PBPSTATS,
     )
-    if not rows or (season_type, measure_type, per_mode) != ('regular-season', 'base', 'totals'):
-        rows = pkg._hist_lineup_rows(team_id, season, season_type, measure_type, per_mode)
-        if rows:
+    if not rows or (season_type, measure_type, per_mode) != ('regular-season', 'base', 'totals') or pkg._lineup_ratings_missing(rows):
+        hist_rows = pkg._hist_lineup_rows(team_id, season, season_type, measure_type, per_mode)
+        if hist_rows:
+            rows = hist_rows
             meta = {**meta, "source": "warehouse",
                     "coverage": "historical_lineups"}
+    rating_meta = {}
+    if meta.get('coverage') != 'historical_lineups':
+        rows, rating_meta = pkg._merge_official_lineup_ratings(rows, team_id, season)
+        meta = {**meta, **rating_meta}
     for r in rows:
         tier, est = pkg._sample_tier(r.get("MIN"))
         r["SAMPLE_TIER"] = tier
