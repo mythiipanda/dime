@@ -68,7 +68,7 @@ def _parse_contracts(page: str, team: str) -> tuple[str, list[dict]]:
         for stat, season in seasons.items():
             cell = cells.get(stat)
             raw = cell.get('csk') if cell is not None else None
-            amount = int(raw) if raw and raw.isdigit() else None
+            amount = int(raw) if raw and raw.isascii() and raw.isdigit() else None
             key = season.replace('-', '_')
             row['SALARY_' + key] = amount
             classes = set((cell.get('class') or '').split()) if cell is not None else set()
@@ -77,7 +77,7 @@ def _parse_contracts(page: str, team: str) -> tuple[str, list[dict]]:
                 row['SALARY'] = amount
         guaranteed = cells.get('remain_gtd')
         raw = guaranteed.get('csk') if guaranteed is not None else None
-        row['GUARANTEED'] = int(raw) if raw and raw.isdigit() else None
+        row['GUARANTEED'] = int(raw) if raw and raw.isascii() and raw.isdigit() else None
         if any(row.get('SALARY_' + s.replace('-', '_')) is not None for s in seasons.values()):
             rows.append(row)
     return seasons['y1'], rows
