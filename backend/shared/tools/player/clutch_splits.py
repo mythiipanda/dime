@@ -155,8 +155,8 @@ def get_splits(player_id: str | int, season: str | None = None) -> dict[str, Any
     player_id = pkg.coerce_player_id(player_id)
     rows_data, warehouse_meta = pkg._warehouse_or_live(
         "silver_player_gamelogs",
-        "_season = ? AND _entity = ?",
-        [season, f"player:{player_id}"],
+        pkg.player_gamelog_where(),
+        [season, player_id],
         lambda: pkg.nba_stats.player_gamelog(player_id, season),
         season,
         entity=f"player:{player_id}",

@@ -836,6 +836,18 @@ REGULAR_SEASON_GAME_PREFIX = "002"
 PLAYOFF_GAME_PREFIX = "004"
 
 
+def canonical_gamelog_sql(column: str = "Game_ID") -> str:
+    prefix = column.rsplit(".", 1)[0] + "." if "." in column else ""
+    canon = f"substring({column}, 1, 3) = '{REGULAR_SEASON_GAME_PREFIX}'"
+    return (f"({canon} OR ({prefix}Player_ID, {prefix}GAME_DATE) NOT IN ("
+            f"SELECT Player_ID, GAME_DATE FROM silver_player_gamelogs "
+            f"WHERE substring(Game_ID, 1, 3) = '{REGULAR_SEASON_GAME_PREFIX}' "
+            "AND Player_ID IS NOT NULL AND GAME_DATE IS NOT NULL))")
+
+
+def player_gamelog_where() -> str:
+    return "_season = ? AND Player_ID = ? AND " + canonical_gamelog_sql()
+
 def is_scope_game(game_id: object, scope: str) -> bool:
     text = str(game_id or "").strip()
     if not text.isdigit():
