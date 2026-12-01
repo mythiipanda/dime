@@ -34,6 +34,31 @@ def referenced_elsewhere(name: str, defining_file: Path) -> bool:
     return len(own_hits) > 1
 
 
+def is_fixture(tree: ast.AST, node: ast.FunctionDef) -> bool:
+    for dec in node.decorator_list:
+        text = ast.unparse(dec)
+        if "fixture" in text:
+            return True
+    return False
+
+
+def scan_test_helpers() -> list[str]:
+    dead = []
+    tests_dir = ROOT / "backend" / "tests"
+    for path in sorted(tests_dir.glob("test_*.py")):
+        tree = ast.parse(path.read_text())
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if not node.name.startswith("_") or (node.name.startswith("__") and node.name.endswith("__")):
+                continue
+            if is_fixture(tree, node):
+                continue
+            if path.read_text().count(node.name) <= 1:
+                dead.append(f"{path.relative_to(ROOT)}:{node.name}")
+    return dead
+
+
 def scan() -> list[str]:
     dead = []
     for path in sorted(SHARED.rglob("*.py")):
@@ -44,6 +69,7 @@ def scan() -> list[str]:
                 continue
             if not referenced_elsewhere(name, path):
                 dead.append(f"{path.relative_to(ROOT)}:{name}")
+    dead.extend(scan_test_helpers())
     return dead
 
 

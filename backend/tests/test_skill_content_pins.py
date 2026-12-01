@@ -35,9 +35,6 @@ def _pin(path):
     }
 
 
-def _normalized_snapshot():
-    return {"files": {_relative(path): _pin(path) for path in _skill_paths()}}
-
 
 def _pins():
     return json.loads(PINS.read_text(encoding="utf-8"))
