@@ -86,6 +86,7 @@ async function fixture(name, code, tools) {
   assert(!session.systemPrompt.includes("PROFILE_CONTEXT_MUST_NOT_LOAD"));
   assert(session.systemPrompt.includes("that table is the authoritative source"));
   assert(session.systemPrompt.includes("never answer warehouse-held data"));
+  assert(session.systemPrompt.includes("per-side arithmetic verbatim"));
   assert(session.systemPrompt.includes("never derive a per-game ranking by dividing"));
   assert(session.systemPrompt.includes("do not spend turns on schema-discovery probes"));
   assert(session.systemPrompt.includes("never a per-season or per-team fanout"));
