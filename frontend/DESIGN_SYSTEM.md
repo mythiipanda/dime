@@ -46,9 +46,9 @@ even when a reference suggests custom animation.
 | --- | --- | --- |
 | Color | `app/globals.css` | Semantic light/dark roles only. `line` divides content; `control-edge` identifies fields at 3:1. Text requires 4.5:1; focus requires 3:1. |
 | Theme aliases | `app/dime.css` | Dime's `accent` is blue, not shadcn's neutral hover. Adapt imported recipes, never replace the entire palette. |
-| Type | `app/system.css` | UI 13px, body 14px, metadata 12px, page title 28px. Inter for prose, JetBrains Mono for SQL/identifiers; right-aligned tabular figures for numeric cells. |
+| Type | `app/system.css` | At most 4 type scales and only Regular and Bold cuts, per the owner-level constraints in `DESIGN.md` — never Inter, Instrument Serif, Geist or monospace; right-aligned tabular figures for numeric cells. |
 | Density | `app/system.css` | Controls 28/32/36px; touch targets at least 44px. 4px spacing rhythm with small optical adjustments. |
-| Shape | `app/globals.css`, `app/system.css` | 8px controls, 12px panels, 14px windows; pill-shaped actions. Depth only for selected controls and floating content. |
+| Shape | `app/globals.css`, `app/system.css` | 8px controls, 12px panels, 14px windows; no pills, no dividers. Depth only for selected controls and floating content. |
 | Width | `app/system.css` | Workspace 1200px, reading width 760px. Wrap toolbars; scroll wide tables locally. |
 | Motion | `tw-animate-css`, `app/system.css` | Feedback 150ms, general transition role 200ms. Instant command search. Library popover recipes only; reduced motion removes animation and spinner rotation. |
 
