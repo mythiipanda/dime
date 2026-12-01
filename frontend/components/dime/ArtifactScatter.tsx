@@ -99,8 +99,8 @@ export default function ArtifactScatter({
               x={plotLeft - 6}
               y={scaleY(t) + 3}
               textAnchor="end"
-              fontSize={9}
-              fontFamily="var(--font-mono)"
+              fontSize={12}
+              fontFamily="var(--font-sans)"
               fill="var(--ink-3)"
             >
               {formatTick(t)}
@@ -124,8 +124,8 @@ export default function ArtifactScatter({
               x={scaleX(t)}
               y={plotBottom + 13}
               textAnchor="middle"
-              fontSize={9}
-              fontFamily="var(--font-mono)"
+              fontSize={12}
+              fontFamily="var(--font-sans)"
               fill="var(--ink-3)"
             >
               {formatTick(t)}
@@ -180,9 +180,9 @@ export default function ArtifactScatter({
           x={(plotLeft + plotRight) / 2}
           y={H - 6}
           textAnchor="middle"
-          fontSize={10}
+          fontSize={12}
           fontWeight={500}
-          fontFamily="var(--font-mono)"
+          fontFamily="var(--font-sans)"
           fill="var(--ink-2)"
         >
           {xLabel}
@@ -194,9 +194,9 @@ export default function ArtifactScatter({
           x={-((plotTop + plotBottom) / 2)}
           y={12}
           textAnchor="middle"
-          fontSize={10}
+          fontSize={12}
           fontWeight={500}
-          fontFamily="var(--font-mono)"
+          fontFamily="var(--font-sans)"
           fill="var(--ink-2)"
         >
           {yLabel}
@@ -237,9 +237,9 @@ export default function ArtifactScatter({
                   x={textX}
                   y={cy + 3.5}
                   textAnchor={textAnchor}
-                  fontSize={10}
+                  fontSize={12}
                   fontWeight={600}
-                  fontFamily="var(--font-mono)"
+                  fontFamily="var(--font-sans)"
                   fill="var(--ink)"
                 >
                   {p.label}
@@ -250,7 +250,7 @@ export default function ArtifactScatter({
         })}
       </svg>
       {footnote && (
-        <div className="mt-1 font-mono text-[11px] text-ink-3">{footnote}</div>
+        <div className="mt-1 text-meta text-ink-3">{footnote}</div>
       )}
     </div>
   );

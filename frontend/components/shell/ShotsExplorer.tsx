@@ -70,9 +70,9 @@ export function ShotsExplorer({ season, seasons = [], initialPlayer = "" }: { se
   const resultOpponent = result.opponent || "";
   const dataNote = result.meta?.data_note || "";
   return (
-    <section className="mt-7 border-t border-line pt-5" aria-label="Spatial shot analytics">
-      <h3 className="text-[14px] font-medium">Spatial shot analytics</h3>
-      <p className="mt-2 text-[12px] text-ink-3">
+    <section className="mt-7 pt-5" aria-label="Spatial shot analytics">
+      <h3 className="text-body font-bold">Spatial shot analytics</h3>
+      <p className="mt-2 text-meta text-ink-3">
         Warehouse-backed zone accuracy, attempts and same-season league deltas for one player or team.
       </p>
       <form onSubmit={(event) => { event.preventDefault(); void load(); }} className="my-4 flex flex-wrap items-end gap-2">
@@ -115,19 +115,19 @@ export function ShotsExplorer({ season, seasons = [], initialPlayer = "" }: { se
         </label>
         <Button type="submit" size="sm" disabled={busy || !subject.trim() || !selectedSeason}>{busy ? "Loading…" : "Load chart"}</Button>
       </form>
-      {error && <p role="alert" className="text-[12px] text-red">{error}</p>}
+      {error && <p role="alert" className="text-meta text-red">{error}</p>}
       {zones.length > 0 && (
         <div className="rounded-xl border border-line bg-surface">
-          <div className="border-b border-line px-4 py-3">
-            <h4 className="text-[13px] font-medium text-ink">{subjectName}</h4>
-            <p className="mt-0.5 text-[12px] text-ink-3">
+          <div className="px-4 py-3">
+            <h4 className="text-ui font-bold text-ink">{subjectName}</h4>
+            <p className="mt-0.5 text-meta text-ink-3">
               {resultSeason} · {result.playoffs ? "playoffs" : "regular season"}{resultOpponent ? ` · vs ${resultOpponent}` : ""} · {zones.reduce((sum, zone) => sum + zone.att, 0)} attempts
             </p>
           </div>
           <ArtifactShotChart zones={zones} footnote={`Source: ${result.meta?.source || "warehouse silver_shots"}. League baseline uses the same season, game type and region.${dataNote ? ` ${dataNote}` : ""}`} />
         </div>
       )}
-      {!busy && !error && result.ok && zones.length === 0 && <p className="text-[12px] text-ink-3">{result.note || "No shots matched these filters."}</p>}
+      {!busy && !error && result.ok && zones.length === 0 && <p className="text-meta text-ink-3">{result.note || "No shots matched these filters."}</p>}
     </section>
   );
 }
