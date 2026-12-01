@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fc from "fast-check";
 import { withLowReasoningEffort, nimGuardedFetch } from "../dist/pi-context.js";
+process.env.RETRY_BACKOFF_BASE_MS = "60";
 
 const NIM_BASE = "https://integrate.api.nvidia.com/v1";
 

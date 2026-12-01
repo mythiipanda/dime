@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fc from "fast-check";
 import { LaneGate } from "../dist/lane-gate.js";
 import { nimGuardedFetch } from "../dist/pi-context.js";
+process.env.RETRY_BACKOFF_BASE_MS = "60";
 
 const outcomeArb = fc.array(fc.constantFrom(200, 200, 200, 429, 503), { minLength: 1, maxLength: 60 });
 

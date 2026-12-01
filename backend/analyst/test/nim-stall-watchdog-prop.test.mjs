@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fc from "fast-check";
 
 process.env.NIM_STALL_MS = "300";
+process.env.RETRY_BACKOFF_BASE_MS = "60";
 process.env.NIM_RETRY_WINDOW_MS = "2500";
 process.env.NIM_LANE_GATE_MAX_IN_FLIGHT = "0";
 
@@ -40,7 +41,7 @@ test("prop: first-byte stall retries and recovers instead of freezing the run", 
     const elapsed = Date.now() - t0;
     assert.equal(res.status, 200);
     assert.equal(await res.text(), JSON.stringify({ ok: true }));
-    assert.ok(elapsed < stallCount * 300 + 1500 * (2 ** stallCount - 1) + stallCount * 750 + 1500, `took ${elapsed}ms for ${stallCount} stalls — freeze-class silence`);
+    assert.ok(elapsed < stallCount * 300 + 60 * (2 ** stallCount - 1) + stallCount * 750 * 0.04 + 1200, `took ${elapsed}ms for ${stallCount} stalls — freeze-class silence`);
   }), { numRuns: 4 });
 });
 
