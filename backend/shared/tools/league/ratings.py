@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from langchain_core.tools import tool
 
-from .._core import clamp_scope, clamp_season, team_error_message
+from .._core import canonical_gamelog_sql, clamp_scope, clamp_season, team_error_message
 from ..prediction import (
     RATINGS_LIVE,
     RATINGS_STORED,
@@ -718,11 +718,11 @@ def get_player_risers(season: str | None = None, n: int = 10) -> dict[str, Any]:
             return {"tool": "get_player_risers", "ok": False,
                     "error": "player gamelogs empty"}
         rows = con.execute(
-            """SELECT g._entity, g.GAME_DATE, g.PTS, g.FG_PCT, g.FG3_PCT
-               FROM silver_player_gamelogs g
-               WHERE g._season = ?
-               ORDER BY g._entity,
-                        strptime(g.GAME_DATE, '%b %d, %Y')""",
+            "SELECT g._entity, g.GAME_DATE, g.PTS, g.FG_PCT, g.FG3_PCT"
+            " FROM silver_player_gamelogs g"
+            " WHERE g._season = ? AND " + canonical_gamelog_sql("g.Game_ID") +
+            " ORDER BY g._entity,"
+            " strptime(g.GAME_DATE, '%b %d, %Y')",
             [season]).fetchall()
         names = {}
         try:

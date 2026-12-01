@@ -836,6 +836,10 @@ REGULAR_SEASON_GAME_PREFIX = "002"
 PLAYOFF_GAME_PREFIX = "004"
 
 
+def canonical_gamelog_sql(column: str = "Game_ID") -> str:
+    return f"substring({column}, 1, 3) = '{REGULAR_SEASON_GAME_PREFIX}'"
+
+
 def is_scope_game(game_id: object, scope: str) -> bool:
     text = str(game_id or "").strip()
     if not text.isdigit():
