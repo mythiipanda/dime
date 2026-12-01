@@ -836,13 +836,26 @@ export function createProductServer(options: {
         const resetHeartbeat = () => { clearTimeout(heartbeat); heartbeat = setTimeout(() => { res.write(encodeEvent({ type: "ping", data: { ok: true } })); resetHeartbeat(); }, 15000); };
         resetHeartbeat();
         res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "x-dime-run-id": run, "x-dime-run-timeout-ms": String(timeoutMs) });
+        let abnormal = false;
         try {
-            for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
-                res.write(encodeEvent(event));
-                resetHeartbeat();
+            try {
+                for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
+                    res.write(encodeEvent(event));
+                    resetHeartbeat();
+                }
             }
-            if (controller.signal.aborted && !res.destroyed) {
+            catch (streamError) {
+                abnormal = true;
+                if (!res.destroyed && !res.writableEnded) {
+                    const message = streamError instanceof Error ? streamError.message.slice(0, 200) : "stream failed";
+                    res.write(encodeEvent({ type: "failure", data: { kind: "stream_error", message } }));
+                }
+            }
+            if (!res.destroyed && !res.writableEnded && controller.signal.aborted) {
+                abnormal = true;
                 res.write(encodeEvent({ type: "failure", data: { kind: "timeout", message: "The run timed out before finishing." } }));
+            }
+            if (abnormal && !res.destroyed && !res.writableEnded) {
                 res.write(encodeEvent({ type: "graph_end", data: {} }));
             }
         }
