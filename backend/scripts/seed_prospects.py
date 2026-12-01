@@ -9,8 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from shared import store
 from shared.sources import cbb as _cbb
 from shared.sources import tankathon as _tk
-from scripts.seed_draft_boards import (BRONZE, SILVER, _save as _save_board,
-                                       with_player_key)
+from scripts.seed_draft_boards import BRONZE, SILVER, _save as _save_board
 
 
 def resolve_target(raw_db: str | None) -> Path | None:
@@ -44,7 +43,7 @@ def load_boards(dry_run: bool) -> int:
         elif "RANK" in frame.columns:
             frame = frame.rename({"RANK": "ORDER"})
         n_bronze = _save_board(BRONZE, res.frame, season, board)
-        n = _save_board(SILVER, with_player_key(frame), season, board)
+        n = _save_board(SILVER, frame, season, board)
         total += n
         print(f"{board} ({season}): bronze {n_bronze} rows, "
               f"silver {n} rows", flush=True)
@@ -64,9 +63,6 @@ def load_prospect_stats(year: int, dry_run: bool) -> int:
         print(f"silver_prospect_stats ({year}): {res.frame.height} rows "
               f"(dry-run)")
         return 0
-    if res.frame.height:
-        from dataclasses import replace
-        res = replace(res, frame=with_player_key(res.frame))
     n = store.save_frame("silver_prospect_stats", res, entity="league")
     print(f"silver_prospect_stats ({year}): {n} rows")
     return n

@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from shared.contracts import normalize_name
-from scripts.seed_draft_boards import with_player_key
+from shared.store.queries import with_player_key
 
 OBSERVED_MISMATCH_PAIRS = [
     ("Paul McNeil, Jr.", "Paul McNeil Jr."),

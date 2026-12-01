@@ -63,6 +63,21 @@ def _insert_frame(con, table: str, frame: pl.DataFrame, cols: list[str]) -> None
 _WRITE_MUTEX = threading.RLock()
 
 
+PLAYER_NAME_COLUMNS = ("PLAYER_NAME", "player_name", "PLAYER", "player")
+
+
+def with_player_key(frame: pl.DataFrame) -> pl.DataFrame:
+    if "PLAYER_KEY" in frame.columns:
+        return frame
+    for col in PLAYER_NAME_COLUMNS:
+        if col in frame.columns:
+            from shared.contracts import normalize_name
+            keys = [normalize_name(v) for v in frame[col].to_list()]
+            return frame.with_columns(
+                pl.Series("PLAYER_KEY", keys, dtype=pl.String))
+    return frame
+
+
 def _commit_frame_write(
     table: str,
     frame: pl.DataFrame,
@@ -74,6 +89,7 @@ def _commit_frame_write(
     delete_params: list,
     _fault: str | None,
 ) -> int:
+    frame = with_player_key(frame)
     with _WRITE_MUTEX:
         return _commit_frame_write_inner(
             table, frame, season, source, entity, fetched_at,

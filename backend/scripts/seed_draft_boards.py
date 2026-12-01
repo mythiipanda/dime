@@ -8,18 +8,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import polars as pl
 
 from shared import store
-from shared.contracts import normalize_name
 from shared.sources import tankathon as _tk
 
 BRONZE = "bronze_draft_boards"
 SILVER = "silver_draft_boards"
-
-
-def with_player_key(frame: pl.DataFrame) -> pl.DataFrame:
-    if "PLAYER_NAME" not in frame.columns or "PLAYER_KEY" in frame.columns:
-        return frame
-    keys = [normalize_name(v) for v in frame["PLAYER_NAME"].to_list()]
-    return frame.with_columns(pl.Series("PLAYER_KEY", keys, dtype=pl.String))
 
 def _canon(frame: pl.DataFrame) -> pl.DataFrame:
     exprs = []
@@ -55,7 +47,7 @@ def main() -> int:
             frame = frame.rename({"PICK": "ORDER"})
         elif "RANK" in frame.columns:
             frame = frame.rename({"RANK": "ORDER"})
-        n_silver = _save(SILVER, with_player_key(frame), season, board)
+        n_silver = _save(SILVER, frame, season, board)
         total += n_silver
         print(f"{board} ({season}): bronze {n_bronze} rows, "
               f"silver {n_silver} rows", flush=True)
