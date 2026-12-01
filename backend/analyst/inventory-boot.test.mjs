@@ -42,11 +42,10 @@ test("ensureWarehouseInventory rebuilds a stale inventory", async () => {
         const past = new Date(Date.now() - 60000);
         await utimes(inv, past, past);
         const marker = join(dir, "marker");
-        const fakebin = join(dir, "fakepython");
-        await writeFile(fakebin, `#!/bin/sh\necho built > "${marker}"\n`);
-        const { chmod } = await import("node:fs/promises");
-        await chmod(fakebin, 0o755);
-        ensureWarehouseInventory(fakebin, { DIME_WAREHOUSE: wh });
+        const sitedir = join(dir, "site");
+        await mkdir(sitedir);
+        await writeFile(join(sitedir, "sitecustomize.py"), `from pathlib import Path\nPath(${JSON.stringify(marker)}).write_text("built")\n`);
+        ensureWarehouseInventory("python", { DIME_WAREHOUSE: wh, PYTHONPATH: sitedir });
         assert.equal(existsSync(marker), true);
     } finally {
         await rm(dir, { recursive: true, force: true });
