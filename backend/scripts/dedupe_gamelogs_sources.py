@@ -17,6 +17,9 @@ def dedupe(db_path: str, dry_run: bool = False) -> int:
         present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
         if TABLE not in present:
             return 0
+        cols = {r[0] for r in con.execute(f'DESCRIBE "{TABLE}"').fetchall()}
+        if not {"Player_ID", "GAME_DATE", "_source", "_season"} <= cols:
+            return 0
         twins = con.execute(
             f"""SELECT COUNT(*) FROM "{TABLE}" sd
             WHERE sd._source LIKE ?
