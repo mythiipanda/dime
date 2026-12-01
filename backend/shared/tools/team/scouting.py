@@ -1,5 +1,7 @@
 import asyncio as _asyncio
+import os
 import sys
+import time
 from typing import Any
 
 from langchain_core.tools import tool
@@ -39,10 +41,29 @@ def get_scouting_report(team_id: str | int, season: str | None = None) -> dict[s
             "meta": {"source": "nba_api", "season": season}}
 
 
+_SCOUT_PACK_CACHE: dict = {}
+_SCOUT_PACK_TTL_S = float(os.environ.get("DIME_SCOUT_PACK_TTL_S", "300"))
+
+
 @tool(description='One-call next-opponent brief: record, net rating, top lineup only, injuries.')
 async def get_scout_pack(team: str = "", opponent: str = "", season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
     season = pkg.resolve_season(season)
+    cache_key = ((team or "").strip().upper(), (opponent or "").strip().upper(), season)
+    cached = _SCOUT_PACK_CACHE.get(cache_key)
+    now = time.monotonic()
+    if cached is not None and now - cached[0] < _SCOUT_PACK_TTL_S:
+        return cached[1]
+    result = await _get_scout_pack_uncached(pkg, team, opponent, season)
+    if result.get("ok"):
+        if len(_SCOUT_PACK_CACHE) >= 64:
+            oldest = min(_SCOUT_PACK_CACHE, key=lambda k: _SCOUT_PACK_CACHE[k][0])
+            del _SCOUT_PACK_CACHE[oldest]
+        _SCOUT_PACK_CACHE[cache_key] = (now, result)
+    return result
+
+
+async def _get_scout_pack_uncached(pkg, team: str, opponent: str, season: str) -> dict[str, Any]:
     from ..league import get_injuries, get_ratings
 
     rat_task = _asyncio.ensure_future(get_ratings.ainvoke({"season": season}))
