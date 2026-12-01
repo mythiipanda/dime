@@ -24,7 +24,13 @@ def dimension_frame(years: range) -> pl.DataFrame:
         url = f"{SDV}/nba_stats_player_game_logs/player_game_logs_{y}.parquet"
         try:
             df = pl.read_parquet(url, columns=["season_id", "player_id", "player_name", "team_id"])
-        except Exception:
+        except Exception as exc:
+            msg = str(exc).lower()
+            if "404" in msg or "not found" in msg or "no such file" in msg:
+                continue
+            print(f"WARNING: player_game_logs_{y}.parquet unreadable but present "
+                  f"({type(exc).__name__}: {str(exc)[:100]}) — treating as absent; "
+                  "if upstream is corrupt this season is silently missing", flush=True)
             continue
         if df.height == 0:
             continue
