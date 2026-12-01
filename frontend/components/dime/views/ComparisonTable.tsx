@@ -32,15 +32,15 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
   controls?: (entity: ComparisonEntityEvaluation, index: number) => ReactNode;
   caption: string;
 }) {
-  return <div className="overflow-hidden rounded-xl border border-line bg-surface">
-    <p className="border-b border-line px-4 py-2 text-meta text-ink-3 sm:hidden">Swipe horizontally to compare more columns.</p>
+  return <div className="overflow-hidden rounded-xl bg-surface">
+    <p className="px-4 py-2 text-meta text-ink-3 sm:hidden">Scroll sideways to compare more columns.</p>
     <div className="overflow-auto" role="region" aria-label={`${caption}; scroll horizontally for more entities`} tabIndex={0}>
       <table className="min-w-full border-separate border-spacing-0 text-left text-meta">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
-            <th scope="col" className="sticky top-0 left-0 z-20 min-w-44 border-b border-r border-line bg-surface px-4 py-3 font-bold text-ink shadow-[1px_0_0_var(--color-line)]">Metric</th>
-            {entities.map((entity, index) => <th key={entity.id} scope="col" className="sticky top-0 z-10 min-w-48 border-b border-line bg-surface px-4 py-3 align-top">
+            <th scope="col" className="sticky top-0 left-0 z-20 min-w-44 bg-inset px-4 py-3 font-bold text-ink">Metric</th>
+            {entities.map((entity, index) => <th key={entity.id} scope="col" className="sticky top-0 z-10 min-w-48 bg-inset px-4 py-3 align-top">
               <div className="font-bold text-ink">{entity.label}</div>
               <div className="mt-1 font-normal text-ink-3">{[entity.meta?.team, entity.meta?.season].filter(Boolean).join(" · ")}</div>
               {entity.meta?.warning ? <div className="mt-1 font-normal text-amber">{entity.meta.warning}</div> : null}
@@ -50,7 +50,7 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
         </thead>
         <tbody>
           {rows.map(row => <tr key={row.key}>
-            <th scope="row" className="sticky left-0 z-10 min-w-44 border-r border-line bg-surface px-4 py-3 align-top font-bold text-ink shadow-[1px_0_0_var(--color-line)]">
+            <th scope="row" className="sticky left-0 z-10 min-w-44 bg-surface px-4 py-3 align-top font-bold text-ink">
               <div>{row.label}</div>
               <div className="mt-1 font-normal text-ink-3">{row.unit}</div>
             </th>
@@ -59,7 +59,7 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
               const formatted = formatComparisonValue(cell, row.format);
               const source = provenanceText(cell);
               const numeric = typeof cell?.value === "number";
-              return <td key={`${entity.id}-${row.key}`} className={cn("border-b border-line px-4 py-3 align-top", numeric && "text-right tabular-nums")}>
+              return <td key={`${entity.id}-${row.key}`} className={cn("px-4 py-3 align-top", numeric && "text-right tabular-nums")}>
                 {formatted == null ? <span className="text-ink-3" aria-label="Not available">-</span> : <span className="font-bold text-ink">{formatted}</span>}
                 {cell?.detail ? <div className="mt-1 max-w-64 whitespace-normal text-ink-3">{cell.detail}</div> : null}
                 {source ? <div className="mt-1 max-w-64 whitespace-normal text-meta text-ink-3">{source}</div> : null}

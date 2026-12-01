@@ -106,7 +106,7 @@ test("SQL errors are typed and read-only mutations stay visible", async () => {
   assert.ok(editor);
   await type(editor, "DELETE FROM gold_player_game");
   await click(button(mounted.host, "Run"), 180);
-  assert.match(mounted.host.textContent ?? "", /Read-only SQL rejected this change/);
+  assert.match(mounted.host.textContent ?? "", /Only read-only SQL can run/);
   assert.match(mounted.host.textContent ?? "", /write operations are not allowed/);
   await type(editor, "select FAIL");
   await click(button(mounted.host, "Run"), 180);
