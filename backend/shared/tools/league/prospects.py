@@ -19,9 +19,13 @@ def _height_in(raw: object) -> float | None:
     if m:
         return int(m.group(1)) * 12 + float(m.group(2))
     try:
-        return float(s)
+        value = float(s)
     except (TypeError, ValueError):
         return None
+    import math
+    if not math.isfinite(value) or value < 48 or value > 108:
+        return None
+    return value
 
 
 def _board_rows(con, draft_year: str, key: str) -> list[dict[str, Any]]:

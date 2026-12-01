@@ -7,7 +7,7 @@ _RANGE = re.compile(r"^\s*protected\s+(\d+)\s*[-–]\s*(\d+)\s*$", re.IGNORECASE
 
 def parse_protection(text: object) -> dict[str, Any] | None:
     raw = str(text or "").strip()
-    if not raw:
+    if not raw or raw.lower() in ("unprotected", "none", "no protection"):
         return None
     top = _TOP_N.match(raw)
     if top:
@@ -53,8 +53,9 @@ def resolve_conveyance(chain: list[dict[str, Any]],
             return {"outcome": "conveys", "year": year,
                     "years_walked": year - int(ordered[0].get("draft_year", 0))}
     last = int(ordered[-1].get("draft_year", 0)) if ordered else 0
+    first = int(ordered[0].get("draft_year", 0)) if ordered else 0
     return {"outcome": "extinguished", "year": last,
-            "years_walked": len(ordered)}
+            "years_walked": last - first}
 
 
 def swap_outcome(pos_orig: int, pos_holder: int) -> dict[str, int | str]:
