@@ -8,7 +8,8 @@ test("lineup audit workflow builds a provider-free request draft", async ({ page
   await page.getByRole("button", { name: /Lineup audit/ }).click();
   await expect(page.getByRole("heading", { name: "Lineup audit" })).toBeVisible();
   await page.getByLabel(/^Team/).selectOption("LAL");
-  await page.getByLabel(/Minimum minutes/).selectOption("100 minutes");
+  await expect(page.getByText("1 required field left")).toBeVisible();
+  await page.getByLabel(/Minimum minutes/).selectOption({ index: 2 });
   await expect(page.getByText("Ready to start")).toBeVisible();
   await page.getByText("Preview request").click();
   await expect(page.locator("pre")).toContainText("Prepare a lineup audit");

@@ -55,8 +55,8 @@ test("reordering preserves element identity — keys are stable unit identities,
   dom.window.close();
 });
 
-test("the move list opts into user-controlled reduced motion via MotionConfig", async () => {
+test("the move list does not depend on a bespoke animation runtime", async () => {
   const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("./components/dime/ScenarioMoveList.tsx", import.meta.url), "utf8"));
-  assert.ok(source.includes('MotionConfig reducedMotion="user"'), "layout animations degrade per the user's reduced-motion preference");
+  assert.ok(!source.includes("motion/react"), "move rows reorder without bespoke layout animation");
   assert.equal((source.match(/key=\{unitKeys\[unitIndex\]\}/g) ?? []).length, 2, "both unit render paths key on the stable unit identity");
 });

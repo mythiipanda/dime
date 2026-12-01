@@ -191,9 +191,9 @@ export function parsePickId(id: string): Record<string, unknown> {
 }
 
 const chipButton =
-  "h-7 shrink-0 rounded-[7px] border border-line bg-surface px-2 font-mono text-[11px] text-ink-2 hover:bg-hover disabled:opacity-40";
+  "h-7 shrink-0 rounded-[7px] border border-line bg-surface px-2 text-meta text-ink-2 hover:bg-hover disabled:opacity-40";
 const playerButton =
-  "w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left text-xs hover:bg-hover";
+  "w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left text-meta hover:bg-hover";
 
 type ScenarioSnapshot = {
   teams: string[];
@@ -942,7 +942,7 @@ export default function TradesView({
         aria-label={`${abbr} outgoing package`}
       >
         {pkg.players.length === 0 && pkg.picks.length === 0 ? (
-          <span className="px-1 text-[11px] text-ink-2">
+          <span className="px-1 text-meta text-ink-2">
             drag players or picks here, or click to add
           </span>
         ) : (
@@ -951,9 +951,6 @@ export default function TradesView({
               <button
                 key={name}
                 className={chipButton}
-                style={{
-                  animation: "fade-up 150ms var(--ease-out-strong) both",
-                }}
                 onClick={() => removeItem(side, "player", name)}
                 title="Remove"
               >
@@ -968,9 +965,6 @@ export default function TradesView({
               <button
                 key={id}
                 className={chipButton}
-                style={{
-                  animation: "fade-up 150ms var(--ease-out-strong) both",
-                }}
                 onClick={() => removeItem(side, "pick", id)}
                 title="Remove"
               >
@@ -996,7 +990,7 @@ export default function TradesView({
       <div key={`${side}-${abbr}`} className="flex-1 min-w-0 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <label
-            className="text-[11.5px] font-medium uppercase tracking-wide text-ink-2"
+            className="text-meta font-bold uppercase tracking-wide text-ink-2"
             htmlFor={`trade-team-${side}`}
           >
             {label}
@@ -1006,7 +1000,7 @@ export default function TradesView({
               id={`trade-team-${side}`}
               value={abbr}
               onChange={(event) => setTeamAt(side, event.target.value)}
-              className="h-7 rounded-[7px] border border-line bg-surface px-2 text-xs text-ink"
+              className="h-7 rounded-[7px] border border-line bg-surface px-2 text-meta text-ink"
               aria-label={`Team ${side + 1}`}
             >
               {nbaTeams.map((team) => (
@@ -1017,7 +1011,7 @@ export default function TradesView({
             </select>
             {teams.length > 2 && (
               <button
-                className="h-7 rounded-[7px] border border-line px-1.5 font-mono text-[11px] text-ink-3 hover:bg-hover"
+                className="h-7 rounded-[7px] border border-line px-1.5 text-meta text-ink-3 hover:bg-hover"
                 onClick={() => removeTeam(side)}
                 title="Remove team"
               >
@@ -1028,11 +1022,11 @@ export default function TradesView({
         </div>
         {renderPackage(side)}
         <div className="rounded-card border border-line bg-surface shadow-hairline">
-          <div className="px-3 py-2 text-[13px] font-semibold text-ink">
+          <div className="px-3 py-2 text-ui font-bold text-ink">
             {abbr} roster{" "}
             {roster?.state === "ready" ? `· ${roster.season}` : ""}
           </div>
-          <div className="max-h-[max(18rem,52vh)] overflow-y-auto divide-y divide-line border-t border-line">
+          <div className="max-h-[max(18rem,52vh)] overflow-y-auto">
             {roster?.state === "loading" && (
               <div className="space-y-2 px-3 py-2" aria-label="loading roster">
                 {Array.from({ length: 8 }).map((_, i) => (
@@ -1041,7 +1035,7 @@ export default function TradesView({
               </div>
             )}
             {roster?.state === "error" && (
-              <div className="px-3 py-2 text-xs text-red">
+              <div className="px-3 py-2 text-meta text-red">
                 {roster.error}{" "}
                 <button className="underline" onClick={() => loadAssets(abbr)}>
                   retry
@@ -1049,7 +1043,7 @@ export default function TradesView({
               </div>
             )}
             {roster?.state === "ready" && roster.players.length === 0 && (
-              <div className="px-3 py-2 text-xs text-ink-3">
+              <div className="px-3 py-2 text-meta text-ink-3">
                 No salary records for {TRADE_SEASON}.
               </div>
             )}
@@ -1069,7 +1063,7 @@ export default function TradesView({
                     }
                 >
                   <span className="truncate">{player.name}</span>
-                    <span className="shrink-0 font-mono text-[11px] text-ink-2">
+                    <span className="shrink-0 text-meta text-ink-2">
                       {money(player.salary)}
                     </span>
                 </button>
@@ -1077,8 +1071,8 @@ export default function TradesView({
             })}
           </div>
           {roster?.state === "ready" && roster.picks.length > 0 && (
-            <div className="border-t border-line px-3 py-2">
-              <div className="pb-1 text-[11.5px] font-medium text-ink-2">
+            <div className=" px-3 py-2">
+              <div className="pb-1 text-meta font-bold text-ink-2">
                 Draft picks (no salary value)
               </div>
               <div className="flex flex-wrap gap-1">
@@ -1107,7 +1101,7 @@ export default function TradesView({
                         </span>
                       <span className="text-ink-3">R{pick.round}</span>
                         {pick.orig ? (
-                          <span className="text-[10px] text-ink-3">
+                          <span className="text-meta text-ink-3">
                             {pick.orig}
                           </span>
                         ) : null}
@@ -1119,16 +1113,16 @@ export default function TradesView({
           )}
         </div>
         {payroll && (
-          <div className="rounded-card border border-line bg-surface px-3 py-2 text-xs shadow-hairline">
+          <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-ink-3">
+              <span className=" text-meta uppercase tracking-wider text-ink-3">
                 payroll
               </span>
-              <span className="font-mono">
+              <span className="">
                 {money(payroll.before)} → {money(payroll.after)}
               </span>
             </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[10px] text-ink-3">
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-ink-3">
               <span>out {money(payroll.out)}</span>
               <span>allowed in {money(payroll.allowed)}</span>
               {payroll.apron1 && (
@@ -1136,15 +1130,15 @@ export default function TradesView({
               )}
               {payroll.apron2 && <span className="text-red">over apron 2</span>}
             </div>
-            <div className="mt-0.5 text-[11px] text-ink-2">{payroll.rule}</div>
+            <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
             {payroll.tpeCreation && (
-              <div className="mt-1 rounded-[6px] border border-line bg-field px-2 py-1 text-[11px] leading-snug text-ink-2">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-accent">
+              <div className="mt-1 rounded-[6px] border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
+                <span className=" text-meta uppercase tracking-wider text-accent">
                   trade exception
                 </span>{" "}
                 {payroll.tpeCreation.copy}{" "}
                 <button
-                  className="font-mono text-[10px] text-accent underline underline-offset-2 hover:text-ink"
+                  className=" text-meta text-accent underline underline-offset-2 hover:text-ink"
                   onClick={() =>
                     setInventory((rows) => [
                       ...rows,
@@ -1164,13 +1158,13 @@ export default function TradesView({
           </div>
         )}
         {leg && (
-          <div className="rounded-card border border-line bg-surface px-3 py-2 text-xs shadow-hairline">
+          <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-ink-3">
+              <span className=" text-meta uppercase tracking-wider text-ink-3">
                 matching
               </span>
               <span
-                className={`font-mono text-[10.5px] ${leg.matching_ok === false ? "text-red" : leg.matching_ok === true ? "text-green" : "text-ink-3"}`}
+                className={` text-meta ${leg.matching_ok === false ? "text-red" : leg.matching_ok === true ? "text-green" : "text-ink-3"}`}
               >
                 {leg.matching_ok === false
                   ? "fails"
@@ -1179,7 +1173,7 @@ export default function TradesView({
                     : "unknown"}
               </span>
             </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[10px] text-ink-3">
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-ink-3">
               {leg.outgoing != null && (
                 <span>out {money(leg.outgoing / 1_000_000)}</span>
               )}
@@ -1197,18 +1191,18 @@ export default function TradesView({
               )}
             </div>
             {leg.match_rule && (
-              <div className="mt-0.5 text-[11px] text-ink-2">
+              <div className="mt-0.5 text-meta text-ink-2">
                 {leg.match_rule}
               </div>
             )}
             {leg.tpe_creation && (
-              <div className="mt-1 rounded-[6px] border border-line bg-field px-2 py-1 text-[11px] leading-snug text-ink-2">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-accent">
+              <div className="mt-1 rounded-[6px] border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
+                <span className=" text-meta uppercase tracking-wider text-accent">
                   trade exception
                 </span>{" "}
                 {leg.tpe_creation.copy}{" "}
                 <button
-                  className="font-mono text-[10px] text-accent underline underline-offset-2 hover:text-ink"
+                  className=" text-meta text-accent underline underline-offset-2 hover:text-ink"
                   onClick={() =>
                     setInventory((rows) => [
                       ...rows,
@@ -1229,13 +1223,13 @@ export default function TradesView({
         )}
         {(inventory.some((row) => row.team === abbr) ||
           manualEntry?.side === side) && (
-          <div className="rounded-card border border-line bg-surface px-3 py-2 text-xs shadow-hairline">
+          <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-ink-3">
+              <span className=" text-meta uppercase tracking-wider text-ink-3">
                 exception inventory
               </span>
               {inventory.some((row) => row.team === abbr) && (
-                <span className="font-mono text-[10px] text-ink-3">
+                <span className=" text-meta text-ink-3">
                   applied to evaluation
                 </span>
               )}
@@ -1246,7 +1240,7 @@ export default function TradesView({
                   row.team === abbr && (
                     <div
                       key={index}
-                      className="flex items-center justify-between gap-2 text-[11px] text-ink-2"
+                      className="flex items-center justify-between gap-2 text-meta text-ink-2"
                     >
                   <span>
                         {money(row.amount / 1_000_000)} {row.kind ?? "ordinary"}{" "}
@@ -1256,7 +1250,7 @@ export default function TradesView({
                         </span>
                   </span>
                   <button
-                    className="font-mono text-[10px] text-ink-3 hover:text-red"
+                    className=" text-meta text-ink-3 hover:text-red"
                         onClick={() =>
                           setInventory((rows) =>
                             rows.filter((_, at) => at !== index),
@@ -1291,7 +1285,7 @@ export default function TradesView({
                 >
                   <input
                     autoFocus
-                    className="h-6 w-20 rounded-[6px] border border-line bg-field px-1.5 font-mono text-[11px] text-ink"
+                    className="h-6 w-20 rounded-[6px] border border-line bg-field px-1.5 text-meta text-ink"
                     placeholder="0.0"
                     value={manualEntry.amount}
                     onChange={(event) =>
@@ -1299,16 +1293,16 @@ export default function TradesView({
                     }
                     aria-label={`${abbr} exception amount in millions`}
                   />
-                  <span className="text-[10px] text-ink-3">$M</span>
+                  <span className="text-meta text-ink-3">$M</span>
                   <button
                     type="submit"
-                    className="font-mono text-[10px] text-accent underline underline-offset-2"
+                    className=" text-meta text-accent underline underline-offset-2"
                   >
                     add
                   </button>
                   <button
                     type="button"
-                    className="font-mono text-[10px] text-ink-3"
+                    className=" text-meta text-ink-3"
                     onClick={() => setManualEntry(null)}
                   >
                     cancel
@@ -1316,7 +1310,7 @@ export default function TradesView({
                 </form>
               ) : (
                 <button
-                  className="font-mono text-[10px] text-ink-3 underline underline-offset-2 hover:text-accent"
+                  className=" text-meta text-ink-3 underline underline-offset-2 hover:text-accent"
                   onClick={() => setManualEntry({ side, amount: "" })}
                 >
                   Add exception manually
@@ -1328,7 +1322,7 @@ export default function TradesView({
         {!inventory.some((row) => row.team === abbr) &&
           manualEntry?.side !== side && (
           <button
-            className="w-full text-left font-mono text-[10px] text-ink-3 underline underline-offset-2 hover:text-accent px-1"
+            className="w-full text-left text-meta text-ink-3 underline underline-offset-2 hover:text-accent px-1"
             onClick={() => setManualEntry({ side, amount: "" })}
             title="Exceptions come from your own prior constructions or manual entry; real-world inventory is not derivable from the warehouse"
           >
@@ -1337,7 +1331,7 @@ export default function TradesView({
         )}
         {(leg || check.state === "ok") && (
           <button
-            className="w-full rounded-[7px] border border-line bg-surface px-3 py-1.5 text-left text-[11.5px] text-ink-2 shadow-hairline hover:bg-field"
+            className="w-full rounded-[7px] border border-line bg-surface px-3 py-1.5 text-left text-meta text-ink-2 shadow-hairline hover:bg-field"
             onClick={() => sendToCapSheet(side)}
           >
             Send {abbr} to the working scenario → cap sheet & planner
@@ -1364,7 +1358,7 @@ export default function TradesView({
       <div className="space-y-1">
         {needs > 0 && !active && (
           <button
-            className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-2 hover:bg-hover"
+            className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
             onClick={() => suggestFillers(side)}
           >
             Side {teams[side]} needs ${(needs / 1_000_000).toFixed(1)}M more
@@ -1372,30 +1366,30 @@ export default function TradesView({
           </button>
         )}
         {active && fillers.state === "loading" && (
-          <div className="text-xs text-ink-3">Searching packages…</div>
+          <div className="text-meta text-ink-3">Searching packages…</div>
         )}
         {active && fillers.state === "error" && (
-          <div className="text-xs text-red">{fillers.error}</div>
+          <div className="text-meta text-red">{fillers.error}</div>
         )}
         {active && fillers.state === "ok" && fillers.rows.length === 0 && (
-          <div className="text-xs text-ink-3">No matching trade packages.</div>
+          <div className="text-meta text-ink-3">No matching trade packages.</div>
         )}
         {active &&
           fillers.state === "ok" &&
           fillers.rows.map((row, index) => (
             <div
               key={index}
-              className="flex items-center justify-between gap-2 rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-xs"
+              className="flex items-center justify-between gap-2 rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-meta"
             >
             <span className="min-w-0 truncate">
               <span className="text-ink">{row.players}</span>
-                <span className="ml-2 font-mono text-[10px] text-ink-3">
+                <span className="ml-2 text-meta text-ink-3">
                   {money(row.package_salary / 1_000_000)}
                   {row.legal ? "" : " · over limit"}
                 </span>
             </span>
             <button
-              className="h-6 shrink-0 rounded-[6px] border border-line px-2 font-mono text-[10px] text-ink-2 hover:bg-hover"
+              className="h-6 shrink-0 rounded-[6px] border border-line px-2 text-meta text-ink-2 hover:bg-hover"
                 onClick={() =>
                   row.players
                     .split(",")
@@ -1416,8 +1410,8 @@ export default function TradesView({
     <div className="mx-auto w-full max-w-[1100px] space-y-3 px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <div>
-          <div className="text-sm font-semibold text-ink">Trade builder</div>
-          <div className="text-[11px] text-ink-2">
+          <div className="text-body font-bold text-ink">Trade builder</div>
+          <div className="text-meta text-ink-2">
             {TRADE_SEASON} · salary_records · salary-matching evaluation
             {multi
               ? " · rotational construction: each team's outgoing goes to the next team"
@@ -1427,7 +1421,7 @@ export default function TradesView({
         <div className="flex flex-wrap items-center gap-1.5">
           {teams.length < 4 && (
             <button
-              className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-2 hover:bg-hover"
+              className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
               onClick={addTeam}
             >
               Add team
@@ -1446,14 +1440,14 @@ export default function TradesView({
             </>
           )}
           <button
-            className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-2 hover:bg-hover"
+            className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
             onClick={loadScenario}
           >
             Load saved
           </button>
           {onAsk && (
             <button
-              className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-xs font-medium text-ink-2 hover:bg-hover disabled:opacity-40"
+              className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover disabled:opacity-40"
               disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(), tradeContext())}
             >
@@ -1463,9 +1457,9 @@ export default function TradesView({
         </div>
       </div>
 
-      {loadNote && <div className="text-[11px] text-ink-2">{loadNote}</div>}
+      {loadNote && <div className="text-meta text-ink-2">{loadNote}</div>}
       {basisNote && (
-        <p className="text-[11px] leading-[1.45] text-ink-3">{basisNote}</p>
+        <p className="text-meta leading-[1.45] text-ink-3">{basisNote}</p>
       )}
 
       <div className="flex flex-col gap-3 md:flex-row">
@@ -1477,25 +1471,25 @@ export default function TradesView({
         aria-live="polite"
       >
         {check.state === "idle" && (
-          <div className="text-xs text-ink-3">
+          <div className="text-meta text-ink-3">
             Add players to at least two sides and the salary check runs
             automatically.
           </div>
         )}
         {check.state === "loading" && (
-          <div className="text-xs text-ink-3">
+          <div className="text-meta text-ink-3">
             Checking salary match and apron rules…
           </div>
         )}
         {check.state === "error" && (
-          <div className="text-xs text-red" role="alert">
+          <div className="text-meta text-red" role="alert">
             {check.error}
           </div>
         )}
         {check.state === "ok" && (
-          <div className="space-y-1 text-xs">
+          <div className="space-y-1 text-meta">
             <div
-              className={`font-semibold ${check.rows.legal ? "text-green" : "text-red"}`}
+              className={`font-bold ${check.rows.legal ? "text-green" : "text-red"}`}
             >
               {check.rows.legal ? "Legal trade" : "Not legal"}
             </div>
@@ -1504,20 +1498,20 @@ export default function TradesView({
                 {issue}
               </div>
             ))}
-            <div className="mt-1 text-[11px] text-ink-2">
+            <div className="mt-1 text-meta text-ink-2">
               {check.rows.disclaimer}
             </div>
             {check.rows.salary_date && (
-              <div className="text-[11px] text-ink-2">
+              <div className="text-meta text-ink-2">
                 salaries as of {check.rows.salary_date}
               </div>
             )}
           </div>
         )}
         {check.state === "ok-legs" && (
-          <div className="space-y-1 text-xs">
+          <div className="space-y-1 text-meta">
             <div
-              className={`font-semibold ${check.legal === null ? "text-ink" : check.legal ? "text-green" : "text-red"}`}
+              className={`font-bold ${check.legal === null ? "text-ink" : check.legal ? "text-green" : "text-red"}`}
             >
               {check.legal === null
                 ? "Matching cannot be fully determined"
@@ -1531,12 +1525,12 @@ export default function TradesView({
             </div>
             ))}
             {check.disclaimer && (
-              <div className="mt-1 text-[11px] text-ink-2">
+              <div className="mt-1 text-meta text-ink-2">
                 {check.disclaimer}
               </div>
             )}
             {check.salary_date && (
-              <div className="text-[11px] text-ink-2">
+              <div className="text-meta text-ink-2">
                 salaries as of {check.salary_date}
               </div>
             )}
@@ -1544,7 +1538,7 @@ export default function TradesView({
         )}
         {verdictDrift && snapshot && (
           <div
-            className="mt-1 rounded-[7px] border border-line px-2 py-1 text-[11px] text-ink-2"
+            className="mt-1 rounded-[7px] border border-line px-2 py-1 text-meta text-ink-2"
             role="status"
           >
             Verdict changed since this scenario was pinned: was{" "}

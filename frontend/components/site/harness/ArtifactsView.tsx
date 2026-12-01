@@ -43,7 +43,7 @@ function toChartSeries(series: ChartSeriesPayload[]): ChartSeries[] {
 }
 
 export function ArtifactBody({ artifact }: { artifact: DimeArtifact }) {
-  if (artifact.kind === "memo") return artifact.sections ? <ArtifactMemo artifact={artifact} /> : <div className="p-4"><p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink">{artifact.text}</p></div>;
+  if (artifact.kind === "memo") return artifact.sections ? <ArtifactMemo artifact={artifact} /> : <div className="p-4"><p className="whitespace-pre-wrap text-ui leading-relaxed text-ink">{artifact.text}</p></div>;
   if (artifact.kind === "player_card") return <ArtifactPlayerCard artifact={artifact} />;
   if (artifact.kind === "team_card") return <ArtifactTeamCard artifact={artifact} />;
   if (artifact.kind === "trade_verdict") return <ArtifactTradeVerdict artifact={artifact} />;
@@ -143,7 +143,7 @@ function ProvenanceFields({ provenance }: { provenance: DimeProvenance }) {
         <ProvenanceRow label="Dataset">{provenance.dataset}</ProvenanceRow>
       )}
       {provenance.sql && (
-        <ProvenanceRow label="SQL"><span className="break-all font-mono text-[11px]">{provenance.sql}</span></ProvenanceRow>
+        <ProvenanceRow label="SQL"><span className="break-all text-meta">{provenance.sql}</span></ProvenanceRow>
       )}
       <ProvenanceRow label="Season">{provenance.season ?? "Not declared by the source"}</ProvenanceRow>
       <ProvenanceRow label="As of">{provenance.asOf ?? "Not declared by the source"}</ProvenanceRow>
@@ -181,10 +181,10 @@ export function ProvenancePanel({ provenance }: { provenance: DimeProvenance }) 
     : [{ label: "", provenance }];
   return (
     <QuietDetails label={<>Provenance</>}>
-      <dl className="mt-2 flex flex-col gap-2.5 text-[12px] leading-relaxed">
+      <dl className="mt-2 flex flex-col gap-2.5 text-meta leading-relaxed">
         {evidence.map((entry, i) => (
           <div key={i} className="flex flex-col gap-1">
-            {entry.label && <div className="font-medium text-ink-2">{entry.label}</div>}
+            {entry.label && <div className="font-bold text-ink-2">{entry.label}</div>}
             <ProvenanceFields provenance={entry.provenance} />
           </div>
         ))}
@@ -360,7 +360,7 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
         />
       )}
       {share.phase === "error" && (
-        <p role="status" className="text-[11.5px] text-red">Could not create the share link. Try again.</p>
+        <p role="status" className="text-meta text-red">Could not create the share link. Try again.</p>
       )}
     </div>
   );

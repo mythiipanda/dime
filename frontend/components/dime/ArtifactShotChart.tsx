@@ -86,7 +86,7 @@ export default function ArtifactShotChart({
               />
               <text
                 x={z.cx} y={z.cy + r + 11} textAnchor="middle"
-                fontSize={9} fontFamily="var(--font-mono)" fill="var(--ink-2)"
+                fontSize={12} fontFamily="var(--font-sans)" fill="var(--ink-2)"
               >
                 {caption}
               </text>
@@ -94,36 +94,36 @@ export default function ArtifactShotChart({
           );
         })}
       </svg>
-      <div className="mt-2 flex items-center gap-6 font-mono text-[11px] text-ink-3">
+      <div className="mt-2 flex items-center gap-6 text-meta text-ink-3">
         <span className="flex items-center gap-2">
           <span className="flex items-end gap-1.5" aria-hidden>
-            <span className="rounded-full bg-ink" style={{ width: 7, height: 7 }} />
-            <span className="rounded-full bg-ink" style={{ width: 11, height: 11 }} />
-            <span className="rounded-full bg-ink" style={{ width: 15, height: 15 }} />
+            <span className="rounded-md bg-ink" style={{ width: 7, height: 7 }} />
+            <span className="rounded-md bg-ink" style={{ width: 11, height: 11 }} />
+            <span className="rounded-md bg-ink" style={{ width: 15, height: 15 }} />
           </span>
           shots
         </span>
         {mapped.some((z) => z.delta !== undefined) ? (
           <span className="flex items-center gap-2">
             <span className="flex items-center gap-1.5" aria-hidden>
-              <span className="rounded-full" style={{ width: 11, height: 11, background: "var(--orange)", opacity: 0.7 }} />
-              <span className="rounded-full bg-ink" style={{ width: 11, height: 11, opacity: 0.6 }} />
-              <span className="rounded-full" style={{ width: 11, height: 11, background: "var(--green)", opacity: 0.7 }} />
+              <span className="rounded-md" style={{ width: 11, height: 11, background: "var(--orange)", opacity: 0.7 }} />
+              <span className="rounded-md bg-ink" style={{ width: 11, height: 11, opacity: 0.6 }} />
+              <span className="rounded-md" style={{ width: 11, height: 11, background: "var(--green)", opacity: 0.7 }} />
             </span>
             vs league fg%
           </span>
         ) : (
           <span className="flex items-center gap-2">
             <span className="flex items-center gap-1.5" aria-hidden>
-              <span className="rounded-full bg-ink" style={{ width: 11, height: 11, opacity: 0.4 }} />
-              <span className="rounded-full bg-ink" style={{ width: 11, height: 11, opacity: 0.68 }} />
-              <span className="rounded-full bg-ink" style={{ width: 11, height: 11, opacity: 0.95 }} />
+              <span className="rounded-md bg-ink" style={{ width: 11, height: 11, opacity: 0.4 }} />
+              <span className="rounded-md bg-ink" style={{ width: 11, height: 11, opacity: 0.68 }} />
+              <span className="rounded-md bg-ink" style={{ width: 11, height: 11, opacity: 0.95 }} />
             </span>
             fg%
           </span>
         )}
       </div>
-      {footnote && <div className="mt-1 font-mono text-[11px] text-ink-3">{footnote}</div>}
+      {footnote && <div className="mt-1 text-meta text-ink-3">{footnote}</div>}
     </div>
   );
 }
