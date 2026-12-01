@@ -20,7 +20,7 @@ def option_rows(option_type, salary):
     ]
 
 
-@given(option_type=st.sampled_from(OPTION_TYPES),
+@given(option_type=st.sampled_from(["player", "team"]),
        salary=st.integers(1_000_000, 50_000_000))
 @settings(max_examples=40, deadline=None)
 def test_exercise_is_numerically_neutral_for_all_option_types(option_type, salary):
@@ -46,6 +46,32 @@ def test_exercise_is_numerically_neutral_for_all_option_types(option_type, salar
             f"exercise must be cap-neutral vs baseline in {s['season']} "
             "— the ledger already carries the option-year salary")
         assert s["roster_after"] == other["roster_after"], "exercise must not change roster counts"
+
+
+@given(salary=st.integers(1_000_000, 50_000_000))
+@settings(max_examples=40, deadline=None)
+def test_eto_exercise_terminates_contract_forward(salary):
+    rows = option_rows("early-termination", salary)
+    con = memory_con(rows)
+    try:
+        base = project(con, [], season="2027-28")
+        con.close()
+    except Exception:
+        con.close()
+        raise
+    con = memory_con(rows)
+    try:
+        ex = project(con, [{"kind": "option_decision", "player": "Opt", "exercise": True}],
+                     season="2027-28")
+    finally:
+        con.close()
+    assert ex["errors"] == [], f"ETO exercise must not error: {ex['errors']}"
+    base_opt = block(base, "2027-28")
+    ex_opt = block(ex, "2027-28")
+    assert base_opt["pay_after"] - ex_opt["pay_after"] == salary, (
+        "exercising an ETO terminates the contract — the option-year salary must come off")
+    assert ex_opt["roster_after"] == base_opt["roster_after"] - 1, (
+        "ETO exercise removes the player from the roster forward")
 
 
 @given(option_type=st.sampled_from(OPTION_TYPES),
