@@ -691,7 +691,9 @@ CONTRACT_PAYROLL_ROOM_TOLERANCE = 0.10
 POSS_SUM_MIN = 50.0
 POSS_SUM_MAX = 160.0
 
-INVARIANT_WARN_ONLY: list[tuple[str, str]] = []
+INVARIANT_WARN_ONLY: list[tuple[str, str]] = [
+    ("silver_lineups", "NULL _source"),
+]
 
 
 def dedupe_unique_tables(warehouse: Path) -> dict[str, int]:
@@ -1362,6 +1364,21 @@ def check_invariants(warehouse: Path,
 
         def cols_of(table: str) -> set[str]:
             return table_cols.get(table, set())
+
+        for table in sorted(present):
+            if not (table.startswith("silver_") or table.startswith("gold_")):
+                continue
+            for provenance_col in ("_season", "_source"):
+                if provenance_col not in cols_of(table):
+                    continue
+                nulls = con.execute(
+                    f'SELECT COUNT(*) FROM "{table}" WHERE "{provenance_col}" IS NULL'
+                ).fetchone()[0]
+                if nulls:
+                    problems.append(
+                        f"{table}: {nulls} rows with NULL {provenance_col} — "
+                        "provenance columns are written non-null by save_frame, "
+                        "so nulls mean an off-path write")
 
         for table, game_col in sorted(DENSITY_TABLES.items()):
             if table not in present or "_season" not in cols_of(table):
