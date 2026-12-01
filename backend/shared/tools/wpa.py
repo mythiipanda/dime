@@ -141,6 +141,26 @@ def _score_game(gid: str, grows: list[tuple],
         before = after
         _credit(players, gid, evt, home, delta)
 
+_WPA_PLAYERS_CACHE: dict = {}
+_WPA_CACHE_LIMIT = 8
+
+
+def _season_players(fresh, label: str, rows: list) -> dict:
+    key = (label, fresh) if fresh else None
+    if key is not None and key in _WPA_PLAYERS_CACHE:
+        return _WPA_PLAYERS_CACHE[key]
+    players = score_events(rows)
+    if key is not None:
+        if len(_WPA_PLAYERS_CACHE) >= _WPA_CACHE_LIMIT:
+            _WPA_PLAYERS_CACHE.clear()
+        _WPA_PLAYERS_CACHE[key] = players
+    return players
+
+
+def _wpa_cache_clear_for_tests() -> None:
+    _WPA_PLAYERS_CACHE.clear()
+
+
 def score_events(rows: list) -> dict[str, dict[str, Any]]:
     players: dict[str, dict[str, Any]] = {}
     game = None
@@ -201,6 +221,8 @@ def get_wpa_leaders(season: Union[int, str, None] = 2025,
     try:
         con = store.connect(read_only=True)
         try:
+            from ..persist_cache import warehouse_freshness
+            fresh = warehouse_freshness(con)
             tables = _warehouse_tables(con)
             if "silver_hist_pbp" not in tables:
                 return {"tool": "get_wpa_leaders", "ok": False, "rows": {},
@@ -223,7 +245,7 @@ def get_wpa_leaders(season: Union[int, str, None] = 2025,
         return {"tool": "get_wpa_leaders", "ok": False, "rows": {},
                 "meta": {"season": year, "season_label": label},
                 "error": f"no play-by-play coverage for season {label}"}
-    players = score_events(rows)
+    players = _season_players(fresh, label, rows)
     leaders = []
     for entry in players.values():
         if entry["events"] < floor:
