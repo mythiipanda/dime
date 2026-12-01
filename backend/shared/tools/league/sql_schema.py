@@ -30,7 +30,7 @@ _SQL_TABLES = [
     "silver_on_off", "silver_four_factors", "silver_four_factors_team",
     "silver_cap_players", "silver_news",
     "silver_rapm", "silver_rapm_prior", "silver_impact",
-    "silver_hist_hustle", "silver_hist_pbp",
+    "silver_hist_hustle", "silver_hist_pbp", "silver_playtypes",
     "silver_bbref_awards", "silver_combine", "silver_rosters",
     "silver_schedule", "silver_stints", "silver_playoff_gamelogs",
     "silver_transactions", "silver_contracts", "silver_preseason_projections",
