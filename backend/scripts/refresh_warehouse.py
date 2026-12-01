@@ -2425,6 +2425,12 @@ def check_freshness(warehouse: Path, season: str) -> tuple[bool, list[str]]:
 def rollback_copy(warehouse: Path, backup: Path) -> None:
     shutil.copy2(backup, warehouse)
     print(f"rollback: restored {backup} over {warehouse}")
+    stale = warehouse.parent / CHECKPOINT_NAME
+    if stale.is_file():
+        stale.unlink()
+        print(f"rollback: checkpoint {stale.name} invalidated — completed "
+              "seeder writes were discarded, --resume would skip seeders "
+              "whose rows no longer exist")
 
 
 PREFLIGHT_HOSTS = [
@@ -2465,16 +2471,19 @@ def preflight_upstream_hosts(hosts: list[str] | None = None,
         hosts = PREFLIGHT_HOSTS
 
     def probe(host: str) -> str | None:
-        try:
-            req = urllib.request.Request(
-                f"https://{host}/", method="HEAD",
-                headers={"User-Agent": "Mozilla/5.0"})
-            urllib.request.urlopen(req, timeout=timeout_s)
-            return None
-        except urllib.error.HTTPError:
-            return None
-        except Exception:
-            return host
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(
+                    f"https://{host}/", method="HEAD",
+                    headers={"User-Agent": "Mozilla/5.0"})
+                urllib.request.urlopen(req, timeout=timeout_s)
+                return None
+            except urllib.error.HTTPError:
+                return None
+            except Exception:
+                if attempt < 2:
+                    time.sleep(2.0 * (attempt + 1))
+        return host
 
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=max(1, len(hosts))) as pool:

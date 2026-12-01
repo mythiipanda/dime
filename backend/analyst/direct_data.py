@@ -908,26 +908,34 @@ def _compare_zones(con, pid: int, season: str) -> dict:
     if "silver_shots" not in _compare_tables(con):
         return {"ok": False, "error": "silver_shots not in warehouse"}
     cite = {"table": "silver_shots", "as_of": _compare_as_of(con, "silver_shots")}
+    region = "SHOT_ZONE_BASIC || '|' || (CASE WHEN SHOT_ZONE_AREA LIKE 'Left%' THEN 'L' WHEN SHOT_ZONE_AREA LIKE 'Right%' THEN 'R' ELSE 'C' END)"
     rows = con.execute(
-        """SELECT SHOT_ZONE_BASIC AS zone, AVG(LOC_X) / 10.0 AS x, AVG(LOC_Y) / 10.0 AS y,
+        f"""SELECT {region} AS region, SHOT_ZONE_BASIC AS zone, AVG(LOC_X) / 10.0 AS x, AVG(LOC_Y) / 10.0 AS y,
                   COUNT(*) AS att, SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END) AS makes
            FROM silver_shots WHERE PLAYER_ID = ? AND _season = ? AND SHOT_ZONE_BASIC IS NOT NULL
-           GROUP BY 1""", [pid, season]).fetchall()
+           AND substr(GAME_ID, 1, 3) = '002'
+           GROUP BY 1, 2""", [pid, season]).fetchall()
     if not rows:
         return {"ok": False, "error": f"no shots for {season}", "provenance": cite}
     league = {r[0]: (r[1], r[2]) for r in con.execute(
-        """SELECT SHOT_ZONE_BASIC, COUNT(*), SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END)
-           FROM silver_shots WHERE _season = ? AND SHOT_ZONE_BASIC IS NOT NULL GROUP BY 1""",
+        f"""SELECT {region}, COUNT(*), SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END)
+           FROM silver_shots WHERE _season = ? AND SHOT_ZONE_BASIC IS NOT NULL
+           AND substr(GAME_ID, 1, 3) = '002' GROUP BY 1""",
         [season]).fetchall()}
     zones = []
-    for zone, x, y, att, makes in rows:
+    from shared.tools.shots.zones import ZONE_LABEL_MAP
+    for region_key, zone, x, y, att, makes in rows:
         att = int(att); makes = int(makes or 0)
         pct = round(100.0 * makes / att, 1)
-        lg_att, lg_makes = league.get(str(zone), (0, 0))
+        lg_att, lg_makes = league.get(str(region_key), (0, 0))
         league_pct = round(100.0 * int(lg_makes) / int(lg_att), 1) if int(lg_att) else None
-        zones.append({"zone": str(zone), "x": round(float(x or 0), 1), "y": round(float(y or 0), 1),
+        area = str(region_key).partition("|")[2]
+        side = "L" if area == "L" or area.startswith("Left") else "R" if area == "R" or area.startswith("Right") else "C"
+        zone_key = ZONE_LABEL_MAP.get(str(zone), str(zone))
+        zones.append({"zone": zone_key, "label": f"{zone_key}-{side}", "x": round(float(x or 0), 1), "y": round(float(y or 0), 1),
                       "att": att, "makes": makes, "pct": pct, "league_pct": league_pct,
                       "delta_pp": round(pct - league_pct, 1) if league_pct is not None else None})
+    zones.sort(key=lambda row: -row["att"])
     return {"ok": True, "zones": zones, "provenance": cite}
 
 def _compare_contract(con, pid: int, name: str) -> dict:
@@ -957,6 +965,17 @@ def _compare_arc(con, pid: int) -> dict:
             "rows": [{"season": int(r[0]), "age": float(r[1]) if r[1] is not None else None, "gp": int(r[2]),
                       "pts": float(r[3]), "ts_pct": float(r[4]), "usg_pct": float(r[5])} for r in rows],
             "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+
+@tool(description='Warehouse-backed half-court shot chart for one player or team with season, playoff and opponent filters.')
+def product_shot_chart(player: str = '', team: str = '', season: str = '2025-26', playoffs: bool = False, opponent: str = '') -> dict:
+    from shared.tools.shots import get_shot_chart
+    return _decoded(get_shot_chart.invoke({
+        'player': player,
+        'team': team,
+        'season': season,
+        'playoffs': playoffs,
+        'opponent': opponent,
+    }))
 
 @tool(description='Compare 2-4 players across season line, impact, shot zones, contract and age curve.')
 def product_compare(players: str = '', season: str = '2025-26') -> dict:
@@ -1005,6 +1024,21 @@ def _draft_as_of(con, table: str) -> str | None:
     except Exception:
         return None
 
+def _draft_empty_extras(con, tables: set, use: str, available: list) -> dict:
+    out = {"empty_meaning": (
+        f"big boards/mock drafts cover upcoming classes only ({', '.join(available)}); "
+        f"class {use} is a completed or unavailable draft — completed pick history "
+        "lives in silver_hist_draft")}
+    if "silver_hist_draft" in tables and str(use).isdigit():
+        try:
+            n = con.execute("SELECT count(*) FROM silver_hist_draft WHERE SEASON = ?", [int(use)]).fetchone()[0]
+            if n:
+                out["hist_draft_rows"] = n
+        except Exception:
+            pass
+    return out
+
+
 def _draft_board(con, tables: set, season: str) -> dict:
     if "silver_draft_boards" not in tables:
         return {"ok": False, "error": "silver_draft_boards not in warehouse",
@@ -1024,7 +1058,8 @@ def _draft_board(con, tables: set, season: str) -> dict:
     if not board_kind:
         return {"ok": False, "season": use, "board": None, "order_semantics": None, "rows": [],
                 "available_seasons": available, "coverage": {"rows": 0, "stats_matched": 0, "stats_missing": 0},
-                "error": f"no board rows for {use or 'the requested class'}", "provenance": cite}
+                "error": f"no board rows for {use or 'the requested class'}", "provenance": cite,
+                **_draft_empty_extras(con, tables, use, available)}
     base_rows = con.execute(
         'SELECT "ORDER", PLAYER_NAME, POSITION, SCHOOL, PLAYER_SLUG, TEAM_ABBREVIATION, HEIGHT, WEIGHT_LBS, CLASS_YEAR, AGE '
         'FROM silver_draft_boards WHERE _season = ? AND BOARD = ? ORDER BY "ORDER"', [use, board_kind]).fetchall()
@@ -1356,7 +1391,7 @@ def internal_catalogue():
         product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_home,
         product_rerun, product_resolve, product_trade, product_trade_partners, product_trade_assets, product_morning, product_debate, product_today,
         product_watchlist, product_watchlist_add, product_watchlist_remove, product_movers, product_briefing,
-        product_compare, product_draft, product_prospect_compare, product_matchups, product_awards, product_scout_dossier,
+        product_compare, product_shot_chart, product_draft, product_prospect_compare, product_matchups, product_awards, product_scout_dossier,
         product_cap_sheet, product_cap_scenario_eval, product_cap_projection, product_trade_legs, product_history_career, product_history_era_comps, product_history_leaders)
     result = {operation.name: operation for operation in operations}
     for operation in operations:

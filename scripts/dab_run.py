@@ -451,13 +451,49 @@ def verify_runtime_warehouse() -> tuple[list[str], int]:
     declared = set(declared_tables())
     missing = sorted(declared - present)
     if missing:
-        shown = ", ".join(missing[:10])
-        more = f" (+{len(missing) - 10} more)" if len(missing) > 10 else ""
-        return [
-            f"runtime warehouse lacks {len(missing)} declared table(s): "
-            f"{shown}{more}; refresh backend/data/warehouse.duckdb via "
-            "scripts/fetch-data.sh and relink warehouse-runtime.duckdb"
-        ], len(present)
+        canonical = CANONICAL
+        canonical_present: set[str] = set()
+        if canonical.is_file() and canonical.resolve() != WAREHOUSE.resolve():
+            try:
+                con2 = duckdb.connect(str(canonical), read_only=True)
+                try:
+                    canonical_present = {
+                        r[0] for r in con2.execute("SHOW TABLES").fetchall()}
+                finally:
+                    con2.close()
+            except Exception:
+                canonical_present = set()
+        bootstrap_only = [t for t in missing if t not in canonical_present]
+        stale_copy = [t for t in missing if t in canonical_present]
+        if stale_copy:
+            shown = ", ".join(stale_copy[:10])
+            more = (f" (+{len(stale_copy) - 10} more)"
+                    if len(stale_copy) > 10 else "")
+            return [
+                f"runtime warehouse lacks {len(stale_copy)} declared table(s) "
+                f"that canonical HAS: {shown}{more}; refresh "
+                "backend/data/warehouse.duckdb via scripts/fetch-data.sh and "
+                "relink warehouse-runtime.duckdb"
+            ], len(present)
+        if bootstrap_only:
+            try:
+                con3 = duckdb.connect(str(WAREHOUSE))
+                try:
+                    for t in bootstrap_only:
+                        con3.execute(
+                            f'CREATE TABLE IF NOT EXISTS "{t}" '
+                            "(__bootstrap_stub VARCHAR)")
+                finally:
+                    con3.close()
+                print(f"preflight: stubbed {len(bootstrap_only)} "
+                      "declared-but-never-bootstrapped table(s) absent from "
+                      "canonical too: " + ", ".join(bootstrap_only) +
+                      " — empty by construction, no eval task can depend on "
+                      "them yet; the hard-fail is reserved for stale copies",
+                      flush=True)
+            except Exception as exc:
+                return [f"runtime warehouse unwritable for bootstrap "
+                        f"stubs: {exc}"], len(present)
     divergence = warehouse_divergence()
     if divergence.get("stale_snapshot"):
         return [

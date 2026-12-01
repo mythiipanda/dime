@@ -95,7 +95,7 @@ function Board({ board }: { board: AwardBoard }) {
         ))}
       </div>
       <p className="mt-2 px-1 text-[11px] text-ink-2">
-        Warehouse z-score projection over the qualified pool. Score is the weighted composite, not betting odds.
+        Warehouse z-score projection over the qualified pool. In-progress seasons scale games and minutes thresholds to the current sample. Score is the weighted composite, not betting odds.
         {board.caveat ? ` ${board.caveat}.` : ""}
       </p>
     </div>
