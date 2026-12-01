@@ -18,7 +18,7 @@ import { listBoards, pinArtifact, saveBoard } from "@/lib/boards";
 import { consumeCapHandoff } from "@/lib/cap-handoff";
 import {
   syncCapDraft,
-  loadCapDraft,
+  loadLastCapDraft,
   shareCapDraft,
   fetchWarehouseBasis,
 } from "@/lib/cap-draft";
@@ -87,7 +87,7 @@ function initialCapTeam(): string {
 
 function money(value: number | null | undefined): string {
   if (value == null) return "-";
-  return `$${(value / 1e6).toFixed(1)}`;
+  return `$${(value / 1e6).toFixed(1)}M`;
 }
 
 function exactMoney(value: number | null | undefined): string {
@@ -505,7 +505,7 @@ export default function CapSheetView({
       return;
     }
     let active = true;
-    loadCapDraft(team, scenarioSeason ?? DEFAULT_SCENARIO_SEASON).then(
+    loadLastCapDraft(team, scenarioSeason ?? DEFAULT_SCENARIO_SEASON).then(
       (restored) => {
       if (!active) return;
       settledDrafts.current.add(draftKey);
@@ -923,7 +923,7 @@ export default function CapSheetView({
                 Count team-option salary
               </label>
             </div>
-            <div className="overflow-x-auto p-3">
+            <div className="overflow-x-auto p-3" role="region" aria-label="Cap sheet season grid" tabIndex={0}>
               <table className="w-full min-w-[640px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
@@ -1189,7 +1189,7 @@ export default function CapSheetView({
                   )}
                   {scenario && (
                     <p className=" pt-1.5 text-meta tabular-nums text-ink">
-                      Payroll after: {money(scenario.pay_after)}M
+                      Payroll after: {money(scenario.pay_after)}
                     </p>
                   )}
                 </div>
