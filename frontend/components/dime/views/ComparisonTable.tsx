@@ -32,25 +32,25 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
   controls?: (entity: ComparisonEntityEvaluation, index: number) => ReactNode;
   caption: string;
 }) {
-  return <div className="overflow-hidden rounded-xl bg-surface">
-    <p className="px-4 py-2 text-meta text-ink-3 sm:hidden">Scroll sideways to compare more columns.</p>
+  return <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+    <p className="border-b border-line px-4 py-2 text-meta text-ink-3 sm:hidden">Scroll sideways to compare more columns.</p>
     <div className="overflow-auto" role="region" aria-label={`${caption}; scroll horizontally for more entities`} tabIndex={0}>
       <table className="min-w-full border-separate border-spacing-0 text-left text-meta">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
-            <th scope="col" className="sticky top-0 left-0 z-20 min-w-44 bg-inset px-4 py-3 font-bold text-ink">Metric</th>
-            {entities.map((entity, index) => <th key={entity.id} scope="col" className="sticky top-0 z-10 min-w-48 bg-inset px-4 py-3 align-top">
-              <div className="font-bold text-ink">{entity.label}</div>
-              <div className="mt-1 font-normal text-ink-3">{[entity.meta?.team, entity.meta?.season].filter(Boolean).join(" · ")}</div>
+            <th scope="col" className="sticky top-0 left-0 z-20 min-w-44 border-b border-r border-line bg-inset px-4 py-3 font-head font-bold text-ink">Metric</th>
+            {entities.map((entity, index) => <th key={entity.id} scope="col" className="sticky top-0 z-10 min-w-48 border-b border-line bg-inset px-4 py-3 align-top">
+              <div className="font-head font-bold tracking-[-0.01em] text-ink">{entity.label}</div>
+              <div className="mt-1 font-normal tabular-nums text-ink-3">{[entity.meta?.team, entity.meta?.season].filter(Boolean).join(" · ")}</div>
               {entity.meta?.warning ? <div className="mt-1 font-normal text-amber">{entity.meta.warning}</div> : null}
               {controls ? <div className="mt-2 flex flex-wrap gap-1">{controls(entity, index)}</div> : null}
             </th>)}
           </tr>
         </thead>
         <tbody>
-          {rows.map(row => <tr key={row.key}>
-            <th scope="row" className="sticky left-0 z-10 min-w-44 bg-surface px-4 py-3 align-top font-bold text-ink">
+          {rows.map(row => <tr key={row.key} className="transition-colors duration-150 hover:bg-hover/50">
+            <th scope="row" className="sticky left-0 z-10 min-w-44 border-r border-t border-line bg-surface px-4 py-3.5 align-top font-bold text-ink">
               <div>{row.label}</div>
               <div className="mt-1 font-normal text-ink-3">{row.unit}</div>
             </th>
@@ -59,10 +59,10 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
               const formatted = formatComparisonValue(cell, row.format);
               const source = provenanceText(cell);
               const numeric = typeof cell?.value === "number";
-              return <td key={`${entity.id}-${row.key}`} className={cn("px-4 py-3 align-top", numeric && "text-right tabular-nums")}>
+              return <td key={`${entity.id}-${row.key}`} className={cn("border-t border-line px-4 py-3.5 align-top", numeric && "text-right tabular-nums")}>
                 {formatted == null ? <span className="text-ink-3" aria-label="Not available">-</span> : <span className="font-bold text-ink">{formatted}</span>}
-                {cell?.detail ? <div className="mt-1 max-w-64 whitespace-normal text-ink-3">{cell.detail}</div> : null}
-                {source ? <div className="mt-1 max-w-64 whitespace-normal text-meta text-ink-3">{source}</div> : null}
+                {cell?.detail ? <div className={cn("mt-1 max-w-64 whitespace-normal text-ink-2", numeric && "ml-auto text-right")}>{cell.detail}</div> : null}
+                {source ? <div className={cn("mt-1 max-w-64 whitespace-normal text-meta text-ink-3", numeric && "ml-auto text-right")}>{source}</div> : null}
                 {cell?.reason && formatted != null ? <div className="mt-1 text-meta text-amber">{cell.reason.replaceAll("_", " ")}</div> : null}
               </td>;
             })}
