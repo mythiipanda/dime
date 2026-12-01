@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { resolve, dirname, join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { createAnalyst, dataEnvironment, productPaths } from "./analyst.js";
+import { backendRoot, createAnalyst, dataEnvironment, productPaths } from "./analyst.js";
 import { closeIdlePrefetches, enableBridgePrefetch } from "./bridge-pool.js";
 import { connectDirectData } from "./direct-data.js";
 import { createProductServer } from "./http.js";
@@ -18,8 +18,11 @@ export function warehouseInventoryScriptPath(): string | null {
     }
     return null;
 }
+export function warehouseInventoryWarehousePath(env: NodeJS.ProcessEnv): string {
+    return env.DIME_WAREHOUSE ?? join(backendRoot, "data", "warehouse.duckdb");
+}
 export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv): void {
-    const warehouse = env.DIME_WAREHOUSE ?? fileURLToPath(new URL("../data/warehouse.duckdb", import.meta.url));
+    const warehouse = warehouseInventoryWarehousePath(env);
     if (!existsSync(warehouse))
         return;
     const inventory = join(dirname(warehouse), "warehouse-inventory.json");

@@ -1,3 +1,4 @@
+import hashlib
 import os
 import re
 from datetime import date as calendar_date, timedelta
@@ -129,6 +130,44 @@ def _indexed_identity_match(by_id: dict, by_name: dict, name: object,
             return True
     return False
 
+def _identity_scope(records: list[dict]) -> tuple[set[int], set[str], set[str], str]:
+    ids: set[int] = set()
+    names: set[str] = set()
+    names_without_id: set[str] = set()
+    fingerprint_rows = set()
+    for row in records:
+        pid = _player_id_value(row.get("PLAYER_ID", row.get("player_id")))
+        normalized = _identity_name(row.get("PLAYER_NAME", row.get("player")))
+        if pid is not None:
+            ids.add(pid)
+        elif normalized:
+            names_without_id.add(normalized)
+        if normalized:
+            names.add(normalized)
+        fingerprint_rows.add((pid, normalized))
+    raw = "\n".join(f"{pid or ''}|{name}" for pid, name in sorted(
+        fingerprint_rows, key=lambda item: (str(item[0] or ""), item[1])))
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+    return ids, names, names_without_id, digest
+
+
+def _identity_in_scope(name: object, player_id: object,
+                       scope: tuple[set[int], set[str], set[str], str]) -> bool:
+    ids, names, names_without_id, _digest = scope
+    pid = _player_id_value(player_id)
+    normalized = _identity_name(name)
+    if pid is not None:
+        if pid in ids:
+            return True
+        return bool(normalized and normalized in names_without_id)
+    return bool(normalized and normalized in names)
+
+
+def _scoped_rows(rows: list[dict], scope: tuple[set[int], set[str], set[str], str]) -> list[dict]:
+    return [row for row in rows
+            if _identity_in_scope(row.get("player"), row.get("player_id"), scope)]
+
+
 def _transaction_team_abbr(value: object) -> str:
     text = str(value or "").strip().lower()
     resolved = _resolve_team_abbr(text)
@@ -138,7 +177,9 @@ def _transaction_team_abbr(value: object) -> str:
 
 def _seed_contract_two_way_states(index: dict, con: object, season: str | None,
                                   tables: set[str],
-                                  transaction_rows: list[dict] | None = None) -> None:
+                                  transaction_rows: list[dict] | None = None,
+                                  transaction_index: tuple[dict, dict] | None = None,
+                                  identity_scope: tuple[set[int], set[str], set[str], str] | None = None) -> None:
     if "silver_contracts" not in tables:
         return
     try:
@@ -151,10 +192,15 @@ def _seed_contract_two_way_states(index: dict, con: object, season: str | None,
                 for values in con.execute("SELECT * FROM silver_contracts" + where, params).fetchall()]
     except Exception:
         return
-    txn_index = (_transaction_identity_index(transaction_rows)
-                 if transaction_rows else None)
+    txn_index = transaction_index
+    if txn_index is None:
+        txn_index = (_transaction_identity_index(transaction_rows)
+                     if transaction_rows else None)
     for row in rows:
         if not row.get("TWO_WAY") or row.get("TERMINATED"):
+            continue
+        if identity_scope is not None and not _identity_in_scope(
+                row.get("PLAYER_NAME"), row.get("PLAYER_ID"), identity_scope):
             continue
         if txn_index and _indexed_identity_match(
                 txn_index[0], txn_index[1],
@@ -283,13 +329,42 @@ def _contract_state_transaction(row: dict) -> bool:
     return "two-way contract" in str(row.get("detail") or "").lower()
 
 def _transaction_two_way_rows(rows: list[dict], season: str | None) -> list[dict]:
+    ordered = _trade_before_waive_order(sorted(rows, key=_transaction_sort_key))
+    return _filter_ordered_transaction_rows(ordered, season)
+
+
+def _filter_ordered_transaction_rows(rows: list[dict], season: str | None) -> list[dict]:
     evidence_years = _evidence_league_years(season)
-    if evidence_years is not None:
-        rows = [row for row in rows
-                if league_year_for_date(row.get("txn_date")) in evidence_years
-                or (league_year_for_date(row.get("txn_date")) is None
-                    and _contract_state_transaction(row))]
-    return _trade_before_waive_order(sorted(rows, key=_transaction_sort_key))
+    if evidence_years is None:
+        return rows
+    return [row for row in rows
+            if league_year_for_date(row.get("txn_date")) in evidence_years
+            or (league_year_for_date(row.get("txn_date")) is None
+                and _contract_state_transaction(row))]
+
+
+_TRANSACTION_ROWS_CACHE: dict = {}
+
+
+def _transaction_rows_bundle(con: object, tables: set[str]) -> tuple[list[dict], list[dict], tuple[dict, dict]]:
+    from ...persist_cache import code_salt, warehouse_freshness
+    freshness = warehouse_freshness(con)
+    key = ((id(con), freshness, code_salt(__file__))
+           if freshness is not None else None)
+    if key is not None:
+        cached = _TRANSACTION_ROWS_CACHE.get(key)
+        if cached is not None:
+            return cached[1]
+    rows = _all_transaction_rows(con, tables)
+    if not rows:
+        return rows, [], _transaction_identity_index(rows)
+    ordered = _trade_before_waive_order(sorted(rows, key=_transaction_sort_key))
+    bundle = (rows, ordered, _transaction_identity_index(rows))
+    if key is not None:
+        if len(_TRANSACTION_ROWS_CACHE) > 16:
+            _TRANSACTION_ROWS_CACHE.clear()
+        _TRANSACTION_ROWS_CACHE[key] = (con, bundle)
+    return bundle
 
 def _event_order_value(value: object) -> int | None:
     try:
@@ -634,16 +709,18 @@ def _finalize_standard_expiration(state: dict, season: str | None) -> None:
 _TWO_WAY_STATES_CACHE: dict = {}
 
 
-def two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
-    key = (id(con), str(season or ""))
+def _cached_two_way_states(con: object, season: str | None, tables: set[str],
+                           identity_scope: tuple[set[int], set[str], set[str], str] | None = None) -> dict:
+    from ...persist_cache import code_salt, disk_read, disk_write, warehouse_freshness
+    freshness = warehouse_freshness(con)
+    scope_digest = identity_scope[3] if identity_scope is not None else ""
+    key = (id(con), freshness, str(season or ""), scope_digest)
     cached = _TWO_WAY_STATES_CACHE.get(key)
     if cached is not None:
         return cached[1]
-    from ...persist_cache import code_salt, disk_read, disk_write, warehouse_freshness
-    freshness = warehouse_freshness(con)
     disk_key = None
     if freshness is not None:
-        disk_key = (freshness, str(season or ""), code_salt(__file__))
+        disk_key = (freshness, str(season or ""), scope_digest, code_salt(__file__))
     if disk_key is not None:
         index, disk_path = disk_read("twcache", disk_key)
         if index is not None:
@@ -653,7 +730,7 @@ def two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
             return index
     else:
         disk_path = None
-    index = _compute_two_way_states(con, season, tables)
+    index = _compute_two_way_states(con, season, tables, identity_scope)
     if len(_TWO_WAY_STATES_CACHE) > 64:
         _TWO_WAY_STATES_CACHE.clear()
     _TWO_WAY_STATES_CACHE[key] = (con, index)
@@ -661,15 +738,29 @@ def two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
     return index
 
 
-def _compute_two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
+def two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
+    return _cached_two_way_states(con, season, tables)
+
+
+def two_way_states_for_records(con: object, season: str | None, tables: set[str],
+                               records: list[dict]) -> dict:
+    return _cached_two_way_states(con, season, tables, _identity_scope(records))
+
+
+def _compute_two_way_states(con: object, season: str | None, tables: set[str],
+                            identity_scope: tuple[set[int], set[str], set[str], str] | None = None) -> dict:
     index: dict = {}
-    all_rows = _all_transaction_rows(con, tables)
-    ordered_rows = _transaction_two_way_rows(all_rows, season)
-    index[_TRANSACTION_COVERAGE_KEY] = "present" if ordered_rows else "absent"
-    _seed_contract_two_way_states(index, con, season, tables, all_rows)
-    for order, row in enumerate(ordered_rows):
+    all_rows, ordered_all_rows, transaction_index = _transaction_rows_bundle(con, tables)
+    evidence_rows = _filter_ordered_transaction_rows(ordered_all_rows, season)
+    index[_TRANSACTION_COVERAGE_KEY] = "present" if evidence_rows else "absent"
+    ordered_rows = (_scoped_rows(evidence_rows, identity_scope)
+                    if identity_scope is not None else evidence_rows)
+    _seed_contract_two_way_states(index, con, season, tables, all_rows,
+                                  transaction_index, identity_scope)
+    order_by_row = {id(row): order for order, row in enumerate(evidence_rows)}
+    for row in ordered_rows:
         state = _contract_state(index, row.get("player"), row.get("player_id"))
-        _apply_contract_transaction(state, row, order)
+        _apply_contract_transaction(state, row, order_by_row.get(id(row)))
     for entry in index.get(_STATE_ENTRIES_KEY) or []:
         _finalize_standard_expiration(entry["state"], season)
         _finalize_terminations(entry["state"])

@@ -26,7 +26,7 @@ from .cba_two_way import (
     payroll_evidence_season,
     salary_row_cap_status,
     two_way_state_for_record,
-    two_way_states,
+    two_way_states_for_records,
 )
 
 from ..cap_rules import (
@@ -287,16 +287,75 @@ def _salary_column_or_raise(scols: list[str], season: str | None) -> str:
         f"silver_salaries has no salary column for season {season or 'unknown'}")
 
 
+def _season_team_lookup_index(con: object, season: str,
+                              tables: set[str]) -> list[dict]:
+    lookups = (
+        ("silver_leaders_pts", "PLAYER", "TEAM", "PLAYER_ID"),
+        ("silver_player_season", "PLAYER", "TEAM", "PLAYER_ID"),
+        ("silver_hist_player_seasons", "player_name", "team_abbreviation", "player_id"),
+    )
+    indexed = []
+    for table, name_col, team_col, id_col in lookups:
+        if table not in tables:
+            continue
+        try:
+            rows = con.execute(
+                f"SELECT {team_col}, {id_col}, {name_col} FROM {table} WHERE _season = ? "
+                f"AND upper({team_col}) <> 'TOT'",
+                [season]).fetchall()
+        except Exception:
+            rows = []
+        by_id: dict[int, str] = {}
+        by_name: dict[str, str] = {}
+        for team, player_id, player in rows:
+            abbr = canonical_team_abbr(team)
+            if not abbr:
+                continue
+            try:
+                pid = int(player_id) if player_id is not None else None
+            except (TypeError, ValueError):
+                pid = None
+            if pid is not None and pid not in by_id:
+                by_id[pid] = abbr
+            name_key = str(player or "").lower()
+            if name_key and name_key not in by_name:
+                by_name[name_key] = abbr
+        indexed.append({"ids": by_id, "names": by_name})
+    return indexed
+
+
+def _season_team_from_index(index: list[dict], name: str,
+                            player_id: object) -> str | None:
+    try:
+        pid = int(player_id) if player_id is not None else None
+    except (TypeError, ValueError):
+        pid = None
+    name_key = str(name or "").lower()
+    for source in index:
+        hit = source["ids"].get(pid) if pid is not None else None
+        if hit:
+            return hit
+        hit = source["names"].get(name_key)
+        if hit:
+            return hit
+    return None
+
+
 def _season_record_team(row: dict, con: object, season: str | None,
-                        tables: set[str], cache: dict[str, str]) -> str:
+                        tables: set[str], cache: dict[str, str],
+                        lookup_index: list[dict] | None = None) -> str:
     name = str(row.get('PLAYER_NAME') or '')
     if not season:
         return str(row.get('TEAM') or '')
     key = name.lower()
     if key not in cache:
-        cache[key] = (_season_player_team(con, name, season, tables,
-                                          row.get('PLAYER_ID'))
-                      or str(row.get('TEAM') or ''))
+        if lookup_index is None:
+            team = _season_player_team(con, name, season, tables,
+                                       row.get('PLAYER_ID'))
+        else:
+            team = _season_team_from_index(lookup_index, name,
+                                           row.get('PLAYER_ID'))
+        cache[key] = team or str(row.get('TEAM') or '')
     return cache[key]
 
 
@@ -503,7 +562,9 @@ def _silver_salary_payroll_all(con: object, season: str | None,
         row["salary"] = row.get(scol)
     evidence_season = payroll_evidence_season(records, scol, season)
     contract_coverage = _target_contract_coverage(con, tables, evidence_season)
-    states_by_player = two_way_states(con, evidence_season, tables)
+    states_by_player = two_way_states_for_records(con, evidence_season, tables, records)
+    lookup_index = (_season_team_lookup_index(con, season, tables)
+                    if season else None)
     team_cache: dict[str, str] = {}
     per_team_rows: dict[str, list] = {}
     per_team_players: dict[str, list[dict]] = {}
@@ -519,7 +580,8 @@ def _silver_salary_payroll_all(con: object, season: str | None,
                 canonical_team_abbr(entry.get("team") or row_team), []).append(entry)
         if not status["counts_as_standard"]:
             continue
-        record_team = _season_record_team(row, con, season, tables, team_cache)
+        record_team = _season_record_team(row, con, season, tables, team_cache,
+                                          lookup_index)
         salary = row.get('salary')
         if salary is None and not _null_salary_amount_unknown(
                 row, scol, evidence_season, contract_coverage):

@@ -12,6 +12,7 @@ from shared.tools.league.cba_two_way import (
     salary_row_cap_status,
     two_way_state_for_record,
     two_way_states,
+    two_way_states_for_records,
 )
 
 
@@ -80,6 +81,30 @@ def test_clayton_two_way_is_not_dallas_salary_and_memphis_keeps_dead_money():
         assert mem_dead[0]["player"] == "Walter Clayton"
         assert mem_dead[0]["salary"] == 4_190_520
         assert mem_dead[0]["team"] == "MEM"
+    finally:
+        con.close()
+
+
+def test_scoped_two_way_states_match_full_states_for_requested_records():
+    con = duckdb.connect()
+    try:
+        _clayton_warehouse(con)
+        con.execute(
+            "INSERT INTO silver_transactions VALUES "
+            "('2026-10-20', 'Signing', 'unrelated-wing', 977777, "
+            "'lakers', 1610612747, "
+            "'Los Angeles Lakers signed forward Unrelated Wing.', '2026-27')")
+        rows = [dict(zip(["PLAYER_NAME", "PLAYER_ID"], values, strict=False))
+                for values in con.execute(
+                    "SELECT PLAYER_NAME, PLAYER_ID FROM silver_salaries").fetchall()]
+        full = two_way_states(con, "2026-27", {"silver_transactions"})
+        scoped = two_way_states_for_records(con, "2026-27", {"silver_transactions"}, rows)
+        for row in rows:
+            assert two_way_state_for_record(
+                scoped, row["PLAYER_NAME"], row["PLAYER_ID"]) == two_way_state_for_record(
+                full, row["PLAYER_NAME"], row["PLAYER_ID"])
+        assert two_way_state_for_record(
+            scoped, "Unrelated Wing", 977777) == {"transaction_coverage_present": True}
     finally:
         con.close()
 

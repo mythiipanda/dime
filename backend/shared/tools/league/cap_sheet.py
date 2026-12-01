@@ -39,7 +39,7 @@ from .cba_two_way import (
     merge_dead_rows,
     salary_row_cap_status,
     two_way_state_for_record,
-    two_way_states,
+    two_way_states_for_records,
 )
 from .cap_hold_derivation import derive_cap_holds, hold_amount
 from .cap_lines import projection_cap_lines
@@ -264,7 +264,7 @@ def _season_salary_value(row: dict[str, Any], season: str) -> object:
 
 def _classified_sheet_rows(rows: list[dict[str, Any]], con, season: str,
                            tables: set[str], seasons: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    states = two_way_states(con, season, tables)
+    states = two_way_states_for_records(con, season, tables, rows)
     standard: list[dict[str, Any]] = []
     inferred_dead: list[dict[str, Any]] = []
     unknown: dict[str, set[str]] = {}
