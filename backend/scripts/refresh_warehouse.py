@@ -271,6 +271,7 @@ DEFAULT_SEEDER_TIMEOUT_S = 3600
 
 SEEDER_TIMEOUTS = {
     "current_season": 7500,
+    "boxscores_incremental": 7500,
 }
 
 
