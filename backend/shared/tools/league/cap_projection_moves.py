@@ -367,6 +367,7 @@ class ProjectionMoveProcessor:
         self.removals: list[tuple[str, str, int]] = []
         self.row_additions: dict[str, list[dict[str, Any]]] = {s: [] for s in self.seasons}
         self.declined_options: set[str] = set()
+        self.exercised_options: set[str] = set()
         self.waiver_allocations: dict[str, list[dict[str, Any]]] = {}
         self.setoff_applied: dict[tuple[int, str], int] = {}
         self._waiver_record_sequence = 0
@@ -791,13 +792,27 @@ class ProjectionMoveProcessor:
     def _option_decision(self, raw: dict[str, Any], index: int, target: str) -> None:
         player = str(raw.get("player") or "").strip()
         exercise = bool(raw.get("exercise", True))
-        if exercise:
-            return
         schedule = _schedule_for_player(self.schedules, player)
         if not schedule or canonical_team_abbr(schedule.get("team") or "") != canonical_team_abbr(self.team):
             self.add_error(index, f"could not match {player} on {self.team}")
             return
         option_key = normalize_name(schedule["player"])
+        if exercise:
+            if option_key in self.declined_options:
+                self.add_error(index, f"{schedule['player']} option is already declined in this scenario")
+                return
+            if option_key in self.exercised_options:
+                self.add_error(index, f"{schedule['player']} option is already exercised in this scenario")
+                return
+            option_error = _option_decline_error(schedule, target, self.contracts)
+            if option_error:
+                self.add_error(index, option_error)
+                return
+            self.exercised_options.add(option_key)
+            return
+        if option_key in self.exercised_options:
+            self.add_error(index, f"{schedule['player']} option is already exercised in this scenario")
+            return
         if option_key in self.declined_options:
             self.add_error(index, f"{schedule['player']} option is already declined in this scenario")
             return
