@@ -46,10 +46,12 @@ test("scout rotation renders per-game points rather than season totals", async (
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
-    assert.match(host.textContent!, /Jaylen Brown/);
-    assert.match(host.textContent!, /34\.4 mpg/);
-    assert.match(host.textContent!, /28\.7 ppg/);
-    assert.doesNotMatch(host.textContent!, /2037\.7 ppg/);
+    const row = Array.from(host.querySelectorAll("tr")).find((candidate) => candidate.textContent?.includes("Jaylen Brown"));
+    assert.ok(row, "Jaylen Brown rotation row renders");
+    assert.deepEqual(Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent), ["34.4", "28.7", "-"]);
+    assert.match(host.textContent!, /MPG/);
+    assert.match(host.textContent!, /PPG/);
+    assert.doesNotMatch(host.textContent!, /2037\.7/);
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
