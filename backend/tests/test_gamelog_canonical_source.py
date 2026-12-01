@@ -18,7 +18,7 @@ def _make_con():
     for i, (gid, pts) in enumerate((
             ("0022500001", 20), ("0022500002", 25), ("0022500003", 30),
             ("202510210LAL", 20), ("202510220LAL", 25), ("202510230LAL", 30))):
-        rows.append((101, "2025-26", "player:101", gid, f"Oct 2{i + 1}, 2025",
+        rows.append((101, "2025-26", "player:101", gid, f"Oct 2{i % 3 + 1}, 2025",
                      "LAL vs. DEN", "W", 30.0, 8.0, 15.0, 2.0, 5.0, 2.0, 2.0,
                      1.0, 4.0, 5.0, 6.0, 1.0, 1.0, 2.0, 3.0, float(pts), 5.0,
                      0.5, 0.4))
@@ -52,6 +52,25 @@ def test_predicate_selects_nba_api_format_only():
         con.close()
     assert total == 6
     assert n == 3
+
+
+def test_gapfill_keeps_bbref_only_games():
+    con = _make_con()
+    try:
+        con.execute(
+            "INSERT INTO silver_player_gamelogs VALUES (101, '2025-26',"
+            " 'player:101', '202510250LAL', 'Oct 25, 2025', 'LAL at DEN', 'W',"
+            " 30.0, 8.0, 15.0, 2.0, 5.0, 2.0, 2.0, 1.0, 4.0, 5.0, 6.0, 1.0,"
+            " 1.0, 2.0, 3.0, 33.0, 5.0, 0.5, 0.4)")
+        rows = con.execute(
+            "SELECT Game_ID, PTS FROM silver_player_gamelogs WHERE "
+            + canonical_gamelog_sql() + " ORDER BY Game_ID").fetchall()
+    finally:
+        con.close()
+    ids = [r[0] for r in rows]
+    assert ids.count("202510210LAL") == 0, "overlapped bbref rows must dedupe away"
+    assert "202510250LAL" in ids, "bbref-only games must survive as gap-fill"
+    assert len(rows) == 4
 
 
 def test_load_games_dedupes_dual_source_season(monkeypatch):
