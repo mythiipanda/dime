@@ -1190,6 +1190,21 @@ def check_referential_range_invariants(con) -> list[str]:
 def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
     problems: list[str] = []
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "silver_player_gamelogs" in present:
+        gcols = {r[0] for r in con.execute('DESCRIBE "silver_player_gamelogs"').fetchall()}
+        if "Player_ID" in gcols and "GAME_DATE" in gcols and "_season" in gcols:
+            for (season,) in con.execute(
+                    "SELECT DISTINCT _season FROM silver_player_gamelogs").fetchall():
+                dupes = con.execute(
+                    'SELECT COUNT(*) - COUNT(DISTINCT ("Player_ID", "GAME_DATE")) '
+                    "FROM silver_player_gamelogs WHERE _season = ?",
+                    [season]).fetchone()[0]
+                if dupes:
+                    problems.append(
+                        f"silver_player_gamelogs: {dupes} duplicate "
+                        f"(Player_ID, GAME_DATE) rows in {season} — cross-source "
+                        "double-count (consumers aggregating without a _source "
+                        "filter double the season)")
     if "silver_hist_hustle" in present:
         cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_hustle"').fetchall()}
         if "per_mode" in cols:
@@ -2592,6 +2607,10 @@ def main(argv: list[str] | None = None) -> int:
         from backfill_player_keys import backfill as backfill_player_keys
         for table, rows in backfill_player_keys(warehouse).items():
             print(f"  player-key backfill keyed {rows} rows in {table}")
+        from dedupe_gamelogs_sources import dedupe as dedupe_gamelogs
+        n = dedupe_gamelogs(str(warehouse))
+        if n:
+            print(f"  gamelogs source dedupe removed {n} cross-source twin rows")
         from hist_shot_geometry import migrate_db as migrate_shot_geometry
         for key, rows in migrate_shot_geometry(warehouse).items():
             print(f"  hist-shot geometry migration: {rows} rows ({key})")
