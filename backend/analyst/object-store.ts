@@ -212,13 +212,13 @@ export class ObjectStore {
         const actual = Buffer.from(tokenHash(object.object_id, token));
         return expected.length === actual.length && timingSafeEqual(expected, actual);
     }
-    list(owner: string, kind?: string): Omit<StoredObject, "payload" | "owner_token_hash" | "read_token">[] {
+    list(owner: string, kind?: string, includeArchived = false): Omit<StoredObject, "payload" | "owner_token_hash" | "read_token">[] {
         const db = this.connect();
         try {
             const namespaced = namespacedOwner(owner);
             const rows = kind
-                ? db.prepare("SELECT * FROM objects WHERE owner=? AND kind=? ORDER BY updated_at DESC").all(namespaced, kind)
-                : db.prepare("SELECT * FROM objects WHERE owner=? ORDER BY updated_at DESC").all(namespaced);
+                ? db.prepare(`SELECT * FROM objects WHERE owner=? AND kind=?${includeArchived ? "" : " AND archived=0"} ORDER BY updated_at DESC`).all(namespaced, kind)
+                : db.prepare(`SELECT * FROM objects WHERE owner=?${includeArchived ? "" : " AND archived=0"} ORDER BY updated_at DESC`).all(namespaced);
             return rows.map(row => {
                 const value = materialize(this.row(db, row));
                 const { payload: _payload, owner_token_hash: _hash, read_token: _read, ...metadata } = value;
