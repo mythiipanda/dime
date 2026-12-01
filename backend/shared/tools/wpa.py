@@ -10,7 +10,7 @@ from ._core import resolve_season
 from .wpamodel import TIPOFF_SEC, seconds_remaining, win_probability
 from .league._helpers import _warehouse_tables
 
-MIN_YEAR, MAX_YEAR = 2021, 2025
+MIN_YEAR, MAX_YEAR = 2022, 2026
 MIN_EVENTS_DEFAULT = 100
 _PLAYER_NAMES: dict[int, str] | None = None
 
@@ -180,7 +180,7 @@ def score_events(rows: list) -> dict[str, dict[str, Any]]:
         _score_game(str(game), grows, players)
     return players
 
-@tool(description='WPA-by-play leaderboard for one season. Season is an end-year clamped to 2021..2025.\n\nDeltas come from the fitted win-probability model before and after\neach play, credited to the acting player. Documented estimates.')
+@tool(description='WPA-by-play leaderboard for one season. Season is an end-year clamped to 2022..2026.\n\nDeltas come from the fitted win-probability model before and after\neach play, credited to the acting player. Documented estimates.')
 def get_wpa_leaders(season: Union[int, str, None] = 2025,
                      limit: Union[int, str, None] = 10,
                      min_events: Union[int, str, None] = MIN_EVENTS_DEFAULT) -> dict[str, Any]:

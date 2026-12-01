@@ -7,7 +7,7 @@ from .._core import coerce_player_id, team_error_message
 from ..wpa import _display_name as _wpa_name
 from ._helpers import _pkg, _warehouse_tables
 
-_CLUTCH_PBP_FIRST = 2021
+_CLUTCH_PBP_FIRST = 2022
 _CLUTCH_PBP_LAST = 2025
 _CLUTCH_SECONDS_DEFAULT = 300
 _CLUTCH_MARGIN_DEFAULT = 5

@@ -478,7 +478,7 @@ def _independent_clutch_pts(con, season):
 
 def test_clutch_pbp_derivation_matches_independent_count(con):
     seasons = [r[0] for r in con.execute(
-        "SELECT DISTINCT _season FROM silver_hist_pbp ORDER BY 1 DESC LIMIT 1").fetchall()]
+        "SELECT DISTINCT _season FROM silver_hist_pbp WHERE _season <= '2024-25' ORDER BY 1 DESC LIMIT 1").fetchall()]
     if not seasons:
         pytest.skip("no pbp rows")
     season = seasons[0]
