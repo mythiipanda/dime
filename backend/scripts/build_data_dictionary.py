@@ -64,6 +64,7 @@ _TABLE_PURPOSES = {
     "silver_contracts": "player contract rows 2016-17 on; a player/team/season can repeat with different SALARY figures (waiver/buyout/proration components of one contract situation) — CAP_HIT carries the cap amount (largest component keeps the salary, secondary rows zero), sum CAP_HIT never SALARY for totals",
     "silver_salaries": "player salary rows by season",
     "silver_schedule": "upcoming and played schedule entries",
+    "silver_playtypes": "Synergy play-type rows keyed by _season/subject_kind/side/subject_id: poss_pct frequency share, ppp, percentile, gp, poss per play_type",
     "silver_scoreboard": "recent scoreboard results",
     "silver_shots": "recent per-shot coordinates and results",
     "silver_standings": "current standings",
