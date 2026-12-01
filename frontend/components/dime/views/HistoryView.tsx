@@ -421,7 +421,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         </form>
 
         {careerLoading && (
-          <div className="mt-3" aria-label="loading the arc">
+          <div className="mt-3" role="status" aria-label="Loading the arc">
             <Skeleton className="h-[200px] rounded-[8px]" />
             <div className="mt-3 space-y-2">
               {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[18px]" />)}
@@ -556,7 +556,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             )}
           </div>
           {compsLoading && (
-            <div className="mt-2 space-y-2" aria-label="loading era comps">
+            <div className="mt-2 space-y-2" role="status" aria-label="Loading era comps">
               {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[52px] rounded-[8px]" />)}
             </div>
           )}

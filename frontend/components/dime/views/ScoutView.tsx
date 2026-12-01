@@ -294,7 +294,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       )}
 
       {loading && !data && team !== opponent && (
-        <div className="mt-4 grid items-start gap-3 xl:grid-cols-2" aria-label="assembling the dossier">
+        <div className="mt-4 grid items-start gap-3 xl:grid-cols-2" role="status" aria-label="Assembling the dossier">
           <Skeleton className="h-[86px] rounded-[10px] xl:col-span-2" />
           <Skeleton className="h-[300px] rounded-[10px]" />
           <Skeleton className="h-[180px] rounded-[10px]" />
