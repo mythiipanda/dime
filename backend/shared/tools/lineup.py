@@ -1,4 +1,5 @@
 
+import math
 from typing import Any
 
 from langchain_core.tools import tool
@@ -56,7 +57,7 @@ def _flags(poss: int, blowout_share: float, min_possessions: int,
             f"played with a {BLOWOUT_MARGIN}+ point margin")
     if estimated:
         flags.append("estimated-possessions: no play-level data, "
-                     "ratings from MIN*2 possessions")
+                     "per-100 ratings unavailable")
     return flags
 
 def _canon_row_key(r: dict[str, Any]) -> tuple[float, str]:
@@ -99,13 +100,18 @@ def _apply_sample_floor(
             warning += " — pass include_small=True to view them with warnings"
     return visible, hidden, warning
 
+def _finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(float(value))
+
+
 def _best_net_unit(units: list[dict[str, Any]],
                    min_possessions: int) -> dict[str, Any] | None:
-    eligible = [u for u in units if u.get("poss", 0) >= min_possessions]
+    eligible = [u for u in units if u.get("poss", 0) >= min_possessions
+                and _finite_number(u.get("NET_RATING"))]
     if not eligible:
         return None
     return max(eligible,
-               key=lambda u: (u.get("NET_RATING") if isinstance(u.get("NET_RATING"), (int, float)) else float("-inf"),
+               key=lambda u: (float(u["NET_RATING"]),
                               u.get("poss", 0)))
 
 _POSSESSION_AGGS_SQL = (
@@ -271,11 +277,10 @@ def get_lineup_stats(
             else:
                 est_min = round(poss / 2, 1)
         else:
-            official_poss = int(r.get("POSS") or 0)
-            poss = official_poss or int(round(float(r.get("MIN") or 0) * 2))
-            off_poss = def_poss = poss // 2
-            pf = float(r.get("PTS") or 0)
-            pa = pf - float(r.get("PLUS_MINUS") or 0)
+            per_side_poss = (int(r.get("POSS") or 0)
+                             or int(round(float(r.get("MIN") or 0) * 2)))
+            off_poss = def_poss = per_side_poss
+            poss = off_poss + def_poss
             blowout_share = 0.0
             est_min = round(float(r.get("MIN") or 0), 1)
         estimated_by_unit.append(a is None and not official)
@@ -287,14 +292,8 @@ def get_lineup_stats(
             ratings = _ratings(pf, off_poss, pa, def_poss)
             rating_basis = "possession-level calculation"
         else:
-            ratings = _ratings(pf, off_poss, pa, def_poss)
-            rating_basis = "minute-estimated fallback"
-            if not _ratings_plausible(ratings):
-                ratings = {"OFF_RATING": None, "DEF_RATING": None, "NET_RATING": None}
-                flags.append(
-                    "ratings-withheld: minute-estimated fallback produced "
-                    "per-100 ratings outside the plausible band; the upstream "
-                    "counting stats do not reconcile with estimated possessions")
+            ratings = {"OFF_RATING": None, "DEF_RATING": None, "NET_RATING": None}
+            rating_basis = "unavailable: no possession-level or official ratings"
         units.append({
             "GROUP_NAME": name, "EST_MIN": est_min, "GP": r.get("GP"),
             "poss": poss, "off_poss": off_poss, "def_poss": def_poss,
@@ -315,11 +314,11 @@ def get_lineup_stats(
         minute_note = ("minutes are clock minutes from the warehouse "
                        "lineup table")
     elif all_estimated:
-        minute_note = ("play-level data missing; ratings estimated from "
-                       "lineup minutes")
+        minute_note = ("play-level data missing; minute-estimated units "
+                       "omit per-100 ratings")
     elif any_estimated:
         minute_note = ("some units use play-level possession data and "
-                       "some are estimated from lineup minutes")
+                       "some minute-estimated units omit per-100 ratings")
     else:
         minute_note = ("silver_lineups MIN is from a partial upstream "
                        "fetch, so minutes are estimated as poss/2")
@@ -327,8 +326,7 @@ def get_lineup_stats(
         data_note = minute_note
     elif any_estimated:
         data_note = ("mixed possession data: not all units use "
-                     "play-level possessions; estimated units use "
-                     "MIN*2 possessions; " + minute_note)
+                     "play-level possessions; " + minute_note)
     elif not estimated:
         data_note = ("play-level possession data (verified against gamelog "
                      "totals) drives ratings and possession counts; "

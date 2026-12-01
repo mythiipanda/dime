@@ -91,6 +91,14 @@ def test_closing_candidates_best_net_first():
                           "OFF_RATING", "DEF_RATING", "NET_RATING",
                           "PLUS_MINUS", "is_best_net_unit", "flags"}
 
+
+def test_closing_candidates_ignore_unrated_units():
+    unrated = _unit("unrated", 500, 0.0)
+    unrated["NET_RATING"] = None
+    units = [unrated, _unit("measured", 300, -2.0)]
+    out = _closing_candidates(units, 5, 100)
+    assert [u["GROUP_NAME"] for u in out] == ["measured"]
+
 def test_assemble_report_keys_and_math():
     players = _fifteen()
     units = [_unit("most-used", 500, 2.0, best=False),
