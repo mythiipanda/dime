@@ -11,16 +11,16 @@ def _pkg():
     return sys.modules[__package__]
 
 
-_REGION_SQL = "SHOT_ZONE_BASIC || '|' || SHOT_ZONE_AREA"
+_REGION_SQL = "SHOT_ZONE_BASIC || '|' || (CASE WHEN SHOT_ZONE_AREA LIKE 'Left%' THEN 'L' WHEN SHOT_ZONE_AREA LIKE 'Right%' THEN 'R' ELSE 'C' END)"
 
 _COLUMNS = ["zone", "label", "x", "y", "att", "makes", "pct", "league_pct", "delta_pp"]
 
 
 def _region_clause(region: str) -> str:
     basic, _, area = region.partition("|")
-    if area.startswith("Left"):
+    if area == "L" or area.startswith("Left"):
         return "L"
-    if area.startswith("Right"):
+    if area == "R" or area.startswith("Right"):
         return "R"
     return "C"
 
@@ -211,12 +211,6 @@ def get_shot_chart(
         zones = _zones_for(con, where, params)
         league_clauses = ["_season = ?", "substr(GAME_ID, 1, 3) = ?"]
         league_params: list[object] = [season, "004" if playoffs else "002"]
-        if opponent.strip():
-            opp_abbrs2 = sorted({pkg._team_abbr(t) for t in opp_ids if pkg._team_abbr(t)})
-            ph = ", ".join("?" for _ in opp_abbrs2)
-            league_clauses.append(f"(HTM IN ({ph}) OR VTM IN ({ph}))")
-            league_params.extend(opp_abbrs2)
-            league_params.extend(opp_abbrs2)
         league_where = " AND ".join(league_clauses)
         league = _zones_for(con, league_where, league_params)
         if not zones:

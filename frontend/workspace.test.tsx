@@ -83,15 +83,28 @@ test("Ask explains supported provider keys and prevents form and keyboard sends 
   const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /Models are unavailable/); assert.doesNotMatch(error, /no models are configured/);
 });
 
-test("Shots explorer preserves zone data even if shot coordinates are unavailable", async () => {
+test("Shots explorer renders exact zone accuracy and league deltas", async () => {
   const previous = globalThis.fetch;
   await mount(<ShotsExplorer season="2025-26" initialPlayer="2544" />, async input => {
     const url = String(input);
-    if (url.includes("zone_splits")) return Response.json({ ok: true, data: [{ zone: "rim", FGM: 1, FGA: 2, FG_PCT: 0.5, share: 1 }], meta: { source: "warehouse:silver_zone_splits" } });
-    return Response.json({ ok: false, error: "No shot coordinates" });
+    if (url.includes("/api/shots/chart")) return Response.json({
+      ok: true,
+      scope: { player: "LeBron James" },
+      zones: [
+        { zone: "rim", x: 0, y: 1, att: 365, makes: 260, pct: 71.2, league_pct: 67.1, delta_pp: 4.1, label: "rim-C" },
+        { zone: "atb_3", x: -3.2, y: 22.2, att: 280, makes: 109, pct: 38.9, league_pct: 35, delta_pp: 3.9, label: "atb_3-L" },
+      ],
+      meta: { source: "warehouse silver_shots", season: "2025-26" },
+    });
+    return Response.json({ ok: false, error: "unexpected request" }, { status: 500 });
   }, async (host, dom) => {
     await act(async () => host.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
-    assert.match(host.textContent!, /No shot coordinates/); assert.match(host.textContent!, /50.0%/); assert.match(host.textContent!, /warehouse:silver_zone_splits/);
+    assert.match(host.textContent!, /LeBron James/);
+    assert.match(host.textContent!, /260\/365/);
+    assert.match(host.textContent!, /71\.2%/);
+    assert.match(host.textContent!, /67\.1%/);
+    assert.match(host.textContent!, /\+4\.1 pp/);
+    assert.match(host.textContent!, /warehouse silver_shots/);
   });
   globalThis.fetch = previous;
 });
@@ -345,14 +358,14 @@ test("Shots queries follow asynchronously loaded and subsequently selected seaso
     return <><button onClick={() => setSeason("2022-23")}>Loaded season</button><button onClick={() => setSeason("2023-24")}>Selected season</button><ShotsExplorer season={season} initialPlayer="2544" /></>;
   }
   await mount(<Seasons />, async input => { calls.push(String(input)); return Response.json({ ok: true, data: [] }); }, async (host, dom) => {
-    const input = host.querySelector<HTMLInputElement>('[aria-label="Shots season"]')!;
+    const input = host.querySelector<HTMLInputElement>('[aria-label="Shot chart season"]')!;
     assert.equal(input.value, "");
-    assert.equal([...host.querySelectorAll("button")].find(button => button.textContent === "Load shots")!.disabled, true);
+    assert.equal([...host.querySelectorAll("button")].find(button => button.textContent === "Load chart")!.disabled, true);
     for (const [label, season] of [["Loaded season", "2022-23"], ["Selected season", "2023-24"]]) {
       await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === label)!.click());
       assert.equal(input.value, season);
       await act(async () => host.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
-      assert.ok(calls.slice(-2).every(url => new URL(url).searchParams.get("season") === season));
+      assert.equal(new URL(calls.at(-1)!).searchParams.get("season"), season);
     }
   });
 });
@@ -371,7 +384,7 @@ test("Warehouse passes loaded seasons and table filter changes to Shots", async 
     }
     return Response.json({});
   }, async (host, dom) => {
-    const input = () => host.querySelector<HTMLInputElement>('[aria-label="Shots season"]')!;
+    const input = () => host.querySelector<HTMLSelectElement>('[aria-label="Shot chart season"]')!;
     assert.equal(input().value, "");
     await act(async () => resolveDetail(Response.json(detail)));
     assert.equal(input().value, "2022-23");

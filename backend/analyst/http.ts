@@ -800,6 +800,16 @@ export function createProductServer(options: {
         const result = await data.call("product_compare", { players: url.searchParams.get("players") ?? "", season: seasonParam(url, "2025-26") });
         json(res, result, result.ok === false ? 422 : 200);
     });
+    route("GET", /^\/api\/shots\/chart$/, async ({ res, url }) => {
+        const result = await data.call("product_shot_chart", {
+            player: url.searchParams.get("player") ?? "",
+            team: url.searchParams.get("team") ?? "",
+            season: seasonParam(url, "2025-26"),
+            playoffs: queryBoolean(url, "playoffs"),
+            opponent: url.searchParams.get("opponent") ?? "",
+        });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
     const chat: Handler = async ({ req, res, url }) => {
         const rawInput = req.method === "POST" ? await body(req) : { q: url.searchParams.get("q") ?? "", model: url.searchParams.get("model"), thread: url.searchParams.get("thread"), client: url.searchParams.get("client") ?? (url.searchParams.has("thread") ? req.headers["x-dime-client"] ?? null : null), diagnostics: queryBoolean(url, "diagnostics") };
         if (req.method === "GET" && !Value.Check(analystRequestSchema, rawInput))
