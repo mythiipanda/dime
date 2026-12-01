@@ -3,6 +3,7 @@ from typing import Any
 
 from ._helpers import _warehouse_tables
 from ... import persist_cache
+from ...sources.cba_article_vii import cba_cap_lines
 from ..cap_holds import (
     EXACTNESS_APPROXIMATE,
     EXACTNESS_ESTIMATED,
@@ -27,7 +28,7 @@ CAP_HOLD_CONTRACT = {
     "legacy_fallback": "when derivation inputs are unavailable, the effective estimate is the labeled legacy seed rather than a calculator-derived value",
     "scenario_arithmetic": "projected_room is null while unknown-amount holds remain retained; projected_room_upper_bound excludes those amounts, and cap-hold sums are labeled known-dollar partial sums when unknowns are present",
 }
-_CAP_2026_27 = 164_961_000
+_CAP_2026_27 = cba_cap_lines("2026-27")["cap"]
 _EAPS_2026_27 = 15_163_000
 _MINIMUM_SCALE_2026_27 = [
     1_357_763, 2_185_116, 2_449_421, 2_537_526, 2_625_627,

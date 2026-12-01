@@ -4,8 +4,9 @@ from fractions import Fraction
 from typing import Any
 from zoneinfo import ZoneInfo
 
-CAP = {"cap": 164_961_000, "tax": 200_428_000,
-       "apron1": 209_015_000, "apron2": 221_686_000}
+from ..sources.cba_article_vii import cba_cap_lines
+
+CAP = cba_cap_lines("2026-27")
 CAP_GROWTH_ASSUMPTION = 0.07
 EXPANDED_TPE_CUSHION = 9_096_000
 EXPANDED_TPE_LOW_MAX = EXPANDED_TPE_CUSHION - 250_000
@@ -130,7 +131,7 @@ def expanded_tpe_cushion(season: str = "2026-27",
             f"expanded TPE constants unavailable for {season or 'unknown season'}; "
             "exact season or season cap line required")
     scaled = (Fraction(7_500_000, 1) * Fraction(cap_amount, 1)
-              / Fraction(136_021_000, 1))
+              / Fraction(cba_cap_lines("2023-24")["cap"], 1))
     return _nearest_thousand(scaled)
 
 
