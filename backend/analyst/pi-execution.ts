@@ -456,9 +456,20 @@ export function slimRepeatResult(prior: SourceRecord, notice: string) {
         ? { ...(full.structuredContent as Record<string, unknown>) }
         : { ref: prior.ref, tool: prior.tool }) as Record<string, unknown>;
     base.result = notice;
+    const priorResponse = prior.response && typeof prior.response === "object"
+        ? (prior.response as { content?: unknown }).content
+        : undefined;
+    const priorText = Array.isArray(priorResponse)
+        ? priorResponse.map(block => (block && typeof block === "object" && (block as { type?: string }).type === "text")
+            ? String((block as { text?: string }).text ?? "")
+            : "").join("")
+        : "";
+    const text = priorText && !priorText.startsWith("[compacted tool result")
+        ? `${notice}\n\nreplayed rows from the cached result:\n${priorText}`
+        : notice;
     return {
         ...full,
-        content: [{ type: "text" as const, text: notice }],
+        content: [{ type: "text" as const, text }],
         structuredContent: base as typeof full.structuredContent
     };
 }
