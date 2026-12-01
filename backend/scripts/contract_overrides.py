@@ -82,7 +82,10 @@ def apply_overrides(con) -> dict:
                 [row["player"], row["team"], row["season"]]).fetchone()[0]
             status = "documented" if current == row["upstream_value"] else "stale"
         con.execute(
-            f"INSERT INTO {TABLE} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO {TABLE} (player, team, season, kind, "
+            "upstream_value, corrected_value, citation, proof, "
+            "override_date, override_version, applied_status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [row["player"], row["team"], row["season"], row["kind"],
              row["upstream_value"], row["corrected_value"], row["citation"],
              row["proof"], row["date"], OVERRIDE_VERSION, status])
