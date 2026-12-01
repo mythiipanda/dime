@@ -60,6 +60,10 @@ export default function ArtifactTable<T extends (string | number | null)[]>({
     return arr;
   }, [rows, sort]);
 
+  useEffect(() => {
+    if (sort) regionRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [sort]);
+
   const toggle = (i: number) =>
     setSort((s) =>
       s && s.col === i
