@@ -45,7 +45,8 @@
                       "report",
                       "ranked_board",
                       "workflow_template",
-                      "notebook"
+                      "notebook",
+                      "comparison_board"
                     ]
                   },
                   "title": {
@@ -530,6 +531,92 @@
           },
           "503": {
             "description": "Boards warehouse unavailable"
+          }
+        }
+      }
+    },
+    "/api/comparison-boards/evaluate": {
+      "post": {
+        "tags": [
+          "boards"
+        ],
+        "operationId": "comparison_boards_evaluate",
+        "summary": "Evaluate a comparison board payload against warehouse and domain sources",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aligned metric rows, entity columns, values and provenance"
+          },
+          "422": {
+            "description": "Invalid comparison board payload"
+          },
+          "503": {
+            "description": "Comparison warehouse unavailable"
+          }
+        }
+      }
+    },
+    "/api/lineups/search": {
+      "get": {
+        "tags": [
+          "boards"
+        ],
+        "operationId": "lineups_search",
+        "summary": "Search cached regular-season advanced lineup rows",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching lineup rows with provenance metadata"
+          },
+          "422": {
+            "description": "Invalid season"
+          },
+          "503": {
+            "description": "Comparison warehouse unavailable"
           }
         }
       }

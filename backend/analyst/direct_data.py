@@ -16,6 +16,16 @@ def product_board_seed(payload: dict) -> dict:
     from analyst.boards import seed
     return _stamp_ok(seed(payload))
 
+@tool(description='Evaluate a durable comparison board against warehouse or domain sources.')
+def product_comparison_board_evaluate(payload: dict) -> dict:
+    from analyst.comparison_boards import evaluate
+    return _stamp_ok(evaluate(payload))
+
+@tool(description='Search cached regular-season advanced lineup rows for comparison board construction.')
+def product_lineup_search(query: str = '', season: str = '2025-26', team: str = '', limit: int = 8) -> dict:
+    from analyst.comparison_boards import search_lineups
+    return _stamp_ok(search_lineups(query, season, team, limit))
+
 @tool(description='Read a bounded public warehouse table schema and paginated sample.')
 def product_table_detail(table: str, season: str = '', offset: int = 0, limit: int = 50) -> dict:
     from analyst.dataset_engine import warehouse_table
@@ -1395,7 +1405,7 @@ def product_draft(team: str, season: str = '') -> dict:
 
 def internal_catalogue():
     operations = (product_board_metrics, product_board_fill, product_board_seed, product_save_chat, product_save_run, product_threads, product_runs,
-        product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_warehouse_catalog, product_home,
+        product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_warehouse_catalog, product_home, product_comparison_board_evaluate, product_lineup_search,
         product_rerun, product_resolve, product_trade, product_trade_partners, product_trade_assets, product_morning, product_debate, product_today,
         product_watchlist, product_watchlist_add, product_watchlist_remove, product_movers, product_briefing,
         product_compare, product_shot_chart, product_draft, product_prospect_compare, product_matchups, product_awards, product_scout_dossier,

@@ -28,7 +28,7 @@ function sharedDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "artifact_ref" | "notebook"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
+export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "artifact_ref" | "notebook" | "comparison_board"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -44,7 +44,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
         {fork ? (
           <>
             <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
-              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : fork.kind === "artifact_ref" ? "artifact" : fork.kind === "notebook" ? "notebook" : "trade"} into your own workspace and take it from here. Your copy stays independent; nothing is sent back to the original analysis. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
+              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : fork.kind === "artifact_ref" ? "artifact" : fork.kind === "notebook" ? "notebook" : fork.kind === "comparison_board" ? "comparison" : "trade"} into your own workspace and take it from here. Your copy stays independent; nothing is sent back to the original analysis. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
             </p>
             <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
           </>
@@ -66,7 +66,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
   );
 }
 
-const kindNoun: Record<string, string> = { cap_scenario: "scenario", trade_scenario: "trade construction", thread_grant: "analysis thread", board: "board", artifact_ref: "artifact" };
+const kindNoun: Record<string, string> = { cap_scenario: "scenario", trade_scenario: "trade construction", thread_grant: "analysis thread", board: "board", artifact_ref: "artifact", comparison_board: "comparison board" };
 
 export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_found" | "invalid" | "unsupported" | "unavailable"; kind?: string }) {
   const noun = kindNoun[kind ?? ""] ?? "item";

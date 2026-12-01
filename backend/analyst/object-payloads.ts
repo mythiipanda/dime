@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template", "notebook"] as const;
+export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template", "notebook", "comparison_board"] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export const signingExceptionStateSchema = Type.Object({
@@ -158,6 +158,39 @@ export const boardPayloadSchema = Type.Object({
         metric_id: Type.String({ minLength: 1, maxLength: 64 })
     }, { additionalProperties: false }), { minItems: 1, maxItems: 30 }),
     template_id: Type.Optional(Type.String({ maxLength: 64 }))
+}, { additionalProperties: false });
+
+
+const comparisonEntityBase = {
+    id: Type.String({ minLength: 1, maxLength: 80 }),
+    label: Type.Optional(Type.String({ maxLength: 160 })),
+    season: Type.Optional(Type.String({ minLength: 1, maxLength: 12 }))
+};
+const comparisonPlayerEntitySchema = Type.Object({
+    ...comparisonEntityBase,
+    kind: Type.Literal("player"),
+    player_id: Type.Integer({ minimum: 1 })
+}, { additionalProperties: false });
+const comparisonLineupEntitySchema = Type.Object({
+    ...comparisonEntityBase,
+    kind: Type.Literal("lineup"),
+    group_id: Type.String({ minLength: 1, maxLength: 120 }),
+    team: Type.Optional(Type.String({ minLength: 2, maxLength: 4 }))
+}, { additionalProperties: false });
+const comparisonTradeEntitySchema = Type.Object({
+    ...comparisonEntityBase,
+    kind: Type.Literal("trade"),
+    legs: Type.Array(Type.Object({
+        from: Type.String({ minLength: 2, maxLength: 4 }),
+        to: Type.String({ minLength: 2, maxLength: 4 }),
+        players: Type.Optional(Type.Union([Type.String({ maxLength: 600 }), Type.Array(Type.String({ minLength: 1, maxLength: 120 }), { maxItems: 12 })])),
+        picks: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()), { maxItems: 12 }))
+    }, { additionalProperties: false }), { minItems: 1, maxItems: 8 })
+}, { additionalProperties: false });
+export const comparisonBoardPayloadSchema = Type.Object({
+    entity_type: Type.Union([Type.Literal("player"), Type.Literal("lineup"), Type.Literal("trade")]),
+    season: Type.String({ minLength: 1, maxLength: 12 }),
+    entities: Type.Array(Type.Union([comparisonPlayerEntitySchema, comparisonLineupEntitySchema, comparisonTradeEntitySchema]), { minItems: 0, maxItems: 6 })
 }, { additionalProperties: false });
 
 const rankedBoardEntrySchema = Type.Object({
