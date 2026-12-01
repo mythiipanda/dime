@@ -34,8 +34,11 @@ def _fake_fetch(rows_by_year: dict[int, int]):
     return fetch
 
 
-def _run(monkeypatch, seasons: str) -> None:
-    monkeypatch.setattr(sys, "argv", ["seed_history.py", "--seasons", seasons])
+def _run(monkeypatch, seasons: str, force: bool = False) -> None:
+    argv = ["seed_history.py", "--seasons", seasons]
+    if force:
+        argv.append("--force")
+    monkeypatch.setattr(sys, "argv", argv)
     sh.main()
 
 
@@ -70,5 +73,5 @@ def test_refetch_replaces_season_rows_not_appends(scratch, monkeypatch) -> None:
     _run(monkeypatch, "2022")
     assert _table_count("silver_hist_standings") == 5
     frames[2022] = 4
-    _run(monkeypatch, "2022")
+    _run(monkeypatch, "2022", force=True)
     assert _table_count("silver_hist_standings") == 4
