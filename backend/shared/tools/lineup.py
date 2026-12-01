@@ -384,7 +384,7 @@ def get_lineup_on_off(
     pids: list[int] = []
     for name in names:
         try:
-            pid = int(name) if name.strip().isdigit() else int(_coerce_player_id_cached(name))
+            pid = int(name) if name.strip().isascii() and name.strip().isdigit() else int(_coerce_player_id_cached(name))
         except Exception as e:
             return {"tool": "get_lineup_on_off", "ok": False, "rows": [], "columns": [],
                     "error": f"could not resolve player '{name}': {e}"}

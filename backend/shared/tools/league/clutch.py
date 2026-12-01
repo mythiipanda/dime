@@ -321,7 +321,7 @@ def _clutch_players(agg: dict, game_of: dict, names: dict,
     players = []
     for key, slot in agg.items():
         players.append({
-            "PLAYER_ID": int(key) if key.isdigit() else key,
+            "PLAYER_ID": int(key) if key.isascii() and key.isdigit() else key,
             "PLAYER_NAME": names.get(key, slot["label"]),
             "TEAM_ABBREVIATION": slot["team"],
             "GP": len(game_of.get(key, set())),
