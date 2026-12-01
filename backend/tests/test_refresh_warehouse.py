@@ -622,7 +622,8 @@ def _create_declared_tables(con, skip: set[str] | None = None,
         cols = (cols + ", " if cols else "") + "declared_probe VARCHAR"
         con.execute(f'CREATE TABLE "{table}" ({cols})')
         if table not in keep_empty:
-            vals = ", ".join("0.0" for _ in required)
+            probe_values = {"TeamID": "1610612737.0"}
+            vals = ", ".join(probe_values.get(c, "0.0") for c in required)
             vals = (vals + ", " if vals else "") + "'x'"
             con.execute(f'INSERT INTO "{table}" VALUES ({vals})')
 
@@ -631,16 +632,16 @@ def test_invariants_pass_on_healthy_warehouse(tmp_path):
     db = tmp_path / "w.duckdb"
     con = duckdb.connect(str(db))
     con.execute("CREATE TABLE silver_shots (GAME_ID VARCHAR, _season VARCHAR)")
-    con.execute("CREATE TABLE silver_team_games (Team_ID VARCHAR, Game_ID VARCHAR, _season VARCHAR)")
-    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, _season VARCHAR)")
+    con.execute("CREATE TABLE silver_team_games (Team_ID VARCHAR, Game_ID VARCHAR, _season VARCHAR, MATCHUP VARCHAR, PTS DOUBLE)")
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, PLAYER_ID BIGINT, _season VARCHAR)")
     for season in ["2024-25", "2025-26"]:
         _shot_rows(con, season, 300, 177)
         con.execute(
-            "INSERT INTO silver_boxscores SELECT lpad(g::VARCHAR, 10, '0'), ? "
+            "INSERT INTO silver_boxscores SELECT lpad(g::VARCHAR, 10, '0'), g + 1, ? "
             "FROM range(300) t(g)", [season])
         con.execute(
             "INSERT INTO silver_team_games SELECT 't' || (g % 30)::VARCHAR, "
-            "lpad(g::VARCHAR, 10, '0'), ? FROM range(300) t(g)", [season])
+            "lpad(g::VARCHAR, 10, '0'), ?, 'm', 100 FROM range(300) t(g)", [season])
     _create_declared_tables(con)
     con.close()
     assert rw.check_invariants(db) == []

@@ -19,12 +19,12 @@ def build(draft_rows, roster_rows, game_counts):
     con.executemany("INSERT INTO silver_hist_draft VALUES (?, ?, ?)", draft_rows)
     con.execute("CREATE TABLE silver_cap_players (_season VARCHAR, team VARCHAR, player VARCHAR)")
     con.executemany("INSERT INTO silver_cap_players VALUES (?, ?, ?)", roster_rows)
-    con.execute('CREATE TABLE silver_team_games (_season VARCHAR, "Team_ID" VARCHAR, "Game_ID" VARCHAR)')
+    con.execute('CREATE TABLE silver_team_games (_season VARCHAR, "Team_ID" VARCHAR, "Game_ID" VARCHAR, "MATCHUP" VARCHAR, "PTS" DOUBLE)')
     rows = []
     for season, team, count in game_counts:
         for i in range(count):
-            rows.append((season, team, f"00225000{i:02d}"[-10:]))
-    con.executemany('INSERT INTO silver_team_games VALUES (?, ?, ?)', rows)
+            rows.append((season, team, f"00225000{i:02d}"[-10:], "m", 100.0))
+    con.executemany('INSERT INTO silver_team_games VALUES (?, ?, ?, ?, ?)', rows)
     con.close()
     return path
 
