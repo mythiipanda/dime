@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from shared import store
 from shared.sources import espn
-from shared.tools._core import completed_season_for_date, current_season
+from shared.tools._core import calendar_last_completed_season, current_season
 
 TABLE = "silver_schedule"
 SOURCE = "espn:team_schedule"
@@ -80,7 +80,7 @@ def main() -> int:
         seasons = [s.strip() for s in args.seasons.split(",") if s.strip()]
     else:
         seasons = [live] if live else []
-        completed = completed_season_for_date()
+        completed = calendar_last_completed_season()
         have = seeded_seasons()
         if completed:
             start = int(completed[:4])
