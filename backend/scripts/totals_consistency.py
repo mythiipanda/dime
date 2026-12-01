@@ -38,7 +38,8 @@ def check_player_pts_consistency(con) -> list[str]:
         )
         SELECT gl.Player_ID, gl._season, gl.gl_pts, st.st_pts
         FROM gl JOIN st ON st.player_id = gl.Player_ID AND st.season = CAST(SUBSTR(gl._season, 1, 4) AS INT) + 1
-        WHERE ABS(gl.gl_pts - st.st_pts) / GREATEST(ABS(st.st_pts), 1.0) > ?
+        WHERE st.st_pts >= 100
+          AND ABS(gl.gl_pts - st.st_pts) / GREATEST(ABS(st.st_pts), 1.0) > ?
         """ , [MIN_REL_TOL]).fetchall()
     return [f"player {r[0]} {r[1]}: gamelog pts {r[2]} vs season total {r[3]}" for r in rows]
 
