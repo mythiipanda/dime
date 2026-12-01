@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 
 import duckdb
+import polars as pl
 import hypothesis.strategies as st
 from hypothesis import given, settings
 
@@ -190,3 +191,25 @@ def test_opponent_factors_use_opponent_rows(data):
         want = round((opp_fgm + 0.5 * opp_fg3m) / opp_fga, 4)
         assert abs(o["OPP_EFG_PCT"] - want) <= 1.0001e-4, (
             "opponent factors must come from the OTHER team in the pairing")
+
+
+@given(data=season_games())
+@settings(max_examples=40, deadline=None)
+def test_double_write_identical_counts_zero_duplicates(data):
+    rows, teams = data
+    con = _mkdb()
+    try:
+        _load(con, rows)
+        out = _run_sql(con)
+        frame = pl.DataFrame(out)
+        con.execute("CREATE TABLE silver_four_factors_team AS SELECT * FROM frame LIMIT 0")
+        for _ in range(2):
+            con.execute("DELETE FROM silver_four_factors_team WHERE _season = '2025-26'")
+            con.execute("INSERT INTO silver_four_factors_team SELECT * FROM frame")
+        (n,) = con.execute("SELECT COUNT(*) FROM silver_four_factors_team").fetchone()
+        (nd,) = con.execute(
+            "SELECT COUNT(DISTINCT Team_ID) FROM silver_four_factors_team").fetchone()
+        assert n == len(out), "double write must hold the single-write row count"
+        assert nd == n, "zero duplicate primary keys after rewrite"
+    finally:
+        con.close()
