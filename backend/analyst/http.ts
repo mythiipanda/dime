@@ -754,6 +754,10 @@ export function createProductServer(options: {
         const result = await data.call("product_cap_sheet", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: seasonParam(url, "2026-27") });
         json(res, result, result.ok === false ? 422 : 200);
     });
+    route("GET", /^\/api\/cap\/league$/, async ({ res, url }) => {
+        const result = await data.call("product_league_cap_explorer", { season: seasonParam(url, "2026-27") });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
     route("POST", /^\/api\/cap\/projection$/, async ({ req, res }) => {
         const input = parseBody(capProjectionSchema, await body(req));
         const result = await data.call("product_cap_projection", { payload: { team: input.team ?? "", season: input.season ?? "2026-27", waiver_date: input.waiver_date ?? "", moves: input.moves ?? [], horizon: input.horizon, tpes: input.tpes } });

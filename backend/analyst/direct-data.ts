@@ -103,6 +103,9 @@ export type DirectOperations = {
         team: string;
         season: string;
     };
+    product_league_cap_explorer: {
+        season: string;
+    };
     product_cap_scenario_eval: {
         payload: Record<string, unknown>;
     };
