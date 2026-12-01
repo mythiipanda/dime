@@ -200,8 +200,8 @@ export function LibraryView({ onThread, onBoard }: { onThread: (id: string) => v
 }
 
 export function DataView() {
-  return <div className="workspace-page">
-    <PageHeader eyebrow="The evidence layer" title="Data" description="Explore the warehouse behind your analysis. Check dataset coverage, freshness, and source rows before drawing a conclusion." actions={<Chip>Warehouse</Chip>} />
-    <div className="workspace-embedded overflow-hidden rounded-xl border border-line"><WarehouseView /></div>
+  return <div className="workspace-page lg:flex lg:h-full lg:min-h-0 lg:flex-col">
+    <header className="ds-page-header"><div className="min-w-0"><p className="ds-eyebrow">The evidence layer</p><h1 className="ds-page-title font-head">Data</h1><p className="ds-page-description">Explore the warehouse behind your analysis. Check dataset coverage, freshness, and source rows before drawing a conclusion.</p></div><Chip>Warehouse</Chip></header>
+    <div className="lg:min-h-0 lg:flex-1"><WarehouseView /></div>
   </div>;
 }
