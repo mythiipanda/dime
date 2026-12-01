@@ -8,9 +8,12 @@ import scripts.seed_sdv_history as seed
 TABLES = {s["table"] for s in seed.SOURCES}
 
 
-def test_covers_three_sources() -> None:
-    assert TABLES == {"silver_hist_hustle", "silver_coaches_history",
-                      "silver_officials"}
+def test_covers_sources() -> None:
+    assert TABLES == {"silver_coaches_history", "silver_officials"}
+
+
+def test_hustle_absent_pergame_grain_is_canonical_elsewhere() -> None:
+    assert "silver_hist_hustle" not in TABLES
 
 
 def test_ranges_and_min_rows() -> None:

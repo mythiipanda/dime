@@ -12,12 +12,6 @@ BASE = "https://github.com/sportsdataverse/sportsdataverse-data/releases/downloa
 
 SOURCES = [
     {
-        "table": "silver_hist_hustle",
-        "release": "nba_stats_hustle",
-        "pattern": "leaguehustlestatsplayer_regular-season_totals_{y}.parquet",
-        "first": 2016, "last": 2027, "min_rows": 300,
-    },
-    {
         "table": "silver_coaches_history",
         "release": "nba_stats_coaches",
         "pattern": "coaches_{y}.parquet",
