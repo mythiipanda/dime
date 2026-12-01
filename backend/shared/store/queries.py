@@ -127,9 +127,12 @@ def _commit_frame_write_inner(
                 present = {r[0] for r in con.execute(
                     "SELECT table_name FROM information_schema.tables").fetchall()}
                 if table in present:
-                    existing = con.execute(
-                        f"SELECT COUNT(*) FROM {table} WHERE {delete_where}",
-                        delete_params).fetchone()[0]
+                    try:
+                        existing = con.execute(
+                            f"SELECT COUNT(*) FROM {table} WHERE {delete_where}",
+                            delete_params).fetchone()[0]
+                    except Exception:
+                        existing = 0
                     if (existing >= SHRINK_GUARD_MIN_EXISTING
                             and frame.height < SHRINK_GUARD_RATIO * existing):
                         raise ReplaceShrinkRefusal(
