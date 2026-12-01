@@ -570,6 +570,21 @@ def _outgoing_firsts(moves: list[dict[str, Any]]
             if pick["round"] == 1]
 
 
+def _player_duplicate_error(moves: list[dict[str, Any]]) -> str | None:
+    seen: dict[str, str] = {}
+    for move in moves:
+        for name in move["players"]:
+            key = " ".join(str(name).lower().split())
+            if not key:
+                continue
+            if key in seen:
+                return (f"{name} is traded twice in one transaction "
+                        f"({seen[key]} and {move['to']}) — a player can only "
+                        "have one destination")
+            seen[key] = str(move["to"])
+    return None
+
+
 def _pick_duplicate_error(moves: list[dict[str, Any]]) -> str | None:
     seen: set[tuple[str, int]] = set()
     for team, pick in _outgoing_firsts(moves):
@@ -644,6 +659,13 @@ def _parse_moves(rows: Any) -> tuple[list[dict[str, Any]], str | None]:
             return [], f"leg {index} needs from and to teams"
         if src == dst:
             return [], f"leg {index} is {src} to itself - same team"
+        for pick in leg.get("picks", []) or []:
+            if not isinstance(pick, dict):
+                continue
+            rnd = pick.get("round", 1)
+            if rnd not in (1, 2):
+                return [], (f"leg {index} pick round must be 1 or 2, "
+                            f"got {rnd!r}")
         moves.append({"from": src, "to": dst,
                       "players": _leg_players(leg),
                       "picks": _leg_picks(leg)})
@@ -1507,6 +1529,9 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
     moves, err = _parse_moves(legs_value)
     if err:
         return _trade_error(err)
+    player_error = _player_duplicate_error(moves)
+    if player_error:
+        return _trade_error(player_error)
     pick_error = _pick_duplicate_error(moves)
     if pick_error:
         return _trade_error(pick_error)
