@@ -1,3 +1,4 @@
+import os
 import re
 from datetime import date as calendar_date, timedelta
 
@@ -638,10 +639,25 @@ def two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
     cached = _TWO_WAY_STATES_CACHE.get(key)
     if cached is not None:
         return cached[1]
+    from ...persist_cache import code_salt, disk_read, disk_write, warehouse_freshness
+    freshness = warehouse_freshness(con)
+    disk_key = None
+    if freshness is not None:
+        disk_key = (freshness, str(season or ""), code_salt(__file__))
+    if disk_key is not None:
+        index, disk_path = disk_read("twcache", disk_key)
+        if index is not None:
+            if len(_TWO_WAY_STATES_CACHE) > 64:
+                _TWO_WAY_STATES_CACHE.clear()
+            _TWO_WAY_STATES_CACHE[key] = (con, index)
+            return index
+    else:
+        disk_path = None
     index = _compute_two_way_states(con, season, tables)
     if len(_TWO_WAY_STATES_CACHE) > 64:
         _TWO_WAY_STATES_CACHE.clear()
     _TWO_WAY_STATES_CACHE[key] = (con, index)
+    disk_write(disk_path, index)
     return index
 
 
