@@ -41,8 +41,11 @@ def main() -> int:
                     df = pl.read_parquet(url)
                     if df.height:
                         dfs.append(df)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    msg = str(exc).lower()
+                    if "404" not in msg and "not found" not in msg and "no such file" not in msg:
+                        print(f"WARNING: {url.split('/')[-1]} unreadable but present "
+                              f"({type(exc).__name__}: {str(exc)[:100]})", flush=True)
         if not dfs:
             print(f"skip {label(y)}: no files", flush=True)
             continue
