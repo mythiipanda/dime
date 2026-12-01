@@ -152,11 +152,11 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-11 shrink-0 items-center px-4">
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-y-1 px-4 py-1">
         <span className="text-ui font-bold text-ink">
           Awards
           {data?.season && (
-            <span className="ml-2 rounded-md border border-line px-2 py-0.5 align-middle text-meta font-normal uppercase tracking-wide text-ink-3">
+            <span className="ml-2 whitespace-nowrap rounded-md border border-line px-2 py-0.5 align-middle text-meta font-normal uppercase tracking-wide text-ink-3">
               {data.season}
             </span>
           )}
@@ -166,6 +166,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
             <Button
               size="sm"
               variant="secondary"
+              className="whitespace-nowrap"
               onClick={() => onAsk(
                 active.candidates.length > 0
                   ? `Break down the ${data?.season ?? ""} ${active.award} race: who leads, who is closing, and what the case against the favorite is.`
