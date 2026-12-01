@@ -72,7 +72,20 @@ one, the rule wins.
 - No icons in rounded boxes.
 - No all caps, no eyebrow labels.
 - No nested cards, no decorative pills.
-- No bold. Regular and medium only.
+- Do not use Inter.
+- Do not use Instrument Serif.
+- Do not use Geist.
+- Do not use monospace.
+- Do not use em dashes.
+- Do not add pills.
+- Do not add borders all over the place.
+- Do not animate stuff.
+- Do not create complex line art.
+- Do not add micro text below UI components.
+- Do not use more than Regular and Bold cuts.
+- Do not use more than 4 type scales.
+- Do not use more than 2 colors and 3 shades.
+- Do not use dividers.
 
 ### Always
 
