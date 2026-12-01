@@ -199,7 +199,8 @@ def _feature_stats(pool, features):
     stats = {}
     dropped = []
     for feat in features:
-        vals = [e["feats"][feat] for e in pool if isinstance(e["feats"].get(feat), (int, float))]
+        vals = [e["feats"][feat] for e in pool
+                if isinstance(e["feats"].get(feat), (int, float)) and math.isfinite(e["feats"][feat])]
         if len(vals) < 2:
             dropped.append(feat)
             continue
@@ -249,12 +250,17 @@ def _score_comp_candidates(pool, target, kept, stats, pct_round, season, k):
     zvec: dict[str, dict[str, float]] = {}
     for e in pool:
         zvec[e["sid"]] = {
-            feat: ((e["feats"].get(feat) - stats[feat][0]) / stats[feat][1] if isinstance(e["feats"].get(feat), (int, float)) else 0.0)
+            feat: ((e["feats"].get(feat) - stats[feat][0]) / stats[feat][1]
+                   if isinstance(e["feats"].get(feat), (int, float)) and math.isfinite(e["feats"][feat]) else 0.0)
             for feat in kept
         }
     zt = zvec[target["sid"]]
+    corrupted = {e["sid"] for e in pool
+                 if any(isinstance(e["feats"].get(f), (int, float)) and not math.isfinite(e["feats"][f])
+                        for f in kept)}
     scored = sorted(
-        ((math.sqrt(sum((zt[f] - zvec[e["sid"]][f]) ** 2 for f in kept)), e) for e in pool if e["sid"] != target["sid"]),
+        ((math.sqrt(sum((zt[f] - zvec[e["sid"]][f]) ** 2 for f in kept)), e)
+         for e in pool if e["sid"] != target["sid"] and e["sid"] not in corrupted),
         key=lambda t: t[0],
     )
     target_arch = _comps_archetype(target["feats"])
