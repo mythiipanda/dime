@@ -319,7 +319,8 @@ def test_load_player_season_zero_attempt_ts_pct_is_null(scratch, monkeypatch):
 
 
 def test_load_hist_shots_dry_run_offline(monkeypatch, tmp_path, capsys):
-    payload = b"player_id,shot_made\n1,1\n2,0\n"
+    payload = (b"player_id,shot_made,shot_value,x_legacy,y_legacy,shot_distance\n"
+               b"1,1,3,223,2,0\n2,0,2,0,5,1\n")
     monkeypatch.setattr(seed, "HISTORY_DIR", tmp_path)
     monkeypatch.setattr(seed.urllib.request, "urlopen",
                         lambda *args, **kwargs: io.BytesIO(payload))

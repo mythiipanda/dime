@@ -294,6 +294,10 @@ def load_hist_shots(season: str, dry_run: bool) -> int:
     df = pl.read_csv(dest)
     if "season" not in df.columns:
         df = df.with_columns(pl.lit(y).alias("season"))
+    from scripts.seed_sportsdataverse import with_zone_labels
+    df = with_zone_labels(df)
+    from scripts.hist_shot_geometry import patch_zero_distances
+    df = patch_zero_distances(df)
     return save("silver_hist_shots", df, SRC_SHOTS, season,
                 f"season:{season}", dry_run)
 

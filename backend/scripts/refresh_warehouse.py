@@ -2444,6 +2444,9 @@ def main(argv: list[str] | None = None) -> int:
         from backfill_player_keys import backfill as backfill_player_keys
         for table, rows in backfill_player_keys(warehouse).items():
             print(f"  player-key backfill keyed {rows} rows in {table}")
+        from hist_shot_geometry import migrate_db as migrate_shot_geometry
+        for key, rows in migrate_shot_geometry(warehouse).items():
+            print(f"  hist-shot geometry migration: {rows} rows ({key})")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))
