@@ -140,7 +140,7 @@ export interface ShotChartArtifactPayload {
   title: string;
   source?: string;
   provenance?: DimeProvenance;
-  zones: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number }[];
+  zones: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number }[];
   footnote?: string;
 }
 

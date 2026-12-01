@@ -5461,6 +5461,47 @@
         "type": "object"
       }
     },
+    "product_shot_chart": {
+      "name": "product_shot_chart",
+      "description": "Warehouse-backed half-court shot chart for one player or team with season, playoff and opponent filters.",
+      "args_schema": {
+        "description": "Warehouse-backed half-court shot chart for one player or team with season, playoff and opponent filters.",
+        "properties": {
+          "player": {
+            "default": "",
+            "description": "Full player name, e.g. 'Jayson Tatum' (not a numeric id). Default: ''.",
+            "title": "Player",
+            "type": "string"
+          },
+          "team": {
+            "default": "",
+            "description": "Team as 3-letter abbreviation or full name, e.g. 'BOS' or 'Boston Celtics'. Default: ''.",
+            "title": "Team",
+            "type": "string"
+          },
+          "season": {
+            "default": "2025-26",
+            "description": "Season id 'YYYY-YY' (e.g. '2026-27'). Default: '2025-26'.",
+            "title": "Season",
+            "type": "string"
+          },
+          "playoffs": {
+            "default": false,
+            "description": "true for playoff games only. Default: False.",
+            "title": "Playoffs",
+            "type": "boolean"
+          },
+          "opponent": {
+            "default": "",
+            "description": "Opposing team's 3-letter abbreviation, e.g. 'NYK'. Default: ''.",
+            "title": "Opponent",
+            "type": "string"
+          }
+        },
+        "title": "product_shot_chart",
+        "type": "object"
+      }
+    },
     "product_draft": {
       "name": "product_draft",
       "description": "Aggregate the draft and free-agency workspace: prospect board, 2027 free agent class, cap room, and team fit targets.",

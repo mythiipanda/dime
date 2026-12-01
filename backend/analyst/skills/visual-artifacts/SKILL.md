@@ -284,15 +284,16 @@ For a leaderboard bar chart, pass one series and pre-sorted `xLabels`:
 
 ### `shot_chart`
 Call `get_shot_chart` (player or team, season, playoffs, opponent) to fill `zones`
-from `silver_shots`; pass its `x`/`y`/`att`/`pct` through and forward `makes`
-and `delta` (its `delta_pp`) when present. `makes` renders a `makes/att`
-caption; `delta` colors each region vs the league average.
+from `silver_shots`; pass its `x`/`y`/`att`/`pct` through and forward `makes`,
+`zone`, `league_pct` and `delta_pp` when present. `delta_pp` is normalized to
+`delta` at the submit boundary; the chart colors each region versus the league
+average and exposes exact makes, FG%, league FG% and point deltas in its data table.
 ```typescript
 {
   kind: "shot_chart",
   title: "Shai Gilgeous-Alexander Shot Diet vs League (2025-26)",
   zones: [
-    { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta: 8.1, label: "rim-C" },
+    { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta_pp: 8.1, league_pct: 60.3, zone: "rim", label: "rim-C" },
     { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: 3.4, label: "long_mid-L" },
     { x: 22, y: 5, att: 40, makes: 16, pct: 39.5, delta: -1.2, label: "corner_3-R" },
     { x: 0, y: 25, att: 210, makes: 79, pct: 37.8, delta: 1.6, label: "atb_3-C" }

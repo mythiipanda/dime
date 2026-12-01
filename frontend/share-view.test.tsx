@@ -389,6 +389,38 @@ test("shared artifact renders body, provenance, evidence and capture honesty rea
   }
 });
 
+test("shared shot chart preserves zone accuracy metadata and fork affordance", async () => {
+  const { SharedArtifactView } = await import("./components/dime/views/SharedScenarioView");
+  const shotArtifact = {
+    ...artifactShared,
+    title: "Shared zone profile",
+    artifact: {
+      kind: "shot_chart",
+      title: "Shared zone profile",
+      zones: [
+        { x: 0, y: 1, att: 365, makes: 260, pct: 71.2, league_pct: 67.1, delta: 4.1, zone: "rim", label: "rim-C" },
+        { x: -3.2, y: 22.2, att: 280, makes: 109, pct: 38.9, league_pct: 35, delta: 3.9, zone: "atb_3", label: "atb_3-L" },
+      ],
+      footnote: "Source: warehouse silver_shots",
+    },
+  };
+  const mounted = await mountView(<SharedArtifactView object={shotArtifact} artifact={shotArtifact.artifact} evidence={artifactShared.evidence} capturedAt={artifactShared.captured_at} unavailable={false} token="tok" />);
+  try {
+    const text = mounted.host.textContent!;
+    assert.match(text, /Shared zone profile/);
+    assert.match(text, /rim-C/);
+    assert.match(text, /260\/365/);
+    assert.match(text, /71\.2%/);
+    assert.match(text, /67\.1%/);
+    assert.match(text, /\+4\.1 pp/);
+    assert.match(text, /Fork this artifact/);
+    assert.ok(mounted.host.querySelector('[role="img"][aria-label*="rim-C"]'), text);
+  }
+  finally {
+    await mounted.cleanup();
+  }
+});
+
 test("shared artifact unavailable state renders honestly", async () => {
   const { SharedArtifactView } = await import("./components/dime/views/SharedScenarioView");
   const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={null} evidence={[]} capturedAt={null} unavailable={true} token="tok" />);

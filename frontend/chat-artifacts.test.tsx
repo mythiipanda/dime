@@ -217,8 +217,10 @@ test("streamed shot chart artifacts color zones by league delta and show makes",
   });
   assert.ok(html.includes("var(--green)"), html);
   assert.ok(html.includes("var(--orange)"), html);
-  assert.ok(html.includes("77/120 · 64"), html);
-  assert.ok(html.includes("vs league fg%"), html);
+  assert.ok(html.includes("77/120"), html);
+  assert.ok(html.includes("+5.2 pp"), html);
+  assert.ok(html.includes("-6.1 pp"), html);
+  assert.ok(html.includes("below / near / above league FG%"), html);
 });
 
 test("chart and shot artifacts with no data render nothing", () => {

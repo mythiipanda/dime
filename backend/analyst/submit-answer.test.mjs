@@ -1040,6 +1040,7 @@ test("validateAnswerSubmission permits omitted anchors and normalizes shot_chart
         zones: [
           { x: 0, y: 2, att: 180, pct: 0.68 },
           { x: 22, y: 1, att: 90, pct: 0.425 },
+          { x: -20, y: 6, att: 4, pct: 0 },
         ],
       },
     ],
@@ -1047,6 +1048,7 @@ test("validateAnswerSubmission permits omitted anchors and normalizes shot_chart
   assert.deepEqual(validated.blocks[0].anchors, []);
   assert.equal(validated.artifacts[0].zones[0].pct, 68);
   assert.equal(validated.artifacts[0].zones[1].pct, 42.5);
+  assert.equal(validated.artifacts[0].zones[2].pct, 0);
 });
 
 test("validateAnswerSubmission accepts valid typed artifacts for every known kind", () => {
@@ -1172,7 +1174,7 @@ test("validateAnswerSubmission rejects malformed typed artifacts with actionable
   );
 });
 
-test("shot_chart zones carry optional label, makes and league-delta fields", () => {
+test("shot_chart zones carry region metadata and canonicalize delta_pp", () => {
   const validated = validateAnswerSubmission({
     blocks: [{ text: "Shot diet" }],
     artifacts: [
@@ -1180,16 +1182,19 @@ test("shot_chart zones carry optional label, makes and league-delta fields", () 
         kind: "shot_chart",
         title: "Zone efficiency vs league",
         zones: [
-          { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta: 8.1, label: "rim-C" },
-          { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: -3.4, label: "long_mid-L" },
+          { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta_pp: 8.1, league_pct: 60.3, zone: "rim", label: "rim-C" },
+          { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: -3.4, league_pct: 49.9, zone: "long_mid", label: "long_mid-L" },
         ],
       },
     ],
   }, () => undefined);
   const zone = validated.artifacts[0].zones[0];
   assert.equal(zone.label, "rim-C");
+  assert.equal(zone.zone, "rim");
   assert.equal(zone.makes, 260);
   assert.equal(zone.delta, 8.1);
+  assert.equal(zone.delta_pp, undefined);
+  assert.equal(zone.league_pct, 60.3);
   assert.equal(zone.pct, 68.4);
 });
 

@@ -40,6 +40,9 @@ const shotZoneSchema = Type.Object({
     pct: Type.Number({ minimum: 0 }),
     makes: Type.Optional(Type.Number({ minimum: 0 })),
     delta: Type.Optional(numberValue),
+    delta_pp: Type.Optional(numberValue),
+    league_pct: Type.Optional(nullableNumber),
+    zone: optionalLabel,
     label: optionalLabel
 }, { additionalProperties: false });
 
@@ -194,11 +197,16 @@ function normalizeShotChart(artifact: Record<string, unknown>): Record<string, u
     if (artifact.kind !== "shot_chart" || !Array.isArray(artifact.zones) || artifact.zones.length === 0)
         return artifact;
     const zones = artifact.zones.map(objectValue);
-    if (zones.some(z => !z || typeof z.pct !== "number" || z.pct <= 0 || z.pct > 1))
-        return artifact;
+    const fractional = zones.every(z => z && typeof z.pct === "number" && z.pct >= 0 && z.pct <= 1);
     return {
         ...artifact,
-        zones: zones.map(z => ({ ...z, pct: Math.round((z!.pct as number) * 1000) / 10 }))
+        zones: zones.map(z => {
+            const source = z as Record<string, unknown>;
+            const out: Record<string, unknown> = { ...source, pct: fractional ? Math.round((z!.pct as number) * 1000) / 10 : z!.pct };
+            if (out.delta === undefined && typeof out.delta_pp === "number") out.delta = Math.round(out.delta_pp * 10) / 10;
+            delete out.delta_pp;
+            return out;
+        })
     };
 }
 
