@@ -189,7 +189,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
       {loading && (
         <div className="px-4 pt-4">
-  <div className=" overflow-hidden rounded-card bg-surface shadow-hairline" aria-label="loading award projections">
+  <div className=" overflow-hidden rounded-card bg-surface shadow-hairline" role="status" aria-label="Loading award projections">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="px-4 py-3">
                 <div className="flex items-center gap-3">
@@ -240,7 +240,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
             ))}
           </div>
 
-          <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8">
+          <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
             {active && (
               <div key={active.award}>
                 <Board board={active} />

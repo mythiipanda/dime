@@ -322,7 +322,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       </div>
 
       {loading && (
-        <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]" aria-label="loading tonight's slate">
+        <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]" role="status" aria-label="Loading tonight's slate">
           <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
           </div>

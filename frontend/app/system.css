@@ -84,9 +84,9 @@
 .system-specimen { display: flex; min-height: 5rem; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--inset); }
 .system-link { color: var(--ink-2); text-decoration: underline; text-underline-offset: 4px; }
 .system-link:hover { color: var(--ink); }
-@media (pointer: coarse) {
-  .ds-button, .ds-segment, .icon-button, .sidebar-row { min-height: var(--control-touch); }
-  .ds-button-icon, .icon-button { min-width: var(--control-touch); }
+@media (pointer: coarse), (max-width: 760px) {
+  .ds-button, .ds-segment, .icon-button, .sidebar-row, button, select, input:not([type="checkbox"]):not([type="radio"]), textarea { min-height: var(--control-touch); }
+  .ds-button-icon, .icon-button, button, select { min-width: var(--control-touch); }
   .ds-field { height: var(--control-touch); font-size: 1rem; }
 }
 @media (max-width: 760px) {
