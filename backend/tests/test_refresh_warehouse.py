@@ -1703,6 +1703,14 @@ def test_shotinv_dup_rows_flagged():
         " '2024-25'), ('g1', 1, 'c', 100, 'tip', '2', '2024-25')",
     ])
     probs = rw.check_shot_combine_contract_invariants(con)
+    assert not any("duplicate shot rows" in p for p in probs), (
+        "small legacy dupe counts sit under the regression ceiling")
+    con.execute(
+        "INSERT INTO silver_hist_shots SELECT * FROM silver_hist_shots")
+    for _ in range(7):
+        con.execute(
+            "INSERT INTO silver_hist_shots SELECT * FROM silver_hist_shots")
+    probs = rw.check_shot_combine_contract_invariants(con)
     assert any("duplicate shot rows" in p for p in probs)
 
 
