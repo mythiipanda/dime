@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addCell, askCellPrompt, cellArtifact, duplicateNotebook, moveCell, newNotebook, notebookArtifact, notebookContext, notebookMarkdown, removeCell, saveNotebook, sqlCellChart, updateCell, validNotebook, listNotebooks, getNotebook, deleteNotebook, type Notebook, type NotebookCell } from "./notebooks";
+import { addCell, askCellPrompt, cellArtifact, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, sqlCellChart, updateCell, validNotebook, type Notebook, type NotebookCell } from "./notebooks";
 import type { TableArtifactPayload, MemoArtifactPayload } from "./stream/types";
 
-const sqlCell: NotebookCell = { id: "cell-1", kind: "sql", source: "SELECT PLAYER, PTS FROM t", result: { columns: ["PLAYER", "PTS"], rows: [["Shai", 31.4], ["Jokic", 29.0]], ms: 42, capped: false }, ran_at: "2026-11-19T01:00:00Z" };
+const sqlCell: NotebookCell = { id: "cell-1", kind: "sql", source: "SELECT PLAYER, PTS FROM t", result: { columns: ["PLAYER", "PTS"], rows: [["Shai", 31.4], ["Jokic", 29.0]], ms: 42, capped: false, total_rows: 2, offset: 0, limit: 25 }, ran_at: "2026-11-19T01:00:00Z" };
 const askCell: NotebookCell = { id: "cell-2", kind: "ask", source: "Who leads?", result: { answer: "Shai leads on 31.4." }, ran_at: "2026-11-19T01:05:00Z" };
 
 function nb(): Notebook {
-  return { ...newNotebook("FA study"), cells: [sqlCell, askCell, { id: "cell-3", kind: "sql", source: "SELECT 1" }] };
+  return { ...newNotebook("FA study"), id: "obj-notebook", cells: [sqlCell, askCell, { id: "cell-3", kind: "sql", source: "SELECT 1" }] };
 }
 
 test("validNotebook accepts real notebooks and rejects malformed cells", () => {
@@ -32,12 +32,25 @@ test("cell helpers add, patch, remove and reorder immutably", () => {
   assert.equal(removeCell(moved, cell.id).cells.length, 1);
 });
 
-test("saveNotebook persists, dedupes and rejects invalid docs", () => {
-  const saved = saveNotebook(nb());
-  assert.equal(getNotebook(saved.id)?.cells.length, 3);
-  assert.ok(listNotebooks().some(item => item.id === saved.id));
-  deleteNotebook(saved.id);
-  assert.equal(getNotebook(saved.id), null);
+test("object payload round trips notebook cells and keeps only stored page rows", () => {
+  const source = nb();
+  source.cells[0] = { ...source.cells[0], result: { ...source.cells[0].result, rows: Array.from({ length: 30 }, (_, i) => [`Player ${i}`, i]) } };
+  const payload = notebookPayload(source);
+  assert.equal(payload.cells[0].result?.rows?.length, 25);
+  const hydrated = notebookFromPayload({ object_id: source.id, title: source.title, created_at: source.created_at, updated_at: source.updated_at, payload });
+  assert.equal(hydrated?.cells.length, 3);
+  assert.equal(hydrated?.cells[0].result?.total_rows, 2);
+  assert.equal(notebookFromPayload({ object_id: source.id, title: source.title, created_at: source.created_at, updated_at: source.updated_at, payload: { cells: [{ id: "bad" }] } }), null);
+});
+
+
+test("fitNotebookPayload reduces result rows before exceeding the storage budget", () => {
+  const source = nb();
+  source.cells[0] = { ...source.cells[0], result: { columns: ["PLAYER", "PTS"], rows: Array.from({ length: 25 }, (_, i) => ["x".repeat(1000), i]), capped: false, total_rows: 25 } };
+  const fitted = fitNotebookPayload(source, 12000);
+  assert.ok((fitted.cells[0].result?.rows?.length ?? 0) < 25);
+  assert.equal(fitted.cells[0].result?.capped, true);
+  assert.equal(fitted.cells[0].result?.total_rows, 25);
 });
 
 test("context serializes prior cells only, ask prompt embeds it", () => {
@@ -83,10 +96,4 @@ test("markdown export carries sources, results and provenance per cell", () => {
   assert.match(md, /\*\*Question:\*\* Who leads\?/);
   assert.match(md, /Source: Dime answer · ran/);
   assert.match(md, /Not run/);
-});
-
-test("duplicateNotebook re-ids notebook and cells", () => {
-  const copy = duplicateNotebook(nb());
-  assert.notEqual(copy.id, nb().id);
-  assert.ok(copy.cells.every((cell, i) => cell.id !== nb().cells[i].id));
 });

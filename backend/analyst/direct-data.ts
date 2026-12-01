@@ -46,6 +46,8 @@ export type DirectOperations = {
     product_freshness: Record<string, never>;
     product_rerun: {
         sql: string;
+        offset?: number;
+        limit?: number;
     };
     product_resolve: {
         query: string;

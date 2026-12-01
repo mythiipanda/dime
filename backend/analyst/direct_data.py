@@ -88,8 +88,10 @@ def product_freshness() -> dict:
     return _stamp_ok(datasets_freshness())
 
 @tool(description='Run the existing read-only SQL rerun operation.')
-async def product_rerun(sql: str) -> dict:
-    from shared.tools.league import rerun_sql
+async def product_rerun(sql: str, offset: int = -1, limit: int = 0) -> dict:
+    from shared.tools.league import rerun_sql, rerun_sql_page
+    if offset >= 0 and limit:
+        return _stamp_ok(await rerun_sql_page(sql, offset, limit))
     return _stamp_ok(await rerun_sql(sql))
 
 @tool(description='Resolve NBA entities using the existing resolver.')
