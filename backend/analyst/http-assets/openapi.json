@@ -2024,6 +2024,79 @@
         }
       }
     },
+    "/api/cap/league": {
+      "get": {
+        "tags": [
+          "cap"
+        ],
+        "operationId": "league_cap_explorer",
+        "summary": "Read league-wide cap, apron, exception and expiring-contract screening rows",
+        "parameters": [
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "2026-27"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "League-wide explorer rows composed from the per-team cap-sheet domain logic. Payroll components can be partial and are explicitly labeled. Active TPE inventory and exception usage ledgers are missing and must not be inferred from this response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "season",
+                    "rows",
+                    "team_count",
+                    "money_unit"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "season": {
+                      "type": "string"
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "team_count": {
+                      "type": "integer"
+                    },
+                    "money_unit": {
+                      "type": "string",
+                      "example": "usd_dollars"
+                    },
+                    "lines": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Warehouse or cap-sheet data unavailable"
+          }
+        }
+      }
+    },
     "/api/cap/projection": {
       "post": {
         "tags": [
