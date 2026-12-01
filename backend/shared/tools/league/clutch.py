@@ -8,7 +8,7 @@ from ..wpa import _display_name as _wpa_name
 from ._helpers import _pkg, _warehouse_tables
 
 _CLUTCH_PBP_FIRST = 2021
-_CLUTCH_PBP_LAST = 2025
+_CLUTCH_PBP_LAST = 2026
 _CLUTCH_SECONDS_DEFAULT = 300
 _CLUTCH_MARGIN_DEFAULT = 5
 _CLUTCH_SEASON_TYPE_DEFAULT = "regular"
