@@ -1,5 +1,9 @@
+import json
 import os
+import statistics
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -41,13 +45,64 @@ def test_per_call_namespace_isolation(workspace):
     assert "secret_var" in str(res.get("error"))
 
 
+def _warm_worker_call():
+    start = time.perf_counter()
+    res = shared_mod.run_python.invoke({"code": "out = 1 + 1"})
+    elapsed = time.perf_counter() - start
+    assert res.get("ok") is True
+    assert (res.get("rows") or {}).get("out") == 2
+    return elapsed
+
+
+def _equivalent_subprocess_spawn(workspace):
+    from shared.store import DB_PATH
+
+    fd, raw_result_path = tempfile.mkstemp(prefix="dime-py-res-", suffix=".json")
+    os.close(fd)
+    result_path = Path(raw_result_path)
+    try:
+        env = shared_mod._clean_subprocess_env(workspace, Path(DB_PATH), result_path)
+        start = time.perf_counter()
+        proc = subprocess.run(
+            [sys.executable, "-B", "-c", shared_mod._BOOTSTRAP_SCRIPT],
+            input=json.dumps({"code": "out = 1 + 1", "result_path": str(result_path)}) + "\n",
+            cwd=str(workspace),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        elapsed = time.perf_counter() - start
+        assert proc.returncode == 0
+        payload = json.loads(result_path.read_text(encoding="utf-8"))
+        assert payload.get("ok") is True
+        assert payload.get("out_val") == 2
+        return elapsed
+    finally:
+        result_path.unlink(missing_ok=True)
+
+
 def test_worker_is_much_faster_than_subprocess_spawn(workspace):
-    shared_mod.run_python.invoke({"code": "out = 1"})
-    start = time.time()
-    for _ in range(5):
-        shared_mod.run_python.invoke({"code": "out = 1 + 1"})
-    per_call = (time.time() - start) / 5
-    assert per_call < 0.1, f"warm worker call took {per_call * 1000:.0f}ms — process reuse broken"
+    res = shared_mod.run_python.invoke({"code": "out = 1"})
+    assert res.get("ok") is True
+    pairs = []
+    for index in range(7):
+        if index % 2 == 0:
+            warm = _warm_worker_call()
+            spawn = _equivalent_subprocess_spawn(workspace)
+        else:
+            spawn = _equivalent_subprocess_spawn(workspace)
+            warm = _warm_worker_call()
+        pairs.append((warm, spawn))
+    ratios = [spawn / warm for warm, spawn in pairs]
+    median_ratio = statistics.median(ratios)
+    warm_median = statistics.median(warm for warm, _ in pairs)
+    spawn_median = statistics.median(spawn for _, spawn in pairs)
+    assert median_ratio >= 2.0, (
+        "warm worker calls are not much faster than equivalent subprocess spawns: "
+        f"median paired speedup {median_ratio:.2f}x, warm median {warm_median * 1000:.0f}ms, "
+        f"spawn median {spawn_median * 1000:.0f}ms — process reuse benefit missing"
+    )
 
 
 def test_timeout_kills_worker_and_next_call_respawns(workspace, monkeypatch):
