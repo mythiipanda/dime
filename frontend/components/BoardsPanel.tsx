@@ -14,6 +14,8 @@ import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPin
 import { BoardsTable } from "./BoardsTable";
 import { SavedBoards } from "./SavedBoards";
 import BoardPins from "./BoardPins";
+import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
+import { comparisonObjectIdFromSegment } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
 import { Panel, PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
@@ -184,10 +186,13 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     copyToClipboard(link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current));
   }
   const notice = catalogError || error;
+  const comparisonObjectId = boardId ? comparisonObjectIdFromSegment(boardId) : null;
+  if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
   if (!boardId) return <div className="workspace-page">
     <PageHeader title="Boards" actions={<Button variant="primary" onClick={() => create(boardTemplates[4])}><Plus size={14} />New board</Button>} />
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h2 className="text-body font-bold">Start with a template</h2><StatusPill dot={false}>Warehouse-backed · no model required</StatusPill></div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{boardTemplates.map(template => <Panel key={template.id} title={template.title} description={template.summary}><p className="mb-5 text-meta text-ink-3">{template.seed ? `${template.seed.n} players · ${template.columns.length} metrics` : "A blank board"}</p><Button size="sm" onClick={() => create(template)}>Use {template.title}</Button></Panel>)}</div>
+    <ComparisonBoardsIndex onOpen={onOpen} />
     <SavedBoards onOpen={onOpen} />
     {notice && <p role="alert" className="mt-5 text-body text-red">{notice}<Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button></p>}
     <p className="mt-6 text-meta leading-relaxed text-ink-3">Boards sync as you edit; this browser controls edit access. Missing values stay visible, and CSV exports keep source citations.</p>

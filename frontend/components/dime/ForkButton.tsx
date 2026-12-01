@@ -7,11 +7,11 @@ import { Button } from "@/components/ds/Button";
 
 export function ForkButton({ readToken, kind, payload }: {
   readToken: string;
-  kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "artifact_ref";
+  kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "artifact_ref" | "comparison_board";
   payload: Record<string, unknown>;
 }) {
   const [state, setState] = useState<"idle" | "forking" | "error">("idle");
-  const label = kind === "cap_scenario" ? "Fork this scenario" : kind === "report" ? "Fork this report" : kind === "ranked_board" ? "Fork this board" : kind === "artifact_ref" ? "Fork this artifact" : "Fork this trade";
+  const label = kind === "cap_scenario" ? "Fork this scenario" : kind === "report" ? "Fork this report" : kind === "ranked_board" ? "Fork this board" : kind === "artifact_ref" ? "Fork this artifact" : kind === "comparison_board" ? "Fork this comparison" : "Fork this trade";
   const click = async () => {
     if (state === "forking") return;
     setState("forking");
@@ -25,6 +25,8 @@ export function ForkButton({ readToken, kind, payload }: {
         window.location.href = `/board?id=${encodeURIComponent(forked.object_id)}`;
       } else if (kind === "artifact_ref") {
         window.location.href = `/?tab=briefs&artifact=${encodeURIComponent(forked.object_id)}`;
+      } else if (kind === "comparison_board") {
+        window.location.href = `/?tab=boards&board=cmp-${encodeURIComponent(forked.object_id.replace(/^obj-/, ""))}`;
       } else {
         landTradeFork(payload as never, forked.object_id);
       }
