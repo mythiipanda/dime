@@ -158,6 +158,19 @@ growth thereafter. Each scale entry is rounded half-up to whole dollars before
 the next season's adjustment. Half-up rounding is a disclosed projection
 convention because the CBA text does not specify half-dollar tie rounding.
 
+## Worktrees
+
+One command creates a ready-to-run worktree at `~/dime-<name>-wt`:
+
+```bash
+./scripts/bootstrap_worktree.sh <name> [base-ref] [--skip-npm] [--port N]
+```
+
+It copies `backend/.env` and the warehouse files as real copies (symlinked
+duckdb files break concurrent hosts), symlinks `backend/.venv` from the main
+checkout, builds the analyst host, and preflight-verifies the result. `--port N`
+fails fast when the port is occupied; `--skip-npm` skips the Node build.
+
 ## Evals and tests
 
 The benchmark pack lives in the private dime-internal repo
