@@ -30,3 +30,12 @@ if (!dom.window.matchMedia) {
   }) as MediaQueryList;
   Object.assign(globalThis, { matchMedia: dom.window.matchMedia });
 }
+if (!dom.window.ResizeObserver) {
+  const resizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Object.assign(dom.window, { ResizeObserver: resizeObserver });
+  Object.assign(globalThis, { ResizeObserver: resizeObserver });
+}

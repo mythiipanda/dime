@@ -1,151 +1,197 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Check, ChevronDown, Square } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowUp, Check, ChevronsUpDown, Square } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
 const providerKeys: Record<string, string> = { gemini: "GEMINI_API_KEY (or GOOGLE_API_KEY)", nvidia: "NVIDIA_NIM_API_KEY", openrouter: "OPENROUTER_API_KEY", mistral: "MISTRAL_API_KEY", cerebras: "CEREBRAS_API_KEY", groq: "GROQ_API_KEY", agnes: "AGNES_API_KEY", reflection: "REFLECTION_API_KEY", inception: "INCEPTION_API_KEY" };
 
-type ModelOption = { id: string; label: string; available?: boolean };
+export type ModelOption = {
+  id: string;
+  label?: string;
+  engine?: string;
+  available?: boolean;
+};
 
-export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, modelError, onRetry, providers, modelsLoading }: {
-  value: string; onChange: (text: string) => void; onSend: (text: string) => void; onStop: () => void; busy: boolean;
-  models: ModelOption[]; model: string | null; onModelChange: (id: string) => void; modelError?: boolean; onRetry: () => void;
-  providers?: string[]; modelsLoading?: boolean;
-}) {
-  const input = useRef<HTMLTextAreaElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const anchorRef = useRef<HTMLDivElement>(null);
-  const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const [open, setOpen] = useState(false);
-  const [hovered, setHovered] = useState<number | null>(null);
-  const [rowBox, setRowBox] = useState<{ top: number; height: number } | null>(null);
-  const [menuLeft, setMenuLeft] = useState(0);
-  const [menuBottom, setMenuBottom] = useState(0);
-  const selected = models.find((item) => item.id === model && item.available !== false);
-  useEffect(() => { if (input.current) { input.current.style.height = "auto"; input.current.style.height = Math.min(180, input.current.scrollHeight) + "px"; } }, [value]);
+export type PromptBarProps = {
+  value: string;
+  onChange: (value: string) => void;
+  onSend: (text: string) => void;
+  onStop: () => void;
+  busy: boolean;
+  models: ModelOption[];
+  model: string | null;
+  onModelChange: (id: string) => void;
+  onRetry: () => void;
+  modelError?: boolean;
+  providers?: string[];
+  modelsLoading?: boolean;
+};
+
+export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false }: PromptBarProps) {
+  const selected = models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
+  const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const selectedIndex = models.findIndex((item) => item.id === model);
-  useLayoutEffect(() => {
-    if (!open) return;
-    const target = rowRefs.current[hovered ?? (selectedIndex >= 0 ? selectedIndex : 0)];
-    if (target) setRowBox({ top: target.offsetTop, height: target.offsetHeight });
-  }, [open, hovered, selectedIndex, models.length]);
-
-  useLayoutEffect(() => {
-    if (!open || !anchorRef.current || !triggerRef.current) return;
-    const anchorRect = anchorRef.current.getBoundingClientRect();
-    const triggerRect = triggerRef.current.getBoundingClientRect();
-    setMenuLeft(Math.max(0, Math.min(triggerRect.left - anchorRect.left, anchorRect.width - 208)));
-    setMenuBottom(anchorRect.bottom - triggerRect.top + 8);
-  }, [open, models.length, selected?.id]);
+  const autosize = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const styles = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
+    const line = styles ? Number.parseFloat(styles.lineHeight) || 22 : 22;
+    const paddingY = styles ? (Number.parseFloat(styles.paddingTop) || 0) + (Number.parseFloat(styles.paddingBottom) || 0) : 0;
+    const next = Math.min(el.scrollHeight, line * 7 + paddingY);
+    el.style.height = `${next}px`;
+    el.style.overflowY = el.scrollHeight > next + 1 ? "auto" : "hidden";
+  }, []);
 
   useEffect(() => {
-    if (!open) { setHovered(null); return; }
-    const close = (event: PointerEvent) => {
-      if (!(event.target as Element).closest("[data-model-picker]")) setOpen(false);
+    autosize();
+  }, [value, autosize]);
+
+  useEffect(() => {
+    if (!open) return;
+    const selectedIndex = Math.max(0, models.findIndex(item => item.id === selected?.id));
+    setActiveIndex(selectedIndex);
+  }, [open, models, selected?.id]);
+
+  useEffect(() => {
+    if (!open) return;
+    optionRefs.current[activeIndex]?.focus();
+  }, [open, activeIndex]);
+
+  useEffect(() => {
+    if (!open) return;
+    const moveFocus = (event: globalThis.KeyboardEvent) => {
+      if (!rootRef.current?.isConnected) return;
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      setActiveIndex(index => {
+        if (models.length === 0) return 0;
+        if (event.key === "Home") return 0;
+        if (event.key === "End") return models.length - 1;
+        const delta = event.key === "ArrowDown" ? 1 : -1;
+        return (index + delta + models.length) % models.length;
+      });
     };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+    document.addEventListener("keydown", moveFocus);
+    return () => document.removeEventListener("keydown", moveFocus);
+  }, [open, models.length]);
+
+  useEffect(() => () => {
+    const el = inputRef.current;
+    if (el) {
+      el.style.height = "";
+      el.style.overflowY = "";
+    }
+  }, []);
+
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (canSend) onSend(value);
+  };
+
+  const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  };
 
   const pick = (item: ModelOption) => {
     if (item.available === false) return;
     onModelChange(item.id);
     setOpen(false);
-    input.current?.focus();
+    inputRef.current?.focus();
   };
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setOpen(false);
-        return;
-      }
-      if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Enter") return;
-      if (!models.length) return;
-      event.preventDefault();
-      const base = hovered ?? (selectedIndex >= 0 ? selectedIndex : -1);
-      if (event.key === "Enter") {
-        const item = models[base >= 0 ? base : 0];
-        if (item) pick(item);
-        return;
-      }
-      const delta = event.key === "ArrowDown" ? 1 : -1;
-      const next = ((base < 0 ? (delta === 1 ? -1 : 0) : base) + delta + models.length) % models.length;
-      setHovered(next);
-      rowRefs.current[next]?.scrollIntoView({ block: "nearest" });
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, hovered, selectedIndex, models]);
-
-  return <form className="composer relative" ref={anchorRef as never} onSubmit={(e) => { e.preventDefault(); if (!busy && selected) onSend(value); }}>
-    {open && !modelError && models.length > 0 && (
-      <div
-        data-model-picker
-        role="listbox"
-        aria-label="Choose model"
-        onMouseLeave={() => setHovered(null)}
-        className="absolute z-10 max-h-72 w-80 overflow-y-auto rounded-[10px] bg-surface p-1 shadow-raised"
-        style={{ left: menuLeft, bottom: menuBottom }}
-      >
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-x-1 rounded-[6px] bg-hover"
-          style={{
-            top: rowBox?.top ?? 0,
-            height: rowBox?.height ?? 0,
-            opacity: rowBox && hovered !== null ? 1 : 0,
-            transition: "top 220ms cubic-bezier(0.23,1,0.32,1), height 220ms cubic-bezier(0.23,1,0.32,1), opacity 150ms ease",
-          }}
+  return (
+    <div ref={rootRef} className="prompt-bar">
+      {modelError ? (
+        <div className="prompt-setup" role="status">
+          <p className="prompt-setup-copy">
+            <strong>Models are unavailable.</strong> Dime could not load the model list. Check that the analyst backend is running, then retry.
+          </p>
+          <button type="button" onClick={onRetry} className="prompt-setup-action">Retry model loading</button>
+        </div>
+      ) : !selected && !modelsLoading ? (
+        <div id="provider-setup" className="prompt-setup" role="status">
+          <p className="prompt-setup-copy">
+            <strong>No models are configured.</strong> Add one supported key to <code>backend/.env</code>: {keys.join(", ")}. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page.
+          </p>
+          <a href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer" className="prompt-setup-action">Setup instructions</a>
+        </div>
+      ) : null}
+      <form className="composer-shell" onSubmit={submit} aria-label="Ask Dime">
+        <textarea
+          ref={inputRef}
+          value={value}
+          onChange={event => onChange(event.target.value)}
+          onKeyDown={keyDown}
+          rows={1}
+          enterKeyHint="send"
+          className="composer-input"
+          placeholder="Compare Celtics 5-man lineups with Kristaps Porzingis on vs off"
+          aria-label="Message Dime"
         />
-        {models.map((item, i) => {
-          const unavailable = item.available === false;
-          return <button
-            key={item.id}
-            type="button"
-            role="option"
-            aria-selected={item.id === model}
-            aria-disabled={unavailable || undefined}
-            ref={(el) => { rowRefs.current[i] = el; }}
-            onMouseDown={(event) => event.preventDefault()}
-            onMouseEnter={() => setHovered(i)}
-            onClick={() => pick(item)}
-            className={`relative z-10 flex h-7.5 w-full items-center gap-2 rounded-[6px] px-2 text-left ${unavailable ? "opacity-45" : ""}`}
+        <div className="composer-actions">
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <button type="button" className="composer-model" aria-label="Choose model" disabled={models.length === 0} title={selected?.label ?? "Choose model"}>
+                <span className="composer-model-label">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")}</span>
+                <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-80 rounded-2xl border-line bg-surface p-2 shadow-overlay">
+              <div role="listbox" aria-label="Available models" className="grid gap-0.5">
+                {models.map((item, index) => {
+                  const unavailable = item.available === false;
+                  const provider = item.engine ?? item.id.split(":")[0] ?? "model";
+                  const chosen = item.id === selected?.id;
+                  return (
+                    <button
+                      key={item.id}
+                      ref={node => { optionRefs.current[index] = node; }}
+                      type="button"
+                      role="option"
+                      aria-selected={chosen}
+                      aria-disabled={unavailable || undefined}
+                      tabIndex={index === activeIndex ? 0 : -1}
+                      className="composer-model-option"
+                      onClick={() => pick(item)}
+                    >
+                      <span className="min-w-0 flex-1 text-left">
+                        <span className="block truncate font-medium text-ink">{item.label ?? item.id}</span>
+                        <span className="mt-0.5 block text-meta text-ink-2">{provider}{unavailable ? " · unavailable" : ""}</span>
+                      </span>
+                      <Check aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !chosen && "invisible")} />
+                    </button>
+                  );
+                })}
+              </div>
+            </PopoverContent>
+          </Popover>
+          <button
+            type={busy ? "button" : "submit"}
+            className="composer-send"
+            disabled={!busy && !canSend}
+            aria-label={busy ? "Stop response" : "Send message"}
+            title={busy ? "Stop response" : disabledReason}
+            aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined}
+            onClick={busy ? onStop : undefined}
           >
-            <span className="min-w-0 flex-1 truncate text-ui font-bold text-ink">{item.label}</span>
-            <span className="shrink-0 text-meta text-ink-3">{item.id.split(":")[0]}{unavailable ? " · unavailable" : ""}</span>
-            <span className={`shrink-0 text-ink ${item.id === model ? "" : "invisible"}`}><Check width={13} height={13} strokeWidth={2.5} /></span>
-          </button>;
-        })}
-      </div>
-    )}
-    <textarea ref={input} rows={2} aria-label="Message Dime" placeholder="Compare Celtics 5-man lineups with Kristaps Porzingis on vs off" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => {
-      if (e.key === "Escape" && open) { setOpen(false); return; }
-      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!busy && selected) onSend(value); }
-    }} />
-    <div className="mt-3 flex items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-2" data-model-picker>
-        {modelError ? <button type="button" className="text-meta text-red" onClick={onRetry}>Retry model loading</button> : <button
-          ref={triggerRef}
-          type="button"
-          aria-expanded={open}
-          aria-label="Choose model"
-          title={selected?.id || "Configure a provider to send messages"}
-          onClick={() => setOpen((current) => !current)}
-          className="flex h-7 min-w-0 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-meta font-bold text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
-        >
-          <span className="min-w-0 truncate">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")}</span>
-          <span className="shrink-0 text-ink-3"><ChevronDown width={11} height={11} strokeWidth={2.4} /></span>
-        </button>}
-      </div>
-      <button type={busy ? "button" : "submit"} onClick={busy ? onStop : undefined} disabled={!busy && !!disabledReason} title={busy ? "Stop response" : disabledReason} aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined} aria-label={busy ? "Stop response" : "Send message"} className="flex size-7 items-center justify-center rounded-lg bg-ink text-page transition-opacity hover:opacity-80 disabled:bg-hover-2 disabled:text-ink-3">{busy ? <Square width={13} height={13} /> : <ArrowUp width={17} height={17} />}</button>
+            {busy ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
+          </button>
+        </div>
+      </form>
     </div>
-    {!selected && !modelsLoading && !modelError && <p id="provider-setup" className="mt-4 pt-3 text-meta leading-relaxed text-ink-2">No models are configured. Add one supported key to <code>backend/.env</code>: <span className=" text-meta">{keys.join(", ")}</span>. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page. <a className="underline underline-offset-2" href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer">Setup instructions</a>.</p>}
-  </form>;
+  );
 }

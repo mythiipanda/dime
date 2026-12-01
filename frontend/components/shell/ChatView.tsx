@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { Check, Copy } from "lucide-react";
+import { ArrowDown, Check, Copy } from "lucide-react";
 import { Button } from "../ds/Button";
 import { PromptBar } from "../ds/PromptBar";
+import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip } from "../ds/CitationChip";
-import { EvidenceTrace } from "../ds/EvidenceTrace";
+import { ToolChips } from "../ds/ToolChips";
 import { StreamingText } from "../ds/StreamingText";
 import { AnswerVerification, OmittedNote, StoppedNote } from "../site/harness/AnswerView";
 import { StreamArtifacts } from "../site/harness/ArtifactsView";
@@ -33,11 +32,12 @@ function UserTurn({ text }: { text: string }) {
   return <div className="user-turn"><span className="user-turn-context" title="View context attached from the surface you asked this in">{context.summary}</span>{prose}</div>;
 }
 
-export function PiAnswer({ text, carry, prefix }: { text: string; carry: VerificationCarry | null; prefix: string }) {
+export function PiAnswer({ text, carry, prefix, animating = false }: { text: string; carry: VerificationCarry | null; prefix: string; animating?: boolean }) {
   const sources = new Map((carry?.sources ?? []).map(source => [source.ref, source]));
-  if (!carry?.submission?.blocks.length) return <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>;
+  if (!text && !carry?.submission?.blocks.length) return null;
+  if (!carry?.submission?.blocks.length) return <AnswerMarkdown animating={animating}>{text}</AnswerMarkdown>;
   return <>{carry.submission.blocks.map((block, index) => <div key={index} className="my-3">
-    <ReactMarkdown remarkPlugins={[remarkGfm]}>{block.text}</ReactMarkdown>
+    <AnswerMarkdown animating={animating}>{block.text}</AnswerMarkdown>
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
       return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
@@ -82,7 +82,7 @@ function CopyAnswerButton({ text }: { text: string }) {
 
 export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void }) {
   return <article className="assistant-turn">
-    <EvidenceTrace busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
+    <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
     <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
     {message.carry?.submission?.omitted?.length ? <OmittedNote omitted={message.carry.submission.omitted} /> : null}
     {message.stopped ? <StoppedNote /> : null}
@@ -99,8 +99,8 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry }: 
 export function LiveTurn({ live, thread }: { live: { thinking: { label: string }[]; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[] }; thread: string }) {
   return (
     <article className="assistant-turn" aria-label="Dime response">
-      <EvidenceTrace busy thinking={live.thinking} tools={live.tools} />
-      <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} /></StreamingText>
+      <ToolChips busy thinking={live.thinking} tools={live.tools} />
+      <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>
       <StreamArtifacts artifacts={live.artifacts} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} />
     </article>
   );
@@ -197,9 +197,12 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
       {chat.historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
       {chat.historyError && <p role="alert" className="mt-4 text-meta text-red">{chat.historyError}</p>}
     </section> : <>
-      <div className="conversation" ref={chat.scrollRef} aria-label="Conversation" onScroll={chat.onConversationScroll}>
-        {chat.messages.map((message, index) => message.role === "user" ? <UserTurn key={index} text={message.text} /> : <AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} />)}
-        {chat.live && <LiveTurn live={chat.live} thread={thread} />}
+      <div className="conversation-shell">
+        <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll}>
+          {chat.messages.map((message, index) => message.role === "user" ? <UserTurn key={index} text={message.text} /> : <AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} />)}
+          {chat.live && <LiveTurn live={chat.live} thread={thread} />}
+        </div>
+        {!chat.following && <button type="button" className="jump-latest" onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button>}
       </div>
       <div className="composer-dock">{composer}<p className="mt-2 text-center text-meta text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
     </>}
