@@ -114,9 +114,12 @@ def pull_warehouse(dataset: str, work_dir: Path, token: str | None) -> Path:
     remote_sha = _remote_head_sha(dataset, token)
     try:
         from huggingface_hub import hf_hub_download
-        got = hf_hub_download(repo_id=dataset, filename="warehouse.duckdb",
-                              repo_type="dataset",
-                              revision=remote_sha or "main", token=token)
+        from net_retry import retry_call
+        got = retry_call(
+            lambda: hf_hub_download(repo_id=dataset, filename="warehouse.duckdb",
+                                    repo_type="dataset",
+                                    revision=remote_sha or "main", token=token),
+            what="warehouse pull")
     except Exception as exc:
         print(f"hub pull failed ({exc!r}); falling back to local warehouse")
         if not LOCAL_WAREHOUSE.is_file():
@@ -178,8 +181,11 @@ def ensure_writable_workdir(work_dir: Path, warehouse: Path) -> None:
 def pull_manifest(dataset: str, token: str | None) -> dict:
     try:
         from huggingface_hub import hf_hub_download
-        path = hf_hub_download(repo_id=dataset, filename="manifest.json",
-                               repo_type="dataset", token=token)
+        from net_retry import retry_call
+        path = retry_call(
+            lambda: hf_hub_download(repo_id=dataset, filename="manifest.json",
+                                    repo_type="dataset", token=token),
+            what="manifest pull", attempts=2)
         return json.loads(Path(path).read_text())
     except Exception as exc:
         print(f"manifest pull failed ({exc!r}); continuing without baseline")
@@ -474,12 +480,26 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 continue
         print(f"=== seeder {name}: {' '.join(cmd)}", flush=True)
         seeder_started = time.monotonic()
-        try:
-            proc = subprocess.run(cmd, env=env, cwd=str(SCRIPTS_DIR.parent),
-                                  capture_output=True, text=True,
-                                  timeout=seeder_timeout_for(name))
-        except subprocess.TimeoutExpired:
-            print(f"seeder {name} timed out after {seeder_timeout_for(name)}s")
+        proc = None
+        for attempt in (1, 2):
+            try:
+                proc = subprocess.run(cmd, env=env, cwd=str(SCRIPTS_DIR.parent),
+                                      capture_output=True, text=True,
+                                      timeout=seeder_timeout_for(name))
+            except subprocess.TimeoutExpired:
+                print(f"seeder {name} timed out after {seeder_timeout_for(name)}s")
+                proc = None
+                break
+            output = proc.stdout + proc.stderr
+            if proc.returncode != 0 and attempt == 1:
+                from net_retry import is_transient
+                if is_transient("\n".join(output.splitlines()[-12:])):
+                    print(f"seeder {name}: transient network signature in failure "
+                          "output; retrying once in 60s", flush=True)
+                    time.sleep(60)
+                    continue
+            break
+        if proc is None:
             failures.append(name)
             continue
         tail = "\n".join((proc.stdout + proc.stderr).splitlines()[-8:])
@@ -2638,6 +2658,10 @@ def main(argv: list[str] | None = None) -> int:
                   "the serving artifact is corrupt, publish REFUSED")
             return 7
         print(f"runtime warehouse synced and gated: {runtime}")
+
+        from warehouse_meta import write_meta
+        n_meta = write_meta(str(warehouse))
+        print(f"warehouse_meta freshness table written: {n_meta} tables")
 
     from build_data_dictionary import write_dictionary
     dictionary_path = write_dictionary(warehouse)
