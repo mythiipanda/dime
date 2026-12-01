@@ -14,26 +14,28 @@ def _tables() -> set:
         con.close()
 
 def test_season_label_mapping():
-    from scripts.seed_rapm_priors import PRIOR_SEASONS, season_label
+    from scripts.seed_rapm_priors import completed_season_label, season_label
 
     assert season_label(2022) == "2021-22"
     assert season_label(2025) == "2024-25"
-    assert set(PRIOR_SEASONS) == {2022, 2023, 2024, 2025}
-    assert "2025-26" not in PRIOR_SEASONS.values()
+    latest_end = int(completed_season_label()[:4]) + 1
+    assert season_label(latest_end) == completed_season_label()
 
 def test_season_label_rejects_live_season():
     import pytest
 
-    from scripts.seed_rapm_priors import season_label
+    from scripts.seed_rapm_priors import completed_season_label, season_label
 
+    live_end = int(completed_season_label()[:4]) + 2
     with pytest.raises(ValueError):
-        season_label(2026)
+        season_label(live_end)
 
 def test_clamp_prior_seasons():
-    from shared.tools.priors import clamp_prior_seasons
+    from shared.tools.priors import clamp_prior_seasons, completed_cap
 
-    assert clamp_prior_seasons(None) == [2022, 2023, 2024, 2025]
-    assert clamp_prior_seasons([2020, 2027]) == [2022, 2025]
+    cap = int(completed_cap()[:4]) + 1
+    assert clamp_prior_seasons(None) == list(range(2022, cap + 1))
+    assert clamp_prior_seasons([2020, 2099]) == [2022, cap]
     assert clamp_prior_seasons("2024") == [2024]
     assert clamp_prior_seasons(["garbage"]) == []
 
