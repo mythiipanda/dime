@@ -140,7 +140,7 @@ def test_pre_pbp_season_returns_honest_gap():
          "clutch_seconds": 300, "clutch_margin": 5,
          "season_type": "regular"})
     assert out["ok"] is False
-    assert "2020-21" in out["error"] and "2024-25" in out["error"]
+    assert "2021-22" in out["error"] and "2024-25" in out["error"]
 
 def test_current_season_reads_silver_clutch():
     out = get_clutch.invoke({"scope": "player", "season": "2025-26"})

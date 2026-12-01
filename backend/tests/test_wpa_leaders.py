@@ -113,18 +113,18 @@ def test_limit_clamp():
 
 def test_season_clamp_and_reject():
     assert season_label(2025) == "2024-25"
-    assert clamp_season_year(2020) == (2021, "season 2020 clamped to 2021")
-    assert clamp_season_year(2026)[0] is None
-    low = get_wpa_leaders.invoke({"season": 2020, "limit": 3})
+    assert clamp_season_year(2021) == (2022, "season 2021 clamped to 2022")
+    assert clamp_season_year(2027)[0] is None
+    low = get_wpa_leaders.invoke({"season": 2021, "limit": 3})
     assert low["ok"] is True
-    assert low["meta"]["season"] == 2021
+    assert low["meta"]["season"] == 2022
     assert "clamped" in low["meta"]["warning"]
-    high = get_wpa_leaders.invoke({"season": 2026, "limit": 3})
+    high = get_wpa_leaders.invoke({"season": 2027, "limit": 3})
     assert high["ok"] is False
     assert "no WPA coverage" in high["error"]
     fallback = get_wpa_leaders.invoke({"season": "garbage", "limit": 3})
     assert fallback["ok"] is True
-    assert fallback["meta"]["season"] == 2025
+    assert fallback["meta"]["season"] == 2026
 
 def test_empty_honesty():
     out = get_wpa_leaders.invoke({"season": 2025, "limit": 10, "min_events": 999999})
@@ -191,7 +191,7 @@ def test_display_name_builds_static_index_once(monkeypatch):
     assert calls == 1
 
 def test_estimates_never_claim_warehouse_source():
-    out = get_wpa_leaders.invoke({"season": 2026, "limit": 3})
+    out = get_wpa_leaders.invoke({"season": 2027, "limit": 3})
     assert out["ok"] is False
     assert out["meta"]["source"] == "warehouse silver_hist_pbp"
     assert out["meta"]["estimated"] is True
