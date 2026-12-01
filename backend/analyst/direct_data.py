@@ -264,7 +264,50 @@ def product_cap_scenario_eval(payload: dict) -> dict:
     finally:
         con.close()
 
+def classify_pick_row(row: dict, abbr: str, canonical) -> dict | None:
+    holders = {canonical(holder) for holder in str(row.get('held_by') or '').split(';') if str(holder).strip()}
+    holders.discard(None)
+    orig = canonical(row.get('orig_team') or '')
+    summary = str(row.get('summary') or '')
+    pooled = bool(row.get('pooled'))
+    is_swap = 'can swap' in summary.lower()
+    base = {'year': int(row['year']), 'round': int(row['round']), 'orig': str(row.get('orig_team') or ''),
+            'protection': row.get('protection'), 'conditional': bool(row.get('conditional')),
+            'summary': summary, 'holders': sorted(h for h in holders if h), 'pooled': pooled}
+    if pooled:
+        kind = 'pool'
+    elif is_swap:
+        kind = 'swap'
+    else:
+        kind = 'outright'
+    base['kind'] = kind
+    if kind == 'swap':
+        if abbr in holders:
+            base['role'] = 'swap_holder'
+            base['ownership'] = 'contingent'
+            base['detail'] = 'right to swap picks with ' + str(orig or row.get('orig_team') or '') + '; not ownership of the pick itself'
+            return base
+        if abbr == orig:
+            base['role'] = 'owner_subject_to_swap'
+            base['ownership'] = 'contingent'
+            base['detail'] = 'own pick, but ' + '/'.join(sorted(h for h in holders if h)) + ' can swap into it'
+            return base
+        return None
+    if abbr not in holders:
+        return None
+    if kind == 'pool':
+        base['role'] = 'pool_member'
+        base['ownership'] = 'contingent'
+        base['detail'] = 'one of ' + str(len(holders)) + ' pool recipients; final destination depends on favorable-ness ordering'
+    else:
+        base['role'] = 'owner'
+        base['ownership'] = 'full' if len(holders) == 1 and not base['conditional'] else 'contingent'
+        base['detail'] = None
+    return base
+
+
 @tool(description='List one team\'s trade assets: roster salaries and owned draft picks.')
+
 def product_trade_assets(team: str, season: str = '2026-27') -> dict:
     from shared import store
     from shared.contracts import canonical_team_abbr, salary_records
@@ -286,14 +329,15 @@ def product_trade_assets(team: str, season: str = '2026-27') -> dict:
         tables = {row[0] for row in con.execute('SHOW TABLES').fetchall()}
         if 'silver_future_picks' in tables:
             rows = con.execute(
-                "SELECT DRAFT_YEAR, ROUND, ORIG_TEAM, PROTECTION, CONDITIONAL, SUMMARY, HELD_BY "
+                "SELECT DRAFT_YEAR, ROUND, ORIG_TEAM, PROTECTION, CONDITIONAL, SUMMARY, HELD_BY, POOLED "
                 "FROM silver_future_picks").fetchall()
-            owned_rows = [r for r in rows
-                          if abbr in {canonical_team_abbr(holder)
-                                      for holder in str(r[6] or '').split(';')}]
-            picks = [{'year': int(r[0]), 'round': int(r[1]), 'orig': str(r[2] or ''),
-                      'protection': r[3], 'conditional': bool(r[4]), 'summary': str(r[5] or '')}
-                     for r in owned_rows]
+            for r in rows:
+                classified = classify_pick_row(
+                    {'year': r[0], 'round': r[1], 'orig_team': r[2], 'protection': r[3],
+                     'conditional': r[4], 'summary': r[5], 'held_by': r[6], 'pooled': r[7]},
+                    abbr, canonical_team_abbr)
+                if classified is not None:
+                    picks.append(classified)
         source = 'salary_records' + (' + silver_future_picks' if 'silver_future_picks' in tables else '')
         return {'ok': True, 'team': abbr, 'season': season, 'players': players, 'picks': picks,
                 'meta': {'source': source, 'season': season}}
