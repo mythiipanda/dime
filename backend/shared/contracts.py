@@ -416,7 +416,10 @@ def live_player_supplement(timeout: int = 30) -> list[dict]:
                         'full_name': str(rec['DISPLAY_FIRST_LAST']),
                         'team': str(rec.get('TEAM_ABBREVIATION') or '')})
         return out
-    except Exception:
+    except Exception as exc:
+        print(f"WARNING: live_player_supplement fetch failed ({type(exc).__name__}: {exc}) — "
+              "player-ID resolution proceeds without the live supplement; recently added "
+              "players may resolve as unknown rather than the seed failing", flush=True)
         return []
 
 
