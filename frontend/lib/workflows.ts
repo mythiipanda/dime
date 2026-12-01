@@ -20,13 +20,18 @@ export interface Workflow {
 const field = (id: string, label: string, kind: WorkflowField["kind"], placeholder: string, options?: readonly string[], required = true): WorkflowField =>
   ({ id, label, kind, placeholder, options, required });
 
+export function currentSeasonLabel(now = new Date()): string {
+  const endYear = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear();
+  return `${endYear - 1}-${String(endYear).slice(2)}`;
+}
+
 function defineWorkflow(spec: Omit<Workflow, "buildRequest">): Workflow {
   return {
     ...spec,
     buildRequest: (values) => [
       `Prepare ${/^[aeiou]/i.test(spec.title) ? "an" : "a"} ${spec.title.toLowerCase()}.`,
       ...spec.fields.flatMap((f) => values[f.id]?.trim() ? [`${f.label}: ${values[f.id].trim()}`] : []),
-      "Use the 2025-26 season unless explicitly stated otherwise. Source all numbers from the warehouse and include citations. Explicitly state when data is missing instead of guessing.",
+      `Use the ${currentSeasonLabel()} season unless explicitly stated otherwise. Source all numbers from the warehouse and include citations. Explicitly state when data is missing instead of guessing.`,
       "Return these deliverable sections in this order:",
       ...spec.deliverable.map((section, i) => `${i + 1}. ${section}`),
     ].join("\n"),
