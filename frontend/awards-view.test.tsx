@@ -57,7 +57,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<AwardsView />));
+    await act(async () => root.render(<AwardsView onAsk={() => {}} />));
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /2026-27/);
@@ -65,6 +65,11 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.match(text, /62\.0 ts%/);
     assert.match(text, /team win% at 78\.0/);
     assert.doesNotMatch(text, /0\.78 team win%/);
+    const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Ask Dime about this race"));
+    const header = askButton?.closest("div");
+    assert.ok(header?.className.includes("flex-wrap"), "the narrow header wraps instead of compressing the season chip");
+    const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
+    assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
