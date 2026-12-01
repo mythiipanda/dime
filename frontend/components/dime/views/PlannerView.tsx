@@ -7,6 +7,7 @@ import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import { fetchProjection, formatMoney, type ProjectionResponse, type ProjectionSeason } from "@/lib/planner";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
+import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 
 const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
@@ -52,7 +53,7 @@ function SeasonSummary({ block }: { block: ProjectionSeason }) {
       <p className="mt-1 text-[15px] font-semibold text-ink">{formatMoney(block.pay_after)}</p>
       {beyondCoverage ? (
         <p className="mt-0.5 text-[12px] font-medium text-ink-3" title={block.coverage_disclosure}>
-          line math not shown — beyond projection coverage
+          Line math unavailable beyond projection coverage
         </p>
       ) : (
         <p className={`mt-0.5 text-[12px] font-medium ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
@@ -66,7 +67,7 @@ function SeasonSummary({ block }: { block: ProjectionSeason }) {
         ))}
         {(block.trade_exceptions ?? []).map((tpe, i) => (
           <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
-            TPE ${(tpe.amount / 1_000_000).toFixed(1)}M · {tpe.exactness.replace(/_/g, " ")}
+            TPE ${(tpe.amount / 1_000_000).toFixed(1)}M · {exactnessLabel(tpe.exactness)}
           </span>
         ))}
       </div>
@@ -301,7 +302,7 @@ export default function PlannerView() {
                     <td className="px-4 py-2 font-medium text-ink">{row.player}</td>
                     {row.cells.map((cell, i) => (
                       <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? cellTone(cell.salary, grid.seasons[i].lines?.cap ?? Number.POSITIVE_INFINITY) : "text-ink-3"}`}>
-                        {cell ? formatMoney(cell.salary) : "—"}
+                        {cell ? formatMoney(cell.salary) : "-"}
                         {cell?.option && <span className="ml-1 text-[10px] text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                       </td>
                     ))}
@@ -500,7 +501,7 @@ export default function PlannerView() {
                         if (!row)
                           return (
                             <td key={block.season} className="px-3 py-2 text-right text-ink-3">
-                              —
+                              -
                             </td>
                           );
                         return (
@@ -532,7 +533,7 @@ export default function PlannerView() {
                       <p className="font-mono text-[11px] text-ink-3">
                         {block.season} · {block.cap_holds ? formatMoney(block.cap_holds) : "amounts unpriced"}
                         {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && (
-                          <span className="ml-1.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">{block.cap_holds_exactness}</span>
+                          <span className="ml-1.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">{exactnessLabel(block.cap_holds_exactness)}</span>
                         )}
                       </p>
                       <ul className="mt-1 space-y-1">
@@ -585,7 +586,7 @@ export default function PlannerView() {
                               {effect.delta >= 0 ? "+" : "−"}
                               {formatMoney(Math.abs(effect.delta))}
                             </span>
-                            <span className={`rounded px-1 py-0.5 text-[10px] font-medium ${effect.exactness === "exact" ? "bg-surface-2 text-ink-3" : "bg-amber-500/10 text-amber-700 dark:text-amber-400"}`}>{effect.exactness}</span>
+                            <span className={`rounded px-1 py-0.5 text-[10px] font-medium ${effect.exactness === "exact" ? "bg-surface-2 text-ink-3" : "bg-amber-500/10 text-amber-700 dark:text-amber-400"}`}>{exactnessLabel(effect.exactness)}</span>
                             {effect.disclosure && <span className="w-full text-[11px] leading-[1.5] text-ink-3">{effect.disclosure}</span>}
                           </li>
                         ))}

@@ -108,10 +108,10 @@ const FACTOR_LABELS: Record<string, string> = {
 function gameLine(game: FormGame | H2HGame, index: number) {
   return (
     <div key={`${game.date}-${game.matchup}-${index}`} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-baseline gap-3 py-1.5 text-[12.5px]">
-      <span className="font-mono text-[11px] tabular-nums text-ink-3">{compactDate(game.date) ?? "–"}</span>
+      <span className="font-mono text-[11px] tabular-nums text-ink-3">{compactDate(game.date) ?? "-"}</span>
       <span className="min-w-0 truncate text-ink-2">{game.matchup}</span>
       <span className="font-mono tabular-nums text-ink-3">
-        <span className={game.wl === "W" ? "text-ink" : ""}>{game.wl}</span> {game.pts ?? "–"}–{game.opp_pts ?? "–"}
+        <span className={game.wl === "W" ? "text-ink" : ""}>{game.wl}</span> {game.pts ?? "-"}-{game.opp_pts ?? "-"}
       </span>
     </div>
   );
@@ -318,7 +318,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                 {form && (
                   <div>
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
-                      <span className="font-medium text-ink">Last 10: {form.last10_record ?? "–"}</span>
+                      <span className="font-medium text-ink">Last 10: {form.last10_record ?? "-"}</span>
                       {form.avg_pts != null && <span className="text-ink-3">{form.avg_pts} for / {form.avg_opp_pts} against</span>}
                     </div>
                     <div className="mt-2 divide-y divide-line">
@@ -358,7 +358,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               <SectionShell title="Season series" source={sections.head_to_head?.source} asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !h2h)} note={h2h?.note}>
                 {h2h && (
                   <div>
-                    <div className="text-[13px] font-medium text-ink">{opponent} {h2h.record ?? "–"} against {team}</div>
+                    <div className="text-[13px] font-medium text-ink">{opponent} {h2h.record ?? "-"} against {team}</div>
                     <div className="mt-2 divide-y divide-line">
                       {(h2h.games ?? []).map(gameLine)}
                     </div>
@@ -385,7 +385,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                       <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-ink-3">
                         <span>{Math.round(lineup.min)} min</span>
                         <span className={lineup.plus_minus >= 0 ? "text-ink" : ""}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus} +/-</span>
-                        <span>{lineup.w}–{lineup.l}</span>
+                        <span>{lineup.w}-{lineup.l}</span>
                         {lineup.sample && <span>{lineup.sample} sample</span>}
                       </div>
                     </div>

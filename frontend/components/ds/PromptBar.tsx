@@ -23,7 +23,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
   const [menuBottom, setMenuBottom] = useState(0);
   const selected = models.find((item) => item.id === model && item.available !== false);
   useEffect(() => { if (input.current) { input.current.style.height = "auto"; input.current.style.height = Math.min(180, input.current.scrollHeight) + "px"; } }, [value]);
-  const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models unavailable; retry loading models" : !selected ? "Send disabled: configure a provider to enable a model" : !value.trim() ? "Enter a message to send" : undefined;
+  const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
 
@@ -125,13 +125,13 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
         })}
       </div>
     )}
-    <textarea ref={input} rows={2} aria-label="Message Dime" placeholder="Ask anything about a player, team, or basketball decision…" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => {
+    <textarea ref={input} rows={2} aria-label="Message Dime" placeholder="Compare Celtics 5-man lineups with Kristaps Porzingis on vs off" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => {
       if (e.key === "Escape" && open) { setOpen(false); return; }
       if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!busy && selected) onSend(value); }
     }} />
     <div className="mt-3 flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2" data-model-picker>
-        {modelError ? <button type="button" className="text-[11px] text-red" onClick={onRetry}>Models unavailable · Retry</button> : <button
+        {modelError ? <button type="button" className="text-[11px] text-red" onClick={onRetry}>Retry model loading</button> : <button
           ref={triggerRef}
           type="button"
           aria-expanded={open}
@@ -140,12 +140,12 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           onClick={() => setOpen((current) => !current)}
           className="flex h-7 min-w-0 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-[12px] font-medium text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
         >
-          <span className="min-w-0 truncate">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model")}</span>
+          <span className="min-w-0 truncate">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")}</span>
           <span className="shrink-0 text-ink-3"><ChevronDown width={11} height={11} strokeWidth={2.4} /></span>
         </button>}
       </div>
       <button type={busy ? "button" : "submit"} onClick={busy ? onStop : undefined} disabled={!busy && !!disabledReason} title={busy ? "Stop response" : disabledReason} aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined} aria-label={busy ? "Stop response" : "Send message"} className="flex size-7 items-center justify-center rounded-lg bg-ink text-page transition-opacity hover:opacity-80 disabled:bg-hover-2 disabled:text-ink-3">{busy ? <Square width={13} height={13} /> : <ArrowUp width={17} height={17} />}</button>
     </div>
-    {!selected && !modelsLoading && !modelError && <p id="provider-setup" className="mt-4 border-t border-line pt-3 text-[11px] leading-relaxed text-ink-2">Send is disabled: no models are configured. Add one supported key to <code>backend/.env</code>: <span className="font-mono text-[10px]">{keys.join(", ")}</span>. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page. <a className="underline underline-offset-2" href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer">Setup instructions</a>.</p>}
+    {!selected && !modelsLoading && !modelError && <p id="provider-setup" className="mt-4 border-t border-line pt-3 text-[11px] leading-relaxed text-ink-2">No models are configured. Add one supported key to <code>backend/.env</code>: <span className="font-mono text-[10px]">{keys.join(", ")}</span>. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page. <a className="underline underline-offset-2" href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer">Setup instructions</a>.</p>}
   </form>;
 }

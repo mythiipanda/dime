@@ -14,6 +14,7 @@ import { nbaTeams } from "../../../lib/dime-data-trades";
 import PinButton from "../PinButton";
 import { syncTradeDraft, loadLastTradeDraft } from "@/lib/trade-draft";
 import { fetchWarehouseBasis } from "@/lib/cap-draft";
+import { exactnessLabel } from "@/lib/contract-labels";
 
 const money = (v: number) => `$${v.toFixed(1)}M`;
 
@@ -318,7 +319,7 @@ export default function TradesView({
             ...previous,
             [abbr]: {
               state: "error",
-              error: data.error ?? "Could not load assets",
+              error: data.error ?? "Could not load trade assets",
             },
           }));
           return;
@@ -435,7 +436,7 @@ export default function TradesView({
           if (status === 422 || data.ok === false) {
             setCheck({
               state: "error",
-              error: data.error ?? "Trade check failed",
+              error: data.error ?? "Could not check the trade",
             });
             return;
           }
@@ -470,7 +471,7 @@ export default function TradesView({
         if (status === 422 || data.ok === false) {
           setCheck({
             state: "error",
-            error: data.error ?? "Trade check failed",
+            error: data.error ?? "Could not check the trade",
           });
           return;
         }
@@ -607,7 +608,7 @@ export default function TradesView({
             setFillers({
               state: "error",
               side,
-              error: data.error ?? "Partner search failed",
+              error: data.error ?? "Could not search partner packages",
             });
           return;
         }
@@ -816,7 +817,7 @@ export default function TradesView({
       setLoadNote(`loaded "${pin.artifact.title}" from "${board.title}"`);
       return;
     }
-    setLoadNote("no saved trade scenario found on any board");
+    setLoadNote("No saved trade scenario found on any board");
   }
 
   function sendToCapSheet(teamIndex: number) {
@@ -1156,7 +1157,7 @@ export default function TradesView({
                     ])
                   }
                 >
-                  carry into inventory
+                  Add to exception inventory
                 </button>
               </div>
             )}
@@ -1220,7 +1221,7 @@ export default function TradesView({
                     ])
                   }
                 >
-                  carry into inventory
+                  Add to exception inventory
                 </button>
               </div>
             )}
@@ -1251,10 +1252,7 @@ export default function TradesView({
                         {money(row.amount / 1_000_000)} {row.kind ?? "ordinary"}{" "}
                         exception
                         <span className="ml-1 text-ink-3">
-                          {(row.exactness ?? "user_declared").replace(
-                            /_/g,
-                            " ",
-                          )}
+                          {exactnessLabel(row.exactness ?? "user_declared")}
                         </span>
                   </span>
                   <button
@@ -1321,7 +1319,7 @@ export default function TradesView({
                   className="font-mono text-[10px] text-ink-3 underline underline-offset-2 hover:text-accent"
                   onClick={() => setManualEntry({ side, amount: "" })}
                 >
-                  add manually
+                  Add exception manually
                 </button>
               )}
             </div>
@@ -1334,7 +1332,7 @@ export default function TradesView({
             onClick={() => setManualEntry({ side, amount: "" })}
             title="Exceptions come from your own prior constructions or manual entry; real-world inventory is not derivable from the warehouse"
           >
-            no exceptions on file · add manually
+            No exceptions on file · Add exception manually
           </button>
         )}
         {(leg || check.state === "ok") && (
@@ -1380,7 +1378,7 @@ export default function TradesView({
           <div className="text-xs text-red">{fillers.error}</div>
         )}
         {active && fillers.state === "ok" && fillers.rows.length === 0 && (
-          <div className="text-xs text-ink-3">No matching packages.</div>
+          <div className="text-xs text-ink-3">No matching trade packages.</div>
         )}
         {active &&
           fillers.state === "ok" &&

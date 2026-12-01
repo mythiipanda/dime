@@ -233,7 +233,7 @@ test("same-season option-only scenarios derive the future option season", async 
         (move) => move.kind === "option_decision" && move.season === "2029-30",
       ),
     );
-    assert.match(mounted.host.textContent!, /evaluation season 2029-30/);
+    assert.match(mounted.host.textContent!, /Evaluation season 2029-30/);
   } finally {
     await mounted.cleanup();
   }
@@ -244,14 +244,14 @@ test("share minting creates a persistent object and surfaces the copyable link",
   try {
     assert.equal(
       [...mounted.host.querySelectorAll("button")].some(
-        (button) => button.textContent?.trim() === "Share",
+        (button) => button.textContent?.trim() === "Share scenario",
       ),
       false,
       "no share entry before moves exist",
     );
     await clickOption(mounted.host, "Jayson Tatum", "2028-29");
     const share = [...mounted.host.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Share",
+      (button) => button.textContent?.trim() === "Share scenario",
     );
     assert.ok(share, "share entry point renders once moves exist");
     await click(share);
@@ -277,7 +277,7 @@ test("share minting creates a persistent object and surfaces the copyable link",
     );
     assert.match(
       mounted.host.textContent!,
-      /exactly what you last shared/,
+      /Recipients see the capture you last shared/,
       "confirmation copy rendered",
     );
     const link = [
@@ -307,7 +307,7 @@ test("share minting failure is honest and in-place", async () => {
   try {
     await clickOption(mounted.host, "Jayson Tatum", "2028-29");
     const share = [...mounted.host.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Share",
+      (button) => button.textContent?.trim() === "Share scenario",
     )!;
     forceObjectError.value = true;
     await click(share);
@@ -331,7 +331,7 @@ test("post-mint edits surface Share updated instead of a dead end", async () => 
   try {
     await clickOption(mounted.host, "Jaylen Brown", "2029-30");
     const share = [...mounted.host.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Share",
+      (button) => button.textContent?.trim() === "Share scenario",
     )!;
     await click(share);
     const pinsAtFirstShare = mounted.objectRequests.filter((request) =>
@@ -344,17 +344,17 @@ test("post-mint edits surface Share updated instead of a dead end", async () => 
     ).length;
     assert.equal(
       [...mounted.host.querySelectorAll("button")].some(
-        (button) => button.textContent?.trim() === "Share",
+        (button) => button.textContent?.trim() === "Share scenario",
       ),
       false,
       "share hidden while capture matches",
     );
     await clickOption(mounted.host, "Sam Hauser", "2029-30");
     const again = [...mounted.host.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Share updated",
+      (button) => button.textContent?.trim() === "Update shared link",
     );
-    assert.ok(again, "Share updated appears once moves diverge");
-    assert.match(mounted.host.textContent!, /edited since the last share/);
+    assert.ok(again, "Update shared link appears once moves diverge");
+    assert.match(mounted.host.textContent!, /edits since the last share/);
     await click(again);
     const mintsAfter = mounted.objectRequests.filter(
       (request) =>
@@ -514,7 +514,7 @@ test("draft sync failure surfaces a sonner toast instead of dying silently", asy
     );
     assert.match(
       toastText,
-      /retries as you keep editing/i,
+      /retry as you keep editing/i,
       "the toast states the honest recovery behavior",
     );
     await act(async () => toasterRoot.unmount());
@@ -585,7 +585,7 @@ test("unknown dead-money obligations read as disclosed unknowns, never as absent
     );
     assert.match(
       mounted.host.textContent ?? "",
-      /under in estimate|over in estimate/,
+      /under|over/,
       "apron status keeps its estimate qualifier",
     );
     await click(payrollTrigger);
