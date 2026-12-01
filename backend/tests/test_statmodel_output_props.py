@@ -22,14 +22,6 @@ def _run(code):
     return res
 
 
-def _rendered(res):
-    parts = []
-    for key in ("result", "output", "out", "stdout"):
-        v = res.get(key)
-        if v is not None:
-            parts.append(json.dumps(v) if not isinstance(v, str) else v)
-    return " ".join(parts)
-
 
 def test_worker_roundtrip_smoke():
     res = _run("out = 40 + 2")

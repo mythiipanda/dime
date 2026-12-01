@@ -19,15 +19,6 @@ def con():
     c.close()
 
 
-def _fill(con, pid, season, games, fga, fgm, fg3m, fta, ftm, tov, minutes):
-    pts = (fgm - fg3m) * 2 + fg3m * 3 + ftm
-    for _ in range(games):
-        con.execute(
-            "insert into silver_player_gamelogs values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [pid, season, minutes, fgm, fga, fg3m, fta, tov, pts * 1.0 / games if games > 1 else pts],
-        )
-    return pts
-
 
 def test_clean_data_produces_zero_violations(con):
     pid, season, games = 1, "2025-26", 15
