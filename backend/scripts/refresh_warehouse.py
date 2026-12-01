@@ -1378,7 +1378,7 @@ def check_invariants(warehouse: Path,
             if table not in present or team_col not in cols_of(table):
                 continue
             tot = con.execute(
-                f"SELECT COUNT(*) FROM \"{table}\" WHERE \"{team_col}\" = 'TOT'"
+                f"SELECT COUNT(*) FROM \"{table}\" WHERE CAST(\"{team_col}\" AS VARCHAR) = 'TOT'"
             ).fetchone()[0]
             if tot:
                 problems.append(
