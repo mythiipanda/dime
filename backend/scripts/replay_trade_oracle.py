@@ -12,6 +12,7 @@ if _BACKEND not in sys.path:
     sys.path.insert(0, _BACKEND)
 
 
+from shared.contracts import normalize_name as canonical_name_key  # noqa: E402
 from shared.tools.cap_rules import allowed_incoming  # noqa: E402
 from shared.tools.signing_rules import minimum_salary  # noqa: E402
 
@@ -136,24 +137,43 @@ def norm_name(text):
     return " ".join(parts)
 
 
+def close_surname(left, right):
+    if SequenceMatcher(None, left, right).ratio() >= 0.86:
+        return True
+    return abs(len(left) - len(right)) <= 2 and left[:4] == right[:4]
+
+
+def contract_rows_matching(season_contracts, predicate):
+    return [row for rows in season_contracts.values() for row in rows if predicate(row)]
+
+
+def exact_name_rows(season_contracts, slug, key):
+    want = key(slug)
+    return contract_rows_matching(season_contracts, lambda row: key(row["name"]) == want)
+
+
+def fuzzy_name_parts_match(row_parts, slug_parts):
+    if len(row_parts) < 2 or len(slug_parts) < 2:
+        return False
+    first, last = slug_parts[0], slug_parts[-1]
+    row_first, row_last = row_parts[0], row_parts[-1]
+    initial_exact_surname = row_last == last and row_first and first and row_first[0] == first[0]
+    exact_first_close_surname = row_first == first and close_surname(row_last, last)
+    return bool(initial_exact_surname or exact_first_close_surname)
+
+
 def player_season_salary(contracts, start_year, pid, team_abbr, slug=None):
     rows = contracts.get(start_year, {}).get(pid) or []
+    season_contracts = contracts.get(start_year, {})
     if not rows and slug:
-        want = norm_name(slug)
-        for key, prows in contracts.get(start_year, {}).items():
-            for r in prows:
-                if norm_name(r["name"]) == want:
-                    rows.append(r)
+        rows = exact_name_rows(season_contracts, slug, canonical_name_key)
+    if not rows and slug:
+        rows = exact_name_rows(season_contracts, slug, norm_name)
     if not rows and slug:
         parts = norm_name(slug).split()
-        if len(parts) >= 2:
-            first, last = parts[0], parts[-1]
-            for key, prows in contracts.get(start_year, {}).items():
-                for r in prows:
-                    rparts = norm_name(r["name"]).split()
-                    if len(rparts) >= 2 and rparts[0] == first and (
-                            rparts[-1] == last or SequenceMatcher(None, rparts[-1], last).ratio() >= 0.86):
-                        rows.append(r)
+        rows = contract_rows_matching(
+            season_contracts,
+            lambda row: fuzzy_name_parts_match(norm_name(row["name"]).split(), parts))
     if not rows:
         return None, "missing_contract_row"
     exact = [r for r in rows if r["team"] == team_abbr]

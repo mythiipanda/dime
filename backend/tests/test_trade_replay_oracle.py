@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.replay_trade_oracle import replay
+from scripts.replay_trade_oracle import player_season_salary, replay
 
 DOCUMENTED_RESIDUAL_GROUPS = {
     "Trade 2023019", "Trade 2023033", "Trade 2024027", "Trade 2024028",
@@ -24,6 +24,12 @@ def _results():
         with contextlib.redirect_stdout(buf):
             _CACHE = replay(json_out=False)
     return _CACHE
+
+
+def test_player_season_salary_matches_canonical_initials_slug():
+    contracts = {2026: {999: [{"name": "AJ Lawson", "team": "TOR", "salary": 1234567,
+                               "two_way": False, "pid": 999}]}}
+    assert player_season_salary(contracts, 2026, None, "TOR", "a-j-lawson") == (1234567, None)
 
 
 def test_replay_violations_are_only_documented_residuals():
