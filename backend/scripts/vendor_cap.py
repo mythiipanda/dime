@@ -29,12 +29,18 @@ def main() -> None:
     rows = []
     for t in teams:
         for p in t.get("players", []):
+            ctype = str(p.get("contract_type", "") or "").strip()
+            if ctype.lower() in {"nan", "none", "null"}:
+                ctype = ""
+            name = str(p.get("name", "") or "").strip()
+            if not name or name.lower() in {"nan", "none"}:
+                continue
             rows.append({
                 "team": t.get("team_id", ""),
                 "team_name": t.get("team_name", ""),
-                "player": p.get("name", ""),
+                "player": name,
                 "salary": p.get("salary_2026_27", 0) or 0,
-                "contract_type": p.get("contract_type", ""),
+                "contract_type": ctype,
                 "player_option": bool(p.get("player_option")),
                 "team_option": bool(p.get("team_option")),
                 "guaranteed": bool(p.get("guaranteed", True)),
