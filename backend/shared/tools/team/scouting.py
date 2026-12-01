@@ -555,8 +555,7 @@ def _scout_injuries(con, tables, tid, abbr, season):
         abbreviations = _espn_abbr_variants(abbr)
         marks = ", ".join("?" for _ in abbreviations)
         rows = con.execute(
-            f"""SELECT PLAYER, STATUS, INJURY, RETURN_ESTIMATE, REPORT_DATE,
-                       MAX(_fetched_at) OVER () AS fetched_at
+            f"""SELECT PLAYER, STATUS, INJURY, RETURN_ESTIMATE, REPORT_DATE
                FROM silver_injury_entries
                WHERE _season = ? AND (TEAM_ABBR IN ({marks}) OR TEAM IN ({marks}))
                ORDER BY REPORT_DATE DESC LIMIT 15""",
@@ -579,6 +578,9 @@ def _scout_injuries(con, tables, tid, abbr, season):
             parsed = _parse_injury_blob(rows[0][0])
             return _scout_section(season, "silver_injuries", parsed,
                                   "raw ESPN injury report; structured injury entries are not seeded for this season")
+    if "silver_injury_entries" not in tables and "silver_injuries" not in tables:
+        return _scout_section(season, "silver_injuries", None,
+                              "no injury table in warehouse")
     return _scout_section(season, "silver_injuries", None,
                           "no injury rows for this team and season")
 
