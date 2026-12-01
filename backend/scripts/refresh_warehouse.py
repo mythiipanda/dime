@@ -1933,6 +1933,57 @@ def check_invariants(warehouse: Path,
                     f"${contract_salary:,} beyond 5% — cross-source payroll "
                     "misalignment")
 
+        if {"team", "player"} <= cp_cols and "silver_cap_players" in present:
+            thin_teams = con.execute(
+                "SELECT team, COUNT(*) c FROM silver_cap_players "
+                "GROUP BY 1 HAVING c < 8 ORDER BY c LIMIT 5").fetchall()
+            total_teams = con.execute(
+                "SELECT COUNT(DISTINCT team) FROM silver_cap_players").fetchone()[0]
+            if total_teams >= 25:
+                for team, c in thin_teams:
+                    problems.append(
+                        f"silver_cap_players: {team} carries only {c} players — "
+                        "upstream cap sheet incomplete or stale seed (healthy "
+                        "baseline is 10-13 standard-contract rows per team)")
+            nan_rows = con.execute(
+                "SELECT COUNT(*) FROM silver_cap_players "
+                "WHERE lower(trim(CAST(contract_type AS VARCHAR))) = 'nan' "
+                "OR lower(trim(CAST(player AS VARCHAR))) IN ('nan', 'none', '')"
+                ).fetchone()[0] if "contract_type" in cp_cols else 0
+            if nan_rows:
+                problems.append(
+                    f"silver_cap_players: {nan_rows} rows carry literal 'nan'/"
+                    "empty contract_type or player strings — unnormalized "
+                    "upstream nulls flowing through the seeder")
+            dupes = con.execute(
+                "SELECT team, player, COUNT(*) c FROM silver_cap_players "
+                "GROUP BY 1, 2 HAVING c > 1 LIMIT 5").fetchall()
+            for team, player, c in dupes:
+                problems.append(
+                    f"silver_cap_players: {player} ({team}) duplicated {c}x — "
+                    "active-row uniqueness violated")
+
+        sal_cols = cols_of("silver_salaries")
+        if {"TEAM", "PLAYER_NAME"} <= sal_cols and "silver_salaries" in present:
+            sal_dupes = con.execute(
+                "SELECT TEAM, PLAYER_NAME, COUNT(*) c FROM silver_salaries "
+                "GROUP BY 1, 2 HAVING c > 1 LIMIT 5").fetchall()
+            for team, player, c in sal_dupes:
+                problems.append(
+                    f"silver_salaries: {player} ({team}) duplicated {c}x — "
+                    "one row per player-team contract expected")
+            sal_thin = con.execute(
+                "SELECT TEAM, COUNT(*) c FROM silver_salaries "
+                "GROUP BY 1 HAVING c < 10 ORDER BY c LIMIT 5").fetchall()
+            total_sal_teams = con.execute(
+                "SELECT COUNT(DISTINCT TEAM) FROM silver_salaries").fetchone()[0]
+            if total_sal_teams >= 25:
+                for team, c in sal_thin:
+                    problems.append(
+                        f"silver_salaries: {team} carries only {c} rows — "
+                        "roster coverage hole (13-19 rows per team expected "
+                        "including dead money)")
+
         if {"SEASON_YEAR", "TEAM", "PLAYER_ID", "SALARY"} <= contract_cols and "CAP_HIT" not in contract_cols:
             problems.append(
                 "silver_contracts: CAP_HIT column missing — the contracts_cap_hit "
