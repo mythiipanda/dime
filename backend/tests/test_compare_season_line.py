@@ -33,7 +33,9 @@ GAMELOG_DDL = """
         FTA DOUBLE,
         GAME_DATE TEXT,
         MATCHUP TEXT,
-        TEAM_ABBREVIATION TEXT
+        TEAM_ABBREVIATION TEXT,
+        Player_ID INTEGER,
+        Game_ID TEXT
     )
 """
 
@@ -75,8 +77,8 @@ SEASON_ROW = (
     0.58,
 )
 
-GAMELOG_ROW_ZERO = (SEASON, f"player:{PID}", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "2009-11-03", "FIX vs. BOS", "FIX")
-GAMELOG_ROW_PTS28 = (SEASON, f"player:{PID}", 28.0, 5.0, 4.0, 1.0, 0.0, 37.0, 2.0, 10.0, 21.0, 2.0, 5.0, 6.0, 7.0, "2009-11-05", "FIX @ NYK", "FIX")
+GAMELOG_ROW_ZERO = (SEASON, f"player:{PID}", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "2009-11-03", "FIX vs. BOS", "FIX", 999001, "0020900010")
+GAMELOG_ROW_PTS28 = (SEASON, f"player:{PID}", 28.0, 5.0, 4.0, 1.0, 0.0, 37.0, 2.0, 10.0, 21.0, 2.0, 5.0, 6.0, 7.0, "2009-11-05", "FIX @ NYK", "FIX", 999001, "0020900012")
 
 
 class _EmptyStub:
@@ -189,7 +191,7 @@ def _seed_gamelogs(wh, rows):
     con = duckdb.connect(str(wh))
     for row in rows:
         con.execute(
-            "INSERT INTO silver_player_gamelogs (_season, _entity, PTS, REB, AST, STL, BLK, MIN, TOV, FGM, FGA, FG3M, FG3A, FTM, FTA, GAME_DATE, MATCHUP, TEAM_ABBREVIATION) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO silver_player_gamelogs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             row,
         )
     con.close()

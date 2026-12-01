@@ -44,7 +44,8 @@ def _seed_warehouse(wh: Path):
             "_season TEXT, _entity TEXT, PTS DOUBLE, REB DOUBLE, AST DOUBLE, "
             "STL DOUBLE, BLK DOUBLE, MIN DOUBLE, TOV DOUBLE, FGM DOUBLE, "
             "FGA DOUBLE, FG3M DOUBLE, FG3A DOUBLE, FTM DOUBLE, FTA DOUBLE, "
-            "GAME_DATE TEXT, MATCHUP TEXT, TEAM_ABBREVIATION TEXT)"
+            "GAME_DATE TEXT, MATCHUP TEXT, TEAM_ABBREVIATION TEXT, "
+            "Player_ID INTEGER, Game_ID TEXT)"
         )
         gamelogs = [
             (EDWARDS, "MIN vs. BOS", "MIN"),
@@ -55,11 +56,11 @@ def _seed_warehouse(wh: Path):
             for i, gd in enumerate(dates):
                 con.execute(
                     "INSERT INTO silver_player_gamelogs VALUES "
-                    "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         SEASON, f"player:{pid}",
                         28 + i, 6, 5, 1, 1, 35.0, 3, 10, 20, 3, 8, 5, 6,
-                        gd, matchup, abbr,
+                        gd, matchup, abbr, int(pid), f"00225000{i + 1:02d}",
                     ],
                 )
         con.execute(

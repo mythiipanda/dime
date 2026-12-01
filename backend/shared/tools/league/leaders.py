@@ -5,6 +5,7 @@ from langchain_core.tools import tool
 
 from ..leader_metrics import COUNTING_METRICS, per_game_column, per_game_value
 from ._helpers import _pkg, _warehouse_tables
+from .._core import canonical_gamelog_sql
 
 _BOX_TOTAL_COLUMNS = {
     "PTS": "points", "REB": "reboundsTotal", "AST": "assists",
@@ -42,7 +43,7 @@ def _completed_season_totals(stat_category, season, order="DESC"):
             try:
                 log_games = con.execute(
                     "SELECT COUNT(DISTINCT Game_ID) FROM silver_player_gamelogs "
-                    "WHERE _season = ? AND substring(Game_ID, 1, 3) = '002'",
+                    "WHERE _season = ? AND " + canonical_gamelog_sql(),
                     [season]).fetchone()[0]
             except duckdb.Error:
                 log_games = 0
@@ -58,7 +59,7 @@ def _completed_season_totals(stat_category, season, order="DESC"):
                     "JOIN silver_player_season s "
                     "  ON s.PLAYER_ID = g.Player_ID AND s._season = g._season "
                     "WHERE g._season = ? "
-                    "AND substring(g.Game_ID, 1, 3) = '002' "
+                    "AND " + canonical_gamelog_sql("g.Game_ID") + " "
                     "GROUP BY g.Player_ID, s.PLAYER "
                     f"ORDER BY TOTAL {order}",
                     [season],
@@ -96,7 +97,7 @@ def _completed_season_totals(stat_category, season, order="DESC"):
                     "JOIN silver_player_season s "
                     "  ON s.PLAYER_ID = g.Player_ID AND s._season = g._season "
                     "WHERE g._season = ? "
-                    "AND substring(g.Game_ID, 1, 3) = '002' "
+                    "AND " + canonical_gamelog_sql("g.Game_ID") + " "
                     "GROUP BY g.Player_ID, s.PLAYER "
                     f"ORDER BY TOTAL {order}",
                     [season],

@@ -130,24 +130,23 @@ def _pool_from_gamelogs(season):
     pkg = _pkg()
     try:
         games = pkg._read_df(
-            "SELECT _entity, MIN, PTS, REB, AST, STL, BLK, TOV, FG3M, FG3A, FTM, FTA, FG3_PCT, FT_PCT "
-            "FROM silver_player_gamelogs WHERE _season = ?",
+            "SELECT Player_ID, MIN, PTS, REB, AST, STL, BLK, TOV, FG3M, FG3A, FTM, FTA, FG3_PCT, FT_PCT "
+            "FROM silver_player_gamelogs WHERE _season = ? AND " + pkg.canonical_gamelog_sql(),
             [season],
         )
     except Exception:
         games = []
-    by_ent: dict[str, list[dict[str, Any]]] = {}
+    by_pid: dict[str, list[dict[str, Any]]] = {}
     for g in games:
-        if isinstance(g, dict) and g.get("_entity"):
-            by_ent.setdefault(str(g.get("_entity")), []).append(g)
+        if isinstance(g, dict) and g.get("Player_ID") is not None:
+            by_pid.setdefault(str(g.get("Player_ID")), []).append(g)
     pool = []
-    for ent, gs in by_ent.items():
+    for pid_key, gs in by_pid.items():
         feats = _gamelog_feats(gs)
         if feats is None:
             continue
-        ent_pid = ent.split(":", 1)[-1] if ":" in ent else ent
         try:
-            entry_pid = int(ent_pid)
+            entry_pid = int(pid_key)
         except (TypeError, ValueError):
             continue
         pool.append({"sid": str(entry_pid), "pid": entry_pid, "name": None, "team": None, "feats": feats})
