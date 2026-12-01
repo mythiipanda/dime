@@ -46,6 +46,15 @@ def test_period_base():
     assert possessions.period_base(6) == 300.0
 
 
+def test_canonical_game_rows_prefer_the_game_id_season():
+    legacy = {"_season": "2024-25"}
+    current = {"_season": "2025-26"}
+    assert possessions._canonical_game_rows(
+        [legacy, current], "0022500001") == [current]
+    assert possessions._canonical_game_rows(
+        [legacy], "0022400001") == [legacy]
+
+
 def test_elapsed_sec():
     assert possessions.elapsed_sec(1, 720.0) == 0.0
     assert possessions.elapsed_sec(1, 697.0) == 23.0

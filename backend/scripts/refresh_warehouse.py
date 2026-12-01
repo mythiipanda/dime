@@ -2419,7 +2419,7 @@ def check_invariants(warehouse: Path,
         problems.extend(check_grain_rollover_invariants(
             con, completed=_csd(_date.today()) or ""))
 
-        from totals_consistency import (
+        from scripts.totals_consistency import (
             check_player_min_consistency,
             check_player_pts_consistency,
             check_team_pts_min_consistency,
