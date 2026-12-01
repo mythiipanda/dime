@@ -62,6 +62,13 @@ test("object lifecycle: create, rename, share, fork, archive end-to-end", async 
         assert.equal(boardFork.status, 422, "board fork must be rejected with typed 422");
         assert.ok(JSON.stringify(boardFork.json.detail).includes("kind_not_forkable"));
 
+        const comparison = await authCall("POST", "/api/objects", { kind: "comparison_board", title: "comparison", payload: { entity_type: "player", season: "2025-26", entities: [{ id: "p1", kind: "player", player_id: 1628369 }] } });
+        assert.ok(comparison.status === 200 || comparison.status === 201, `comparison create: ${comparison.status} ${JSON.stringify(comparison.json).slice(0, 160)}`);
+        const comparisonFork = await call(base, "POST", "/api/fork", { object_id: comparison.json.object_id }, { ...OWNER, "x-owner-token": comparison.json.owner_token });
+        assert.ok(comparisonFork.status === 200 || comparisonFork.status === 201, `comparison fork: ${comparisonFork.status} ${JSON.stringify(comparisonFork.json).slice(0, 160)}`);
+        const mixed = await authCall("POST", "/api/objects", { kind: "comparison_board", title: "mixed", payload: { entity_type: "player", season: "2025-26", entities: [{ id: "l1", kind: "lineup", group_id: "x" }] } });
+        assert.equal(mixed.status, 422, "mixed comparison entity kinds must be rejected");
+
         const archived = await authCall("PATCH", `/api/objects/${id}`, { archived: true });
         assert.equal(archived.status, 200);
 

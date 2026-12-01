@@ -12,6 +12,7 @@ import PinButton from "../PinButton";
 import ArtifactShotChart from "../ArtifactShotChart";
 import ArtifactChart from "../ArtifactChart";
 import { Button } from "../../ds/Button";
+import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
 
 const PICKS_KEY = "dime_compare_v1";
@@ -124,7 +125,7 @@ function PlayerSearch({ onPick, disabled }: { onPick: (player: ResolvePlayer) =>
   );
 }
 
-export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialPicks?: Pick[] }) {
+export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialPicks?: Pick[]; onOpenBoard?: (id: string) => void }) {
   const [picks, setPicks] = useState<Pick[]>(initialPicks ?? []);
   const [data, setData] = useState<CompareData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +133,7 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
   const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [savingBoard, setSavingBoard] = useState(false);
 
   useEffect(() => {
     if (!initialPicks) {
@@ -250,6 +252,26 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
     } finally { setExporting(false); }
   };
 
+  const saveAsBoard = async () => {
+    if (!players.length || savingBoard) return;
+    setSavingBoard(true); setError(null);
+    try {
+      const title = `Player comparison · ${players.map(player => player.name).join(" vs ")}`.slice(0, 150);
+      const minted = await createComparisonBoard(title, {
+        entity_type: "player",
+        season: DEFAULT_SEASON,
+        entities: players.map(player => ({ id: newEntityId(), kind: "player" as const, player_id: player.player_id, label: player.name, season: player.season })),
+      });
+      const segment = comparisonBoardUrlSegment(minted.object_id);
+      if (onOpenBoard) onOpenBoard(segment);
+      else window.location.href = `/?tab=boards&board=${encodeURIComponent(segment)}`;
+    } catch {
+      setError("Could not save this comparison as a durable board");
+    } finally {
+      setSavingBoard(false);
+    }
+  };
+
   const askText = () => `Compare ${players.map(player => `${player.name} (${player.season})`).join(" vs ")}: season lines, impact and rank, shooting zones, contracts, and age curves.`;
 
   const ageLabels = useMemo(() => {
@@ -278,6 +300,7 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
         {data && (
           <div className="flex flex-wrap items-center gap-2">
             {onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "compare", summary: `compare ${players.map(p => p.name).join(" vs ")}`, entities: { players: players.map(p => ({ name: p.name, season: p.season })) } })}>Ask Dime to compare</Button>}
+            <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>
             <PinButton artifact={pinArtifact()} />
             <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(false)}>Report (.md)</Button>
             <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(true)}>Report (PDF)</Button>

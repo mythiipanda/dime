@@ -5,6 +5,8 @@ export type DirectOperations = {
     product_board_metrics: Record<string, never>;
     product_board_fill: { payload: Record<string, unknown> };
     product_board_seed: { payload: Record<string, unknown> };
+    product_comparison_board_evaluate: { payload: Record<string, unknown> };
+    product_lineup_search: { query: string; season: string; team: string; limit: number };
     product_table_detail: { table: string; season: string; offset: number; limit: number };
     product_warehouse_catalog: Record<string, never>;
     product_home: Record<string, never>;

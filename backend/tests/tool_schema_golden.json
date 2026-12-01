@@ -5119,6 +5119,61 @@
         "type": "object"
       }
     },
+    "product_comparison_board_evaluate": {
+      "name": "product_comparison_board_evaluate",
+      "description": "Evaluate a durable comparison board against warehouse or domain sources.",
+      "args_schema": {
+        "description": "Evaluate a durable comparison board against warehouse or domain sources.",
+        "properties": {
+          "payload": {
+            "additionalProperties": true,
+            "description": "JSON object carrying the artifact's section data.",
+            "title": "Payload",
+            "type": "object"
+          }
+        },
+        "required": [
+          "payload"
+        ],
+        "title": "product_comparison_board_evaluate",
+        "type": "object"
+      }
+    },
+    "product_lineup_search": {
+      "name": "product_lineup_search",
+      "description": "Search cached regular-season advanced lineup rows for comparison board construction.",
+      "args_schema": {
+        "description": "Search cached regular-season advanced lineup rows for comparison board construction.",
+        "properties": {
+          "query": {
+            "default": "",
+            "description": "Free-text name or identifier to resolve. Default: ''.",
+            "title": "Query",
+            "type": "string"
+          },
+          "season": {
+            "default": "2025-26",
+            "description": "Season id 'YYYY-YY' (e.g. '2026-27'). Default: '2025-26'.",
+            "title": "Season",
+            "type": "string"
+          },
+          "team": {
+            "default": "",
+            "description": "Team as 3-letter abbreviation or full name, e.g. 'BOS' or 'Boston Celtics'. Default: ''.",
+            "title": "Team",
+            "type": "string"
+          },
+          "limit": {
+            "default": 8,
+            "description": "Maximum rows returned. Default: 8.",
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "product_lineup_search",
+        "type": "object"
+      }
+    },
     "product_rerun": {
       "name": "product_rerun",
       "description": "Run the existing read-only SQL rerun operation.",
