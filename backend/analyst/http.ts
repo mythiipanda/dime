@@ -174,9 +174,9 @@ export function createProductServer(options: {
     });
     route("GET", /^\/api\/warehouse\/basis$/, async ({ res }) => {
         const path = env.DIME_WAREHOUSE;
-        if (!path) { json(res, { ok: false, error: "Warehouse path unconfigured" }, 503); return; }
+        if (!path) { json(res, { ok: false, error: "Warehouse path unconfigured", detail: [validationDetail("warehouse_unconfigured", ["warehouse"], "DIME_WAREHOUSE is not set", null)] }, 503); return; }
         const info = await stat(path).catch(() => null);
-        if (!info) { json(res, { ok: false, error: "Warehouse unavailable" }, 503); return; }
+        if (!info) { json(res, { ok: false, error: "Warehouse unavailable", detail: [validationDetail("warehouse_unavailable", ["warehouse"], "warehouse file missing or unreadable", null)] }, 503); return; }
         json(res, { ok: true, warehouse_revision: info.mtime.toISOString() });
     });
     route("GET", /^\/api\/healthz$/, async ({ res }) => { const result = await data.call("product_warehouse_health", {}); json(res, result, result.ok ? 200 : 503); });
