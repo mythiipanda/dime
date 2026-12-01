@@ -28,6 +28,19 @@ FILES = {
 def season_label(end_year: int) -> str:
     return f"{end_year - 1}-{str(end_year)[2:]}"
 
+def seeded_seasons(table: str) -> set[str]:
+    con = store.connect()
+    try:
+        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        if table not in tables:
+            return set()
+        return {r[0] for r in con.execute(
+            f'SELECT DISTINCT _season FROM "{table}"').fetchall()}
+    except Exception:
+        return set()
+    finally:
+        con.close()
+
 def full_name_map() -> dict[int, str]:
     from nba_api.stats.static import players
 
@@ -86,6 +99,7 @@ def unify(frames: list) -> list:
 def main() -> None:
     args = argparse.ArgumentParser()
     args.add_argument("--seasons", default="2022,2023,2024,2025,2026")
+    args.add_argument("--force", action="store_true")
     ns = args.parse_args()
     years = [int(y) for y in ns.seasons.split(",")]
     DATA.mkdir(parents=True, exist_ok=True)
@@ -94,8 +108,13 @@ def main() -> None:
 
     total = 0
     for table, (tag, pattern) in FILES.items():
+        have = set() if ns.force else seeded_seasons(table)
+        todo = [y for y in years if season_label(y) not in have]
+        skipped = len(years) - len(todo)
+        if skipped:
+            print(f"{table}: skipping {skipped} already-seeded seasons")
         staged: list[tuple] = []
-        for y in years:
+        for y in todo:
             name = pattern.format(y=y)
             dest = DATA / f"{table}_{y}.parquet"
             if not fetch(f"{BASE}/{tag}/{name}", dest):

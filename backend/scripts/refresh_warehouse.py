@@ -28,6 +28,8 @@ SEEDERS = [
     ("injury_entries", "normalize_injuries.py", [], True),
     ("tracking", "seed_tracking.py", [], True),
     ("hist_pbp", "seed_hist_pbp.py", [], False),
+    ("hist_sdv_core", "seed_history.py", [], False),
+    ("hist_player_seasons", "seed_player_season_stats.py", [], False),
     ("sdv_history", "seed_sdv_history.py", [], False),
     ("tracking_history", "seed_tracking.py", ["--seasons", "2013-14,2014-15,2015-16,2016-17,2017-18,2018-19,2019-20,2020-21,2021-22,2022-23,2023-24"], False),
     ("playoffs", "seed_historical_playoffs.py", ["--season"], False),
