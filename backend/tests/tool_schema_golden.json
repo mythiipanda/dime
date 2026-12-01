@@ -5765,7 +5765,7 @@
             "type": "string"
           },
           "season": {
-            "default": "2025-26",
+            "default": "",
             "title": "Season",
             "type": "string"
           },
@@ -5791,7 +5791,7 @@
             "type": "string"
           },
           "season": {
-            "default": "2025-26",
+            "default": "",
             "title": "Season",
             "type": "string"
           }
