@@ -242,13 +242,27 @@ SHRINK_TOLERANCE = {
 
 
 def check_counts(before: dict[str, int], after: dict[str, int],
-                 allow_shrink: bool) -> tuple[bool, list[str]]:
+                 allow_shrink: bool,
+                 intentional: dict[str, int] | None = None) -> tuple[bool, list[str]]:
+    intentional = intentional or {}
     problems = []
     missing = sorted(set(before) - set(after))
     for t in missing:
         problems.append(f"table dropped: {t}")
     for t in sorted(set(before) & set(after)):
         if after[t] >= before[t]:
+            continue
+        documented = int(intentional.get(t) or 0)
+        if documented:
+            effective_before = before[t] - documented
+            print(f"  shrink gate: {t} carries {documented} documented "
+                  f"intentional repair removals — baseline adjusted "
+                  f"{before[t]} -> {effective_before}")
+            if after[t] >= effective_before:
+                continue
+            problems.append(
+                f"{t}: rows shrank {before[t]} -> {after[t]} beyond the "
+                f"{documented} documented repair removals — unexplained loss")
             continue
         tolerance = SHRINK_TOLERANCE.get(t)
         if not allow_shrink and tolerance is None:
@@ -2501,6 +2515,22 @@ def prune_stale_refresh_dirs(max_age_s: float = 48 * 3600,
     return pruned
 
 
+
+def repair_ledger_path(warehouse: Path) -> Path:
+    return warehouse.parent / (warehouse.name + ".repairs.json")
+
+
+def load_repair_ledger(warehouse: Path) -> dict[str, int]:
+    path = repair_ledger_path(warehouse)
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text())
+        return {str(k): int(v) for k, v in raw.items()}
+    except (ValueError, TypeError):
+        return {}
+
+
 def rollback_copy(warehouse: Path, backup: Path) -> None:
     shutil.copy2(backup, warehouse)
     print(f"rollback: restored {backup} over {warehouse}")
@@ -2693,7 +2723,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.dry_run:
         ok, problems = check_counts(before, snapshot_counts(warehouse),
-                                  args.allow_shrink)
+                                  args.allow_shrink,
+                                  intentional=load_repair_ledger(warehouse))
         if not ok:
             rollback_copy(warehouse, backup)
             for p in problems:

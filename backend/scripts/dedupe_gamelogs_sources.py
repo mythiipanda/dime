@@ -45,6 +45,18 @@ def dedupe(db_path: str, dry_run: bool = False) -> int:
                     AND bb."GAME_DATE" = sd."GAME_DATE"))""",
             [DROP_PREFIX, KEEP],
         )
+        import json
+        from pathlib import Path
+        wh = Path(str(db_path))
+        ledger = wh.parent / (wh.name + ".repairs.json")
+        try:
+            existing = json.loads(ledger.read_text()) if ledger.is_file() else {}
+        except (ValueError, TypeError):
+            existing = {}
+        existing[TABLE] = int(existing.get(TABLE) or 0) + twins
+        ledger.write_text(json.dumps(existing))
+        print(f"dedupe ledger: {twins} intentional removals recorded "
+              f"at {ledger.name} — shrink gate exempts this count")
         return twins
     finally:
         con.close()
