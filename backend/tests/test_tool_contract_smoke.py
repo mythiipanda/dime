@@ -49,6 +49,14 @@ ENTITY_FIXTURES = {
     "game_id": "0022500727",
     "legs": '[{"from":"BOS","to":"DEN","players":"Sam Hauser"}]',
     "sql": "SELECT COUNT(*) FROM silver_boxscores",
+    "a": "Jayson Tatum",
+    "b": "Jaylen Brown",
+    "opponent": "Jaylen Brown",
+    "question": "How many points did Jayson Tatum average?",
+    "award": "MVP",
+    "view": "winner",
+    "entity_type": "player",
+    "entity_id": "Jayson Tatum",
 }
 
 SKIP_NETWORK_TOOLS = {
