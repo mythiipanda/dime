@@ -161,7 +161,7 @@ def _playoff_finals_answer(fin: dict[str, Any], season: str) -> str:
     won = sum(1 for g in games if g.get("winner") == winner)
     lost = (len(games) or 0) - won
     year = season.split("-")[0]
-    year = str(int(year) + 1) if year.isdigit() else season
+    year = str(int(year) + 1) if year.isascii() and year.isdigit() else season
     return (f"The {names.get(winner, winner)} won the {year} NBA Finals, "
             f"beating the {names.get(loser, loser)} {won}-{lost}.")
 
