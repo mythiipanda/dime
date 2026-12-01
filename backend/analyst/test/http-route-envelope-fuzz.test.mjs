@@ -280,3 +280,36 @@ test("parallel mixed requests: no 500s, envelopes hold, server consistent after 
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+test("wave-2 beta surfaces: explorer/notebook/share edge inputs never 500, envelopes typed", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const probes = [
+            ["GET", "/api/warehouse/tables/garbage💯", undefined],
+            ["GET", "/api/warehouse/tables/silver_player_gamelogs?season=xx", undefined],
+            ["GET", "/api/datasets/freshness", undefined],
+            ["GET", "/api/objects/nonexistent", undefined],
+            ["GET", "/api/s/nonexistent-share", undefined],
+            ["POST", "/api/sql/rerun", {}],
+            ["POST", "/api/sql/rerun", { sql: "" }],
+            ["POST", "/api/sql/rerun", { sql: "DROP TABLE silver_player_gamelogs" }],
+            ["POST", "/api/fork", {}],
+            ["POST", "/api/fork", { object_id: "nonexistent" }],
+            ["POST", "/api/objects/nonexistent/pin-share", {}],
+            ["POST", "/api/objects/nonexistent/rotate-share", {}],
+        ];
+        for (const [method, path, body] of probes) {
+            const response = await fetch(base + path, {
+                method,
+                headers: { "content-type": "application/json" },
+                body: body === undefined ? undefined : JSON.stringify(body),
+            });
+            const text = await response.text();
+            assertEnvelope(response.status, text, `${method} ${path.slice(0, 44)}`);
+        }
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});

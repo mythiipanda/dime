@@ -793,6 +793,11 @@ def _execute_with_timeout(con, sql: str, timeout_s: float):
     th.join(timeout_s)
     if th.is_alive():
         try:
+            con.interrupt()
+        except Exception:
+            pass
+        th.join(min(5.0, timeout_s))
+        try:
             con.close()
         except Exception:
             pass
