@@ -296,7 +296,7 @@ export function createProductServer(options: {
     });
     route("DELETE", /^\/api\/workspaces\/([^/]+)$/, async ({ req, res, params }) => { authorizedWorkspace(req, params[0]); workspaces.delete(params[0]); json(res, { ok: true, id: params[0] }); });
     const objectCreate = Type.Object({ kind: Type.String({ minLength: 1, maxLength: 40 }), title: Type.String({ minLength: 1, maxLength: 256 }), payload: Type.Unknown() }, { additionalProperties: false });
-    const objectPatch = Type.Object({ title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })), payload: Type.Optional(Type.Unknown()), archived: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
+    const objectPatch = Type.Object({ title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })), payload: Type.Optional(Type.Unknown()), archived: Type.Optional(Type.Boolean()), pinned: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
     const objectIdShape = /^obj-[a-f0-9]{32}$/;
     const readTokenShape = /^[A-Za-z0-9_-]{32,64}$/;
     const objectOwner = (req: IncomingMessage) => {
@@ -430,7 +430,18 @@ export function createProductServer(options: {
     route("GET", /^\/api\/objects$/, async ({ req, res, url }) => {
         const owner = objectOwner(req);
         const kind = url.searchParams.get("kind") ?? undefined;
-        json(res, { objects: objects.list(owner, kind, queryBoolean(url, "include_archived")) });
+        const search = url.searchParams.get("search") ?? undefined;
+        const sort = url.searchParams.get("sort") ?? undefined;
+        const order = url.searchParams.get("order") ?? undefined;
+        if (sort !== undefined && !["updated_at", "created_at", "title"].includes(sort))
+            throw new HttpError(422, [validationDetail("sort_invalid", ["query", "sort"], "sort must be updated_at, created_at, or title", sort)]);
+        if (order !== undefined && !["asc", "desc"].includes(order))
+            throw new HttpError(422, [validationDetail("order_invalid", ["query", "order"], "order must be asc or desc", order)]);
+        const rawLimit = url.searchParams.get("limit");
+        const rawOffset = url.searchParams.get("offset");
+        const limit = rawLimit === null ? undefined : integer(url, "limit", 200, 1, 500);
+        const offset = rawOffset === null ? undefined : integer(url, "offset", 0, 0);
+        json(res, { objects: objects.list(owner, kind, queryBoolean(url, "include_archived"), { search, sort, order, limit, offset }) });
     });
     route("GET", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         json(res, ownedObject(authorizedObject(req, params[0])));
