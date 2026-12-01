@@ -4693,7 +4693,7 @@
     },
     "get_prospect": {
       "name": "get_prospect",
-      "description": "Prospect lookup for the upcoming draft: public big-board/mock placement, current college production stats, pick-slot comps from historical drafts, and nearest historical combine measurables. Player name; draft_year defaults to the current class (2027). Warehouse only; refresh with seed_prospects.py. International prospects carry board/physical data without college stats.",
+      "description": "Prospect lookup for the upcoming draft: public big-board/mock placement, current college production stats, pick-slot comps from historical drafts, and nearest historical combine measurables. Player name; draft_year defaults to the current class. Warehouse only; refresh with seed_prospects.py. International prospects carry board/physical data without college stats.",
       "args_schema": {
         "properties": {
           "player": {
