@@ -2441,6 +2441,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  dedupe removed {dupes} duplicate rows from {table}")
         for table, n in relabel_constant_seasons(warehouse).items():
             print(f"  relabel migration rewrote {n} constant-label rows in {table}")
+        from backfill_player_keys import backfill as backfill_player_keys
+        for table, rows in backfill_player_keys(warehouse).items():
+            print(f"  player-key backfill keyed {rows} rows in {table}")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))
