@@ -422,7 +422,7 @@ export function createProductServer(options: {
     route("GET", /^\/api\/objects$/, async ({ req, res, url }) => {
         const owner = objectOwner(req);
         const kind = url.searchParams.get("kind") ?? undefined;
-        json(res, { objects: objects.list(owner, kind) });
+        json(res, { objects: objects.list(owner, kind, queryBoolean(url, "include_archived")) });
     });
     route("GET", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         json(res, ownedObject(authorizedObject(req, params[0])));
