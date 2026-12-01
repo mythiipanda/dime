@@ -30,9 +30,9 @@ class SeasonBuildError(RuntimeError):
 
 def _start_year(season: str) -> int:
     year, _, tail = str(season).partition("-")
-    if len(year) != 4 or not year.isdigit():
+    if len(year) != 4 or not (year.isascii() and year.isdigit()):
         raise ValueError(f"season must read YYYY-YY, got {season!r}")
-    if len(tail) != 2 or not tail.isdigit() or int(tail) != (int(year) + 1) % 100:
+    if len(tail) != 2 or not (tail.isascii() and tail.isdigit()) or int(tail) != (int(year) + 1) % 100:
         raise ValueError(f"season must span consecutive years, got {season!r}")
     return int(year)
 
