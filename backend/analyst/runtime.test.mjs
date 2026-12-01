@@ -88,6 +88,8 @@ async function fixture(name, code, tools) {
   assert(session.systemPrompt.includes("never answer warehouse-held data"));
   assert(session.systemPrompt.includes("never derive a per-game ranking by dividing"));
   assert(session.systemPrompt.includes("do not spend turns on schema-discovery probes"));
+  assert(session.systemPrompt.includes("Mid-run assistant text is discarded output"));
+  assert(session.systemPrompt.includes("the running answer lives in the store.blocks draft"));
   assert(session.systemPrompt.includes("never a per-season or per-team fanout"));
   assert(session.systemPrompt.includes("silver_hist_player_seasons"));
   return { session, requests };
