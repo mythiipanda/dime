@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 import { openProductDatabase } from "./product-store.js";
-import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, comparisonBoardPayloadSchema, notebookPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, workflowTemplatePayloadSchema, type ObjectKind } from "./object-payloads.js";
+import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, comparisonBoardPayloadSchema, matchupDossierPayloadSchema, notebookPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, workflowTemplatePayloadSchema, type ObjectKind } from "./object-payloads.js";
 export { capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-payloads.js";
 
 
@@ -19,7 +19,8 @@ const payloadValidators: Record<ObjectKind, TSchema> = {
     ranked_board: rankedBoardPayloadSchema,
     workflow_template: workflowTemplatePayloadSchema,
     notebook: notebookPayloadSchema,
-    comparison_board: comparisonBoardPayloadSchema
+    comparison_board: comparisonBoardPayloadSchema,
+    matchup_dossier: matchupDossierPayloadSchema
 };
 
 export function validateObjectPayload(kind: string, payload: unknown): string | null {
@@ -31,6 +32,11 @@ export function validateObjectPayload(kind: string, payload: unknown): string | 
     if (kind === "comparison_board" && payload && typeof payload === "object") {
         const board = payload as { entity_type?: unknown; entities?: unknown };
         if (Array.isArray(board.entities) && board.entities.some(entity => !!entity && typeof entity === "object" && (entity as { kind?: unknown }).kind !== board.entity_type))
+            return "invalid payload for kind";
+    }
+    if (kind === "matchup_dossier" && payload && typeof payload === "object") {
+        const dossier = payload as { team_a?: unknown; team_b?: unknown };
+        if (dossier.team_a === dossier.team_b)
             return "invalid payload for kind";
     }
     const byteLimit = kind === "notebook" ? 262144 : 32768;

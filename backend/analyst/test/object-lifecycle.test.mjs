@@ -69,6 +69,13 @@ test("object lifecycle: create, rename, share, fork, archive end-to-end", async 
         const mixed = await authCall("POST", "/api/objects", { kind: "comparison_board", title: "mixed", payload: { entity_type: "player", season: "2025-26", entities: [{ id: "l1", kind: "lineup", group_id: "x" }] } });
         assert.equal(mixed.status, 422, "mixed comparison entity kinds must be rejected");
 
+        const matchup = await authCall("POST", "/api/objects", { kind: "matchup_dossier", title: "BOS LAL dossier", payload: { team_a: "BOS", team_b: "LAL", season: "2025-26" } });
+        assert.ok(matchup.status === 200 || matchup.status === 201, `matchup create: ${matchup.status} ${JSON.stringify(matchup.json).slice(0, 160)}`);
+        const sameTeam = await authCall("POST", "/api/objects", { kind: "matchup_dossier", title: "invalid dossier", payload: { team_a: "BOS", team_b: "BOS", season: "2025-26" } });
+        assert.equal(sameTeam.status, 422, "same-team matchup dossiers must be rejected");
+        const matchupFork = await call(base, "POST", "/api/fork", { object_id: matchup.json.object_id }, { ...OWNER, "x-owner-token": matchup.json.owner_token });
+        assert.ok(matchupFork.status === 200 || matchupFork.status === 201, `matchup fork: ${matchupFork.status} ${JSON.stringify(matchupFork.json).slice(0, 160)}`);
+
         const archived = await authCall("PATCH", `/api/objects/${id}`, { archived: true });
         assert.equal(archived.status, 200);
 

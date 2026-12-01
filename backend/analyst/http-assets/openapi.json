@@ -46,7 +46,8 @@
                       "ranked_board",
                       "workflow_template",
                       "notebook",
-                      "comparison_board"
+                      "comparison_board",
+                      "matchup_dossier"
                     ]
                   },
                   "title": {
