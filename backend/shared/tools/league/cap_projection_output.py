@@ -172,6 +172,47 @@ def _hold_output_fields(start_holds: dict[str, Any], end_holds: dict[str, Any],
     return fields
 
 
+def _component_coverage(base: dict[str, Any], effects: list[dict[str, Any]],
+                        hold_source: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    coverage: dict[str, dict[str, Any]] = {}
+    for name in ("committed", "roster_payroll", "pending_option", "incomplete_roster_charges"):
+        coverage[name] = {"status": "complete", "true_zero": False, "detail": None}
+    dead_rows = list(base.get("dead_money_detail") or [])
+    proxy_dead = any(str(effect.get("kind") or "").startswith("waive")
+                     and str(effect.get("exactness") or "") in ("proxy", "unresolved")
+                     for effect in effects)
+    unknown_dead = [row for row in dead_rows
+                    if row.get("amount_unknown") or row.get("salary") is None]
+    if proxy_dead or unknown_dead:
+        reasons = []
+        if proxy_dead:
+            reasons.append("waive effects resolved with proxy or unresolved exactness")
+        if unknown_dead:
+            reasons.append(f"{len(unknown_dead)} dead-money row(s) with unknown amounts")
+        coverage["dead_money"] = {"status": "incomplete", "true_zero": False,
+                                  "detail": "; ".join(reasons)}
+    elif not dead_rows or all(int(row.get("salary") or 0) == 0 for row in dead_rows):
+        coverage["dead_money"] = {"status": "complete", "true_zero": True,
+                                  "detail": "no dead-money obligations carried"}
+    else:
+        coverage["dead_money"] = {"status": "complete", "true_zero": False, "detail": None}
+    unknown_holds = int(hold_source.get("unknown_count") or 0)
+    hold_error = str((hold_source.get("meta") or {}).get("derivation_status") or "") == "error"
+    hold_total = int(hold_source.get("total") or 0)
+    if hold_error:
+        coverage["cap_holds"] = {"status": "incomplete", "true_zero": False,
+                                 "detail": "cap-hold derivation errored"}
+    elif unknown_holds:
+        coverage["cap_holds"] = {"status": "incomplete", "true_zero": False,
+                                 "detail": f"{unknown_holds} hold(s) with unknown amounts"}
+    elif hold_total == 0:
+        coverage["cap_holds"] = {"status": "complete", "true_zero": True,
+                                 "detail": "no active cap holds"}
+    else:
+        coverage["cap_holds"] = {"status": "complete", "true_zero": False, "detail": None}
+    return coverage
+
+
 def _component_availability(base: dict[str, Any], effects: list[dict[str, Any]],
                             hold_source: dict[str, Any]) -> dict[str, bool]:
     component = dict(base.get("component_availability") or {
@@ -232,6 +273,7 @@ def render_projection_blocks(con, team: str, base_season: str, seasons: list[str
         lifecycle_events = [dict(event) for event in holds.re_free_agency_events
                             if event.get("season") == season]
         component_availability = _component_availability(base, effects, hold_source)
+        component_coverage = _component_coverage(base, effects, hold_source)
         coverage_status, coverage_disclosure = _coverage_status(lines_res)
         beyond = coverage_status == "beyond_coverage"
         season_blocks.append({
@@ -245,6 +287,7 @@ def render_projection_blocks(con, team: str, base_season: str, seasons: list[str
             "dead_money": int(base.get("dead_money") or 0),
             "dead_money_detail": list(base.get("dead_money_detail") or []),
             "component_availability": component_availability,
+            "component_coverage": component_coverage,
             **({"dead_money_players": [{"player": p["player"], "salary": p["salary"]}
                                        for p in base.get("dead_money_detail", [])]}
                if base.get("dead_money_detail") else {}),
