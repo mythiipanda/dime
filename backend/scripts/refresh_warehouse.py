@@ -2776,6 +2776,11 @@ def main(argv: list[str] | None = None) -> int:
         from hist_shot_geometry import migrate_db as migrate_shot_geometry
         for key, rows in migrate_shot_geometry(warehouse).items():
             print(f"  hist-shot geometry migration: {rows} rows ({key})")
+        from retag_hist_pbp_seasons import retag as retag_hist_pbp
+        retag_out = retag_hist_pbp(str(warehouse))
+        if retag_out["retagged"] or retag_out["deduped"]:
+            print(f"  hist-pbp season retag: {retag_out['retagged']} retagged, "
+                  f"{retag_out['deduped']} legacy twins removed")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))
