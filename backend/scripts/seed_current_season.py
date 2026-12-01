@@ -53,8 +53,8 @@ WHERE season = ? AND season_type = 'regular-season'
 
 def end_year(season: str) -> int:
     year, _, tail = str(season).partition("-")
-    if len(year) != 4 or not year.isdigit() or len(tail) != 2 \
-            or not tail.isdigit() or int(tail) != (int(year) + 1) % 100:
+    if len(year) != 4 or not (year.isascii() and year.isdigit()) or len(tail) != 2 \
+            or not (tail.isascii() and tail.isdigit()) or int(tail) != (int(year) + 1) % 100:
         raise ValueError(f"season must read YYYY-YY, got {season!r}")
     return int(year) + 1
 
