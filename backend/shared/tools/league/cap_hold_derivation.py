@@ -2,6 +2,7 @@ from functools import lru_cache
 from typing import Any
 
 from ._helpers import _warehouse_tables
+from ... import persist_cache
 from ..cap_holds import (
     EXACTNESS_APPROXIMATE,
     EXACTNESS_ESTIMATED,
@@ -761,6 +762,23 @@ def derive_cap_holds(con, fa_year: object, team: str = "") -> dict[str, Any]:
     if year is None:
         return {"rows": [], "total": 0, "active_total": 0, "unknown_count": 0,
                 "meta": {"error": "invalid fa_year"}}
+    fresh = persist_cache.warehouse_freshness(con)
+    cache_key = None
+    if fresh is not None:
+        cache_key = (fresh, persist_cache.code_salt(__file__), year,
+                     str(team or "").upper())
+        cached, cache_path = persist_cache.disk_read("capholds", cache_key)
+        if cached is not None:
+            return cached
+    else:
+        cache_path = None
+    result = _derive_cap_holds_uncached(con, year, team)
+    if cache_key is not None:
+        persist_cache.disk_write(cache_path, result)
+    return result
+
+
+def _derive_cap_holds_uncached(con, year, team) -> dict[str, Any]:
     cap_season = _cap_season(year)
     tables = _tables(con)
     params: list[Any] = [year]
