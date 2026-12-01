@@ -157,10 +157,6 @@ def _season_players(fresh, label: str, rows: list) -> dict:
     return players
 
 
-def _wpa_cache_clear_for_tests() -> None:
-    _WPA_PLAYERS_CACHE.clear()
-
-
 def score_events(rows: list) -> dict[str, dict[str, Any]]:
     players: dict[str, dict[str, Any]] = {}
     game = None
