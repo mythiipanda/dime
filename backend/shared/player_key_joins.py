@@ -23,7 +23,7 @@ MAX_NULL_KEY_RATE = 0.05
 
 def check_join_coverage(con) -> list[str]:
     problems: list[str] = []
-    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    present = {r[0] for r in con.execute("SELECT table_name FROM information_schema.tables").fetchall()}
     keyed = {}
     for table in sorted(present):
         cols = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
