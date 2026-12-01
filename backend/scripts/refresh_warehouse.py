@@ -590,6 +590,8 @@ UNIQUENESS_KEYS = {
     "silver_zone_splits": "(_entity, PLAYER_ID, ZONE, FGA, FGM, FGA_PCT, FG_PCT, _season)",
     "silver_injury_entries": "(PERSON_ID, REPORT_DATE, INJURY)",
     "silver_on_off": "(_entity, _season, Stat, \"On\", \"Off\", \"On-Off\")",
+    "silver_player_season": "(PLAYER_ID, _season)",
+    "silver_hist_player_seasons": "(player_id, _season)",
 }
 
 DENSITY_TABLES = {
@@ -1364,6 +1366,19 @@ def check_invariants(warehouse: Path,
 
         def cols_of(table: str) -> set[str]:
             return table_cols.get(table, set())
+
+        for table, team_col in (("silver_player_season", "TEAM"),
+                                ("silver_hist_player_seasons", "team_abbreviation")):
+            if table not in present or team_col not in cols_of(table):
+                continue
+            tot = con.execute(
+                f"SELECT COUNT(*) FROM \"{table}\" WHERE \"{team_col}\" = 'TOT'"
+            ).fetchone()[0]
+            if tot:
+                problems.append(
+                    f"{table}: {tot} TOT rows — aggregate rows must be attributed "
+                    "to the final team, not passed through as TOT, or "
+                    "team-filtered queries double-count traded players")
 
         for table in sorted(present):
             if not (table.startswith("silver_") or table.startswith("gold_")):
