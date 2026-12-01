@@ -1,6 +1,5 @@
 "use client";
 
-import { motion, MotionConfig } from "motion/react";
 import { humanDate } from "@/lib/provenance";
 
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
@@ -12,7 +11,7 @@ export type MoveListLabels = {
   waiverBasis?: (move: ScenarioMove) => string | undefined;
 };
 
-const action = "text-[11px] text-ink-2 underline-offset-2 hover:underline";
+const action = "text-meta text-ink-2 underline-offset-2 hover:underline";
 
 export default function ScenarioMoveList({
   moves,
@@ -34,14 +33,14 @@ export default function ScenarioMoveList({
   const units = unitizeMoves(moves);
   const unitKeys = stableUnitKeys(units);
   return (
-    <MotionConfig reducedMotion="user">
+    <>
       {units.map((unit, unitIndex) => {
         const reorder = reorderable && (
           <span className="flex shrink-0 flex-col leading-none">
             <button
               aria-label="Move earlier"
               disabled={unitIndex === 0}
-              className="text-[10px] text-ink-3 hover:text-ink disabled:opacity-30"
+              className="text-meta text-ink-3 hover:text-ink disabled:opacity-30"
               onClick={() => onChange?.(moveUnit(moves, unitIndex, -1))}
             >
               ▲
@@ -49,7 +48,7 @@ export default function ScenarioMoveList({
             <button
               aria-label="Move later"
               disabled={unitIndex === units.length - 1}
-              className="text-[10px] text-ink-3 hover:text-ink disabled:opacity-30"
+              className="text-meta text-ink-3 hover:text-ink disabled:opacity-30"
               onClick={() => onChange?.(moveUnit(moves, unitIndex, 1))}
             >
               ▼
@@ -61,10 +60,10 @@ export default function ScenarioMoveList({
           const outCount = unit.entries.filter((entry) => entry.move.kind === "trade_out").length;
           const inCount = unit.entries.filter((entry) => entry.move.kind === "trade_in").length;
           return (
-            <motion.div layout key={unitKeys[unitIndex]} className="rounded-[8px] border border-line px-2.5 py-2">
+            <div key={unitKeys[unitIndex]} className="rounded-[8px] border border-line px-2.5 py-2">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-3">
-                  {numbered && <span className="mr-1.5 font-mono normal-case tracking-normal">{unitIndex + 1}</span>}Trade{meta?.partner ? ` with ${meta.partner}` : ""} · {outCount} out / {inCount} in
+                <span className="text-meta font-bold uppercase tracking-[0.05em] text-ink-3">
+                  {numbered && <span className="mr-1.5 normal-case tracking-normal">{unitIndex + 1}</span>}Trade{meta?.partner ? ` with ${meta.partner}` : ""} · {outCount} out / {inCount} in
                 </span>
                 {!readOnly && (
                   <span className="flex shrink-0 items-center gap-2">
@@ -84,31 +83,31 @@ export default function ScenarioMoveList({
               </div>
               <div className="mt-1 space-y-1">
                 {unit.entries.map((entry) => (
-                  <p key={entry.index} className="text-[12px] text-ink-2">{labels.describe(entry.move)}</p>
+                  <p key={entry.index} className="text-meta text-ink-2">{labels.describe(entry.move)}</p>
                 ))}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <span className="text-[10.5px] leading-[1.4] text-ink-3">One transaction; its legs move as a unit.</span>
+                <span className="text-meta leading-[1.4] text-ink-3">One transaction; its legs move as a unit.</span>
                 {meta?.verdict != null && (
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
+                    className={`rounded px-1.5 py-0.5 text-meta font-bold ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
                     title={meta.evaluated_at ? `Both teams' states frozen at evaluation · ${humanDate(meta.evaluated_at)}` : "Both teams' states frozen at evaluation"}
                   >
                     {meta.verdict ? "legal" : "illegal"} at import{meta.evaluated_at ? ` · ${humanDate(meta.evaluated_at)}` : ""}
                   </span>
                 )}
               </div>
-            </motion.div>
+            </div>
           );
         }
         const entry = unit.entries[0];
         const basis = labels.waiverBasis?.(entry.move);
         return (
-          <motion.div layout key={unitKeys[unitIndex]} className="flex items-baseline justify-between gap-2 text-[12px]">
+          <div key={unitKeys[unitIndex]} className="flex items-baseline justify-between gap-2 text-meta">
             <div className="min-w-0">
-              <span className="text-ink-2">{numbered && <span className="mr-2 font-mono text-[10.5px] text-ink-3">{unitIndex + 1}</span>}{labels.describe(entry.move)}</span>
+              <span className="text-ink-2">{numbered && <span className="mr-2 text-meta text-ink-3">{unitIndex + 1}</span>}{labels.describe(entry.move)}</span>
               {basis && (
-                <span className="mt-0.5 block text-[11px] leading-[1.45] text-ink-2">{basis}</span>
+                <span className="mt-0.5 block text-meta leading-[1.45] text-ink-2">{basis}</span>
               )}
             </div>
             {!readOnly && (
@@ -119,10 +118,10 @@ export default function ScenarioMoveList({
                 </button>
               </span>
             )}
-          </motion.div>
+          </div>
         );
       })}
-    </MotionConfig>
+    </>
   );
 }
 

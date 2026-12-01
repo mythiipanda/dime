@@ -48,34 +48,34 @@ function SeasonSummary({ block }: { block: ProjectionSeason }) {
   const beyondCoverage = block.lines == null;
   return (
     <div className="rounded-[10px] bg-surface p-3 shadow-hairline">
-      <p className="font-mono text-[11px] text-ink-3">
+      <p className=" text-meta text-ink-3">
         {block.season}
         {beyondCoverage ? " · beyond coverage" : block.lines_projected ? " · projected" : ""}
       </p>
-      <p className="mt-1 text-[15px] font-semibold text-ink">{formatMoney(block.pay_after)}</p>
+      <p className="mt-1 text-body font-bold text-ink">{formatMoney(block.pay_after)}</p>
       {beyondCoverage ? (
-        <p className="mt-0.5 text-[12px] font-medium text-ink-3" title={block.coverage_disclosure}>
+        <p className="mt-0.5 text-meta font-bold text-ink-3" title={block.coverage_disclosure}>
           Line math unavailable beyond projection coverage
         </p>
       ) : (
-        <p className={`mt-0.5 text-[12px] font-medium ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
+        <p className={`mt-0.5 text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
       )}
       <div className="mt-1.5 flex flex-wrap gap-1">
-        {block.hard_cap && <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
+        {block.hard_cap && <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-meta font-bold text-[var(--accent)]">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
-          <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-ink-2">
+          <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
             {exceptionLabel(ex)}
           </span>
         ))}
         {(block.trade_exceptions ?? []).map((tpe, i) => (
-          <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
+          <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-meta font-bold ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
             TPE ${(tpe.amount / 1_000_000).toFixed(1)}M · {exactnessLabel(tpe.exactness)}
           </span>
         ))}
       </div>
-      {block.hard_cap_violation && <p className="mt-1.5 text-[11px] leading-[1.5] text-red">{block.hard_cap_violation}</p>}
+      {block.hard_cap_violation && <p className="mt-1.5 text-meta leading-[1.5] text-red">{block.hard_cap_violation}</p>}
       {(block.ordering_notes ?? []).map((note, i) => (
-        <p key={i} className="mt-1.5 text-[11px] leading-[1.5] text-amber-700 dark:text-amber-400">
+        <p key={i} className="mt-1.5 text-meta leading-[1.5] text-orange dark:text-orange">
           {note}
         </p>
       ))}
@@ -95,7 +95,7 @@ function moveLabel(move: ScenarioMove): string {
   return move.kind;
 }
 
-const actionButton = "rounded px-1.5 py-0.5 text-[10.5px] font-medium text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink";
+const actionButton = "rounded px-1.5 py-0.5 text-meta font-bold text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink";
 
 export default function PlannerView() {
   const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
@@ -262,10 +262,10 @@ export default function PlannerView() {
     <div className="mx-auto max-w-5xl px-6 py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-ink">Cap planner</h1>
-          <p className="mt-1 text-[12.5px] text-ink-3">Multi-year projection of the working scenario. Every number derives server-side from warehouse contract schedules.</p>
+          <h1 className="text-title font-bold tracking-tight text-ink">Cap planner</h1>
+          <p className="mt-1 text-ui text-ink-3">Multi-year projection of the working scenario. Every number derives server-side from warehouse contract schedules.</p>
         </div>
-        <select aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)} className="rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-[13px] text-ink">
+        <select aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)} className="rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-ui text-ink">
           {TEAMS.map((t) => (
             <option key={t} value={t}>
               {t}
@@ -274,9 +274,9 @@ export default function PlannerView() {
         </select>
       </div>
 
-      <div aria-live="polite" className="mt-2 min-h-[18px] text-[12px]">
+      <div aria-live="polite" className="mt-2 min-h-[18px] text-meta">
         {refreshing && !loading && <span role="status" className="text-ink-3">Updating the projection…</span>}
-        {refreshFailed && !loading && <span role="alert" className="text-red">The projection could not be updated. Showing the last completed projection. <button type="button" className="ml-2 font-medium underline" onClick={() => { setRefreshFailed(false); setRefreshing(true); void project(team, moves, true); }}>Try again</button></span>}
+        {refreshFailed && !loading && <span role="alert" className="text-red">The projection could not be updated. Showing the last completed projection. <button type="button" className="ml-2 font-bold underline" onClick={() => { setRefreshFailed(false); setRefreshing(true); void project(team, moves, true); }}>Try again</button></span>}
       </div>
 
       {loading && (
@@ -294,9 +294,9 @@ export default function PlannerView() {
 
       {failed && !loading && (
         <div role="alert" className="mt-8 rounded-[10px] bg-surface p-6 shadow-hairline">
-          <h2 className="text-[15px] font-medium text-ink">The projection didn&apos;t complete</h2>
-          <p className="mt-2 max-w-[520px] text-[13px] leading-[1.6] text-ink-2">The multi-year evaluation is server-side and may be temporarily unavailable. Nothing here is estimated client-side.</p>
-          <button type="button" onClick={() => setAttempt((current) => current + 1)} className="mt-4 h-8 rounded-[7px] border border-line px-3 text-[12px] font-medium text-ink-2 hover:bg-field">
+          <h2 className="text-body font-bold text-ink">The projection didn&apos;t complete</h2>
+          <p className="mt-2 max-w-[520px] text-ui leading-[1.6] text-ink-2">The multi-year evaluation is server-side and may be temporarily unavailable. Nothing here is ever estimated client-side.</p>
+          <button type="button" onClick={() => setAttempt((current) => current + 1)} className="mt-4 h-8 rounded-[7px] border border-line px-3 text-meta font-bold text-ink-2 hover:bg-field">
             Try again
           </button>
         </div>
@@ -305,19 +305,19 @@ export default function PlannerView() {
       {projection && grid && !loading && (
         <>
           {moves.length === 0 && (
-            <p className="mt-6 rounded-[10px] bg-surface px-4 py-2.5 text-[12.5px] text-ink-2 shadow-hairline">Baseline projection. No scenario moves yet. Add moves here or in the cap sheet; they write through to the shared draft.</p>
+            <p className="mt-6 rounded-[10px] bg-surface px-4 py-2.5 text-ui text-ink-2 shadow-hairline">Baseline projection. No scenario moves yet. Add moves here or in the cap sheet; they write through to the shared draft.</p>
           )}
 
           {syncFailed && (
             <div className="mt-4 rounded-[10px] border border-red/30 bg-surface px-4 py-3">
-              <p className="text-[12.5px] text-red">The moves below didn&apos;t persist to the shared draft. They project here but won&apos;t survive reload or reach the cap sheet. Retry by removing and re-adding the last move.</p>
+              <p className="text-ui text-red">The moves below didn&apos;t persist to the shared draft. They project here but won&apos;t survive reload or reach the cap sheet. Retry by removing and re-adding the last move.</p>
             </div>
           )}
 
           {projection.errors.length > 0 && (
             <div className="mt-4 rounded-[10px] border border-red/30 bg-surface px-4 py-3">
               {projection.errors.map((error, i) => (
-                <p key={i} className="text-[12.5px] text-red">
+                <p key={i} className="text-ui text-red">
                   Move {error.move}: {error.error}
                 </p>
               ))}
@@ -331,26 +331,26 @@ export default function PlannerView() {
           </div>
 
           <div className="mt-6 overflow-x-auto rounded-[10px] bg-surface shadow-hairline">
-            <table className="w-full border-collapse text-[12.5px]">
+            <table className="w-full border-collapse text-ui">
               <thead>
-                <tr className="border-b border-line text-left">
-                  <th className="px-4 py-2.5 text-[11px] font-medium uppercase tracking-wide text-ink-3">Player</th>
+                <tr className=" text-left">
+                  <th className="px-4 py-2.5 text-meta font-bold uppercase tracking-wide text-ink-3">Player</th>
                   {grid.seasons.map((block) => (
-                    <th key={block.season} className="px-3 py-2.5 text-right text-[11px] font-medium uppercase tracking-wide text-ink-3">
+                    <th key={block.season} className="px-3 py-2.5 text-right text-meta font-bold uppercase tracking-wide text-ink-3">
                       {block.season}
                     </th>
                   ))}
-                  {editing && <th className="px-3 py-2.5 text-right text-[11px] font-medium uppercase tracking-wide text-ink-3">Actions</th>}
+                  {editing && <th className="px-3 py-2.5 text-right text-meta font-bold uppercase tracking-wide text-ink-3">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {grid.rows.map((row) => (
-                  <tr key={row.player} className="group border-b border-line/60 last:border-0">
-                    <td className="px-4 py-2 font-medium text-ink">{row.player}</td>
+                  <tr key={row.player} className="group last:border-0">
+                    <td className="px-4 py-2 font-bold text-ink">{row.player}</td>
                     {row.cells.map((cell, i) => (
                       <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? cellTone(cell.salary, grid.seasons[i].lines?.cap ?? Number.POSITIVE_INFINITY) : "text-ink-3"}`}>
                         {cell ? formatMoney(cell.salary) : "-"}
-                        {cell?.option && <span className="ml-1 text-[10px] text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
+                        {cell?.option && <span className="ml-1 text-meta text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                       </td>
                     ))}
                     {editing && (
@@ -410,10 +410,10 @@ export default function PlannerView() {
                 )}
               </tbody>
               <tfoot>
-                <tr className="border-t border-line bg-surface-2/50">
-                  <td className="px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-ink-3">Payroll</td>
+                <tr className=" bg-surface-2/50">
+                  <td className="px-4 py-2 text-meta font-bold uppercase tracking-wide text-ink-3">Payroll</td>
                   {projection.seasons.map((block) => (
-                    <td key={block.season} className="px-3 py-2 text-right font-semibold tabular-nums text-ink">
+                    <td key={block.season} className="px-3 py-2 text-right font-bold tabular-nums text-ink">
                       {formatMoney(block.pay_after)}
                     </td>
                   ))}
@@ -425,56 +425,56 @@ export default function PlannerView() {
 
           {extendTarget && (
             <div className="mt-4 flex flex-wrap items-end gap-2 rounded-[10px] bg-surface p-4 shadow-hairline">
-              <p className="w-full text-[12.5px] font-medium text-ink">Extend {extendTarget}</p>
-              <label className="text-[11px] text-ink-3">
+              <p className="w-full text-ui font-bold text-ink">Extend {extendTarget}</p>
+              <label className="text-meta text-ink-3">
                 First-year salary ($M)
                 <input
                   value={extendAmount}
                   onChange={(event) => setExtendAmount(event.target.value)}
                   inputMode="decimal"
                   placeholder="30"
-                  className="mt-1 block w-24 rounded-[6px] border border-line bg-surface px-2 py-1 text-[12.5px] text-ink"
+                  className="mt-1 block w-24 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink"
                 />
               </label>
-              <label className="text-[11px] text-ink-3">
+              <label className="text-meta text-ink-3">
                 Years
-                <input value={extendYears} onChange={(event) => setExtendYears(event.target.value)} inputMode="numeric" className="mt-1 block w-14 rounded-[6px] border border-line bg-surface px-2 py-1 text-[12.5px] text-ink" />
+                <input value={extendYears} onChange={(event) => setExtendYears(event.target.value)} inputMode="numeric" className="mt-1 block w-14 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink" />
               </label>
-              <button type="button" onClick={submitExtension} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-white">
+              <button type="button" onClick={submitExtension} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page">
                 Add extension
               </button>
-              <button type="button" onClick={() => setExtendTarget(null)} className="rounded-[6px] px-3 py-1.5 text-[12px] font-medium text-ink-3 hover:text-ink">
+              <button type="button" onClick={() => setExtendTarget(null)} className="rounded-[6px] px-3 py-1.5 text-meta font-bold text-ink-3 hover:text-ink">
                 Cancel
               </button>
-              <p className="w-full text-[11px] leading-[1.5] text-ink-3">Flat structure, starts the season after the contract&apos;s last year; labeled unvalidated against exact CBA extension rules.</p>
+              <p className="w-full text-meta leading-[1.5] text-ink-3">Flat structure, starts the season after the contract&apos;s last year; labeled unvalidated against exact CBA extension rules.</p>
             </div>
           )}
 
           {editing && (
             <div className="mt-4 rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-[13px] font-semibold text-ink">Sign a free agent</h2>
+              <h2 className="text-ui font-bold text-ink">Sign a free agent</h2>
               <div className="mt-2 flex flex-wrap items-end gap-2">
-                <label className="text-[11px] text-ink-3">
+                <label className="text-meta text-ink-3">
                   Player
-                  <input value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="mt-1 block w-44 rounded-[6px] border border-line bg-surface px-2 py-1 text-[12.5px] text-ink" />
+                  <input value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="mt-1 block w-44 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink" />
                 </label>
-                <label className="text-[11px] text-ink-3">
+                <label className="text-meta text-ink-3">
                   Salary ($M/yr)
                   <input
                     value={signAmount}
                     onChange={(event) => setSignAmount(event.target.value)}
                     inputMode="decimal"
                     placeholder="12"
-                    className="mt-1 block w-24 rounded-[6px] border border-line bg-surface px-2 py-1 text-[12.5px] text-ink"
+                    className="mt-1 block w-24 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink"
                   />
                 </label>
-                <label className="text-[11px] text-ink-3">
+                <label className="text-meta text-ink-3">
                   Years
-                  <input value={signYears} onChange={(event) => setSignYears(event.target.value)} inputMode="numeric" className="mt-1 block w-14 rounded-[6px] border border-line bg-surface px-2 py-1 text-[12.5px] text-ink" />
+                  <input value={signYears} onChange={(event) => setSignYears(event.target.value)} inputMode="numeric" className="mt-1 block w-14 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink" />
                 </label>
-                <label className="text-[11px] text-ink-3">
+                <label className="text-meta text-ink-3">
                   Exception
-                  <select value={signException} onChange={(event) => setSignException(event.target.value)} className="mt-1 block rounded-[6px] border border-line bg-surface px-2 py-1 text-[12.5px] text-ink">
+                  <select value={signException} onChange={(event) => setSignException(event.target.value)} className="mt-1 block rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink">
                     {EXCEPTIONS.map((ex) => (
                       <option key={ex} value={ex}>
                         {exceptionLabel(ex)}
@@ -482,7 +482,7 @@ export default function PlannerView() {
                     ))}
                   </select>
                 </label>
-                <button type="button" onClick={submitSigning} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-white">
+                <button type="button" onClick={submitSigning} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page">
                   Add signing
                 </button>
               </div>
@@ -491,13 +491,13 @@ export default function PlannerView() {
 
           {moves.length > 0 && (
             <div className="mt-4 rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-[13px] font-semibold text-ink">Scenario moves · {moves.length}</h2>
+              <h2 className="text-ui font-bold text-ink">Scenario moves · {moves.length}</h2>
               <div className="mt-2 space-y-1.5">
                 <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={applyMoves} reorderable={editing} numbered />
               </div>
-              <p className="mt-2 text-[11px] leading-[1.5] text-ink-3">Order matters: a signing that fits after a trade may be flagged before it. Moves write through to the shared cap-sheet draft.</p>
+              <p className="mt-2 text-meta leading-[1.5] text-ink-3">Order matters: a signing that fits after a trade may be flagged before it. Moves write through to the shared cap-sheet draft.</p>
               {editing && (share.phase !== "minted" || JSON.stringify(moves) !== JSON.stringify(share.moves)) && (
-                <button type="button" className="mt-3 h-7 rounded-[7px] border border-line px-2 text-[11.5px] text-ink-2 hover:bg-field disabled:opacity-50" onClick={mintShare} disabled={share.phase === "minting"}>
+                <button type="button" className="mt-3 h-7 rounded-[7px] border border-line px-2 text-meta text-ink-2 hover:bg-field disabled:opacity-50" onClick={mintShare} disabled={share.phase === "minting"}>
                   {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
                 </button>
               )}
@@ -518,22 +518,22 @@ export default function PlannerView() {
                   />
                 </div>
               )}
-              {share.phase === "error" && <p className="mt-2 text-[11px] leading-[1.45] text-red">The scenario couldn&apos;t be shared. The backend didn&apos;t accept the mint. Your moves are untouched; try again.</p>}
+              {share.phase === "error" && <p className="mt-2 text-meta leading-[1.45] text-red">The scenario couldn&apos;t be shared. The backend didn&apos;t accept the mint. Your moves are untouched; try again.</p>}
             </div>
           )}
 
           <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline">
-            <h2 className="text-[13px] font-semibold text-ink">Exceptions</h2>
-            <p className="mt-1 text-[11px] leading-[1.5] text-ink-3">
+            <h2 className="text-ui font-bold text-ink">Exceptions</h2>
+            <p className="mt-1 text-meta leading-[1.5] text-ink-3">
               Usage reflects scenario moves only; league-wide exception consumption isn&apos;t derivable from seeded transactions. Non-taxpayer MLE and BAE usage hard-cap at the first apron; taxpayer MLE hard-caps at the second.
             </p>
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full border-collapse text-[12.5px]">
+              <table className="w-full border-collapse text-ui">
                 <thead>
-                  <tr className="border-b border-line text-left">
-                    <th className="py-1.5 pr-3 text-[11px] font-medium uppercase tracking-wide text-ink-3">Exception</th>
+                  <tr className=" text-left">
+                    <th className="py-1.5 pr-3 text-meta font-bold uppercase tracking-wide text-ink-3">Exception</th>
                     {projection.seasons.map((block) => (
-                      <th key={block.season} className="px-3 py-1.5 text-right text-[11px] font-medium uppercase tracking-wide text-ink-3">
+                      <th key={block.season} className="px-3 py-1.5 text-right text-meta font-bold uppercase tracking-wide text-ink-3">
                         {block.season}
                       </th>
                     ))}
@@ -541,8 +541,8 @@ export default function PlannerView() {
                 </thead>
                 <tbody>
                   {["ntmle", "tmle", "bae", "room_exception"].map((name) => (
-                    <tr key={name} className="border-b border-line/60 last:border-0">
-                      <td className="py-2 pr-3 font-medium text-ink">{name === "ntmle" ? "Non-taxpayer MLE" : name === "tmle" ? "Taxpayer MLE" : name === "bae" ? "Bi-annual" : "Room"}</td>
+                    <tr key={name} className=" last:border-0">
+                      <td className="py-2 pr-3 font-bold text-ink">{name === "ntmle" ? "Non-taxpayer MLE" : name === "tmle" ? "Taxpayer MLE" : name === "bae" ? "Bi-annual" : "Room"}</td>
                       {projection.seasons.map((block) => {
                         const row = (block.exceptions ?? []).find((e) => e.exception === name);
                         if (!row)
@@ -554,10 +554,10 @@ export default function PlannerView() {
                         return (
                           <td key={block.season} className="px-3 py-2 text-right">
                             <span className={`tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoney(row.remaining)} left` : formatMoney(row.amount)}</span>
-                            {row.used > 0 && <span className="ml-1 text-[10px] text-ink-3">of {formatMoney(row.amount)}</span>}
-                            {row.hard_caps && <span className="ml-1 rounded bg-[var(--accent)]/10 px-1 py-0.5 text-[10px] font-medium text-[var(--accent)]">hard-caps</span>}
-                            {row.exceeds != null && <span className="ml-1 rounded bg-red/10 px-1 py-0.5 text-[10px] font-medium text-red">exceeds exception</span>}
-                            {row.unavailable && <span className="ml-1 rounded bg-red/10 px-1 py-0.5 text-[10px] font-medium text-red">over-apron</span>}
+                            {row.used > 0 && <span className="ml-1 text-meta text-ink-3">of {formatMoney(row.amount)}</span>}
+                            {row.hard_caps && <span className="ml-1 rounded bg-[var(--accent)]/10 px-1 py-0.5 text-meta font-bold text-[var(--accent)]">hard-caps</span>}
+                            {row.exceeds != null && <span className="ml-1 rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">exceeds exception</span>}
+                            {row.unavailable && <span className="ml-1 rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">over-apron</span>}
                           </td>
                         );
                       })}
@@ -570,22 +570,22 @@ export default function PlannerView() {
 
           {editing && projection.seasons.some((block) => (block.cap_hold_details ?? []).length > 0) && (
             <div className="mt-4 rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-[13px] font-semibold text-ink">Cap holds</h2>
-              <p className="mt-1 text-[11px] leading-[1.5] text-ink-3">Expired contracts with retained rights count against the cap until renounced or re-signed. Renouncing frees the room but forfeits the rights.</p>
+              <h2 className="text-ui font-bold text-ink">Cap holds</h2>
+              <p className="mt-1 text-meta leading-[1.5] text-ink-3">Expired contracts with retained rights count against the cap until renounced or re-signed. Renouncing frees the room but forfeits the rights.</p>
               <div className="mt-2 space-y-2">
                 {projection.seasons
                   .filter((block) => (block.cap_hold_details ?? []).length > 0)
                   .map((block) => (
                     <div key={block.season}>
-                      <p className="font-mono text-[11px] text-ink-3">
+                      <p className=" text-meta text-ink-3">
                         {block.season} · {block.cap_holds ? formatMoney(block.cap_holds) : "amounts unpriced"}
                         {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && (
-                          <span className="ml-1.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">{exactnessLabel(block.cap_holds_exactness)}</span>
+                          <span className="ml-1.5 rounded bg-orange-tint px-1 py-0.5 text-meta font-bold text-orange dark:text-orange">{exactnessLabel(block.cap_holds_exactness)}</span>
                         )}
                       </p>
                       <ul className="mt-1 space-y-1">
                         {(block.cap_hold_details ?? []).map((hold, i) => (
-                          <li key={i} className="flex items-center justify-between gap-3 text-[12.5px]">
+                          <li key={i} className="flex items-center justify-between gap-3 text-ui">
                             <span className="text-ink-2">
                               {hold.player} <span className="text-ink-3">· {hold.fa_type || "rights held"}</span>
                             </span>
@@ -618,23 +618,23 @@ export default function PlannerView() {
 
           {projection.seasons.some((block) => (block.effects ?? []).length > 0) && (
             <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-[13px] font-semibold text-ink">Scenario effects by season</h2>
+              <h2 className="text-ui font-bold text-ink">Scenario effects by season</h2>
               <div className="mt-3 space-y-3">
                 {projection.seasons
                   .filter((block) => (block.effects ?? []).length > 0)
                   .map((block) => (
                     <div key={block.season}>
-                      <p className="font-mono text-[11px] text-ink-3">{block.season}</p>
+                      <p className=" text-meta text-ink-3">{block.season}</p>
                       <ul className="mt-1 space-y-1">
                         {(block.effects ?? []).map((effect, i) => (
-                          <li key={i} className="flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
+                          <li key={i} className="flex flex-wrap items-baseline gap-x-2 text-ui">
                             <span className="text-ink-2">{effect.detail}</span>
                             <span className={`tabular-nums ${effect.delta >= 0 ? "text-ink" : "text-ink-2"}`}>
                               {effect.delta >= 0 ? "+" : "−"}
                               {formatMoney(Math.abs(effect.delta))}
                             </span>
-                            <span className={`rounded px-1 py-0.5 text-[10px] font-medium ${effect.exactness === "exact" ? "bg-surface-2 text-ink-3" : "bg-amber-500/10 text-amber-700 dark:text-amber-400"}`}>{exactnessLabel(effect.exactness)}</span>
-                            {effect.disclosure && <span className="w-full text-[11px] leading-[1.5] text-ink-3">{effect.disclosure}</span>}
+                            <span className={`rounded px-1 py-0.5 text-meta font-bold ${effect.exactness === "exact" ? "bg-surface-2 text-ink-3" : "bg-orange-tint text-orange dark:text-orange"}`}>{exactnessLabel(effect.exactness)}</span>
+                            {effect.disclosure && <span className="w-full text-meta leading-[1.5] text-ink-3">{effect.disclosure}</span>}
                           </li>
                         ))}
                       </ul>
@@ -647,7 +647,7 @@ export default function PlannerView() {
           {projection.disclosures.length > 0 && (
             <ul className="mt-5 space-y-1">
               {projection.disclosures.map((disclosure, i) => (
-                <li key={i} className="text-[11.5px] leading-[1.55] text-ink-3">
+                <li key={i} className="text-meta leading-[1.55] text-ink-3">
                   {disclosure}
                 </li>
               ))}

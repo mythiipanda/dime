@@ -9,7 +9,7 @@ export function WorkbenchOpenButton({ artifact }: { artifact: DimeArtifact }) {
     const construction = artifact.construction;
     return (
       <button
-        className="inline-flex items-center gap-1 text-[12px] text-ink-3 transition-colors hover:text-ink"
+        className="inline-flex items-center gap-1 text-meta text-ink-3 transition-colors hover:text-ink"
         onClick={() => openTradeInWorkbench(construction)}
       >
         Open in war room
@@ -21,7 +21,7 @@ export function WorkbenchOpenButton({ artifact }: { artifact: DimeArtifact }) {
     const construction = artifact.construction;
     return (
       <button
-        className="inline-flex items-center gap-1 text-[12px] text-ink-3 transition-colors hover:text-ink"
+        className="inline-flex items-center gap-1 text-meta text-ink-3 transition-colors hover:text-ink"
         onClick={() => openCapScenarioInWorkbench(construction)}
       >
         Open in cap sheet

@@ -96,7 +96,7 @@ test("a running live stream shows one plain-language phase line and no checkmark
   }
   assert.ok(!html.includes(CHECKMARK_PATH), html);
   assert.ok(html.includes("Checking the numbers"), html);
-  assert.ok(html.includes("shimmer-text"), html);
+  assert.ok(!html.includes("shimmer-text"), html);
   assert.ok(html.includes(ANSWER_TEXT), html);
 });
 
@@ -114,7 +114,7 @@ test("a finished stream settles without shimmer or live-only chrome", () => {
 test("the live stream view renders the streaming anatomy while busy", () => {
   const run = statusRun(false);
   const html = liveAnswer(run);
-  assert.ok(html.includes("shimmer-text"), html);
+  assert.ok(!html.includes("shimmer-text"), html);
   assert.ok(html.includes("Checking the numbers"), html);
   assert.ok(html.includes("stream-caret"), html);
   assert.ok(html.includes(ANSWER_TEXT), html);

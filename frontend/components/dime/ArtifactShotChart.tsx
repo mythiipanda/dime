@@ -127,39 +127,39 @@ export default function ArtifactShotChart({
           );
         })}
       </svg>
-      <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-ink-3">
+      <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-meta text-ink-3">
         <span className="flex items-center gap-2">
           <span className="flex items-end gap-1.5" aria-hidden>
-            <span className="rounded-full bg-ink" style={{ width: 7, height: 7 }} />
-            <span className="rounded-full bg-ink" style={{ width: 11, height: 11 }} />
-            <span className="rounded-full bg-ink" style={{ width: 15, height: 15 }} />
+            <span className="rounded-md bg-ink" style={{ width: 7, height: 7 }} />
+            <span className="rounded-md bg-ink" style={{ width: 11, height: 11 }} />
+            <span className="rounded-md bg-ink" style={{ width: 15, height: 15 }} />
           </span>
           attempt volume
         </span>
         {hasDelta && (
           <span className="flex items-center gap-2">
             <span className="flex items-center gap-1.5" aria-hidden>
-              <span className="rounded-full" style={{ width: 10, height: 10, background: "var(--orange)", opacity: 0.76 }} />
-              <span className="rounded-full bg-ink" style={{ width: 10, height: 10, opacity: 0.58 }} />
-              <span className="rounded-full" style={{ width: 10, height: 10, background: "var(--green)", opacity: 0.76 }} />
+              <span className="rounded-md" style={{ width: 10, height: 10, background: "var(--orange)", opacity: 0.76 }} />
+              <span className="rounded-md bg-ink" style={{ width: 10, height: 10, opacity: 0.58 }} />
+              <span className="rounded-md" style={{ width: 10, height: 10, background: "var(--green)", opacity: 0.76 }} />
             </span>
             below / near / above league FG% (±2 pp)
           </span>
         )}
       </div>
       <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[520px] text-[12.5px]">
+        <table className="w-full min-w-[520px] text-meta">
           <caption className="sr-only">Shot zone accuracy and league comparison</caption>
           <thead>
-            <tr className="border-b border-line text-left text-ink-3">
-              <th className="py-1.5 pr-3 font-medium">Zone</th>
-              <th className="py-1.5 pr-3 text-right font-medium">Shots</th>
-              <th className="py-1.5 pr-3 text-right font-medium">FG%</th>
-              <th className="py-1.5 pr-3 text-right font-medium">League</th>
-              <th className="py-1.5 text-right font-medium">Delta</th>
+            <tr className="text-left text-ink-3">
+              <th className="py-1.5 pr-3 font-bold">Zone</th>
+              <th className="py-1.5 pr-3 text-right font-bold">Shots</th>
+              <th className="py-1.5 pr-3 text-right font-bold">FG%</th>
+              <th className="py-1.5 pr-3 text-right font-bold">League</th>
+              <th className="py-1.5 text-right font-bold">Delta</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-line">
+          <tbody>
             {visible.map((z, i) => {
               const originalIndex = mapped.indexOf(z);
               return (
@@ -177,7 +177,7 @@ export default function ArtifactShotChart({
           </tbody>
         </table>
       </div>
-      {footnote && <div className="mt-2 text-[12px] text-ink-3">{footnote}</div>}
+      {footnote && <div className="mt-2 text-meta text-ink-3">{footnote}</div>}
     </div>
   );
 }

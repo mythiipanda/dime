@@ -62,39 +62,39 @@ function Board({ board }: { board: AwardBoard }) {
   }
   return (
     <div>
-      <div className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-hairline">
+      <div className=" overflow-hidden rounded-card bg-surface shadow-hairline">
         <div className="flex items-center gap-3 px-4 py-1.5">
           <span className="w-5 shrink-0" />
-          <span className="min-w-0 flex-1 font-mono text-[9.5px] uppercase tracking-wide text-ink-3">player</span>
-          <span className="shrink-0 font-mono text-[9.5px] uppercase tracking-wide text-ink-3">score</span>
+          <span className="min-w-0 flex-1 text-meta uppercase tracking-wide text-ink-3">player</span>
+          <span className="shrink-0 text-meta uppercase tracking-wide text-ink-3">score</span>
         </div>
         {board.candidates.map((c) => (
           <div key={c.player} className={`px-4 py-3 ${c.rank === 1 ? "bg-field/40" : ""}`}>
             <div className="flex items-center gap-3">
-              <span className={`w-5 shrink-0 font-mono text-[12px] tabular-nums ${c.rank === 1 ? "font-semibold text-accent" : "text-ink-3"}`}>{c.rank}</span>
-              <span className={`min-w-0 flex-1 truncate text-[13px] text-ink ${c.rank === 1 ? "font-semibold" : "font-medium"}`} title={`${c.player} · ${c.team}`}>
+              <span className={`w-5 shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-accent" : "text-ink-3"}`}>{c.rank}</span>
+              <span className={`min-w-0 flex-1 truncate text-ui text-ink ${c.rank === 1 ? "font-bold" : "font-bold"}`} title={`${c.player} · ${c.team}`}>
                 {c.player}
-                <span className="ml-2 font-mono text-[11px] font-normal text-ink-3">{c.team}</span>
+                <span className="ml-2 text-meta font-normal text-ink-3">{c.team}</span>
               </span>
-              <span className={`shrink-0 font-mono text-[12px] tabular-nums ${c.rank === 1 ? "font-semibold text-ink" : "text-ink-2"}`} title="projection score (z-weighted composite)">
+              <span className={`shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-ink" : "text-ink-2"}`} title="projection score (z-weighted composite)">
                 {c.score.toFixed(2)}
                 {c.rank > 1 && board.candidates[0] && (
-                  <span className="ml-1 text-[10px] text-ink-3" title="gap to the projection leader">
+                  <span className="ml-1 text-meta text-ink-3" title="gap to the projection leader">
                     −{(board.candidates[0].score - c.score).toFixed(2)}
                   </span>
                 )}
               </span>
             </div>
-            <div className="mt-0.5 truncate pl-8 font-mono text-[11.5px] tabular-nums text-ink-3" title={driverLine(c.drivers)}>
+            <div className="mt-0.5 truncate pl-8 text-meta tabular-nums text-ink-3" title={driverLine(c.drivers)}>
               {driverLine(c.drivers)}
             </div>
-            <div className="mt-1 pl-8 text-[12px] leading-[1.5] text-ink-3">
+            <div className="mt-1 pl-8 text-meta leading-[1.5] text-ink-3">
               {c.case_for}
             </div>
           </div>
         ))}
       </div>
-      <p className="mt-2 px-1 text-[11px] text-ink-2">
+      <p className="mt-2 px-1 text-meta text-ink-2">
         Warehouse z-score projection over the qualified pool. In-progress seasons scale games and minutes thresholds to the current sample. Score is the weighted composite, not betting odds.
         {board.caveat ? ` ${board.caveat}.` : ""}
       </p>
@@ -152,11 +152,11 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-11 shrink-0 items-center border-b border-line px-4">
-        <span className="text-[13px] font-semibold text-ink">
+      <div className="flex h-11 shrink-0 items-center px-4">
+        <span className="text-ui font-bold text-ink">
           Awards
           {data?.season && (
-            <span className="ml-2 rounded-full border border-line px-2 py-0.5 align-middle font-mono text-[10.5px] font-normal uppercase tracking-wide text-ink-3">
+            <span className="ml-2 rounded-md border border-line px-2 py-0.5 align-middle text-meta font-normal uppercase tracking-wide text-ink-3">
               {data.season}
             </span>
           )}
@@ -189,7 +189,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
       {loading && (
         <div className="px-4 pt-4">
-  <div className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-hairline" aria-label="loading award projections">
+  <div className=" overflow-hidden rounded-card bg-surface shadow-hairline" aria-label="loading award projections">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="px-4 py-3">
                 <div className="flex items-center gap-3">
@@ -231,7 +231,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
                 type="button"
                 onClick={() => setTab(b.award)}
                 aria-pressed={tab === b.award}
-                className={`h-7 shrink-0 select-none rounded-[7px] px-2.5 text-[12.5px] font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96] ${
+                className={`h-7 shrink-0 select-none rounded-[7px] px-2.5 text-ui font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.96] ${
                   tab === b.award ? "bg-hover text-ink" : "text-ink-3 hover:text-ink-2"
                 }`}
               >
@@ -242,7 +242,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8">
             {active && (
-              <div key={active.award} style={{ animation: "fade-up 180ms var(--ease-out-strong) both" }}>
+              <div key={active.award}>
                 <Board board={active} />
               </div>
             )}

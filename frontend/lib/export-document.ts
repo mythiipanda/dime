@@ -97,9 +97,9 @@ export function exportDocumentHtml(report: ExportDocument): string {
   }).join("\n");
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(report.title)}</title><style>
 body{font-family:ui-serif,Georgia,serif;max-width:820px;margin:40px auto;padding:0 24px;color:#1a1a1a;line-height:1.5}
-h1{font-size:28px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 6px;border-bottom:1px solid #ddd;padding-bottom:4px}
-.sub,.meta{color:#666;font-size:12px;font-style:italic}ul{margin:8px 0;padding-left:20px}li{font-size:13px;margin:2px 0}
-table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12.5px}th,td{border:1px solid #ddd;padding:5px 8px;text-align:left}th{background:#f5f5f5;font-weight:600}
+h1{font-size:20pt;margin:0 0 4px}h2{font-size:12pt;margin:28px 0 6px;border-bottom:1px solid #ddd;padding-bottom:4px}
+.sub,.meta{color:#666;font-size:9pt;font-style:italic}ul{margin:8px 0;padding-left:20px}li{font-size:9.5pt;margin:2px 0}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:9pt}th,td{border:1px solid #ddd;padding:5px 8px;text-align:left}th{background:#f5f5f5;font-weight:700}
 @media print{body{margin:0}@page{margin:18mm}}
 </style></head><body><h1>${escapeHtml(report.title)}</h1><p class="sub">${escapeHtml(report.subtitle)} · exported ${escapeHtml(day(report.generated))}</p>${parts}</body></html>`;
 }

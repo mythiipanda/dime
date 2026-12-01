@@ -29,24 +29,24 @@ function BoardValue({ cell, metric, column, player }: { cell: BoardCell; metric?
   };
   const reason = cell.value == null ? (reasons[cell.reason || ""] || "This value is unavailable in the warehouse") : undefined;
   return <Popover>
-    <PopoverTrigger asChild><Button variant="quiet" size="sm" className="font-mono tabular-nums" aria-label={`Source: ${player} · ${label}${reason ? ` · ${reason}` : ""}`} title={reason}>
+    <PopoverTrigger asChild><Button variant="quiet" size="sm" className=" tabular-nums" aria-label={`Source: ${player} · ${label}${reason ? ` · ${reason}` : ""}`} title={reason}>
       {cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}
     </Button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label={`${player} · ${label} evidence`} className="w-[min(370px,calc(100vw-32px))] gap-3 border border-line bg-surface p-4 text-ink shadow-overlay ring-0">
-      <div className="flex items-center gap-2 text-[12px] font-medium"><Database width={14} />{label}<span className="ml-auto text-[10px] font-normal text-ink-3">Warehouse evidence</span></div>
-      <p className="text-[12px] text-ink-2">{player}<span className="float-right font-mono tabular-nums text-ink">{cell.value == null ? "Not available" : cell.value.toLocaleString("en-US", { maximumFractionDigits: 4 }) + (presentation?.unit === "pct" ? "%" : presentation?.unit === "usd" ? " USD" : "")}</span></p>
-      {reason && <p role="status" className="rounded-md bg-inset px-2 py-2 text-[11px] text-ink-2">{reason}</p>}
-      <dl className="grid grid-cols-[62px_1fr] gap-x-3 gap-y-2 border-y border-line py-3 text-[11px]">
-        <dt className="text-ink-3">Table</dt><dd className="break-all font-mono">{c.table || "Not recorded"}</dd>
-        <dt className="text-ink-3">Column</dt><dd className="font-mono">{c.column || "Not recorded"}</dd>
+      <div className="flex items-center gap-2 text-meta font-bold"><Database width={14} />{label}<span className="ml-auto text-meta font-normal text-ink-3">Warehouse evidence</span></div>
+      <p className="text-meta text-ink-2">{player}<span className="float-right tabular-nums text-ink">{cell.value == null ? "Not available" : cell.value.toLocaleString("en-US", { maximumFractionDigits: 4 }) + (presentation?.unit === "pct" ? "%" : presentation?.unit === "usd" ? " USD" : "")}</span></p>
+      {reason && <p role="status" className="rounded-md bg-inset px-2 py-2 text-meta text-ink-2">{reason}</p>}
+      <dl className="grid grid-cols-[62px_1fr] gap-x-3 gap-y-2 py-3 text-meta">
+        <dt className="text-ink-3">Table</dt><dd className="break-all">{c.table || "Not recorded"}</dd>
+        <dt className="text-ink-3">Column</dt><dd className="">{c.column || "Not recorded"}</dd>
         <dt className="text-ink-3">Season</dt><dd>{c.season}</dd>
         <dt className="text-ink-3">Source</dt><dd className="break-all">{c.source || "Not recorded"}</dd>
         <dt className="text-ink-3">Fetched</dt><dd>{c.fetched_at || "Not recorded"}</dd>
         {c.salary_vintage && <><dt className="text-ink-3">Vintage</dt><dd>{c.salary_vintage.season} salary</dd></>}
       </dl>
-      <p className="text-[11px] leading-relaxed text-ink-2">{metric?.definition || "Metric catalog unavailable. Showing the saved value and warehouse evidence."}</p>
-      <div><p className="mb-1.5 text-[10px] text-ink-3">SQL query</p><pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded-md bg-inset p-2 font-mono text-[10px] leading-relaxed text-ink-2">{c.sql || "Query not recorded"}{"\n"}Parameters: {JSON.stringify(c.params)}</pre></div>
-      <details className="text-[11px] text-ink-3"><summary>Warehouse row identity</summary><pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-all font-mono text-[10px]">{JSON.stringify({ row_key: c.row_key, identity_resolution: c.identity_resolution }, null, 2)}</pre></details>
+      <p className="text-meta leading-relaxed text-ink-2">{metric?.definition || "Metric catalog unavailable. Showing the saved value and warehouse evidence."}</p>
+      <div><p className="mb-1.5 text-meta text-ink-3">SQL query</p><pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded-md bg-inset p-2 text-meta leading-relaxed text-ink-2">{c.sql || "Query not recorded"}{"\n"}Parameters: {JSON.stringify(c.params)}</pre></div>
+      <details className="text-meta text-ink-3"><summary>Warehouse row identity</summary><pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-all text-meta">{JSON.stringify({ row_key: c.row_key, identity_resolution: c.identity_resolution }, null, 2)}</pre></details>
     </PopoverContent>
   </Popover>;
 }
@@ -60,8 +60,8 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
 }) {
   const ranks = Object.fromEntries(metrics.map(metric => [metric.id, columnPercentiles(board, metric)]));
   return <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-    <table className="w-full border-collapse text-left text-xs" aria-label={board.title} aria-busy={loading}>
-      <thead className="border-b border-line bg-inset"><tr><th scope="col" className="min-w-64 px-4 py-3 font-medium">Player</th>
+    <table className="w-full border-collapse text-left text-meta" aria-label={board.title} aria-busy={loading}>
+      <thead className=" bg-inset"><tr><th scope="col" className="min-w-64 px-4 py-3 font-bold">Player</th>
         {board.columns.map(({ metric_id, presentation }, index) => {
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
@@ -73,12 +73,12 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
                 <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRight size={13} />Move right</Button>
                 <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
               </PopoverContent></Popover>}
-            </div><p className="mt-1 text-[10px] text-ink-3">{unit === "usd" ? "2026-27 · USD" : unit === "per_game" ? "Per game" : unit === "pct" ? "Percent" : unit || "Unit not declared"}</p>
+            </div><p className="mt-1 text-meta text-ink-3">{unit === "usd" ? "2026-27 · USD" : unit === "per_game" ? "Per game" : unit === "pct" ? "Percent" : unit || "Unit not declared"}</p>
           </th>;
         })}
       </tr></thead>
-      <tbody className="divide-y divide-line">{board.rows.map((row, index) => <tr key={row.player_id} className="hover:bg-hover">
-        <th scope="row" className="px-4 py-3 font-normal"><div className="flex items-center gap-3"><span className="font-mono text-[10px] text-ink-3">{String(index + 1).padStart(2, "0")}</span><div className="min-w-28 flex-1"><p className="font-medium">{row.name}</p><p className="mt-1 text-[10px] text-ink-3">{row.team || "Team not recorded"}</p></div>
+      <tbody className="">{board.rows.map((row, index) => <tr key={row.player_id} className="hover:bg-hover">
+        <th scope="row" className="px-4 py-3 font-normal"><div className="flex items-center gap-3"><span className=" text-meta text-ink-3">{String(index + 1).padStart(2, "0")}</span><div className="min-w-28 flex-1"><p className="font-bold">{row.name}</p><p className="mt-1 text-meta text-ink-3">{row.team || "Team not recorded"}</p></div>
           {!readOnly && <Popover><PopoverTrigger asChild><Button size="xs" variant="quiet" aria-label={`Manage ${row.name}`}>···</Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
             <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUp size={13} />Move up</Button>
             <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDown size={13} />Move down</Button>

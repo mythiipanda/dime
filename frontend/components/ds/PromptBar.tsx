@@ -92,7 +92,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
         aria-label="Choose model"
         onMouseLeave={() => setHovered(null)}
         className="absolute z-10 max-h-72 w-80 overflow-y-auto rounded-[10px] bg-surface p-1 shadow-raised"
-        style={{ left: menuLeft, bottom: menuBottom, animation: "pop-in 180ms cubic-bezier(0.23,1,0.32,1) both", transformOrigin: "bottom left" }}
+        style={{ left: menuLeft, bottom: menuBottom }}
       >
         <span
           aria-hidden
@@ -118,8 +118,8 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
             onClick={() => pick(item)}
             className={`relative z-10 flex h-7.5 w-full items-center gap-2 rounded-[6px] px-2 text-left ${unavailable ? "opacity-45" : ""}`}
           >
-            <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink">{item.label}</span>
-            <span className="shrink-0 text-[11px] text-ink-3">{item.id.split(":")[0]}{unavailable ? " · unavailable" : ""}</span>
+            <span className="min-w-0 flex-1 truncate text-ui font-bold text-ink">{item.label}</span>
+            <span className="shrink-0 text-meta text-ink-3">{item.id.split(":")[0]}{unavailable ? " · unavailable" : ""}</span>
             <span className={`shrink-0 text-ink ${item.id === model ? "" : "invisible"}`}><Check width={13} height={13} strokeWidth={2.5} /></span>
           </button>;
         })}
@@ -131,14 +131,14 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
     }} />
     <div className="mt-3 flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2" data-model-picker>
-        {modelError ? <button type="button" className="text-[11px] text-red" onClick={onRetry}>Retry model loading</button> : <button
+        {modelError ? <button type="button" className="text-meta text-red" onClick={onRetry}>Retry model loading</button> : <button
           ref={triggerRef}
           type="button"
           aria-expanded={open}
           aria-label="Choose model"
           title={selected?.id || "Configure a provider to send messages"}
           onClick={() => setOpen((current) => !current)}
-          className="flex h-7 min-w-0 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-[12px] font-medium text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
+          className="flex h-7 min-w-0 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-meta font-bold text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
         >
           <span className="min-w-0 truncate">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")}</span>
           <span className="shrink-0 text-ink-3"><ChevronDown width={11} height={11} strokeWidth={2.4} /></span>
@@ -146,6 +146,6 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
       </div>
       <button type={busy ? "button" : "submit"} onClick={busy ? onStop : undefined} disabled={!busy && !!disabledReason} title={busy ? "Stop response" : disabledReason} aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined} aria-label={busy ? "Stop response" : "Send message"} className="flex size-7 items-center justify-center rounded-lg bg-ink text-page transition-opacity hover:opacity-80 disabled:bg-hover-2 disabled:text-ink-3">{busy ? <Square width={13} height={13} /> : <ArrowUp width={17} height={17} />}</button>
     </div>
-    {!selected && !modelsLoading && !modelError && <p id="provider-setup" className="mt-4 border-t border-line pt-3 text-[11px] leading-relaxed text-ink-2">No models are configured. Add one supported key to <code>backend/.env</code>: <span className="font-mono text-[10px]">{keys.join(", ")}</span>. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page. <a className="underline underline-offset-2" href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer">Setup instructions</a>.</p>}
+    {!selected && !modelsLoading && !modelError && <p id="provider-setup" className="mt-4 pt-3 text-meta leading-relaxed text-ink-2">No models are configured. Add one supported key to <code>backend/.env</code>: <span className=" text-meta">{keys.join(", ")}</span>. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page. <a className="underline underline-offset-2" href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer">Setup instructions</a>.</p>}
   </form>;
 }

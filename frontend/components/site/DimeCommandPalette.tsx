@@ -158,7 +158,7 @@ export default function DimeCommandPalette({
       }} onKeyDown={onKey} className="overflow-x-hidden">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <DialogDescription className="sr-only">Search players, teams, views and actions. Use arrow keys to navigate and Enter to open.</DialogDescription>
-        <div className="flex h-12 items-center gap-2 border-b border-line px-3.5">
+        <div className="flex h-12 items-center gap-2 px-3.5">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" strokeWidth="2" strokeLinecap="round" className="shrink-0">
             <circle cx="11" cy="11" r="7" />
             <path d="M21 21l-4.3-4.3" />
@@ -173,32 +173,32 @@ export default function DimeCommandPalette({
             aria-expanded="true"
             aria-controls="dime-palette-list"
             aria-activedescendant={results.length ? `dime-palette-${active}` : undefined}
-            className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-ink-3 [@media(pointer:coarse)]:text-base"
+            className="min-w-0 flex-1 bg-transparent text-ui text-ink outline-none placeholder:text-ink-3 [@media(pointer:coarse)]:text-body"
           />
-          <DialogClose aria-label="Close command palette" className="shrink-0 rounded-md bg-field px-2 py-1 font-mono text-[11px] text-ink-2 shadow-hairline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11">esc</DialogClose>
+          <DialogClose aria-label="Close command palette" className="shrink-0 rounded-md bg-field px-2 py-1 text-meta text-ink-2 shadow-hairline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11">esc</DialogClose>
         </div>
         <div ref={listRef} id="dime-palette-list" role="listbox" aria-label="Players, teams, views and actions" className="max-h-[46dvh] min-h-[116px] overflow-y-auto overscroll-contain p-1.5">
           {entitiesError && (
-            <div role="alert" className="flex items-center justify-between gap-3 px-3 py-2 text-[12px] text-red">
+            <div role="alert" className="flex items-center justify-between gap-3 px-3 py-2 text-meta text-red">
               <span>Player and team search is unavailable.</span>
-              <button type="button" className="shrink-0 rounded-[6px] border border-line px-2 py-1 text-[11px] font-medium text-ink-2 hover:bg-field" onClick={() => setEntityAttempt((current) => current + 1)}>Try again</button>
+              <button type="button" className="shrink-0 rounded-[6px] border border-line px-2 py-1 text-meta font-bold text-ink-2 hover:bg-field" onClick={() => setEntityAttempt((current) => current + 1)}>Try again</button>
             </div>
           )}
           {results.length === 0 && !entitiesLoading && !entitiesError && (
             <div className="flex flex-col items-center justify-center gap-1 px-4 py-8">
-              <span className="text-[13px] font-medium text-ink">No matches</span>
-              <span className="text-[12px] text-ink-3">Try a player, team, view, or action.</span>
+              <span className="text-ui font-bold text-ink">No matches</span>
+              <span className="text-meta text-ink-3">Try a player, team, view, or action.</span>
             </div>
           )}
           {entitiesLoading && query.trim().length >= 2 && (
-            <div role="status" className="px-3 py-2 text-[12px] text-ink-3">Searching the league…</div>
+            <div role="status" className="px-3 py-2 text-meta text-ink-3">Searching the league…</div>
           )}
           {results.map((entry, index) => {
             const groupHeading = entry.group !== previousGroup ? entry.group : null;
             previousGroup = entry.group;
             return (
               <div key={entry.id}>
-                {groupHeading && <div className="px-2.5 pb-0.5 pt-1.5 text-[12px] font-medium text-ink-3">{groupHeading}</div>}
+                {groupHeading && <div className="px-2.5 pb-0.5 pt-1.5 text-meta font-bold text-ink-3">{groupHeading}</div>}
                 <button
                   type="button"
                   tabIndex={-1}
@@ -208,19 +208,19 @@ export default function DimeCommandPalette({
                   data-palette-index={index}
                   onClick={() => run(entry)}
                   onMouseMove={() => setActive(index)}
-                  className={`flex min-h-[40px] w-full touch-manipulation select-none items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px] transition-[background-color,color] duration-100 [@media(pointer:coarse)]:min-h-[44px] ${
+                  className={`flex min-h-[40px] w-full touch-manipulation select-none items-center gap-2.5 rounded-[8px] px-2.5 text-left text-ui transition-[background-color,color] duration-100 [@media(pointer:coarse)]:min-h-[44px] ${
                     index === active ? "bg-hover-2 text-ink" : "text-ink-2"
                   }`}
                 >
-                  <span className="min-w-0 flex-1 truncate font-medium">{entry.label}</span>
-                  {entry.detail && <span className="shrink-0 text-[11px] text-ink-3">{entry.detail}</span>}
-                  {!entry.detail && entry.kind === "view" && <span className="shrink-0 text-[11px] text-ink-3">view</span>}
+                  <span className="min-w-0 flex-1 truncate font-bold">{entry.label}</span>
+                  {entry.detail && <span className="shrink-0 text-meta text-ink-3">{entry.detail}</span>}
+                  {!entry.detail && entry.kind === "view" && <span className="shrink-0 text-meta text-ink-3">view</span>}
                 </button>
               </div>
             );
           })}
         </div>
-        <div className="flex items-center gap-3 border-t border-line px-3.5 py-2 text-[11px] text-ink-3">
+        <div className="flex items-center gap-3 px-3.5 py-2 text-meta text-ink-3">
           <span>Arrow keys navigate</span>
           <span>Enter open</span>
           <span>Esc close</span>
