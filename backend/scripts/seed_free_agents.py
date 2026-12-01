@@ -78,8 +78,9 @@ def _contract_flags() -> dict[str, dict]:
                     " FROM silver_contracts WHERE _season = ?",
                     [FA_SEASON]).fetchall():
                 flags[str(name).lower()] = {"qo": bool(qo), "tw": bool(tw)}
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"WARNING: contract flags lookup failed ({type(exc).__name__}: "
+              f"{str(exc)[:120]}) — QO/two-way flags empty this run", flush=True)
     return flags
 
 
