@@ -86,25 +86,61 @@ def event_counts(frame: pl.DataFrame) -> dict[str, int]:
                 out[key] = desc.str.contains(keyword.lower(), literal=True).sum()
     return {k: int(v) for k, v in out.items()}
 
+def completed_end_year() -> int:
+    from datetime import date
+    from shared.tools._core import completed_season_for_date
+    return int(completed_season_for_date(date.today())[:4]) + 1
+
+
+def default_years() -> list[int]:
+    return list(range(2021, completed_end_year() + 1))
+
+
 def parse_years(raw: str) -> list[int]:
     years = [int(y.strip()) for y in raw.split(",") if y.strip()]
-    if 2026 in years:
-        print("refusing end-year 2026: pbp seed covers 2021..2025 only")
-        raise SystemExit(1)
-    bad = [y for y in years if y < 1997 or y > 2025]
+    cap = completed_end_year()
+    bad = [y for y in years if y < 1997 or y > cap]
     if bad:
-        print(f"season out of range {bad}: pbp seed covers 1997..2025")
+        print(f"season out of range {bad}: pbp seed covers 1997..{cap} "
+              "(through the completed season)")
         raise SystemExit(1)
     if not years:
         print("no seasons requested")
         raise SystemExit(1)
     return years
 
+
+def seeded_seasons() -> set[str]:
+    con = store.connect()
+    try:
+        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        if TABLE not in tables:
+            return set()
+        return {r[0] for r in con.execute(
+            f"SELECT DISTINCT _season FROM {TABLE}").fetchall()}
+    except Exception:
+        return set()
+    finally:
+        con.close()
+
 def main() -> None:
     args = argparse.ArgumentParser()
-    args.add_argument("--seasons", default="2021,2022,2023,2024,2025")
+    args.add_argument("--seasons", default=None)
+    args.add_argument("--force", action="store_true")
     ns = args.parse_args()
-    years = parse_years(ns.seasons)
+    if ns.seasons:
+        years = parse_years(ns.seasons)
+    else:
+        years = default_years()
+    if not ns.force:
+        have = seeded_seasons()
+        before = len(years)
+        years = [y for y in years if season_label(y) not in have]
+        if before != len(years):
+            print(f"skipping {before - len(years)} already-seeded seasons")
+    if not years:
+        print("nothing to seed — coverage complete")
+        return
     DATA.mkdir(parents=True, exist_ok=True)
 
     from shared.sources.base import FetchMeta, FetchResult
