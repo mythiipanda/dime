@@ -225,10 +225,14 @@ export default function PlannerView() {
   }, [projection]);
 
   const editing = hydratedTeam === team;
+  const signingAmount = Number(signAmount) * 1_000_000;
+  const canAddSigning = signName.trim().length > 0 && Number.isFinite(signingAmount) && signingAmount > 0;
+  const extensionAmount = Number(extendAmount) * 1_000_000;
+  const canAddExtension = Boolean(extendTarget) && Number.isFinite(extensionAmount) && extensionAmount > 0;
 
   const submitSigning = () => {
-    const amount = Number(signAmount) * 1_000_000;
-    if (!signName.trim() || !Number.isFinite(amount) || amount <= 0) return;
+    const amount = signingAmount;
+    if (!canAddSigning) return;
     const years = Math.max(1, Math.min(4, Number(signYears) || 1));
     addMove({
       kind: "signing",
@@ -243,9 +247,8 @@ export default function PlannerView() {
   };
 
   const submitExtension = () => {
-    if (!extendTarget) return;
-    const amount = Number(extendAmount) * 1_000_000;
-    if (!Number.isFinite(amount) || amount <= 0) return;
+    if (!extendTarget || !canAddExtension) return;
+    const amount = extensionAmount;
     const years = Math.max(1, Math.min(4, Number(extendYears) || 1));
     addMove({
       kind: "extend",
@@ -440,7 +443,7 @@ export default function PlannerView() {
                 Years
                 <input value={extendYears} onChange={(event) => setExtendYears(event.target.value)} inputMode="numeric" className="mt-1 block w-14 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink" />
               </label>
-              <button type="button" onClick={submitExtension} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page">
+              <button type="button" onClick={submitExtension} disabled={!canAddExtension} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page disabled:opacity-50">
                 Add extension
               </button>
               <button type="button" onClick={() => setExtendTarget(null)} className="rounded-[6px] px-3 py-1.5 text-meta font-bold text-ink-3 hover:text-ink">
@@ -482,7 +485,7 @@ export default function PlannerView() {
                     ))}
                   </select>
                 </label>
-                <button type="button" onClick={submitSigning} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page">
+                <button type="button" onClick={submitSigning} disabled={!canAddSigning} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page disabled:opacity-50">
                   Add signing
                 </button>
               </div>
