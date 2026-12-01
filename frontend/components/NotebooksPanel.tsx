@@ -109,9 +109,9 @@ function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
           else if ((event.key === "Tab" || event.key === "Enter") && suggestions[active]) { event.preventDefault(); accept(suggestions[active]); }
           else if (event.key === "Escape") setOpen(false);
         }}
-        className="min-h-28 w-full resize-y rounded-[var(--radius-control)] border border-line bg-inset px-3 py-2 font-sql text-ui leading-6 text-ink shadow-[var(--shadow-inset-field)] outline-none transition-colors focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait disabled:opacity-70"
+        className="min-h-28 w-full resize-y rounded-[var(--radius-control)] border border-line bg-inset px-3 py-2 text-ui leading-6 text-ink shadow-[var(--shadow-inset-field)] outline-none focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait disabled:opacity-70"
       />
-      <p id="sql-editor-help" className="mt-1 text-meta text-ink-3">Ctrl+Enter runs. Completion uses warehouse table and column metadata.</p>
+      <p id="sql-editor-help" className="mt-1 text-meta text-ink-3">Ctrl+Enter runs the cell. Completion uses available warehouse tables and columns.</p>
       {suggestions.length > 0 && (
         <div role="listbox" aria-label="SQL completions" className="z-20 mt-1 max-h-56 w-full overflow-auto rounded-[var(--radius-control)] border border-line-strong bg-surface p-1 shadow-[var(--shadow-overlay)]">
           {suggestions.map((completion, index) => (
@@ -120,7 +120,7 @@ function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
               type="button"
               role="option"
               aria-selected={index === active}
-              className={`flex w-full items-center justify-between gap-3 rounded-[var(--radius-chip)] px-2 py-1.5 text-left font-sql text-meta ${index === active ? "bg-accent-tint text-ink" : "text-ink-2 hover:bg-hover"}`}
+              className={`flex w-full items-center justify-between gap-3 rounded-[var(--radius-chip)] px-2 py-1.5 text-left text-meta ${index === active ? "bg-accent-tint text-ink" : "text-ink-2 hover:bg-hover"}`}
               onMouseDown={event => { event.preventDefault(); accept(completion); }}
             >
               <span className="min-w-0 truncate">{completion.value}</span>
@@ -134,7 +134,7 @@ function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
 }
 
 function errorTitle(kind?: NotebookErrorKind): string {
-  if (kind === "read_only") return "Read-only SQL rejected this change";
+  if (kind === "read_only") return "Only read-only SQL can run";
   if (kind === "validation") return "SQL validation failed";
   if (kind === "cancelled") return "Query cancelled";
   if (kind === "unavailable") return "Warehouse unavailable";
@@ -343,9 +343,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       <div className="workspace-page mx-auto px-6 py-8 max-md:px-4">
         <header className="ds-page-header">
           <div>
-            <p className="ds-eyebrow">Analysis</p>
             <h1 className="ds-page-title">Notebooks</h1>
-            <p className="ds-page-description">SQL and answer cells are saved on the analyst service and tied to this browser profile. Results keep only the visible page so reloads stay fast.</p>
+            <p className="ds-page-description">SQL and answer cells save automatically in this browser. Results keep the rows you see so notebooks reopen quickly.</p>
           </div>
           <Button variant="primary" size="md" onClick={createNotebook}><Plus size={16} aria-hidden="true" />New notebook</Button>
         </header>
@@ -353,13 +352,13 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
         <div className="ds-surface">
           <h2 className="text-ui font-bold text-ink">Saved notebooks</h2>
           {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : list.length === 0 ? (
-            <div className="mt-4 rounded-[var(--radius-control)] border border-dashed border-line-strong bg-inset p-5">
+            <div className="mt-4 rounded-[var(--radius-control)] bg-inset p-5">
               <p className="text-ui font-bold text-ink">No notebooks yet</p>
               <p className="mt-1 text-meta text-ink-2">Create one to write SQL against the warehouse, keep the result, and share a read-only copy.</p>
               <Button className="mt-4" variant="secondary" size="sm" onClick={createNotebook}>Create notebook</Button>
             </div>
           ) : (
-            <ul className="mt-3 divide-y divide-line">
+            <ul className="mt-3 space-y-1">
               {list.map(item => (
                 <li key={item.object_id} className="flex items-center justify-between gap-3 py-3">
                   <button type="button" className="min-w-0 text-left" onClick={() => onOpen(item.object_id)}>
@@ -393,12 +392,12 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
             aria-label="Notebook title"
             value={notebook.title}
             onChange={event => mutate(current => ({ ...current, title: event.target.value.slice(0, 160) }))}
-            className="w-full max-w-xl border-0 bg-transparent p-0 text-[1.75rem] font-bold leading-tight tracking-[-0.035em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
+            className="w-full max-w-xl border-0 bg-transparent p-0 text-title font-bold leading-tight tracking-[-0.035em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
           />
           <p className="mt-2 text-meta text-ink-3">{saving ? "Saving…" : `Saved ${new Date(notebook.updated_at).toLocaleString()}`} · {schema.length ? `${schema.length} warehouse tables available for completion` : schemaError ? "Completion unavailable" : "Loading schema"}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={exportMarkdown}><Download size={14} aria-hidden="true" />Markdown</Button>
+          <Button variant="secondary" size="sm" onClick={exportMarkdown}><Download size={14} aria-hidden="true" />Export Markdown</Button>
           <Button variant="secondary" size="sm" onClick={() => { void flushPendingSave().then(() => shareStoredNotebook(notebook)).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")); }}><Share2 size={14} aria-hidden="true" />Share</Button>
           <Button variant="secondary" size="sm" onClick={() => { void flushPendingSave().then(() => forkStoredNotebook(notebook.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyPlus size={14} aria-hidden="true" />Duplicate</Button>
           <Button variant="quiet" size="sm" onClick={() => { if (window.confirm("Delete this notebook? This cannot be undone.")) void deleteStoredNotebook(notebook.id).then(() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); void refreshList(); }).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be deleted.")); }}><Trash2 size={14} aria-hidden="true" />Delete</Button>
@@ -408,7 +407,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
       <div className="space-y-5">
         {notebook.cells.length === 0 && (
-          <div className="rounded-[var(--radius-panel)] border border-dashed border-line-strong bg-surface p-6 text-center">
+          <div className="rounded-[var(--radius-panel)] bg-surface p-6 text-center">
             <h2 className="text-ui font-bold text-ink">Start with SQL or a question</h2>
             <p className="mx-auto mt-2 max-w-md text-meta text-ink-2">SQL cells run read-only queries against the warehouse. Ask cells can use the cells above them as context.</p>
           </div>
@@ -424,8 +423,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           const canBack = offset > 0;
           const canForward = typeof total === "number" && offset + returned < total;
           return (
-            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-surface">
-              <div className="flex flex-wrap items-center gap-2 border-b border-line bg-inset px-3 py-2">
+            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="overflow-hidden rounded-[var(--radius-panel)] bg-surface">
+              <div className="flex flex-wrap items-center gap-2 bg-inset px-3 py-2">
                 <span className="text-meta font-bold text-ink-2">{cellLabel(index, cell.kind)}</span>
                 <span className="flex-1" />
                 <Button variant="quiet" size="icon" aria-label="Move cell up" disabled={index === 0} onClick={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" /></Button>
@@ -458,7 +457,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 {cell.error && (
                   <div role="alert" className="rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2">
                     <p className="text-meta font-bold text-red">{errorTitle(cell.error_kind)}</p>
-                    <p className="mt-1 whitespace-pre-wrap font-sql text-meta leading-5 text-red">{cell.error}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-meta leading-5 text-red">{cell.error}</p>
                     {cell.error_line && <p className="mt-2 text-meta text-red">Line {cell.error_line}{cell.error_column ? `, column ${cell.error_column}` : ""}: {cell.source.split("\n")[cell.error_line - 1] ?? ""}</p>}
                     {cell.error_kind === "read_only" && <p className="mt-2 text-meta text-ink-2">SQL cells are read-only. Use SELECT or WITH and rerun the cell.</p>}
                   </div>
@@ -466,8 +465,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
                 {cell.kind === "ask" && result?.answer && <div className="max-w-[72ch] whitespace-pre-wrap text-body leading-7 text-ink">{result.answer}</div>}
                 {cell.kind === "sql" && result?.columns && (
-                  <div className="overflow-hidden rounded-[var(--radius-control)] border border-line">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-inset px-3 py-2 text-meta text-ink-2">
+                  <div className="overflow-hidden rounded-[var(--radius-control)] bg-surface">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-inset px-3 py-2 text-meta text-ink-2">
                       <span>
                         {returned === 0 ? "0 rows returned" : `Showing rows ${offset + 1} to ${offset + returned}${typeof total === "number" ? ` of ${total}` : ""}`}
                         {result.bytes_capped ? " · response reduced by the size limit" : result.capped ? " · truncated" : ""}
@@ -480,7 +479,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                     {returned > 0 ? <ArtifactTable columns={result.columns.map(name => ({ key: name, label: name, numeric: result.rows?.some(row => typeof row[result.columns!.indexOf(name)] === "number") || undefined }))} rows={(result.rows ?? []).map(row => row.map(value => value === null ? null : typeof value === "boolean" ? String(value) : value)) as (string | number | null)[][]} title="SQL result" /> : <p className="px-3 py-4 text-ui text-ink-2">The query ran successfully and returned no rows.</p>}
                   </div>
                 )}
-                {chart && <div className="rounded-[var(--radius-control)] border border-line p-3"><ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" /></div>}
+                {chart && <div className="rounded-[var(--radius-control)] bg-inset p-3"><ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" /></div>}
               </div>
             </section>
           );
