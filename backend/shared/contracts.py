@@ -89,10 +89,26 @@ def roster_row_predicate(column: str) -> str:
     return f"NOT ({dead_money_row_predicate(column)})"
 
 
+_SALARY_COL_RE = re.compile(r'SALARY_\d{4}_\d{2}')
+_SHAPE_CACHE: dict = {}
+
+
+def _row_shape(keys) -> tuple:
+    shape = tuple(keys)
+    hit = _SHAPE_CACHE.get(shape)
+    if hit is not None:
+        return hit
+    cols = tuple(sorted(c for c in shape if _SALARY_COL_RE.fullmatch(c)))
+    if len(_SHAPE_CACHE) > 256:
+        _SHAPE_CACHE.clear()
+    _SHAPE_CACHE[shape] = cols
+    return cols
+
+
 def contract_details(row: dict | None) -> dict:
     row = row or {}
     current = str(row.get('_season') or '')
-    columns = sorted(c for c in row if re.fullmatch(r'SALARY_\d{4}_\d{2}', c))
+    columns = _row_shape(row.keys())
     salaries = {c[7:].replace('_', '-'): row[c] for c in columns
                 if row[c] is not None and c[7:].replace('_', '-') >= current}
     available = 'SALARY' in row and len(columns) > 1 and bool(salaries)
