@@ -40,6 +40,7 @@
     "seasons_back": "Seasons back from the latest to include. Default: {d}.",
     "playoffs": "true for playoff games only. Default: {d}.",
     "limit": "Maximum rows returned. Default: {d}.",
+    "offset": "Zero-based row offset for pagination. Default: {d}.",
     "top": "Rows returned when no specific entity is requested. Default: {d}.",
     "top_units": "Maximum lineup units returned. Default: {d}.",
     "n": "Window length in games. Default: {d}.",
