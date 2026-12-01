@@ -197,7 +197,7 @@ test("mixed signing and future option stays in the current season and surfaces t
     assert.match(mounted.host.textContent!, /Jayson Tatum/);
     await clickOption(mounted.host, "Jayson Tatum", "2028-29");
     const loadSaved = [...mounted.host.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Load saved",
+      (button) => button.textContent?.trim() === "Load saved scenario",
     )!;
     await click(loadSaved);
     const request = mounted.scenarioRequests.at(-1)!;
@@ -444,7 +444,7 @@ test("waived players strike through in the waive season and all forward cells", 
   try {
     await clickOption(mounted.host, "Jayson Tatum", "2028-29");
     const loadSaved = [...mounted.host.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Load saved",
+      (button) => button.textContent?.trim() === "Load saved scenario",
     );
     assert.ok(loadSaved, "Load saved button present");
     await click(loadSaved);
