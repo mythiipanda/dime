@@ -2465,16 +2465,19 @@ def preflight_upstream_hosts(hosts: list[str] | None = None,
         hosts = PREFLIGHT_HOSTS
 
     def probe(host: str) -> str | None:
-        try:
-            req = urllib.request.Request(
-                f"https://{host}/", method="HEAD",
-                headers={"User-Agent": "Mozilla/5.0"})
-            urllib.request.urlopen(req, timeout=timeout_s)
-            return None
-        except urllib.error.HTTPError:
-            return None
-        except Exception:
-            return host
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(
+                    f"https://{host}/", method="HEAD",
+                    headers={"User-Agent": "Mozilla/5.0"})
+                urllib.request.urlopen(req, timeout=timeout_s)
+                return None
+            except urllib.error.HTTPError:
+                return None
+            except Exception:
+                if attempt < 2:
+                    time.sleep(2.0 * (attempt + 1))
+        return host
 
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=max(1, len(hosts))) as pool:
