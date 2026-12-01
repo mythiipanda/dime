@@ -1,3 +1,4 @@
+import math
 import re as _re
 from datetime import date as _date, datetime as _dt
 from typing import Any
@@ -108,8 +109,17 @@ def waiver_dead_money(salary: int | float, guaranteed: int | float | None,
                       years_remaining: int | None, stretch: bool = False,
                       future_years_remaining: int | None = None,
                       waiver_window: str = "pre_sep1") -> dict[str, Any]:
-    salary_amount = max(0, int(round(float(salary or 0))))
-    guaranteed_amount = float(salary_amount if guaranteed is None else max(0.0, float(guaranteed)))
+    try:
+        salary_amount = max(0, int(round(float(salary or 0))))
+    except (OverflowError, ValueError):
+        salary_amount = 0
+    try:
+        guaranteed_raw = float(guaranteed) if guaranteed is not None else None
+    except (TypeError, ValueError):
+        guaranteed_raw = None
+    if guaranteed_raw is not None and not math.isfinite(guaranteed_raw):
+        guaranteed_raw = None
+    guaranteed_amount = float(salary_amount if guaranteed_raw is None else max(0.0, guaranteed_raw))
     post_september = stretch and waiver_window == "post_sep1"
     years = max(1, int(years_remaining or 1))
     if post_september:
