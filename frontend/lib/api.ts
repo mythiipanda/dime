@@ -417,6 +417,18 @@ function mergeThreads(server: ThreadInfo[]): ThreadInfo[] {
   return merged;
 }
 
+export function rememberCachedThread(thread: string, question: string): void {
+  const cached = loadCachedThreads();
+  const existing = cached.find(item => item.id === thread);
+  const row: ThreadInfo = {
+    id: thread,
+    title: existing?.title || question.slice(0, 90),
+    updated: new Date().toISOString(),
+    turns: (existing?.turns ?? 0) + 2,
+  };
+  saveThreads([row, ...cached.filter(item => item.id !== thread)]);
+}
+
 const RUN_DEDUPE_SKEW_MS = 10 * 60 * 1000;
 
 function createdMs(v: unknown): number | null {
