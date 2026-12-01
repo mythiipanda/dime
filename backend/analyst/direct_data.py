@@ -889,7 +889,8 @@ def _hist_year(season: str) -> int:
         return 0
 
 def _compare_season_line(con, pid: int, season: str) -> dict:
-    if "silver_hist_player_seasons" not in _compare_tables(con):
+    tables = _compare_tables(con)
+    if "silver_hist_player_seasons" not in tables:
         return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
     year = _hist_year(season) + 1
     row = con.execute(
@@ -897,10 +898,18 @@ def _compare_season_line(con, pid: int, season: str) -> dict:
                   fg_pct, fg3_pct, ft_pct, ts_pct, efg_pct, usg_pct, off_rating, def_rating, net_rating
            FROM silver_hist_player_seasons WHERE player_id = ? AND season = ? LIMIT 1""",
         [pid, year]).fetchone()
-    if not row:
-        return {"ok": False, "error": f"no season line for {season}", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
     keys = ["season", "age", "team", "gp", "mpg", "ppg", "rpg", "apg", "spg", "bpg", "fg_pct", "fg3_pct", "ft_pct", "ts_pct", "efg_pct", "usg_pct", "off_rating", "def_rating", "net_rating"]
-    return {"ok": True, "row": dict(zip(keys, row)), "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+    if row:
+        return {"ok": True, "row": dict(zip(keys, row)), "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+    if "silver_player_season" in tables:
+        current = con.execute(
+            """SELECT AGE, TEAM, GP, MPG, PPG, RPG, APG, SPG, BPG, FG_PCT, FG3_PCT, FT_PCT, TS_PCT
+               FROM silver_player_season WHERE PLAYER_ID = ? AND _season = ? LIMIT 1""",
+            [pid, season]).fetchone()
+        if current:
+            values = [year, *current, None, None, None, None, None]
+            return {"ok": True, "row": dict(zip(keys, values)), "provenance": {"table": "silver_player_season", "as_of": _compare_as_of(con, "silver_player_season")}}
+    return {"ok": False, "error": f"no season line for {season}", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
 
 def _compare_impact(con, pid: int, season: str, name: str = "") -> dict:
     if "silver_raptor_player" not in _compare_tables(con):
@@ -958,10 +967,11 @@ def _compare_zones(con, pid: int, season: str) -> dict:
 def _compare_contract(con, pid: int, name: str) -> dict:
     if "silver_cap_players" not in _compare_tables(con):
         return {"ok": False, "error": "silver_cap_players not in warehouse"}
+    from shared.contracts import player_name_key_sql
     cite = {"table": "silver_cap_players", "as_of": _compare_as_of(con, "silver_cap_players")}
     row = con.execute(
-        """SELECT team, salary, contract_type, guaranteed, player_option, team_option
-           FROM silver_cap_players WHERE lower(player) = lower(?) ORDER BY _season DESC LIMIT 1""",
+        f"""SELECT team, salary, contract_type, guaranteed, player_option, team_option
+           FROM silver_cap_players WHERE {player_name_key_sql('player')} = {player_name_key_sql('?')} ORDER BY _season DESC LIMIT 1""",
         [name]).fetchone()
     if not row:
         return {"ok": False, "error": "no cap row for player", "provenance": cite}
@@ -971,17 +981,31 @@ def _compare_contract(con, pid: int, name: str) -> dict:
             "provenance": cite}
 
 def _compare_arc(con, pid: int) -> dict:
-    if "silver_hist_player_seasons" not in _compare_tables(con):
+    tables = _compare_tables(con)
+    if "silver_hist_player_seasons" not in tables:
         return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
     rows = con.execute(
         """SELECT season, age, gp, pts, ts_pct, usg_pct FROM silver_hist_player_seasons
            WHERE player_id = ? ORDER BY season""", [pid]).fetchall()
     if not rows:
         return {"ok": False, "error": "no career rows", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
-    return {"ok": True,
-            "rows": [{"season": int(r[0]), "age": float(r[1]) if r[1] is not None else None, "gp": int(r[2]),
-                      "pts": float(r[3]), "ts_pct": float(r[4]), "usg_pct": float(r[5])} for r in rows],
-            "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+    arc = [{"season": int(r[0]), "age": float(r[1]) if r[1] is not None else None, "gp": int(r[2]),
+            "pts": float(r[3]), "ts_pct": float(r[4]) if r[4] is not None else None, "usg_pct": float(r[5]) if r[5] is not None else None} for r in rows]
+    if "silver_player_season" in tables:
+        current_rows = con.execute(
+            """SELECT _season, AGE, GP, PPG, TS_PCT FROM silver_player_season
+               WHERE PLAYER_ID = ? ORDER BY _season""", [pid]).fetchall()
+        seen = {row["season"] for row in arc}
+        for season, age, gp, pts, ts_pct in current_rows:
+            end_year = _hist_year(str(season)) + 1
+            if end_year in seen:
+                continue
+            arc.append({"season": end_year, "age": float(age) if age is not None else None, "gp": int(gp or 0),
+                        "pts": float(pts) if pts is not None else None, "ts_pct": float(ts_pct) if ts_pct is not None else None, "usg_pct": None})
+        arc.sort(key=lambda row: row["season"])
+    provenance_table = "silver_hist_player_seasons + silver_player_season" if "silver_player_season" in tables else "silver_hist_player_seasons"
+    return {"ok": True, "rows": arc,
+            "provenance": {"table": provenance_table, "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
 
 @tool(description='Warehouse-backed half-court shot chart for one player or team with season, playoff and opponent filters.')
 def product_shot_chart(player: str = '', team: str = '', season: str = '2025-26', playoffs: bool = False, opponent: str = '') -> dict:

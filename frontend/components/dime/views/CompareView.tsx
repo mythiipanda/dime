@@ -19,7 +19,7 @@ const PICKS_KEY = "dime_compare_v1";
 const DEFAULT_SEASON = "2025-26";
 const money = (v: number) => `$${(v / 1_000_000).toFixed(1)}M`;
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
-const seasonLabel = (year: number) => `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
+const seasonLabel = (endYear: number) => `${endYear - 1}-${String(endYear % 100).padStart(2, "0")}`;
 
 type Cite = { table?: string; as_of?: string | null };
 type Block<T> = { ok?: boolean; error?: string; provenance?: Cite } & T;
@@ -192,12 +192,17 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
     { key: "net_rating", label: "Net", fmt: v => `${v > 0 ? "+" : ""}${v.toFixed(1)}` },
   ];
 
+  const metricValue = (player: ComparePlayer, metric: { key: keyof SeasonLine; fmt: (v: number) => string }) => {
+    const value = player.season_line.row?.[metric.key];
+    return value == null ? "-" : metric.fmt(Number(value));
+  };
+
   const pinArtifact = (): DimeArtifact => ({
     kind: "table",
     title: `Player comparison · ${players.map(player => player.name).join(" vs ")}`,
     columns: [{ key: "metric", label: "metric" }, ...players.map(player => ({ key: `p${player.player_id}`, label: `${player.name} (${player.season})` }))],
     rows: [
-      ...metrics.map(metric => [metric.label, ...players.map(player => player.season_line.row ? metric.fmt(Number(player.season_line.row?.[metric.key] ?? 0)) : "-")]),
+      ...metrics.map(metric => [metric.label, ...players.map(player => metricValue(player, metric))]),
       ["raptor", ...players.map(player => player.impact.raptor_total != null ? player.impact.raptor_total.toFixed(1) : "-")],
       ["impact rank", ...players.map(player => player.impact.rank != null ? `${player.impact.rank}/${player.impact.of}` : "-")],
       ["war", ...players.map(player => player.impact.war_total != null ? player.impact.war_total.toFixed(1) : "-")],
@@ -215,7 +220,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       meta: players.map(player => `${player.name} · ${player.season}`),
       table: {
         columns: ["Metric", ...players.map(player => player.name)],
-        rows: metrics.map(metric => [metric.label, ...players.map(player => player.season_line.row ? metric.fmt(Number(player.season_line.row?.[metric.key] ?? 0)) : "-")]),
+        rows: metrics.map(metric => [metric.label, ...players.map(player => metricValue(player, metric))]),
       },
       lines: lineCite ? [`${provenanceLine(lineCite.table, lineCite.as_of)}`] : [],
     });
@@ -366,7 +371,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   {metrics.map(metric => (
                     <tr key={metric.key}>
                       <td className="py-2 text-ink-2">{metric.label}</td>
-                      {players.map(player => <td key={player.player_id} className="py-2 text-right tabular-nums">{player.season_line.row ? metric.fmt(Number(player.season_line.row[metric.key])) : "-"}</td>)}
+                      {players.map(player => <td key={player.player_id} className="py-2 text-right tabular-nums">{metricValue(player, metric)}</td>)}
                     </tr>
                   ))}
                 </tbody>
