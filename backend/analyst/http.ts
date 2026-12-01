@@ -94,6 +94,15 @@ function seasonParam(url: URL, fallback: string) {
         throw new HttpError(422, [validationDetail("season_format", ["query", "season"], "season must match YYYY-YY (e.g. 2025-26)", raw)]);
     return raw.trim();
 }
+function draftClassParam(url: URL) {
+    const raw = url.searchParams.get("class_year") ?? url.searchParams.get("draft_year") ?? "";
+    if (!raw)
+        return "";
+    const value = raw.trim();
+    if (!/^\d{4}$/.test(value))
+        throw new HttpError(422, [validationDetail("draft_class_format", ["query", "class_year"], "class_year must be a four-digit draft year", raw)]);
+    return value;
+}
 function enabled(env: NodeJS.ProcessEnv) {
     const mode = (env.DIME_RUNTIME_V2 ?? "").trim().toLowerCase();
     if (!["", "on", "off", "shadow", "action_loop"].includes(mode))
@@ -731,7 +740,12 @@ export function createProductServer(options: {
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("GET", /^\/api\/draft$/, async ({ res, url }) => {
-        const result = await data.call("product_draft", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: seasonParam(url, "") });
+        const result = await data.call("product_draft", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: draftClassParam(url) });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("GET", /^\/api\/draft\/prospects$/, async ({ res, url }) => {
+        const players = (url.searchParams.get("players") ?? "").trim().slice(0, 500);
+        const result = await data.call("product_prospect_compare", { prospect_names: players, draft_year: draftClassParam(url) });
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("GET", /^\/api\/debate-card$/, async ({ res, url }) => {
