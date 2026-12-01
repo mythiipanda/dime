@@ -460,7 +460,11 @@
     {
       "name": "get_trade_legality",
       "namespace": "cba",
-      "schema_description": "Full CBA trade legality verdict for a proposed multi-team deal: salary matching tiers, apron aggregation bans, post-trade hard caps, typed TPE use restrictions, cash bans, sign-and-trade term validation, year-grain pick ownership, and Stepien pick rules. Pick ownership limitations: protection/swap reconciliation and pooled/conditional picks are not modeled; same-year multiple firsts are validated only at year grain because the leg input does not identify the original team of a same-year first. Sign-and-trade first-season full guarantee required by 2023 CBA Art. VII sec. 8(e)(1) is not validated; prior-team/preseason eligibility is not modeled; option-year treatment is unsupported. Payroll/apron values are a salary-ledger proxy for exact Apron Team Salary, so apron and hard-cap conclusions are screening estimates near either apron. Rows expose the inferred least-restrictive simultaneous matching structure and whether expanded matching is required."
+      "schema_description": "Full CBA trade legality verdict for multi-team deals: salary matching, apron aggregation and hard caps, TPEs, cash, sign-and-trade terms, year-grain pick ownership, and Stepien rules. Payroll and apron values are salary-ledger proxies, so conclusions near either apron are screening estimates. Rows expose the inferred least-restrictive simultaneous matching structure.",
+      "params": {
+        "player_trade_terms": "Optional JSON array declaring per-player edge inputs with keys player, trade_kicker_amount, signed_as_free_agent, signed_date, acquired_via_exception, acquired_date. Player must exactly match one outgoing leg player; flags require their dates.",
+        "cash_ledger": "Optional JSON array of prior same-league-year cash totals with keys team, sent, received for each trade party; omitted teams count as zero."
+      }
     },
     {
       "name": "get_trade_value",

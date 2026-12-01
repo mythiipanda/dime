@@ -180,3 +180,31 @@ def test_multi_player_outgoing_does_not_create_one_netted_tpe(monkeypatch, tmp_p
     assert out["ok"] is True
     bos = next(row for row in out["rows"] if row["team"] == "BOS")
     assert bos["tpe_creation"] is None
+
+
+def test_public_trade_legality_wrapper_exposes_and_forwards_edge_inputs(monkeypatch):
+    import shared.tools.league as league_tools
+    from analyst.tools.cba import register
+    from analyst.tools.common import _execute_tool_bounded
+
+    captured = []
+
+    class CaptureTool:
+        description = "capture"
+
+        def invoke(self, args):
+            captured.append(args)
+            return {"tool": "get_trade_legality", "ok": True, "rows": [], "columns": []}
+
+    monkeypatch.setattr(league_tools, "get_trade_legality", CaptureTool())
+    tool = register()["get_trade_legality"]
+    assert {"player_trade_terms", "cash_ledger"}.issubset(tool.args_schema.model_fields)
+    result = asyncio.run(_execute_tool_bounded(
+        {"get_trade_legality": tool}, "get_trade_legality", {
+            "legs": "[]",
+            "player_trade_terms": "terms-json",
+            "cash_ledger": "ledger-json",
+        }))
+    assert result["ok"] is True
+    assert captured[0]["player_trade_terms"] == "terms-json"
+    assert captured[0]["cash_ledger"] == "ledger-json"
