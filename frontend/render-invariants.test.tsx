@@ -11,6 +11,7 @@ import { StreamArtifacts } from "./components/site/harness/ArtifactsView";
 import { SharedRankedBoardView } from "./components/dime/views/SharedRankedBoardView";
 import { SharedFrame, SharedScenarioView, SharedTradeView } from "./components/dime/views/SharedScenarioView";
 import { ComposerSections } from "./components/dime/ComposerSections";
+process.env.DIME_REPLAY_PACE_MS = "0";
 
 const NEVER_RENDER: { name: string; pattern: RegExp }[] = [
   { name: "object ids", pattern: /\bobj-[0-9a-f]{8,}\b/ },

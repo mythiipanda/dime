@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { replayName, replayStream } from "./replay";
 import { DimeStream } from "./dime-stream";
 import { loadChatRuns } from "./chat-persistence";
+process.env.DIME_REPLAY_PACE_MS = "0";
 
 test("saved runs without snapshots restore follow-up suggestions through DimeStream", async () => {
   const previous = globalThis.fetch;
