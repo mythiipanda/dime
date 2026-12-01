@@ -24,7 +24,7 @@ export function SharedNotebookView({ object, token }: { object: SharedNotebookOb
             <div className="border-b border-line bg-inset px-3 py-2 text-meta font-bold text-ink-2">Cell {index + 1} · {cell.kind === "sql" ? "SQL" : "Ask"}</div>
             <div className="grid gap-4 p-4">
               {cell.kind === "sql" ? (
-                <pre className="overflow-x-auto rounded-[var(--radius-control)] border border-line bg-inset p-3 font-[ui-monospace,SFMono-Regular,Menlo,Consolas,monospace] text-meta leading-6 text-ink">{cell.source}</pre>
+                <pre className="overflow-x-auto rounded-[var(--radius-control)] border border-line bg-inset p-3 font-sql text-meta leading-6 text-ink">{cell.source}</pre>
               ) : (
                 <p className="text-ui font-bold text-ink">{cell.source}</p>
               )}

@@ -124,7 +124,7 @@ PORT=8910 CORS_ALLOWED_ORIGINS=http://localhost:3173,http://127.0.0.1:3173 \
 NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8910 npm run dev -- --port 3173
 ```
 
-Frontend contributors: read the [Dime design system](frontend/DESIGN_SYSTEM.md).
+Frontend contributors: read the [Dime design system](DESIGN.md).
 The live component reference is available at `/design-system`.
 
 ## Data
