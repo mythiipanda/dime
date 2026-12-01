@@ -1547,6 +1547,9 @@ def check_invariants(warehouse: Path,
             for t in present
         }
 
+        from shared.player_key_joins import check_join_coverage
+        problems.extend(check_join_coverage(con))
+
         def cols_of(table: str) -> set[str]:
             return table_cols.get(table, set())
 
