@@ -13,6 +13,27 @@ BLOWOUT_SHARE_FLAG = 0.5
 
 _ALL_ROWS = 100_000
 
+import math as _math
+
+
+_PLAUSIBLE_LO = 50.0
+_PLAUSIBLE_HI = 160.0
+
+
+def _ratings_plausible(ratings: dict) -> bool:
+    off = ratings.get("OFF_RATING")
+    deff = ratings.get("DEF_RATING")
+    if off is None or deff is None:
+        return False
+    try:
+        off_f, def_f = float(off), float(deff)
+    except (TypeError, ValueError):
+        return False
+    if not (_math.isfinite(off_f) and _math.isfinite(def_f)):
+        return False
+    return _PLAUSIBLE_LO <= off_f <= _PLAUSIBLE_HI and _PLAUSIBLE_LO <= def_f <= _PLAUSIBLE_HI
+
+
 def _ratings(pf: float, off_poss: int, pa: float,
             def_poss: int) -> dict[str, float]:
     if off_poss <= 0 or def_poss <= 0:
@@ -84,7 +105,7 @@ def _best_net_unit(units: list[dict[str, Any]],
     if not eligible:
         return None
     return max(eligible,
-               key=lambda u: (u.get("NET_RATING", 0.0),
+               key=lambda u: (u.get("NET_RATING") if isinstance(u.get("NET_RATING"), (int, float)) else float("-inf"),
                               u.get("poss", 0)))
 
 _POSSESSION_AGGS_SQL = (
@@ -268,6 +289,12 @@ def get_lineup_stats(
         else:
             ratings = _ratings(pf, off_poss, pa, def_poss)
             rating_basis = "minute-estimated fallback"
+            if not _ratings_plausible(ratings):
+                ratings = {"OFF_RATING": None, "DEF_RATING": None, "NET_RATING": None}
+                flags.append(
+                    "ratings-withheld: minute-estimated fallback produced "
+                    "per-100 ratings outside the plausible band; the upstream "
+                    "counting stats do not reconcile with estimated possessions")
         units.append({
             "GROUP_NAME": name, "EST_MIN": est_min, "GP": r.get("GP"),
             "poss": poss, "off_poss": off_poss, "def_poss": def_poss,
