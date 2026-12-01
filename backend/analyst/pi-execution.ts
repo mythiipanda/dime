@@ -61,7 +61,7 @@ export function narratesSubmitAnswer(text: string): boolean {
 export function codemodeStoreSnapshot(branch: ReadonlyArray<{ type: string }>): Record<string, unknown> {
     const store = new Map<string, unknown>();
     for (const entry of branch) {
-        if (entry.type !== "custom")
+        if (!entry || typeof entry !== "object" || entry.type !== "custom")
             continue;
         const custom = entry as { customType?: string; data?: unknown };
         if (custom.customType !== CODEMODE_STORE_ENTRY_TYPE)
