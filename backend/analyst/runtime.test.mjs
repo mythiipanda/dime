@@ -92,6 +92,7 @@ async function fixture(name, code, tools) {
   assert(session.systemPrompt.includes("the running answer lives in the store.blocks draft"));
   assert(session.systemPrompt.includes("never a per-season or per-team fanout"));
   assert(session.systemPrompt.includes("silver_hist_player_seasons"));
+  assert(session.systemPrompt.includes("resolve references such as 'these teams', 'both players', or 'the top two' from prior results before querying"));
   return { session, requests };
 }
 
