@@ -2,6 +2,7 @@ import { cache } from "react";
 import type { ScenarioMove } from "./capsheet-fixture";
 import type { ProjectionResponse } from "./planner";
 import type { Board, BoardMetric, BoardFill } from "./boards";
+import { evaluateComparisonBoard, isComparisonBoardPayload, type ComparisonBoardPayload, type ComparisonEvaluation } from "./comparison-boards";
 
 export type SharedObject = {
   kind: string;
@@ -119,6 +120,19 @@ export function captureDisclosureText(object: { pinned?: boolean; pinned_at?: st
   return `captured ${date}${object.newer_exists ? " · the author has continued editing since this capture" : ""}${object.warehouse_moved ? " · the warehouse has been updated since this capture; the figures are the capture's, not current" : ""}`;
 }
 
+
+export type SharedComparisonBoardObject = {
+  kind: string;
+  title: string;
+  payload: ComparisonBoardPayload;
+  schema_version: number;
+  updated_at: string;
+  archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+};
+
 export type SharedReportSection =
   | { kind: "text"; heading?: string; body: string; authored?: "agent" }
   | { kind: "pin"; object_id: string; note?: string; status?: "ok" | "missing" | "archived"; captured?: { object_id: string; kind: string; title: string; payload: Record<string, unknown>; captured_at: string; archived?: boolean } };
@@ -147,6 +161,7 @@ export type SharedScenarioState =
   | { status: "ok-thread"; object: SharedThreadObject; transcript: TranscriptEntry[] }
   | { status: "ok-board"; object: SharedBoardObject; board: Board | null; metrics: BoardMetric[]; pins: SharedBoardPin[] }
   | { status: "ok-ranked-board"; object: SharedRankedBoardObject }
+  | { status: "ok-comparison-board"; object: SharedComparisonBoardObject; evaluation: ComparisonEvaluation | null }
   | { status: "ok-artifact"; object: SharedArtifactObject; artifact: Record<string, unknown> | null; evidence: SharedArtifactEvidence[]; captured_at: string | null; unavailable: boolean }
   | { status: "archived"; object: { kind: string; title: string } }
   | { status: "not_found" }
@@ -348,6 +363,29 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
       evaluation = null;
     }
     return { status: "ok-trade", object, evaluation };
+  }
+
+  if (envelope.kind === "comparison_board") {
+    if (!isComparisonBoardPayload(envelope.payload)) return { status: "unavailable" };
+    const bodyComparison = envelope as unknown as Record<string, unknown>;
+    const object: SharedComparisonBoardObject = {
+      kind: envelope.kind,
+      title: envelope.title,
+      payload: envelope.payload,
+      schema_version: typeof bodyComparison.schema_version === "number" ? bodyComparison.schema_version : 1,
+      updated_at: envelope.updated_at,
+      archived: envelope.archived,
+      ...(bodyComparison.pinned === true ? { pinned: true } : {}),
+      ...(typeof bodyComparison.pinned_at === "string" ? { pinned_at: bodyComparison.pinned_at } : {}),
+      ...(bodyComparison.newer_exists === true ? { newer_exists: true } : {}),
+    };
+    let evaluation: ComparisonEvaluation | null = null;
+    try {
+      evaluation = await evaluateComparisonBoard(object.payload);
+    } catch {
+      evaluation = null;
+    }
+    return { status: "ok-comparison-board", object, evaluation };
   }
 
   if (envelope.kind === "thread_grant") {

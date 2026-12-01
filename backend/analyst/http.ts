@@ -8,6 +8,7 @@ import { validationDetails, validationDetail } from "./http-validation.js";
 import { createAnalyst, analystRequestSchema, backendRoot, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
 import { ObjectStore, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
+import { comparisonBoardPayloadSchema } from "./object-payloads.js";
 import { namespacedOwner } from "./product-store.js";
 import { providerPolicy } from "./providers.js";
 import { objectValue, sourceResult } from "./python-tools.js";
@@ -496,8 +497,8 @@ export function createProductServer(options: {
             throw new HttpError(404, "object not found");
         if (source.archived)
             throw new HttpError(410, "object archived");
-        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board" && source.kind !== "artifact_ref")
-            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects — fork covers analytical artifacts, cap scenarios, trade constructions, reports and ranked boards`, source.kind)]);
+        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board" && source.kind !== "artifact_ref" && source.kind !== "comparison_board")
+            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects — fork covers analytical artifacts, cap scenarios, trade constructions, reports, ranked boards and comparison boards`, source.kind)]);
         const created = objects.fork(source, objectOwner(req));
         const copy = objects.get(created.object_id);
         if (!copy)
@@ -803,6 +804,20 @@ export function createProductServer(options: {
     });
     route("GET", /^\/api\/movers$/, async ({ res, url }) => json(res, await data.call("product_movers", { season: seasonParam(url, "2025-26"), days: integer(url, "days", 7, 1, 30) })));
     route("GET", /^\/api\/briefing$/, async ({ res, url }) => json(res, await data.call("product_briefing", { season: seasonParam(url, "2025-26") })));
+    route("POST", /^\/api\/comparison-boards\/evaluate$/, async ({ req, res }) => {
+        const payload = parseBody(comparisonBoardPayloadSchema, await body(req));
+        const result = await data.call("product_comparison_board_evaluate", { payload });
+        json(res, result, result.ok === false ? (result.status === 422 ? 422 : 503) : 200);
+    });
+    route("GET", /^\/api\/lineups\/search$/, async ({ res, url }) => {
+        const result = await data.call("product_lineup_search", {
+            query: (url.searchParams.get("query") ?? "").slice(0, 120),
+            season: seasonParam(url, "2025-26"),
+            team: (url.searchParams.get("team") ?? "").slice(0, 4),
+            limit: integer(url, "limit", 8, 1, 20),
+        });
+        json(res, result, result.ok === false ? (result.status === 422 ? 422 : 503) : 200);
+    });
     route("GET", /^\/api\/compare$/, async ({ res, url }) => {
         const result = await data.call("product_compare", { players: url.searchParams.get("players") ?? "", season: seasonParam(url, "2025-26") });
         json(res, result, result.ok === false ? 422 : 200);
