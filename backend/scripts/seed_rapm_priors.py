@@ -13,19 +13,35 @@ from sklearn.linear_model import RidgeCV
 OFF = [f"off_player_{i}" for i in range(1, 6)]
 DEF = [f"def_player_{i}" for i in range(1, 6)]
 
-PRIOR_SEASONS = {2022: "2021-22", 2023: "2022-23",
-                 2024: "2023-24", 2025: "2024-25"}
+FIRST_PRIOR_END_YEAR = 2022
 ALPHAS = [500, 1000, 2000, 4000]
 MIN_POSS = 500
 MIN_ROWS = 100
 
+def completed_season_label() -> str:
+    from datetime import date
+    from shared.tools._core import completed_season_for_date
+    return completed_season_for_date(date.today())
+
+def end_year_of(season: str) -> int:
+    return int(season[:4]) + 1
+
+def label_for_end_year(end_year: int) -> str:
+    return f"{int(end_year) - 1}-{str(int(end_year))[2:]}"
+
+def prior_end_years() -> list[int]:
+    return list(range(FIRST_PRIOR_END_YEAR,
+                      end_year_of(completed_season_label()) + 1))
+
 def season_label(end_year: int) -> str:
-    if int(end_year) == 2026:
-        raise ValueError("end-year 2026 (2025-26) is the live season, never a prior")
-    try:
-        return PRIOR_SEASONS[int(end_year)]
-    except KeyError:
-        raise ValueError(f"prior end-year must be one of {sorted(PRIOR_SEASONS)}")
+    latest = end_year_of(completed_season_label())
+    if int(end_year) > latest:
+        raise ValueError(
+            f"end-year {end_year} ({label_for_end_year(end_year)}) is the live "
+            "or a future season, never a prior")
+    if int(end_year) < FIRST_PRIOR_END_YEAR:
+        raise ValueError(f"prior end-year must be >= {FIRST_PRIOR_END_YEAR}")
+    return label_for_end_year(end_year)
 
 def build_matrix(stints: pl.DataFrame):
     players = sorted({str(v) for c in OFF + DEF
@@ -60,8 +76,8 @@ def fit_ridge(X, y):
 
 def compute_season_rapm(stints: pl.DataFrame, season: str,
                         min_poss: int = MIN_POSS) -> pl.DataFrame:
-    if season == "2025-26":
-        raise ValueError("2025-26 is the live season, never a prior")
+    if end_year_of(season) > end_year_of(completed_season_label()):
+        raise ValueError(f"{season} is the live or a future season, never a prior")
     X, y, players, counts = build_matrix(stints)
     coef, _ = fit_ridge(X, y)
     try:
@@ -100,18 +116,36 @@ def seed_season(season: str, min_poss: int = MIN_POSS) -> int:
     res = FetchResult(frame=frame, meta=FetchMeta(source="rapm-prior", season=season))
     return store.save_frame("silver_rapm_prior", res, entity=f"season:{season}")
 
+def seeded_seasons() -> set[str]:
+    from shared import store
+    con = store.connect()
+    try:
+        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        if "silver_rapm_prior" not in tables:
+            return set()
+        return {r[0] for r in con.execute(
+            "SELECT DISTINCT _season FROM silver_rapm_prior").fetchall()}
+    finally:
+        con.close()
+
 def main() -> None:
     args = argparse.ArgumentParser()
     args.add_argument("--end-years", type=int, nargs="*",
-                      default=sorted(PRIOR_SEASONS))
+                      default=None)
     args.add_argument("--min-poss", type=int, default=MIN_POSS)
+    args.add_argument("--force", action="store_true")
     args.add_argument("--self-check", action="store_true")
     ns = args.parse_args()
     if ns.self_check:
         _self_check()
         return
-    for end_year in ns.end_years:
+    end_years = ns.end_years if ns.end_years else prior_end_years()
+    have = set() if ns.force else seeded_seasons()
+    for end_year in end_years:
         season = season_label(end_year)
+        if season in have:
+            print(f"prior {season}: already seeded, skipping")
+            continue
         n = seed_season(season, ns.min_poss)
         print(f"seeded prior {season}: {n} players")
 
