@@ -149,6 +149,7 @@
     "region": "Search region code, e.g. 'us-en'. Default: {d}.",
     "safesearch": "'on', 'moderate', or 'off'. Default: {d}.",
     "players": "Comma-separated player full names to compare.",
+    "prospect_names": "Comma-separated full prospect names to compare, two to four entries.",
     "benchmark_team": "Optional comparison team for the value-contract audit (adds benchmark rows and summary deltas).",
     "legs": "JSON array of trade legs: [{'from','to','players','picks'}], players as comma-separated names or array, picks as [{'year','round','swap','protection'}]. Outgoing first-round picks are duplicate-checked and validated at year grain against silver_future_picks when seeded; protection/swap reconciliation and pooled/conditional picks are not modeled; same-year multiple firsts are validated only at year grain because the leg input does not identify the original team of a same-year first.",
     "sign_and_trade": "JSON object for a sign-and-trade piece: {'player','new_salary','years'}; new_salary and years must be positive integers. The CBA term must be 3-4 seasons; first-season full guarantee required by 2023 CBA Art. VII sec. 8(e)(1) is not validated; prior-team and preseason eligibility are not modeled; years is treated as total declared seasons; non-option seasons cannot be distinguished, so option-year treatment is unsupported.",

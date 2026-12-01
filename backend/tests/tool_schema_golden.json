@@ -5486,6 +5486,31 @@
         "type": "object"
       }
     },
+    "product_prospect_compare": {
+      "name": "product_prospect_compare",
+      "description": "Compare two to four draft prospects across boards, college production, pick-slot history, and combine measurables.",
+      "args_schema": {
+        "description": "Compare two to four draft prospects across boards, college production, pick-slot history, and combine measurables.",
+        "properties": {
+          "prospect_names": {
+            "description": "Comma-separated full prospect names to compare, two to four entries.",
+            "title": "Prospect Names",
+            "type": "string"
+          },
+          "draft_year": {
+            "default": "",
+            "description": "Draft class year, e.g. '2027'. Default: .",
+            "title": "Draft Year",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prospect_names"
+        ],
+        "title": "product_prospect_compare",
+        "type": "object"
+      }
+    },
     "product_matchups": {
       "name": "product_matchups",
       "description": "Read the live matchups slate: next game-date games with team ratings, form, and injuries.",
