@@ -1,3 +1,4 @@
+import "./test-dom";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -136,7 +137,7 @@ test("PromptBar has a real ellipsis, clean model labels and disabled unavailable
   try {
     await act(async () => root.render(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "nvidia:bolt", label: "Nemotron Bolt", available: true }, { id: "gemini:flash", label: "Gemini Flash", available: false }]} model="nvidia:bolt" onModelChange={() => {}} onRetry={() => {}} />));
     await act(async () => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Choose model")!.click());
-    const rows = [...host.querySelectorAll("[role=option]")];
+    const rows = [...document.querySelectorAll("[role=option]")];
     assert.equal(rows.length, 2);
     assert.match(rows[1].textContent!, /Gemini Flash/);
     assert.match(rows[1].textContent!, /gemini · unavailable/);
