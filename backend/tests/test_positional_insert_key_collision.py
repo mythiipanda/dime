@@ -17,11 +17,11 @@ def test_contract_overrides_rerun_with_player_key_column(tmp_path):
     con = duckdb.connect(str(wh))
     outcome = co.apply_overrides(con)
     con.close()
-    assert outcome["rows"] == 2
+    assert outcome["rows"] == 3
     con = duckdb.connect(str(wh), read_only=True)
     n = con.execute("SELECT COUNT(*) FROM silver_contract_overrides").fetchone()[0]
     con.close()
-    assert n == 2
+    assert n == 3
 
 
 def test_leaderboard_insert_uses_named_columns():

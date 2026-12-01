@@ -16,8 +16,6 @@ def candidate_tables(con) -> list[tuple[str, str]]:
         if table == "fetch_log":
             continue
         cols = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
-        if "PLAYER_KEY" in cols:
-            continue
         for name_col in PLAYER_NAME_COLUMNS:
             if name_col in cols:
                 out.append((table, name_col))
@@ -31,13 +29,26 @@ def backfill(db_path: str, dry_run: bool = False) -> dict:
     try:
         con.create_function("pkey", normalize_name)
         for table, name_col in candidate_tables(con):
-            rows = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+            cols = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+            has_key = "PLAYER_KEY" in cols
+            if has_key:
+                rows = con.execute(
+                    f'SELECT COUNT(*) FROM "{table}" WHERE PLAYER_KEY IS NULL').fetchone()[0]
+                if not rows:
+                    continue
+            else:
+                rows = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
             if dry_run:
                 report[table] = rows
                 continue
-            con.execute(f'ALTER TABLE "{table}" ADD COLUMN PLAYER_KEY VARCHAR')
-            con.execute(
-                f'UPDATE "{table}" SET PLAYER_KEY = pkey("{name_col}")')
+            if not has_key:
+                con.execute(f'ALTER TABLE "{table}" ADD COLUMN PLAYER_KEY VARCHAR')
+                con.execute(
+                    f'UPDATE "{table}" SET PLAYER_KEY = pkey("{name_col}")')
+            else:
+                con.execute(
+                    f'UPDATE "{table}" SET PLAYER_KEY = pkey("{name_col}") '
+                    'WHERE PLAYER_KEY IS NULL')
             report[table] = rows
             print(f"{table}: {rows} rows keyed via {name_col}", flush=True)
     finally:
