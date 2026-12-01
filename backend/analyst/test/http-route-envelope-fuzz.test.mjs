@@ -238,3 +238,45 @@ test("era-comps numeric params reject non-integers with 422, never NaN passthrou
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+test("parallel mixed requests: no 500s, envelopes hold, server consistent after burst", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const paths = [
+            "/api/cap/sheet?team=BOS",
+            "/api/trade/assets?team=BOS",
+            "/api/cap/sheet?team=garbage💯",
+            "/api/trade/assets?team=",
+            "/api/movers",
+            "/api/cap/sheet?season=not-a-season",
+        ];
+        const burst = [];
+        for (let rep = 0; rep < 8; rep++) {
+            for (const path of paths) {
+                burst.push(fetch(base + path).then(async response => ({
+                    path, status: response.status, text: await response.text(),
+                })));
+            }
+        }
+        const results = await Promise.all(burst);
+        assert.equal(results.length, 48);
+        for (const { path, status, text } of results) {
+            assertEnvelope(status, text, `parallel ${path.slice(0, 40)}`);
+        }
+        const byPath = new Map();
+        for (const { path, status, text } of results) {
+            const key = `${status}:${text.length}`;
+            if (!byPath.has(path)) byPath.set(path, new Set());
+            byPath.get(path).add(key);
+        }
+        for (const [path, variants] of byPath) {
+            assert.equal(variants.size, 1, `${path}: parallel responses diverged across reps: ${[...variants].join(" | ")}`);
+        }
+        const after = await fetch(base + "/api/cap/sheet?team=BOS");
+        assertEnvelope(after.status, await after.text(), "post-burst cap/sheet");
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
