@@ -5,7 +5,8 @@ from langchain_core.tools import tool
 
 from .. import store
 from ..sources import nba_stats
-from ._core import coerce_player_id, coerce_team_id, team_error_message
+from ._core import (coerce_player_id, coerce_team_id, resolve_season,
+                    team_error_message)
 
 _TRACKING_TABLE = "silver_tracking_pt_stats"
 _DEFEND_TABLE = "silver_tracking_pt_defend"
@@ -141,7 +142,9 @@ _DEFEND_COLUMNS = (
 
 def _season_or_default(season: object) -> str:
     text = "" if season is None else str(season).strip()
-    return text or _DEFAULT_SEASON
+    if text:
+        return text
+    return resolve_season(None, table=_TRACKING_TABLE) or _DEFAULT_SEASON
 
 
 def _valid_measures() -> tuple[str, ...]:
