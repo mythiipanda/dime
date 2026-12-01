@@ -201,7 +201,7 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
         {chat.messages.map((message, index) => message.role === "user" ? <UserTurn key={index} text={message.text} /> : <AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} />)}
         {chat.live && <LiveTurn live={chat.live} thread={thread} />}
       </div>
-      <div className="composer-dock">{composer}<p className="mt-2 text-center text-[10px] text-ink-3">Dime can make mistakes. Check the evidence before making a decision.</p></div>
+      <div className="composer-dock">{composer}<p className="mt-2 text-center text-[10px] text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
     </>}
   </div>;
 }

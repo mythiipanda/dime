@@ -168,7 +168,7 @@ function ProvenanceFields({ provenance }: { provenance: DimeProvenance }) {
             ))}
           </span>
         ) : (
-          "none provided"
+          "None provided"
         )}
       </ProvenanceRow>
     </>
@@ -356,7 +356,7 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
           link={share.link}
           copied={share.copied}
           onCopy={copyLink}
-          note="Anyone with this link can view this artifact and its pinned evidence; read-only. Numbers are the capture-time snapshot."
+          note="Anyone with this link can view this artifact and its pinned evidence. The link is read-only, and the numbers stay fixed at capture time."
         />
       )}
       {share.phase === "error" && (

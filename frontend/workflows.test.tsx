@@ -65,8 +65,8 @@ it("fills a workflow, previews its request and runs only when complete", async (
   try {
     await act(async () => root.render(<WorkflowsPanel onRun={(text) => requests.push(text)} />));
     const cards = [...host.querySelectorAll(".workflow-card")];
-    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player evaluation")!.textContent!, /5 sections.*1 input\s*·/);
-    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player comparison")!.textContent!, /6 sections.*2 inputs\s*·/);
+    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player evaluation")!.textContent!, /5 sections.*1 required field\s*·/);
+    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player comparison")!.textContent!, /6 sections.*2 required fields\s*·/);
     assert.match(host.textContent!, /6 workflows/);
     const card = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Opponent scouting report"))!;
     await act(async () => card.click());
@@ -265,7 +265,7 @@ for (const mode of ["available", "empty", "error", "retry", "leave-return"]) it(
     } else {
       assert.equal(requests.length, 0);
       assert.equal(host.querySelector("textarea")!.value, expected);
-      assert.match(host.textContent!, mode === "empty" ? /GEMINI_API_KEY/ : /Models unavailable/);
+      assert.match(host.textContent!, mode === "empty" ? /GEMINI_API_KEY/ : /Retry model loading/);
       assert.equal(host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled, true);
       assert.equal(loadWorkflowDraft(url.searchParams.get("thread")!)!.text, expected);
       await act(async () => root.unmount());
@@ -282,7 +282,7 @@ for (const mode of ["available", "empty", "error", "retry", "leave-return"]) it(
     await act(async () => dom.window.document.querySelector<HTMLButtonElement>('[aria-label="Close command palette"]')!.click());
     if (mode === "retry") {
       modelsFail = false;
-      await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Models unavailable"))!.click());
+      await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Retry model loading"))!.click());
       assert.equal(host.querySelector("textarea")!.value, expected);
       assert.equal(requests.length, 0);
       await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.click());

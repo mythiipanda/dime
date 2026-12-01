@@ -3,7 +3,7 @@ export function unitEmbeddedInline(unit: string | undefined): boolean {
 }
 
 export function formatHeadlineMetric(value: unknown, unit: string | undefined): string {
-  if (value === null || value === undefined) return "—";
+  if (value === null || value === undefined) return "-";
   const num = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(num)) return String(value);
   if (unit && unit.startsWith("$") && unit.length <= 3) {

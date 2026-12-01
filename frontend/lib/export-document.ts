@@ -18,7 +18,7 @@ export type ReportBlock = ExportBlock;
 export type BoardReport = ExportDocument;
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-export const num = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—";
+export const num = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "-";
 
 export function provenanceLines(provenance: DimeProvenance | undefined): string[] {
   if (!provenance) return [];
@@ -37,7 +37,7 @@ function cardBlocks(artifact: DimeArtifact & { playerName?: string; teamName?: s
   if (metrics.length) blocks.push({ heading: artifact.playerName ?? artifact.teamName ?? artifact.title, lines: metrics.map(metric => `${metric.label}: ${num(metric.value)}${metric.unit ? ` ${metric.unit}` : ""}`) });
   for (const section of artifact.sections ?? []) {
     const lines = [
-      ...(section.fields ?? []).map(field => `${field.label}: ${field.value ?? "—"}`),
+      ...(section.fields ?? []).map(field => `${field.label}: ${field.value ?? "-"}`),
       ...(section.metrics ?? []).map(metric => `${metric.label}: ${num(metric.value)}${metric.unit ? ` ${metric.unit}` : ""}`),
       ...provenanceLines(section.provenance),
     ];
@@ -73,7 +73,7 @@ function escapeHtml(text: string): string {
 }
 
 export function exportDocumentMarkdown(report: ExportDocument): string {
-  const out = [`# ${report.title}`, "", `*${report.subtitle} — exported ${day(report.generated)}*`, ""];
+  const out = [`# ${report.title}`, "", `*${report.subtitle} · exported ${day(report.generated)}*`, ""];
   for (const block of report.blocks) {
     out.push(`## ${block.heading}`, "");
     if (block.meta?.length) out.push(`*${block.meta.join(" · ")}*`, "");
@@ -101,5 +101,5 @@ h1{font-size:28px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 6px;border-bott
 .sub,.meta{color:#666;font-size:12px;font-style:italic}ul{margin:8px 0;padding-left:20px}li{font-size:13px;margin:2px 0}
 table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12.5px}th,td{border:1px solid #ddd;padding:5px 8px;text-align:left}th{background:#f5f5f5;font-weight:600}
 @media print{body{margin:0}@page{margin:18mm}}
-</style></head><body><h1>${escapeHtml(report.title)}</h1><p class="sub">${escapeHtml(report.subtitle)} — exported ${escapeHtml(day(report.generated))}</p>${parts}</body></html>`;
+</style></head><body><h1>${escapeHtml(report.title)}</h1><p class="sub">${escapeHtml(report.subtitle)} · exported ${escapeHtml(day(report.generated))}</p>${parts}</body></html>`;
 }

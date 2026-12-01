@@ -303,15 +303,15 @@ function originSentence(provenance: DimeProvenance | undefined): string {
 
 function unverifiedReason(carry: VerificationCarry): string {
   if (carry.verification === "unknown") {
-    return "This run did not report a verification status.";
+    return "This analysis did not report a verification status.";
   }
   if (!carry.gapsReadable) {
-    return "The run reported a pass, but its gap report could not be read.";
+    return "The analysis reported a pass, but its gap report could not be read.";
   }
   if (carry.verifiedClaims === null) {
-    return "The run reported a pass, but not how many claims it checked.";
+    return "The analysis reported a pass, but not how many claims it checked.";
   }
-  return "The run reported a pass, but these numbers are not all from a declared warehouse source.";
+  return "The analysis reported a pass, but these numbers are not all from a declared warehouse source.";
 }
 
 export function verificationDisclosure(
@@ -323,7 +323,7 @@ export function verificationDisclosure(
     return {
       state: "unknown",
       headline: "Verification unknown",
-      detail: `This run did not report whether its numbers were checked. ${origin}`,
+      detail: `This analysis did not report whether its numbers were checked. ${origin}`,
       gaps: [],
     };
   }
@@ -333,7 +333,7 @@ export function verificationDisclosure(
       ? "verified claim count not reported"
       : `${claims} verified claim${claims === 1 ? "" : "s"}`;
   const gapCount = carry.gaps.length;
-  const unreadableText = carry.gapsReadable ? "" : " The run's gap report could not be read.";
+  const unreadableText = carry.gapsReadable ? "" : " The analysis's gap report could not be read.";
   const gapText = gapCount
     ? ` ${gapCount} gap${gapCount === 1 ? "" : "s"} reported.${unreadableText}`
     : unreadableText;

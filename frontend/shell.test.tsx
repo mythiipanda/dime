@@ -119,7 +119,7 @@ test("Library opens a forked durable artifact from the artifact query with human
 
 test("PromptBar has a real ellipsis, clean model labels and disabled unavailable models", async () => {
   const html = renderToStaticMarkup(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "gemini:flash", label: "Gemini Flash", available: false }]} model={null} onModelChange={() => {}} onRetry={() => {}} />);
-  assert.match(html, /basketball decision…/); assert.doesNotMatch(html, /\\u2026/);
+  assert.match(html, /Compare Celtics 5-man lineups/); assert.doesNotMatch(html, /\\u2026/);
   assert.match(html, /aria-label="Choose model"/);
   assert.doesNotMatch(html, /<select/);
   assert.match(html, /disabled=""[^>]*aria-label="Send message"/);

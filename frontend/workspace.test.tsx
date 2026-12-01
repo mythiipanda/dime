@@ -80,7 +80,7 @@ test("Ask explains supported provider keys and prevents form and keyboard sends 
   });
   const enabled = renderToStaticMarkup(<PromptBar {...props} models={[{ id: "gemini:flash", label: "Flash", available: true }]} model="gemini:flash" />);
   assert.doesNotMatch(enabled, /no models are configured/);
-  const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /Models unavailable/); assert.doesNotMatch(error, /no models are configured/);
+  const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /Models are unavailable/); assert.doesNotMatch(error, /no models are configured/);
 });
 
 test("Shots explorer preserves zone data even if shot coordinates are unavailable", async () => {
@@ -221,7 +221,7 @@ test("Compare view renders cited sections for two players", async () => {
     assert.match(host.textContent!, /32\.7/);
     assert.match(host.textContent!, /RAPTOR 8\.4 · #1 of 450 · WAR 17\.2/);
     assert.match(host.textContent!, /no impact row for 2025-26/);
-    assert.match(host.textContent!, /\$52\.0M · contract/);
+    assert.match(host.textContent!, /\$52\.0M · maximum contract/);
     assert.match(host.textContent!, /silver_hist_player_seasons/);
     assert.match(host.textContent!, /silver_shots/);
     assert.match(host.textContent!, /Points per game by age/);

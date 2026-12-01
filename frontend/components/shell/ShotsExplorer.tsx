@@ -6,7 +6,7 @@ import { Button } from "../ds/Button";
 
 type Dataset = { rows: Record<string, unknown>[]; source: string; error: string | null };
 const empty: Dataset = { rows: [], source: "", error: null };
-const cell = (value: unknown) => value == null ? "—" : String(value);
+const cell = (value: unknown) => value == null ? "-" : String(value);
 
 export function ShotsExplorer({ season, initialPlayer = "" }: { season: string; initialPlayer?: string }) {
   const [player, setPlayer] = useState(initialPlayer);
@@ -50,7 +50,7 @@ export function ShotsExplorer({ season, initialPlayer = "" }: { season: string; 
       </>}
       {zones.error ? <p role="status" className="text-[12px] text-ink-3">Zone splits: {zones.error}</p> : <>
         <h4 className="text-[12px] font-medium">Zone splits</h4>
-        {!zones.rows.length ? <p className="text-[12px] text-ink-3">No zone rows returned.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-[12px]"><thead className="border-b border-line text-ink-3"><tr>{["Zone", "FGM", "FGA", "FG%", "Share"].map(label => <th key={label} className="py-2 pr-4 font-normal">{label}</th>)}</tr></thead><tbody>{zones.rows.map((row, index) => <tr key={index} className="border-b border-line"><td className="py-2 pr-4">{cell(row.zone ?? row.ZONE)}</td><td>{cell(row.FGM ?? row.fgm)}</td><td>{cell(row.FGA ?? row.fga)}</td><td>{typeof row.FG_PCT === "number" ? `${(row.FG_PCT * 100).toFixed(1)}%` : "—"}</td><td>{typeof (row.share ?? row.SHARE) === "number" ? `${(Number(row.share ?? row.SHARE) * 100).toFixed(1)}%` : "—"}</td></tr>)}</tbody></table></div>}
+        {!zones.rows.length ? <p className="text-[12px] text-ink-3">No zone rows returned.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-[12px]"><thead className="border-b border-line text-ink-3"><tr>{["Zone", "FGM", "FGA", "FG%", "Share"].map(label => <th key={label} className="py-2 pr-4 font-normal">{label}</th>)}</tr></thead><tbody>{zones.rows.map((row, index) => <tr key={index} className="border-b border-line"><td className="py-2 pr-4">{cell(row.zone ?? row.ZONE)}</td><td>{cell(row.FGM ?? row.fgm)}</td><td>{cell(row.FGA ?? row.fga)}</td><td>{typeof row.FG_PCT === "number" ? `${(row.FG_PCT * 100).toFixed(1)}%` : "-"}</td><td>{typeof (row.share ?? row.SHARE) === "number" ? `${(Number(row.share ?? row.SHARE) * 100).toFixed(1)}%` : "-"}</td></tr>)}</tbody></table></div>}
         <p className="font-mono text-[10px] text-ink-3">Source: {zones.source} · {loadedSeason}</p>
       </>}
     </div>}

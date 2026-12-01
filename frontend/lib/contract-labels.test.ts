@@ -19,11 +19,11 @@ test("already-human labels pass through", () => {
 });
 
 test("unknown machine strings never render raw", () => {
-  assert.equal(contractLabel("nan"), "contract");
-  assert.equal(contractLabel("rookie-maximum-extension"), "contract");
-  assert.equal(contractLabel(""), "contract");
-  assert.equal(contractLabel(null), "contract");
-  assert.equal(contractLabel(undefined), "contract");
+  assert.equal(contractLabel("nan"), "contract type unavailable");
+  assert.equal(contractLabel("rookie-maximum-extension"), "contract type unavailable");
+  assert.equal(contractLabel(""), "contract type unavailable");
+  assert.equal(contractLabel(null), "contract type unavailable");
+  assert.equal(contractLabel(undefined), "contract type unavailable");
 });
 
 test("faTypeLabel humanizes free-agency status enums and never renders raw keys", async () => {
@@ -33,7 +33,7 @@ test("faTypeLabel humanizes free-agency status enums and never renders raw keys"
   assert.equal(faTypeLabel("team_option"), "team option");
   assert.equal(faTypeLabel("player_option"), "player option");
   assert.equal(faTypeLabel("two_way"), "two-way");
-  assert.equal(faTypeLabel("some_future_machine_key"), "free agent");
-  assert.equal(faTypeLabel(""), "free agent");
-  assert.equal(faTypeLabel(null), "free agent");
+  assert.equal(faTypeLabel("some_future_machine_key"), "free-agent type unavailable");
+  assert.equal(faTypeLabel(""), "free-agent type unavailable");
+  assert.equal(faTypeLabel(null), "free-agent type unavailable");
 });

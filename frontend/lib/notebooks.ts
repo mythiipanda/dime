@@ -209,7 +209,7 @@ export function notebookMarkdown(notebook: Notebook): string {
       const result = cell.result;
       if (result?.columns) {
         lines.push(`| ${result.columns.join(" | ")} |`, `| ${result.columns.map(() => "---").join(" | ")} |`);
-        for (const row of sqlResultTable(result, 20)) lines.push(`| ${row.map(v => v === null ? "—" : String(v)).join(" | ")} |`);
+        for (const row of sqlResultTable(result, 20)) lines.push(`| ${row.map(v => v === null ? "-" : String(v)).join(" | ")} |`);
         if ((result.rows ?? []).length > 20) lines.push("", `_${(result.rows ?? []).length - 20} more rows not shown._`);
         lines.push("", `Source: sql_rerun · ran ${day(cell.ran_at)} · ${result.ms ?? "?"}ms${result.capped ? " · row cap applied" : ""}`);
       } else {

@@ -46,13 +46,13 @@ const SOURCE_LABELS: Record<string, string> = {
   get_team_trajectory: "Team trajectory",
   get_ratings: "Team ratings",
   get_rookie_leaders: "Rookie leaderboard",
-  get_cap_ledger: "Salary cap & apron",
+  get_cap_ledger: "Salary cap and apron",
   get_leaders: "Statistical leaders",
   get_lineup_leaders: "Lineup net rating",
   get_playoffs: "Playoff results",
   get_team_leaders: "Team leaders",
-  get_team_compare: "Team compare",
-  get_elo_standings: "ELO standings",
+  get_team_compare: "Team comparison",
+  get_elo_standings: "Elo standings",
   get_draft_board: "Draft board",
   get_combine: "Combine testing",
   get_young_player_usage: "Young player usage",
@@ -87,7 +87,7 @@ const SOURCE_LABELS: Record<string, string> = {
   search_shots: "Shot search",
   get_stint_timeline: "Stint timeline",
   get_possession_log: "Possession log",
-  get_elo: "ELO ratings",
+  get_elo: "Elo ratings",
   get_team_shot_zones: "Team shot zones",
   get_historical_leaders: "Historical leaders",
   get_today: "Today slate",
@@ -99,7 +99,7 @@ const SOURCE_LABELS: Record<string, string> = {
   get_dataset: "Data engine",
   get_dataset_freshness: "Data freshness",
   get_career_arc: "Career arc",
-  run_python: "Python execution",
+  run_python: "Custom calculation",
   get_matchup_preview: "Matchup preview",
   get_matchup_splits: "Matchup splits",
   get_regression_check: "Regression check",
@@ -165,7 +165,7 @@ export default function ArtifactShell({
       </header>
       <div className="min-w-0">{children}</div>
       {footer ? <div className="flex justify-end px-4 pb-3">{footer}</div> : null}
-      <p role="status" className={error ? "px-4 pb-3 text-xs text-red" : "sr-only"}>{error ? "Could not copy. Select the visible data and copy it manually." : copied ? "Data copied." : ""}</p>
+      <p role="status" className={error ? "px-4 pb-3 text-xs text-red" : "sr-only"}>{error ? "Could not copy the data. Select it and copy it manually." : copied ? "Data copied." : ""}</p>
     </Surface>
   );
 }

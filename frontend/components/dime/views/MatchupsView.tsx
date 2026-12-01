@@ -184,7 +184,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
           <span className="font-mono text-[12px] font-normal tabular-nums text-ink-3">{game.home.record}</span>
           {game.away_score != null && game.home_score != null && (
             <span className="ml-2 font-mono text-[13px] tabular-nums text-ink">
-              {game.away_score}–{game.home_score}
+              {game.away_score}-{game.home_score}
             </span>
           )}
         </div>
@@ -204,11 +204,11 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
       <div className="mt-1 space-y-2 border-t border-line pt-3">
         <div className="flex flex-wrap items-center justify-between gap-y-1">
           <span className="text-[12px] text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
-          {game.away.form.length > 0 ? <FormChips form={game.away.form} /> : <span className="text-[12px] text-ink-3">–</span>}
+          {game.away.form.length > 0 ? <FormChips form={game.away.form} /> : <span className="text-[12px] text-ink-3">-</span>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-y-1">
           <span className="text-[12px] text-ink-3">{game.home.abbr} last {game.home.form.length || 10}</span>
-          {game.home.form.length > 0 ? <FormChips form={game.home.form} /> : <span className="text-[12px] text-ink-3">–</span>}
+          {game.home.form.length > 0 ? <FormChips form={game.home.form} /> : <span className="text-[12px] text-ink-3">-</span>}
         </div>
       </div>
 
@@ -377,7 +377,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                       </div>
                       {m.away_score != null && m.home_score != null && (
                         <span className={`font-mono text-[12.5px] tabular-nums ${slateState(m) === "live" ? "font-semibold text-ink" : "text-ink-2"}`}>
-                          {m.away_score}–{m.home_score}
+                          {m.away_score}-{m.home_score}
                         </span>
                       )}
                     </div>

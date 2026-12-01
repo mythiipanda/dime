@@ -14,9 +14,10 @@ import { ForkButton } from "@/components/dime/ForkButton";
 import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
+import { exactnessLabel, restrictionStatusLabel } from "@/lib/contract-labels";
 
 function money(value: number | null | undefined): string {
-  if (value == null) return "–";
+  if (value == null) return "-";
   const sign = value < 0 ? "−" : "";
   return `${sign}$${(Math.abs(value) / 1e6).toFixed(1)}M`;
 }
@@ -31,7 +32,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <a href="/" className="text-[15px] font-semibold tracking-tight text-ink">dime</a>
+        <a href="/" className="text-[15px] font-semibold tracking-tight text-ink">Dime</a>
         <span className="text-[11px] uppercase tracking-[0.08em] text-ink-3">{label ?? "shared cap scenario"}</span>
         <span className="rounded-full border border-line px-2 py-px font-mono text-[9.5px] uppercase tracking-wide text-ink-3">
           read-only
@@ -68,7 +69,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
 const kindNoun: Record<string, string> = { cap_scenario: "scenario", trade_scenario: "trade construction", thread_grant: "analysis thread", board: "board", artifact_ref: "artifact" };
 
 export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_found" | "invalid" | "unsupported" | "unavailable"; kind?: string }) {
-  const noun = kindNoun[kind ?? ""] ?? "object";
+  const noun = kindNoun[kind ?? ""] ?? "item";
   const copy: Record<typeof tone, { title: string; body: string }> = {
     archived: {
       title: `This ${noun} was taken down`,
@@ -80,15 +81,15 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
     },
     invalid: {
       title: "This link is invalid",
-      body: "The share token in this link is malformed. Check that the full link was copied.",
+      body: "The link is incomplete or malformed. Copy the full link and try again.",
     },
     unsupported: {
-      title: "This shared object can't be rendered yet",
-      body: "The link resolves, but this kind of shared object isn't supported by this version of the workbench.",
+      title: "This shared item can't be opened yet",
+      body: "The link resolves, but this kind of shared item is not supported by this version of Dime.",
     },
     unavailable: {
       title: `This ${noun} can't be loaded right now`,
-      body: "The workbench backend isn't reachable. This is usually temporary; try again in a moment.",
+      body: "Dime is unreachable. This is usually temporary. Try again in a moment.",
     },
   };
   const { title, body } = copy[tone];
@@ -154,7 +155,7 @@ export function SharedScenarioView({
                 <p className="text-[12px] font-medium text-ink-2">The stored moves no longer evaluate cleanly:</p>
                 {errors.map((err, i) => (
                   <p key={i} className="mt-1 text-[11.5px] leading-[1.5] text-red">
-                    {typeof err === "string" ? err : `move ${err.move ?? i}: ${err.error ?? "invalid move"}`}
+                    {typeof err === "string" ? err : `Move ${err.move ?? i}: ${err.error ?? "Move unavailable"}`}
                   </p>
                 ))}
               </div>
@@ -172,11 +173,11 @@ export function SharedScenarioView({
               <div className="mt-2 space-y-1 font-mono text-[11px] tabular-nums text-ink-3">
                 {season.lines === null || season.lines === undefined ? (
                   <>
-                    <div className="flex justify-between"><span>cap room</span><span>—</span></div>
-                    <div className="flex justify-between"><span>cap</span><span>—</span></div>
-                    <div className="flex justify-between"><span>tax line</span><span>—</span></div>
-                    <div className="flex justify-between"><span>first apron</span><span>—</span></div>
-                    <div className="flex justify-between"><span>second apron</span><span>—</span></div>
+                    <div className="flex justify-between"><span>cap room</span><span>-</span></div>
+                    <div className="flex justify-between"><span>cap</span><span>-</span></div>
+                    <div className="flex justify-between"><span>tax line</span><span>-</span></div>
+                    <div className="flex justify-between"><span>first apron</span><span>-</span></div>
+                    <div className="flex justify-between"><span>second apron</span><span>-</span></div>
                     {season.coverage_disclosure ? (
                       <p className="pt-1 font-sans text-[11px] leading-[1.5] text-ink-3">{season.coverage_disclosure}</p>
                     ) : null}
@@ -214,7 +215,7 @@ export function SharedScenarioView({
                       <span className="min-w-0 text-ink-2">
                         {effect.detail}
                         {effect.exactness !== "exact" && (
-                          <span className="ml-1.5 rounded-full border border-line px-1.5 py-px font-mono text-[9px] uppercase tracking-wide text-ink-3">{effect.exactness}</span>
+                          <span className="ml-1.5 rounded-full border border-line px-1.5 py-px font-mono text-[9px] uppercase tracking-wide text-ink-3">{exactnessLabel(effect.exactness)}</span>
                         )}
                       </span>
                       <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-3">
@@ -248,7 +249,7 @@ export function SharedScenarioView({
                       title={tpe.note}
                       className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${tpe.status === "active" ? "bg-field text-ink-2" : "bg-field/50 text-ink-3 line-through"}`}
                     >
-                      TPE {money(tpe.amount)} · {tpe.exactness.replace(/_/g, " ")}
+                      TPE {money(tpe.amount)} · {exactnessLabel(tpe.exactness)}
                     </span>
                   ))}
                 </div>
@@ -603,7 +604,7 @@ export function SharedArtifactView({
                 <div className="mt-2 space-y-2">
                   {evidence.map((ev, i) => {
                     const rows = Array.isArray(ev.rows) ? ev.rows : [];
-                    const line = ev.missing ? `Evidence source ${i + 1} — no longer resolvable` : evidenceMetaLine(ev);
+                    const line = ev.missing ? `Evidence source ${i + 1} · no longer resolvable` : evidenceMetaLine(ev);
                     if (ev.missing || rows.length === 0) {
                       return (
                         <p key={i} className="font-mono text-[10.5px] leading-[1.6] text-ink-3">{line}</p>
@@ -701,7 +702,7 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
           ))}
         </ol>
       )}
-      <p className="mt-2.5 font-mono text-[10px] leading-[1.5] text-ink-3">captured {sharedDate(captured.captured_at)}</p>
+      <p className="mt-2.5 font-mono text-[10px] leading-[1.5] text-ink-3">Captured {sharedDate(captured.captured_at)}</p>
     </section>
   );
 }

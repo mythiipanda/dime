@@ -6,7 +6,7 @@ import { formatHeadlineMetric } from "@/lib/metric-format";
 import type { TradeVerdictArtifactPayload, TradeVerdictTeamPayload } from "@/lib/dime-stream";
 
 function money(value: number | undefined): string {
-  return value === undefined ? "—" : formatHeadlineMetric(value, "usd_dollars");
+  return value === undefined ? "-" : formatHeadlineMetric(value, "usd_dollars");
 }
 
 function pickLabel(pick: { year: number; round: number; swap?: boolean; protection?: string }): string {
@@ -17,7 +17,7 @@ function pickLabel(pick: { year: number; round: number; swap?: boolean; protecti
 function assetLine(players: string[], picks: { year: number; round: number; swap?: boolean; protection?: string }[] | undefined): string {
   const parts = [...players];
   if (picks) parts.push(...picks.map(pickLabel));
-  return parts.length ? parts.join(", ") : "—";
+  return parts.length ? parts.join(", ") : "-";
 }
 
 function TeamPanel({ team }: { team: TradeVerdictTeamPayload }) {

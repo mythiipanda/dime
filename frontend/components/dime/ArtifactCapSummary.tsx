@@ -6,7 +6,7 @@ import { formatHeadlineMetric } from "@/lib/metric-format";
 import type { CapSummaryArtifactPayload } from "@/lib/dime-stream";
 
 function money(value: number | undefined): string {
-  return value === undefined ? "—" : formatHeadlineMetric(value, "usd_dollars");
+  return value === undefined ? "-" : formatHeadlineMetric(value, "usd_dollars");
 }
 
 function signedMoney(value: number): string {
