@@ -231,7 +231,7 @@ def _profile_rows(measures: list[str], scope: str, pid: int | None,
 
 @tool(description='Player or team tracking profile: drives, shooting, touches, rebounding, speed.')
 def get_tracking_profile(player: str = "", team: str = "",
-                         season: str = "2025-26",
+                         season: str = "",
                          measure_type: str = "") -> dict[str, Any]:
     season = _season_or_default(season)
     want_player = str(player or "").strip()
@@ -295,7 +295,7 @@ def get_tracking_profile(player: str = "", team: str = "",
 
 @tool(description="One defender's defended-shot profile: frequency and shooter results.")
 def get_defensive_matchups(player: str = "",
-                           season: str = "2025-26") -> dict[str, Any]:
+                           season: str = "") -> dict[str, Any]:
     season = _season_or_default(season)
     want = str(player or "").strip()
     if not want:
