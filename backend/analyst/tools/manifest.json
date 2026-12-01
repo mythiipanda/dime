@@ -213,7 +213,6 @@
       "namespace": "player",
       "schema_description": "Cross-era statistical neighbors for one player season, z-scored within each season (1996-97+).",
       "params": {
-        "players": "Comma-separated list.",
         "start_season": "Pool window start, e.g. '2003-04'.",
         "end_season": "Pool window end, e.g. '2010-11'."
       }
