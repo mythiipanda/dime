@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { join, basename } from "node:path";
 import { Type, type TSchema, type Static } from "typebox";
 import { Value } from "typebox/value";
@@ -62,7 +63,8 @@ async function body(req: IncomingMessage): Promise<unknown> {
         throw new HttpError(422, [validationDetail("json_invalid", loc, "JSON decode error", {}, { error: message })]);
     }
 }
-function json(res: ServerResponse, value: unknown, status = 200) { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)); }
+type GzipTagged = ServerResponse & { dimeGzipOk?: boolean };
+function json(res: ServerResponse, value: unknown, status = 200) { const body = JSON.stringify(value); if ((res as GzipTagged).dimeGzipOk && body.length > 1024) { res.writeHead(status, { "content-type": "application/json", "content-encoding": "gzip" }); res.end(gzipSync(body)); return; } res.writeHead(status, { "content-type": "application/json" }); res.end(body); }
 function identity(url: URL) {
     const owner = (url.searchParams.get("client") ?? "").trim().slice(0, 80), thread = (url.searchParams.get("thread") ?? "").trim().slice(0, 80);
     if (!owner || !thread)
@@ -956,6 +958,7 @@ export function createProductServer(options: {
             if (!found)
                 throw new HttpError(routes.some(route => route.pattern.test(url.pathname)) ? 405 : 404, routes.some(route => route.pattern.test(url.pathname)) ? "Method Not Allowed" : "Not Found");
             const match = found.pattern.exec(url.pathname);
+            (res as GzipTagged).dimeGzipOk = (req.headers["accept-encoding"] ?? "").includes("gzip");
             await found.run({ req, res, url, params: match?.slice(1).map(decodeURIComponent) ?? [] });
         })().catch(error => {
             if (res.headersSent) {
