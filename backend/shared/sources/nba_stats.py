@@ -23,14 +23,36 @@ def _frames(endpoint: Any) -> list[Any]:
 def _t() -> int:
     return settings.default_timeout_seconds
 
+_CAREER_CACHE: dict = {}
+_CAREER_CACHE_LOCK = threading.Lock()
+_CAREER_TTL_S = float(os.environ.get("DIME_CAREER_CACHE_TTL_S", "3600"))
+
+
 def career_totals(player_id: int) -> FetchResult:
     from nba_api.stats.endpoints import PlayerCareerStats
+
+    now = time.time()
+    with _CAREER_CACHE_LOCK:
+        hit = _CAREER_CACHE.get(player_id)
+        if hit is not None and now - hit[0] < _CAREER_TTL_S:
+            return hit[1]
 
     def run() -> pl.DataFrame:
         ep = PlayerCareerStats(player_id=player_id, timeout=_t())
         return _pl(ep.career_totals_regular_season.get_data_frame())
 
-    return safe(SOURCE, "career", run)
+    res = safe(SOURCE, "career", run)
+    if res.ok and res.frame is not None and res.frame.height > 0:
+        with _CAREER_CACHE_LOCK:
+            if len(_CAREER_CACHE) > 512:
+                _CAREER_CACHE.clear()
+            _CAREER_CACHE[player_id] = (now, res)
+    return res
+
+
+def _reset_career_cache_for_tests() -> None:
+    with _CAREER_CACHE_LOCK:
+        _CAREER_CACHE.clear()
 
 def player_gamelog(player_id: int, season: str) -> FetchResult:
     from nba_api.stats.endpoints import PlayerGameLog
