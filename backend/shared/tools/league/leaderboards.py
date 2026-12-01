@@ -271,7 +271,8 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
             )
             for player, team, pts, rank in leaders:
                 con.execute(
-                    "INSERT INTO leaderboard_snapshots VALUES (?,?,?,?,?,?)",
+                    "INSERT INTO leaderboard_snapshots (snapshot_date, "
+                    "player, team, pts, rank, season) VALUES (?,?,?,?,?,?)",
                     [today, player, team, pts, rank, season],
                 )
             captured = len(leaders)
