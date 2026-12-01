@@ -1,4 +1,5 @@
 import ast
+import time as _time
 from datetime import datetime as _dt
 import json
 from typing import Any
@@ -70,18 +71,40 @@ def _injury_team_rows(rows: list[dict[str, Any]],
             if full.lower() in str(r.get("display_name", "")).lower()]
 
 
-@tool(description="Injury report, optional team abbreviation or player filter.\n\nWith a player name, also joins playoff inactive listings so\n'is X injured?' surfaces 'inactive for the entire playoff run'\ninstead of a bare 'active' (F45).")
-def get_injuries(team: str = "", player: str = "",
-                 season: str | None = None) -> dict[str, Any]:
+import os as _os
+
+_INJURIES_TTL_S = float(_os.environ.get("DIME_INJURIES_CACHE_TTL_S", "900"))
+_injuries_cache: dict[tuple, tuple[float, list, dict]] = {}
+
+
+def _injuries_load(season: str) -> tuple[list, dict]:
     pkg = _pkg()
-    season = pkg.resolve_season(season)
     from ...sources import espn
 
+    key = (season, pkg._freshness_key() if hasattr(pkg, "_freshness_key") else None)
+    now = _time.time()
+    hit = _injuries_cache.get(key)
+    if hit is not None and now - hit[0] < _INJURIES_TTL_S:
+        return hit[1], dict(hit[2])
     rows, meta = pkg._warehouse_or_live(
         "silver_injuries", "_season = ?",
         [season], lambda: espn.injuries(season), season,
     )
     rows = _injury_rows(rows)
+    _injuries_cache[key] = (now, rows, dict(meta))
+    if len(_injuries_cache) > 16:
+        oldest = min(_injuries_cache, key=lambda k: _injuries_cache[k][0])
+        _injuries_cache.pop(oldest, None)
+    return rows, meta
+
+
+@tool(description="Injury report, optional team abbreviation or player filter.\n\nWith a player name, also joins playoff inactive listings so\n'is X injured?' surfaces 'inactive for the entire playoff run'\ninstead of a bare 'active' (F45).")
+def get_injuries(team: str = "", player: str = "",
+                 season: str | None = None) -> dict[str, Any]:
+    pkg = _pkg()
+    season = pkg.resolve_season(season)
+
+    rows, meta = _injuries_load(season)
 
     note = _injury_playoff_note(player, season) if player else None
     if player:

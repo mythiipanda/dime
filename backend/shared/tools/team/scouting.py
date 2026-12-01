@@ -45,6 +45,8 @@ async def get_scout_pack(team: str = "", opponent: str = "", season: str | None 
     season = pkg.resolve_season(season)
     from ..league import get_injuries, get_ratings
 
+    rat_task = _asyncio.ensure_future(get_ratings.ainvoke({"season": season}))
+
     async def one(who: str) -> dict[str, Any]:
         try:
             tid = pkg.coerce_team_id(who)
@@ -52,17 +54,18 @@ async def get_scout_pack(team: str = "", opponent: str = "", season: str | None 
         except Exception as exc:
             return {"error": str(exc)[:160]}
         try:
-            hub = await pkg.get_team_hub.ainvoke({"team_id": tid, "season": season})
+            hub, lin, inj = await _asyncio.gather(
+                pkg.get_team_hub.ainvoke({"team_id": tid, "season": season}),
+                pkg.get_lineups.ainvoke({"team_id": tid, "season": season}),
+                get_injuries.ainvoke({"team": abbr, "season": season}))
             games = (hub.get("rows") or {}).get("games", []) or []
             wins = sum(1 for g in games if g.get("WL") == "W")
             rec = f"{wins}-{len(games) - wins}" if games else "0-0"
-            rat = await get_ratings.ainvoke({"season": season})
+            rat = await rat_task
             rr = next((r for r in rat.get("rows", []) if str(r.get("TEAM", "")).upper() == abbr.upper()), {})
-            lin = await pkg.get_lineups.ainvoke({"team_id": tid, "season": season})
             top = [{"GROUP_NAME": r.get("GROUP_NAME"), "MIN": r.get("MIN"),
                     "PLUS_MINUS": r.get("PLUS_MINUS"), "SAMPLE_TIER": r.get("SAMPLE_TIER")}
                    for r in lin.get("rows", []) if "SAMPLE" not in r][:3]
-            inj = await get_injuries.ainvoke({"team": abbr, "season": season})
             irows = inj.get("rows", []) or []
             return {"abbrev": abbr, "team_id": tid, "record": rec, "games": len(games),
                     "net_rating": rr.get("NET_RATING"), "net_rank": rr.get("NET_RATING_RANK"),
