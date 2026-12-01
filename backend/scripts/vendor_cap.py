@@ -10,17 +10,12 @@ import polars as pl
 
 from shared import store
 from shared.sources.base import FetchMeta, FetchResult
+from shared.sources.cba_article_vii import cba_cap_lines
 
 URL = ("https://raw.githubusercontent.com/orojas119/nba-salary-cap"
        "/main/backend/data/teams_2026_27.json")
 
-THRESHOLDS = {
-    "season": "2026-27",
-    "cap": 164_961_000,
-    "tax": 200_428_000,
-    "apron1": 209_015_000,
-    "apron2": 221_686_000,
-}
+THRESHOLDS = {"season": "2026-27", **cba_cap_lines("2026-27")}
 
 def main() -> None:
     req = urllib.request.Request(URL, headers={"User-Agent": "dime-seed/1.0"})
