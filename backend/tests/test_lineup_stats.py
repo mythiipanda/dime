@@ -227,9 +227,9 @@ def test_get_lineup_stats_dedupes_before_limit(monkeypatch):
 def _provenance_rows():
     return [
         {"GROUP_ID": "1-2-3-4-5", "GROUP_NAME": "measured", "GP": 40,
-         "MIN": 210.0, "PTS": 2310.0, "PLUS_MINUS": 21.0},
+         "MIN": 210.0, "PTS": 241.0, "PLUS_MINUS": 21.0},
         {"GROUP_ID": "6-7-8-9-10", "GROUP_NAME": "fallback", "GP": 12,
-         "MIN": 100.0, "PTS": 220.0, "PLUS_MINUS": 20.0},
+         "MIN": 100.0, "PTS": 115.0, "PLUS_MINUS": 20.0},
     ]
 
 def _provenance_agg(include_fallback):

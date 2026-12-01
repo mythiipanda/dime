@@ -102,7 +102,7 @@ test("evidence tables distinguish zero from missing values and keep numeric alig
   assert.equal(region.querySelector("caption")!.textContent, "Player evidence");
   assert.equal(region.querySelectorAll('th[scope="col"]').length, 2);
   assert.equal(region.querySelector("td.is-numeric")!.textContent, "0");
-  assert.equal(region.querySelector('[aria-label="Not available"]')!.textContent, "—");
+  assert.equal(region.querySelector('[aria-label="Not available"]')!.textContent, "-");
   assert.match(dom.window.document.body.textContent!, /2 records/);
   assert.match(dom.window.document.body.textContent!, /warehouse · minutes/);
   dom.window.close();

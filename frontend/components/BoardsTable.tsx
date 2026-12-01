@@ -30,10 +30,10 @@ function BoardValue({ cell, metric, column, player }: { cell: BoardCell; metric?
   const reason = cell.value == null ? (reasons[cell.reason || ""] || "This value is unavailable in the warehouse") : undefined;
   return <Popover>
     <PopoverTrigger asChild><Button variant="quiet" size="sm" className="font-mono tabular-nums" aria-label={`Source: ${player} · ${label}${reason ? ` · ${reason}` : ""}`} title={reason}>
-      {cell.value == null ? <span className="text-ink-3">—</span> : formatBoardValue(cell.value, presentation)}
+      {cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}
     </Button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label={`${player} · ${label} evidence`} className="w-[min(370px,calc(100vw-32px))] gap-3 border border-line bg-surface p-4 text-ink shadow-overlay ring-0">
-      <div className="flex items-center gap-2 text-[12px] font-medium"><Database width={14} />{label}<span className="ml-auto text-[10px] font-normal text-ink-3">WAREHOUSE EVIDENCE</span></div>
+      <div className="flex items-center gap-2 text-[12px] font-medium"><Database width={14} />{label}<span className="ml-auto text-[10px] font-normal text-ink-3">Warehouse evidence</span></div>
       <p className="text-[12px] text-ink-2">{player}<span className="float-right font-mono tabular-nums text-ink">{cell.value == null ? "Not available" : cell.value.toLocaleString("en-US", { maximumFractionDigits: 4 }) + (presentation?.unit === "pct" ? "%" : presentation?.unit === "usd" ? " USD" : "")}</span></p>
       {reason && <p role="status" className="rounded-md bg-inset px-2 py-2 text-[11px] text-ink-2">{reason}</p>}
       <dl className="grid grid-cols-[62px_1fr] gap-x-3 gap-y-2 border-y border-line py-3 text-[11px]">
@@ -45,8 +45,8 @@ function BoardValue({ cell, metric, column, player }: { cell: BoardCell; metric?
         {c.salary_vintage && <><dt className="text-ink-3">Vintage</dt><dd>{c.salary_vintage.season} salary</dd></>}
       </dl>
       <p className="text-[11px] leading-relaxed text-ink-2">{metric?.definition || "Metric catalog unavailable. Showing the saved value and warehouse evidence."}</p>
-      <div><p className="mb-1.5 text-[10px] text-ink-3">SQL · PARAMETERIZED</p><pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded-md bg-inset p-2 font-mono text-[10px] leading-relaxed text-ink-2">{c.sql || "Query not recorded"}{"\n"}Params: {JSON.stringify(c.params)}</pre></div>
-      <details className="text-[11px] text-ink-3"><summary>Row key{c.identity_resolution ? " & identity resolution" : ""}</summary><pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-all font-mono text-[10px]">{JSON.stringify({ row_key: c.row_key, identity_resolution: c.identity_resolution }, null, 2)}</pre></details>
+      <div><p className="mb-1.5 text-[10px] text-ink-3">SQL query</p><pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded-md bg-inset p-2 font-mono text-[10px] leading-relaxed text-ink-2">{c.sql || "Query not recorded"}{"\n"}Parameters: {JSON.stringify(c.params)}</pre></div>
+      <details className="text-[11px] text-ink-3"><summary>Warehouse row identity</summary><pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-all font-mono text-[10px]">{JSON.stringify({ row_key: c.row_key, identity_resolution: c.identity_resolution }, null, 2)}</pre></details>
     </PopoverContent>
   </Popover>;
 }
@@ -73,7 +73,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
                 <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRight size={13} />Move right</Button>
                 <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
               </PopoverContent></Popover>}
-            </div><p className="mt-1 text-[10px] text-ink-3">{unit === "usd" ? "2026–27 · USD" : unit === "per_game" ? "Per game" : unit === "pct" ? "Percent" : unit || "Metric"}</p>
+            </div><p className="mt-1 text-[10px] text-ink-3">{unit === "usd" ? "2026-27 · USD" : unit === "per_game" ? "Per game" : unit === "pct" ? "Percent" : unit || "Unit not declared"}</p>
           </th>;
         })}
       </tr></thead>
@@ -86,7 +86,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           </PopoverContent></Popover>}
         </div></th>
         {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <td key={metric_id} className="px-3 py-3 text-right">
-          {cell ? <div className="flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <ValuePill tone="accent">Best</ValuePill>}</div> : <span className="text-ink-3">{loading ? "Loading…" : "Not filled"}</span>}
+          {cell ? <div className="flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <ValuePill tone="accent">Best</ValuePill>}</div> : <span className="text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </td>; })}
       </tr>)}</tbody>
     </table>

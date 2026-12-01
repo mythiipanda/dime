@@ -324,7 +324,7 @@ test("failure copy stays human with no infra jargon", () => {
     assert.ok(copy.title.length > 0, kind);
     assert.ok(!/gemini|verifier|stage|sse/i.test(copy.title + copy.body), kind);
   }
-  assert.equal(failureCopy("unknown_kind").title, "Something went wrong");
+  assert.equal(failureCopy("unknown_kind").title, "The analysis failed");
 });
 
 test("tool rows carry the arguments the backend declared safe to show", () => {
