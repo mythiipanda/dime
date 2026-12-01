@@ -2776,6 +2776,10 @@ def main(argv: list[str] | None = None) -> int:
         from hist_shot_geometry import migrate_db as migrate_shot_geometry
         for key, rows in migrate_shot_geometry(warehouse).items():
             print(f"  hist-shot geometry migration: {rows} rows ({key})")
+        from normalize_lineups_provenance import normalize as normalize_lineups_src
+        n_lu = normalize_lineups_src(str(warehouse))
+        if n_lu:
+            print(f"  lineups provenance migration labeled {n_lu} legacy rows")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))
