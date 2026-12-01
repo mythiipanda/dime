@@ -19,15 +19,11 @@ def db(tmp_path):
     con = duckdb.connect(str(path))
     con.execute(DDL_SAL)
     con.execute(DDL_SEA)
-    con.executemany("INSERT INTO silver_salaries VALUES (?,?,?)", [
-        ("Jayson Tatum", "jaysontatum", 100),
-        ("Jaylen Brown", "jaylenbrown", 90),
-        ("Ghost Player", "ghostplayer", 10),
-    ])
-    con.executemany("INSERT INTO silver_player_season VALUES (?,?,?)", [
-        ("Jayson Tatum", "jaysontatum", 70),
-        ("Jaylen Brown", "jaylenbrown", 60),
-    ])
+    sal_rows = [(f"Player{i}", f"player{i}", 50) for i in range(20)]
+    sal_rows.append(("Ghost Player", "ghostplayer", 10))
+    con.executemany("INSERT INTO silver_salaries VALUES (?,?,?)", sal_rows)
+    con.executemany("INSERT INTO silver_player_season VALUES (?,?,?)",
+                    [(f"Player{i}", f"player{i}", 60) for i in range(20)])
     con.close()
     return str(path)
 
