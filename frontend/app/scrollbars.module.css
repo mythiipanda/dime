@@ -9,7 +9,7 @@
 
 .scope ::-webkit-scrollbar-thumb {
   background: transparent;
-  border-radius: 100px;
+  border-radius: var(--radius-control);
 }
 
 .scope:hover ::-webkit-scrollbar-thumb {

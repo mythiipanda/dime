@@ -238,30 +238,21 @@ for (const [theme, palette] of [["light", light], ["dark", dark]] as const) {
   }
 }
 
-test("entrances keep opacity fades under reduced motion and layer movement behind no-preference", () => {
+test("artifact rendering has no bespoke entrance keyframes", () => {
   const globals = readFileSync(new URL("./app/globals.css", import.meta.url), "utf8");
-  assert.ok(globals.includes("@keyframes artifact-fade"), "opacity-only artifact fade keyframes exist");
-  assert.ok(globals.includes("@keyframes artifact-enter"), "movement-bearing artifact entrance keyframes exist");
-  const noPreference = [...globals.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).join("\n");
-  assert.ok(noPreference.includes(".artifact-enter"), "the translate-bearing entrance applies only when motion is allowed");
-  const reduceBlocks = [...globals.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).join("\n");
-  assert.ok(reduceBlocks.includes(".artifact-enter"), "reduced motion re-enables the opacity fade duration for entrances");
-  const base = globals.match(/\.artifact-enter \{\r?\n\s+animation: artifact-fade/);
-  assert.ok(base, "the base artifact entrance is the opacity-only fade");
+  assert.ok(!globals.includes("@keyframes artifact-fade"), "artifact fades are not bespoke motion");
+  assert.ok(!globals.includes("@keyframes artifact-enter"), "artifact entrances are not bespoke motion");
+  assert.ok(!globals.includes(".artifact-enter"), "artifact markup does not depend on entrance animation");
 });
 
-test("reduced motion keeps opacity fades while movement transitions are opt-in gated", () => {
+test("reduced motion disables animation while preserving essential color and opacity feedback", () => {
   const globals = readFileSync(new URL("./app/globals.css", import.meta.url), "utf8");
   const reduceBlocks = [...globals.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].map(m => m[1]);
   const blanket = reduceBlocks.find(b => b.includes("animation-duration"));
   assert.ok(blanket, "a reduced-motion animation override exists");
   assert.ok(!blanket!.includes("transition-duration"), "the blanket override must not kill opacity/color transitions");
-  const noPreference = [...globals.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).join("\n");
-  for (const sel of [".records-resize-handle::after", ".records-sort", ".records-primary-button", ".records-checkbox-box", ".records-add-calculation", ".animated-underline::after"]) {
-    assert.ok(noPreference.includes(sel), `${sel} transform transition is gated behind no-preference`);
-  }
-  const sortBase = globals.match(/\.records-sort \{(?!.*transform)[\s\S]*?transition: opacity 120ms ease-out;/);
-  assert.ok(sortBase, "the base rule keeps the opacity fade without the transform");
+  assert.ok(!globals.includes("@media (prefers-reduced-motion: no-preference)"), "decorative transform motion is not opt-in layered");
+  assert.ok(!globals.includes("animated-underline"), "decorative underline motion is absent");
 });
 
 

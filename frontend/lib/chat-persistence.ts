@@ -1,6 +1,7 @@
-import { appendCachedRun, getClientId, getRuns, type RunInfo } from "./api";
+import { appendCachedRun, getClientId, getRuns, rememberCachedThread, type RunInfo } from "./api";
 import { BACKEND } from "./chat";
 import { DimeStream, type StreamSnapshot } from "./dime-stream";
+import { splitViewContext } from "./view-context";
 
 type PersistedRun = RunInfo & { snapshot?: StreamSnapshot };
 
@@ -11,6 +12,7 @@ export function cacheChatRun(thread: string, question: string, snapshot: StreamS
     created_at: new Date().toISOString(), snapshot,
   };
   appendCachedRun(thread, run);
+  rememberCachedThread(thread, splitViewContext(question).text);
 }
 
 

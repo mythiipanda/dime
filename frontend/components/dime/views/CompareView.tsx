@@ -43,9 +43,9 @@ type ResolvePlayer = { id: number; full_name: string; is_active?: boolean };
 
 function Section({ title, cite, artifact, children, wide }: { title: string; cite?: Cite; artifact?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
-    <section className={`rounded-xl border border-line bg-surface p-5 ${wide ? "sm:col-span-2 xl:col-span-4" : ""}`}>
+    <section className={`rounded-xl bg-surface p-5 ${wide ? "sm:col-span-2 xl:col-span-4" : ""}`}>
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className="font-mono text-[10px] uppercase tracking-wider text-ink-3">{title}</h3>
+        <h3 className=" text-meta uppercase tracking-wider text-ink-3">{title}</h3>
         {artifact && <PinButton artifact={artifact} />}
       </div>
       {children}
@@ -82,15 +82,15 @@ function PlayerSearch({ onPick, disabled }: { onPick: (player: ResolvePlayer) =>
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder="Search a player to add…"
         aria-label="Search players"
-        className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-[13px] text-ink placeholder:text-ink-3 sm:w-72"
+        className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-ui text-ink placeholder:text-ink-3 sm:w-72"
       />
       {open && results.length > 0 && (
         <ul role="listbox" className="absolute left-0 right-0 top-10 z-10 max-h-64 overflow-auto rounded-lg border border-line bg-surface py-1 shadow-lg sm:w-72">
           {results.map(player => (
             <li key={player.id}>
-              <button type="button" role="option" aria-selected="false" className="flex w-full items-center justify-between px-3 py-2 text-left text-[13px] hover:bg-inset" onMouseDown={event => event.preventDefault()} onClick={() => { onPick(player); setQuery(""); setResults([]); setOpen(false); }}>
+              <button type="button" role="option" aria-selected="false" className="flex w-full items-center justify-between px-3 py-2 text-left text-ui hover:bg-inset" onMouseDown={event => event.preventDefault()} onClick={() => { onPick(player); setQuery(""); setResults([]); setOpen(false); }}>
                 <span>{player.full_name}</span>
-                {player.is_active === false && <span className="text-[11px] text-ink-2">retired</span>}
+                {player.is_active === false && <span className="text-meta text-ink-2">retired</span>}
               </button>
             </li>
           ))}
@@ -248,7 +248,7 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
     <div className="workspace-page">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[17px] font-medium">Compare players</h1>
+          <h1 className="text-body font-bold">Compare players</h1>
         </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2">
@@ -262,7 +262,7 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
         {picks.map(pick => (
-          <span key={pick.id} className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[12px]">
+          <span key={pick.id} className="flex items-center gap-2 rounded-md bg-surface px-3 py-1.5 text-meta">
             {pick.name}
             <button type="button" aria-label={`Remove ${pick.name}`} className="text-ink-3 hover:text-ink" onClick={() => removePick(pick.id)}>×</button>
           </span>
@@ -270,9 +270,9 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
         <PlayerSearch onPick={addPick} disabled={picks.length >= 4} />
       </div>
 
-      {picks.length < 2 && <p className="rounded-xl border border-dashed border-line-strong bg-inset px-5 py-10 text-center text-[13px] text-ink-3">Add at least two players to compare.</p>}
-      {loading && picks.length >= 2 && <p role="status" className="py-8 text-[13px] text-ink-3">Loading the comparison…</p>}
-      {error && !loading && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-[13px] text-red">{error}. No sample data is substituted.</p></div>}
+      {picks.length < 2 && <p className="rounded-xl border border-dashed border-line-strong bg-inset px-5 py-10 text-center text-ui text-ink-3">Add at least two players to compare.</p>}
+      {loading && picks.length >= 2 && <p role="status" className="py-8 text-ui text-ink-3">Loading the comparison…</p>}
+      {error && !loading && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p></div>}
 
       {!loading && !error && data && (
         <div className="space-y-4">
@@ -280,15 +280,15 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
             {players.map(player => {
               const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
               return (
-                <div key={player.player_id} className="rounded-xl border border-line bg-surface p-5">
+                <div key={player.player_id} className="rounded-xl bg-surface p-5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-[15px] font-medium leading-snug">{player.name}</p>
-                      {player.season_line.row && <p className="mt-0.5 text-[12px] text-ink-3">{player.season_line.row.team} · age {player.season_line.row.age}</p>}
+                      <p className="text-body font-bold leading-snug">{player.name}</p>
+                      {player.season_line.row && <p className="mt-0.5 text-meta text-ink-3">{player.season_line.row.team} · age {player.season_line.row.age}</p>}
                     </div>
                     <button type="button" aria-label={`Remove ${player.name}`} className="text-ink-3 hover:text-ink" onClick={() => removePick(player.player_id)}>×</button>
                   </div>
-                  <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="mt-3 h-8 w-full rounded-lg border border-line bg-surface px-2 text-[12px] text-ink">
+                  <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="mt-3 h-8 w-full rounded-lg border border-line bg-surface px-2 text-meta text-ink">
                     {!seasons.includes(player.season) && <option value={player.season}>{player.season}</option>}
                     {seasons.map(label => <option key={label} value={label}>{label}</option>)}
                   </select>
@@ -299,27 +299,27 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
 
           <Section title="Season line" cite={lineCite} artifact={pinArtifact()} wide>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-[12px]">
-                <thead className="border-b border-line text-[10px] text-ink-3">
+              <table className="w-full text-left text-meta">
+                <thead className=" text-meta text-ink-3">
                   <tr><th className="pb-2 font-normal">Metric</th>{players.map(player => <th key={player.player_id} className="pb-2 text-right font-normal">{player.name} · {player.season}</th>)}</tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody className="">
                   {metrics.map(metric => (
                     <tr key={metric.key}>
                       <td className="py-2 text-ink-2">{metric.label}</td>
-                      {players.map(player => <td key={player.player_id} className="py-2 text-right font-mono tabular-nums">{player.season_line.row ? metric.fmt(Number(player.season_line.row[metric.key])) : "-"}</td>)}
+                      {players.map(player => <td key={player.player_id} className="py-2 text-right tabular-nums">{player.season_line.row ? metric.fmt(Number(player.season_line.row[metric.key])) : "-"}</td>)}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            {players.some(player => !player.season_line.ok) && <p className="mt-2 text-[12px] text-ink-3">{players.filter(player => !player.season_line.ok).map(player => `${player.name}: ${player.season_line.error}`).join(" · ")}</p>}
+            {players.some(player => !player.season_line.ok) && <p className="mt-2 text-meta text-ink-3">{players.filter(player => !player.season_line.ok).map(player => `${player.name}: ${player.season_line.error}`).join(" · ")}</p>}
           </Section>
 
           <Section title="Impact & rank" cite={impactCite}>
             <div className="space-y-3">
               {players.map(player => (
-                <div key={player.player_id} className="text-[12px]">
+                <div key={player.player_id} className="text-meta">
                   <span className="text-ink">{player.name}</span>
                   {player.impact.ok
                     ? <span className="ml-2 text-ink-2">RAPTOR {Number(player.impact.raptor_total).toFixed(1)} · #{player.impact.rank} of {player.impact.of} · WAR {Number(player.impact.war_total).toFixed(1)}</span>
@@ -332,7 +332,7 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
           <Section title="Contract" cite={contractCite}>
             <div className="space-y-3">
               {players.map(player => (
-                <div key={player.player_id} className="text-[12px]">
+                <div key={player.player_id} className="text-meta">
                   <span className="text-ink">{player.name}</span>
                   {player.contract.ok && player.contract.row
                     ? <span className="ml-2 text-ink-2">{money(player.contract.row.salary)} · {contractLabel(player.contract.row.contract_type)}{player.contract.season ? ` · ${player.contract.season} sheet` : ""}</span>
@@ -348,7 +348,7 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
                 <div key={player.player_id}>
                   {player.zones.ok && player.zones.zones?.length
                     ? <ArtifactShotChart zones={player.zones.zones} footnote={`${player.name} · ${player.season} · fg% vs league`} />
-                    : <p className="py-6 text-center text-[12px] text-ink-3">{player.zones.error ?? `No shot data for ${player.name}`}</p>}
+                    : <p className="py-6 text-center text-meta text-ink-3">{player.zones.error ?? `No shot data for ${player.name}`}</p>}
                 </div>
               ))}
             </div>
@@ -357,7 +357,7 @@ export default function CompareView({ onAsk, initialPicks }: { onAsk?: (text: st
           <Section title="Age curve: points per game" cite={arcCite} wide>
             {arcSeries.some(series => series.values.some(value => value != null))
               ? <ArtifactChart title="Points per game by age" series={arcSeries} xLabels={ageLabels.map(String)} unit="pts" footnote="Career points per game at each age." />
-              : <p className="py-6 text-center text-[12px] text-ink-3">No career rows in the warehouse.</p>}
+              : <p className="py-6 text-center text-meta text-ink-3">No career rows in the warehouse.</p>}
           </Section>
         </div>
       )}

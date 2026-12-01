@@ -115,7 +115,7 @@ export default function DimeModelPicker({
         aria-expanded={open}
         aria-label={`Model: ${selected ? selected.label : "Automatic"}`}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-7 min-w-0 items-center gap-1.5 rounded-[7px] px-2 text-[12px] text-ink-3 transition-[background-color,color,transform] duration-150 hover:bg-hover hover:text-ink active:scale-[0.97] disabled:opacity-50"
+        className="flex h-7 min-w-0 items-center gap-1.5 rounded-[7px] px-2 text-meta text-ink-3 transition-[background-color,color,transform] duration-150 hover:bg-hover hover:text-ink active:scale-[0.97] disabled:opacity-50"
       >
         <span className="truncate">
           {selected ? selected.label : "Auto"}
@@ -127,16 +127,12 @@ export default function DimeModelPicker({
         <div
           role="listbox"
           className="absolute bottom-full left-0 z-50 mb-1 max-h-[min(420px,60vh)] w-[268px] origin-bottom-left overflow-y-auto overscroll-contain rounded-[10px] bg-surface shadow-overlay"
-          style={{
-            animation:
-              "fade-up 160ms cubic-bezier(0.23,1,0.32,1) both",
-          }}
         >
           <div
             role="option"
             aria-selected={value === null}
             onClick={() => pick(null)}
-            className={`flex h-8 cursor-pointer items-center gap-2 px-3 text-[12.5px] transition-colors duration-100 ${
+            className={`flex h-8 cursor-pointer items-center gap-2 px-3 text-ui transition-colors duration-100 ${
               value === null ? "bg-hover text-ink" : "text-ink-2 hover:bg-hover"
             }`}
           >
@@ -144,11 +140,11 @@ export default function DimeModelPicker({
             {value === null && <span className="text-ink-3">✓</span>}
           </div>
 
-          <div className="my-1 border-t border-line" />
+          <div className="my-1" />
 
           {order.map((engine) => (
             <div key={engine}>
-              <div className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.04em] text-ink-3">
+              <div className="px-3 pb-1 pt-2 text-meta font-bold uppercase tracking-[0.04em] text-ink-3">
                 {ENGINE_LABEL[engine] ?? engine}
               </div>
               {grouped[engine].map((model) => {
@@ -161,7 +157,7 @@ export default function DimeModelPicker({
                     aria-selected={on}
                     onClick={() => pick(model.id)}
                     onMouseEnter={() => setActive(index)}
-                    className={`flex h-8 cursor-pointer items-center gap-2 px-3 text-[12.5px] transition-colors duration-100 ${
+                    className={`flex h-8 cursor-pointer items-center gap-2 px-3 text-ui transition-colors duration-100 ${
                       index === active ? "bg-hover" : ""
                     } ${on ? "text-ink" : "text-ink-2"}`}
                   >
@@ -169,7 +165,7 @@ export default function DimeModelPicker({
                       {shortName(model.id)}
                     </span>
                     {model.default && (
-                      <span className="shrink-0 text-[11px] text-ink-3">
+                      <span className="shrink-0 text-meta text-ink-3">
                         default
                       </span>
                     )}

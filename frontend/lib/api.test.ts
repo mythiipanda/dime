@@ -32,6 +32,7 @@ import {
   appendCachedRun,
   getRuns,
   loadCachedRuns,
+  rememberCachedThread,
   type RunInfo,
 } from "./api";
 
@@ -69,6 +70,23 @@ test("thread loading status distinguishes cached failures from successful empty 
 function run(question: string, created_at: string, id?: string): RunInfo {
   return { id, question, answer: `a:${question}`, tables: [], suggestions: [], created_at };
 }
+
+test("rememberCachedThread retains locally completed threads for recents fallback", async () => {
+  installLocalStorage();
+  rememberCachedThread("t-local", "Investigate lineup fit");
+  rememberCachedThread("t-local", "Follow up on the cap impact");
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("offline"); };
+  try {
+    const rows = await getThreads();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].id, "t-local");
+    assert.equal(rows[0].title, "Investigate lineup fit");
+    assert.equal(rows[0].turns, 4);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
 
 test("appendCachedRun persists runs oldest-first and dedupes repeats", () => {
   installLocalStorage();

@@ -2,7 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const statusPillVariants = cva(
-  "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium leading-none",
+  "inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 text-ui font-bold leading-none",
   {
     variants: {
       tone: {
@@ -41,7 +41,7 @@ export function StatusPill({
 }) {
   return (
     <span className={cn(statusPillVariants({ tone }), className)}>
-      {dot && <span className={cn("size-1.5 rounded-full", dotColor[tone])} />}
+      {dot && <span className={cn("size-1.5 rounded-md", dotColor[tone])} />}
       {children}
     </span>
   );

@@ -38,7 +38,7 @@ export function ForkButton({ readToken, kind, payload }: {
         {state === "forking" ? "Forking…" : label}
       </Button>
       {state === "error" && (
-        <span className="text-[11px] text-red">The fork didn't go through. Your link is unaffected; try again.</span>
+        <span className="text-meta text-red">The fork didn't go through. Your link is unaffected; try again.</span>
       )}
     </span>
   );
