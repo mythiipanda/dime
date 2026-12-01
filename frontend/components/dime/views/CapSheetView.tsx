@@ -71,6 +71,20 @@ const TEAMS = [
   "WAS",
 ];
 
+const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
+
+function initialCapTeam(): string {
+  const explicit = initialTeamParam();
+  if (explicit && TEAMS.includes(explicit)) return explicit;
+  try {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem(LAST_CAP_TEAM_KEY);
+      if (saved && TEAMS.includes(saved)) return saved;
+    }
+  } catch {}
+  return "BOS";
+}
+
 function money(value: number | null | undefined): string {
   if (value == null) return "-";
   return `$${(value / 1e6).toFixed(1)}`;
@@ -418,7 +432,7 @@ export default function CapSheetView({
   ) => void;
   seed?: import("@/lib/workbench-navigation").CapScenarioSeed | null;
 }) {
-  const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
+  const [team, setTeam] = useState(initialCapTeam);
   const [sheet, setSheet] = useState<CapSheetResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -471,6 +485,12 @@ export default function CapSheetView({
   const draftKey = `${team}:${scenarioSeason ?? DEFAULT_SCENARIO_SEASON}`;
   const settledDrafts = useRef<Set<string>>(new Set());
   const [draftSettled, setDraftSettled] = useState(0);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LAST_CAP_TEAM_KEY, team);
+    } catch {}
+  }, [team]);
+
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.get("team") === team) return;

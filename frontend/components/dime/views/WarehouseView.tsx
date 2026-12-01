@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { getTableDetail, getWarehouseCatalog, type TableDetail, type WarehouseCatalog, type WarehouseColumn, type WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
+import { consumeWarehouseShotHandoff } from "@/lib/warehouse-handoff";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
@@ -86,6 +87,16 @@ export default function WarehouseView() {
   const [season, setSeason] = useState("");
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [shotPlayer, setShotPlayer] = useState("");
+
+  useEffect(() => {
+    const handoff = consumeWarehouseShotHandoff();
+    if (!handoff) return;
+    setSelected("silver_shots");
+    setSeason("");
+    setPage(0);
+    setShotPlayer(handoff.player);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,7 +185,7 @@ export default function WarehouseView() {
             {detail?.seasons.length ? <label className="flex items-center gap-2 text-ui text-ink-2">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-lg bg-field px-2 text-ui text-ink shadow-hairline" value={season} onChange={event => { setSeason(event.target.value); setPage(0); }}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
           </div>
 
-          {(selected === "silver_shots" || selected === "silver_zone_splits") && detail ? <div className="mt-5"><ShotsExplorer key={selected} season={season || detail.seasons[0] || ""} seasons={detail.seasons} /></div> : null}
+          {(selected === "silver_shots" || selected === "silver_zone_splits") && detail ? <div className="mt-5"><ShotsExplorer key={`${selected}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
 
           {detailState.status === "loading" ? <div className="mt-6 space-y-3" role="status" aria-label="Loading table detail"><Skeleton className="h-24" /><Skeleton className="h-40" /><Skeleton className="h-72" /></div> : detailState.status === "error" ? <div className="mt-6"><DataState tone="error" label="Could not load table detail" detail={detailState.message} /></div> : detail ? <>
             <section className="mt-5 rounded-lg bg-inset p-4" aria-labelledby="warehouse-provenance-heading">
