@@ -25,3 +25,11 @@ def test_rollback_without_checkpoint_is_clean(tmp_path):
     backup.write_bytes(b"pre-seed-state")
     rw.rollback_copy(warehouse, backup)
     assert warehouse.read_bytes() == b"pre-seed-state"
+
+
+def test_seed_schedule_default_resolution_no_crash(monkeypatch):
+    import seed_schedule
+    monkeypatch.setattr(seed_schedule, "nba_teams", lambda: [])
+    monkeypatch.setattr(seed_schedule, "seeded_seasons", lambda: set())
+    monkeypatch.setattr(sys, "argv", ["seed_schedule.py"])
+    assert seed_schedule.main() == 0
