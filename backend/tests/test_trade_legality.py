@@ -633,3 +633,65 @@ def test_frozen_pick_includes_first_draft_after_seventh_season(
                for issue in out["issues"])
     assert any("2034 pick - more than 7 drafts out" in issue
                for issue in out["issues"])
+
+
+def test_player_traded_twice_in_one_transaction_rejected():
+    from shared.tools import get_trade_legality
+    out = get_trade_legality.invoke({
+        "legs": '[{"from":"BOS","to":"DEN","players":"Jayson Tatum"},'
+                '{"from":"BOS","to":"MIA","players":"Jayson Tatum"}]',
+    })
+    assert out["ok"] is False
+    assert "traded twice" in out["error"]
+    assert "one destination" in out["error"]
+
+
+def test_player_traded_twice_case_insensitive_rejected():
+    from shared.tools import get_trade_legality
+    out = get_trade_legality.invoke({
+        "legs": '[{"from":"BOS","to":"DEN","players":"jayson tatum"},'
+                '{"from":"BOS","to":"MIA","players":"Jayson  Tatum"}]',
+    })
+    assert out["ok"] is False
+    assert "traded twice" in out["error"]
+
+
+def test_single_destination_multi_team_circle_still_valid(monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 200_000_000, [("Alpha One", 30_000_000)])
+          + _roster("DEN", 200_000_000, [("Beta Two", 30_000_000)])
+          + _roster("MIA", 200_000_000, [("Gamma Three", 30_000_000)]))
+    out = get_trade_legality.invoke({
+        "legs": '[{"from":"BOS","to":"DEN","players":"Alpha One"},'
+                '{"from":"DEN","to":"MIA","players":"Beta Two"},'
+                '{"from":"MIA","to":"BOS","players":"Gamma Three"}]',
+        "season": "2026-27",
+    })
+    assert out["ok"] is True
+    assert "traded twice" not in (out.get("error") or "")
+
+
+@pytest.mark.parametrize("bad_round", [-1, 0, 3, 99])
+def test_pick_round_outside_one_two_rejected(bad_round):
+    import json
+    from shared.tools import get_trade_legality
+    legs = json.dumps([{"from": "BOS", "to": "DEN", "players": "",
+                        "picks": [{"year": 2028, "round": bad_round}]}])
+    out = get_trade_legality.invoke({"legs": legs})
+    assert out["ok"] is False
+    assert "round must be 1 or 2" in out["error"]
+
+
+@pytest.mark.parametrize("good_round", [1, 2])
+def test_pick_round_one_two_accepted(good_round, monkeypatch, tmp_path):
+    import json
+    from shared.tools import get_trade_legality
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 200_000_000, [("Alpha One", 30_000_000)])
+          + _roster("DEN", 200_000_000, [("Beta Two", 30_000_000)]))
+    legs = json.dumps([{"from": "BOS", "to": "DEN", "players": "Alpha One",
+                        "picks": [{"year": 2029, "round": good_round}]},
+                       {"from": "DEN", "to": "BOS", "players": "Beta Two"}])
+    out = get_trade_legality.invoke({"legs": legs, "season": "2026-27"})
+    assert "round must be 1 or 2" not in (out.get("error") or "")
