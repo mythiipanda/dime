@@ -1235,7 +1235,10 @@ def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
                 f"silver_playtypes: coverage ends {row[0]}, completed "
                 f"season is {completed} — rollover-stale playtypes")
         cols = {r[0] for r in con.execute('DESCRIBE "silver_playtypes"').fetchall()}
-        kind_col = next((c for c in cols if c.lower() in ("kind", "type_grouping")), None)
+        kind_col = next(
+                (c for c in cols
+                 if c.lower() in ("subject_kind", "kind", "type_grouping")),
+                None)
         if kind_col:
             distinct = con.execute(
                 f'SELECT COUNT(DISTINCT "{kind_col}") FROM silver_playtypes'
