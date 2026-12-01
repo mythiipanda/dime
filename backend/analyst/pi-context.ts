@@ -190,14 +190,14 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
                             { status: res.status, statusText: res.statusText, headers: { "content-type": "application/json" } });
                     if (body.includes("'messages'")) {
                         if (Date.now() < retryDeadline) {
-                            await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                            await sleep(retryBackoffMs(attempt));
                             continue;
                         }
                         return infraExhausted(body);
                     }
                 }
                 if ((res.status === 429 || res.status === 503) && Date.now() < retryDeadline) {
-                    await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                    await sleep(retryBackoffMs(attempt));
                     continue;
                 }
                 if (res.status === 429 || res.status === 503)
@@ -210,7 +210,7 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
                 catch (error) {
                     if (attempt < UVARC_RETRY_ATTEMPTS - 1) {
                         console.error(`[uvarc-stall-watchdog] first-byte stall: zero bytes for ${UVARC_STALL_MS}ms — aborting generation and retrying (attempt ${attempt + 2}/${UVARC_RETRY_ATTEMPTS})`);
-                        await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                        await sleep(retryBackoffMs(attempt));
                         continue;
                     }
                     throw error;
@@ -225,6 +225,13 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
 function nimRetryWindowMs() {
     const n = Number(process.env.NIM_RETRY_WINDOW_MS ?? 120000);
     return Number.isFinite(n) && n >= 1000 ? n : 120000;
+}
+
+function retryBackoffMs(attempt: number) {
+    const n = Number(process.env.RETRY_BACKOFF_BASE_MS ?? 1500);
+    const base = Number.isFinite(n) && n > 0 ? n : 1500;
+    const scale = base / 1500;
+    return Math.min(base * 2 ** attempt, 20000) + Math.random() * 750 * scale;
 }
 
 function nimStallMs() {
@@ -280,7 +287,7 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
             for (let attempt = 0; ; attempt++) {
                 const res = await realFetch(input, init);
                 if ((res.status === 429 || res.status === 503) && Date.now() < retryDeadline) {
-                    await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                    await sleep(retryBackoffMs(attempt));
                     continue;
                 }
                 if (res.status === 429 || res.status === 503) {
@@ -294,7 +301,7 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                 catch (error) {
                     if (Date.now() < retryDeadline && error instanceof Error && error.message.includes("stream stall")) {
                         console.error(`[nim-stall-watchdog] first-byte stall: zero bytes for ${nimStallMs()}ms — aborting generation and retrying`);
-                        await sleep(Math.min(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750, Math.max(250, retryDeadline - Date.now())));
+                        await sleep(Math.min(retryBackoffMs(attempt), Math.max(250, retryDeadline - Date.now())));
                         continue;
                     }
                     throw error;
@@ -314,7 +321,7 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                     const retryAfter = Number(res.headers.get("retry-after"));
                     const computedBackoffMs = Number.isFinite(retryAfter) && retryAfter > 0
                         ? retryAfter * 1000 + Math.random() * 500
-                        : Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750;
+                        : retryBackoffMs(attempt);
                     const backoffMs = Math.min(computedBackoffMs, Math.max(250, retryDeadline - Date.now()));
                     nimLaneGate.release();
                     held = false;
@@ -336,7 +343,7 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                         console.error(`[nim-stall-watchdog] first-byte stall: zero bytes for ${nimStallMs()}ms — aborting generation and retrying`);
                         nimLaneGate.release();
                         held = false;
-                        await sleep(Math.min(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750, Math.max(250, retryDeadline - Date.now())));
+                        await sleep(Math.min(retryBackoffMs(attempt), Math.max(250, retryDeadline - Date.now())));
                         await nimLaneGate.acquire();
                         held = true;
                         continue;

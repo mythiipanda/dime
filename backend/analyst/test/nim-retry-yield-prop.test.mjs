@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fc from "fast-check";
 
 process.env.NIM_LANE_GATE_MAX_IN_FLIGHT = "1";
+process.env.RETRY_BACKOFF_BASE_MS = "60";
 process.env.NIM_RETRY_WINDOW_MS = "1000";
 
 const { nimGuardedFetch } = await import("../dist/pi-context.js");
