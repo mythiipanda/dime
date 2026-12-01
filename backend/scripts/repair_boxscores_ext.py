@@ -69,6 +69,18 @@ def repair(db_path: Path, dry_run: bool = False) -> tuple:
     ).fetchone()[0]
     con.close()
     elapsed = time.monotonic() - started
+    removed = total_before - total_after
+    if removed and not dry_run:
+        import json
+        ledger = db_path.parent / (db_path.name + ".repairs.json")
+        try:
+            existing = json.loads(ledger.read_text()) if ledger.is_file() else {}
+        except (ValueError, TypeError):
+            existing = {}
+        existing["silver_boxscores_ext"] = removed
+        ledger.write_text(json.dumps(existing))
+        print(f"repair ledger: {removed} intentional removals recorded "
+              f"at {ledger.name} — shrink gate exempts this count")
     print(f"repair: {total_before} -> {total_after} rows "
           f"({total_before - total_after} removed), duplicated keys "
           f"{dup_count} -> {dup_after}, {elapsed:.0f}s")
