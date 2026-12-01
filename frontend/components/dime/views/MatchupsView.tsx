@@ -6,6 +6,7 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import FormChips from "@/components/dime/views/FormChips";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
+import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 
@@ -304,6 +305,8 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
     return list;
   }, [data]);
   const active = games.find((m) => m.id === activeId) ?? games[0];
+  const workspaceTeamA = active?.away.abbr ?? "LAL";
+  const workspaceTeamB = active?.home.abbr ?? "BOS";
 
   return (
     <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
@@ -340,6 +343,18 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       {!loading && !error && games.length === 0 && (
         <div className="mt-4 rounded-[10px] bg-surface p-8 text-center text-ui text-ink-3 shadow-hairline">
           No games on the current slate.
+        </div>
+      )}
+
+      {!loading && !error && (
+        <div className="mt-4">
+          <MatchupDossierWorkspace
+            key={`${workspaceTeamA}-${workspaceTeamB}-${active?.id ?? "slateless"}`}
+            initialTeamA={workspaceTeamA}
+            initialTeamB={workspaceTeamB}
+            initialSeason="2025-26"
+            onAsk={onAsk}
+          />
         </div>
       )}
 
@@ -402,6 +417,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
           </div>
         </>
       )}
+
     </div>
   );
 }
