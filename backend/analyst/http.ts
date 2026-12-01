@@ -41,10 +41,16 @@ export function parseBody<S extends TSchema>(schema: S, input: unknown): Static<
         throw new HttpError(422, validationDetails(schema, input));
     return input;
 }
+const MAX_BODY_BYTES = Number(process.env.DIME_MAX_BODY_BYTES ?? 1_048_576);
+
 async function body(req: IncomingMessage): Promise<unknown> {
     let value = "";
-    for await (const chunk of req)
+    for await (const chunk of req) {
         value += String(chunk);
+        if (value.length > MAX_BODY_BYTES) {
+            throw new HttpError(413, [validationDetail("payload_too_large", ["body"], `body exceeds ${MAX_BODY_BYTES} bytes`, null)]);
+        }
+    }
     try {
         return JSON.parse(value);
     }
