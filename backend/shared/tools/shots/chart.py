@@ -220,7 +220,7 @@ def get_shot_chart(
         league_where = " AND ".join(league_clauses)
         league = _zones_for(con, league_where, league_params)
         if not zones:
-            empty_meta: dict[str, Any] = {"source": f"warehouse {_pkg().TABLE}", "season": season}
+            empty_meta: dict[str, Any] = {"source": f"warehouse {_pkg().TABLE}", "season": season, **pkg._store.warehouse_identity()}
             season_shots0 = sum(z["att"] for z in league.values())
             disc0 = in_progress_shots_meta(con, season, season_shots0, shot_seasons)
             empty_note = "no shots matched the filters"
@@ -255,6 +255,7 @@ def get_shot_chart(
         scanned = sum(z["att"] for z in zones.values())
         meta = {
             "source": f"warehouse {_pkg().TABLE}", "season": season,
+            **pkg._store.warehouse_identity(),
             "as_of": str(max_fetched) if max_fetched else None,
             "shots_scanned": scanned,
             "sql": (

@@ -76,9 +76,9 @@ async def get_scout_pack(team: str = "", opponent: str = "", season: str | None 
         tn, on_ = float(t.get("net_rating") or 0), float(o.get("net_rating") or 0)
         tp = (t.get("top_lineups") or [{}])[0].get("PLUS_MINUS", 0)
         op = (o.get("top_lineups") or [{}])[0].get("PLUS_MINUS", 0)
-        edge = (f"{t.get('abbrev', team)} ({t.get('record')}, net {tn:+.1f}) vs "
-                f"{o.get('abbrev', opponent)} ({o.get('record')}, net {on_:+.1f}): "
-                f"net gap {tn - on_:+.1f}, top-unit +/- {tp} vs {op}.")
+        edge = (f"{t.get('abbrev', team)} ({t.get('record')}, net rating {tn:+.1f}) vs "
+                f"{o.get('abbrev', opponent)} ({o.get('record')}, net rating {on_:+.1f}): "
+                f"net-rating gap {tn - on_:+.1f}; top-unit season plus-minus {tp} vs {op}.")
         thin = [s.get("abbrev", "") for s in (t, o)
                 if (s.get("top_lineups") or [{}])[0].get("SAMPLE_TIER") == "medium"]
         if thin:
@@ -369,6 +369,19 @@ def _scout_tables(con):
     return _warehouse_tables(con)
 
 
+def _scout_table_fetched_at(con, table, season):
+    if table not in _scout_tables(con):
+        return None
+    try:
+        row = con.execute(
+            f"SELECT MAX(_fetched_at) FROM {table} WHERE _season = ?",
+            [season],
+        ).fetchone()
+    except Exception:
+        return None
+    return str(row[0]) if row and row[0] is not None else None
+
+
 def _scout_section(season, source, rows, note=None):
     out = {"season": season, "source": source, "rows": rows}
     if note:
@@ -496,45 +509,80 @@ def _scout_full_name(tid):
     return ""
 
 
+def _espn_abbr_variants(abbr):
+    variants = {
+        "NYK": {"NYK", "NY"}, "GSW": {"GSW", "GS"},
+        "SAS": {"SAS", "SA"}, "UTA": {"UTA", "UTAH"},
+        "NOP": {"NOP", "NO"}, "WAS": {"WAS", "WSH"},
+    }
+    return sorted(variants.get(abbr, {abbr}))
+
+
+def _parse_injury_blob(raw):
+    import ast as _ast
+    import json as _json
+
+    try:
+        items = _json.loads(raw) if isinstance(raw, str) else raw
+    except Exception:
+        try:
+            items = _ast.literal_eval(str(raw))
+        except Exception:
+            return []
+    if not isinstance(items, list):
+        return []
+    rows = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        athlete = item.get("athlete") or {}
+        comment = str(item.get("shortComment") or "")
+        injury = ""
+        if "(" in comment and ")" in comment:
+            injury = comment.split("(", 1)[1].split(")", 1)[0]
+        rows.append({
+            "player": str(athlete.get("displayName") or "?"),
+            "status": str(item.get("status") or ""),
+            "injury": injury or None,
+            "date": str(item.get("date") or ""),
+            "detail": comment or None,
+        })
+    return rows
+
+
 def _scout_injuries(con, tables, tid, abbr, season):
     if "silver_injury_entries" in tables:
+        abbreviations = _espn_abbr_variants(abbr)
+        marks = ", ".join("?" for _ in abbreviations)
         rows = con.execute(
-            """SELECT PLAYER, STATUS, INJURY, RETURN_ESTIMATE, REPORT_DATE
+            f"""SELECT PLAYER, STATUS, INJURY, RETURN_ESTIMATE, REPORT_DATE
                FROM silver_injury_entries
-               WHERE _season = ? AND (TEAM_ABBR = ? OR TEAM = ?)
+               WHERE _season = ? AND (TEAM_ABBR IN ({marks}) OR TEAM IN ({marks}))
                ORDER BY REPORT_DATE DESC LIMIT 15""",
-            [season, abbr, abbr],
-        ).fetchall()
-        return _scout_section(season, "silver_injury_entries",
-                              [{"player": r[0], "status": r[1], "injury": r[2],
-                                "return_estimate": r[3], "date": str(r[4])}
-                               for r in rows])
-    if "silver_injuries" in tables:
-        rows = con.execute(
-            """SELECT injuries FROM silver_injuries
-               WHERE upper(display_name) = upper(?)
-               ORDER BY _fetched_at DESC LIMIT 1""",
-            [_scout_full_name(tid)],
+            [season, *abbreviations, *abbreviations],
         ).fetchall()
         if rows:
-            names, statuses = [], []
-            try:
-                import ast as _ast
-                items = _ast.literal_eval(str(rows[0][0])) or []
-                for it in items:
-                    if not isinstance(it, dict):
-                        continue
-                    names.append(str((it.get("athlete") or {})
-                                     .get("displayName", "?")))
-                    statuses.append(str(it.get("status", "")))
-            except Exception:
-                pass
-            return _scout_section(season, "silver_injuries",
-                                  [{"player": n, "status": s}
-                                   for n, s in zip(names, statuses)],
-                                  "raw ESPN blob; silver_injury_entries not seeded")
+            return _scout_section(season, "silver_injury_entries",
+                                  [{"player": r[0], "status": r[1], "injury": r[2],
+                                    "return_estimate": r[3], "date": str(r[4])}
+                                   for r in rows],
+                                  None)
+    if "silver_injuries" in tables:
+        rows = con.execute(
+            """SELECT injuries, _fetched_at FROM silver_injuries
+               WHERE upper(display_name) = upper(?) AND _season = ?
+               ORDER BY _fetched_at DESC LIMIT 1""",
+            [_scout_full_name(tid), season],
+        ).fetchall()
+        if rows:
+            parsed = _parse_injury_blob(rows[0][0])
+            return _scout_section(season, "silver_injuries", parsed,
+                                  "raw ESPN injury report; structured injury entries are not seeded for this season")
+    if "silver_injury_entries" not in tables and "silver_injuries" not in tables:
+        return _scout_section(season, "silver_injuries", None,
+                              "no injury table in warehouse")
     return _scout_section(season, "silver_injuries", None,
-                          "no injury table in warehouse")
+                          "no injury rows for this team and season")
 
 
 def _scout_h2h(con, tables, tid, oid, season):
@@ -599,8 +647,14 @@ def get_opponent_scout(team: str = "", opponent: str = "",
             "injuries": _scout_injuries(con, tables, oid, oabbr, season),
             "head_to_head": _scout_h2h(con, tables, tid, oid, season),
         }
+        for key in ("recent_form", "four_factors", "shot_profile", "top_lineups", "injuries", "head_to_head"):
+            section = rows.get(key)
+            if isinstance(section, dict) and isinstance(section.get("source"), str):
+                fetched = _scout_table_fetched_at(con, section["source"], season)
+                if fetched:
+                    section["as_of"] = fetched
     finally:
         con.close()
     return {"tool": "get_opponent_scout", "ok": True, "rows": rows,
             "meta": {"source": "warehouse", "season": season,
-                     "team": abbr}}
+                     "team": abbr, **_store.warehouse_identity()}}
