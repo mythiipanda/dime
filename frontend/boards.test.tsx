@@ -73,7 +73,7 @@ test("blank boards do not seed or fill and Ask only receives a prefill prompt", 
   const m = await mount();
   try {
     await click(button(m.host, "Blank board"));
-    assert.ok(m.host.textContent?.includes("Make room for a better decision"));
+    assert.ok(m.host.textContent?.includes("Add players to start the board"));
     assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path)).length, 0);
     await click(button(m.host, "Ask Dime about this board"));
     assert.equal(asks.length, 1); assert.match(asks[0], /Blank board/);
@@ -199,7 +199,7 @@ for (const nullReason of [undefined, "no_metric_row"]) {
       assert.match(m.host.querySelector('[role="alert"]')!.textContent!, /Metric catalog unavailable/);
       const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label^="Source: Stephen Curry · Points"]')!;
       assert.ok(trigger);
-      assert.equal(trigger.textContent, nullReason ? "—" : "25.5");
+      assert.equal(trigger.textContent, nullReason ? "-" : "25.5");
       assert.doesNotMatch(m.host.querySelector("tbody")!.textContent!, /Not filled/);
       await click(trigger);
       const evidence = m.dom.window.document.querySelector('[role="dialog"]')!;

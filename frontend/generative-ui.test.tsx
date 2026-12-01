@@ -35,8 +35,8 @@ test("player-card markup and CSV keep exact ratios, missing values, zero and sou
   assert.match(html, /0\.612/);
   assert.match(html, />0</);
   assert.match(html, /aria-label="Not available"/);
-  assert.match(html, /Not a verification/);
-  assert.match(html, /Illustrative season\. Selected from source rows/);
+  assert.match(html, /not independently verified/);
+  assert.match(html, /Illustrative season\. Values come directly/);
   assert.match(html, /Unit not declared/);
   const csv = artifactToCopyText(playerCardFixture);
   assert.match(csv, /True shooting,0\.612,ratio,design-player-fixture,0,ts/);
@@ -179,7 +179,7 @@ test("source-value popovers open with actual selectors and dismiss without chang
     const popover = document.querySelector('[role="dialog"]')!;
     assert.ok(popover);
     assert.match(popover.textContent!, /design-player-fixture/);
-    assert.match(popover.textContent!, /0 \(zero-based\)/);
+    assert.match(popover.textContent!, /Source row\s*1/);
     assert.match(popover.textContent!, /points/);
     assert.match(popover.textContent!, /0\.612 · ratio/);
     await act(async () => popover.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
@@ -236,7 +236,7 @@ test("clipboard denial reports an honest recovery, not a false copied status", a
 test("empty evidence tables retain their title and recovery", () => {
   const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Empty fixture" columns={[{ key: "player", label: "Player" }]} rows={[]} />));
   assert.equal(dom.window.document.querySelector("caption")!.textContent, "Empty fixture");
-  assert.match(dom.window.document.body.textContent!, /0 records.*No records available/);
+  assert.match(dom.window.document.body.textContent!, /0 records.*Adjust the query/);
   dom.window.close();
 });
 

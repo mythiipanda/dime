@@ -178,7 +178,7 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
   },
   quota: {
     title: "The model is out of quota",
-    body: "Dime's model hit its usage limit. Your question is fine; try again in a little while.",
+    body: "Dime's model hit its usage limit. Try again in a little while.",
   },
   rate_limited: {
     title: "Too many requests",
@@ -189,15 +189,15 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
     body: "Dime couldn't pull everything this question needed. Try again or narrow the question.",
   },
   provider_error: {
-    title: "The analyst is down",
-    body: "Dime's model provider didn't respond. Nothing is wrong with your question; try again shortly.",
+    title: "The model provider is unavailable",
+    body: "Dime's model provider did not respond. Try again shortly.",
   },
   connection: {
     title: "Couldn't reach Dime",
     body: "The connection to the backend dropped. Check your connection and try again.",
   },
   startup: {
-    title: "Couldn't start this run",
+    title: "Couldn't start the analysis",
     body: "Dime couldn't start the analysis. Try again in a moment.",
   },
 };
@@ -205,7 +205,7 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
 export function failureCopy(kind: string): { title: string; body: string } {
   return (
     FAILURE_COPY[kind] ?? {
-      title: "Something went wrong",
+      title: "The analysis failed",
       body: "Dime hit an unexpected problem. Try again in a moment.",
     }
   );

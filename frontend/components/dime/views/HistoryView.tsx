@@ -86,7 +86,7 @@ const CATEGORIES = [
 ] as const;
 
 function fmt(value: number | null | undefined, digits = 1): string {
-  if (value == null) return "–";
+  if (value == null) return "-";
   return value.toFixed(digits);
 }
 
@@ -94,7 +94,7 @@ function fmt(value: number | null | undefined, digits = 1): string {
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
 function fmtDriver(stat: string, value: number | null): string {
-  if (value == null) return "–";
+  if (value == null) return "-";
   if (FRACTION_STAT.test(stat)) return `${(value * 100).toFixed(1)}%`;
   return String(value);
 }
@@ -478,13 +478,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           {row.season}
                         </button>
                       </td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{row.gp ?? "–"}</td>
+                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{row.gp ?? "-"}</td>
                       <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{fmt(row.min)}</td>
                       <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink">{fmt(row.pts)}</td>
                       <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{fmt(row.reb)}</td>
                       <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{fmt(row.ast)}</td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "–"}</td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "–"}</td>
+                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</td>
+                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</td>
                       <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{fmt(row.raptor)}</td>
                     </tr>
                   ))}
@@ -496,7 +496,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               {(() => {
                 const lastCovered = [...arc].reverse().find((row) => row.raptor != null);
                 const hasGap = lastCovered && arc.some((row) => row.season > lastCovered.season);
-                return hasGap ? ` · raptor coverage ends ${lastCovered.season}; later seasons show –` : "";
+                return hasGap ? ` · raptor coverage ends ${lastCovered.season}; later seasons show -` : "";
               })()}
             </p>
           </div>

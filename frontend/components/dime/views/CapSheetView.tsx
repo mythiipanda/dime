@@ -71,12 +71,12 @@ const TEAMS = [
 ];
 
 function money(value: number | null | undefined): string {
-  if (value == null) return "–";
+  if (value == null) return "-";
   return `$${(value / 1e6).toFixed(1)}`;
 }
 
 function exactMoney(value: number | null | undefined): string {
-  if (value == null) return "–";
+  if (value == null) return "-";
   const sign = value < 0 ? "−" : "";
   return `${sign}$${Math.abs(value).toLocaleString("en-US")}`;
 }
@@ -447,7 +447,7 @@ export default function CapSheetView({
     setMoves(seed.moves as ScenarioMove[]);
     setGroups({});
     setHandoffNote(
-      "Opened from a chat artifact. The scenario is a one-way copy: edits here don't affect the artifact.",
+      "Opened from a chat artifact. Edits here do not change the artifact.",
     );
   }, [seed]);
 
@@ -461,7 +461,7 @@ export default function CapSheetView({
     if (handoff.groups) setGroups(handoff.groups);
     setHandoffNote(
       handoff.source
-        ? `Imported from the trade machine (${handoff.source}). The trade is a one-way copy: edits here don't affect it.`
+        ? `Imported from the trade machine (${handoff.source}). Edits here do not change the trade.`
         : null,
     );
   }, []);
@@ -522,7 +522,7 @@ export default function CapSheetView({
           toast.error("Scenario changes aren't saving", {
             id: `cap-sync-${draftKey}`,
             description:
-              "The working scenario could not be written to the object store. It retries as you keep editing.",
+              "Dime could not save the working scenario. It will retry as you keep editing.",
           });
         }
       });
@@ -552,7 +552,7 @@ export default function CapSheetView({
       .then((value) => {
         if (cancelled) return;
         if (!value || value.ok === false) {
-          setError(value?.error || "cap sheet unavailable");
+          setError(value?.error || "Could not load the cap sheet.");
           setSheet(null);
         } else {
           setSheet(value);
@@ -561,7 +561,7 @@ export default function CapSheetView({
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "cap sheet unavailable");
+        setError(err instanceof Error ? err.message : "Could not load the cap sheet.");
         setSheet(null);
         setLoading(false);
       });
@@ -600,7 +600,7 @@ export default function CapSheetView({
         const body = await response.json().catch(() => null);
         if (!response.ok)
           throw new Error(
-            body?.error || `scenario eval failed (${response.status})`,
+            body?.error || `Could not evaluate the scenario (${response.status})`,
           );
         return body as ScenarioResponse;
       })
@@ -614,7 +614,7 @@ export default function CapSheetView({
         if (cancelled) return;
         setScenario(null);
         setScenarioError(
-          err instanceof Error ? err.message : "scenario eval unavailable",
+          err instanceof Error ? err.message : "Could not evaluate the scenario.",
         );
         setEvaluating(false);
       });
@@ -761,7 +761,7 @@ export default function CapSheetView({
     const boards = listBoards();
     const board = boards[0];
     if (!board) {
-      setSaveState("no board exists yet; create one in Boards first");
+      setSaveState("No board exists yet. Create a board first.");
       return;
     }
     const artifact = {
@@ -779,7 +779,7 @@ export default function CapSheetView({
     };
     const next = pinArtifact(board, artifact as never);
     saveBoard(next);
-    setSaveState(`saved to "${board.title}"`);
+    setSaveState(`Saved to "${board.title}"`);
   }
 
   function loadFromBoard() {
@@ -798,12 +798,12 @@ export default function CapSheetView({
         if (artifact.team && Array.isArray(artifact.moves)) {
           setTeam(artifact.team);
           setMoves(artifact.moves);
-          setSaveState(`loaded scenario from "${board.title}"`);
+          setSaveState(`Loaded scenario from "${board.title}"`);
           return;
         }
       }
     }
-    setSaveState("no saved cap scenario found on any board");
+    setSaveState("No saved cap scenario found on any board");
   }
 
   return (
@@ -812,7 +812,7 @@ export default function CapSheetView({
         <h1 className="text-[15px] font-semibold text-ink">Cap sheet</h1>
         {fixture && (
           <span className="rounded-full border border-line px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-ink-3">
-            fictional fixture
+            Fictional fixture
           </span>
         )}
         <div className="ml-auto flex items-center gap-1.5 text-[12.5px]">
@@ -840,7 +840,7 @@ export default function CapSheetView({
       {loading && (
         <div
           className="mt-4 flex flex-col gap-3 lg:flex-row"
-          aria-label="loading the cap sheet"
+          aria-label="Loading the cap sheet"
         >
           <div className="min-w-0 flex-1 rounded-[10px] bg-surface p-4 shadow-hairline">
             <Skeleton className="h-4 w-52" />
@@ -892,7 +892,7 @@ export default function CapSheetView({
                   onChange={(e) => setIncludePending(e.target.checked)}
                   className="size-3 accent-[var(--accent)]"
                 />
-                count team-option salary
+                Count team-option salary
               </label>
             </div>
             <div className="overflow-x-auto p-3">
@@ -941,7 +941,7 @@ export default function CapSheetView({
                               key={season}
                               className="border-t border-line px-2 py-1.5 text-right font-mono tabular-nums text-ink-3"
                             >
-                              –
+                              -
                             </td>
                           );
                         const declined = toggledOption(player, year.season);
@@ -976,7 +976,7 @@ export default function CapSheetView({
                               <button
                                 type="button"
                                 className="block w-full cursor-pointer px-2 py-1.5 text-right font-mono tabular-nums transition-colors hover:bg-field"
-                                title={`${year.option} option: activate to mark ${declined ? "exercised" : "declined"} in the scenario`}
+                                title={`${year.option} option: select to mark ${declined ? "exercised" : "declined"} in the scenario`}
                                 aria-pressed={declined}
                                 onClick={() =>
                                   optionToggled(player, year.season)
@@ -1106,10 +1106,8 @@ export default function CapSheetView({
                 Committed salary is roster payroll plus dead money. Payroll adds
                 declared cap holds and minimum-roster charges; select a payroll
                 figure for exact declared-row math. Amounts marked partial are
-                known sums from incomplete inputs, not zero-filled exact team
-                salary. Team-option salary is counted only when enabled. Lines
-                beyond 2027-28 use a 7% growth assumption. p/t = player/team
-                option.
+                known sums from incomplete inputs, not exact team salary. Team-option salary is counted only when enabled. Lines
+                beyond 2027-28 use a 7% growth assumption. P and T mark player and team options.
               </p>
             </div>
           </div>
@@ -1119,13 +1117,13 @@ export default function CapSheetView({
               <h3 className="text-[13px] font-semibold text-ink">Scenario</h3>
               {moves.length > 0 && (
                 <p className="mt-1 text-[11px] text-ink-2">
-                  evaluation season {scenarioSeason ?? "mixed"}
+                  Evaluation season {scenarioSeason ?? "mixed"}
                 </p>
               )}
               {moves.length === 0 ? (
                 <p className="mt-2 text-[12.5px] leading-[1.55] text-ink-3">
                   No moves yet. Toggle an option cell or add a signing below.
-                  The grid re-prices instantly.
+                  The grid updates as you work.
                 </p>
               ) : (
                 <div className="mt-2 space-y-1.5">
@@ -1146,7 +1144,7 @@ export default function CapSheetView({
                     onChange={setMoves}
                   />
                   {evaluating && (
-                    <p className="text-[11.5px] text-ink-3">evaluating…</p>
+                    <p className="text-[11.5px] text-ink-3">Evaluating…</p>
                   )}
                   {handoffNote && (
                     <p className="text-[11px] leading-[1.45] text-ink-3">
@@ -1163,7 +1161,7 @@ export default function CapSheetView({
                   )}
                   {scenario && (
                     <p className="border-t border-line pt-1.5 font-mono text-[11px] tabular-nums text-ink">
-                      payroll after: {money(scenario.pay_after)}M
+                      Payroll after: {money(scenario.pay_after)}M
                     </p>
                   )}
                 </div>
@@ -1196,15 +1194,15 @@ export default function CapSheetView({
                       {share.phase === "minting"
                         ? "Sharing…"
                         : share.phase === "minted"
-                          ? "Share updated"
-                          : "Share"}
+                          ? "Update shared link"
+                          : "Share scenario"}
                     </button>
                   )}
                   <button
                     className="h-7 rounded-[7px] border border-line px-2 text-[11.5px] text-ink-2 hover:bg-field"
                     onClick={loadFromBoard}
                   >
-                    Load saved
+                    Load saved scenario
                   </button>
                   {saveState && (
                     <span className="w-full text-[11px] text-ink-2">
@@ -1218,19 +1216,17 @@ export default function CapSheetView({
                       onCopy={copyShareLink}
                       note={
                         <>
-                          The link shows exactly what you last shared: a fixed
-                          capture, evaluated live.
+                          Recipients see the capture you last shared.
                           {JSON.stringify(moves) !== JSON.stringify(share.moves)
-                            ? " You've edited since the last share; the link still shows the earlier capture. Share updated moves the same link to your current moves."
-                            : " Editing here never changes what recipients see until you Share updated."}
+                            ? " You have edits since the last share. Update the shared link to show the current moves."
+                            : " Editing here does not change what recipients see until you update the shared link."}
                         </>
                       }
                     />
                   )}
                   {share.phase === "error" && (
                     <p className="w-full text-[11px] leading-[1.45] text-red">
-                      The scenario couldn't be shared. The backend didn't accept
-                      the mint. Your moves are untouched; try again.
+                      Could not share the scenario. Your moves are unchanged. Try again.
                     </p>
                   )}
                 </div>
@@ -1252,15 +1248,15 @@ export default function CapSheetView({
                 <input
                   value={signingLabel}
                   onChange={(e) => setSigningLabel(e.target.value)}
-                  placeholder="free agent"
-                  aria-label="signing name"
+                  placeholder="Alex Caruso"
+                  aria-label="Signing name"
                   className="h-7 w-0 flex-1 rounded-[7px] border border-line bg-surface px-2 text-[12px] text-ink placeholder:text-ink-3"
                 />
                 <input
                   value={signingAmount}
                   onChange={(e) => setSigningAmount(e.target.value)}
                   placeholder="$M/yr"
-                  aria-label="signing amount in millions"
+                  aria-label="Signing amount in millions of dollars per year"
                   inputMode="decimal"
                   className="h-7 w-[64px] rounded-[7px] border border-line bg-surface px-2 text-[12px] text-ink placeholder:text-ink-3"
                 />
@@ -1268,7 +1264,7 @@ export default function CapSheetView({
                   type="submit"
                   className="h-7 rounded-[7px] border border-line px-2 text-[11.5px] text-ink-2 hover:bg-field"
                 >
-                  add
+                  Add signing
                 </button>
               </form>
             </section>
@@ -1308,7 +1304,6 @@ export default function CapSheetView({
                             className={`text-right font-mono text-[10.5px] ${over ? "text-red" : "text-ink-3"}`}
                           >
                         {over ? "over" : "under"}
-                            {estimated ? " in estimate" : ""}
                       </span>
                     </div>
                   ))}
@@ -1350,8 +1345,7 @@ export default function CapSheetView({
                 </div>
               ) : (
                 <p className="mt-2 text-[12.5px] leading-[1.55] text-ink-3">
-                  CBA restriction triggers appear here once a scenario is
-                  evaluated: hard caps, frozen picks, matching limits.
+                  CBA restriction triggers appear here after evaluation: hard caps, frozen picks and matching limits.
                 </p>
               )}
               {scenario?.errors?.length ? (
@@ -1360,7 +1354,7 @@ export default function CapSheetView({
                     <p key={i} className="text-[11.5px] text-red">
                       {typeof err === "string"
                         ? err
-                        : `move ${err.move ?? i}: ${err.error ?? "invalid move"}`}
+                        : `Move ${err.move ?? i}: ${err.error ?? "Move unavailable"}`}
                     </p>
                   ))}
                 </div>

@@ -72,7 +72,7 @@ export default function ArtifactTable<T extends (string | number | null)[]>({
     );
 
   const cell = (row: T, i: number): ReactNode =>
-    renderCell ? renderCell(row, i) : row[i] == null || row[i] === "" ? <span aria-label="Not available" className="text-ink-3">—</span> : String(row[i]);
+    renderCell ? renderCell(row, i) : row[i] == null || row[i] === "" ? <span aria-label="Not available" className="text-ink-3">-</span> : String(row[i]);
 
   return (
     <div className="relative min-w-0">
@@ -124,7 +124,7 @@ export default function ArtifactTable<T extends (string | number | null)[]>({
     </table></div>
     <div className="border-t border-line px-4 py-2 text-xs text-ink-3">
       {footnote && <p className="break-words leading-relaxed">{footnote}</p>}
-      <p>{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". No records available. Adjust the query or choose another season."}</p>
+      <p>{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
     </div>
     </div>
   );

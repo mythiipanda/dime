@@ -10,10 +10,10 @@ import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
 import { Button } from "../../ds/Button";
 
-const money = (v: number | null | undefined) => v == null ? "—" : `$${(v / 1_000_000).toFixed(1)}M`;
-const fractionPct = (v: number | null | undefined) => v == null ? "—" : `${(v * 100).toFixed(1)}%`;
-const percentPoints = (v: number | null | undefined) => v == null ? "—" : `${v.toFixed(1)}%`;
-const per_game = (v: number | null | undefined) => v == null ? "—" : v.toFixed(1);
+const money = (v: number | null | undefined) => v == null ? "-" : `$${(v / 1_000_000).toFixed(1)}M`;
+const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
+const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
+const per_game = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);
 const TEAM_KEY = "dime_draft_team_v1";
 
 type Provenance = { table?: string; as_of?: string | null };
@@ -147,8 +147,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     const report: ReportBlock[] = [];
     report.push({
       heading: boardTitle,
-      meta: [`season ${blocks?.board.season ?? "—"}`, boardIsMock ? "mock-draft picks" : boardKind === "big_board" ? "big-board ranks" : "board identity unavailable"],
-      table: { columns: [boardOrderLabel, "Player", "Pos", "School", "PTS", "REB", "AST", "TS%"], rows: boardRows.map(row => [String(boardOrder(row)), row.name, row.position ?? "—", row.school ?? "—", row.pts != null ? String(row.pts) : "—", row.reb != null ? String(row.reb) : "—", row.ast != null ? String(row.ast) : "—", fractionPct(row.ts_pct)]) },
+      meta: [`season ${blocks?.board.season ?? "-"}`, boardIsMock ? "mock-draft picks" : boardKind === "big_board" ? "big-board ranks" : "board identity unavailable"],
+      table: { columns: [boardOrderLabel, "Player", "Pos", "School", "PTS", "REB", "AST", "TS%"], rows: boardRows.map(row => [String(boardOrder(row)), row.name, row.position ?? "-", row.school ?? "-", row.pts != null ? String(row.pts) : "-", row.reb != null ? String(row.reb) : "-", row.ast != null ? String(row.ast) : "-", fractionPct(row.ts_pct)]) },
       lines: [boardSemantics, `${provenanceLine(blocks?.board.provenance?.table, blocks?.board.provenance?.as_of)}`],
     });
     report.push({
@@ -168,7 +168,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       lines.push(...fit.errors);
       report.push({
         heading: `${teamName} fit`,
-        table: { columns: ["Player", "Team", "Type", "Prior salary", "PPG", "RPG", "APG"], rows: fit.targets.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), row.ppg != null ? String(row.ppg) : "—", row.rpg != null ? String(row.rpg) : "—", row.apg != null ? String(row.apg) : "—"]) },
+        table: { columns: ["Player", "Team", "Type", "Prior salary", "PPG", "RPG", "APG"], rows: fit.targets.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), row.ppg != null ? String(row.ppg) : "-", row.rpg != null ? String(row.rpg) : "-", row.apg != null ? String(row.apg) : "-"]) },
         lines: [...lines, `${provenanceLine(fit.provenance?.table, fit.provenance?.as_of)}`],
       });
     }
@@ -239,8 +239,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                         <tr key={boardOrder(row)}>
                           <td className="py-2 pr-3 font-mono tabular-nums text-ink-3">{boardOrder(row)}</td>
                           <td className="py-2 pr-3 text-ink">{row.name}</td>
-                          <td className="py-2 pr-3 text-ink-2">{row.position ?? "—"}</td>
-                          <td className="py-2 pr-3 text-ink-2">{row.school ?? "—"}</td>
+                          <td className="py-2 pr-3 text-ink-2">{row.position ?? "-"}</td>
+                          <td className="py-2 pr-3 text-ink-2">{row.school ?? "-"}</td>
                           <td className="py-2 pr-3 font-mono tabular-nums">{per_game(row.pts)}</td>
                           <td className="py-2 pr-3 font-mono tabular-nums">{per_game(row.reb)}</td>
                           <td className="py-2 pr-3 font-mono tabular-nums">{per_game(row.ast)}</td>
@@ -278,9 +278,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                             <td className="py-2 pr-3 text-ink-2">{row.team}</td>
                             <td className="py-2 pr-3 text-[11px] text-ink-3">{faTypeLabel(row.fa_type)}</td>
                             <td className="py-2 pr-3 font-mono tabular-nums">{money(row.prior_salary)}</td>
-                            <td className="py-2 pr-3 font-mono tabular-nums">{row.ppg ?? "—"}</td>
-                            <td className="py-2 pr-3 font-mono tabular-nums">{row.rpg ?? "—"}</td>
-                            <td className="py-2 text-right font-mono tabular-nums">{row.apg ?? "—"}</td>
+                            <td className="py-2 pr-3 font-mono tabular-nums">{row.ppg ?? "-"}</td>
+                            <td className="py-2 pr-3 font-mono tabular-nums">{row.rpg ?? "-"}</td>
+                            <td className="py-2 text-right font-mono tabular-nums">{row.apg ?? "-"}</td>
                           </tr>
                         ))}
                       </tbody>

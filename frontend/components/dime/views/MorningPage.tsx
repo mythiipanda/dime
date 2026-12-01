@@ -109,7 +109,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
     const game = blocks?.last_result.game;
     if (!game) return [["status", "no completed game found"]];
     return [
-      ["result", `${game.result} ${game.away_pts}–${game.home_pts}`],
+      ["result", `${game.result} ${game.away_pts}-${game.home_pts}`],
       ["line", `${game.away} @ ${game.home}`],
       ["date", humanDate(String(game.date))],
     ];
