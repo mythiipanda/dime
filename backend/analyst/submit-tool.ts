@@ -318,6 +318,14 @@ export function extractNarratedSubmissionPayload(text: string): unknown | undefi
     const candidates: string[] = [];
     for (const match of text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/g))
         candidates.push(match[1].trim());
+    const arrayStart = text.search(/\[\s*\{\s*"text"\s*:/);
+    if (arrayStart !== -1) {
+        const malformed = text.slice(arrayStart).trim();
+        if (/,\s*"artifacts"\s*:/.test(malformed))
+            candidates.unshift(`{"blocks":${malformed}${malformed.endsWith("}") ? "" : "}"}`);
+        else if (malformed.endsWith("]"))
+            candidates.unshift(`{"blocks":${malformed}}`);
+    }
     const brace = text.indexOf("{");
     if (brace !== -1)
         candidates.push(text.slice(brace));
