@@ -10,14 +10,13 @@ import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { ComparisonTable } from "./dime/views/ComparisonTable";
 import { Button } from "./ds/Button";
 import { Panel, PageHeader } from "./ds/Panel";
-import { Chip } from "./ds/Chip";
 import { SegmentedControl } from "./ds/SegmentedControl";
-import { StatusPill } from "./ds/StatusPill";
 import { TextField } from "./ds/TextField";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
 const typeLabels: Record<ComparisonEntityType, string> = { player: "Players", lineup: "Lineups", trade: "Trades" };
+const entityNouns: Record<ComparisonEntityType, string> = { player: "player", lineup: "lineup", trade: "trade" };
 const seasonOptions = ["2025-26", "2024-25", "2023-24"];
 
 function AddPlayerEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (hit: PlayerHit) => void }) {
@@ -82,7 +81,7 @@ function AddTradeEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (object
     onAdd(object, payload.legs, payload.season);
   };
   return <Dialog><DialogTrigger asChild><Button size="sm" disabled={disabled} onClick={load}><Plus size={14} />Add trade</Button></DialogTrigger>
-    <DialogContent className="max-w-xl p-6"><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a saved trade construction</DialogTitle><DialogDescription className="mt-2 text-meta text-ink-3">The construction is copied into this comparison board so the shared board stays self-contained.</DialogDescription></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close trade picker"><X size={16} /></Button></DialogClose></div>
+    <DialogContent className="max-w-xl p-6"><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a saved trade construction</DialogTitle><DialogDescription className="mt-2 text-meta text-ink-3">The saved trade is copied into this comparison so the shared version keeps its details.</DialogDescription></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close trade picker"><X size={16} /></Button></DialogClose></div>
       {error && <p role="alert" className="mt-4 text-meta text-red">Saved trades could not be loaded. Try again.</p>}
       <div className="mt-5 max-h-[55vh] overflow-auto">{objects == null ? <p role="status" className="py-8 text-center text-ui text-ink-3">Loading saved trades…</p> : objects.length ? objects.map(object => <div key={object.object_id} className="flex items-center justify-between gap-4 py-3"><div className="min-w-0"><p className="truncate text-body font-bold">{object.title}</p><p className="mt-1 text-meta text-ink-3">Updated {new Date(object.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p></div><DialogClose asChild><Button size="sm" onClick={() => void choose(object)}>Add</Button></DialogClose></div>) : <p className="py-8 text-center text-ui text-ink-3">No saved trade constructions are available in this workspace. Build one in Trades first.</p>}</div>
     </DialogContent>
@@ -102,8 +101,7 @@ export function ComparisonBoardsIndex({ onOpen }: { onOpen: (id: string) => void
     if (creating) return;
     setCreating(entityType); setError("");
     try {
-      const label = typeLabels[entityType].toLowerCase();
-      const minted = await createComparisonBoard(`Untitled ${label} comparison`, emptyComparisonBoard(entityType));
+      const minted = await createComparisonBoard(`Untitled ${entityNouns[entityType]} comparison`, emptyComparisonBoard(entityType));
       onOpen(comparisonBoardUrlSegment(minted.object_id));
     } catch {
       setError("Could not create the comparison board. Try again.");
@@ -112,8 +110,8 @@ export function ComparisonBoardsIndex({ onOpen }: { onOpen: (id: string) => void
     }
   };
   return <section className="mb-8" aria-labelledby="comparison-boards-heading">
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 id="comparison-boards-heading" className="text-body font-bold">Comparison workspaces</h2><p className="mt-1 text-meta text-ink-3">Durable side-by-side boards for players, lineups and trade constructions.</p></div><div className="flex flex-wrap gap-2">{(Object.keys(typeLabels) as ComparisonEntityType[]).map(type => <Button key={type} size="sm" loading={creating === type} onClick={() => void create(type)}><Plus size={14} />{typeLabels[type]}</Button>)}</div></div>
-    {error ? <p role="alert" className="text-body text-red">{error} <Button size="sm" className="ml-2" onClick={load}>Retry</Button></p> : boards == null ? <p role="status" className="py-6 text-ui text-ink-3">Loading comparison boards…</p> : boards.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{boards.map(board => <Panel key={board.object_id} title={board.title} description={`${board.parent_id ? "Forked" : "Saved"} comparison · updated ${new Date(board.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`}><Button size="sm" onClick={() => onOpen(comparisonBoardUrlSegment(board.object_id))}>Open comparison <ArrowRight size={13} /></Button></Panel>)}</div> : <div className="rounded-xl border border-dashed border-line-strong bg-surface px-6 py-8"><Columns3 className="mb-3 text-ink-3" size={20} /><p className="text-ui font-bold">No comparison workspaces yet</p><p className="mt-1 text-meta text-ink-3">Start with players, lineups or saved trades; the board persists as you edit and can be shared or forked.</p></div>}
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 id="comparison-boards-heading" className="text-body font-bold">Comparison workspaces</h2><p className="mt-1 text-meta text-ink-3">Saved side-by-side comparisons for players, lineups and trade constructions.</p></div><div className="flex flex-wrap gap-2">{(Object.keys(typeLabels) as ComparisonEntityType[]).map(type => <Button key={type} size="sm" loading={creating === type} onClick={() => void create(type)}><Plus size={14} />{typeLabels[type]}</Button>)}</div></div>
+    {error ? <p role="alert" className="text-body text-red">{error} <Button size="sm" className="ml-2" onClick={load}>Retry</Button></p> : boards == null ? <p role="status" className="py-6 text-ui text-ink-3">Loading comparison boards…</p> : boards.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{boards.map(board => <Panel key={board.object_id} title={board.title} description={`${board.parent_id ? "Forked" : "Saved"} comparison · updated ${new Date(board.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`}><Button size="sm" onClick={() => onOpen(comparisonBoardUrlSegment(board.object_id))}>Open comparison <ArrowRight size={13} /></Button></Panel>)}</div> : <div className="rounded-xl bg-surface px-6 py-8"><Columns3 className="mb-3 text-ink-3" size={20} /><p className="text-ui font-bold">No comparison workspaces yet</p><p className="mt-1 text-meta text-ink-3">Start with players, lineups or saved trades. The comparison saves as you edit, and you can share it or save a copy.</p></div>}
   </section>;
 }
 
@@ -166,8 +164,8 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
     const ctrl = evaluate();
     return () => ctrl?.abort();
   }, [signature, evaluate]);
-  if (loadState === "loading") return <div className="workspace-page"><PageHeader eyebrow="Comparison workspace" title="Loading comparison" /><p role="status" className="py-16 text-center text-ui text-ink-3">Loading the durable board…</p></div>;
-  if (loadState === "missing" || !payload) return <div className="workspace-page"><PageHeader eyebrow="Comparison workspace" title="Comparison not found" description="This comparison board may be owned by another browser profile, archived, or unavailable." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
+  if (loadState === "loading") return <div className="workspace-page"><PageHeader title="Loading comparison" /><p role="status" className="py-16 text-center text-ui text-ink-3">Loading the comparison…</p></div>;
+  if (loadState === "missing" || !payload) return <div className="workspace-page"><PageHeader title="Comparison not found" description="This comparison may belong to another browser, have been removed, or be unavailable." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
   const addEntity = (entity: ComparisonEntity) => persist({ ...payload, entities: [...payload.entities, entity].slice(0, 6) });
   const move = (index: number, direction: -1 | 1) => {
     const next = [...payload.entities];
@@ -189,8 +187,8 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
   };
   const copy = (link: string) => copyToClipboard(link, () => setShare(current => current.phase === "minted" ? { ...current, copied: true } : current));
   return <div className="workspace-page">
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><StatusPill dot={saveState !== "error"} tone={saveState === "error" ? "red" : undefined}>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed" : "Durable · synced"}</StatusPill></div>
-    <PageHeader eyebrow={`${typeLabels[payload.entity_type]} comparison`} title={title} description="Aligned metric rows with declared units, honest missing values and per-cell provenance." actions={<Chip>{payload.entities.length} of 6 entities</Chip>} />
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><p className={`text-meta ${saveState === "error" ? "text-red" : "text-ink-3"}`}>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed" : "Saved"}</p></div>
+    <PageHeader title={title} description="Compare metrics side by side with units, sources and missing values clearly marked." actions={<span className="text-meta text-ink-3">{payload.entities.length} of 6 entries</span>} />
     <div className="mb-6 flex flex-wrap items-end justify-between gap-5"><div className="w-full max-w-sm"><label htmlFor="comparison-board-title" className="mb-2 block text-meta text-ink-3">Board title</label><TextField id="comparison-board-title" value={title} maxLength={160} onChange={event => setTitle(event.target.value)} onBlur={() => persist(payload, title.trim() || "Untitled comparison")} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} /></div>
       <div><p className="mb-2 text-meta text-ink-3">Season</p><SegmentedControl label="Comparison season" options={[...new Set([payload.season, ...seasonOptions])]} value={payload.season} onChange={season => persist({ ...payload, season, entities: payload.entities.map(entity => ({ ...entity, season: undefined })) })} /></div>
     </div>
@@ -199,11 +197,11 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
       {payload.entity_type === "lineup" && <AddLineupEntity disabled={payload.entities.length >= 6} season={payload.season} onAdd={row => addEntity({ id: newEntityId(), kind: "lineup", group_id: row.group_id, label: row.group_name, team: row.team_abbreviation })} />}
       {payload.entity_type === "trade" && <AddTradeEntity disabled={payload.entities.length >= 6} onAdd={(object, legs, season) => addEntity({ id: newEntityId(), kind: "trade", legs, label: object.title, ...(season ? { season } : {}) })} />}
     </div><div className="flex flex-wrap gap-2">{payload.entities.length > 0 && share.phase !== "minted" && <Button size="sm" loading={share.phase === "sharing"} onClick={() => void shareBoard()}><Share2 size={13} />Share</Button>}<Button size="sm" loading={evaluating} disabled={!payload.entities.length} onClick={() => { const ctrl = evaluate(); void ctrl; }}><RefreshCw size={13} />Refresh</Button></div></div>
-    {share.phase === "minted" && <div className="mb-5 max-w-xl"><MintedLink link={share.link} copied={share.copied} onCopy={copy} note="Share link created. Recipients see this comparison evaluated live from the warehouse; they can fork their own durable copy." /></div>}
+    {share.phase === "minted" && <div className="mb-5 max-w-xl"><MintedLink link={share.link} copied={share.copied} onCopy={copy} note="Share link created. Recipients see current warehouse values and can save their own copy." /></div>}
     {share.phase === "error" && <p role="alert" className="mb-5 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
     {error && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-body text-red">{error}</p><Button size="sm" onClick={() => { const ctrl = evaluate(); void ctrl; }}>Retry</Button></div>}
     {saveState === "error" && <p role="alert" className="mb-5 text-body text-red">The latest edit could not be saved. Refresh before making more changes.</p>}
-    {!payload.entities.length ? <div className="rounded-xl border border-dashed border-line-strong bg-surface px-6 py-14 text-center"><Users className="mx-auto mb-4 text-ink-3" size={22} /><h2 className="text-body font-bold">Add the first {payload.entity_type === "player" ? "player" : payload.entity_type === "lineup" ? "lineup" : "trade construction"}</h2><p className="mx-auto mt-2 max-w-md text-ui text-ink-3">Entities become columns; shared metric rows stay aligned. You can add, remove and reorder up to six.</p></div> : evaluation ? <ComparisonTable caption={`${title} comparison table`} rows={evaluation.rows} entities={evaluation.entities} controls={(entity, index) => <>
+    {!payload.entities.length ? <div className="rounded-xl bg-surface px-6 py-14 text-center"><Users className="mx-auto mb-4 text-ink-3" size={22} /><h2 className="text-body font-bold">Add the first {payload.entity_type === "player" ? "player" : payload.entity_type === "lineup" ? "lineup" : "trade construction"}</h2><p className="mx-auto mt-2 max-w-md text-ui text-ink-3">Each entry becomes a column, with shared metric rows underneath. Add, remove and reorder up to six.</p></div> : evaluation ? <ComparisonTable caption={`${title} comparison table`} rows={evaluation.rows} entities={evaluation.entities} controls={(entity, index) => <>
       <Button size="icon" variant="quiet" aria-label={`Move ${entity.label} left`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowLeft size={13} /></Button>
       <Button size="icon" variant="quiet" aria-label={`Move ${entity.label} right`} disabled={index === payload.entities.length - 1} onClick={() => move(index, 1)}><ArrowRight size={13} /></Button>
       <Button size="icon" variant="quiet" aria-label={`Remove ${entity.label}`} onClick={() => remove(entity.id)}><X size={13} /></Button>

@@ -207,8 +207,8 @@ export default function ArtifactScatter({
   const hiddenLabels = Math.max(0, points.length - placements.size);
   return <div ref={containerRef} className="min-w-0 px-4 py-3">
     {points.some(point => point.highlight) && <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
-      <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: "var(--accent-ink)" }} />Highlighted</span>
-      <span className="inline-flex items-center gap-2 text-ink-3"><span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: "var(--ink-3)" }} />Other points</span>
+      <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--accent-ink)" }} />Highlighted</span>
+      <span className="inline-flex items-center gap-2 text-ink-3"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--ink-3)" }} />Other points</span>
     </div>}
     <ResponsiveContainer width="100%" height={height} minWidth={0} initialDimension={{ width: 640, height }}>
       <ScatterChart margin={{ top: 14, right: 18, bottom: 30, left: 4 }} accessibilityLayer>

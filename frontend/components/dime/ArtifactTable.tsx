@@ -106,7 +106,7 @@ export default function ArtifactTable<T extends (string | number | null)[]>({
       </thead>
       <tbody className="">
         {sorted.map((row, ri) => (
-          <tr key={ri} className="h-[35px] transition-colors duration-100 hover:bg-hover">
+          <tr key={ri} className="h-[35px] hover:bg-hover">
             {columns.map((c, i) => (
               <td
                 key={c.key}

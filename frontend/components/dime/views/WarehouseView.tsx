@@ -150,7 +150,7 @@ export default function WarehouseView() {
     <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
       <div className="min-w-48 flex-1">
         <h1 className="text-body font-bold text-ink">Warehouse explorer</h1>
-        <p className="mt-0.5 text-meta text-ink-3">Actual silver and gold tables, with source and coverage metadata when the warehouse records it.</p>
+        <p className="mt-0.5 text-meta text-ink-3">Browse silver and gold tables with source and coverage metadata when the warehouse records it.</p>
       </div>
       <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All layers", silver: "Silver", gold: "Gold" }} />
       <div className="relative w-full sm:w-72">
@@ -172,7 +172,7 @@ export default function WarehouseView() {
               <span className="mt-0.5 truncate text-meta text-ink-3">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span>
             </button>
           </li>;
-        })}</ul> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse has no published gold layer. The absence is reported rather than hidden." : "Try a table name, column name, type, or declared unit."} /></div>}
+        })}</ul> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse does not include a published gold layer." : "Try a table name, column name, type, or declared unit."} /></div>}
       </aside>
 
       <div className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
@@ -180,7 +180,7 @@ export default function WarehouseView() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="break-all text-body font-bold text-ink">{selectedSummary.name}</h2>
-              <p className="mt-1 text-meta text-ink-3">{selectedSummary.layer} layer · {fmtRows(selectedSummary.row_count)} rows · {selectedSummary.column_count} columns · {unitCount(selectedSummary.columns)} declared units</p>
+              <p className="mt-1 text-meta text-ink-3">{selectedSummary.layer} layer · {fmtRows(selectedSummary.row_count)} rows · {selectedSummary.column_count} columns · {unitCount(selectedSummary.columns)} units</p>
             </div>
             {detail?.seasons.length ? <label className="flex items-center gap-2 text-ui text-ink-2">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-lg bg-field px-2 text-ui text-ink shadow-hairline" value={season} onChange={event => { setSeason(event.target.value); setPage(0); }}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
           </div>
@@ -214,7 +214,7 @@ export default function WarehouseView() {
 
             <section className="mt-6" aria-labelledby="warehouse-sample-heading">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <div><h3 id="warehouse-sample-heading" className="text-ui font-bold text-ink">Sample rows</h3><p className="mt-0.5 text-meta text-ink-3">Real warehouse rows. Missing values stay blank as dashes.</p></div>
+                <div><h3 id="warehouse-sample-heading" className="text-ui font-bold text-ink">Sample rows</h3><p className="mt-0.5 text-meta text-ink-3">Warehouse rows. Missing values are shown as dashes.</p></div>
                 <div className="flex items-center gap-2"><Button variant="quiet" size="sm" disabled={!canPrevious} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft width={13} height={13} /> Previous</Button><span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span><Button variant="quiet" size="sm" disabled={!canNext} onClick={() => setPage(value => value + 1)}>Next <ChevronRight width={13} height={13} /></Button></div>
               </div>
               {detail.rows.length ? <div className="max-h-96 overflow-auto rounded-lg bg-surface" role="region" aria-label={`${detail.table} sample rows`} tabIndex={0}>

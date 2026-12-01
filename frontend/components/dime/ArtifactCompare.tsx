@@ -51,7 +51,7 @@ export default function ArtifactCompare({
                           return (
                             <div
                               key={bar.player}
-                              className={`absolute inset-y-0 rounded-full ${bar.tone}`}
+                              className={`absolute inset-y-0 rounded-sm ${bar.tone}`}
                               style={{ left: `${left}%`, width: `${magnitude}%` }}
                             />
                           );
@@ -70,7 +70,7 @@ export default function ArtifactCompare({
                     .map((bar) => (
                       <div
                         key={bar.player}
-                        className={`absolute inset-y-0 left-0 rounded-full ${bar.tone}`}
+                        className={`absolute inset-y-0 left-0 rounded-sm ${bar.tone}`}
                         style={{ width: `${(Math.max(bar.v, 0) / max) * 100}%` }}
                       />
                     ))}
