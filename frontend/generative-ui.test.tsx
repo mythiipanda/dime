@@ -9,7 +9,9 @@ import ArtifactPlayerCard from "./components/dime/ArtifactPlayerCard";
 import ArtifactTeamCard from "./components/dime/ArtifactTeamCard";
 import ArtifactTable from "./components/dime/ArtifactTable";
 import ArtifactShell from "./components/dime/ArtifactShell";
+import { EvidenceTrace } from "./components/ds/EvidenceTrace";
 import { artifactToCopyText } from "./components/site/harness/ArtifactsView";
+import { assistantMessageFromSnapshot, processOnlyNarration } from "./components/site/harness/types";
 import { asResolvedArtifacts, DimeStream } from "./lib/dime-stream";
 import { generativeFixtures, playerCardFixture } from "./lib/generative-fixture";
 import { replayName, replayStream } from "./lib/replay";
@@ -126,17 +128,43 @@ test("sortable evidence tables announce ordering, retain missing-last sorting an
   const root = createRoot(host);
   try {
     await act(async () => root.render(<ArtifactTable title="Fixture ranking" columns={[{ key: "player", label: "Player" }, { key: "points", label: "Points/game", numeric: true }]} rows={[["Missing", null], ["Zero", 0], ["Leader", 12.3]]} />));
-    const region = host.querySelector('[role="region"]')!;
+    const region = host.querySelector<HTMLDivElement>('[role="region"]')!;
     assert.equal(region.getAttribute("tabindex"), "0");
     assert.equal(region.getAttribute("aria-label"), "Fixture ranking records");
+    region.scrollTop = 180;
+    region.scrollTo = (options?: ScrollToOptions | number) => { if (typeof options !== "number") region.scrollTop = options?.top ?? 0; };
     const heading = host.querySelectorAll("th")[1];
     await act(async () => heading.querySelector("button")!.click());
+    assert.equal(region.scrollTop, 0);
     assert.equal(heading.getAttribute("aria-sort"), "descending");
     assert.deepEqual([...host.querySelectorAll("tbody tr")].map(row => row.firstChild!.textContent), ["Leader", "Zero", "Missing"]);
     await act(async () => heading.querySelector("button")!.click());
     assert.equal(heading.getAttribute("aria-sort"), "ascending");
     assert.deepEqual([...host.querySelectorAll("tbody tr")].map(row => row.firstChild!.textContent), ["Zero", "Leader", "Missing"]);
     assert.match(host.textContent!, /3 records/);
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+test("failed runs do not retain process-only narration as answer prose", () => {
+  const processText = "This is a comprehensive trade evaluation question. Let me load the relevant skills and gather the necessary data. Now let me gather the cap sheet.";
+  assert.equal(processOnlyNarration(processText), true);
+  const message = assistantMessageFromSnapshot({ text: processText, thinking: [], tools: [], artifacts: [], suggestions: [], carry: null, failed: { kind: "timeout", message: "Timed out" }, done: true }, "");
+  assert.equal(message.text, "");
+  const substantive = assistantMessageFromSnapshot({ text: "Giannis earns $58.5 million this season.", thinking: [], tools: [], artifacts: [], suggestions: [], carry: null, failed: { kind: "timeout", message: "Timed out" }, done: true }, "");
+  assert.equal(substantive.text, "Giannis earns $58.5 million this season.");
+});
+
+test("evidence rows expose publishable call arguments so repeated tools are distinguishable", async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<EvidenceTrace busy={false} thinking={[]} tools={[
+      { key: "a", name: "sql_exec", label: "Queried warehouse", status: "ok", args: ["season=2025-26", "stat=PTS"] },
+      { key: "b", name: "get_trade_check", label: "Verified trade legality and CBA matching rules", status: "ok", args: ["team_a=LAL", "team_b=MIA"] },
+    ]} />));
+    await act(async () => host.querySelector("button")!.click());
+    assert.match(host.textContent!, /season=2025-26/);
+    assert.match(host.textContent!, /team_a=LAL/);
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 

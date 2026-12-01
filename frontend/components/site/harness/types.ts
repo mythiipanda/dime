@@ -29,18 +29,27 @@ export type ChatMsg =
 
 export type LiveRun = StreamSnapshot & { id: number; startedAt: number };
 
+const PROCESS_NARRATION_RE = /^(?:(?:now|next|then|let me|i'll|i will|i am going to|i)\s+)*(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|load|loading|gather|gathering|analyze|analyzing|evaluate|evaluating|inspect|inspecting|search|searching)\b/i;
+const META_NARRATION_RE = /^(?:this|that)\s+is\s+(?:a|an)\s+[\w\s-]+\b(?:question|request|task)\s*[.!?]?\s*$/i;
+
+export function processOnlyNarration(text: string): boolean {
+  const sentences = text.split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(Boolean);
+  return sentences.length > 0 && sentences.every(sentence => PROCESS_NARRATION_RE.test(sentence) || META_NARRATION_RE.test(sentence));
+}
+
 export function assistantMessageFromSnapshot(
   snap: StreamSnapshot,
   message: string,
   stopped = snap.halted === true,
 ): Extract<ChatMsg, { role: "assistant" }> {
+  const failure = snap.failed ?? (message ? { kind: "connection", message } : null);
   return {
     role: "assistant",
-    text: snap.text,
+    text: failure && processOnlyNarration(snap.text) ? "" : snap.text,
     artifacts: snap.artifacts,
     suggestions: snap.suggestions,
     carry: snap.carry,
-    failure: snap.failed ?? (message ? { kind: "connection", message } : null),
+    failure,
     thinking: snap.thinking ?? [],
     tools: snap.tools ?? [],
     ...(stopped ? { stopped } : {}),

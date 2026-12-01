@@ -116,6 +116,13 @@ test("submit-audit predicates never throw on arbitrary narration text", () => {
     ));
 });
 
+test("process-only trade narration is not salvaged as answer prose", () => {
+    const processText = "This is a comprehensive trade evaluation question. Let me load the relevant skills and gather the necessary data about Giannis's contract. Now let me gather the data on the Lakers' current cap situation and tradeable assets.";
+    assert.equal(narrationIsProcessOnly(processText), true);
+    assert.deepEqual(composeNarrationBlocks([processText]), []);
+    assert.equal(narrationIsProcessOnly("Giannis earns $58.5 million this season. The Lakers can match that salary with Reaves, Vanderbilt, Knecht and Looney."), false);
+});
+
 test("composeNarrationBlocks never throws and output is bounded", () => {
     fc.assert(fc.property(
         fc.array(fc.string({ maxLength: 1500 }), { maxLength: 10 }),
