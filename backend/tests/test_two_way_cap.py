@@ -837,6 +837,24 @@ def test_unknown_row_kind_never_counts_roster_and_discloses_unknown_amount():
     assert base["dead_money_detail"] == dead
 
 
+def test_in_memory_salary_warehouse_recomputes_payroll_after_mutation():
+    con = duckdb.connect()
+    try:
+        _salary_table(con)
+        con.execute(
+            "INSERT INTO silver_salaries VALUES "
+            "('Mutable Wing', 'MEM', 910060, 10000000, 10000000, "
+            "10000000, NULL, '2026-27', 'roster')")
+        _transaction_table(con)
+        assert _payroll("MEM", con, "2026-27")[0] == 10_000_000
+        con.execute(
+            "UPDATE silver_salaries SET SALARY = 5000000, "
+            "SALARY_2026_27 = 5000000, GUARANTEED = 5000000")
+        assert _payroll("MEM", con, "2026-27")[0] == 5_000_000
+    finally:
+        con.close()
+
+
 def test_unannotated_stale_salary_schema_still_reconstructs_resurrection():
     con = duckdb.connect()
     try:

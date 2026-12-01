@@ -460,7 +460,7 @@ def _explicit_dead_rows_from(records: list[dict], scols: list[str], scol: str,
 _SILVER_PAYROLL_CACHE: dict[tuple, dict[str, tuple]] = {}
 
 
-def _warehouse_freshness_key(con: object) -> tuple:
+def _warehouse_freshness_key(con: object) -> tuple | None:
     try:
         from ...store.schema import _connection_db_path
         path = _connection_db_path(con)
@@ -469,22 +469,23 @@ def _warehouse_freshness_key(con: object) -> tuple:
             return (str(path), stat.st_mtime_ns, stat.st_size)
     except Exception:
         pass
-    return (id(con),)
+    return None
 
 
 def _silver_salary_payroll_all(con: object, season: str | None,
                                tables: set[str]) -> dict[str, tuple | None]:
     scols = [r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()]
     scol = _salary_column_or_raise(scols, season)
-    key = (_warehouse_freshness_key(con), scol, str(season))
-    cached = _SILVER_PAYROLL_CACHE.get(key)
+    freshness = _warehouse_freshness_key(con)
+    key = (freshness, scol, str(season)) if freshness is not None else None
+    cached = _SILVER_PAYROLL_CACHE.get(key) if key is not None else None
     if cached is not None:
         return cached
     from ...persist_cache import code_salt, disk_read, disk_write, warehouse_freshness
     strict_freshness = warehouse_freshness(con)
     disk_path = None
     disk_value = None
-    if strict_freshness is not None:
+    if key is not None and strict_freshness is not None:
         disk_key = key + (code_salt(__file__), code_salt(os.path.join(os.path.dirname(__file__), "cba_two_way.py")))
         disk_value, disk_path = disk_read("payroll", disk_key)
         if disk_value is not None:
@@ -546,10 +547,11 @@ def _silver_salary_payroll_all(con: object, season: str | None,
         dead_total = _known_amount_sum(row["salary"] for row in dead)
         result[team_code] = (_known_amount_sum(row[1] for row in rows) + dead_total,
                              players, dead)
-    if len(_SILVER_PAYROLL_CACHE) > 8:
-        _SILVER_PAYROLL_CACHE.clear()
-    _SILVER_PAYROLL_CACHE[key] = result
-    disk_write(disk_path, result)
+    if key is not None:
+        if len(_SILVER_PAYROLL_CACHE) > 8:
+            _SILVER_PAYROLL_CACHE.clear()
+        _SILVER_PAYROLL_CACHE[key] = result
+        disk_write(disk_path, result)
     return result
 
 
