@@ -3,6 +3,7 @@ import { Value } from "typebox/value";
 import { objectValue } from "./python-tools.js";
 
 const label = Type.String({ minLength: 1 });
+const exactValueLabel = Type.String({ minLength: 1, maxLength: 32 });
 const optionalLabel = Type.Optional(Type.String({ minLength: 1 }));
 const numberValue = Type.Number();
 const nullableNumber = Type.Union([Type.Number(), Type.Null()]);
@@ -30,6 +31,7 @@ const chartToneSchema = Type.Union([
 const chartSeriesSchema = Type.Object({
     name: label,
     values: Type.Array(nullableNumber, { minItems: 1 }),
+    valueLabels: Type.Optional(Type.Array(Type.Union([exactValueLabel, Type.Number(), Type.Null()]), { minItems: 1 })),
     tone: Type.Optional(chartToneSchema)
 }, { additionalProperties: false });
 
@@ -50,7 +52,8 @@ const scatterPointSchema = Type.Object({
     label: label,
     x: numberValue,
     y: numberValue,
-    highlight: Type.Optional(Type.Boolean())
+    highlight: Type.Optional(Type.Boolean()),
+    labelFew: Type.Optional(Type.Boolean())
 }, { additionalProperties: false });
 
 const chartMarkSchema = Type.Object({
@@ -92,7 +95,7 @@ const artifactSchemas = {
         kind: Type.Literal("chart"),
         title: label,
         subtitle: optionalLabel,
-        variant: Type.Optional(Type.Union([Type.Literal("line"), Type.Literal("bar")])),
+        variant: Type.Optional(Type.Union([Type.Literal("line"), Type.Literal("bar"), Type.Literal("percentile")])),
         series: Type.Array(chartSeriesSchema, { minItems: 1 }),
         unit: optionalLabel,
         xLabels: Type.Optional(Type.Array(label)),
@@ -181,7 +184,7 @@ function validateTableRows(artifact: Record<string, unknown>, index: number) {
 }
 
 function validateChartValues(artifact: Record<string, unknown>, index: number) {
-    const series = artifact.series as { values: (number | null)[] }[];
+    const series = artifact.series as { values: (number | null)[]; valueLabels?: (string | number | null)[] }[];
     if (!series.some(entry => entry.values.some(value => value !== null)))
         throw new Error(`Invalid chart artifact at artifacts[${index}]: every series value is null, so nothing would render. Include at least one numeric observation or omit the artifact.${retryHint("chart")}`);
     const xLabels = artifact.xLabels as unknown[] | undefined;
@@ -191,6 +194,22 @@ function validateChartValues(artifact: Record<string, unknown>, index: number) {
                 throw new Error(`Invalid chart artifact at artifacts[${index}]: xLabels has ${xLabels.length} entries but a series has ${entry.values.length} values — axis labels must align one-to-one with series points.${retryHint("chart")}`);
         }
     }
+    for (const entry of series) {
+        if (entry.valueLabels && entry.valueLabels.length !== entry.values.length)
+            throw new Error(`Invalid chart artifact at artifacts[${index}]: valueLabels must align one-to-one with the values in each series. Use null for an unavailable exact value.${retryHint("chart")}`);
+    }
+    if ((artifact.variant ?? "line") !== "percentile") return;
+    if (series.length !== 1)
+        throw new Error(`Invalid chart artifact at artifacts[${index}]: percentile profiles use exactly one series so the ladder stays legible. Use a compare artifact for a second player.${retryHint("chart")}`);
+    if (!Array.isArray(xLabels) || xLabels.length === 0)
+        throw new Error(`Invalid chart artifact at artifacts[${index}]: percentile profiles require xLabels naming each metric.${retryHint("chart")}`);
+    if (!series[0].valueLabels)
+        throw new Error(`Invalid chart artifact at artifacts[${index}]: percentile profiles require valueLabels with the exact raw metric beside each percentile. Use null when the raw value is unavailable.${retryHint("chart")}`);
+    if (series[0].values.some(value => value !== null && (value < 0 || value > 100)))
+        throw new Error(`Invalid chart artifact at artifacts[${index}]: percentile values must stay within 0 to 100.${retryHint("chart")}`);
+    const marks = artifact.marks as { value: number }[] | undefined;
+    if (marks?.some(mark => mark.value < 0 || mark.value > 100))
+        throw new Error(`Invalid chart artifact at artifacts[${index}]: percentile reference marks must stay within 0 to 100.${retryHint("chart")}`);
 }
 
 function normalizeShotChart(artifact: Record<string, unknown>): Record<string, unknown> {

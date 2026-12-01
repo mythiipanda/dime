@@ -10,6 +10,7 @@ import { Button } from "./components/ds/Button";
 import { SegmentedControl } from "./components/ds/SegmentedControl";
 import { Form, FormField, TextField } from "./components/ds/TextField";
 import { RecordsTable } from "./components/ds/RecordsTable";
+import { planScatterLabelPlacements } from "./components/dime/ArtifactScatter";
 
 test("actions do not submit a form unless explicitly marked submit", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
@@ -290,10 +291,17 @@ test("the shell never renders undeclared provenance as a headline subtitle", () 
   assert.ok(source.includes('source === "source not declared"'), "the shell drops the undeclared-provenance string from the subtitle slot");
 });
 
-test("scatter labels every point at low density and stays hover-only beyond it", () => {
-  const source = readFileSync(new URL("./components/dime/ArtifactScatter.tsx", import.meta.url), "utf8");
-  assert.ok(source.includes("points.length <= 8"), "static labels for all points when density is 8 or fewer");
-  assert.ok(source.includes("<title>"), "hover titles carry identity beyond that density");
+test("scatter labels sparse points and honestly limits dense clouds", () => {
+  const sparse = [
+    { label: "A", x: 8, y: 88 }, { label: "B", x: 34, y: 82 }, { label: "C", x: 66, y: 78 }, { label: "D", x: 90, y: 66 },
+    { label: "E", x: 12, y: 30 }, { label: "F", x: 38, y: 24 }, { label: "G", x: 66, y: 18 }, { label: "H", x: 92, y: 12 },
+  ];
+  const sparsePlacements = planScatterLabelPlacements(sparse, 0, 100, 0, 100, 500, 220);
+  assert.equal(sparsePlacements.size, sparse.length);
+  const dense = Array.from({ length: 30 }, (_, index) => ({ label: `Player ${index}`, x: 48 + (index % 5), y: 48 + (index % 7) }));
+  const densePlacements = planScatterLabelPlacements(dense, 0, 100, 0, 100, 500, 220);
+  assert.ok(densePlacements.size < dense.length, "dense scatter plots withhold labels rather than overlapping them");
+  assert.ok(densePlacements.size > 0, "dense scatter plots still label orienting extreme points");
 });
 
 test("currency-shorthand units compose inline with the number, not as a detached caption", () => {

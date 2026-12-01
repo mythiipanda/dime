@@ -1115,7 +1115,7 @@ test("validateAnswerSubmission accepts valid typed artifacts for every known kin
       yMid: 57.5,
       points: [
         { label: "Player One", x: 29.5, y: 66.8, highlight: true },
-        { label: "League average", x: 20, y: 57.5 },
+        { label: "League average", x: 20, y: 57.5, labelFew: true },
       ],
     },
   ];
@@ -1128,6 +1128,27 @@ test("validateAnswerSubmission accepts valid typed artifacts for every known kin
   assert.equal(validated.artifacts[4].zones[0].pct, 68.4);
   assert.equal(validated.artifacts[4].zones[1].pct, 39.5);
   assert.deepEqual(validated.artifacts[5], artifacts[5]);
+});
+
+test("percentile chart artifacts carry aligned exact values and honest gaps", () => {
+  const artifact = {
+    kind: "chart",
+    title: "Creation first profile",
+    variant: "percentile",
+    unit: "Percentile",
+    xLabels: ["Scoring", "Playmaking", "Rebounding"],
+    xLabel: "Percentile vs wings",
+    series: [{
+      name: "Player One",
+      values: [86, 74, null],
+      valueLabels: ["24.6 pts", "7.2 ast", null],
+      tone: "accent",
+    }],
+    marks: [{ value: 50, label: "Wing median" }],
+    footnote: "n=68 qualified wings · rebounding unavailable",
+  };
+  const validated = validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts: [artifact] }, () => undefined);
+  assert.deepEqual(validated.artifacts[0], artifact);
 });
 
 test("validateAnswerSubmission rejects malformed typed artifacts with actionable errors", () => {
@@ -1144,12 +1165,17 @@ test("validateAnswerSubmission rejects malformed typed artifacts with actionable
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [] }] }, /\/series\/0\/values: must not have fewer than 1 items/i],
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [null] }] }, /every series value is null/],
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [1], tone: "neon" }] }, /\/series\/0\/tone/i],
+    [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [1, 2], valueLabels: ["1 pt"] }] }, /valueLabels must align one-to-one/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [72] }] }, /require valueLabels/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [72], valueLabels: ["24 pts"] }, { name: "B", values: [60], valueLabels: ["20 pts"] }] }, /exactly one series/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [104], valueLabels: ["24 pts"] }] }, /within 0 to 100/i],
     [{ kind: "shot_chart", title: "Bad", zones: [] }, /Invalid shot_chart artifact.*\/zones: must not have fewer than 1 items/i],
     [{ kind: "shot_chart", title: "Bad", zones: [{ x: 0, y: 0, att: 10 }] }, /\/zones\/0: must have required properties pct/i],
     [{ kind: "shot_chart", title: "Bad", zones: [{ x: 0, y: 0, att: -3, pct: 50 }] }, /\/zones\/0\/att: must be >= 0/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [] }, /Invalid scatter artifact.*\/points: must not have fewer than 1 items/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [{ label: "A", y: 60 }] }, /\/points\/0: must have required properties x/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", xMid: "20", points: [{ label: "A", x: 1, y: 2 }] }, /\/xMid: must be number/i],
+    [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [{ label: "A", x: 1, y: 2, labelFew: "yes" }] }, /\/points\/0\/labelFew: must be boolean/i],
   ];
   for (const [artifact, pattern] of cases) {
     assert.throws(
