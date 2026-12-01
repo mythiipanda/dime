@@ -9,17 +9,17 @@ import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBloc
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
 import { Button } from "../../ds/Button";
+import { DraftBoardPanel } from "../DraftBoardPanel";
+import type { DraftBoardRow } from "@/lib/draft-board";
 
 const money = (v: number | null | undefined) => v == null ? "-" : `$${(v / 1_000_000).toFixed(1)}M`;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
 const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
-const per_game = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);
 const TEAM_KEY = "dime_draft_team_v1";
 
 type Provenance = { table?: string; as_of?: string | null };
 type Block<T> = { ok?: boolean; error?: string; provenance?: Provenance } & T;
 
-type BoardRow = { board_order?: number; pick: number; name: string; position: string | null; school: string | null; gp: number | null; pts: number | null; reb: number | null; ast: number | null; ts_pct: number | null; usg: number | null };
 import { faTypeLabel } from "@/lib/contract-labels";
 import { provenanceLine } from "@/lib/provenance";
 
@@ -34,7 +34,7 @@ type Draft = {
   season: string;
   error?: string;
   blocks: {
-    board: Block<{ season?: string; board?: "big_board" | "mock_draft"; order_semantics?: "rank" | "pick"; rows: BoardRow[] }>;
+    board: Block<{ season?: string; board?: "big_board" | "mock_draft"; order_semantics?: "rank" | "pick"; rows: DraftBoardRow[]; available_seasons?: string[]; coverage?: { rows?: number; stats_matched?: number; stats_missing?: number } }>;
     free_agents: Block<{ rows: AgentRow[] }>;
     cap_room: Block<{ rows: RoomRow[] }>;
     fit: Block<{ team: string; gaps: Gap[]; cap: { committed: number | null; option_salary: number | null; fa_holds: number | null; projected_room: number | null } | null; targets: Target[]; errors: string[] }>;
@@ -68,6 +68,7 @@ function BlockError({ block, empty }: { block: { ok?: boolean; error?: string };
 
 export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialTeam?: string }) {
   const [team, setTeam] = useState(initialTeam ?? "NYK");
+  const [draftClass, setDraftClass] = useState("");
   const [data, setData] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -86,7 +87,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     let active = true;
     setLoading(true);
     setError(null);
-    fetch(`${BACKEND}${apiPath(`/draft?team=${encodeURIComponent(team)}`)}`)
+    fetch(`${BACKEND}${apiPath(`/draft?team=${encodeURIComponent(team)}&class_year=${encodeURIComponent(draftClass)}`)}`)
       .then(response => response.json())
       .then(value => {
         if (!active) return;
@@ -97,7 +98,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       .finally(() => { if (active) setLoading(false); });
     try { window.localStorage.setItem(TEAM_KEY, team); } catch {}
     return () => { active = false; };
-  }, [team]);
+  }, [team, draftClass]);
 
   const blocks = data?.blocks;
   const boardRows = blocks?.board.rows ?? [];
@@ -117,12 +118,12 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       ? "order is a talent rank, not team placement."
       : "order semantics are unavailable.";
   const boardSemantics = boardKind ? `${boardPopulation} · ${boardOrderMeaning}` : `${boardPopulation}.`;
-  const boardOrder = (row: BoardRow) => row.board_order ?? row.pick;
+  const boardOrder = (row: DraftBoardRow) => row.board_order ?? row.pick;
 
   const boardPin = () => artifact(
     `${boardTitle} ${blocks?.board.season ?? ""}`,
     [boardOrderLabel.toLowerCase(), "player", "pos", "school", "gp", "pts", "reb", "ast", "ts%", "usg"],
-    boardRows.map(row => [boardOrder(row), row.name, row.position ?? "", row.school ?? "", row.gp ?? "", row.pts ?? "", row.reb ?? "", row.ast ?? "", row.ts_pct != null ? fractionPct(row.ts_pct) : "", row.usg != null ? percentPoints(row.usg) : ""]),
+    boardRows.map((row: DraftBoardRow) => [boardOrder(row), row.name, row.position ?? "", row.school ?? "", row.gp ?? "", row.pts ?? "", row.reb ?? "", row.ast ?? "", row.ts_pct != null ? fractionPct(row.ts_pct) : "", row.usg != null ? percentPoints(row.usg) : ""]),
     blocks?.board.provenance);
 
   const agentsPin = () => artifact(
@@ -148,7 +149,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     report.push({
       heading: boardTitle,
       meta: [`season ${blocks?.board.season ?? "-"}`, boardIsMock ? "mock-draft picks" : boardKind === "big_board" ? "big-board ranks" : "board identity unavailable"],
-      table: { columns: [boardOrderLabel, "Player", "Pos", "School", "PTS", "REB", "AST", "TS%"], rows: boardRows.map(row => [String(boardOrder(row)), row.name, row.position ?? "-", row.school ?? "-", row.pts != null ? String(row.pts) : "-", row.reb != null ? String(row.reb) : "-", row.ast != null ? String(row.ast) : "-", fractionPct(row.ts_pct)]) },
+      table: { columns: [boardOrderLabel, "Player", "Pos", "School", "PTS", "REB", "AST", "TS%"], rows: boardRows.map((row: DraftBoardRow) => [String(boardOrder(row)), row.name, row.position ?? "-", row.school ?? "-", row.pts != null ? String(row.pts) : "-", row.reb != null ? String(row.reb) : "-", row.ast != null ? String(row.ast) : "-", fractionPct(row.ts_pct)]) },
       lines: [boardSemantics, `${provenanceLine(blocks?.board.provenance?.table, blocks?.board.provenance?.as_of)}`],
     });
     report.push({
@@ -226,33 +227,16 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       {!loading && !error && blocks && (
         <div className="grid items-stretch gap-4 sm:grid-cols-2">
           <Section title={`${boardTitle}${blocks.board.season ? ` · ${blocks.board.season}` : ""}`} cite={blocks.board.provenance} pin={blocks.board.ok ? boardPin() : undefined} wide>
-            {blocks.board.rows.length ? (
-              <div className="space-y-2">
-                <p className="text-[12px] text-ink-3">{boardSemantics}</p>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[12px]">
-                    <thead className="border-b border-line text-[10px] text-ink-3">
-                      <tr>{[boardOrderLabel, "Player", "Pos", "School", "PTS", "REB", "AST", "TS%", "USG"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
-                    </thead>
-                    <tbody className="divide-y divide-line">
-                      {boardRows.map(row => (
-                        <tr key={boardOrder(row)}>
-                          <td className="py-2 pr-3 font-mono tabular-nums text-ink-3">{boardOrder(row)}</td>
-                          <td className="py-2 pr-3 text-ink">{row.name}</td>
-                          <td className="py-2 pr-3 text-ink-2">{row.position ?? "-"}</td>
-                          <td className="py-2 pr-3 text-ink-2">{row.school ?? "-"}</td>
-                          <td className="py-2 pr-3 font-mono tabular-nums">{per_game(row.pts)}</td>
-                          <td className="py-2 pr-3 font-mono tabular-nums">{per_game(row.reb)}</td>
-                          <td className="py-2 pr-3 font-mono tabular-nums">{per_game(row.ast)}</td>
-                          <td className="py-2 pr-3 font-mono tabular-nums">{fractionPct(row.ts_pct)}</td>
-                          <td className="py-2 text-right font-mono tabular-nums">{percentPoints(row.usg)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ) : <BlockError block={blocks.board} empty="No prospect board rows." />}
+            <DraftBoardPanel
+              rows={blocks.board.rows}
+              season={blocks.board.season ?? draftClass}
+              availableSeasons={blocks.board.available_seasons ?? []}
+              coverage={blocks.board.coverage}
+              boardKind={blocks.board.board}
+              orderSemantics={blocks.board.order_semantics}
+              error={blocks.board.error}
+              onSeasonChange={setDraftClass}
+            />
           </Section>
 
           <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} wide>

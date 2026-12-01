@@ -76,6 +76,10 @@ export type DirectOperations = {
         team: string;
         season: string;
     };
+    product_prospect_compare: {
+        prospect_names: string;
+        draft_year: string;
+    };
     product_debate: {
         a: string;
         b: string;

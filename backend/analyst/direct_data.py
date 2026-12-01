@@ -1015,12 +1015,19 @@ def _draft_board(con, tables: set, season: str) -> dict:
         use = str(latest[0]) if latest and latest[0] else ""
     cite = {"table": "silver_draft_boards" + (" + silver_prospect_stats" if "silver_prospect_stats" in tables else ""),
             "as_of": _draft_as_of(con, "silver_draft_boards")}
-    board_kind = con.execute(
-        "SELECT CASE WHEN COUNT(*) FILTER (BOARD = 'big_board') > 0 THEN 'big_board' ELSE 'mock_draft' END "
-        "FROM silver_draft_boards WHERE _season = ?", [use]).fetchone()[0]
+    available = [str(row[0]) for row in con.execute(
+        "SELECT DISTINCT _season FROM silver_draft_boards ORDER BY _season DESC").fetchall()]
+    counts = {str(row[0]): int(row[1]) for row in con.execute(
+        "SELECT BOARD, COUNT(*) FROM silver_draft_boards WHERE _season = ? GROUP BY BOARD", [use]).fetchall()}
+    board_kind = "big_board" if counts.get("big_board") else "mock_draft" if counts.get("mock_draft") else None
+    order_semantics = "rank" if board_kind == "big_board" else "pick" if board_kind == "mock_draft" else None
+    if not board_kind:
+        return {"ok": False, "season": use, "board": None, "order_semantics": None, "rows": [],
+                "available_seasons": available, "coverage": {"rows": 0, "stats_matched": 0, "stats_missing": 0},
+                "error": f"no board rows for {use or 'the requested class'}", "provenance": cite}
     base_rows = con.execute(
-        'SELECT "ORDER", PLAYER_NAME, POSITION, SCHOOL, PLAYER_SLUG FROM silver_draft_boards '
-        'WHERE _season = ? AND BOARD = ? ORDER BY "ORDER"', [use, board_kind]).fetchall()
+        'SELECT "ORDER", PLAYER_NAME, POSITION, SCHOOL, PLAYER_SLUG, TEAM_ABBREVIATION, HEIGHT, WEIGHT_LBS, CLASS_YEAR, AGE '
+        'FROM silver_draft_boards WHERE _season = ? AND BOARD = ? ORDER BY "ORDER"', [use, board_kind]).fetchall()
     deduped_rows = []
     seen_keys = set()
     for index, row in enumerate(base_rows):
@@ -1029,7 +1036,7 @@ def _draft_board(con, tables: set, season: str) -> dict:
         if key in seen_keys:
             continue
         seen_keys.add(key)
-        deduped_rows.append(row[:4])
+        deduped_rows.append(row)
         if len(deduped_rows) == 60:
             break
     stats_by_name: dict = {}
@@ -1049,17 +1056,20 @@ def _draft_board(con, tables: set, season: str) -> dict:
         if matches:
             return max(matches, key=lambda c: float(c[2] or 0))
         return None
-    rows = []
+    board = []
     for r in deduped_rows:
         s = _match_stats(r[1], r[3])
         stat_values = (s[2], s[3], s[4], s[5], s[6], s[7]) if s else (None,) * 6
-        rows.append(tuple(r) + stat_values)
-    board = [{"board_order": int(r[0]), "pick": int(r[0]), "name": str(r[1]), "position": r[2], "school": r[3],
-              "gp": r[4], "pts": r[5], "reb": r[6], "ast": r[7], "ts_pct": r[8], "usg": r[9]}
-             for r in rows]
-    order_semantics = "rank" if board_kind == "big_board" else "pick"
+        board.append({"board_order": int(r[0]), "pick": int(r[0]), "name": str(r[1]), "position": r[2], "school": r[3],
+                      "team_abbr": r[5], "height": r[6], "weight_lbs": r[7], "class_year": r[8], "age": r[9],
+                      "gp": stat_values[0], "pts": stat_values[1], "reb": stat_values[2], "ast": stat_values[3],
+                      "ts_pct": stat_values[4], "usg": stat_values[5], "stats_available": bool(s),
+                      "coverage": "matched" if s else "missing_college_stats"})
+    matched = sum(1 for row in board if row["stats_available"])
     return {"ok": bool(board), "season": use, "board": board_kind, "order_semantics": order_semantics,
-            "rows": board, "provenance": cite,
+            "rows": board, "available_seasons": available,
+            "coverage": {"rows": len(board), "stats_matched": matched, "stats_missing": len(board) - matched},
+            "provenance": cite,
             **({"error": "no board rows for season"} if not board else {})}
 
 def _draft_hold_payload(con):
@@ -1276,6 +1286,46 @@ def _draft_fit(con, tables: set, abbr: str, hold_payload=None) -> dict:
             "errors": errors, "provenance": {"table": " + ".join(tables_used), "as_of": ratings_as_of},
             **({} if ok else {"error": "; ".join(errors)})}
 
+
+@tool(description='Compare two to four draft prospects across boards, college production, pick-slot history, and combine measurables.')
+def product_prospect_compare(prospect_names: str, draft_year: str = '') -> dict:
+    names = [part.strip() for part in str(prospect_names or '').split(',') if part.strip()]
+    if len(names) < 2 or len(names) > 4:
+        return {"ok": False, "error": "select two to four prospects to compare"}
+    try:
+        from shared.tools.league import prospects as prospect_tools
+        results = []
+        fetched_values = []
+        for name in names:
+            try:
+                payload = prospect_tools.get_prospect.func(player=name, draft_year=draft_year)
+            except Exception as exc:
+                results.append({"requested_name": name, "ok": False,
+                                "error": "prospect comparison unavailable for this class", "detail": str(exc)[:240]})
+                continue
+            if not payload.get('ok'):
+                results.append({"requested_name": name, "ok": False,
+                                "error": f"{name} is not in the {draft_year or 'selected'} prospect coverage"})
+                continue
+            meta = payload.get('meta') or {}
+            fetched_values.extend(str(row.get('_fetched_at')) for row in payload.get('boards') or [] if row.get('_fetched_at'))
+            results.append({
+                "requested_name": name, "ok": True, "player": payload.get('player'), "draft_year": payload.get('draft_year'),
+                "boards": payload.get('boards') or [], "college_stats": payload.get('college_stats'),
+                "pick_slot_comps": payload.get('pick_slot_comps') or [], "combine_comps": payload.get('combine_comps') or [],
+                "coverage": {"stats_available": bool(meta.get('stats_available')),
+                              "international_or_non_ncaa": bool(meta.get('international_or_non_ncaa')),
+                              "combine_comp_count": len(payload.get('combine_comps') or []),
+                              "pick_slot_comp_count": len(payload.get('pick_slot_comps') or [])},
+                "meta": meta,
+            })
+        if not any(item.get('ok') for item in results):
+            return {"ok": False, "error": "none of the selected prospects are in coverage", "prospects": results}
+        return {"ok": True, "prospects": results,
+                "provenance": {"table": "silver_draft_boards + silver_prospect_stats + silver_hist_draft + silver_combine", "as_of": max(fetched_values) if fetched_values else None}}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)[:400]}
+
 @tool(description='Aggregate the draft and free-agency workspace: prospect board, 2027 free agent class, cap room, and team fit targets.')
 def product_draft(team: str, season: str = '') -> dict:
     from shared import store
@@ -1306,7 +1356,7 @@ def internal_catalogue():
         product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_home,
         product_rerun, product_resolve, product_trade, product_trade_partners, product_trade_assets, product_morning, product_debate, product_today,
         product_watchlist, product_watchlist_add, product_watchlist_remove, product_movers, product_briefing,
-        product_compare, product_draft, product_matchups, product_awards, product_scout_dossier,
+        product_compare, product_draft, product_prospect_compare, product_matchups, product_awards, product_scout_dossier,
         product_cap_sheet, product_cap_scenario_eval, product_cap_projection, product_trade_legs, product_history_career, product_history_era_comps, product_history_leaders)
     result = {operation.name: operation for operation in operations}
     for operation in operations:
