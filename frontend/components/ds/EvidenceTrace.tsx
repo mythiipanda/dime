@@ -102,7 +102,10 @@ export function EvidenceTrace({ busy, thinking, tools }: {
                     style={{ animation: `fade-up 320ms cubic-bezier(0.23,1,0.32,1) ${Math.min(i, 8) * 60}ms both` }}
                   >
                     {tool.status === "running" ? <Spinner /> : tool.status === "fail" ? <ErrorMark /> : <DoneMark />}
-                    <span className="min-w-0 truncate text-[12.5px] font-medium text-ink">{tool.label}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-medium text-ink">{tool.label}</span>
+                      {tool.args?.length ? <span className="block truncate text-[11px] leading-tight text-ink-3">{tool.args.join(" · ")}</span> : null}
+                    </span>
                     {meta && <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-ink-3">{meta}</span>}
                     {tool.status === "fail" && tool.error && (
                       <span className="min-w-0 truncate text-[11.5px] text-red">{tool.error}</span>
