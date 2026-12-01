@@ -132,7 +132,7 @@ function parseShotZone(
   if (typeof z.label === "string" && z.label) parsed.label = z.label;
   const makes = finiteNumber(z.makes);
   if (makes !== undefined) parsed.makes = makes;
-  const delta = finiteNumber(z.delta);
+  const delta = finiteNumber(z.delta) ?? finiteNumber(z.delta_pp);
   if (delta !== undefined) parsed.delta = delta;
   return parsed;
 }

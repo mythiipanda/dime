@@ -76,7 +76,7 @@ export default function ArtifactShotChart({
                 ? "var(--orange)"
                 : "var(--ink)";
           const opacity = 0.4 + (z.pct / 100) * 0.55;
-          const caption = z.makes !== undefined ? `${z.makes}/${z.att} · ${z.pct}` : `${z.pct}`;
+          const caption = z.makes !== undefined ? `${z.makes}/${z.att} · ${z.pct}%` : `${z.pct}%`;
           return (
             <g key={i}>
               <circle

@@ -114,6 +114,16 @@ NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8010 npm run dev
 Open http://localhost:3000 and ask: "What are the Thunder's
 four factors this season?"
 
+Ports are explicit environment/CLI configuration. For parallel local
+instances, choose a backend `PORT` and a matching frontend backend URL,
+and pass the frontend port to Next:
+
+```bash
+PORT=8910 CORS_ALLOWED_ORIGINS=http://localhost:3173,http://127.0.0.1:3173 \
+  node --env-file=.env analyst/dist/host.js
+NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8910 npm run dev -- --port 3173
+```
+
 Frontend contributors: read the [Dime design system](frontend/DESIGN_SYSTEM.md).
 The live component reference is available at `/design-system`.
 

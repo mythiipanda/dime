@@ -742,14 +742,25 @@ def product_scout_dossier(team: str, opponent: str, season: str = '') -> dict:
         'rows': rot_rows,
     }
     pack_rows = pack.get('rows') or {}
+    scout_meta = scout.get('meta') or {}
     return {
         'ok': True,
-        'season': (scout.get('meta') or {}).get('season') or season,
-        'team': {'abbrev': (scout.get('meta') or {}).get('team', team)},
+        'season': scout_meta.get('season') or season,
+        'team': {'abbrev': scout_meta.get('team', team)},
         'opponent': rows.get('opponent') or {'abbrev': opponent},
         'edge': pack_rows.get('edge') if isinstance(pack_rows, dict) else None,
         'pack': pack_rows if isinstance(pack_rows, dict) else {},
         'sections': sections,
+        'provenance': {
+            'origin': 'warehouse',
+            'warehouse_id': scout_meta.get('warehouse_id'),
+            'warehouse_sha256': scout_meta.get('warehouse_sha256'),
+            'season': scout_meta.get('season') or season,
+            'sources': [
+                {'section': key, 'table': value.get('source'), 'as_of': value.get('as_of'), 'note': value.get('note')}
+                for key, value in sections.items() if isinstance(value, dict)
+            ],
+        },
     }
 
 @tool(description='Read the current watchlist data.')

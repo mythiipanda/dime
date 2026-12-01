@@ -316,6 +316,7 @@ def get_comps(player_id: str | int, season: str | None = None, k: int = 5) -> di
         "meta": {
             "source": "warehouse",
             "season": season,
+            **pkg.store.warehouse_identity(),
             "features": kept,
             "candidates": len(pool),
             "dropped_features": dropped,
@@ -567,6 +568,7 @@ def get_era_comps(player_id: str | int, season: str | None = None, k: int = 5,
         "meta": {
             "source": "warehouse:silver_hist_player_seasons",
             "season": season,
+            **pkg.store.warehouse_identity(),
             "window": [start_season, end_season],
             "features": kept,
             "feature_labels": {f: LABELS.get(f, f) for f in kept},
