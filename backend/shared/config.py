@@ -63,8 +63,5 @@ class Settings(BaseSettings):
     chat_rate_per_minute: int = 20
     default_timeout_seconds: int = 10
 
-    @property
-    def cors_origins(self) -> list[str]:
-        return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
 
 settings = Settings()
