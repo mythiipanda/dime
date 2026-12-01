@@ -104,9 +104,9 @@ def _fake_warehouse(rows):
 def _fake_rows():
     return [
         {"GROUP_ID": "1-2-3-4-5", "GROUP_NAME": "starters", "GP": 40,
-         "MIN": 210.0, "PTS": 2310.0, "PLUS_MINUS": 21.0},
+         "MIN": 210.0, "PTS": 241.0, "PLUS_MINUS": 21.0},
         {"GROUP_ID": "6-7-8-9-10", "GROUP_NAME": "bench mob", "GP": 12,
-         "MIN": 60.0, "PTS": 660.0, "PLUS_MINUS": 30.0},
+         "MIN": 60.0, "PTS": 69.0, "PLUS_MINUS": 30.0},
     ]
 
 def test_tool_marks_best_unit_not_most_used(monkeypatch):
@@ -144,13 +144,13 @@ def _truncation_fixture_rows():
     for i in range(25):
         rows.append({"GROUP_ID": f"1-2-3-4-{100 + i}",
                      "GROUP_NAME": f"unit-{i}", "GP": 20,
-                     "MIN": 100.0, "PTS": 210.0, "PLUS_MINUS": 5.0})
+                     "MIN": 100.0, "PTS": 115.0, "PLUS_MINUS": 5.0})
     for i in range(25, 29):
         rows.append({"GROUP_ID": f"1-2-3-4-{100 + i}",
                      "GROUP_NAME": f"unit-{i}", "GP": 20,
-                     "MIN": 100.0, "PTS": 210.0, "PLUS_MINUS": 6.0})
+                     "MIN": 100.0, "PTS": 115.0, "PLUS_MINUS": 6.0})
     rows.append({"GROUP_ID": "1-2-3-4-999", "GROUP_NAME": "best unit",
-                 "GP": 25, "MIN": 90.5, "PTS": 207.0, "PLUS_MINUS": 51.0})
+                 "GP": 25, "MIN": 90.5, "PTS": 104.0, "PLUS_MINUS": 51.0})
     return rows
 
 def test_best_net_unit_computed_past_warehouse_row_cap(monkeypatch):
@@ -211,9 +211,9 @@ def test_get_lineup_stats_dedupes_before_limit(monkeypatch):
 def _provenance_rows():
     return [
         {"GROUP_ID": "1-2-3-4-5", "GROUP_NAME": "measured", "GP": 40,
-         "MIN": 210.0, "PTS": 2310.0, "PLUS_MINUS": 21.0},
+         "MIN": 210.0, "PTS": 241.0, "PLUS_MINUS": 21.0},
         {"GROUP_ID": "6-7-8-9-10", "GROUP_NAME": "fallback", "GP": 12,
-         "MIN": 100.0, "PTS": 220.0, "PLUS_MINUS": 20.0},
+         "MIN": 100.0, "PTS": 115.0, "PLUS_MINUS": 20.0},
     ]
 
 def _provenance_agg(include_fallback):
