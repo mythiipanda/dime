@@ -573,8 +573,20 @@ def _payroll(team: str, con: object = None,
         if "silver_cap_players" in tables:
             cap_rows = con.execute(
                 "SELECT player, salary, team FROM silver_cap_players").fetchall()
+            live_team = {}
+            if "silver_salaries" in tables:
+                try:
+                    live_team = {
+                        str(r[0]).lower(): canonical_team_abbr(r[1])
+                        for r in con.execute(
+                            "SELECT PLAYER_NAME, TEAM FROM silver_salaries").fetchall()
+                        if r and r[0] and r[1]
+                    }
+                except Exception:
+                    live_team = {}
             rows = [(r[0], r[1]) for r in cap_rows
-                    if canonical_team_abbr(r[2]) == team_code]
+                    if (live_team.get(str(r[0]).lower())
+                        or canonical_team_abbr(r[2])) == team_code]
         else:
             rows = []
     finally:
