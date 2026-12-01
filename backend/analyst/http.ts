@@ -508,8 +508,8 @@ export function createProductServer(options: {
             throw new HttpError(404, "object not found");
         if (source.archived)
             throw new HttpError(410, "object archived");
-        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board" && source.kind !== "artifact_ref" && source.kind !== "comparison_board")
-            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects — fork covers analytical artifacts, cap scenarios, trade constructions, reports, ranked boards and comparison boards`, source.kind)]);
+        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board" && source.kind !== "artifact_ref" && source.kind !== "notebook" && source.kind !== "comparison_board")
+            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects. Fork covers analytical artifacts, cap scenarios, trade constructions, reports, ranked boards, notebooks and comparison boards`, source.kind)]);
         const created = objects.fork(source, objectOwner(req));
         const copy = objects.get(created.object_id);
         if (!copy)
@@ -714,17 +714,38 @@ export function createProductServer(options: {
         json(res, shared);
     });
     route("POST", /^\/api\/sql\/rerun$/, async ({ req, res }) => {
-        const input = parseBody(Type.Object({ sql: Type.Optional(Type.String()) }, { additionalProperties: false }), await body(req));
+        const input = parseBody(Type.Object({ sql: Type.Optional(Type.String()), offset: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000000 })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })) }, { additionalProperties: false }), await body(req));
         const wait = sqlRate.take(req.socket.remoteAddress ?? "unknown", positive(env.DIME_SQL_RERUN_RATE_LIMIT, 30), positive(env.DIME_SQL_RERUN_RATE_WINDOW_S, 60));
         if (wait)
             throw new HttpError(429, "Too Many Requests", { "Retry-After": String(wait) });
         const sql = (input.sql ?? "").trim();
         if (!sql || sql.length > 8000) {
-            json(res, { ok: false, error: sql ? "sql too long" : "sql required", rows: {} });
+            json(res, { ok: false, error: sql ? "sql too long" : "sql required", error_kind: "validation", rows: {} });
             return;
         }
-        const out = await data.call("product_rerun", { sql });
-        json(res, out.ok ? { ok: true, rows: { columns: out.columns, rows: out.rows, ms: out.ms ?? 0, capped: out.capped ?? false } } : { ok: false, error: out.error ?? "rerun failed", rows: {} });
+        const paginated = input.offset !== undefined || input.limit !== undefined;
+        const out = await data.call("product_rerun", paginated ? { sql, offset: input.offset ?? 0, limit: input.limit ?? 50 } : { sql });
+        const rows = {
+            columns: out.columns,
+            rows: out.rows,
+            ms: out.ms ?? 0,
+            capped: out.capped ?? false,
+            bytes_capped: out.bytes_capped ?? false,
+            total_rows: out.total_rows,
+            offset: out.offset,
+            limit: out.limit,
+            returned_rows: out.returned_rows,
+        };
+        json(res, out.ok ? { ok: true, rows } : {
+            ok: false,
+            error: out.error ?? "rerun failed",
+            error_kind: out.error_kind ?? "execution",
+            error_type: out.error_type,
+            error_line: out.error_line,
+            error_column: out.error_column,
+            parser_message: out.parser_message,
+            rows: {},
+        });
     });
     route("GET", /^\/api\/resolve$/, async ({ res, url }) => json(res, await data.call("product_resolve", { query: (url.searchParams.get("q") ?? "").slice(0, 80) })));
     route("POST", /^\/api\/trade\/check$/, async ({ req, res }) => { const input = parseBody(tradeSchema, await body(req)); const players = (value: string | string[] | undefined) => Array.isArray(value) ? value.map(s => s.trim()).filter(Boolean).join(", ") : value ?? ""; const result = await data.call("product_trade", { team_a: input.team_a ?? "", team_b: input.team_b ?? "", players_a: players(input.players_a), players_b: players(input.players_b), season: input.season ?? "2026-27", evaluation_date: input.evaluation_date ?? "" }); json(res, result, result.ok === false ? 422 : 200); });

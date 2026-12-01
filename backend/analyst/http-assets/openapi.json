@@ -44,7 +44,8 @@
                       "artifact_ref",
                       "report",
                       "ranked_board",
-                                                          "workflow_template",
+                      "workflow_template",
+                      "notebook",
                       "comparison_board"
                     ]
                   },
@@ -1432,9 +1433,45 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Sql Rerun Api Sql Rerun Post"
+                  "title": "SqlRerunResponse",
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "error_kind": {
+                      "type": "string",
+                      "enum": [
+                        "read_only",
+                        "validation",
+                        "execution",
+                        "unavailable"
+                      ]
+                    },
+                    "error_type": {
+                      "type": "string"
+                    },
+                    "error_line": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "error_column": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "parser_message": {
+                      "type": "string"
+                    },
+                    "rows": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "On success, columns, row dictionaries, ms, capped, bytes_capped, total_rows, offset, limit and returned_rows."
+                    }
+                  }
                 }
               }
             }
@@ -4631,6 +4668,20 @@
             "type": "string",
             "title": "Sql",
             "default": ""
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "title": "Offset",
+            "description": "Zero-based result row offset. Supplying offset or limit selects paginated execution."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "title": "Limit",
+            "description": "Maximum rows returned for this page."
           }
         },
         "additionalProperties": false,

@@ -146,22 +146,57 @@ export interface SqlRerunRows {
   rows: Record<string, unknown>[];
   ms: number;
   capped: boolean;
+  bytes_capped?: boolean;
+  total_rows?: number;
+  offset?: number;
+  limit?: number;
+  returned_rows?: number;
 }
 
-export async function rerunSql(sql: string): Promise<SqlRerunRows> {
+export class SqlExecutionError extends Error {
+  constructor(message: string, readonly kind = "execution", readonly line?: number, readonly column?: number, readonly engineType?: string) { super(message); }
+}
+
+export async function rerunSql(sql: string, page?: { offset: number; limit: number }, signal?: AbortSignal): Promise<SqlRerunRows> {
   const res = await fetch(`${BACKEND}${apiPath("/sql/rerun")}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sql }),
+    body: JSON.stringify({ sql, ...(page ? { offset: page.offset, limit: page.limit } : {}) }),
+    signal,
   });
-  if (!res.ok) throw new Error(`re-run failed: ${res.status}`);
+  if (!res.ok) throw new SqlExecutionError(`Query failed with status ${res.status}.`);
   const data = (await res.json()) as {
     ok?: boolean;
     rows?: SqlRerunRows;
     error?: string;
+    error_kind?: string;
+    error_line?: number;
+    error_column?: number;
+    error_type?: string;
   };
-  if (data && data.ok === false) throw new Error(data.error || "re-run failed");
+  if (data && data.ok === false) throw new SqlExecutionError(data.error || "Query failed.", data.error_kind, data.error_line, data.error_column, data.error_type);
   return (data.rows ?? { columns: [], rows: [], ms: 0, capped: false }) as SqlRerunRows;
+}
+
+export interface WarehouseCatalogColumn {
+  name: string;
+  type?: string;
+  unit?: string;
+}
+
+export interface WarehouseCatalogTable {
+  name: string;
+  row_count?: number;
+  columns?: WarehouseCatalogColumn[];
+  coverage?: { season_min?: string | null; season_max?: string | null };
+}
+
+export async function getWarehouseCatalog(): Promise<WarehouseCatalogTable[]> {
+  const res = await fetch(`${BACKEND}${apiPath("/warehouse/tables")}`);
+  if (!res.ok) throw new Error(`warehouse catalog failed: ${res.status}`);
+  const data = await res.json() as { ok?: boolean; tables?: WarehouseCatalogTable[] };
+  if (!data.ok || !Array.isArray(data.tables)) throw new Error("warehouse catalog unavailable");
+  return data.tables;
 }
 
 interface StreamHandlers {

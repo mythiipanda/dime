@@ -264,6 +264,7 @@ from .sql_schema import (
     _validate_readonly_sql,
     _warehouse_schema_cache_info,
     rerun_sql,
+    rerun_sql_page,
     text_to_sql,
 )
 from .standings import (

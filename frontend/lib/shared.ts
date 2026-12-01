@@ -2,6 +2,7 @@ import { cache } from "react";
 import type { ScenarioMove } from "./capsheet-fixture";
 import type { ProjectionResponse } from "./planner";
 import type { Board, BoardMetric, BoardFill } from "./boards";
+import { validCell, type NotebookCell } from "./notebooks";
 import { evaluateComparisonBoard, isComparisonBoardPayload, type ComparisonBoardPayload, type ComparisonEvaluation } from "./comparison-boards";
 
 export type SharedObject = {
@@ -154,6 +155,18 @@ export type SharedReportObject = {
   warehouse_moved?: boolean;
 };
 
+export type SharedNotebookObject = {
+  kind: string;
+  title: string;
+  payload: { cells: NotebookCell[] };
+  schema_version: number;
+  updated_at: string;
+  archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+};
+
 export type SharedScenarioState =
   | { status: "ok"; object: SharedObject; evaluation: ProjectionResponse | null }
   | { status: "ok-report"; object: SharedReportObject }
@@ -161,6 +174,7 @@ export type SharedScenarioState =
   | { status: "ok-thread"; object: SharedThreadObject; transcript: TranscriptEntry[] }
   | { status: "ok-board"; object: SharedBoardObject; board: Board | null; metrics: BoardMetric[]; pins: SharedBoardPin[] }
   | { status: "ok-ranked-board"; object: SharedRankedBoardObject }
+  | { status: "ok-notebook"; object: SharedNotebookObject }
   | { status: "ok-comparison-board"; object: SharedComparisonBoardObject; evaluation: ComparisonEvaluation | null }
   | { status: "ok-artifact"; object: SharedArtifactObject; artifact: Record<string, unknown> | null; evidence: SharedArtifactEvidence[]; captured_at: string | null; unavailable: boolean }
   | { status: "archived"; object: { kind: string; title: string } }
@@ -308,6 +322,25 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
       const basisBody = await basisResponse.json().catch(() => null);
       if (basisResponse.ok && basisBody?.warehouse_revision && basisBody.warehouse_revision !== basis.warehouse_revision) warehouseMoved = true;
     } catch {}
+  }
+
+  if (envelope.kind === "notebook") {
+    const rawCells = envelope.payload.cells;
+    const cells = Array.isArray(rawCells) ? rawCells.filter(validCell) : null;
+    if (!cells || !Array.isArray(rawCells) || cells.length !== rawCells.length) return { status: "unavailable" };
+    const bodyNotebook = envelope as unknown as Record<string, unknown>;
+    const object: SharedNotebookObject = {
+      kind: envelope.kind,
+      title: envelope.title,
+      payload: { cells },
+      schema_version: typeof bodyNotebook.schema_version === "number" ? bodyNotebook.schema_version : 1,
+      updated_at: envelope.updated_at,
+      archived: envelope.archived,
+      ...(bodyNotebook.pinned === true ? { pinned: true } : {}),
+      ...(typeof bodyNotebook.pinned_at === "string" ? { pinned_at: bodyNotebook.pinned_at } : {}),
+      ...(bodyNotebook.newer_exists === true ? { newer_exists: true } : {}),
+    };
+    return { status: "ok-notebook", object };
   }
 
   if (envelope.kind === "ranked_board") {

@@ -684,3 +684,71 @@ test("report share resolution: pinned serves the transitive capture, unpinned re
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("objects route contract: notebook payloads persist, share and fork", async () => {
+  const { server, root } = fixture();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const owner = "client-notebook-owner";
+  const post = (path, payload, headers = {}) => fetch(url + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(payload) });
+  const notebook = {
+    cells: [
+      {
+        id: "cell-sql",
+        kind: "sql",
+        source: "SELECT TEAM, WINS FROM silver_standings ORDER BY WINS DESC",
+        result: {
+          columns: ["TEAM", "WINS"],
+          rows: [["OKC", 68], ["BOS", 61]],
+          ms: 14,
+          capped: true,
+          total_rows: 30,
+          offset: 0,
+          limit: 25
+        },
+        ran_at: new Date().toISOString()
+      },
+      { id: "cell-ask", kind: "ask", source: "What stands out?", result: { answer: "OKC leads the page." }, ran_at: new Date().toISOString() }
+    ]
+  };
+  try {
+    for (const bad of [
+      { kind: "notebook", title: "bad", payload: {} },
+      { kind: "notebook", title: "bad", payload: { cells: [{ id: "x", kind: "python", source: "" }] } },
+      { kind: "notebook", title: "bad", payload: { cells: [{ id: "x", kind: "sql", source: "SELECT 1", result: { rows: [[{ nested: true }]] } }] } },
+      { kind: "notebook", title: "bad", payload: { ...notebook, extra: true } }
+    ]) {
+      const response = await post("/api/objects", bad, { "x-dime-owner": owner });
+      assert.equal(response.status, 422, JSON.stringify(bad));
+    }
+    const created = await post("/api/objects", { kind: "notebook", title: "Playoff notebook", payload: notebook }, { "x-dime-owner": owner });
+    assert.equal(created.status, 201);
+    const object = await created.json();
+    assert.ok(object.object_id);
+
+    const patch = await fetch(`${url}/api/objects/${object.object_id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "x-dime-owner": owner, "x-owner-token": object.owner_token },
+      body: JSON.stringify({ title: "Playoff notebook v2", payload: notebook })
+    });
+    assert.equal(patch.status, 200);
+
+    const sharedResponse = await fetch(`${url}/s/${object.read_token}`);
+    assert.equal(sharedResponse.status, 200);
+    const shared = await sharedResponse.json();
+    assert.equal(shared.kind, "notebook");
+    assert.equal(shared.payload.cells.length, 2);
+    assert.equal(shared.payload.cells[0].result.total_rows, 30);
+
+    const forkedResponse = await post("/api/fork", { read_token: object.read_token }, { "x-dime-owner": "fork-owner" });
+    assert.equal(forkedResponse.status, 201);
+    const forked = await forkedResponse.json();
+    assert.ok(forked.object_id);
+    assert.equal(forked.forked_from, object.object_id);
+  }
+  finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

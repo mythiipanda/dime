@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 import { openProductDatabase } from "./product-store.js";
-import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, workflowTemplatePayloadSchema, comparisonBoardPayloadSchema, type ObjectKind } from "./object-payloads.js";
+import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, comparisonBoardPayloadSchema, notebookPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, workflowTemplatePayloadSchema, type ObjectKind } from "./object-payloads.js";
 export { capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-payloads.js";
 
 
@@ -18,6 +18,7 @@ const payloadValidators: Record<ObjectKind, TSchema> = {
     report: reportPayloadSchema,
     ranked_board: rankedBoardPayloadSchema,
     workflow_template: workflowTemplatePayloadSchema,
+    notebook: notebookPayloadSchema,
     comparison_board: comparisonBoardPayloadSchema
 };
 
@@ -32,8 +33,9 @@ export function validateObjectPayload(kind: string, payload: unknown): string | 
         if (Array.isArray(board.entities) && board.entities.some(entity => !!entity && typeof entity === "object" && (entity as { kind?: unknown }).kind !== board.entity_type))
             return "invalid payload for kind";
     }
-    if (JSON.stringify(payload).length > 32768)
-        return "payload too large";
+    const byteLimit = kind === "notebook" ? 262144 : 32768;
+    if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > byteLimit)
+        return `payload exceeds ${byteLimit} bytes`;
     return null;
 }
 

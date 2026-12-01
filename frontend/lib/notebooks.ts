@@ -2,12 +2,17 @@ import type { DimeArtifact, TableArtifactPayload, ChartSeriesPayload } from "./d
 import type { MemoArtifactPayload } from "./stream/types";
 
 export type NotebookCellKind = "sql" | "ask";
-type NotebookCellRow = (string | number | null)[];
+type NotebookCellRow = (string | number | boolean | null)[];
+export type NotebookErrorKind = "read_only" | "validation" | "execution" | "cancelled" | "unavailable";
 export interface NotebookCellResult {
   columns?: string[];
   rows?: NotebookCellRow[];
   ms?: number;
   capped?: boolean;
+  bytes_capped?: boolean;
+  total_rows?: number;
+  offset?: number;
+  limit?: number;
   answer?: string;
 }
 export interface NotebookCell {
@@ -16,6 +21,9 @@ export interface NotebookCell {
   source: string;
   result?: NotebookCellResult;
   error?: string;
+  error_kind?: NotebookErrorKind;
+  error_line?: number;
+  error_column?: number;
   ran_at?: string;
 }
 export interface Notebook {
@@ -27,28 +35,39 @@ export interface Notebook {
 }
 
 const MAX_CELLS = 40;
-export const MAX_STORED_ROWS = 100;
+export const MAX_STORED_ROWS = 25;
 const MAX_CONTEXT_ROWS = 10;
 
-const KEY = "dime_notebooks_v1";
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === "string";
 const date = (value: unknown) => text(value) && Number.isFinite(Date.parse(value));
+const cellValue = (value: unknown) => value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
 
 function validResult(value: unknown, kind: NotebookCellKind): value is NotebookCellResult {
   if (!object(value)) return false;
   if (value.ms !== undefined && !(typeof value.ms === "number" && Number.isFinite(value.ms))) return false;
-  if (value.capped !== undefined && typeof value.capped !== "boolean") return false;
+  for (const key of ["capped", "bytes_capped"] as const) if (value[key] !== undefined && typeof value[key] !== "boolean") return false;
+  for (const key of ["total_rows", "offset", "limit"] as const) if (value[key] !== undefined && !(typeof value[key] === "number" && Number.isInteger(value[key]) && value[key] >= 0)) return false;
   if (value.answer !== undefined && !text(value.answer)) return false;
   if (value.columns !== undefined && (!Array.isArray(value.columns) || value.columns.length > 60 || !value.columns.every(text))) return false;
   if (value.rows !== undefined) {
     if (!Array.isArray(value.rows) || value.rows.length > MAX_STORED_ROWS) return false;
     for (const row of value.rows)
-      if (!Array.isArray(row) || row.length > 60 || !row.every(v => v === null || typeof v === "string" || (typeof v === "number" && Number.isFinite(v)))) return false;
+      if (!Array.isArray(row) || row.length > 60 || !row.every(cellValue)) return false;
   }
   if (kind === "sql" && value.answer !== undefined) return false;
   if (kind === "ask" && (value.columns !== undefined || value.rows !== undefined)) return false;
   return true;
+}
+
+export function validCell(value: unknown): value is NotebookCell {
+  if (!object(value) || !text(value.id) || !value.id || (value.kind !== "sql" && value.kind !== "ask") || !text(value.source) || value.source.length > 8000) return false;
+  if (value.error !== undefined && !text(value.error)) return false;
+  if (value.error_kind !== undefined && !["read_only", "validation", "execution", "cancelled", "unavailable"].includes(String(value.error_kind))) return false;
+  if (value.error_line !== undefined && !(typeof value.error_line === "number" && Number.isInteger(value.error_line) && value.error_line >= 1)) return false;
+  if (value.error_column !== undefined && !(typeof value.error_column === "number" && Number.isInteger(value.error_column) && value.error_column >= 1)) return false;
+  if (value.ran_at !== undefined && !date(value.ran_at)) return false;
+  return value.result === undefined || validResult(value.result, value.kind);
 }
 
 export function validNotebook(value: unknown): value is Notebook {
@@ -56,57 +75,67 @@ export function validNotebook(value: unknown): value is Notebook {
   if (!Array.isArray(value.cells) || value.cells.length > MAX_CELLS) return false;
   const ids = new Set<string>();
   for (const cell of value.cells) {
-    if (!object(cell) || !text(cell.id) || !cell.id || ids.has(cell.id) || (cell.kind !== "sql" && cell.kind !== "ask") || !text(cell.source) || cell.source.length > 8000) return false;
-    if (cell.error !== undefined && !text(cell.error)) return false;
-    if (cell.ran_at !== undefined && !date(cell.ran_at)) return false;
-    if (cell.result !== undefined && !validResult(cell.result, cell.kind)) return false;
+    if (!validCell(cell) || ids.has(cell.id)) return false;
     ids.add(cell.id);
   }
   return true;
 }
 
-let memory: string | null = null;
-let failedStorage: Storage | null = null;
-let memoryStorage: Storage | null = null;
-let persistedSnapshot: string | null = null;
-function storage(): Storage | null { try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; } }
-function read(): Notebook[] {
-  const store = storage();
-  let raw = memory;
-  if (store) { try { const persisted = store.getItem(KEY); raw = store === memoryStorage && persisted === persistedSnapshot ? memory : persisted; } catch {} }
-  try {
-    const parsed: unknown = JSON.parse(raw || "null");
-    if (!object(parsed) || parsed.version !== 1 || !Array.isArray(parsed.notebooks)) return [];
-    return parsed.notebooks.filter(validNotebook).filter((nb, i, all) => all.findIndex((n) => n.id === nb.id) === i);
-  } catch { return []; }
+function storedCell(cell: NotebookCell): NotebookCell {
+  const result = cell.result ? {
+    ...cell.result,
+    rows: cell.result.rows?.slice(0, MAX_STORED_ROWS),
+    ...(cell.result.answer ? { answer: cell.result.answer.slice(0, 12000) } : {}),
+  } : undefined;
+  return {
+    ...cell,
+    source: cell.source.slice(0, 8000),
+    ...(result ? { result } : {}),
+    ...(cell.error ? { error: cell.error.slice(0, 2000) } : {}),
+  };
 }
-function write(notebooks: Notebook[]) {
-  memory = JSON.stringify({ version: 1, notebooks });
-  const store = storage();
-  memoryStorage = null;
-  if (store) {
-    try { persistedSnapshot = store.getItem(KEY); memoryStorage = store; } catch {}
-    try { store.setItem(KEY, memory); persistedSnapshot = memory; memoryStorage = store; failedStorage = null; } catch { failedStorage = store; }
+
+export function notebookPayload(notebook: Notebook): { cells: NotebookCell[] } {
+  return { cells: notebook.cells.map(storedCell) };
+}
+
+export function fitNotebookPayload(notebook: Notebook, byteLimit = 250000): { cells: NotebookCell[] } {
+  const fitted = JSON.parse(JSON.stringify(notebookPayload(notebook))) as { cells: NotebookCell[] };
+  const size = () => new TextEncoder().encode(JSON.stringify(fitted)).byteLength;
+  for (let guard = 0; guard < 200 && size() > byteLimit; guard += 1) {
+    const withRows = fitted.cells.filter(cell => (cell.result?.rows?.length ?? 0) > 0).sort((a, b) => (b.result?.rows?.length ?? 0) - (a.result?.rows?.length ?? 0))[0];
+    if (withRows?.result?.rows) {
+      const nextLength = Math.floor(withRows.result.rows.length / 2);
+      withRows.result.rows = withRows.result.rows.slice(0, nextLength);
+      withRows.result.capped = true;
+      continue;
+    }
+    const longAnswer = fitted.cells.find(cell => (cell.result?.answer?.length ?? 0) > 1000);
+    if (longAnswer?.result?.answer) {
+      longAnswer.result.answer = longAnswer.result.answer.slice(0, 1000);
+      continue;
+    }
+    const longError = fitted.cells.find(cell => (cell.error?.length ?? 0) > 500);
+    if (longError?.error) {
+      longError.error = longError.error.slice(0, 500);
+      continue;
+    }
+    break;
   }
-  if (typeof window !== "undefined") window.dispatchEvent(new window.Event("dime:notebooks"));
+  return fitted;
 }
-export function notebooksArePersistent(): boolean { const store = storage(); return !!store && store !== failedStorage; }
-export function listNotebooks(): Notebook[] { return read().sort((a, b) => b.updated_at.localeCompare(a.updated_at)); }
-export function getNotebook(id: string): Notebook | null { return read().find((n) => n.id === id) || null; }
-export function saveNotebook(notebook: Notebook): Notebook {
-  const saved = { ...notebook, title: notebook.title.trim() || "Untitled notebook", updated_at: new Date().toISOString() };
-  if (!validNotebook(saved)) throw new Error("This notebook could not be saved: invalid document.");
-  write([saved, ...read().filter((n) => n.id !== saved.id)]);
-  return saved;
+
+export function notebookFromPayload(input: { object_id: string; title: string; created_at: string; updated_at: string; payload?: unknown }): Notebook | null {
+  const rawCells = object(input.payload) ? input.payload.cells : null;
+  if (!Array.isArray(rawCells) || !rawCells.every(validCell)) return null;
+  const cells = rawCells;
+  const notebook = { id: input.object_id, title: input.title, cells, created_at: input.created_at, updated_at: input.updated_at };
+  return validNotebook(notebook) ? notebook : null;
 }
-export function deleteNotebook(id: string) { write(read().filter((n) => n.id !== id)); }
+
 export function newNotebook(title = "Untitled notebook"): Notebook {
   const now = new Date().toISOString();
-  return { id: `notebook-${globalThis.crypto.randomUUID()}`, title, cells: [], created_at: now, updated_at: now };
-}
-export function duplicateNotebook(notebook: Notebook): Notebook {
-  const copy = newNotebook();
-  return { ...notebook, id: copy.id, title: `${notebook.title.slice(0, 150)} · copy`, cells: notebook.cells.map(cell => ({ ...cell, id: `cell-${globalThis.crypto.randomUUID()}` })), created_at: copy.created_at, updated_at: copy.updated_at };
+  return { id: "", title, cells: [], created_at: now, updated_at: now };
 }
 export function addCell(notebook: Notebook, kind: NotebookCellKind, source = ""): { notebook: Notebook; cell: NotebookCell } {
   if (notebook.cells.length >= MAX_CELLS) return { notebook, cell: notebook.cells[notebook.cells.length - 1] };
@@ -141,7 +170,7 @@ export function notebookContext(notebook: Notebook, beforeCellId: string): strin
       const result = cell.result;
       const rows = result ? sqlResultTable(result, MAX_CONTEXT_ROWS) : [];
       const more = result?.rows && result.rows.length > rows.length ? ` (${result.rows.length - rows.length} more rows)` : "";
-      blocks.push(`${label}\nSQL:\n${cell.source}\nResult: ${result ? `${(result.rows ?? []).length} rows, ${result.ms ?? "?"}ms${result.capped ? ", capped" : ""}${more}\n${(result.columns ?? []).join(" | ")}\n${rows.map(row => row.map(v => v === null ? "NULL" : String(v)).join(" | ")).join("\n")}` : `not run${cell.error ? ` (error: ${cell.error})` : ""}`}`);
+      blocks.push(`${label}\nSQL:\n${cell.source}\nResult: ${result ? `${result.total_rows ?? (result.rows ?? []).length} rows, ${result.ms ?? "?"}ms${result.capped ? ", truncated" : ""}${more}\n${(result.columns ?? []).join(" | ")}\n${rows.map(row => row.map(v => v === null ? "NULL" : String(v)).join(" | ")).join("\n")}` : `not run${cell.error ? ` (error: ${cell.error})` : ""}`}`);
     } else {
       blocks.push(`${label}\nQuestion: ${cell.source}\nAnswer: ${cell.result?.answer ?? `not run${cell.error ? ` (error: ${cell.error})` : ""}`}`);
     }
@@ -173,7 +202,7 @@ export function cellArtifact(notebook: Notebook, cell: NotebookCell, index: numb
       kind: "table",
       title: `${notebook.title} · ${cellLabel(index, "sql")}`,
       columns: cell.result.columns.map(name => ({ key: name, label: name, numeric: cell.result?.rows?.some(row => typeof row[cell.result!.columns!.indexOf(name)] === "number") || undefined })),
-      rows: (cell.result.rows ?? []).map(row => row.map(v => v === null ? "" : v)),
+      rows: (cell.result.rows ?? []).map(row => row.map(v => v === null ? "" : typeof v === "boolean" ? String(v) : v)),
       provenance: { origin: "warehouse", capability: "sql_rerun", sql: cell.source, as_of: cell.ran_at, liveSources: [] },
     };
     return artifact;
@@ -211,7 +240,7 @@ export function notebookMarkdown(notebook: Notebook): string {
         lines.push(`| ${result.columns.join(" | ")} |`, `| ${result.columns.map(() => "---").join(" | ")} |`);
         for (const row of sqlResultTable(result, 20)) lines.push(`| ${row.map(v => v === null ? "-" : String(v)).join(" | ")} |`);
         if ((result.rows ?? []).length > 20) lines.push("", `_${(result.rows ?? []).length - 20} more rows not shown._`);
-        lines.push("", `Source: sql_rerun · ran ${day(cell.ran_at)} · ${result.ms ?? "?"}ms${result.capped ? " · row cap applied" : ""}`);
+        lines.push("", `Source: sql_rerun · ran ${day(cell.ran_at)} · ${result.ms ?? "?"}ms${result.capped ? " · truncated" : ""}`);
       } else {
         lines.push(`Not run${cell.error ? `: ${cell.error}` : "."}`);
       }

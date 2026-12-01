@@ -476,6 +476,18 @@ def _get_warehouse_schema(con=None) -> tuple[list[str], dict[str, dict[str, dict
             {k: dict(v) for k, v in cols.items()})
 
 
+class SqlReadonlyError(ValueError):
+    pass
+
+
+class SqlValidationError(ValueError):
+    def __init__(self, message, line=None, column=None, parser_message=None):
+        super().__init__(message)
+        self.line = line
+        self.column = column
+        self.parser_message = parser_message
+
+
 _SELECT_RE = _re_mod.compile(r"(?i)^\s*(select|with)\b")
 _WRITE_RE = _re_mod.compile(
     r"(?i)\b(insert|update|delete|drop|alter|create|pragma|attach|copy|"
@@ -516,11 +528,11 @@ def _blank_string_literals(sql: str) -> str:
 def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]:
     sql = (sql or "").strip().rstrip(";").strip()
     if not _SELECT_RE.match(sql):
-        raise ValueError("only SELECT/WITH queries are allowed")
+        raise SqlReadonlyError("only SELECT/WITH queries are allowed")
     if ";" in sql:
-        raise ValueError("stacked statements are not allowed")
+        raise SqlReadonlyError("stacked statements are not allowed")
     if _WRITE_RE.search(_blank_string_literals(sql)):
-        raise ValueError("write operations are not allowed")
+        raise SqlReadonlyError("write operations are not allowed")
     from sqlglot import exp as _sql_exp, parse_one as _parse_one
     from sqlglot.errors import ParseError as _ParseError
     from sqlglot.optimizer.scope import (
@@ -531,7 +543,9 @@ def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]
     try:
         statement = _parse_one(sql, read="duckdb")
     except _ParseError as exc:
-        raise ValueError("invalid SQL syntax") from exc
+        detail = exc.errors[0] if getattr(exc, "errors", None) else {}
+        parser_message = _re_mod.sub(r"\x1b\[[0-9;]*m", "", str(exc))
+        raise SqlValidationError("invalid SQL syntax", detail.get("line"), detail.get("col"), parser_message) from exc
     present_by_lower = {name.lower(): name for name in present}
     used = set()
     for scope in _traverse_scope(statement):
@@ -808,6 +822,133 @@ def _execute_with_timeout(con, sql: str, timeout_s: float):
     if "error" in out:
         raise out["error"]
     return out["result"]
+
+
+def _sql_execution_fields(exc: Exception) -> dict[str, Any]:
+    text = str(exc) or type(exc).__name__
+    fields: dict[str, Any] = {
+        "error": text[:4000],
+        "error_kind": "execution",
+        "error_type": type(exc).__name__,
+    }
+    match = _re_mod.search(r"(?m)^LINE (\d+): .*\n( *)\^", text)
+    if match:
+        fields["error_line"] = int(match.group(1))
+        fields["error_column"] = len(match.group(2)) + 1
+    return fields
+
+
+def _sql_validation_fields(exc: ValueError) -> dict[str, Any]:
+    kind = "read_only" if isinstance(exc, SqlReadonlyError) else "validation"
+    fields: dict[str, Any] = {
+        "error": str(exc),
+        "error_kind": kind,
+        "error_type": type(exc).__name__,
+    }
+    line = getattr(exc, "line", None)
+    column = getattr(exc, "column", None)
+    parser_message = getattr(exc, "parser_message", None)
+    if isinstance(line, int):
+        fields["error_line"] = line
+    if isinstance(column, int):
+        fields["error_column"] = column
+    if isinstance(parser_message, str) and parser_message:
+        fields["parser_message"] = parser_message[:4000]
+    return fields
+
+
+def _limited_result_dicts(names: list[str], rows: list[tuple], row_limit: int) -> tuple[list[dict], bool]:
+    import json as _json_mod
+    dicts = [dict(zip(names, r)) for r in rows[:row_limit]]
+    bytes_capped = False
+    if len(_json_mod.dumps(dicts[:1], default=str)) > RERUN_RESULT_BYTES and dicts:
+        dicts = [dicts[0]]
+        bytes_capped = True
+    elif dicts:
+        while len(_json_mod.dumps(dicts, default=str)) > RERUN_RESULT_BYTES and len(dicts) > 1:
+            dicts = dicts[: len(dicts) // 2] or dicts[:1]
+        if len(dicts) < min(len(rows), row_limit):
+            bytes_capped = True
+    return dicts, bytes_capped
+
+
+def _remapped_execution_fields(exc: Exception, wrapper_prefix: str) -> dict[str, Any]:
+    fields = _sql_execution_fields(exc)
+    if fields.get("error_line") == 1 and isinstance(fields.get("error_column"), int):
+        fields["error_column"] = max(1, fields["error_column"] - len(wrapper_prefix))
+    return fields
+
+
+def _page_count_sql(sql: str) -> str:
+    return f"SELECT COUNT(*) AS total_rows FROM ({sql}) AS dime_sql_count"
+
+
+def _page_window_sql(sql: str, offset: int, limit: int) -> str:
+    return f"SELECT * FROM ({sql}) AS dime_sql_page LIMIT {limit} OFFSET {offset}"
+
+
+async def rerun_sql_page(sql: str, offset: int = 0, limit: int = 50) -> dict[str, Any]:
+    from ...query import _duplicate_output_error, _duplicate_output_name
+
+    if not isinstance(offset, int) or offset < 0 or not isinstance(limit, int) or limit < 1 or limit > RERUN_ROW_CAP:
+        return {"tool": "rerun_sql", "ok": False, "error": "invalid pagination bounds", "error_kind": "validation", "error_type": "ValueError"}
+    pkg = _pkg()
+    sql = (sql or "").strip()
+    from ._helpers import _warehouse_tables
+    con = pkg.store.connect(read_only=True)
+    try:
+        tables = _warehouse_tables(con)
+        present = tables & set(pkg._SQL_TABLES)
+        if not present:
+            return {"tool": "rerun_sql", "ok": False, "error": "warehouse empty", "error_kind": "unavailable", "error_type": "WarehouseError"}
+        sql, validated_tables = pkg._validate_readonly_sql(sql, present)
+    except ValueError as vexc:
+        return {"tool": "rerun_sql", "ok": False, **_sql_validation_fields(vexc)}
+    except Exception as exc:
+        return {"tool": "rerun_sql", "ok": False, **_sql_execution_fields(exc)}
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+
+    con = pkg.store.connect(read_only=True)
+    t0 = _time.time()
+    try:
+        _count_names, count_rows = pkg._execute_with_timeout(con, _page_count_sql(sql), RERUN_TIMEOUT_S)
+        total_rows = int(count_rows[0][0]) if count_rows else 0
+    except Exception as exc:
+        return {"tool": "rerun_sql", "ok": False, "sql": sql, **_remapped_execution_fields(exc, "SELECT COUNT(*) AS total_rows FROM (")}
+    try:
+        names, rows = pkg._execute_with_timeout(con, _page_window_sql(sql, offset, limit), RERUN_TIMEOUT_S)
+    except Exception as exc:
+        return {"tool": "rerun_sql", "ok": False, "sql": sql, **_remapped_execution_fields(exc, "SELECT * FROM (")}
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+    duplicate = _duplicate_output_name(names)
+    if duplicate is not None:
+        return {"tool": "rerun_sql", "ok": False,
+                "error": _duplicate_output_error(duplicate),
+                "error_kind": "validation",
+                "error_type": "DuplicateColumnError",
+                "sql": sql}
+    dicts, bytes_capped = _limited_result_dicts(names, rows, limit)
+    truncated = offset + len(rows) < total_rows
+    return {"tool": "rerun_sql", "ok": True,
+            "columns": names,
+            "rows": dicts,
+            "tables": validated_tables,
+            "sql": sql,
+            "capped": truncated or bytes_capped,
+            "bytes_capped": bytes_capped,
+            "total_rows": total_rows,
+            "offset": offset,
+            "limit": limit,
+            "returned_rows": len(rows),
+            "ms": int((_time.time() - t0) * 1000)}
 
 
 async def rerun_sql(sql: str) -> dict[str, Any]:
