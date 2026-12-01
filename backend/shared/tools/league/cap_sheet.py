@@ -441,6 +441,41 @@ def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
     for label, entry in totals.items():
         entry["payroll"] = (entry["committed"] + entry["cap_holds"]
                             + entry["incomplete_roster_charges"])
+        availability = entry["component_availability"]
+        coverage: dict[str, dict[str, Any]] = {}
+        for name in ("committed", "roster_payroll", "pending_option"):
+            coverage[name] = {"status": "complete" if availability.get(name) else "incomplete",
+                              "true_zero": False,
+                              "detail": None if availability.get(name) else "row kinds not declared in warehouse"}
+        detail_rows = list(entry.get("dead_money_detail") or [])
+        unknown_dead = [row for row in detail_rows
+                        if row.get("amount_unknown") or row.get("salary") is None]
+        if not availability.get("dead_money"):
+            coverage["dead_money"] = {"status": "incomplete", "true_zero": False,
+                                      "detail": (f"{len(unknown_dead)} dead-money row(s) with unknown amounts"
+                                                 if unknown_dead else "dead-money coverage incomplete")}
+        elif not detail_rows or int(entry.get("dead_money") or 0) == 0:
+            coverage["dead_money"] = {"status": "complete", "true_zero": True,
+                                      "detail": "no dead-money obligations carried"}
+        else:
+            coverage["dead_money"] = {"status": "complete", "true_zero": False, "detail": None}
+        if not availability.get("cap_holds"):
+            coverage["cap_holds"] = {"status": "incomplete", "true_zero": False,
+                                     "detail": "cap-hold derivation unavailable for this season"}
+        elif int(entry.get("cap_holds") or 0) == 0:
+            coverage["cap_holds"] = {"status": "complete", "true_zero": True,
+                                     "detail": "no active cap holds"}
+        else:
+            coverage["cap_holds"] = {"status": "complete", "true_zero": False, "detail": None}
+        if not availability.get("incomplete_roster_charges"):
+            coverage["incomplete_roster_charges"] = {"status": "incomplete", "true_zero": False,
+                                                     "detail": "roster-charge inputs unavailable for this season"}
+        elif int(entry.get("incomplete_roster_charges") or 0) == 0:
+            coverage["incomplete_roster_charges"] = {"status": "complete", "true_zero": True,
+                                                     "detail": "no incomplete-roster charges"}
+        else:
+            coverage["incomplete_roster_charges"] = {"status": "complete", "true_zero": False, "detail": None}
+        entry["component_coverage"] = coverage
     lines_by_season: dict[str, Any] = {}
     for label in totals:
         lres = cap_lines_for_season(con, label)
