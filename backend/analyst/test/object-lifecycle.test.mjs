@@ -179,3 +179,51 @@ test("library listing: search, kind filter, pinning, sorting, pagination contrac
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+test("concurrent saves serialize cleanly and share views leak no owner material", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const owner = { ...OWNER, "x-dime-owner": "concurrency-owner" };
+        const cc = (method, path, body, headers = owner) => call(base, method, path, body, headers);
+        const created = await cc("POST", "/api/objects", { kind: "board", title: "race target", payload: BOARD });
+        const id = created.json.object_id;
+        const auth = { ...owner, "x-owner-token": created.json.owner_token };
+
+        const writes = await Promise.all([
+            cc("PATCH", `/api/objects/${id}`, { title: "writer-A" }, auth),
+            cc("PATCH", `/api/objects/${id}`, { title: "writer-B" }, auth),
+            cc("PATCH", `/api/objects/${id}`, { title: "writer-C" }, auth),
+            cc("PATCH", `/api/objects/${id}`, { title: "writer-D" }, auth),
+            cc("PATCH", `/api/objects/${id}`, { title: "writer-E" }, auth),
+        ]);
+        for (const write of writes)
+            assert.equal(write.status, 200, `concurrent write must succeed: ${write.status}`);
+        const final = await cc("GET", `/api/objects/${id}`, undefined, auth);
+        assert.ok(["writer-A", "writer-B", "writer-C", "writer-D", "writer-E"].includes(final.json.title), `final title must be one of the writers: ${final.json.title}`);
+
+        const share = await cc("POST", `/api/objects/${id}/pin-share`, {}, auth);
+        assert.equal(share.status, 200);
+        const readToken = final.json.read_token;
+        assert.ok(readToken, "owner view must carry read_token");
+        const shared = await call(base, "GET", `/s/${readToken}`, undefined, { "content-type": "application/json" });
+        assert.equal(shared.status, 200);
+        const body = JSON.stringify(shared.json);
+        assert.ok(!body.includes(created.json.owner_token), "share view must never leak the owner_token");
+        assert.ok(!/"object_id"/.test(body) || !body.includes(`"object_id":"${id}"`), "share view must not expose the internal object_id");
+        for (const key of ["owner", "owner_token_hash", "read_token"])
+            assert.equal(shared.json[key], undefined, `share view must not expose ${key}`);
+
+        const writeAttempt = await call(base, "PATCH", `/api/objects/${id}`, { title: "forgery" }, { ...owner, "x-owner-token": readToken });
+        assert.ok(writeAttempt.status === 403 || writeAttempt.status === 422, `read_token must be rejected as a write credential: ${writeAttempt.status}`);
+
+        const archived = await cc("PATCH", `/api/objects/${id}`, { archived: true }, auth);
+        assert.equal(archived.status, 200);
+        const sharedAfterArchive = await call(base, "GET", `/s/${readToken}`, undefined, { "content-type": "application/json" });
+        assert.ok([200, 410, 404].includes(sharedAfterArchive.status), "archived share must be a defined state, never 500");
+        assert.notEqual(sharedAfterArchive.status, 500);
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
