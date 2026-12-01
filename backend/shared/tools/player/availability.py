@@ -72,6 +72,62 @@ def _split_rows(con, pid: int, tricode: str, year: int) -> list[dict[str, Any]]:
     return out
 
 
+def _split_rows_batch(con, pairs: list[tuple[int, str]], year: int) -> dict[tuple[int, str], list[dict[str, Any]]]:
+    if not pairs:
+        return {}
+    season_slug = f"{year - 1}-{str(year)[-2:]}"
+    values = ", ".join(["(?, ?)"] * len(pairs))
+    params: list[Any] = []
+    for pid, tricode in pairs:
+        params.extend([pid, tricode])
+    rows = con.execute(
+        f"""
+        WITH qualifying(player_id, tricode) AS (
+            SELECT * FROM (VALUES {values})
+        ),
+        played AS (
+            SELECT DISTINCT b.PLAYER_ID, b.GAME_ID
+            FROM silver_boxscores b
+            JOIN qualifying q ON q.player_id = b.PLAYER_ID
+            WHERE b._season = ?
+        ),
+        team_games AS (
+            SELECT q.player_id, g.game_id, g.wl, g.pts - o.pts AS margin
+            FROM qualifying q
+            JOIN silver_hist_gamelogs g
+              ON g.season = ?
+             AND g.season_type = 'regular-season'
+             AND g.team_abbreviation = q.tricode
+            JOIN silver_hist_gamelogs o
+              ON o.game_id = g.game_id AND o.team_abbreviation <> g.team_abbreviation
+        )
+        SELECT t.player_id,
+               CASE WHEN p.GAME_ID IS NULL THEN 'missed' ELSE 'played' END AS split,
+               COUNT(*) AS games,
+               SUM(CASE WHEN t.wl = 'W' THEN 1 ELSE 0 END) AS wins,
+               SUM(CASE WHEN t.wl = 'L' THEN 1 ELSE 0 END) AS losses,
+               ROUND(AVG(t.margin), 1) AS avg_margin
+        FROM team_games t LEFT JOIN played p
+          ON p.PLAYER_ID = t.player_id AND p.GAME_ID = t.game_id
+        GROUP BY 1, 2 ORDER BY 1, 2 DESC
+        """,
+        params + [season_slug, year],
+    ).fetchall()
+    out: dict[tuple[int, str], list[dict[str, Any]]] = {}
+    tricode_by_pid = {pid: tricode for pid, tricode in pairs}
+    for pid, split, games, wins, losses, margin in rows:
+        key = (int(pid), tricode_by_pid.get(int(pid), ""))
+        out.setdefault(key, []).append({
+            "split": split,
+            "games": int(games),
+            "wins": int(wins),
+            "losses": int(losses),
+            "win_pct": round(wins / games, 3) if games else None,
+            "avg_margin": margin,
+        })
+    return out
+
+
 def _teammate_rows(con, pid: int, tid: int, other_pid: int, season_slug: str) -> list[dict[str, Any]]:
     rows = con.execute(
         """
@@ -154,9 +210,10 @@ def _ranking_rows(con, year: int, min_minutes: float, min_missed: int, limit: in
         "FROM silver_boxscores WHERE _season = ?",
         [season_slug],
     ).fetchall()}
+    split_rows = _split_rows_batch(con, [(pid, e["tricode"]) for pid, e in qualifying], year)
     rows: list[dict[str, Any]] = []
     for pid, e in qualifying:
-        split = _split_rows(con, pid, e["tricode"], year)
+        split = split_rows.get((pid, e["tricode"]), [])
         played = next((s for s in split if s["split"] == "played"), None)
         missed = next((s for s in split if s["split"] == "missed"), None)
         if not played or not missed:

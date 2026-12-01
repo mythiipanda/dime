@@ -27,6 +27,10 @@ BUDGETS_MS = {
     "get_career_arc": 150,
     "get_shot_compare": 150,
     "get_defensive_matchups": 150,
+    "get_availability_impact": 150,
+    "get_era_comps": 150,
+    "get_clutch_stats": 150,
+    "get_wpa_leaders": 150,
 }
 
 PROBES = {
@@ -42,6 +46,10 @@ PROBES = {
     "get_career_arc": {"player": "Jayson Tatum"},
     "get_shot_compare": {"player": "Jayson Tatum"},
     "get_defensive_matchups": {"player": "Jayson Tatum"},
+    "get_availability_impact": {"season": "2024-25"},
+    "get_era_comps": {"player_id": 1628369, "season": "2024-25"},
+    "get_clutch_stats": {"season": "2024-25"},
+    "get_wpa_leaders": {"season": "2024-25"},
 }
 
 
