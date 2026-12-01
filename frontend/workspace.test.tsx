@@ -12,6 +12,7 @@ import { PromptBar } from "./components/ds/PromptBar";
 import { ShotsExplorer } from "./components/shell/ShotsExplorer";
 import TradesView from "./components/dime/views/TradesView";
 import MorningPage from "./components/dime/views/MorningPage";
+import MatchupsView from "./components/dime/views/MatchupsView";
 import CompareView from "./components/dime/views/CompareView";
 import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
@@ -200,6 +201,18 @@ test("Morning page shows the backend error without substituting data", async () 
     assert.match(host.textContent!, /warehouse unreachable/);
     assert.match(host.textContent!, /No sample data is substituted/);
     assert.ok(host.querySelector('[role="alert"]'));
+  });
+});
+
+test("Matchup bars keep zero-magnitude ratings at zero width", async () => {
+  const team = (abbr: string, net: number) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: net, off_rating: 110, def_rating: 110, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
+  await mount(<MatchupsView />, async input => {
+    if (String(input).includes("/matchups")) return Response.json({ ok: true, date: "2026-10-21", season: "2026-27", games: [{ id: "g1", away: team("AAA", 0), home: team("BBB", 10), time: "7:00 pm ET", network: "", date: "2026-10-21" }] });
+    return Response.json({ ok: true });
+  }, async host => {
+    assert.match(host.textContent!, /Net rating/);
+    const widths = [...host.querySelectorAll<HTMLElement>("div[style]")].map(element => element.style.width).filter(Boolean);
+    assert.deepEqual(widths.slice(0, 2), ["0%", "100%"]);
   });
 });
 
