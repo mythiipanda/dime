@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { apiPath } from "@/lib/api";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { BACKEND } from "@/lib/chat";
+import { cn } from "@/lib/utils";
 
 const TEAMS = [
   "ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW",
@@ -22,6 +23,12 @@ const SOURCE_LABELS: Record<string, string> = {
   silver_injury_entries: "structured injury entries",
   silver_injuries: "ESPN injury report",
 };
+
+const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left text-meta font-bold text-ink-3 last:pr-0";
+const tableHeadNumeric = cn(tableHeadCell, "text-right tabular-nums");
+const tableCell = "border-b border-line py-2 pr-3 text-left align-middle text-ui text-ink-2 last:pr-0";
+const tableNumeric = cn(tableCell, "text-right tabular-nums text-ink");
+const selectClass = "h-12 w-24 rounded-lg border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink outline-none transition-colors duration-150 hover:border-ink-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink sm:h-10";
 
 type Section = { source?: string; ok?: boolean; error?: string | null; rows?: unknown; note?: string; as_of?: string };
 type Dossier = {
@@ -58,32 +65,52 @@ function sourceLabel(name?: string) {
   return SOURCE_LABELS[name] ?? name.replaceAll("_", " ");
 }
 
+function compactMatchup(matchup: string, team: string) {
+  const prefix = `${team} `;
+  return matchup.startsWith(prefix) ? matchup.slice(prefix.length) : matchup;
+}
+
+function pct1(v: number) {
+  return `${(v * 100).toFixed(1)}%`;
+}
+
+function formatSigned(value: number) {
+  return `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
+}
+
 function Source({ name, asOf }: { name?: string; asOf?: string }) {
   if (!name) return null;
   return (
-    <span className="text-right text-meta leading-4 text-ink-3">
-      {sourceLabel(name)}
-      {asOf && <span className="block">fetched {compactDate(asOf)}</span>}
+    <span className="max-w-full text-meta leading-5 text-ink-3">
+      {sourceLabel(name)}{asOf ? ` · fetched ${compactDate(asOf)}` : ""}
     </span>
   );
 }
 
-function SectionShell({ title, source, asOf, error, note, children }: { title: string; source?: string; asOf?: string; error?: string | null; note?: string; children: React.ReactNode }) {
+function SectionShell({ title, source, asOf, error, note, children, className }: { title: string; source?: string; asOf?: string; error?: string | null; note?: string; children: ReactNode; className?: string }) {
   return (
-    <section className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h3 className="text-ui font-bold text-ink">{title}</h3>
-          {note && <p className="mt-1 max-w-[56ch] text-meta leading-relaxed text-ink-3">{note}</p>}
+    <section className={cn("min-w-0", className)}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <h2 className="font-head text-body font-bold text-ink">{title}</h2>
+          {note && <p className="mt-1 max-w-[58ch] text-meta leading-5 text-ink-3">{note}</p>}
         </div>
         <Source name={source} asOf={asOf} />
       </div>
       {error ? (
-        <DataState tone="error" label={error} detail="This section is unavailable; no substitute data is shown." className="mt-3" />
+        <DataState tone="error" label={error} detail="This section is unavailable; no substitute data is shown." className="mt-4" />
       ) : (
         <div className="mt-4">{children}</div>
       )}
     </section>
+  );
+}
+
+function DataTable({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label={label} tabIndex={0}>
+      <table className={cn("w-full border-collapse", className)}>{children}</table>
+    </div>
   );
 }
 
@@ -94,10 +121,6 @@ function sectionError(section: Section | undefined, missing: boolean): string | 
   return "not available";
 }
 
-function pct1(v: number) {
-  return `${(v * 100).toFixed(1)}%`;
-}
-
 const FACTOR_LABELS: Record<string, string> = {
   efg_pct: "eFG%",
   tov_pct: "TOV%",
@@ -105,31 +128,64 @@ const FACTOR_LABELS: Record<string, string> = {
   ftr: "FTr",
 };
 
-function gameLine(game: FormGame | H2HGame, index: number) {
+function factorValue(key: string, value: number | undefined) {
+  if (value == null) return "-";
+  return key === "ftr" ? value.toFixed(3) : key in FACTOR_LABELS ? pct1(value) : String(value);
+}
+
+function gameRows(games: (FormGame | H2HGame)[], team: string) {
+  return games.map((game, index) => (
+    <tr key={`${game.date}-${game.matchup}-${index}`}>
+      <td className={cn(tableCell, "w-12 whitespace-nowrap text-meta tabular-nums text-ink-3")}>{compactDate(game.date) ?? "-"}</td>
+      <td className={cn(tableCell, "min-w-0 text-ink")}>{compactMatchup(game.matchup, team)}</td>
+      <td className={cn(tableNumeric, "whitespace-nowrap")}>
+        <span className={game.wl === "W" ? "font-bold text-ink" : "text-ink-3"}>{game.wl}</span> {game.pts ?? "-"}-{game.opp_pts ?? "-"}
+      </td>
+    </tr>
+  ));
+}
+
+function gamesTable({ games, team, label }: { games: (FormGame | H2HGame)[]; team: string; label: string }) {
   return (
-    <div key={`${game.date}-${game.matchup}-${index}`} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-baseline gap-3 py-1.5 text-ui">
-      <span className=" text-meta tabular-nums text-ink-3">{compactDate(game.date) ?? "-"}</span>
-      <span className="min-w-0 truncate text-ink-2">{game.matchup}</span>
-      <span className=" tabular-nums text-ink-3">
-        <span className={game.wl === "W" ? "text-ink" : ""}>{game.wl}</span> {game.pts ?? "-"}-{game.opp_pts ?? "-"}
-      </span>
-    </div>
+    <DataTable label={label}>
+      <thead>
+        <tr>
+          <th scope="col" className={tableHeadCell}>Date</th>
+          <th scope="col" className={tableHeadCell}>Game</th>
+          <th scope="col" className={tableHeadNumeric}>Result</th>
+        </tr>
+      </thead>
+      <tbody>{gameRows(games, team)}</tbody>
+    </DataTable>
   );
 }
 
-function factorRows(rows: Record<string, number>, side: "offense" | "defense") {
+function factorsTable(factors: { offense?: Record<string, number>; defense?: Record<string, number> }) {
+  if (!factors.offense || !factors.defense) return null;
+  const keys = Array.from(new Set([
+    ...Object.keys(FACTOR_LABELS),
+    ...Object.keys(factors.offense),
+    ...Object.keys(factors.defense),
+  ]));
   return (
-    <div>
-      <div className="text-meta font-bold text-ink-2">{side === "offense" ? "When they have it" : "When you have it"}</div>
-      <div className="mt-2 space-y-2">
-        {Object.entries(rows).map(([key, value]) => (
-          <div key={key} className="flex items-baseline justify-between gap-3 text-ui">
-            <span className="text-ink-2">{FACTOR_LABELS[key] ?? key.replaceAll("_", " ")}</span>
-            <span className=" tabular-nums text-ink">{key === "ftr" ? value.toFixed(3) : key in FACTOR_LABELS ? pct1(value) : value}</span>
-          </div>
+    <DataTable label="Four factors comparison">
+      <thead>
+        <tr>
+          <th scope="col" className={tableHeadCell}>Factor</th>
+          <th scope="col" className={tableHeadNumeric}>They have it</th>
+          <th scope="col" className={tableHeadNumeric}>You have it</th>
+        </tr>
+      </thead>
+      <tbody>
+        {keys.map((key) => (
+          <tr key={key}>
+            <th scope="row" className={cn(tableCell, "font-normal text-ink")}>{FACTOR_LABELS[key] ?? key.replaceAll("_", " ")}</th>
+            <td className={tableNumeric}>{factorValue(key, factors.offense?.[key])}</td>
+            <td className={tableNumeric}>{factorValue(key, factors.defense?.[key])}</td>
+          </tr>
         ))}
-      </div>
-    </div>
+      </tbody>
+    </DataTable>
   );
 }
 
@@ -141,23 +197,108 @@ function rotationValue(player: RotationPlayer, keys: string[]) {
   return null;
 }
 
-function rotationRows(players: RotationPlayer[]) {
+function rotationTable(players: RotationPlayer[]) {
   return (
-    <div className="">
-      {players.slice(0, 10).map((player, index) => {
-        const name = String(player.player ?? player.player_name ?? player.PLAYER ?? "?");
-        const mpg = rotationValue(player, ["mpg", "MPG"]);
-        const pts = rotationValue(player, ["ppg", "PPG"]);
-        const diff = rotationValue(player, ["diff", "DIFF"]);
-        return (
-          <div key={`${name}-${index}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-1.5 text-ui">
-            <span className="min-w-0 truncate text-ink-2">{name}</span>
-            <span className=" tabular-nums text-ink-3">
-              {mpg != null ? `${mpg.toFixed(1)} mpg` : ""}{pts != null ? ` · ${pts.toFixed(1)} ppg` : ""}{diff != null ? ` · ${diff >= 0 ? "+" : ""}${diff.toFixed(1)} on/off` : ""}
-            </span>
+    <DataTable label={`${players.length} player rotation rows`}>
+      <thead>
+        <tr>
+          <th scope="col" className={tableHeadCell}>Player</th>
+          <th scope="col" className={tableHeadNumeric}>MPG</th>
+          <th scope="col" className={tableHeadNumeric}>PPG</th>
+          <th scope="col" className={tableHeadNumeric}>On/off</th>
+        </tr>
+      </thead>
+      <tbody>
+        {players.slice(0, 10).map((player, index) => {
+          const name = String(player.player ?? player.player_name ?? player.PLAYER ?? "?");
+          const mpg = rotationValue(player, ["mpg", "MPG"]);
+          const pts = rotationValue(player, ["ppg", "PPG"]);
+          const diff = rotationValue(player, ["diff", "DIFF"]);
+          return (
+            <tr key={`${name}-${index}`}>
+              <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>{name}</th>
+              <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
+              <td className={tableNumeric}>{pts == null ? "-" : pts.toFixed(1)}</td>
+              <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </DataTable>
+  );
+}
+
+function lineupTable(lineups: LineupRow[]) {
+  const showSample = lineups.some((lineup) => lineup.sample != null);
+  return (
+    <>
+      <DataTable label="Top lineup combinations">
+        <thead>
+          <tr>
+            <th scope="col" className={tableHeadCell}>Lineup</th>
+            <th scope="col" className={tableHeadNumeric}>Min</th>
+            <th scope="col" className={tableHeadNumeric}>+/-</th>
+            <th scope="col" className={cn(tableHeadNumeric, "hidden sm:table-cell")}>W-L</th>
+            {showSample && <th scope="col" className={cn(tableHeadCell, "hidden text-right md:table-cell")}>Sample</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {lineups.slice(0, 5).map((lineup, index) => (
+            <tr key={`${lineup.group}-${index}`}>
+              <th scope="row" className={cn(tableCell, "max-w-0 font-normal leading-5 text-ink")}>{lineup.group}</th>
+              <td className={cn(tableNumeric, "whitespace-nowrap")}>{Math.round(lineup.min)}</td>
+              <td className={cn(tableNumeric, "whitespace-nowrap")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
+              <td className={cn(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
+              {showSample && <td className={cn(tableCell, "hidden whitespace-nowrap text-right text-meta text-ink-3 md:table-cell")}>{lineup.sample ?? "-"}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </DataTable>
+      <p className="mt-3 text-meta leading-5 text-ink-3">Minutes are the season base. Treat units under 50 minutes as volatile.</p>
+    </>
+  );
+}
+
+function shotProfile(zones: ShotZone[]) {
+  const maxShare = Math.max(...zones.map((zone) => zone.share), 0.01);
+  return (
+    <>
+      <div className="space-y-3">
+        {zones.map((zone) => (
+          <div key={zone.zone}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <span className="min-w-0 text-ui font-bold text-ink">{zone.zone}</span>
+              <span className="text-meta tabular-nums text-ink-3">{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG</span>
+            </div>
+            <div className="mt-1.5 grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-2">
+              <span className="text-meta tabular-nums text-ink">{pct1(zone.share)}</span>
+              <div className="h-1 overflow-hidden rounded-sm bg-field" aria-hidden>
+                <div className="h-full rounded-sm bg-accent" style={{ width: `${Math.max(3, (zone.share / maxShare) * 100)}%` }} />
+              </div>
+            </div>
           </div>
-        );
-      })}
+        ))}
+      </div>
+      <p className="mt-3 text-meta leading-5 text-ink-3">Share is shot-volume share. FG% is makes divided by attempts inside that zone.</p>
+    </>
+  );
+}
+
+function injuryList(injuries: Array<Record<string, unknown>>) {
+  if (injuries.length === 0) {
+    return <p className="text-ui leading-6 text-ink-3">No injuries are listed in this warehouse slice. That is not confirmation of full availability.</p>;
+  }
+  return (
+    <div className="divide-y divide-line">
+      {injuries.slice(0, 6).map((injury, index) => (
+        <div key={`${String(injury.player ?? injury.name ?? index)}-${index}`} className="py-3 first:pt-0 last:pb-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span className="text-ui font-bold text-ink">{String(injury.player ?? injury.name ?? "Unknown player")}</span>
+            <span className="text-meta tabular-nums text-ink-3">{[typeof injury.status === "string" ? injury.status : null, injury.date ? compactDate(String(injury.date)) : null].filter(Boolean).join(" · ")}</span>
+          </div>
+          {(typeof injury.injury === "string" || typeof injury.detail === "string") && <p className="mt-1 break-words text-ui leading-6 text-ink-2">{typeof injury.injury === "string" ? injury.injury : String(injury.detail)}</p>}
+        </div>
+      ))}
     </div>
   );
 }
@@ -235,198 +376,144 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
   const shownOpponent = dataTarget?.opponent ?? opponent;
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
-      <div className="flex flex-wrap items-center gap-2">
-        <div>
-          <h1 className="text-body font-bold text-ink">{shownOpponent} opponent prep</h1>
-          <p className="mt-0.5 text-meta text-ink-3">Scouted for {shownTeam}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · latest source fetch ${compactDate(freshness)}` : ""}</p>
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0">
+          <h1 className="font-head text-title font-bold tracking-tight text-ink">{shownOpponent} opponent prep</h1>
+          <p className="mt-2 max-w-2xl text-ui leading-6 text-ink-2">For {shownTeam}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · latest source fetch ${compactDate(freshness)}` : ""}</p>
         </div>
-        {onAsk && data && (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => onAsk(
-              `Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`,
-              {
-                kind: "scout_dossier",
-                summary: `${shownTeam} vs ${shownOpponent} opponent prep`,
-                entities: {
-                  team: shownTeam,
-                  opponent: shownOpponent,
-                  ...(form?.last10_record ? { opponent_last10: form.last10_record } : {}),
-                  ...(h2h?.record ? { head_to_head: h2h.record } : {}),
-                  injuries: injuries.slice(0, 8),
-                  top_lineups: lineups.slice(0, 3),
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          {onAsk && data && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-12 sm:h-10"
+              onClick={() => onAsk(
+                `Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`,
+                {
+                  kind: "scout_dossier",
+                  summary: `${shownTeam} vs ${shownOpponent} opponent prep`,
+                  entities: {
+                    team: shownTeam,
+                    opponent: shownOpponent,
+                    ...(form?.last10_record ? { opponent_last10: form.last10_record } : {}),
+                    ...(h2h?.record ? { head_to_head: h2h.record } : {}),
+                    injuries: injuries.slice(0, 8),
+                    top_lineups: lineups.slice(0, 3),
+                  },
                 },
-              },
-            )}
-          >
-            Ask Dime about this prep
-          </Button>
-        )}
-        <div className="ml-auto flex items-center gap-1.5 text-ui">
-          <label className="text-ink-3" htmlFor="scout-team">Our team</label>
-          <select
-            id="scout-team"
-            value={team}
-            onChange={(e) => setTeam(e.target.value)}
-            className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-ui text-ink"
-          >
-            {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-          <span className="text-ink-3">vs</span>
-          <label className="sr-only" htmlFor="scout-opponent">Opponent</label>
-          <select
-            id="scout-opponent"
-            value={opponent}
-            onChange={(e) => setOpponent(e.target.value)}
-            className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-ui text-ink"
-          >
-            {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
+              )}
+            >
+              Ask about this matchup
+            </Button>
+          )}
+          <div className="flex items-end gap-2">
+            <label className="grid gap-1 text-meta font-bold text-ink-3" htmlFor="scout-team">
+              Our team
+              <select id="scout-team" value={team} onChange={(event) => setTeam(event.target.value)} className={selectClass}>
+                {TEAMS.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <span className="pb-2.5 text-ui text-ink-3">vs</span>
+            <label className="grid gap-1 text-meta font-bold text-ink-3" htmlFor="scout-opponent">
+              Opponent
+              <select id="scout-opponent" value={opponent} onChange={(event) => setOpponent(event.target.value)} className={selectClass}>
+                {TEAMS.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+          </div>
         </div>
-      </div>
+      </header>
 
       {team === opponent && (
-        <div className="mt-4 rounded-[10px] bg-surface p-8 text-center text-ui text-ink-3 shadow-hairline">
+        <div className="mt-8 border-y border-line py-10 text-center text-ui text-ink-3">
           Pick two different teams to build the dossier.
         </div>
       )}
 
       {loading && !data && team !== opponent && (
-        <div className="mt-4 grid items-start gap-3 xl:grid-cols-2" role="status" aria-label="Assembling the dossier">
-          <Skeleton className="h-[86px] rounded-[10px] xl:col-span-2" />
-          <Skeleton className="h-[300px] rounded-[10px]" />
-          <Skeleton className="h-[180px] rounded-[10px]" />
-          <Skeleton className="h-[240px] rounded-[10px]" />
-          <Skeleton className="h-[200px] rounded-[10px]" />
+        <div className="mt-8 space-y-8" role="status" aria-label="Assembling the dossier">
+          <div className="space-y-3">
+            <Skeleton className="h-8 w-52 rounded-lg" />
+            <Skeleton className="h-5 w-72 rounded-lg" />
+          </div>
+          <Skeleton className="h-24 rounded-lg" />
+          <div className="grid gap-8 xl:grid-cols-2">
+            <Skeleton className="h-64 rounded-lg" />
+            <Skeleton className="h-64 rounded-lg" />
+          </div>
         </div>
       )}
 
-      <div aria-live="polite" className="mt-2 min-h-[18px] text-[12px]">
+      <div aria-live="polite" className="mt-3 min-h-5 text-meta">
         {loading && data && team !== opponent && <span role="status" className="text-ink-3">Updating to {team} vs {opponent}…</span>}
-        {!loading && error && data && team !== opponent && <span role="alert" className="text-red">{error}. Showing the last completed dossier; no sample data is substituted. <button type="button" className="ml-2 font-medium underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+        {!loading && error && data && team !== opponent && <span role="alert" className="text-red">{error}. Showing the last completed dossier; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt((current) => current + 1)}>Try again</button></span>}
       </div>
 
       {!loading && error && !data && team !== opponent && (
-        <div role="alert" className="mt-4 rounded-[10px] border border-line bg-surface p-8 text-center shadow-hairline">
+        <div role="alert" className="mt-8 border-y border-line py-10 text-center">
           <DataState tone="error" label={error} detail="No substitute data is shown." />
-          <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button>
+          <Button size="sm" variant="secondary" className="mt-4" onClick={() => setAttempt((current) => current + 1)}>Try again</Button>
         </div>
       )}
 
       {data && team !== opponent && (
-        <div key={`${shownTeam}-${shownOpponent}`} className="mt-4">
+        <div key={`${shownTeam}-${shownOpponent}`}>
           {data.edge && (
-            <div className="rounded-[10px] bg-surface p-5 shadow-hairline sm:p-6">
-              <span className="text-body font-bold text-ink">Edge</span>
-              <p className="mt-1.5 max-w-[68ch] text-body leading-[1.65] text-ink">{data.edge}</p>
-              <p className="mt-2 text-meta text-ink-3">
-                {data.season ? `season ${data.season}` : "season unavailable"}{data.provenance?.warehouse_id ? ` · ${data.provenance.warehouse_id.replaceAll("-", " ")}` : ""}{freshness ? ` · latest section fetch ${compactDate(freshness)}` : ""}
-              </p>
-            </div>
+            <section className="mt-8 border-y border-line py-6 sm:py-8">
+              <div className="grid gap-3 md:grid-cols-[9rem_minmax(0,1fr)] md:gap-6">
+                <h2 className="font-head text-body font-bold text-ink">Edge</h2>
+                <div>
+                  <p className="max-w-4xl font-head text-xl leading-7 font-bold tracking-tight text-ink">{data.edge}</p>
+                  <p className="mt-3 text-meta leading-5 text-ink-3">
+                    {data.season ? `Season ${data.season}` : "Season unavailable"}{data.provenance?.warehouse_id ? ` · ${data.provenance.warehouse_id.replaceAll("-", " ")}` : ""}{freshness ? ` · latest section fetch ${compactDate(freshness)}` : ""}
+                  </p>
+                </div>
+              </div>
+            </section>
           )}
 
-          <div className="mt-3 grid items-start gap-3 xl:grid-cols-2">
-            <div className="flex min-w-0 flex-col gap-3">
-              <SectionShell title={`${shownOpponent} recent form`} source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !form)}>
-                {form && (
-                  <div>
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-ui">
-                      <span className="font-bold text-ink">Last 10: {form.last10_record ?? "-"}</span>
-                      {form.avg_pts != null && <span className="text-ink-3">{form.avg_pts} for / {form.avg_opp_pts} against</span>}
-                    </div>
-                    <div className="mt-2">
-                      {(form.games ?? []).map(gameLine)}
-                    </div>
+          <div className="mt-10 grid items-start gap-x-8 gap-y-10 xl:grid-cols-12">
+            <SectionShell className="xl:col-span-7" title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
+              {rotationTable(rotationPlayers)}
+            </SectionShell>
+
+            <SectionShell className="xl:col-span-5" title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)} note={injuryNote}>
+              {injuryList(injuries)}
+            </SectionShell>
+
+            <SectionShell className="xl:col-span-12" title="Top lineups" source={sections.top_lineups?.source} asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, lineups.length === 0)}>
+              {lineupTable(lineups)}
+            </SectionShell>
+
+            <SectionShell className="xl:col-span-5" title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !factors)} note={factors?.note}>
+              {factors ? factorsTable(factors) : null}
+            </SectionShell>
+
+            <SectionShell className="xl:col-span-7" title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
+              {shotProfile(zones)}
+            </SectionShell>
+
+            <SectionShell className="xl:col-span-6" title={`${shownOpponent} recent form`} source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !form)}>
+              {form && (
+                <>
+                  <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="text-body font-bold text-ink">Last 10: {form.last10_record ?? "-"}</span>
+                    {form.avg_pts != null && <span className="text-ui tabular-nums text-ink-3">{form.avg_pts} for / {form.avg_opp_pts} against</span>}
                   </div>
-                )}
-              </SectionShell>
+                  {gamesTable({ games: form.games ?? [], team: shownOpponent, label: `${shownOpponent} recent games` })}
+                </>
+              )}
+            </SectionShell>
 
-              <SectionShell title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
-                <div className="space-y-2.5">
-                  {(() => {
-                    const maxShare = Math.max(...zones.map((zone) => zone.share), 0.01);
-                    return zones.map((zone) => (
-                      <div key={zone.zone}>
-                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 text-ui">
-                          <span className="min-w-0 truncate text-ink-2">
-                            {zone.zone}
-                            <span className="ml-2 tabular-nums text-ink">{(zone.share * 100).toFixed(1)}%</span>
-                          </span>
-                          <span className=" tabular-nums text-ink-3">{zone.fga.toLocaleString()} FGA · {(zone.fg_pct * 100).toFixed(1)}% FG</span>
-                        </div>
-                        <div className="mt-1 h-1 overflow-hidden rounded-md bg-field" aria-hidden>
-                          <div className="h-full rounded-md bg-accent" style={{ width: `${Math.max(3, (zone.share / maxShare) * 100)}%` }} />
-                        </div>
-                      </div>
-                    ));
-                  })()}
-                </div>
-                <p className="mt-3 text-meta leading-relaxed text-ink-3">Share is shot-volume share. FG% is makes divided by attempts inside that zone.</p>
-              </SectionShell>
-
-              <SectionShell title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
-                {rotationRows(rotationPlayers)}
-              </SectionShell>
-
-              <SectionShell title="Season series" source={sections.head_to_head?.source} asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !h2h)} note={h2h?.note}>
-                {h2h && (
-                  <div>
-                    <div className="text-ui font-bold text-ink">{shownOpponent} {h2h.record ?? "-"} against {shownTeam}</div>
-                    <div className="mt-2">
-                      {(h2h.games ?? []).map(gameLine)}
-                    </div>
-                  </div>
-                )}
-              </SectionShell>
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-3">
-              <SectionShell title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !factors)} note={factors?.note}>
-                {factors?.offense && factors?.defense && (
-                  <div className="grid grid-cols-2 gap-4">
-                    {factorRows(factors.offense, "offense")}
-                    {factorRows(factors.defense, "defense")}
-                  </div>
-                )}
-              </SectionShell>
-
-              <SectionShell title="Top lineups" source={sections.top_lineups?.source} asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, lineups.length === 0)}>
-                <div className="">
-                  {lineups.slice(0, 5).map((lineup, index) => (
-                    <div key={`${lineup.group}-${index}`} className="py-2">
-                      <div className="text-ui leading-[1.5] text-ink-2">{lineup.group}</div>
-                      <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 text-meta tabular-nums text-ink-3">
-                        <span>{Math.round(lineup.min)} min</span>
-                        <span className={lineup.plus_minus >= 0 ? "text-ink" : ""}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus} +/-</span>
-                        <span>{lineup.w}-{lineup.l}</span>
-                        {lineup.sample && <span>{lineup.sample} sample</span>}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <p className="mt-3 text-meta leading-relaxed text-ink-3">Minutes are the season base. Treat units under 50 minutes as volatile.</p>
-              </SectionShell>
-
-              <SectionShell title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)} note={injuryNote}>
-                {injuries.length === 0 ? (
-                  <p className="text-ui text-ink-3">No injuries are listed in this warehouse slice. That is not confirmation of full availability.</p>
-                ) : (
-                  <div className="">
-                    {injuries.slice(0, 6).map((injury, index) => (
-                      <div key={`${String(injury.player ?? injury.name ?? index)}-${index}`} className="py-2 text-ui">
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                          <span className="font-bold text-ink">{String(injury.player ?? injury.name ?? "Unknown player")}</span>
-                          <span className=" text-meta text-ink-3">{[typeof injury.status === "string" ? injury.status : null, injury.date ? compactDate(String(injury.date)) : null].filter(Boolean).join(" · ")}</span>
-                        </div>
-                        {(typeof injury.injury === "string" || typeof injury.detail === "string") && <p className="mt-1 leading-relaxed text-ink-2">{typeof injury.injury === "string" ? injury.injury : String(injury.detail)}</p>}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </SectionShell>
-            </div>
+            <SectionShell className="xl:col-span-6" title="Season series" source={sections.head_to_head?.source} asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !h2h)} note={h2h?.note}>
+              {h2h && (
+                <>
+                  <div className="mb-3 text-body font-bold text-ink">{shownOpponent} {h2h.record ?? "-"} against {shownTeam}</div>
+                  {gamesTable({ games: h2h.games ?? [], team: shownOpponent, label: `${shownOpponent} season series against ${shownTeam}` })}
+                </>
+              )}
+            </SectionShell>
           </div>
         </div>
       )}
