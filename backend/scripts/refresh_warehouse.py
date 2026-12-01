@@ -2425,6 +2425,12 @@ def check_freshness(warehouse: Path, season: str) -> tuple[bool, list[str]]:
 def rollback_copy(warehouse: Path, backup: Path) -> None:
     shutil.copy2(backup, warehouse)
     print(f"rollback: restored {backup} over {warehouse}")
+    stale = warehouse.parent / CHECKPOINT_NAME
+    if stale.is_file():
+        stale.unlink()
+        print(f"rollback: checkpoint {stale.name} invalidated — completed "
+              "seeder writes were discarded, --resume would skip seeders "
+              "whose rows no longer exist")
 
 
 PREFLIGHT_HOSTS = [
