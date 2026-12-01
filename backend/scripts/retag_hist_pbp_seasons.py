@@ -79,6 +79,11 @@ def retag(db_path: str, dry_run: bool = False) -> dict:
             ledger.write_text(json.dumps(existing))
             print(f"retag ledger: {dupes} intentional removals recorded "
                   f"at {ledger.name} — shrink gate exempts this count")
+        if mismatched or dupes:
+            con.execute(
+                f'CREATE OR REPLACE TABLE "{TABLE}_compact" AS SELECT * FROM "{TABLE}"')
+            con.execute(f'DROP TABLE "{TABLE}"')
+            con.execute(f'ALTER TABLE "{TABLE}_compact" RENAME TO "{TABLE}"')
         return {"retagged": int(mismatched), "deduped": int(dupes)}
     finally:
         con.close()
