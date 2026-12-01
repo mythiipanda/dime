@@ -9,10 +9,10 @@ def _warehouse_table_pattern() -> str:
     return r'(?:silver|gold)_[a-z0-9_]+'
 
 
-def _declared_column_metadata(table: str) -> dict:
+def _declared_column_metadata(con, table: str) -> dict:
     try:
         from shared.tools.league.sql_schema import _get_warehouse_schema
-        _, declared = _get_warehouse_schema()
+        _, declared = _get_warehouse_schema(con)
         return declared.get(table) or {}
     except Exception:
         return {}
@@ -75,7 +75,7 @@ def warehouse_table(table: str, season: str = '', offset: int = 0, limit: int = 
         from shared.freshness import table_data_through
         data_through = table_data_through(con, table, column_names)
         sources = _table_sources(con, table, column_names)
-        columns = _column_payload(schema, _declared_column_metadata(table))
+        columns = _column_payload(schema, _declared_column_metadata(con, table))
         result = {
             'ok': True,
             'table': table,
@@ -124,7 +124,7 @@ def _catalog_table_summary(con, table: str) -> dict:
     from shared.freshness import table_data_through
     data_through = table_data_through(con, table, column_names)
     sources = _table_sources(con, table, column_names)
-    columns = _column_payload(schema, _declared_column_metadata(table))
+    columns = _column_payload(schema, _declared_column_metadata(con, table))
     return {
         'name': table,
         'layer': table.split('_', 1)[0],
