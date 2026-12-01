@@ -7,6 +7,19 @@ export interface MintedObject {
   owner_token: string;
 }
 
+export interface OwnedObjectDetails {
+  [key: string]: unknown;
+  object_id: string;
+  kind: string;
+  title: string;
+  payload?: unknown;
+  schema_version: number;
+  created_at: string;
+  updated_at: string;
+  archived: boolean;
+  read_token: string;
+}
+
 function ownerTokenFor(objectId: string): string | null {
   try {
     return window.localStorage.getItem(`dime_object_token:${objectId}`);
@@ -29,7 +42,7 @@ function retainReadToken(objectId: string, readToken: string) {
   } catch {}
 }
 
-export async function fetchOwnedObject(objectId: string): Promise<{ read_token?: string; title?: string; updated_at?: string; created_at?: string } | null> {
+export async function fetchOwnedObject(objectId: string): Promise<OwnedObjectDetails | null> {
   const token = ownerTokenFor(objectId);
   if (!token) return null;
   try {
@@ -110,18 +123,22 @@ export interface ObjectMetadata {
   root_id?: string | null;
 }
 
-export async function listObjects(kind?: string): Promise<ObjectMetadata[]> {
+export async function listObjectsDetailed(kind?: string): Promise<{ objects: ObjectMetadata[]; error: string | null }> {
   try {
     const suffix = kind ? `?kind=${encodeURIComponent(kind)}` : "";
     const response = await fetch(`${BACKEND}/api/objects${suffix}`, {
       headers: { "x-dime-owner": getClientId() },
     });
-    if (!response.ok) return [];
+    if (!response.ok) return { objects: [], error: `http_${response.status}` };
     const body = await response.json().catch(() => null);
-    return Array.isArray(body?.objects) ? body.objects : [];
+    return { objects: Array.isArray(body?.objects) ? body.objects : [], error: null };
   } catch {
-    return [];
+    return { objects: [], error: "network" };
   }
+}
+
+export async function listObjects(kind?: string): Promise<ObjectMetadata[]> {
+  return (await listObjectsDetailed(kind)).objects;
 }
 
 export async function forkObject(input: { read_token?: string; object_id?: string }): Promise<ForkedObject> {

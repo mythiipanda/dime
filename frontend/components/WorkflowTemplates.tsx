@@ -1,0 +1,129 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { Button } from "./ds/Button";
+import { TextField } from "./ds/TextField";
+import { deleteWorkflowTemplate, listWorkflowTemplates, loadWorkflowTemplate, renameWorkflowTemplate, type WorkflowTemplateRecord } from "../lib/workflow-templates";
+import { workflows, type Workflow, type WorkflowValues } from "../lib/workflows";
+
+const loadError = "Could not load saved templates. Check your connection and try again.";
+
+type State =
+  | { phase: "loading" }
+  | { phase: "error" }
+  | { phase: "ready"; templates: WorkflowTemplateRecord[] };
+
+export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
+  refreshToken: number;
+  onInstantiate: (workflow: Workflow, values: WorkflowValues, templateTitle: string) => void;
+}) {
+  const [state, setState] = useState<State>({ phase: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [busyId, setBusyId] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [status, setStatus] = useState("");
+  const [renaming, setRenaming] = useState<WorkflowTemplateRecord | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [confirming, setConfirming] = useState<string>("");
+
+  useEffect(() => {
+    let active = true;
+    setState(current => current.phase === "ready" ? current : { phase: "loading" });
+    listWorkflowTemplates().then(result => {
+      if (!active) return;
+      if (result.error) setState({ phase: "error" });
+      else setState({ phase: "ready", templates: result.templates });
+    });
+    return () => { active = false; };
+  }, [refreshToken, attempt]);
+
+  async function instantiate(template: WorkflowTemplateRecord) {
+    if (busyId) return;
+    setBusyId(template.object_id);
+    setActionError("");
+    setStatus("");
+    const loaded = await loadWorkflowTemplate(template.object_id);
+    if (!loaded?.payload) {
+      setBusyId("");
+      setActionError(`Could not load '${template.title}'. It may belong to another browser, or the saved data is unavailable.`);
+      return;
+    }
+    const workflow = workflows.find(item => item.id === loaded.payload?.workflow_id);
+    if (!workflow) {
+      setBusyId("");
+      setActionError(`'${template.title}' uses a workflow that is no longer available.`);
+      return;
+    }
+    const allowed = new Set(workflow.fields.map(field => field.id));
+    const values = Object.fromEntries(Object.entries(loaded.payload.values).filter(([key]) => allowed.has(key)));
+    setBusyId("");
+    onInstantiate(workflow, values, template.title);
+  }
+
+  async function saveRename(event: FormEvent) {
+    event.preventDefault();
+    if (!renaming || busyId) return;
+    const title = renameValue.trim();
+    if (!title) {
+      setActionError("Template name is required.");
+      return;
+    }
+    setBusyId(renaming.object_id);
+    setActionError("");
+    const ok = await renameWorkflowTemplate(renaming.object_id, title);
+    if (!ok) {
+      setBusyId("");
+      setActionError(`Could not rename '${renaming.title}'. Check your connection and try again.`);
+      return;
+    }
+    setState(current => current.phase === "ready" ? { phase: "ready", templates: current.templates.map(item => item.object_id === renaming.object_id ? { ...item, title } : item) } : current);
+    setBusyId("");
+    setRenaming(null);
+    setConfirming("");
+    setStatus(`Template renamed to '${title}'.`);
+  }
+
+  async function remove(template: WorkflowTemplateRecord) {
+    if (busyId) return;
+    setBusyId(template.object_id);
+    setActionError("");
+    setStatus("");
+    const ok = await deleteWorkflowTemplate(template.object_id);
+    if (!ok) {
+      setBusyId("");
+      setActionError(`Could not delete '${template.title}'. Check your connection and try again.`);
+      return;
+    }
+    setState(current => current.phase === "ready" ? { phase: "ready", templates: current.templates.filter(item => item.object_id !== template.object_id) } : current);
+    setBusyId("");
+    setConfirming("");
+    setStatus(`'${template.title}' deleted.`);
+  }
+
+  return <section aria-labelledby="saved-workflow-templates" className="mb-8">
+    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+      <h2 id="saved-workflow-templates" className="text-ui font-bold text-ink">Saved templates</h2>
+      {state.phase === "ready" && state.templates.length > 0 ? <span className="text-meta text-ink-3">{state.templates.length} {state.templates.length === 1 ? "template" : "templates"}</span> : null}
+    </div>
+    {state.phase === "loading" ? <p role="status" className="text-ui text-ink-2">Loading saved templates…</p> : null}
+    {state.phase === "error" ? <div role="alert" className="flex flex-wrap items-center gap-3"><p className="text-ui text-red">{loadError}</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Retry</Button></div> : null}
+    {state.phase === "ready" && state.templates.length === 0 ? <p className="max-w-md text-ui leading-relaxed text-ink-2">Saved templates appear here. Choose a workflow, complete the fields, and save the configuration.</p> : null}
+    {state.phase === "ready" && state.templates.length > 0 ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {state.templates.map(template => {
+        const busy = busyId === template.object_id;
+        const isRenaming = renaming?.object_id === template.object_id;
+        const isConfirming = confirming === template.object_id;
+        return <li key={template.object_id} className="rounded-xl bg-surface p-5 shadow-hairline">
+          <h3 className="text-ui font-bold text-ink">{template.title}</h3>
+          {isRenaming ? <form className="mt-4 grid gap-3" onSubmit={saveRename}>
+            <label className="grid gap-2 text-meta font-bold text-ink" htmlFor={`rename-template-${template.object_id}`}>Template name</label>
+            <TextField id={`rename-template-${template.object_id}`} value={renameValue} maxLength={160} onChange={event => setRenameValue(event.target.value)} autoFocus />
+            <div className="flex flex-wrap gap-2"><Button type="submit" size="sm" loading={busy}>Save name</Button><Button size="sm" variant="quiet" onClick={() => { setRenaming(null); setActionError(""); }}>Cancel</Button></div>
+          </form> : isConfirming ? <div className="mt-4"><p className="text-ui text-ink-2">Delete '{template.title}'?</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="destructive" loading={busy} onClick={() => void remove(template)}>Delete template</Button><Button size="sm" variant="quiet" onClick={() => setConfirming("")}>Cancel</Button></div></div> : <div className="mt-4 flex flex-wrap gap-2"><Button size="sm" loading={busy} onClick={() => void instantiate(template)}>Use template</Button><Button size="sm" variant="quiet" onClick={() => { setRenaming(template); setRenameValue(template.title); setConfirming(""); setActionError(""); setStatus(""); }}>Rename</Button><Button size="sm" variant="quiet" onClick={() => { setConfirming(template.object_id); setRenaming(null); setActionError(""); setStatus(""); }}>Delete</Button></div>}
+        </li>;
+      })}
+    </ul> : null}
+    {actionError ? <p role="alert" className="mt-3 text-ui text-red">{actionError}</p> : null}
+    {status ? <p role="status" className="mt-3 text-ui text-ink-2">{status}</p> : null}
+  </section>;
+}
