@@ -102,42 +102,6 @@ RAPTOR_JOIN = ("LEFT JOIN silver_raptor_player r ON "
                f"{_player_name_key_sql('h.player_name')} "
                "AND r.SEASON = h.season")
 
-RAPTOR_JOIN_KEYED = ("LEFT JOIN silver_raptor_player r ON "
-                     "r.PLAYER_KEY = h.PLAYER_KEY AND r.SEASON = h.season")
-
-_RAPTOR_JOIN_CACHE: dict[tuple, str] = {}
-
-
-def _raptor_join() -> str:
-    try:
-        stat = store.DB_PATH.stat()
-        key = (str(store.DB_PATH.resolve()), stat.st_mtime_ns, stat.st_size)
-    except OSError:
-        return RAPTOR_JOIN
-    cached = _RAPTOR_JOIN_CACHE.get(key)
-    if cached is not None:
-        return cached
-    join = RAPTOR_JOIN
-    try:
-        con = store.connect(read_only=True)
-        try:
-            tables = _warehouse_tables(con)
-            if {"silver_raptor_player", "silver_hist_player_seasons"} <= tables:
-                rcols = {str(r[1]) for r in con.execute(
-                    "PRAGMA table_info(silver_raptor_player)").fetchall()}
-                hcols = {str(r[1]) for r in con.execute(
-                    "PRAGMA table_info(silver_hist_player_seasons)").fetchall()}
-                if "PLAYER_KEY" in rcols and "PLAYER_KEY" in hcols:
-                    join = RAPTOR_JOIN_KEYED
-        finally:
-            con.close()
-    except Exception:
-        join = _raptor_join()
-    if len(_RAPTOR_JOIN_CACHE) > 8:
-        _RAPTOR_JOIN_CACHE.clear()
-    _RAPTOR_JOIN_CACHE[key] = join
-    return join
-
 def _tables() -> set[str]:
     con = store.connect(read_only=True)
     try:
@@ -189,7 +153,7 @@ def _query(spec: dict[str, Any], where: str, params: list,
         raptor_col = ", r.RAPTOR_TOTAL AS raptor" if raptor else ""
         select = (f"h.player_name, h.team_abbreviation, h.season, h.gp, "
                   f"h.{col} AS value{raptor_col}")
-        join = _raptor_join() if raptor else ""
+        join = RAPTOR_JOIN if raptor else ""
         order = f"h.{col}"
         extra = f"AND h.{col} IS NOT NULL"
         if spec.get("denominator"):
