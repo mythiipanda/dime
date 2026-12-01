@@ -1074,6 +1074,16 @@ def _warehouse_or_live(table: str, where: str, params: list[object], fetch: Any,
     if not season:
         return [], {"source": "warehouse",
                     "error": "warehouse has no season with data"}
+    try:
+        start_year = int(str(season)[:4])
+    except (TypeError, ValueError):
+        start_year = 0
+    from datetime import date
+    if start_year and start_year > date.today().year:
+        return [], {"source": "warehouse",
+                    "error": (f"{season} has not started — no games exist for it, "
+                              "so neither the warehouse nor any live feed can "
+                              "carry rows for it")}
     frame = None
     identity = None
     if not live_first:
