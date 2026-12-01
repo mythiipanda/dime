@@ -17,7 +17,7 @@ Before the first warehouse query, write down the requested scope as a checklist:
 - Denominator: per game, per possession, per attempt, per 100 possessions, or share of a named total.
 - Precision: exact counts, rounded rates, rankings, deltas, or ranges only when the prompt allows them.
 
-Every SQL filter, Python aggregation, and submitted figure must map back to one checklist item. If a later answer changes scope, restart the checklist instead of blending populations.
+Every SQL filter, Python aggregation, and submitted figure must map back to one checklist item. If a later answer changes scope, restart the checklist instead of blending populations. After the query returns, reconcile the enumeration: count the entities the population lock implies, count the entities the result actually carries, and explain any gap before ranking or selecting — a top-N drawn from a silently truncated population is a wrong answer even when every number in it is exact.
 
 Scope qualifiers are WHERE clauses, not prose decoration. When the request names a phase or prefix (`002% regular-season`, `season_type='regular-season'`, preseason vs playoffs), the executed query must apply it literally — a season filter alone does not exclude playoff games on tables that hold both.
 

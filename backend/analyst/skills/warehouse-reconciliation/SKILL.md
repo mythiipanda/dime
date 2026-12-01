@@ -48,6 +48,7 @@ GROUP BY player_id
 
 Player-name spellings differ across `silver_*` tables: stat/tracking tables carry accented forms (`Hugo González`, `Moussa Diabaté`, `Nikola Jokić`) while `silver_salaries` and box-score tables often store ASCII (`Hugo Gonzalez`). An exact `name = PLAYER_NAME` join silently drops those rows — and in a filtered top-N ranking the dropped players can be exactly the ones that matter, so a result can look verified while a slice of the population is missing.
 
+- Join on `PLAYER_KEY` when both sides carry it — the warehouse materializes this canonical normalized key on player-name tables, so the join needs no normalization expression. Check `warehouse_schema` or the information_schema for its presence; it is the preferred key after IDs.
 - Join on `player_id`/`PLAYER_ID` when both sides carry one; IDs skip name normalization entirely.
 - Otherwise normalize both sides before comparing: strip diacritics, lowercase, drop punctuation, remove trailing generational suffixes, and collapse whitespace away. DuckDB does not apply this as a tool-enforced rewrite; write the key explicitly in the query. Canonical key for one column:
 
