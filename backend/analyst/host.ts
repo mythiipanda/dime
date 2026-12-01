@@ -10,6 +10,14 @@ import { connectDirectData } from "./direct-data.js";
 import { createProductServer } from "./http.js";
 import { runtimeManifest, preflight } from "./manifest.js";
 type ResolveModel = NonNullable<Parameters<typeof createAnalyst>[0]["resolveModel"]>;
+export function warehouseInventoryScriptPath(): string | null {
+    for (const rel of ["../scripts/build_warehouse_inventory.py", "../../scripts/build_warehouse_inventory.py"]) {
+        const candidate = fileURLToPath(new URL(rel, import.meta.url));
+        if (existsSync(candidate))
+            return candidate;
+    }
+    return null;
+}
 export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv): void {
     const warehouse = env.DIME_WAREHOUSE ?? fileURLToPath(new URL("../data/warehouse.duckdb", import.meta.url));
     if (!existsSync(warehouse))
@@ -17,7 +25,11 @@ export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv)
     const inventory = join(dirname(warehouse), "warehouse-inventory.json");
     if (existsSync(inventory) && statSync(inventory).mtimeMs >= statSync(warehouse).mtimeMs)
         return;
-    const script = fileURLToPath(new URL("../../scripts/build_warehouse_inventory.py", import.meta.url));
+    const script = warehouseInventoryScriptPath();
+    if (!script) {
+        process.stderr.write("warehouse inventory build failed — limitation challenges inactive: build_warehouse_inventory.py not found under backend/scripts\n");
+        return;
+    }
     try {
         execFileSync(python, [script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...env, DIME_WAREHOUSE: warehouse }, timeout: 120000 });
     }
