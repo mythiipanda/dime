@@ -358,8 +358,7 @@ def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
         try:
             type_rows = con.execute(
                 "SELECT player, contract_type FROM silver_cap_players "
-                "WHERE UPPER(team) = UPPER(?) AND _season = (SELECT MAX(_season) FROM silver_cap_players)",
-                [team]).fetchall()
+                "WHERE _season = (SELECT MAX(_season) FROM silver_cap_players)").fetchall()
             types = {str(r[0]).lower(): str(r[1] or "") for r in type_rows}
             for row in rows:
                 hit = types.get(str(row.get("PLAYER_NAME") or "").lower())
