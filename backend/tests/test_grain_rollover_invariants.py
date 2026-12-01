@@ -85,7 +85,7 @@ def test_pbp_partial_season_flagged():
 def test_playtypes_stale_flagged():
     path = build()
     con = duckdb.connect(str(path))
-    con.execute('CREATE TABLE silver_playtypes (_season VARCHAR, "kind" VARCHAR)')
+    con.execute("CREATE TABLE silver_playtypes (_season VARCHAR, subject_kind VARCHAR)")
     con.execute("INSERT INTO silver_playtypes VALUES ('2024-25', 'player')")
     con.execute("INSERT INTO silver_playtypes VALUES ('2024-25', 'team')")
     con.close()
@@ -96,7 +96,7 @@ def test_playtypes_stale_flagged():
 def test_playtypes_single_kind_flagged():
     path = build()
     con = duckdb.connect(str(path))
-    con.execute('CREATE TABLE silver_playtypes (_season VARCHAR, "kind" VARCHAR)')
+    con.execute("CREATE TABLE silver_playtypes (_season VARCHAR, subject_kind VARCHAR)")
     con.execute("INSERT INTO silver_playtypes VALUES ('2025-26', 'player')")
     con.close()
     probs = flagged(path, completed="2025-26")
