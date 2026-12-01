@@ -11,6 +11,8 @@ import PinButton from "../PinButton";
 import { Button } from "../../ds/Button";
 import { DraftBoardPanel } from "../DraftBoardPanel";
 import type { DraftBoardRow } from "@/lib/draft-board";
+import { initialTeamParam } from "@/lib/open-in-view";
+import { Skeleton } from "../../ds/Skeleton";
 
 const money = (v: number | null | undefined) => v == null ? "-" : `$${(v / 1_000_000).toFixed(1)}M`;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
@@ -67,21 +69,28 @@ function BlockError({ block, empty }: { block: { ok?: boolean; error?: string };
 }
 
 export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialTeam?: string }) {
-  const [team, setTeam] = useState(initialTeam ?? "NYK");
+  const [team, setTeam] = useState(initialTeam ?? initialTeamParam() ?? "NYK");
   const [draftClass, setDraftClass] = useState("");
   const [data, setData] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
-    if (!initialTeam) {
+    if (!initialTeam && !initialTeamParam()) {
       try {
         const saved = window.localStorage.getItem(TEAM_KEY);
         if (saved && nbaTeams.some(item => item.abbr === saved)) setTeam(saved);
       } catch {}
     }
   }, [initialTeam]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("team", team);
+    window.history.replaceState(null, "", url);
+  }, [team]);
 
   useEffect(() => {
     let active = true;
@@ -91,21 +100,22 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       .then(response => response.json())
       .then(value => {
         if (!active) return;
-        if (!value.ok) { setError(value.error ?? "Could not load the draft workspace"); setData(null); }
+        if (!value.ok) setError(value.error ?? "Could not load the draft workspace");
         else setData(value);
       })
       .catch(() => { if (active) setError("Could not reach the backend"); })
       .finally(() => { if (active) setLoading(false); });
     try { window.localStorage.setItem(TEAM_KEY, team); } catch {}
     return () => { active = false; };
-  }, [team, draftClass]);
+  }, [team, draftClass, attempt]);
 
   const blocks = data?.blocks;
   const boardRows = blocks?.board.rows ?? [];
   const agentRows = blocks?.free_agents.rows ?? [];
   const roomRows = blocks?.cap_room.rows ?? [];
   const fit = blocks?.fit;
-  const teamName = nbaTeams.find(item => item.abbr === team)?.name ?? team;
+  const shownTeam = data?.team ?? team;
+  const teamName = nbaTeams.find(item => item.abbr === shownTeam)?.name ?? shownTeam;
   const boardKind = blocks?.board.board;
   const boardIsMock = boardKind === "mock_draft";
   const boardOrderSemantics = blocks?.board.order_semantics ?? (boardIsMock ? "pick" : boardKind === "big_board" ? "rank" : undefined);
@@ -139,7 +149,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     blocks?.cap_room.provenance);
 
   const fitPin = () => artifact(
-    `${team} fit targets`,
+    `${shownTeam} fit targets`,
     ["player", "team", "type", "prior salary", "ppg", "rpg", "apg"],
     (fit?.targets ?? []).map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), row.ppg ?? "", row.rpg ?? "", row.apg ?? ""]),
     fit?.provenance);
@@ -190,7 +200,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         const url = URL.createObjectURL(new Blob([boardReportMarkdown(report)], { type: "text/markdown;charset=utf-8;" }));
         const a = document.createElement("a");
         a.href = url;
-        a.download = `draft-${team.toLowerCase()}-report.md`;
+        a.download = `draft-${shownTeam.toLowerCase()}-report.md`;
         a.click();
         URL.revokeObjectURL(url);
       }
@@ -221,10 +231,21 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         </select>
       </div>
 
-      {loading && <p role="status" className="py-8 text-ui text-ink-3">Loading the draft workspace…</p>}
-      {error && !loading && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p></div>}
+      {loading && !blocks && (
+        <div role="status" aria-label="Loading the draft workspace" className="grid items-stretch gap-4 sm:grid-cols-2">
+          <Skeleton className="h-[360px] rounded-xl sm:col-span-2" />
+          <Skeleton className="h-[300px] rounded-xl sm:col-span-2" />
+          <Skeleton className="h-[280px] rounded-xl" />
+          <Skeleton className="h-[280px] rounded-xl" />
+        </div>
+      )}
+      <div aria-live="polite" className="min-h-[18px] text-meta">
+        {loading && blocks && <span role="status" className="text-ink-3">Updating to {team}…</span>}
+        {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+      </div>
+      {error && !loading && !blocks && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button></div>}
 
-      {!loading && !error && blocks && (
+      {blocks && (
         <div className="grid items-stretch gap-4 sm:grid-cols-2">
           <Section title={`${boardTitle}${blocks.board.season ? ` · ${blocks.board.season}` : ""}`} cite={blocks.board.provenance} pin={blocks.board.ok ? boardPin() : undefined} wide>
             <DraftBoardPanel
@@ -308,7 +329,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   </thead>
                   <tbody className="">
                     {roomRows.map(row => (
-                      <tr key={row.team} className={row.team === team ? "bg-inset" : ""}>
+                      <tr key={row.team} className={row.team === shownTeam ? "bg-inset" : ""}>
                         <td className="py-2 pr-3 text-meta text-ink">{row.team}</td>
                         <td className="py-2 pr-3 tabular-nums">{money(row.committed)}</td>
                         <td className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</td>
