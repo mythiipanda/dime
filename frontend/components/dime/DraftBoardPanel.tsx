@@ -248,7 +248,7 @@ export function DraftBoardPanel({
         </table>
       </div>
 
-      <section aria-labelledby="prospect-comparison-heading" className="rounded-lg border border-line bg-surface p-4">
+      <section aria-labelledby="prospect-comparison-heading" className="border-t border-line pt-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 id="prospect-comparison-heading" className="text-ui font-bold text-ink">Prospect comparison</h4>
