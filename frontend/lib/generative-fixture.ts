@@ -34,8 +34,8 @@ export const generativeFixtures: DimeArtifact[] = [
     series: [{ name: "Alex Example", values: [86, 74, 62, null, 31], valueLabels: ["24.6 pts", "7.2 ast", "61.2% TS", null, "+0.8 impact"], tone: "accent" }],
     marks: [{ value: 50, label: "Wing median" }],
     footnote: "Fictional values. Rebounding is missing, not zero." },
-  { kind: "table", title: "Illustrative shortlist", columns: [{ key: "player", label: "Player" }, { key: "points", label: "Points/game", numeric: true }, { key: "assists", label: "Assists/game", numeric: true }, { key: "impact", label: "Impact", numeric: true }], rows: [
-    ["Alex Example", 24.6, 7.2, ""], ["Blake Example", 23.5, 5.8, 1.4], ["Casey Example", 18.2, 8.1, 0],
+  { kind: "table", title: "Illustrative shortlist", columns: [{ key: "player", label: "Player" }, { key: "points", label: "Points/game", numeric: true }, { key: "assists", label: "Assists/game", numeric: true }, { key: "impact", label: "Impact", numeric: true }, { key: "form", label: "Recent form", sparkline: true }], rows: [
+    ["Alex Example", 24.6, 7.2, "", [22.1, 25.8, 24.0, 26.4, 24.6]], ["Blake Example", 23.5, 5.8, 1.4, [20.4, 21.8, 22.6, 24.1, 23.5]], ["Casey Example", 18.2, 8.1, 0, [19.8, 18.6, 17.9, 18.0, 18.2]],
   ] },
   { kind: "compare", title: "Illustrative head-to-head", aName: "Alex Example", bName: "Blake Example", rows: [
     { label: "Points/game", a: 24.6, b: 23.5 }, { label: "Assists/game", a: 7.2, b: 5.8 }, { label: "True shooting", a: 61.2, b: 58.4 },

@@ -83,8 +83,8 @@ export interface TableArtifactPayload {
   title: string;
   source?: string;
   provenance?: DimeProvenance;
-  columns: { key: string; label: string; numeric?: boolean }[];
-  rows: (string | number | null)[][];
+  columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[];
+  rows: (string | number | null | number[])[][];
   footnote?: string;
 }
 

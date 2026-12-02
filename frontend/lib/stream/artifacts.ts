@@ -187,8 +187,8 @@ function resolveShotChart(
 
 function parseTableColumns(
   raw: unknown,
-): { key: string; label: string; numeric?: boolean }[] {
-  const columns: { key: string; label: string; numeric?: boolean }[] = [];
+): { key: string; label: string; numeric?: boolean; sparkline?: boolean }[] {
+  const columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[] = [];
   for (const col of Array.isArray(raw) ? raw : []) {
     if (typeof col !== "object" || col === null) continue;
     const c = col as Record<string, unknown>;
@@ -196,26 +196,32 @@ function parseTableColumns(
     if (!key) continue;
     const label = typeof c.label === "string" ? c.label : key;
     const numeric = typeof c.numeric === "boolean" ? c.numeric : undefined;
-    columns.push({ key, label, ...(numeric !== undefined ? { numeric } : {}) });
+    const sparkline = typeof c.sparkline === "boolean" ? c.sparkline : undefined;
+    columns.push({ key, label, ...(numeric !== undefined ? { numeric } : {}), ...(sparkline !== undefined ? { sparkline } : {}) });
   }
   return columns;
 }
 
-function tableCell(val: unknown): string | number {
+function tableCell(val: unknown, sparkline?: boolean): string | number | number[] {
+  if (sparkline && Array.isArray(val)) {
+    const points = val.map((item) => finiteNumber(item)).filter((item): item is number => item !== undefined);
+    if (points.length >= 2) return points;
+    return "";
+  }
   return finiteNumber(val) !== undefined ? (val as number) : String(val ?? "");
 }
 
 function parseTableRows(
   raw: unknown,
-  columns: { key: string; label: string; numeric?: boolean }[],
-): (string | number)[][] {
-  const rows: (string | number)[][] = [];
+  columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[],
+): (string | number | number[])[][] {
+  const rows: (string | number | number[])[][] = [];
   for (const row of Array.isArray(raw) ? raw : []) {
     if (Array.isArray(row)) {
-      rows.push(row.map(tableCell));
+      rows.push(row.map((cell, i) => tableCell(cell, columns[i]?.sparkline)));
     } else if (typeof row === "object" && row !== null) {
       const r = row as Record<string, unknown>;
-      rows.push(columns.map((col) => tableCell(r[col.key])));
+      rows.push(columns.map((col) => tableCell(r[col.key], col.sparkline)));
     }
   }
   return rows;
