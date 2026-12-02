@@ -19,7 +19,7 @@ export class HttpError extends Error {
     constructor(readonly status: number, readonly detail: unknown, readonly headers: Record<string, string> = {}) { super(typeof detail === "string" ? detail : "Request failed"); }
 }
 const text = (max = 2000) => Type.String({ minLength: 1, maxLength: max, pattern: "\\S" });
-const isoDate = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
+const isoDate = Type.String({ format: "date" });
 const seasonKey = Type.String({ pattern: "^\\d{4}-\\d{2}$" });
 const seasonAmounts = Type.Record(seasonKey, Type.Number());
 const workspaceCreate = Type.Object({ name: Type.String({ minLength: 1, maxLength: 256 }), owner: Type.String({ minLength: 1, maxLength: 256 }) }, { additionalProperties: false });

@@ -31,7 +31,11 @@ test("scenario payload validation requires durable object essentials", () => {
   assert.equal(validScenarioPayload({ team: "BOS", season: "2026-27", moves: [{ player: "Example" }] }), false);
   assert.equal(validScenarioPayload({ team: "BOS", moves: [] }), false);
   assert.equal(validScenarioPayload({ team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Example" }], evaluation_date: "2026-12-15" }), true);
+  assert.equal(validScenarioPayload({ team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Example" }], evaluation_date: "2024-02-29" }), true);
   assert.equal(validScenarioPayload({ team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Example" }], evaluation_date: "12/15/2026" }), false);
+  assert.equal(validScenarioPayload({ team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Example" }], evaluation_date: "2026-02-31" }), false);
+  assert.equal(validScenarioPayload({ team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Example" }], evaluation_date: "2026-13-01" }), false);
+  assert.equal(validScenarioPayload({ team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Example" }], evaluation_date: "2026-02-29" }), false);
 });
 
 test("threshold deltas report positive room below and negative room above", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { formatMoney, type ProjectionSeason } from "@/lib/planner";
-import { projectionSeasons, projectionWarnings, rosterIssues, stepBadge, stepErrors, stepNotes, tradeEvaluationIsClean, tradeIssues, tradeRows, validationRestrictions } from "@/lib/scenario-step-results";
+import { projectionDisclosures, projectionHasMalformedSeasonRows, projectionSeasons, projectionTruncatedSeasons, projectionWarnings, rosterIssues, stepBadge, stepErrors, stepNotes, tradeEvaluationIsClean, tradeIssues, tradeRows, validationRestrictions } from "@/lib/scenario-step-results";
 import { thresholdDelta, type SimulationStep } from "@/lib/scenario-simulator";
 
 function moneyText(value: unknown): string {
@@ -59,6 +59,9 @@ export default function ScenarioStepResult({ step }: { step: SimulationStep }) {
   const tradeClean = tradeEvaluationIsClean(trade);
   const seasons = projectionSeasons(step);
   const warnings = projectionWarnings(step);
+  const disclosures = projectionDisclosures(step);
+  const truncatedSeasons = projectionTruncatedSeasons(step);
+  const malformedSeasonRows = projectionHasMalformedSeasonRows(step);
   const moveNumber = typeof step.index === "number" && Number.isFinite(step.index) ? step.index + 1 : "?";
   const stepKind = typeof step.kind === "string" && step.kind ? step.kind : "move";
   const stepLabel = typeof step.label === "string" && step.label ? step.label : "Evaluation details unavailable";
@@ -94,6 +97,9 @@ export default function ScenarioStepResult({ step }: { step: SimulationStep }) {
       </>}
     </div>}
     {seasons.length ? <div className="mt-3 grid gap-2 lg:grid-cols-3">{seasons.map((season, index) => <SeasonLedger key={`${typeof season.season === "string" ? season.season : "season"}-${index}`} season={season} />)}</div> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
+    {truncatedSeasons.length ? <p className="mt-2 text-meta font-bold leading-[1.45] text-orange">Projection is partial: warehouse salary coverage omits {truncatedSeasons.join(", ")}.</p> : null}
+    {malformedSeasonRows ? <p role="alert" className="mt-2 text-meta font-bold leading-[1.45] text-red">Projection response contains malformed season rows; this step is not fully evaluated.</p> : null}
     {warnings.map(warning => <p key={warning} className="mt-2 text-meta leading-[1.45] text-orange">{warning}</p>)}
+    {disclosures.length ? <details className="mt-3 rounded-[8px] bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3.5 font-bold text-ink-2">Projection method disclosures</summary><ul className="mb-3 list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index} className="leading-[1.45]">{disclosure}</li>)}</ul></details> : null}
   </article>;
 }

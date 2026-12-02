@@ -95,10 +95,18 @@ export function splitNames(value: string): string[] {
   return [...new Set(value.split(/[,\n]/).map(name => name.trim()).filter(Boolean))];
 }
 
+function calendarDateValid(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const parsed = new Date(0);
+  parsed.setUTCFullYear(year, month - 1, day);
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+}
+
 export function validScenarioPayload(value: unknown): value is ScenarioSimulatorPayload {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
-  if (candidate.evaluation_date !== undefined && (typeof candidate.evaluation_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(candidate.evaluation_date))) return false;
+  if (candidate.evaluation_date !== undefined && (typeof candidate.evaluation_date !== "string" || !calendarDateValid(candidate.evaluation_date))) return false;
   return typeof candidate.team === "string" && typeof candidate.season === "string" && Array.isArray(candidate.moves) && candidate.moves.every(move => !!move && typeof move === "object" && typeof (move as ScenarioMove).kind === "string");
 }
 

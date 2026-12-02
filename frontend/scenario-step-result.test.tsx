@@ -119,6 +119,41 @@ test("malformed projection seasons render honest unavailable values without cras
   act(() => root.unmount());
 });
 
+test("mixed valid and malformed projection rows force attention instead of a green badge", async () => {
+  const step = stepFixture({
+    projection: { ok: true, seasons: [seasonFixture(), null, "malformed-row"], errors: [], warnings: [], disclosures: [] },
+  });
+  const { host, root } = await renderStep(step);
+  assert.match(host.textContent ?? "", /needs attention/);
+  assert.equal([...host.querySelectorAll("span")].some(node => node.textContent === "evaluated"), false);
+  act(() => root.unmount());
+});
+
+test("warehouse-truncated projections force attention and surface projection disclosures", async () => {
+  const truncated = ["2028-29", "2029-30"];
+  const step = stepFixture({
+    projection: {
+      ok: true,
+      seasons: [seasonFixture(), seasonFixture({ season: "2027-28" })],
+      errors: [],
+      warnings: [],
+      disclosures: ["seasons beyond warehouse salary coverage are excluded: 2028-29, 2029-30"],
+      meta: {
+        requested_seasons: ["2026-27", "2027-28", ...truncated],
+        horizon_seasons: ["2026-27", "2027-28"],
+        truncated_seasons: truncated,
+      },
+    },
+  });
+  const { host, root } = await renderStep(step);
+  const text = host.textContent ?? "";
+  assert.match(text, /needs attention/);
+  assert.equal([...host.querySelectorAll("span")].some(node => node.textContent === "evaluated"), false);
+  assert.match(text, /Projection method disclosures/);
+  assert.match(text, /seasons beyond warehouse salary coverage are excluded: 2028-29, 2029-30/);
+  act(() => root.unmount());
+});
+
 test("a clean legal trade with complete projections keeps the evaluated badge green", async () => {
   const { host, root } = await renderStep(stepFixture());
   assert.match(host.textContent ?? "", /Trade evaluator: legal at the league baseline/);
