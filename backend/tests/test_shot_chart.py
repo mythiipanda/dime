@@ -51,7 +51,7 @@ def test_player_chart_zone_consistency():
         assert abs(z["pct"] - 100.0 * z["makes"] / z["att"]) < 0.051
         if z["league_pct"] is not None:
             assert abs(z["delta_pp"] - (z["pct"] - z["league_pct"])) < 0.06
-        assert -30 <= z["x"] <= 30 and 0 <= z["y"] <= 95
+        assert -30 <= z["x"] <= 30 and 0 <= z["y"] <= 45
         total_att += z["att"]
     assert total_att == out["meta"]["shots_scanned"]
     assert out["meta"]["source"] == "warehouse silver_shots"
