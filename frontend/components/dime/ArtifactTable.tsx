@@ -118,7 +118,15 @@ export default function ArtifactTable<T extends (string | number | null | number
     if (renderCell) return renderCell(row, i);
     const value = row[i];
     if (columns[i]?.sparkline && Array.isArray(value)) return <Sparkline values={value as number[]} />;
-    return value == null || value === "" ? <span aria-label="Not available" className="text-ink-3">-</span> : String(value);
+    if (value == null || value === "") return <span aria-label="Not available" className="text-ink-3">-</span>;
+    const key = columns[i]?.key?.toLowerCase() ?? "";
+    const label = columns[i]?.label?.toLowerCase() ?? "";
+    const text = String(value);
+    if (["player", "player_name"].includes(key) || label === "player")
+      return <a className="text-accent-ink underline decoration-line underline-offset-2 hover:decoration-current" href={`/?tab=history&player=${encodeURIComponent(text)}`}>{text}</a>;
+    if (key === "team" || key === "team_abbr" || label === "team")
+      return <a className="text-accent-ink underline decoration-line underline-offset-2 hover:decoration-current" href={`/cap?team=${encodeURIComponent(text)}`}>{text}</a>;
+    return text;
   };
 
   return (
