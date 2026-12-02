@@ -119,27 +119,31 @@ function renderPercentileBar(props: PercentileShapeProps, marks: ChartMark[], se
   const labelText = exactValueText(exact as string | number | null | undefined);
   const estimatedLabelWidth = labelText.length * 6.8 + 4;
   const renderedWidth = Math.min(barWidth, plotWidth);
-  const insideBar = !isMissing && renderedWidth >= estimatedLabelWidth + 12;
-  const outsideEnd = !isMissing && x + renderedWidth + 6 + estimatedLabelWidth <= plotRight - 2;
+  const insideBar = false;
+  const outsideEnd = !isMissing && x + renderedWidth + 10 + estimatedLabelWidth <= plotRight - 2;
   const labelX = isMissing
     ? plotX + 32
-    : insideBar
-      ? x + renderedWidth - 6
-      : outsideEnd
-        ? x + renderedWidth + 6
-        : plotRight - 4;
+    : outsideEnd
+      ? x + renderedWidth + 10
+      : x + renderedWidth - 8;
   const labelY = centerY;
-  const labelAnchor = insideBar || (!outsideEnd && !isMissing) ? "end" : "start";
+  const labelAnchor = !outsideEnd && !isMissing ? "end" : "start";
   const labelFill = isMissing ? "var(--ink-3)" : insideBar ? "var(--surface)" : "var(--ink)";
+  const trackH = 4;
+  const trackY = centerY - trackH / 2;
+  const valueX = isMissing ? plotX : x + renderedWidth;
   return <g>
-    <rect x={plotX} y={y} width={plotWidth} height={height} fill="var(--field)" />
+    <rect x={plotX} y={trackY} width={plotWidth} height={trackH} rx={trackH / 2} fill="var(--field)" />
     {marks.filter(mark => mark.value >= 0 && mark.value <= 100).map((mark, index) => {
       const markX = plotX + plotWidth * (mark.value / 100);
-      return <line key={index} x1={markX} x2={markX} y1={y - 3} y2={y + height + 3} stroke="var(--ink-3)" strokeWidth={1} strokeDasharray="2 3" />;
+      return <line key={index} x1={markX} x2={markX} y1={trackY - 4} y2={trackY + trackH + 4} stroke="var(--ink-3)" strokeWidth={1} strokeDasharray="2 3" />;
     })}
     {isMissing
       ? <line x1={plotX + 4} x2={plotX + 24} y1={centerY} y2={centerY} stroke="var(--ink-3)" strokeWidth={1.5} strokeDasharray="3 3" />
-      : <rect x={x} y={y} width={renderedWidth} height={height} fill="var(--accent-ink)" />}
+      : <>
+          <rect x={x} y={trackY} width={renderedWidth} height={trackH} rx={trackH / 2} fill="var(--accent-ink)" />
+          <circle cx={Math.max(x + 5, Math.min(valueX, plotRight - 5))} cy={centerY} r={5} fill="var(--accent-ink)" stroke="var(--surface)" strokeWidth={1.5} />
+        </>}
     <text x={labelX} y={labelY} textAnchor={labelAnchor} dominantBaseline="central" fontSize={12} fontWeight={isMissing ? 400 : 700} fill={labelFill} stroke={insideBar ? "none" : "var(--surface)"} strokeWidth={insideBar ? 0 : 3} paintOrder="stroke">
       {labelText}
     </text>
@@ -235,7 +239,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     {yLabel && <p className="mb-1 text-meta text-ink-3">{yLabel}</p>}
     <ResponsiveContainer width="100%" height={chartHeight} minWidth={0} initialDimension={{ width: 640, height: chartHeight }}>
       {percentile
-        ? <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 12, bottom: 22, left: 0 }} accessibilityLayer>
+        ? <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 56, bottom: 22, left: 0 }} accessibilityLayer>
             <XAxis type="number" domain={[0, 100]} ticks={[0, 50, 100]} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} />
             <YAxis type="category" dataKey="label" width={percentileAxisWidth} interval={0} tick={<PercentileTick maxChars={percentileLabelChars} />} tickLine={false} axisLine={false} />
             <Tooltip content={<PercentileTooltip />} isAnimationActive={false} />

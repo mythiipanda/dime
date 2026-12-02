@@ -82,6 +82,7 @@ export default function ArtifactShotChart({
   footnote?: string;
 }) {
   const [family, setFamily] = useState<ZoneFamily | "all">("all");
+  const [hovered, setHovered] = useState<number | null>(null);
   const mapped = useMemo(() => mapCoordinates(zones || []), [zones]);
   const available = useMemo(() => new Set(mapped.map((z) => z.family)), [mapped]);
   const activeFamily = family !== "all" && !available.has(family) ? "all" : family;
@@ -111,18 +112,50 @@ export default function ArtifactShotChart({
           const r = 6 + Math.sqrt(z.att / maxAtt) * 11;
           const delta = typeof z.delta === "number" ? z.delta : undefined;
           const fill = delta === undefined ? "var(--ink)" : delta >= 2 ? "var(--green)" : delta <= -2 ? "var(--orange)" : "var(--ink)";
+          const dimmed = hovered !== null && hovered !== i;
+          const baseOpacity = delta === undefined ? 0.58 : 0.76;
+          const short = zoneName(z, originalIndex).split(/[\s(]/)[0].slice(0, 8);
           return (
-            <g key={`${zoneName(z, originalIndex)}-${i}`}>
+            <g
+              key={`${zoneName(z, originalIndex)}-${i}`}
+              onPointerEnter={() => setHovered(i)}
+              onPointerLeave={() => setHovered(null)}
+              style={{ cursor: "default", transition: "opacity 150ms var(--ease-out-strong, ease-out)" }}
+              opacity={dimmed ? 0.4 : 1}
+            >
               <title>{zoneDescription(z, originalIndex)}</title>
               <circle
                 cx={z.cx}
                 cy={z.cy}
                 r={r}
                 fill={fill}
-                opacity={delta === undefined ? 0.58 : 0.76}
+                opacity={baseOpacity}
                 stroke="var(--page)"
                 strokeWidth={2}
               />
+              {r >= 11 && (
+                <text
+                  x={z.cx}
+                  y={z.cy + 3}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fontWeight={700}
+                  fill="var(--page)"
+                  style={{ pointerEvents: "none", userSelect: "none" }}
+                >
+                  {Math.round(z.pct)}
+                </text>
+              )}
+              <text
+                x={z.cx}
+                y={z.cy + r + 11}
+                textAnchor="middle"
+                fontSize={10}
+                fill="var(--ink-2)"
+                style={{ pointerEvents: "none", userSelect: "none" }}
+              >
+                {short}
+              </text>
             </g>
           );
         })}
