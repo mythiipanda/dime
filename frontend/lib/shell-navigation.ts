@@ -37,7 +37,7 @@ const tabPathMap: Partial<Record<ShellTab, string>> = Object.fromEntries(Object.
 export function tabFromPath(pathname: string): ShellTab | null {
   return pathTabMap[pathname] ?? null;
 }
-export function pathForTab(tab: ShellTab): string | null {
+function pathForTab(tab: ShellTab): string | null {
   return tabPathMap[tab] ?? null;
 }
 export function validThread(value: string | null): value is string {
