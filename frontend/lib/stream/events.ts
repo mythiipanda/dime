@@ -136,10 +136,35 @@ function failureAuthorityFor(type: string): FailureAuthority | null {
   return null;
 }
 
+
+const STREAM_MARKER = /\[\s*\[?\s*\{\s*"text"\s*:|\{\s*"blocks"\s*:/;
+const MARKER_SKELETONS = ['[[{"text":', '[{"text":', '{"blocks":'];
+const MARKER_SCAN_WINDOW = 24;
+
+function markerPrefixStart(raw: string): number {
+  const windowStart = Math.max(0, raw.length - MARKER_SCAN_WINDOW);
+  for (let i = windowStart; i < raw.length; i++) {
+    if (raw[i] !== "[" && raw[i] !== "{") continue;
+    const candidate = raw.slice(i).replace(/\s+/g, "");
+    if (candidate.length > 0 && MARKER_SKELETONS.some(skeleton => skeleton.startsWith(candidate))) return i;
+  }
+  return -1;
+}
+
+export function visibleStreamText(raw: string, endOfStream: boolean): string {
+  const marker = raw.search(STREAM_MARKER);
+  if (marker !== -1) return raw.slice(0, marker);
+  if (endOfStream) return raw.replace(/\[\s*\[?\s*\{?\s*"?[a-z]{0,5}$/, "");
+  const holdback = markerPrefixStart(raw);
+  return holdback === -1 ? raw : raw.slice(0, holdback);
+}
+
 export class DimeStream {
   private snap = emptySnapshot();
   private seq = 0;
   private hasTypedFailure = false;
+  private rawText = "";
+  private sawFinal = false;
 
   snapshot(): StreamSnapshot {
     return {
@@ -169,6 +194,7 @@ export class DimeStream {
   }
 
   finish(): void {
+    if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText, true);
     this.snap.done = true;
   }
 
@@ -235,7 +261,8 @@ export class DimeStream {
   ): void {
     switch (event.type) {
       case "text_delta":
-        this.snap.text += event.text;
+        this.rawText += event.text;
+        if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText, false);
         break;
       case "thinking": {
         const last = this.snap.thinking[this.snap.thinking.length - 1];
@@ -254,6 +281,7 @@ export class DimeStream {
         this.snap.artifacts = [...this.snap.artifacts, event.artifact];
         break;
       case "final":
+        this.sawFinal = true;
         this.snap.text = event.text;
         this.snap.carry = event.carry;
         if (event.artifacts) this.snap.artifacts = event.artifacts;
