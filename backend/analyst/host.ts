@@ -40,12 +40,45 @@ export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv)
         process.stderr.write("warehouse inventory build failed — limitation challenges inactive: " + String(error instanceof Error ? error.message : error) + "\n");
     }
 }
+export function resolvePython(env: NodeJS.ProcessEnv): string {
+    if (env.DIME_PI_PYTHON)
+        return env.DIME_PI_PYTHON;
+    const venvPython = join(backendRoot, ".venv", "bin", "python");
+    if (existsSync(venvPython))
+        return venvPython;
+    try {
+        return execFileSync("python", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    }
+    catch {
+        throw new Error(`No python interpreter found on PATH and no backend virtualenv at ${venvPython} — create it with backend/requirements.txt or set DIME_PI_PYTHON to an interpreter that has the backend requirements installed`);
+    }
+}
+export function probePythonBridge(python: string): void {
+    execFileSync(python, ["-c", "import mcp"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
 export async function openProduct(env: NodeJS.ProcessEnv, resolveModel?: ResolveModel) {
-    const python = env.DIME_PI_PYTHON ?? execFileSync("python", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const python = resolvePython(env);
+    try {
+        probePythonBridge(python);
+    }
+    catch {
+        throw new Error(`Python bridge unusable: ${python} cannot import the MCP package — point DIME_PI_PYTHON at the backend virtualenv (backend/.venv/bin/python) or install backend/requirements.txt into it`);
+    }
     ensureWarehouseInventory(python, env);
     const paths = productPaths(env);
     await mkdir(paths.private, { recursive: true });
-    const data = await connectDirectData({ python, cwd: paths.private, env: dataEnvironment(env, paths.private) });
+    const warehouse = dataEnvironment(env, paths.private).DIME_WAREHOUSE;
+    if (!existsSync(warehouse))
+        process.stderr.write(`warehouse missing at ${warehouse} — analyst data operations will fail until the warehouse artifact is downloaded
+`);
+    let data: Awaited<ReturnType<typeof connectDirectData>>;
+    try {
+        data = await connectDirectData({ python, cwd: paths.private, env: dataEnvironment(env, paths.private) });
+    }
+    catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`Python bridge failed to start (interpreter: ${python}, warehouse: ${warehouse}) — check that the warehouse file exists and the interpreter has the backend requirements installed: ${detail}`);
+    }
     const analyst = createAnalyst({ env, python, resolveModel, saveChat: async (thread, role, content, owner) => { await data.call("product_save_chat", { thread, role, content, owner }); }, saveRun: async (thread, question, answer, owner, run_id) => { await data.call("product_save_run", { thread, question, answer, owner, run_id }); } });
     return { data, analyst };
 }
