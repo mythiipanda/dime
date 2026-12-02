@@ -544,6 +544,7 @@ FRESHNESS_ALLOWLIST = {
     "silver_hist_salaries",
     "silver_bbref_gamelogs_2024_25",
     "silver_playoff_inactive",
+    "silver_player_dimension",
 }
 
 
