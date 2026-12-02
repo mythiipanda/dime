@@ -340,6 +340,98 @@ def _rewrite_like_on_numeric(query: str) -> tuple[str, list[str]]:
     return tree.sql(dialect="duckdb"), rewritten
 
 
+_SEASONISH_COLS = {"season", "_season", "season_id"}
+_LABEL_LIT_RE = _re.compile(r"^(\d{4})-(\d{2})$")
+
+
+def _label_end_year(label: str) -> int | None:
+    m = _LABEL_LIT_RE.match(str(label).strip())
+    if not m:
+        return None
+    start = int(m.group(1))
+    if int(m.group(2)) != (start + 1) % 100:
+        return None
+    return start + 1
+
+
+def _end_year_label(year: int) -> str | None:
+    if year < 1900 or year > 2100:
+        return None
+    start = year - 1
+    return f"{start}-{year % 100:02d}"
+
+
+def _rewrite_season_comparisons(query: str) -> tuple[str, list[str]]:
+    try:
+        import sqlglot
+        from sqlglot import exp
+    except Exception:
+        return query, []
+    try:
+        statements = sqlglot.parse(query, read="duckdb")
+    except Exception:
+        return query, []
+    if len(statements) != 1 or statements[0] is None:
+        return query, []
+    types = _column_types_for_query(query)
+    if not types:
+        return query, []
+    tree = statements[0]
+    rewritten: list[str] = []
+
+    def flip_literal(lit: "exp.Expression", coltype: str) -> bool:
+        is_numeric_col = any(part in coltype for part in _NUMERIC_TYPE_PARTS)
+        if isinstance(lit, exp.Literal) and lit.is_string and is_numeric_col:
+            end_year = _label_end_year(lit.this)
+            if end_year is None:
+                return False
+            lit.replace(exp.Literal.number(str(end_year)))
+            return True
+        if isinstance(lit, exp.Literal) and not lit.is_string and not is_numeric_col:
+            try:
+                year = int(lit.this)
+            except (TypeError, ValueError):
+                return False
+            label = _end_year_label(year)
+            if label is None:
+                return False
+            lit.replace(exp.Literal.string(label))
+            return True
+        return False
+
+    def seasonish_column(node: "exp.Expression") -> tuple[str, str] | None:
+        if not isinstance(node, exp.Column):
+            return None
+        name = (node.name or "").lower()
+        if name not in _SEASONISH_COLS:
+            return None
+        ty = types.get((node.name or "").upper())
+        if not ty:
+            return None
+        return name, ty
+
+    for eq in list(tree.find_all(exp.EQ, exp.NEQ)):
+        pair = (seasonish_column(eq.this), seasonish_column(eq.expression))
+        for col_side, lit_side in ((eq.this, eq.expression), (eq.expression, eq.this)):
+            info = seasonish_column(col_side)
+            if info is None:
+                continue
+            if flip_literal(lit_side, info[1]):
+                rewritten.append(info[0] + ('!= ' if isinstance(eq, exp.NEQ) else ''))
+                break
+        del pair
+    for inclause in list(tree.find_all(exp.In)):
+        info = seasonish_column(inclause.this)
+        if info is None:
+            continue
+        flipped = [flip_literal(e, info[1]) for e in inclause.expressions]
+        if any(flipped):
+            rewritten.append(f"{info[0]}=in-list")
+    if not rewritten:
+        return query, []
+    return tree.sql(dialect="duckdb"), rewritten
+
+
 _TABLE_ERROR_RE = _re.compile(r"(?:no such table|table with name)\s*[:=]?\s*[`\"]?([A-Za-z0-9_]+)", _re.I)
 _COLUMN_ERROR_RE = _re.compile(r"(?:does not have a column|no such column|column)\s*(?:named\s+|called\s+)?[`\"]?([A-Za-z0-9_]+)", _re.I)
 def _error_suggestions(query: str, error: str) -> list[str]:
@@ -385,10 +477,12 @@ async def sql_exec(sql: str) -> dict[str, Any]:
     if introspected is not None:
         return introspected
     rewritten_query, like_casts = _rewrite_like_on_numeric(query)
+    rewritten_query, season_flips = _rewrite_season_comparisons(rewritten_query)
     out = await rerun_sql(rewritten_query)
     if not out.get("ok") and rewritten_query != query:
         out = await rerun_sql(query)
         like_casts = []
+        season_flips = []
     if not out.get("ok"):
         err = str(out.get("error", ""))
         hint = _refusal_hint(query, err)
@@ -429,6 +523,7 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "result_type": "agent_sql_result",
         "model_projection": False,
         "like_cast_rewrites": like_casts,
+        "season_literal_rewrites": season_flips,
         "method": (
             "agent-written read-only SQL executed under the shared kernel rails: "
             "SELECT/WITH only, one statement, writes blocked, tables limited to "

@@ -1,6 +1,7 @@
 import asyncio
 
-from shared.tools.sql_exec import _rewrite_like_on_numeric, sql_exec
+from shared.tools.sql_exec import (_rewrite_like_on_numeric,
+                                   _rewrite_season_comparisons, sql_exec)
 
 
 def test_like_on_bigint_column_rewritten_to_cast():
@@ -75,3 +76,70 @@ def test_end_to_end_varchar_like_has_no_rewrite_disclosure():
         "WHERE player_name LIKE '%Curry%' AND season = 2024 LIMIT 1")}))
     assert result["ok"] is True
     assert result["meta"]["like_cast_rewrites"] == []
+
+
+def test_season_label_literal_on_int_column_transcoded_to_end_year():
+    query = "SELECT * FROM silver_hist_shots WHERE season = '2023-24' LIMIT 1"
+    rewritten, cols = _rewrite_season_comparisons(query)
+    assert cols == ["season"]
+    assert "season = 2024" in rewritten
+
+
+def test_season_in_list_transcoded_per_element():
+    query = ("SELECT * FROM silver_hist_shots "
+             "WHERE season IN ('2022-23', '2023-24') LIMIT 1")
+    rewritten, cols = _rewrite_season_comparisons(query)
+    assert cols == ["season=in-list"]
+    assert "IN (2023, 2024)" in rewritten
+
+
+def test_bare_int_on_label_column_transcoded_to_slug():
+    query = "SELECT * FROM silver_hist_shots WHERE _season = 2024 LIMIT 1"
+    rewritten, cols = _rewrite_season_comparisons(query)
+    assert cols == ["_season"]
+    assert "_season = '2023-24'" in rewritten
+
+
+def test_correct_int_on_int_column_untouched():
+    query = "SELECT * FROM silver_hist_shots WHERE season = 2024 LIMIT 1"
+    rewritten, cols = _rewrite_season_comparisons(query)
+    assert cols == []
+    assert rewritten == query
+
+
+def test_correct_label_on_label_column_untouched():
+    query = "SELECT * FROM silver_hist_shots WHERE _season = '2023-24' LIMIT 1"
+    rewritten, cols = _rewrite_season_comparisons(query)
+    assert cols == []
+    assert rewritten == query
+
+
+def test_invalid_label_not_transcoded():
+    query = "SELECT * FROM silver_hist_shots WHERE season = '2023-99' LIMIT 1"
+    rewritten, cols = _rewrite_season_comparisons(query)
+    assert cols == []
+
+
+def test_nonseason_column_comparison_untouched():
+    query = ("SELECT * FROM silver_hist_shots "
+             "WHERE player_name = '2023-24' LIMIT 1")
+    rewritten, cols = _rewrite_season_comparisons(query)
+    assert cols == []
+
+
+def test_end_to_end_label_and_int_encodings_agree():
+    label_q = ("SELECT COUNT(*) AS n FROM silver_hist_shots "
+               "WHERE season = '2023-24' AND person_id = 1629029")
+    int_q = ("SELECT COUNT(*) AS n FROM silver_hist_shots "
+             "WHERE _season = 2024 AND person_id = 1629029")
+    ref_q = ("SELECT COUNT(*) AS n FROM silver_hist_shots "
+             "WHERE season = 2024 AND person_id = 1629029")
+    a = asyncio.run(sql_exec.ainvoke({"sql": label_q}))
+    b = asyncio.run(sql_exec.ainvoke({"sql": int_q}))
+    ref = asyncio.run(sql_exec.ainvoke({"sql": ref_q}))
+    assert a["ok"] and b["ok"] and ref["ok"]
+    assert a["rows"][0]["n"] == ref["rows"][0]["n"] > 0
+    assert b["rows"][0]["n"] == ref["rows"][0]["n"]
+    assert a["meta"]["season_literal_rewrites"] == ["season"]
+    assert b["meta"]["season_literal_rewrites"] == ["_season"]
+    assert ref["meta"]["season_literal_rewrites"] == []
