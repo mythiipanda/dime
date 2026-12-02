@@ -137,7 +137,7 @@ function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
   return (
     <article className="min-w-0 rounded-lg border border-line p-3">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-meta font-medium uppercase tracking-wide text-ink-3">{source.team}</h3>
+        <h3 className="text-meta font-medium tracking-wide text-ink-3">{source.team}</h3>
         {form?.last10_record ? <span className="text-meta text-ink-3">last 10 {form.last10_record}</span> : null}
       </div>
       {players.length ? (
@@ -177,7 +177,7 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
   const lineups = lineupRows(source).slice(0, 3);
   return (
     <article className="min-w-0 rounded-lg border border-line p-3">
-      <h3 className="text-meta font-medium uppercase tracking-wide text-ink-3">{source.team}</h3>
+      <h3 className="text-meta font-medium tracking-wide text-ink-3">{source.team}</h3>
       {summary ? (
         <dl className="mt-3 grid grid-cols-3 gap-2 text-meta">
           <div>
@@ -271,7 +271,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
           <div className="grid gap-3 lg:grid-cols-2">
             {[{ source: data.teamA, rows: aH2h }, { source: data.teamB, rows: bH2h }].map(({ source, rows: zoneRows }) => (
               <article key={source.team} className="rounded-lg border border-line p-3">
-                <h3 className="text-meta font-medium uppercase tracking-wide text-ink-3">{source.team} direct head-to-head zones</h3>
+                <h3 className="text-meta font-medium tracking-wide text-ink-3">{source.team} direct head-to-head zones</h3>
                 {zoneRows.length ? (
                   <ul className="mt-2 space-y-1.5 text-meta tabular-nums">
                     {zoneRows.map(row => (

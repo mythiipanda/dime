@@ -33,8 +33,8 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <a href="/" className="text-body font-bold tracking-tight text-ink">Dime</a>
-        <span className="text-meta uppercase tracking-[0.08em] text-ink-3">{label ?? "shared cap scenario"}</span>
-        <span className="rounded-md border border-line px-2 py-px text-meta uppercase tracking-wide text-ink-3">
+        <span className="text-meta tracking-[0.08em] text-ink-3">{label ?? "shared cap scenario"}</span>
+        <span className="rounded-md border border-line px-2 py-px text-meta tracking-wide text-ink-3">
           read-only
         </span>
         {disclosure}
@@ -213,7 +213,7 @@ export function SharedScenarioView({
                       <span className="min-w-0 text-ink-2">
                         {effect.detail}
                         {effect.exactness !== "exact" && (
-                          <span className="ml-1.5 rounded-md border border-line px-1.5 py-px text-meta uppercase tracking-wide text-ink-3">{exactnessLabel(effect.exactness)}</span>
+                          <span className="ml-1.5 rounded-md border border-line px-1.5 py-px text-meta tracking-wide text-ink-3">{exactnessLabel(effect.exactness)}</span>
                         )}
                       </span>
                       <span className="shrink-0 text-meta tabular-nums text-ink-3">
@@ -229,8 +229,8 @@ export function SharedScenarioView({
                     <div key={ex.exception} className="flex items-baseline justify-between gap-3 text-meta">
                       <span className="text-ink-2">
                         {ex.exception.toUpperCase()}
-                        {ex.hard_caps && <span className="ml-1.5 rounded-md border border-red px-1.5 py-px text-meta uppercase tracking-wide text-red">hard-caps</span>}
-                        {ex.unavailable && <span className="ml-1.5 text-meta uppercase tracking-wide text-ink-3">unavailable</span>}
+                        {ex.hard_caps && <span className="ml-1.5 rounded-md border border-red px-1.5 py-px text-meta tracking-wide text-red">hard-caps</span>}
+                        {ex.unavailable && <span className="ml-1.5 text-meta tracking-wide text-ink-3">unavailable</span>}
                       </span>
                       <span className=" text-meta tabular-nums text-ink-3">
                         {ex.used > 0 ? `${money(ex.used)} used · ` : ""}{money(ex.remaining)} left
@@ -400,7 +400,7 @@ export function SharedTradeView({
                   <div key={row.team} className=" pt-2 first:border-t-0 first:pt-0">
                     <div className="flex items-baseline justify-between">
                       <span className="text-ui font-bold text-ink">{row.team}</span>
-                      <span className={` text-meta uppercase tracking-wide ${row.matching_ok === false ? "text-red" : "text-ink-3"}`}>
+                      <span className={` text-meta tracking-wide ${row.matching_ok === false ? "text-red" : "text-ink-3"}`}>
                         {row.matching_ok === false ? "fails" : "matches"}
                       </span>
                     </div>
@@ -674,7 +674,7 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
     <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-ui font-bold text-ink">{captured.title}</h2>
-        <span className=" text-meta uppercase tracking-wide text-ink-3">{reportPinSummary(captured)}</span>
+        <span className=" text-meta tracking-wide text-ink-3">{reportPinSummary(captured)}</span>
       </div>
       {section.note && <p className="mt-1.5 text-ui leading-[1.6] text-ink-2">{section.note}</p>}
       {moves.length > 0 && (

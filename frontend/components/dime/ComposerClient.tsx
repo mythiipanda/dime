@@ -125,7 +125,7 @@ export function ComposerClient() {
     <main className="mx-auto max-w-[760px] px-5 py-10">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <a href="/" className="text-body font-bold tracking-tight text-ink">dime</a>
-        <span className="text-meta uppercase tracking-[0.08em] text-ink-3">compose report</span>
+        <span className="text-meta tracking-[0.08em] text-ink-3">compose report</span>
       </header>
 
       {skipped > 0 && (

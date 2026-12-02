@@ -18,7 +18,7 @@ function PinCard({ pin }: { pin: SharedBoardPin }) {
   if (pin.status !== "ok") {
     return (
       <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</p>
+        <p className="text-meta font-bold tracking-wide text-ink-3">{label}</p>
         <h3 className="mt-1 text-ui font-bold text-ink">{pin.status === "archived" ? "This pin was removed by its owner" : "This pin can't be resolved"}</h3>
         <p className="mt-1 text-meta leading-[1.55] text-ink-3">
           {pin.status === "archived"
@@ -31,7 +31,7 @@ function PinCard({ pin }: { pin: SharedBoardPin }) {
   return (
     <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</p>
+        <p className="text-meta font-bold tracking-wide text-ink-3">{label}</p>
         <h3 className="text-ui font-bold text-ink">{pin.title}</h3>
         {pin.note && <span className="text-meta text-ink-3">{pin.note}</span>}
       </div>

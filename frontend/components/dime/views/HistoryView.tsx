@@ -459,7 +459,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 <thead>
                   <tr>
                     {["season", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h) => (
-                      <th key={h} className={`px-2 py-1 text-meta font-normal uppercase tracking-wide text-ink-3 ${h === "season" ? "text-left" : "text-right"}`}>{h}</th>
+                      <th key={h} className={`px-2 py-1 text-meta font-normal tracking-wide text-ink-3 ${h === "season" ? "text-left" : "text-right"}`}>{h}</th>
                     ))}
                   </tr>
                 </thead>

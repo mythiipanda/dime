@@ -47,7 +47,7 @@ function Card({ title, cite, artifact, children }: { title: string; cite?: Prove
   return (
     <section className="flex flex-col rounded-xl bg-surface p-5">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className=" text-meta uppercase tracking-wider text-ink-3">{title}</h3>
+        <h3 className=" text-meta tracking-wider text-ink-3">{title}</h3>
         <PinButton artifact={artifact} />
       </div>
       <div className="min-h-12 flex-1">{children}</div>
