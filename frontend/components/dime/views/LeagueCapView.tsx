@@ -229,7 +229,8 @@ export default function LeagueCapView() {
               {rows.map(row => {
                 const active = row.team === selectedTeam;
                 const mechanisms = row.exceptions?.mechanisms ?? {};
-                const mle = mechanisms.tmle?.status === "potentially_available" ? "TMLE" : mechanisms.ntmle?.status === "potentially_available" ? "NTMLE" : "—";
+                const mleKey = ["tmle", "ntmle", "room_exception"].find(key => mechanisms[key]?.status === "potentially_available");
+                const mle = mleKey ? exceptionShortLabel(mleKey) : "—";
                 return <tr key={row.team} onClick={() => choose(row.team)} className={`cursor-pointer border-t border-line hover:bg-hover focus-within:bg-hover ${active ? "bg-inset" : ""}`}>
                   <td className="px-3 py-1">
                     <button type="button" onClick={event => { event.stopPropagation(); choose(row.team); }} className="min-h-11 font-bold md:min-h-8 text-ink underline decoration-transparent underline-offset-4 hover:decoration-accent focus-visible:decoration-accent">
