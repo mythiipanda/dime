@@ -42,6 +42,12 @@ const suggestedPrompts = [
 
 const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
 
+const demoScenarios = [
+  { href: "/trades?team=MIA", title: "Trade deadline war room", detail: "Build a Miami star trade and check it against the apron" },
+  { href: "/draft", title: "Draft night board", detail: "Rank and compare this class with real measurements" },
+  { href: "/cap?team=BOS", title: "Cap sheet planning", detail: "Walk Boston's second-apron ledger year by year" },
+];
+
 function UserTurn({ text }: { text: string }) {
   const { context, text: prose } = splitViewContext(text);
   if (!context) return <div className="user-turn">{prose}</div>;
@@ -242,6 +248,13 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
               <span className="min-w-0"><span className="chat-prompt-text">{prompt.text}</span><span className="chat-prompt-detail">{prompt.detail}</span></span>
               <span className="chat-prompt-action">Ask this</span>
             </button>)}</div>
+          </div>
+          <div className="chat-prompts">
+            <h2>Or walk into a live war room</h2>
+            <div className="chat-prompt-list">{demoScenarios.map(scenario => <a key={scenario.href} className="chat-prompt" href={scenario.href}>
+              <span className="min-w-0"><span className="chat-prompt-text">{scenario.title}</span><span className="chat-prompt-detail">{scenario.detail}</span></span>
+              <span className="chat-prompt-action">Open</span>
+            </a>)}</div>
           </div>
         </div>
         <aside className="chat-orientation" aria-labelledby="chat-orientation-title">
