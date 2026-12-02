@@ -42,6 +42,7 @@ SKILL_PIN_FILES = {
 CRITICAL_PATHS = {
     "backend/shared/possessions.py",
     "backend/shared/sources/cap_history.py",
+    "backend/shared/sources/cba_article_vii.py",
     "backend/shared/tools/cap_holds.py",
     "backend/shared/tools/cap_rules.py",
     "backend/shared/tools/cap_sheet.py",
@@ -60,6 +61,7 @@ CRITICAL_PATHS = {
     "backend/shared/tools/league/cap_scenario.py",
     "backend/shared/tools/league/cap_sheet.py",
     "backend/shared/tools/league/cba_cap.py",
+    "backend/shared/tools/league/cba_two_way.py",
     "backend/shared/tools/league/clutch.py",
     "backend/shared/tools/league/league_cap_explorer.py",
     "backend/shared/tools/league/trade_legality.py",
