@@ -89,7 +89,7 @@ def main() -> int:
             print(f"{src['table']} {label(y)}: {n} rows", flush=True)
         print(f"{src['table']}: {seasons} seasons, {total} rows, "
               f"{skipped} already-seeded skipped")
-        if seasons < 3:
+        if seasons + skipped < 3:
             failed.append(src["table"])
     if failed:
         print(f"FAIL: {failed}")
