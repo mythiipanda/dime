@@ -271,7 +271,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                 )}
                 {fit?.cap && <p className="text-meta text-ink-2">{money(fit.cap.projected_room)} projected room · {money(fit.cap.committed)} committed{fit.cap.option_salary ? ` · ${money(fit.cap.option_salary)} options` : ""}</p>}
                 {fit?.targets.length ? (
-                  <div className="overflow-x-auto">
+                  <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                     <table className="w-full text-left text-meta">
                       <thead className=" text-meta text-ink-3">
                         <tr>{["Player", "Team", "Type", "Prior", "PPG", "RPG", "APG"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
@@ -299,7 +299,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
           <Section title="2027 free agents" cite={blocks.free_agents.provenance} pin={blocks.free_agents.ok ? agentsPin() : undefined}>
             {agentRows.length ? (
-              <div className="overflow-x-auto">
+              <div role="region" aria-label="2027 free agents" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
                     <tr>{["Player", "Team", "Type", "Prior salary", "Cap hold"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
@@ -322,7 +322,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
           <Section title="2027 cap room" cite={blocks.cap_room.provenance} pin={blocks.cap_room.ok ? roomPin() : undefined}>
             {roomRows.length ? (
-              <div className="overflow-x-auto">
+              <div role="region" aria-label="2027 cap room" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
                     <tr>{["Team", "Committed", "Options", "Holds", "Charges", "Room"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>

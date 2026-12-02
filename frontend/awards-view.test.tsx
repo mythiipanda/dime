@@ -91,6 +91,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(leaderRank?.classList.contains("text-accent"), false, "the leader rank does not use the low-contrast accent text token");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
+    const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
+    assert.ok(selectorRegion, "the horizontal award selector exposes a named scroll region");
+    assert.equal(selectorRegion.getAttribute("tabindex"), "0", "the horizontal award selector is keyboard focusable");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
