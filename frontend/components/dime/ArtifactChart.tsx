@@ -157,7 +157,7 @@ function PercentileTooltip({ active, payload, label }: { active?: boolean; paylo
   </div>;
 }
 
-function endValueLabel(rows: ChartDatum[], seriesKey: string, color: string, seriesIndex: number) {
+function endValueLabel(rows: ChartDatum[], seriesKey: string, color: string, seriesIndex: number, seriesName: string, multiSeries: boolean) {
   let lastIndex = -1;
   rows.forEach((row, index) => {
     if (typeof row[seriesKey] === "number") lastIndex = index;
@@ -166,8 +166,9 @@ function endValueLabel(rows: ChartDatum[], seriesKey: string, color: string, ser
     if (lastIndex < 0 || props.index !== lastIndex) return null;
     const value = rows[lastIndex]?.[seriesKey];
     if (typeof value !== "number") return null;
-    return <text x={Number(props.x ?? 0) + 5} y={Number(props.y ?? 0) - 8 + seriesIndex * 14} fontSize={12} fontWeight={700} fill={color}>
-      {formatChartValue(value)}
+    const text = multiSeries ? `${seriesName} ${formatChartValue(value)}` : formatChartValue(value);
+    return <text x={Number(props.x ?? 0) + 6} y={Number(props.y ?? 0) - 8 + seriesIndex * 14} fontSize={12} fontWeight={700} fill={color}>
+      {text}
     </text>;
   };
 }
@@ -205,6 +206,16 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     return row;
   });
   const numbered = variant === "bar" && count > 8;
+  const multiLineSeries = variant === "line" && series.length > 1;
+  const longestEndLabel = multiLineSeries
+    ? Math.max(...series.map((s, i) => {
+        const values = s.values.filter((v): v is number => typeof v === "number");
+        const last = values[values.length - 1];
+        return s.name.length + 1 + (typeof last === "number" ? String(formatChartValue(last)).length : 0);
+      }), 0)
+    : 0;
+  const lineLabelMargin = variant === "line" ? Math.max(42, longestEndLabel * 6.9 + 14) : 42;
+  const legendInEndLabels = multiLineSeries && series.length <= 4 && !labelValues;
   const rows = variant === "bar"
     ? data.map((row, i) => (numbered ? { ...row, label: `${i + 1}. ${row.label}` } : row))
     : data;
@@ -228,7 +239,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   return <figure ref={containerRef} className="min-w-0 p-4" aria-label={title}>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
     <figcaption className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
-      {series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}
+      {!legendInEndLabels && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}
       {!series.some(s => s.unit) && unit ? <span className="text-ink-3">{unit}</span> : null}
       {(marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-3"><span aria-hidden="true" className="w-4 shrink-0 border-t-2 border-dashed" style={{ borderColor: "var(--ink-3)" }} />{m.label}</span>)}
     </figcaption>
@@ -252,7 +263,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
                 {labelValues && <LabelList dataKey={`series${i}`} position="right" style={{ fill: "var(--ink-2)", fontSize: 12 }} />}
               </Bar>)}
             </BarChart>
-          : <LineChart data={rows} margin={{ top: 8, right: 42, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
+          : <LineChart data={rows} margin={{ top: 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke="var(--line-soft)" />
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} minTickGap={24} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
               <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} domain={["auto", "auto"]} />
@@ -263,7 +274,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
                 return <Line key={i} type="linear" dataKey={`series${i}`} name={s.name} stroke={color} strokeWidth={2} strokeDasharray={i % 2 ? "4 3" : undefined} dot={count <= 12 || labelValues} connectNulls={false} isAnimationActive={false}>
                   {labelValues
                     ? <LabelList dataKey={`series${i}`} position="top" style={{ fill: "var(--ink-2)", fontSize: 12 }} />
-                    : <LabelList dataKey={`series${i}`} content={endValueLabel(rows, `series${i}`, color, i)} />}
+                    : <LabelList dataKey={`series${i}`} content={endValueLabel(rows, `series${i}`, color, i, s.name, series.length > 1)} />}
                 </Line>;
               })}
             </LineChart>}
