@@ -104,6 +104,22 @@ def test_projection_emits_cap_line_provenance_per_season_and_meta():
     assert meta["2027-28"]["cap_lines_approximation_basis"] == future["cap_lines_approximation_basis"]
 
 
+def test_projection_marks_warehouse_coverage_truncation_machine_readably():
+    con = memory_con()
+    try:
+        con.execute("ALTER TABLE silver_salaries DROP COLUMN SALARY_2028_29")
+        con.execute("ALTER TABLE silver_salaries DROP COLUMN SALARY_2029_30")
+        out = project(con, [])
+    finally:
+        con.close()
+    assert out["ok"] is True
+    assert [s["season"] for s in out["seasons"]] == ["2026-27", "2027-28"]
+    assert out["meta"]["requested_seasons"] == ["2026-27", "2027-28", "2028-29", "2029-30"]
+    assert out["meta"]["coverage"] == ["2026-27", "2027-28"]
+    assert out["meta"]["truncated_seasons"] == ["2028-29", "2029-30"]
+    assert any("2028-29, 2029-30" in disclosure for disclosure in out["disclosures"])
+
+
 def test_one_year_signing_reenters_free_agency_after_its_term():
     con = memory_con()
     try:

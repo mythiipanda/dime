@@ -546,6 +546,7 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
         "errors": errors, "warnings": warnings,
         "disclosures": disclosures,
         "meta": {"horizon_seasons": seasons, "coverage": coverage,
+                 "requested_seasons": requested, "truncated_seasons": truncated,
                  "projection_basis": "silver_salaries roster and dead-money contract schedules plus silver_cap_room lines",
                  "cap_lines_by_season": {
                      block["season"]: {
