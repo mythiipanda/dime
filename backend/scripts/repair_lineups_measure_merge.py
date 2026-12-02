@@ -21,6 +21,11 @@ IDENTITY = ["GROUP_SET", "GROUP_ID", "TEAM_ID", "_season"]
 
 
 def repair(con) -> dict:
+    present = [r[0] for r in con.execute(
+        "SELECT table_name FROM information_schema.tables "
+        "WHERE table_name = 'silver_lineups'").fetchall()]
+    if not present:
+        return {"merged_rows": 0, "skipped": "silver_lineups absent"}
     all_cols = [r[0] for r in con.execute('DESCRIBE "silver_lineups"').fetchall()]
     adv_set = set(ADVANCED_ONLY)
     shared_cols = [c for c in all_cols if c not in adv_set and c != "MEASURE"]
