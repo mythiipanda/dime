@@ -1,4 +1,5 @@
 import asyncio
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -31,6 +32,7 @@ BUDGETS_MS = {
     "get_era_comps": 150,
     "get_clutch_stats": 150,
     "get_wpa_leaders": 150,
+    "get_streaks": 150,
 }
 
 PROBES = {
@@ -50,6 +52,7 @@ PROBES = {
     "get_era_comps": {"player_id": 1628369, "season": "2024-25"},
     "get_clutch_stats": {"season": "2024-25"},
     "get_wpa_leaders": {"season": "2024-25"},
+    "get_streaks": {"stat": "points", "threshold": 30, "scope": "player", "season": "2025-26"},
 }
 
 
@@ -76,4 +79,24 @@ def test_warm_latency_within_budget(name):
     assert best < budget, (
         f"{name} warm latency {best:.0f}ms exceeds the {budget}ms budget "
         f"(samples: {[int(t) for t in times]}) — optimize the query or justify a budget bump"
+    )
+
+
+def test_wpa_cold_population_within_budget():
+    import shared.tools.wpa as wpa_module
+
+    item = catalogue().get("get_wpa_leaders")
+    assert item is not None, "get_wpa_leaders missing from the registry — update the budget table"
+    kwargs = PROBES["get_wpa_leaders"]
+    times = []
+    for _ in range(3):
+        wpa_module._WPA_PLAYERS_CACHE.clear()
+        t0 = time.monotonic()
+        asyncio.run(asyncio.wait_for(_probe(item, kwargs), timeout=60))
+        times.append((time.monotonic() - t0) * 1000)
+    median = statistics.median(times)
+    budget = 2500
+    assert median < budget, (
+        f"get_wpa_leaders cold population {median:.0f}ms exceeds the {budget}ms budget "
+        f"(samples: {[int(t) for t in times]}) — keep the scan pushed down into DuckDB"
     )

@@ -91,6 +91,10 @@ FRESHNESS_RULES: dict[str, tuple[str, float | None]] = {
     "silver_hist_pbp": ("static", None),
     "silver_bbref_awards": ("static", None),
     "silver_bbref_gamelogs_2024_25": ("static", None),
+    "silver_playtypes": ("seasonal", 400 * _DAY),
+    "silver_player_dimension": ("seasonal", 400 * _DAY),
+    "silver_coaches_history": ("seasonal", 400 * _DAY),
+    "silver_officials": ("seasonal", 400 * _DAY),
 }
 
 
