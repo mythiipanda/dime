@@ -313,9 +313,9 @@ def get_wowy(
                     "error": f"{raw_a} and {raw_b} never shared the court in {season}. WOWY needs teammates.",
                 }
             tabbr = str(shared_tid) if tid else _wowy_team_abbreviation(con, season, shared_tid)
-            frame = _wowy_split_frame(con, table, extra, season, shared_tid, pid_a, pid_b, raw_a, raw_b)
-            if len(frame) > 0:
-                return _wowy_result(frame.to_dict(orient="records"), table, season, tabbr, raw_a, raw_b)
+            rows = _wowy_split_frame(con, table, extra, season, shared_tid, pid_a, pid_b, raw_a, raw_b)
+            if len(rows) > 0:
+                return _wowy_result(rows, table, season, tabbr, raw_a, raw_b)
         except Exception:
             pass
         finally:
