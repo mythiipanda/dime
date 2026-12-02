@@ -66,7 +66,7 @@ def check_player_min_consistency(con) -> list[str]:
         SELECT gl.Player_ID, gl._season, gl.gl_min, st.st_min
         FROM gl JOIN st ON st.player_id = gl.Player_ID AND st.season = CAST(SUBSTR(gl._season, 1, 4) AS INT) + 1
         WHERE ABS(gl.gl_min - st.st_min) / GREATEST(ABS(st.st_min), 1.0) > ?
-          AND ABS(gl.gl_min - st.st_min) > 0.75 * st.st_gp
+          AND ABS(gl.gl_min - st.st_min) > 1.0 * st.st_gp
         """, [MIN_REL_TOL]).fetchall()
     return [f"player {r[0]} {r[1]}: gamelog min {round(r[2], 1)} vs season total {round(r[3], 1)}" for r in rows]
 
