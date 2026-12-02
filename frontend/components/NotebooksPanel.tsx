@@ -423,17 +423,19 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           const canBack = offset > 0;
           const canForward = typeof total === "number" && offset + returned < total;
           return (
-            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="grid gap-4 border-t border-line py-5 first:border-t-0 first:pt-0 md:grid-cols-[4.5rem_minmax(0,1fr)]">
+            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-4 border-t border-line py-5 first:border-t-0 first:pt-0 md:grid-cols-[4.5rem_minmax(0,1fr)]">
               <div className="flex items-start justify-between gap-2 md:flex-col md:justify-start">
                 <span className="text-meta font-bold text-ink-3">{cellLabel(index, cell.kind)}</span>
-                <div className="flex gap-1 md:flex-col md:items-start">
+                <div className="flex gap-1 opacity-100 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0 md:flex-col md:items-start">
                 <Button variant="quiet" size="icon" aria-label="Move cell up" disabled={index === 0} onClick={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" /></Button>
                 <Button variant="quiet" size="icon" aria-label="Move cell down" disabled={index === notebook.cells.length - 1} onClick={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" /></Button>
                 <Button variant="quiet" size="icon" aria-label="Delete cell" onClick={() => mutate(current => removeCell(current, cell.id))}><Trash2 size={14} aria-hidden="true" /></Button>
                 </div>
               </div>
               <div className="grid min-w-0 gap-4">
-                {cell.kind === "sql" ? (
+                {(() => {
+                  const hasOutput = (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
+                  const editorBlock = cell.kind === "sql" ? (
                   <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} onCancel={() => cancelSql(cell.id)} />
                 ) : (
                   <textarea
@@ -444,7 +446,14 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                     onChange={event => patchCell(cell.id, { source: event.target.value })}
                     className="w-full resize-y rounded-[var(--radius-control)] border border-line bg-inset px-3 py-2 text-ui text-ink outline-none focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink"
                   />
-                )}
+                );
+                  return hasOutput ? (
+                    <details className="notebook-source">
+                      <summary className="w-fit cursor-pointer select-none rounded-[var(--radius-chip)] px-2 py-1 text-meta font-bold text-ink-3 transition-colors hover:text-ink">Show source</summary>
+                      <div className="mt-2">{editorBlock}</div>
+                    </details>
+                  ) : editorBlock;
+                })()}
                 <div className="flex flex-wrap items-center gap-2">
                   {isRunning ? (
                     cell.kind === "sql" ? <Button variant="secondary" size="sm" onClick={() => cancelSql(cell.id)}><Square size={13} aria-hidden="true" />Cancel</Button> : <Button variant="secondary" size="sm" disabled>Running</Button>
@@ -464,9 +473,9 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                   </div>
                 )}
 
-                {cell.kind === "ask" && result?.answer && <div className="max-w-[72ch] whitespace-pre-wrap text-body leading-7 text-ink">{result.answer}</div>}
+                {cell.kind === "ask" && result?.answer && <div className="order-[-2] max-w-[72ch] whitespace-pre-wrap text-body leading-7 text-ink">{result.answer}</div>}
                 {cell.kind === "sql" && result?.columns && (
-                  <div className="border-t border-line pt-3">
+                  <div className="order-[-2] border-t border-line pt-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-meta text-ink-2">
                       <span>
                         {returned === 0 ? "0 rows returned" : `Showing rows ${offset + 1} to ${offset + returned}${typeof total === "number" ? ` of ${total}` : ""}`}
@@ -480,7 +489,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                     {returned > 0 ? <ArtifactTable columns={result.columns.map(name => ({ key: name, label: name, numeric: result.rows?.some(row => typeof row[result.columns!.indexOf(name)] === "number") || undefined }))} rows={(result.rows ?? []).map(row => row.map(value => value === null ? null : typeof value === "boolean" ? String(value) : value)) as (string | number | null)[][]} title="SQL result" /> : <p className="px-3 py-4 text-ui text-ink-2">The query ran successfully and returned no rows.</p>}
                   </div>
                 )}
-                {chart && <div className="border-t border-line pt-4"><ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" /></div>}
+                {chart && <div className="order-[-1] border-t border-line pt-4"><ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" /></div>}
               </div>
             </section>
           );
