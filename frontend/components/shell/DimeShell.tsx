@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Award, BookOpen, ClipboardList, Columns3, Command, Database, Home, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange, Scale } from "lucide-react";
+import { Award, BookOpen, ClipboardList, Columns3, Command, Database, Home, Menu, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange, Scale } from "lucide-react";
 import { SidebarNav } from "../ds/SidebarNav";
 import { Skeleton } from "../ds/Skeleton";
 import DimeCommandPalette, { type PaletteEntry } from "../site/DimeCommandPalette";
@@ -90,6 +90,7 @@ export function DimeShell() {
   const [threads, setThreads] = useState<ThreadInfo[]>([]);
   const [replay, setReplay] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
   const navigateRef = useRef<(nextTab: ShellTab) => void>(() => {});
   const mainRef = useRef<HTMLElement | null>(null);
   const [locationKey, setLocationKey] = useState("");
@@ -117,6 +118,10 @@ export function DimeShell() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPalette(true);
+        return;
+      }
+      if (event.key === "Escape") {
+        setMobileNav(false);
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.altKey && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
@@ -249,9 +254,10 @@ export function DimeShell() {
   const canShareThread = tab === "chat" && !replay && !!activeThread && activeThread.turns > 0;
   return <div className="dime-shell">
     <a href="#dime-main-content" className="skip-to-content">Skip to content</a>
-    <SidebarNav workspace="Dime" items={navigation} activeNav={tab} recents={threads.map(item => ({ id: item.id, label: item.title || "Untitled conversation" }))} activeThread={tab === "chat" ? thread : null} onNavigate={id => navigate(parseShellTab(id))} onNewChat={newChat} onPick={pick} footer={<div className="sidebar-copy mt-4 px-2 pb-2 text-meta leading-relaxed text-ink-3"><p>NBA intelligence · Dime</p><button className="mt-3 flex items-center gap-2 hover:text-ink" onClick={() => setPalette(true)}><Command size={12} />Command menu <kbd className="ml-auto">⌘ K</kbd></button></div>} />
+    {mobileNav && <div className="sidebar-backdrop" aria-hidden="true" onClick={() => setMobileNav(false)} />}
+    <SidebarNav workspace="Dime" items={navigation} activeNav={tab} recents={threads.map(item => ({ id: item.id, label: item.title || "Untitled conversation" }))} activeThread={tab === "chat" ? thread : null} mobileOpen={mobileNav} onNavigate={id => { setMobileNav(false); navigate(parseShellTab(id)); }} onNewChat={() => { setMobileNav(false); newChat(); }} onPick={id => { setMobileNav(false); pick(id); }} footer={<div className="sidebar-copy mt-4 px-2 pb-2 text-meta leading-relaxed text-ink-3"><p>NBA intelligence · Dime</p><button className="mt-3 flex items-center gap-2 hover:text-ink" onClick={() => setPalette(true)}><Command size={12} />Command menu <kbd className="ml-auto">⌘ K</kbd></button></div>} />
     <main ref={mainRef} className="dime-main" id="dime-main-content" tabIndex={-1}>
-      <header className="dime-header"><div className="dime-top-tab"><span>{label}</span>{tab === "chat" && <span className="max-w-48 truncate text-ink-3">{activeThread?.title || "New conversation"}</span>}</div><div className="flex items-center gap-1">{canShareThread && <ThreadShareControl key={thread} thread={thread} title={activeThread.title || "Shared analysis thread"} turns={activeThread.turns} />}<button className="icon-button" aria-label="Open command palette" onClick={() => setPalette(true)}><Search size={15} /></button><button className="icon-button" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button></div></header>
+      <header className="dime-header"><div className="flex min-w-0 items-center gap-2"><button className="icon-button mobile-menu-button" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={15} /></button><div className="dime-top-tab"><span>{label}</span>{tab === "chat" && <span className="max-w-48 truncate text-ink-3">{activeThread?.title || "New conversation"}</span>}</div></div><div className="flex items-center gap-1">{canShareThread && <ThreadShareControl key={thread} thread={thread} title={activeThread.title || "Shared analysis thread"} turns={activeThread.turns} />}<button className="icon-button" aria-label="Open command palette" onClick={() => setPalette(true)}><Search size={15} /></button><button className="icon-button" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button></div></header>
       <div className="dime-content">
         {tab === "chat" && thread && <ChatView key={`${thread}-${replay ?? "live"}`} thread={thread} replay={replay} onRunDone={onRunDone} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} onNavigate={navigate} />}
         {tab === "workflows" && <WorkflowsPanel onRun={runWorkflow} />}
