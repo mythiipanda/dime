@@ -113,7 +113,7 @@ export function salvageDraftSubmission(snapshot: Record<string, unknown>): Answe
     if (!best)
         return undefined;
     const artifacts = salvageDraftArtifacts(snapshot);
-    return { blocks: best, omitted: ["submission salvaged from the codemode store draft — the run ended before submit_answer completed"], ...(artifacts ? { artifacts } : {}) };
+    return { blocks: best, host_notes: ["submission salvaged from the codemode store draft — the run ended before submit_answer completed"], ...(artifacts ? { artifacts } : {}) };
 }
 
 function salvageDraftArtifacts(snapshot: Record<string, unknown>): Record<string, unknown>[] | undefined {
@@ -220,19 +220,19 @@ export function salvageNarrationSubmission(messages: ReadonlyArray<{ role: strin
                 continue;
             const validated = validate(payload);
             if (validated)
-                return { ...validated, omitted: [...(validated.omitted ?? []), "submission recovered from a narrated submit_answer payload — the model wrote the call as text instead of invoking the tool"] };
+                return { ...validated, host_notes: [...(validated.host_notes ?? []), "submission recovered from a narrated submit_answer payload — the model wrote the call as text instead of invoking the tool"] };
             const obj = objectValue(payload);
             if (obj && Array.isArray(obj.blocks)) {
                 const stripped = { ...obj, blocks: obj.blocks.map(block => ({ text: String(objectValue(block)?.text ?? "") })) };
                 const salvaged = validate(stripped);
                 if (salvaged)
-                    return { ...salvaged, omitted: [...(salvaged.omitted ?? []), "submission recovered from a narrated submit_answer payload with anchors dropped — the model wrote the call as text instead of invoking the tool"] };
+                    return { ...salvaged, host_notes: [...(salvaged.host_notes ?? []), "submission recovered from a narrated submit_answer payload with anchors dropped — the model wrote the call as text instead of invoking the tool"] };
             }
         }
     }
     const composed = composeNarrationBlocks(assistantTexts);
     if (composed.length > 0)
-        return { blocks: composed.map(text => ({ text, anchors: [] as [] })), omitted: ["submission composed from the run's narration — the run ended before submit_answer completed"] };
+        return { blocks: composed.map(text => ({ text, anchors: [] as [] })), host_notes: ["submission composed from the run's narration — the run ended before submit_answer completed"] };
     return undefined;
 }
 
@@ -1734,7 +1734,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 if (rejectedArtifacts > acceptedArtifacts && rejectedText > acceptedText) {
                                     submission = {
                                         ...rejected,
-                                        omitted: [...(rejected.omitted ?? []), "restored the richer audit-rejected draft: the accepted submission was strictly smaller in both prose and artifacts"]
+                                        host_notes: [...(rejected.host_notes ?? []), "restored the richer audit-rejected draft: the accepted submission was strictly smaller in both prose and artifacts"]
                                     };
                                 }
                             }
