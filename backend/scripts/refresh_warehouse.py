@@ -716,7 +716,7 @@ SEASON_SPAN_EXPECTATIONS = {
     "silver_lineups": ("2015-16", "2026-27"),
     "silver_on_off": ("2024-25", "2026-27"),
     "silver_on_off_derived": ("2024-25", "2026-27"),
-    "silver_player_gamelogs": ("2024-25", "2026-27"),
+    "silver_player_gamelogs": ("2025-26", "2026-27"),
     "silver_playoff_gamelogs": ("2010-11", "2025-26"),
     "silver_preseason_projections": ("2022-23", "2026-27"),
     "silver_rapm_prior": ("2021-22", "2025-26"),
@@ -1240,6 +1240,16 @@ def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
                         f"(Player_ID, GAME_DATE) rows in {season} — cross-source "
                         "double-count (consumers aggregating without a _source "
                         "filter double the season)")
+        if "Game_ID" in gcols:
+            bad_ids = con.execute(
+                "SELECT COUNT(*) FROM silver_player_gamelogs "
+                "WHERE \"Game_ID\" NOT LIKE '00%'").fetchone()[0]
+            if bad_ids:
+                problems.append(
+                    f"silver_player_gamelogs: {bad_ids} rows with non-canonical "
+                    "Game_ID (not '00'-prefixed nba_api format) — multi-source "
+                    "vocabulary contamination; the normalize_gamelog_game_ids "
+                    "migration must run before validation")
     if "silver_hist_hustle" in present:
         cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_hustle"').fetchall()}
         if "per_mode" in cols:
@@ -2843,6 +2853,12 @@ def main(argv: list[str] | None = None) -> int:
         if retag_out["retagged"] or retag_out["deduped"]:
             print(f"  hist-pbp season retag: {retag_out['retagged']} retagged, "
                   f"{retag_out['deduped']} legacy twins removed")
+        from normalize_gamelog_game_ids import normalize as normalize_gamelog_ids
+        gid = normalize_gamelog_ids(str(warehouse))
+        if gid["matched"] or gid["remnant_removed"]:
+            print(f"  gamelog game-id normalization: {gid['matched']} canonicalized, "
+                  f"{gid['unmatched']} unmatched kept, "
+                  f"{gid['remnant_removed']} remnant rows ledgered")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))
