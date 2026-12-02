@@ -11,9 +11,10 @@ async function boot(thread: string) {
   const dom = new JSDOM("<div id='root'></div>", { url: `http://localhost/?tab=chat&thread=${thread}` });
   if (!sharedStorage) sharedStorage = dom.window.localStorage;
   Object.defineProperty(dom.window, "localStorage", { value: sharedStorage, configurable: true });
-  if (!dom.window.HTMLElement.prototype.attachEvent) {
-    dom.window.HTMLElement.prototype.attachEvent = () => {};
-    dom.window.HTMLElement.prototype.detachEvent = () => {};
+  const proto = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
+  if (!proto.attachEvent) {
+    proto.attachEvent = () => {};
+    proto.detachEvent = () => {};
   }
   Object.assign(globalThis, {
     window: dom.window,
