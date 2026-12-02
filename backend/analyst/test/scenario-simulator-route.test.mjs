@@ -123,3 +123,153 @@ test("scenario simulator rejects malformed payloads", async () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("adjacent distinct trades are separated for validation and remapped to user move indices", async () => {
+  const calls = [];
+  const data = {
+    close: async () => {},
+    call: async (name, payload) => {
+      calls.push({ name, payload });
+      if (name === "product_cap_projection") return { ok: true, seasons: [] };
+      if (name === "product_cap_scenario_eval") {
+        const moves = payload.payload.moves;
+        const boundary = moves.findIndex(move => move.kind === "transaction_boundary");
+        const last = moves.length - 1;
+        return {
+          ok: true,
+          errors: [
+            ...(boundary >= 0 ? [{ move: String(boundary), error: "unknown move kind 'transaction_boundary'" }] : []),
+            { move: String(last), error: "synthetic validation failure" },
+          ],
+          illegal_move_indices: [last - 1, last],
+          unvalidated_move_indices: [last],
+          hard_cap_triggers: [{ move_index: last, status: "prohibited" }],
+          would_be_hard_cap_triggers: [{ move_index: last, status: "prohibited" }],
+          signing_validations: [{ move_index: last }],
+          matching: { evaluation_move_index: last },
+        };
+      }
+      if (name === "product_trade_legs") return { ok: true, legal: true, issues: [], rows: [] };
+      throw new Error(`unexpected ${name}`);
+    },
+  };
+  const { server, root } = fixture(data);
+  try {
+    const out = await post(server, {
+      team: "BOS",
+      season: "2026-27",
+      moves: [
+        { kind: "trade_out", player: "First Out", group: "g1" },
+        { kind: "trade_in", player: "First In", group: "g1" },
+        { kind: "trade_out", player: "Second Out", group: "g2" },
+        { kind: "trade_in", player: "Second In", group: "g2" },
+      ],
+      groups: { g1: { partner: "DEN" }, g2: { partner: "MIA" } },
+    });
+    assert.equal(out.status, 200);
+    assert.equal(out.body.steps.length, 2);
+    const validations = calls.filter(call => call.name === "product_cap_scenario_eval");
+    assert.equal(validations.length, 2);
+    assert.deepEqual(validations[1].payload.payload.moves.map(move => move.kind), ["trade_out", "trade_in", "transaction_boundary", "trade_out", "trade_in"]);
+    assert.equal(validations[1].payload.payload.moves.filter(move => move.kind === "transaction_boundary").length, 1);
+    const validation = out.body.steps[1].validation;
+    assert.deepEqual(validation.errors, [{ move: "3", error: "synthetic validation failure" }]);
+    assert.deepEqual(validation.illegal_move_indices, [2, 3]);
+    assert.deepEqual(validation.unvalidated_move_indices, [3]);
+    assert.equal(validation.hard_cap_triggers[0].move_index, 3);
+    assert.equal(validation.would_be_hard_cap_triggers[0].move_index, 3);
+    assert.equal(validation.signing_validations[0].move_index, 3);
+    assert.equal(validation.matching.evaluation_move_index, 3);
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("extension filtering preserves original validation error positions", async () => {
+  const data = {
+    close: async () => {},
+    call: async name => {
+      if (name === "product_cap_projection") return { ok: true, seasons: [] };
+      if (name === "product_cap_scenario_eval") return {
+        ok: true,
+        errors: [{ move: "0", error: "post-extension failure" }],
+        illegal_move_indices: [0],
+        unvalidated_move_indices: [0],
+        hard_cap_triggers: [{ move_index: 0, status: "prohibited" }],
+        signing_validations: [{ move_index: 0 }],
+      };
+      throw new Error(`unexpected ${name}`);
+    },
+  };
+  const { server, root } = fixture(data);
+  try {
+    const out = await post(server, {
+      team: "BOS",
+      season: "2026-27",
+      moves: [
+        { kind: "extend", player: "Extension Player", first_year_amount: 50000000, years: 2 },
+        { kind: "signing", player: "Free Agent", amount: 12000000, years: 1 },
+      ],
+    });
+    assert.equal(out.status, 200);
+    assert.equal(out.body.steps[0].validation, null);
+    const validation = out.body.steps[1].validation;
+    assert.deepEqual(validation.errors, [{ move: "1", error: "post-extension failure" }]);
+    assert.deepEqual(validation.illegal_move_indices, [1]);
+    assert.deepEqual(validation.unvalidated_move_indices, [1]);
+    assert.equal(validation.hard_cap_triggers[0].move_index, 1);
+    assert.equal(validation.signing_validations[0].move_index, 1);
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("evaluation date and declared TPE inputs round-trip into validation and trade legality", async () => {
+  const calls = [];
+  const data = {
+    close: async () => {},
+    call: async (name, payload) => {
+      calls.push({ name, payload });
+      if (name === "product_cap_projection") return { ok: true, seasons: [] };
+      if (name === "product_cap_scenario_eval") return { ok: true, errors: [] };
+      if (name === "product_trade_legs") return { ok: true, legal: true, issues: [], rows: [], meta: { evaluation_date: payload.evaluation_date } };
+      throw new Error(`unexpected ${name}`);
+    },
+  };
+  const { server, root } = fixture(data);
+  try {
+    const payload = scenarioPayload();
+    payload.evaluation_date = "2026-12-15";
+    payload.tpes = [{ team: "BOS", amount: 8000000, kind: "ordinary", origin_year: 2025 }];
+    const out = await post(server, payload);
+    assert.equal(out.status, 200);
+    const validationCall = calls.find(call => call.name === "product_cap_scenario_eval");
+    assert.equal(validationCall.payload.payload.evaluation_date, "2026-12-15");
+    const tradeCall = calls.find(call => call.name === "product_trade_legs");
+    assert.equal(tradeCall.payload.evaluation_date, "2026-12-15");
+    assert.deepEqual(JSON.parse(tradeCall.payload.tpes), payload.tpes);
+    assert.equal(out.body.steps[0].trade_legality.meta.evaluation_date, "2026-12-15");
+    assert.equal(out.body.steps[0].trade_legality.evaluation_scope, "league_baseline_at_evaluation_date");
+    assert.ok(out.body.disclosures.some(disclosure => disclosure.includes("2026-12-15")));
+    assert.ok(out.body.disclosures.some(disclosure => disclosure.includes("league baseline")));
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("malformed evaluation dates reject instead of silently defaulting", async () => {
+  const data = { close: async () => {}, call: async () => ({ ok: true }) };
+  const { server, root } = fixture(data);
+  try {
+    const payload = scenarioPayload();
+    payload.evaluation_date = "12/15/2026";
+    const out = await post(server, payload);
+    assert.equal(out.status, 422);
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

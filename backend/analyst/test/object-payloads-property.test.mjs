@@ -122,3 +122,9 @@ test("simulator surface marker validates without weakening unknown-key rejection
   assert.equal(Value.Check(capScenarioPayloadSchema, payload), true);
   assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, surface: "other_surface" }), false);
 });
+
+test("cap scenario evaluation_date is optional but must be an ISO date when present", () => {
+  const payload = { team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Example Player" }] };
+  assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, evaluation_date: "2026-12-15" }), true);
+  assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, evaluation_date: "12/15/2026" }), false);
+});
