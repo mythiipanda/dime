@@ -75,19 +75,28 @@ export async function mintObject(kind: string, title: string, payload: unknown):
   return body as MintedObject;
 }
 
-export async function updateObject(objectId: string, patch: { title?: string; payload?: unknown; archived?: boolean }): Promise<boolean> {
+export type ObjectUpdateOutcome = {
+  ok: boolean;
+  permanent: boolean;
+};
+
+export async function updateObjectDetailed(objectId: string, patch: { title?: string; payload?: unknown; archived?: boolean }): Promise<ObjectUpdateOutcome> {
   const token = ownerTokenFor(objectId);
-  if (!token) return false;
+  if (!token) return { ok: false, permanent: false };
   try {
     const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", "x-dime-owner": getClientId(), "x-owner-token": token },
       body: JSON.stringify(patch),
     });
-    return response.ok;
+    return { ok: response.ok, permanent: response.status === 404 || response.status === 403 };
   } catch {
-    return false;
+    return { ok: false, permanent: false };
   }
+}
+
+export async function updateObject(objectId: string, patch: { title?: string; payload?: unknown; archived?: boolean }): Promise<boolean> {
+  return (await updateObjectDetailed(objectId, patch)).ok;
 }
 
 export async function pinShare(objectId: string): Promise<boolean> {
