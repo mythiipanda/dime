@@ -3011,6 +3011,12 @@ def main(argv: list[str] | None = None) -> int:
         if retag_out["retagged"] or retag_out["deduped"]:
             print(f"  hist-pbp season retag: {retag_out['retagged']} retagged, "
                   f"{retag_out['deduped']} legacy twins removed")
+        from reconcile_cap_player_teams import reconcile as reconcile_cap_teams
+        cap_rec = reconcile_cap_teams(str(warehouse))
+        if cap_rec["reassigned"]:
+            print(f"  cap-player team reconciliation: {cap_rec['reassigned']} rows "
+                  f"(dead-money {cap_rec['dead_money']}, boxscore {cap_rec['boxscore']}, "
+                  f"roster-fallback {cap_rec['roster_fallback']})")
         from normalize_gamelog_game_ids import normalize as normalize_gamelog_ids
         gid = normalize_gamelog_ids(str(warehouse))
         if gid["matched"] or gid["remnant_removed"]:
