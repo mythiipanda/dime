@@ -84,4 +84,40 @@ def test_dedupe_removals_are_ledgered(db):
 def test_idempotent_on_second_run(db):
     retag(str(db))
     out = retag(str(db))
-    assert out == {"retagged": 0, "deduped": 0}
+    assert out == {"retagged": 0, "deduped": 0, "season_fixed": 0}
+
+
+SEASON_SCHEMA = """
+CREATE TABLE silver_hist_pbp AS SELECT * FROM (
+  VALUES
+  ('0022100001', 1, 'PT11M02.00S', 17, 1001, 'made_shot', '2021-22', 2021),
+  ('0022200001', 1, 'PT10M00.00S', 5, 2001, 'made_shot', '2022-23', 2023),
+  ('0022500001', 1, 'PT09M00.00S', 6, 2002, 'made_shot', '2025-26', 2026)
+) AS t(game_id, period, clock, action_number, person_id, event_type, _season, season)
+"""
+
+
+@pytest.fixture()
+def season_db(tmp_path):
+    path = tmp_path / "ws.duckdb"
+    con = duckdb.connect(str(path))
+    con.execute(SEASON_SCHEMA)
+    con.close()
+    return path
+
+
+def test_integer_season_realigned_to_game_id_end_year(season_db):
+    out = retag(str(season_db))
+    assert out["season_fixed"] == 1
+    con = duckdb.connect(str(season_db), read_only=True)
+    rows = con.execute(
+        "SELECT game_id, season FROM silver_hist_pbp ORDER BY game_id"
+    ).fetchall()
+    con.close()
+    assert rows == [("0022100001", 2022), ("0022200001", 2023), ("0022500001", 2026)]
+
+
+def test_integer_season_fix_idempotent(season_db):
+    retag(str(season_db))
+    out = retag(str(season_db))
+    assert out["season_fixed"] == 0
