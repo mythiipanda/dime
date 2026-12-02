@@ -159,7 +159,7 @@ test("generative replay is development-only and completes through the real strea
     assert.match(stream.snapshot().text, /Fictional players/);
     const toolLabels = stream.snapshot().tools.map(tool => tool.label);
     assert.ok(toolLabels.includes("Inspected warehouse schema"));
-    assert.ok(toolLabels.includes("Ran Python analysis"));
+    assert.ok(toolLabels.includes("Analyzed results in Python"));
     assert.ok(!toolLabels.includes("Ran a tool"));
     assert.deepEqual(stream.snapshot().artifacts.map(a => a.kind), ["player_card", "chart", "chart", "chart", "table", "compare", "scatter", "shot_chart", "team_card", "memo", "report_link"]);
   } finally { Object.assign(process.env, { NODE_ENV: previous }); }
