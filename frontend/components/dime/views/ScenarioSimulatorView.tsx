@@ -23,6 +23,10 @@ type MoveType = "trade" | "signing" | "extension" | "waive";
 type SaveState = "idle" | "saving" | "saved" | "error";
 type ShareState = { phase: "idle" } | { phase: "working" } | { phase: "ready"; link: string; copied: boolean } | { phase: "error" };
 
+function realignPartnerForTeam(current: string, team: string): string {
+  return current === team ? TEAMS.find(code => code !== team)! : current;
+}
+
 function describeMove(move: ScenarioMove): string {
   if (move.kind === "extend") return `extend ${move.player ?? "player"} · ${move.years ?? 1}yr from ${formatMoney(move.first_year_amount ?? 0)}`;
   if (move.kind === "signing") return `sign ${move.player ?? "free agent"} · ${formatMoney(move.amount ?? 0)} · ${String(move.exception ?? "cap room").replace(/_/g, " ")}`;
@@ -74,12 +78,14 @@ export default function ScenarioSimulatorView() {
         setHydrated(true);
         return;
       }
+      const payload = object.payload;
       writer.adopt({ objectId: object.object_id, readToken: object.read_token ?? readTokenFor(object.object_id) });
       setObjectId(object.object_id);
-      setTeam(object.payload.team);
-      setMoves(object.payload.moves);
-      setGroups(object.payload.groups ?? {});
-      setEvaluationDate(object.payload.evaluation_date ?? "");
+      setTeam(payload.team);
+      setPartner(current => realignPartnerForTeam(current, payload.team));
+      setMoves(payload.moves);
+      setGroups(payload.groups ?? {});
+      setEvaluationDate(payload.evaluation_date ?? "");
       setHydrated(true);
     });
     return () => { cancelled = true; };
@@ -139,7 +145,7 @@ export default function ScenarioSimulatorView() {
 
   function changeTeam(nextTeam: string) {
     setTeam(nextTeam);
-    setPartner(current => current === nextTeam ? TEAMS.find(code => code !== nextTeam)! : current);
+    setPartner(current => realignPartnerForTeam(current, nextTeam));
   }
 
   function addMove() {
