@@ -1846,6 +1846,24 @@ def test_transactions_clean_pass():
     assert rw.check_shot_combine_contract_invariants(con) == []
 
 
+def test_registration_invariant_flags_unregistered_silver_table(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_totally_unregistered_probe (a INT)")
+    con.close()
+    problems = rw.check_table_registration(db)
+    assert any("silver_totally_unregistered_probe" in p for p in problems)
+
+
+def test_registration_invariant_quiet_for_registered_tables(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_standings (a INT)")
+    con.close()
+    problems = rw.check_table_registration(db)
+    assert not any("silver_standings" in p for p in problems)
+
+
 def test_shrunk_tables_identifies_unexplained_loss():
     before = {"a": 10, "b": 5, "c": 3}
     after = {"a": 7, "b": 5, "c": 3}
