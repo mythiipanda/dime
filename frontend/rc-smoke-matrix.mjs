@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 import { chromium, devices } from "playwright";
 
 const BASE = process.env.RC_BASE_URL || "http://localhost:3127";
