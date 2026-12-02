@@ -40,3 +40,30 @@ test("cap fixture scenario interactions reprice and explain payroll", async ({ p
   await settle(page);
   await evidenceShot(page, testInfo, "cap-scenario");
 });
+
+for (const width of [1440, 320]) {
+  test(`option toggle accessible action copy is state-aware at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 320 ? 844 : 900 });
+    await installTheme(page, "light");
+    await page.goto("/?tab=cap&fixture=cap");
+    await expect(page.getByText("Jayson Tatum")).toBeVisible();
+    const decline = page.getByRole("button", {
+      name: /player option for Jayson Tatum in 2028-29: mark declined in the scenario/,
+    });
+    await expect(decline).toBeVisible();
+    await settle(page);
+    await evidenceShot(page, testInfo, "option-before");
+    await decline.click();
+    await expect(page.getByRole("button", {
+      name: /player option for Jayson Tatum in 2028-29: clear the decline from the scenario/,
+    })).toBeVisible();
+    await expect(page.getByText(/decline Jayson Tatum/)).toBeVisible();
+    await settle(page);
+    await evidenceShot(page, testInfo, "option-after", width === 320);
+    if (width === 320) {
+      await page.getByText(/Evaluation season 2028-29/).scrollIntoViewIfNeeded();
+      await settle(page);
+      await evidenceShot(page, testInfo, "option-after-scenario", true);
+    }
+  });
+}
