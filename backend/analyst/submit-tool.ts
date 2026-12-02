@@ -318,10 +318,10 @@ export function extractNarratedSubmissionPayload(text: string): unknown | undefi
     const candidates: string[] = [];
     for (const match of text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/g))
         candidates.push(match[1].trim());
-    const arrayStart = text.search(/\[\s*\{\s*"text"\s*:/);
+    const arrayStart = text.search(/\[\s*\[?\s*\{\s*"text"\s*:/);
     if (arrayStart !== -1) {
         const malformed = text.slice(arrayStart).trim();
-        if (/,\s*"artifacts"\s*:/.test(malformed))
+        if (/^\[\s*\{/.test(malformed) && /,\s*"artifacts"\s*:/.test(malformed))
             candidates.unshift(`{"blocks":${malformed}${malformed.endsWith("}") ? "" : "}"}`);
         else if (malformed.endsWith("]"))
             candidates.unshift(`{"blocks":${malformed}}`);
@@ -334,10 +334,9 @@ export function extractNarratedSubmissionPayload(text: string): unknown | undefi
             if (!attempt)
                 continue;
             try {
-                const parsed: unknown = JSON.parse(attempt);
-                const obj = objectValue(parsed);
-                if (obj && Array.isArray(obj.blocks) && obj.blocks.length > 0 && obj.blocks.every(block => typeof objectValue(block)?.text === "string"))
-                    return parsed;
+                const normalized = normalizeNarratedPayload(JSON.parse(attempt));
+                if (normalized !== undefined)
+                    return normalized;
             }
             catch {
             }
@@ -346,14 +345,70 @@ export function extractNarratedSubmissionPayload(text: string): unknown | undefi
     return undefined;
 }
 
+function normalizeNarratedPayload(input: unknown): unknown | undefined {
+    let parsed: unknown = input;
+    while (Array.isArray(parsed) && parsed.length === 1)
+        parsed = parsed[0];
+    const obj = objectValue(parsed);
+    if (obj && Array.isArray(obj.blocks)) {
+        let blocks: unknown = obj.blocks;
+        while (Array.isArray(blocks) && blocks.length === 1 && Array.isArray(blocks[0]))
+            blocks = blocks[0];
+        if (Array.isArray(blocks) && blocks.length > 0 && blocks.every(block => typeof objectValue(block)?.text === "string"))
+            return { ...obj, blocks };
+        return undefined;
+    }
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(block => typeof objectValue(block)?.text === "string"))
+        return { blocks: parsed };
+    return undefined;
+}
+
 export function stripToolCallMarkup(text: string): string {
-    return text
+    return stripSubmissionPayloadJson(text
         .replace(/<function_calls>[\s\S]*?<\/function_calls>/g, "")
         .replace(/<invoke\b[^>]*>[\s\S]*?<\/invoke>/g, "")
         .replace(/<invoke\b[^>]*\/?>/g, "")
-        .replace(/<\/?function_calls>/g, "")
+        .replace(/<\/?function_calls>/g, ""))
         .replace(/\n{3,}/g, "\n\n")
         .trim();
+}
+
+export function stripSubmissionPayloadJson(text: string): string {
+    let out = text;
+    for (;;) {
+        const start = out.search(/\[\s*\[?\s*\{\s*"text"\s*:|\{\s*"blocks"\s*:/);
+        if (start === -1)
+            break;
+        let depth = 0;
+        let end = -1;
+        let inString = false;
+        let escaped = false;
+        for (let i = start; i < out.length; i++) {
+            const ch = out[i];
+            if (inString) {
+                if (escaped)
+                    escaped = false;
+                else if (ch === "\\")
+                    escaped = true;
+                else if (ch === '"')
+                    inString = false;
+                continue;
+            }
+            if (ch === '"')
+                inString = true;
+            else if (ch === "[" || ch === "{")
+                depth += 1;
+            else if (ch === "]" || ch === "}") {
+                depth -= 1;
+                if (depth === 0) {
+                    end = i + 1;
+                    break;
+                }
+            }
+        }
+        out = out.slice(0, start) + (end === -1 ? "" : out.slice(end));
+    }
+    return out;
 }
 
 export function coerceSubmissionInput(input: unknown): unknown {
