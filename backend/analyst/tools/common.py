@@ -29,6 +29,36 @@ def _normalize_or_result(name: str, args: dict[str, Any]) -> tuple[dict[str, Any
         return args, None
 
 
+def _schema_fields(tool: Any) -> set[str] | None:
+    schema = getattr(tool, "args_schema", None)
+    if schema is None:
+        return None
+    fields = getattr(schema, "model_fields", None)
+    if fields is None:
+        fields = getattr(schema, "__fields__", None)
+    if fields is None:
+        return None
+    return set(fields)
+
+
+def _unknown_input_result(tool: Any, name: str,
+                          args: dict[str, Any]) -> dict[str, Any] | None:
+    allowed = _schema_fields(tool)
+    if allowed is None or not isinstance(args, dict):
+        return None
+    unknown = sorted(
+        key for key in args
+        if key not in allowed
+        and not ("players" in allowed and isinstance(key, str)
+                 and key.startswith("player") and key[6:].isdigit()))
+    if not unknown:
+        return None
+    return enrich_error(name, {
+        "tool": name, "ok": False, "rows": [], "columns": [],
+        "error": f"unknown input key(s) for {name}: {', '.join(unknown)}",
+        "reason": "unknown_input_keys"})
+
+
 def _config_module() -> Any:
     return sys.modules.get("analyst.python_tools") or sys.modules.get("python_tools")
 
@@ -160,8 +190,9 @@ async def _bounded_live_call(orig: Any, name: str, args: dict[str, Any]) -> dict
 
     def _worker() -> None:
         try:
+            unknown = _unknown_input_result(orig, name, args)
             normed, miss = _normalize_or_result(name, args)
-            value = miss if miss is not None else orig.invoke(normed)
+            value = unknown or (miss if miss is not None else orig.invoke(normed))
             err = None
         except Exception as error:
             value = None
@@ -190,6 +221,9 @@ async def _bounded_live_call(orig: Any, name: str, args: dict[str, Any]) -> dict
 async def _execute_tool_bounded(tools: dict[str, Any], name: str,
                                 arguments: dict[str, Any]) -> dict[str, Any]:
     def _invoke() -> Any:
+        unknown = _unknown_input_result(tools[name], name, arguments)
+        if unknown is not None:
+            return unknown
         normed, miss = _normalize_or_result(name, arguments)
         if miss is not None:
             return miss
@@ -208,6 +242,9 @@ async def _execute_tool_bounded(tools: dict[str, Any], name: str,
 
 def call_sync(orig: Any, name: str, args: dict[str, Any], include_exc_type: bool = True) -> dict[str, Any]:
     try:
+        unknown = _unknown_input_result(orig, name, args)
+        if unknown is not None:
+            return unknown
         normed, miss = _normalize_or_result(name, args)
         if miss is not None:
             return miss
@@ -226,6 +263,9 @@ def call_async_in_sync(orig: Any, name: str, args: dict[str, Any]) -> dict[str, 
             loop = asyncio.get_running_loop()
         except RuntimeError:
             loop = None
+        unknown = _unknown_input_result(orig, name, args)
+        if unknown is not None:
+            return unknown
         normed, miss = _normalize_or_result(name, args)
         if miss is not None:
             return miss

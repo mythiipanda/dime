@@ -4,16 +4,20 @@ CBA_ARTICLE_VII_SEASONS = ("2023-24", "2024-25", "2025-26", "2026-27")
 NTMLE_CAP_RATE = 0.0912
 BAE_CAP_RATE = 0.0332
 ROOM_EXCEPTION_CAP_RATE = 0.05678
+TRADE_CASH_CAP_RATE = 0.0515
 TMLE_BASE_AMOUNT = 5_000_000
 TMLE_BASE_SEASON = "2023-24"
 CBA_ARTICLE_VII_FORMULA_SOURCE = {
-    "label": "2023 NBA/NBPA Collective Bargaining Agreement, Article VII Sections 2 and 6",
+    "label": "2023 NBA/NBPA Collective Bargaining Agreement, Article VII Sections 2, 6, and 8",
     "url": "https://ak-static.cms.nba.com/wp-content/uploads/sites/4/2024/06/2023-NBA-Collective-Bargaining-Agreement-Final.pdf",
     "exception_rules": {
         "ntmle": "Art. VII §6(e)(1): 9.12% of the Salary Cap",
         "tmle": "Art. VII §6(f)(1): $5 million scaled by Salary Cap growth from 2023-24",
         "bae": "Art. VII §6(d)(1): 3.32% of the Salary Cap",
         "room_exception": "Art. VII §6(g)(1): 5.678% of the Salary Cap",
+    },
+    "transaction_rules": {
+        "trade_cash": "Art. VII §8(a): cash paid and cash received are separate league-year ledgers, each capped at 5.15% of the Salary Cap",
     },
     "published_amounts": "NBA Communications releases publish the cap, tax, apron, non-taxpayer mid-level, taxpayer mid-level, and room exception amounts",
     "bae_amount_basis": "BAE amounts are verified by the Art. VII §6(d)(1) computation at 3.32% of the Salary Cap",
