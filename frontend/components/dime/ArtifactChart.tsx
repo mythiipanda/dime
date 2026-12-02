@@ -1,5 +1,7 @@
 "use client";
 
+import { Download } from "lucide-react";
+
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone } from "@/lib/dime-stream";
@@ -240,7 +242,37 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const dataRows = percentile
     ? data.map(row => [row.label, row.series0Raw as number | null, exactValueText(row.series0Exact as string | number | null | undefined)])
     : data.map(row => [String(row.label), ...series.map((_, i) => row[`series${i}Raw`] as number | null)]);
+  const exportPng = () => {
+    const svg = containerRef.current?.querySelector("svg");
+    if (!svg) return;
+    const clone = svg.cloneNode(true) as SVGElement;
+    const box = svg.getBoundingClientRect();
+    clone.setAttribute("width", String(box.width));
+    clone.setAttribute("height", String(box.height));
+    for (const [name, value] of Object.entries({ ink: "--ink", ink2: "--ink-2", accent: "--accent-ink", surface: "--surface", line: "--line", warn: "--warn", good: "--good" })) {
+      const resolved = getComputedStyle(containerRef.current!).getPropertyValue(value).trim();
+      if (resolved) clone.style.setProperty(value, resolved);
+    }
+    const xml = new XMLSerializer().serializeToString(clone);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = box.width * 2;
+      canvas.height = box.height * 2;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = getComputedStyle(containerRef.current!).getPropertyValue("--surface").trim() || "#000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const link = document.createElement("a");
+      link.href = canvas.toDataURL("image/png");
+      link.download = `${(title || "chart").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
+      link.click();
+    };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
+  };
+
   return <figure ref={containerRef} className="min-w-0 p-4" aria-label={title}>
+    <div className="flex items-start justify-end"><button type="button" className="icon-button -mt-1" aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={exportPng}><Download size={14} aria-hidden="true" /></button></div>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
     <figcaption className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
       {!legendInEndLabels && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}

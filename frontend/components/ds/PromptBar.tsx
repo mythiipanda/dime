@@ -145,7 +145,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
         <div className="composer-actions">
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-              <button type="button" className="composer-model" aria-label="Choose model" disabled={models.length === 0} title={selected?.label ?? "Choose model"}>
+              <button type="button" className="composer-model" aria-label={`${selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")} — choose model`} disabled={models.length === 0} title={selected?.label ?? "Choose model"}>
                 <span className="composer-model-label">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")}</span>
                 <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
               </button>

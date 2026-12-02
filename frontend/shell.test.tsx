@@ -127,7 +127,7 @@ test("Library opens a forked durable artifact from the artifact query with human
 test("PromptBar has a real ellipsis, clean model labels and disabled unavailable models", async () => {
   const html = renderToStaticMarkup(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "gemini:flash", label: "Gemini Flash", available: false }]} model={null} onModelChange={() => {}} onRetry={() => {}} />);
   assert.match(html, /Compare Celtics 5-man lineups/); assert.doesNotMatch(html, /\\u2026/);
-  assert.match(html, /aria-label="Choose model"/);
+  assert.match(html, /choose model/);
   assert.doesNotMatch(html, /<select/);
   assert.match(html, /disabled=""[^>]*aria-label="Send message"/);
 
@@ -136,7 +136,7 @@ test("PromptBar has a real ellipsis, clean model labels and disabled unavailable
   const host = dom.window.document.getElementById("root")!, root = createRoot(host);
   try {
     await act(async () => root.render(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "nvidia:bolt", label: "Nemotron Bolt", available: true }, { id: "gemini:flash", label: "Gemini Flash", available: false }]} model="nvidia:bolt" onModelChange={() => {}} onRetry={() => {}} />));
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Choose model")!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => (button.getAttribute("aria-label") || "").includes("choose model"))!.click());
     const rows = [...document.querySelectorAll("[role=option]")];
     assert.equal(rows.length, 2);
     assert.match(rows[1].textContent!, /Gemini Flash/);

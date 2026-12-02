@@ -55,7 +55,7 @@ function Section({ title, cite, pin, children, wide }: { title: string; cite?: P
   return (
     <section className={`flex min-w-0 flex-col ${wide ? "sm:col-span-2" : ""}`}>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="text-body font-bold text-ink">{title}</h3>
+        <h2 className="text-body font-bold text-ink">{title}</h2>
         <div className="flex items-center gap-2">
           <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} />
           {pin && <PinButton artifact={pin} />}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 
 export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
@@ -67,6 +67,19 @@ export default function ArtifactTable<T extends (string | number | null | number
     window.addEventListener("resize", measureScroll);
     return () => { observer?.disconnect(); window.removeEventListener("resize", measureScroll); };
   }, [measureScroll, columns, rows]);
+  const exportCsv = () => {
+    const escape = (value: string) => /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+    const cellText = (value: unknown) => Array.isArray(value) ? (value as number[]).join(" ") : value == null ? "" : String(value);
+    const lines = [columns.map(col => escape(col.label)).join(",")];
+    for (const row of sorted) lines.push(columns.map((_, i) => escape(cellText(row[i]))).join(","));
+    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "table"}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+
   const scrollColumns = (direction: number) => {
     const region = regionRef.current;
     region?.scrollBy({ left: direction * region.clientWidth * 0.75, behavior: "auto" });
@@ -109,6 +122,9 @@ export default function ArtifactTable<T extends (string | number | null | number
 
   return (
     <div className="relative min-w-0">
+    <div className="flex flex-wrap items-center justify-end gap-1 px-3 pt-2">
+      <Button size="icon" variant="quiet" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}><Download size={14} aria-hidden="true" /></Button>
+    </div>
     {(scroll.left || scroll.right) && <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
       <p id={hintId} className="text-meta text-ink-2">Scroll for all columns</p>
       <div className="flex gap-1">
