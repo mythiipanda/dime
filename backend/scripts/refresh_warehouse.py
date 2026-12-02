@@ -242,6 +242,80 @@ SHRINK_TOLERANCE = {
     "silver_leaders_ft_pct": 0.05,
 }
 
+HISTORICAL_SEASON_TABLES = {
+    "silver_bbref_awards",
+    "silver_bbref_gamelogs_2024_25",
+    "silver_coaches_history",
+    "silver_hist_draft",
+    "silver_hist_gamelogs",
+    "silver_hist_hustle",
+    "silver_hist_lineups",
+    "silver_hist_pbp",
+    "silver_hist_player_seasons",
+    "silver_hist_possessions",
+    "silver_hist_shots",
+    "silver_hist_standings",
+    "silver_hist_team_seasons",
+    "silver_impact",
+    "silver_officials",
+    "silver_playoff_gamelogs",
+}
+
+
+def snapshot_season_counts(warehouse: Path,
+                           tables: set[str] | None = None) -> dict[str, dict[str, int]]:
+    import duckdb
+    tables = tables or HISTORICAL_SEASON_TABLES
+    con = duckdb.connect(str(warehouse), read_only=True)
+    try:
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        out: dict[str, dict[str, int]] = {}
+        for table in sorted(tables & present):
+            cols = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+            if "_season" not in cols:
+                continue
+            rows = con.execute(
+                f'SELECT CAST(_season AS VARCHAR), COUNT(*) FROM "{table}" '
+                "WHERE _season ~ '^[0-9]{4}-[0-9]{2}$' GROUP BY 1"
+            ).fetchall()
+            out[table] = {str(season): int(count) for season, count in rows}
+        return out
+    finally:
+        con.close()
+
+
+def check_historical_season_counts(
+        before: dict[str, dict[str, int]],
+        after: dict[str, dict[str, int]],
+        intentional: dict[str, int] | None = None) -> list[str]:
+    intentional = intentional or {}
+    problems: list[str] = []
+    for table in sorted(before):
+        prior = before[table]
+        current = after.get(table, {})
+        repair_credit = int(intentional.get(table) or 0)
+        for season in sorted(prior):
+            before_n = int(prior[season])
+            after_n = int(current.get(season, 0))
+            if after_n >= before_n:
+                continue
+            loss = before_n - after_n
+            if repair_credit >= loss:
+                repair_credit -= loss
+                print(f"  season-slice gate: {table} {season} carries {loss} "
+                      "documented repair removals")
+                continue
+            unexplained = loss - repair_credit
+            if repair_credit:
+                repair_credit = 0
+            problems.append(
+                f"{table}: {season} rows shrank {before_n} -> {after_n} "
+                f"({unexplained} unexplained after documented repairs) — "
+                "immutable historical season slices must accumulate "
+                "monotonically; aggregate table counts can mask one season's "
+                "loss with another season's growth")
+    return problems
+
 
 def check_counts(before: dict[str, int], after: dict[str, int],
                  allow_shrink: bool,
@@ -651,6 +725,23 @@ UNIQUENESS_PREFER_NONEMPTY = {
     "silver_boxscores_ext": "MINUTES",
 }
 
+PROVENANCE_COLUMNS = ("_season", "_source", "_fetched_at", "_entity")
+
+GAME_IDENTITY_CONTRACTS = {
+    "silver_boxscores": ("GAME_ID", True),
+    "silver_boxscores_ext": ("GAME_ID", True),
+    "silver_team_games": ("Game_ID", True),
+    "silver_player_gamelogs": ("Game_ID", False),
+    "silver_shots": ("GAME_ID", True),
+    "silver_hist_shots": ("game_id", True),
+    "silver_hist_gamelogs": ("game_id", True),
+    "silver_hist_possessions": ("game_id", True),
+    "silver_stints": ("game_id", True),
+    "silver_playoffs": ("GAME_ID", True),
+    "silver_playoff_gamelogs": ("Game_ID", True),
+    "silver_scoreboard": ("GAME_ID", True),
+}
+
 REQUIRED_COLUMNS = {
     "silver_stints": ["poss_home", "poss_away"],
     "silver_player_season": ["PLAYER_ID", "PLAYER", "TEAM", "GP"],
@@ -830,6 +921,82 @@ def check_uniqueness(warehouse: Path) -> list[str]:
             if dupes:
                 problems.append(
                     f"{table}: {dupes} duplicate rows on {key}")
+        return problems
+    finally:
+        con.close()
+
+
+def check_provenance_column_contract(warehouse: Path) -> list[str]:
+    import duckdb
+    con = duckdb.connect(str(warehouse), read_only=True)
+    try:
+        tables = sorted(r[0] for r in con.execute("SHOW TABLES").fetchall()
+                        if r[0].startswith("silver_"))
+        problems: list[str] = []
+        for table in tables:
+            cols = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+            missing = [c for c in PROVENANCE_COLUMNS if c not in cols]
+            if missing:
+                problems.append(
+                    f"{table}: provenance columns missing: {', '.join(missing)} — "
+                    "save_frame/write_unit annotate every silver row, so "
+                    "an absent provenance column means an off-path write")
+        return problems
+    finally:
+        con.close()
+
+
+def check_game_identity_invariants(warehouse: Path) -> list[str]:
+    import duckdb
+    con = duckdb.connect(str(warehouse), read_only=True)
+    try:
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        problems: list[str] = []
+        for table, (id_col, enforce_canonical) in sorted(GAME_IDENTITY_CONTRACTS.items()):
+            if table not in present:
+                continue
+            cols = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+            if id_col not in cols or "_season" not in cols:
+                continue
+            casted = f'CAST("{id_col}" AS VARCHAR)'
+            canonical = (
+                f"(length({casted}) = 10 AND {casted} ~ '^[0-9]+$' AND "
+                f"substring({casted}, 1, 3) IN "
+                "('001','002','003','004','005','006'))"
+            )
+            if enforce_canonical:
+                bad = con.execute(
+                    f'SELECT COUNT(*) FROM "{table}" '
+                    f"WHERE NOT COALESCE({canonical}, FALSE)"
+                ).fetchone()[0]
+                if bad:
+                    examples = [r[0] for r in con.execute(
+                        f'SELECT DISTINCT "{id_col}" FROM "{table}" '
+                        f"WHERE NOT COALESCE({canonical}, FALSE) LIMIT 3"
+                    ).fetchall()]
+                    problems.append(
+                        f"{table}: {bad} rows with non-canonical {id_col} — "
+                        "game-key join vocabulary is the 10-digit nba_api id "
+                        f"with prefix 001-006; examples: {examples}")
+            season_tag = "(_season ~ '^[0-9]{4}-[0-9]{2}$')"
+            season_digits = (
+                "lpad(CAST((TRY_CAST(substring(CAST(_season AS VARCHAR), 1, 4) "
+                "AS INTEGER) % 100) AS VARCHAR), 2, '0')"
+            )
+            mismatched = con.execute(
+                f'SELECT COUNT(*) FROM "{table}" WHERE {canonical} AND {season_tag} '
+                f"AND substring({casted}, 4, 2) != {season_digits}"
+            ).fetchone()[0]
+            if mismatched:
+                examples = con.execute(
+                    f'SELECT DISTINCT "{id_col}", _season FROM "{table}" '
+                    f"WHERE {canonical} AND {season_tag} "
+                    f"AND substring({casted}, 4, 2) != {season_digits} LIMIT 3"
+                ).fetchall()
+                problems.append(
+                    f"{table}: {mismatched} rows whose {id_col} season digits "
+                    "disagree with _season — season filters and game joins "
+                    f"describe different seasons; examples: {examples}")
         return problems
     finally:
         con.close()
@@ -2914,6 +3081,13 @@ def main(argv: list[str] | None = None) -> int:
         if not before:
             print("FAILED: checkpoint carries no baseline counts; cannot continue")
             return 7
+        before_seasons = {
+            str(table): {str(season): int(count) for season, count in seasons.items()}
+            for table, seasons in (checkpoint.get("before_seasons") or {}).items()
+        }
+        if not before_seasons:
+            print("continue-seeded: checkpoint predates season-slice baselines; "
+                  "historical monotonic gate inactive for this continuation")
         args.skip_seed = True
         manifest = {}
     elif args.resume:
@@ -2940,6 +3114,13 @@ def main(argv: list[str] | None = None) -> int:
         if not before:
             print("FAILED: checkpoint carries no baseline counts; cannot resume")
             return 7
+        before_seasons = {
+            str(table): {str(season): int(count) for season, count in seasons.items()}
+            for table, seasons in (checkpoint.get("before_seasons") or {}).items()
+        }
+        if not before_seasons:
+            print("resume: checkpoint predates season-slice baselines; "
+                  "historical monotonic gate inactive for this resumption")
         print(f"resuming: {len(resume_done)} seeders already complete: "
               f"{', '.join(checkpoint.get('completed') or []) or '(none)'}")
         manifest = {}
@@ -2964,12 +3145,14 @@ def main(argv: list[str] | None = None) -> int:
             return 6
         shutil.copy2(warehouse, backup)
         before = snapshot_counts(backup)
+        before_seasons = snapshot_season_counts(backup)
         print(f"baseline: {len(before)} tables, "
               f"{sum(before.values()):,} rows")
         checkpoint = {
             "fingerprint": fingerprint,
             "completed": [],
             "before": before,
+            "before_seasons": before_seasons,
         }
         if not args.dry_run:
             write_checkpoint(work_dir, checkpoint)
@@ -2998,6 +3181,12 @@ def main(argv: list[str] | None = None) -> int:
         ok, problems = check_counts(before, after_counts,
                                   args.allow_shrink,
                                   intentional=intentional)
+        season_slice_problems = check_historical_season_counts(
+            before_seasons, snapshot_season_counts(warehouse),
+            intentional=intentional)
+        if season_slice_problems:
+            ok = False
+            problems.extend(season_slice_problems)
         if not ok:
             shrunk = shrunk_tables(before, after_counts, intentional)
             for line in diff_shrunk_rows(backup, warehouse, shrunk):
@@ -3085,8 +3274,10 @@ def main(argv: list[str] | None = None) -> int:
                   f"{gid['remnant_removed']} remnant rows ledgered")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         reg_problems = check_table_registration(warehouse)
+        contract_problems = (check_provenance_column_contract(warehouse) +
+                             check_game_identity_invariants(warehouse))
         inv_hard, inv_warnings = split_invariant_severity(
-            check_invariants(warehouse) + reg_problems)
+            check_invariants(warehouse) + reg_problems + contract_problems)
         for p in inv_warnings:
             print(f"  invariant WARNING (seeder fix in flight, publish kept): {p}")
         if inv_hard:
