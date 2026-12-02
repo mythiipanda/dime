@@ -168,9 +168,9 @@ export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinkin
   );
 }
 
-export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflowConsumed, onNavigate }: { thread: string; replay: string | null; onRunDone: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void; onNavigate?: (tab: "today" | "workflows") => void }) {
+export function ChatView({ thread, replay, skipHistory, onRunDone, workflowRequest, onWorkflowConsumed, onNavigate }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void; onNavigate?: (tab: "today" | "workflows") => void }) {
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(() => replay ? null : loadWorkflowDraft(thread) ?? (workflowRequest?.thread === thread ? createWorkflowDraft(thread, workflowRequest.text) : null));
-  const chat = useDimeChat({ thread, replay, onRunDone, onSubmit: () => {
+  const chat = useDimeChat({ thread, replay, skipHistory, onRunDone, onSubmit: () => {
     if (!workflowDraft) return;
     clearWorkflowDraft(thread);
     setWorkflowDraft(null);
@@ -244,9 +244,17 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
           {composer}
           <div className="chat-prompts">
             <h2>Start with a real question</h2>
-            <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading || busy} onClick={() => chat.submit(prompt.text)}>
+            <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading || busy} onClick={event => {
+              if (chat.canSubmit) {
+                chat.submit(prompt.text);
+                return;
+              }
+              const surface = event.currentTarget.closest(".chat-empty");
+              changeDraft(prompt.text);
+              surface?.querySelector("textarea")?.focus();
+            }}>
               <span className="min-w-0"><span className="chat-prompt-text">{prompt.text}</span><span className="chat-prompt-detail">{prompt.detail}</span></span>
-              <span className="chat-prompt-action">Ask this</span>
+              <span className="chat-prompt-action">{chat.canSubmit ? "Ask this" : "Use question"}</span>
             </button>)}</div>
           </div>
           <div className="chat-prompts">
