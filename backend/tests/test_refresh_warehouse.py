@@ -1851,9 +1851,8 @@ def test_registration_invariant_flags_unregistered_silver_table(tmp_path):
     con = duckdb.connect(str(db))
     con.execute("CREATE TABLE silver_totally_unregistered_probe (a INT)")
     con.close()
-    problems = rw.check_invariants(db)
-    reg = [p for p in problems if "_SQL_TABLES" in p or "FRESHNESS_RULES" in p]
-    assert any("silver_totally_unregistered_probe" in p for p in reg)
+    problems = rw.check_table_registration(db)
+    assert any("silver_totally_unregistered_probe" in p for p in problems)
 
 
 def test_registration_invariant_quiet_for_registered_tables(tmp_path):
@@ -1861,6 +1860,5 @@ def test_registration_invariant_quiet_for_registered_tables(tmp_path):
     con = duckdb.connect(str(db))
     con.execute("CREATE TABLE silver_standings (a INT)")
     con.close()
-    problems = rw.check_invariants(db)
-    reg = [p for p in problems if "_SQL_TABLES" in p or "FRESHNESS_RULES" in p]
-    assert not any("silver_standings" in p for p in reg)
+    problems = rw.check_table_registration(db)
+    assert not any("silver_standings" in p for p in problems)
