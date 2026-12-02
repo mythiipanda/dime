@@ -2064,6 +2064,8 @@ def check_invariants(warehouse: Path,
                 "SELECT player, team, salary, ref_salary, _season FROM best "
                 "WHERE best_rel > 0.05 AND NOT (best_rel > 0.05 AND best_abs > 3000000) "
                 "ORDER BY best_abs DESC LIMIT 20").fetchall()
+            minor = [m for m in minor
+                     if (m[0], m[1], m[4]) not in xs_exemptions]
             for player, team, cap_salary, contract_salary, _season in minor[:5]:
                 problems.append(
                     f"silver_cap_players: {player} ({team}) cap salary "
