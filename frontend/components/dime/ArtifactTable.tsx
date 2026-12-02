@@ -4,9 +4,38 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 
-export type ArtifactColumn = { key: string; label: string; numeric?: boolean };
+export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
 
-export default function ArtifactTable<T extends (string | number | null)[]>({
+function Sparkline({ values }: { values: number[] }) {
+  if (!Array.isArray(values) || values.length < 2) return <span aria-label="Not available" className="text-ink-3">-</span>;
+  const width = 64;
+  const height = 16;
+  const pad = 1.5;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const step = (width - pad * 2) / (values.length - 1);
+  const points = values.map((value, index) => {
+    const x = pad + index * step;
+    const y = height - pad - ((value - min) / span) * (height - pad * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const last = values[values.length - 1];
+  const endX = pad + (values.length - 1) * step;
+  const endY = height - pad - ((last - min) / span) * (height - pad * 2);
+  const label = `${values.length}-point trend, latest ${Number.isInteger(last) ? last : last.toFixed(1)}, range ${Number.isInteger(min) ? min : min.toFixed(1)} to ${Number.isInteger(max) ? max : max.toFixed(1)}`;
+  return (
+    <span className="inline-flex items-center gap-1.5 align-middle">
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} className="shrink-0">
+        <polyline points={points.join(" ")} fill="none" stroke="var(--ink-2)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
+        <circle cx={endX} cy={endY} r={2} fill="var(--ink)" />
+      </svg>
+      <span className="text-meta tabular-nums text-ink-3">{Number.isInteger(last) ? last : last.toFixed(1)}</span>
+    </span>
+  );
+}
+
+export default function ArtifactTable<T extends (string | number | null | number[])[]>({
   columns,
   rows,
   renderCell,
@@ -71,8 +100,12 @@ export default function ArtifactTable<T extends (string | number | null)[]>({
         : { col: i, dir: columns[i].numeric ? -1 : 1 }
     );
 
-  const cell = (row: T, i: number): ReactNode =>
-    renderCell ? renderCell(row, i) : row[i] == null || row[i] === "" ? <span aria-label="Not available" className="text-ink-3">-</span> : String(row[i]);
+  const cell = (row: T, i: number): ReactNode => {
+    if (renderCell) return renderCell(row, i);
+    const value = row[i];
+    if (columns[i]?.sparkline && Array.isArray(value)) return <Sparkline values={value as number[]} />;
+    return value == null || value === "" ? <span aria-label="Not available" className="text-ink-3">-</span> : String(value);
+  };
 
   return (
     <div className="relative min-w-0">
