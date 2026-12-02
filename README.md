@@ -83,6 +83,11 @@ See the [current architecture](ARCHITECTURE.md),
 
 Prerequisites: Node 22.19+, Python 3.12, and [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh`).
 
+For the stable beta, clone the tagged release rather than the moving
+branches: `git clone --branch v1.0-beta --depth 1 https://github.com/mythiipanda/dime.git`
+(the tag lands with the beta release this week — until then the
+default clone tracks the stable main branch).
+
 The warehouse lives in the private Hugging Face dataset `mythiix/dime-warehouse`.
 Export `HF_TOKEN` with a token that has read access to it before fetching;
 without one the fetch fails with a 401.
