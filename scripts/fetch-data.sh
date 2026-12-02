@@ -9,9 +9,15 @@ mkdir -p backend/data
 base="https://huggingface.co/datasets/${DATASET}/resolve/${REVISION}"
 hf_curl() {
   if [ -n "${HF_TOKEN:-}" ]; then
-    curl -fL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" "$@"
+    curl -fL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" "$@" || {
+      echo "fetch-data: download failed. If this was a 401/403, your HF_TOKEN is missing or lacks read access to ${DATASET}." >&2
+      exit 1
+    }
   else
-    curl -fL --retry 3 "$@"
+    curl -fL --retry 3 "$@" || {
+      echo "fetch-data: download failed. ${DATASET} is private — export HF_TOKEN with a read-access token first (see README Quickstart)." >&2
+      exit 1
+    }
   fi
 }
 hf_curl -o "$TMP/warehouse.duckdb.sha256" "${base}/warehouse.duckdb.sha256"
