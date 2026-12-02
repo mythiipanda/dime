@@ -5,13 +5,15 @@ import { Button } from "@/components/ds/Button";
 import { PageHeader, Panel } from "@/components/ds/Panel";
 import { TextField } from "@/components/ds/TextField";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
+import ScenarioStepResult from "@/components/dime/ScenarioStepResult";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
-import { mintObject, pinShare, shareLink, updateObject, fetchOwnedObject, readTokenFor } from "@/lib/objects-client";
+import { pinShare, shareLink, fetchOwnedObject, readTokenFor } from "@/lib/objects-client";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { mintGroupId, pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
-import { formatMoney, type ProjectionSeason } from "@/lib/planner";
+import { formatMoney } from "@/lib/planner";
 import { initialTeamParam } from "@/lib/open-in-view";
-import { scenarioUnitCount, simulateScenario, splitNames, thresholdDelta, validScenarioPayload, type ScenarioSimulation, type SimulationStep } from "@/lib/scenario-simulator";
+import { scenarioUnitCount, simulateScenario, splitNames, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
+import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 
 const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
 const BASE_SEASON = "2026-27";
@@ -30,64 +32,6 @@ function describeMove(move: ScenarioMove): string {
   return `${move.kind} ${move.player ?? move.label ?? ""}`.trim();
 }
 
-function errorText(error: string | { move: string; error: string }): string {
-  return typeof error === "string" ? error : `${error.move}: ${error.error}`;
-}
-
-function deltaText(value: number | null): string {
-  if (value == null) return "unavailable";
-  return value >= 0 ? `${formatMoney(value)} below` : `${formatMoney(Math.abs(value))} over`;
-}
-
-function SeasonLedger({ season }: { season: ProjectionSeason }) {
-  const lines = season.lines;
-  return <div className="rounded-[10px] bg-inset p-3 shadow-hairline">
-    <div className="flex items-baseline justify-between gap-2">
-      <p className="text-meta font-bold text-ink">{season.season}</p>
-      <p className="text-meta text-ink-3">{season.lines_projected ? "projected lines" : "official lines"}</p>
-    </div>
-    <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-meta">
-      <dt className="text-ink-3">Payroll</dt><dd className="text-right font-bold text-ink">{formatMoney(season.pay_after)}</dd>
-      <dt className="text-ink-3">Cap room</dt><dd className={`text-right font-bold ${(season.cap_room ?? 0) < 0 ? "text-red" : "text-ink"}`}>{season.cap_room == null ? "unavailable" : season.cap_room < 0 ? `${formatMoney(Math.abs(season.cap_room))} over` : formatMoney(season.cap_room)}</dd>
-      <dt className="text-ink-3">Luxury tax line</dt><dd className={`text-right font-bold ${thresholdDelta(season.pay_after, lines?.tax) != null && thresholdDelta(season.pay_after, lines?.tax)! < 0 ? "text-red" : "text-ink"}`}>{deltaText(thresholdDelta(season.pay_after, lines?.tax))}</dd>
-      <dt className="text-ink-3">First apron</dt><dd className={`text-right font-bold ${thresholdDelta(season.pay_after, lines?.apron1) != null && thresholdDelta(season.pay_after, lines?.apron1)! < 0 ? "text-red" : "text-ink"}`}>{deltaText(thresholdDelta(season.pay_after, lines?.apron1))}</dd>
-      <dt className="text-ink-3">Second apron</dt><dd className={`text-right font-bold ${thresholdDelta(season.pay_after, lines?.apron2) != null && thresholdDelta(season.pay_after, lines?.apron2)! < 0 ? "text-red" : "text-ink"}`}>{deltaText(thresholdDelta(season.pay_after, lines?.apron2))}</dd>
-      <dt className="text-ink-3">Roster slots</dt><dd className="text-right font-bold text-ink">{season.roster_after}</dd>
-    </dl>
-    {season.hard_cap && <p className="mt-2 text-meta font-bold text-orange">Hard-capped at the {season.hard_cap.replace(/_/g, " ")}</p>}
-    {season.hard_cap_violation && <p className="mt-1 text-meta leading-[1.45] text-red">{season.hard_cap_violation}</p>}
-    {season.roster_issues.map(issue => <p key={issue} className="mt-1 text-meta leading-[1.45] text-red">{issue}</p>)}
-  </div>;
-}
-
-function StepResult({ step }: { step: SimulationStep }) {
-  const validationErrors = step.validation?.errors?.map(errorText) ?? [];
-  const projectionErrors = step.projection?.errors?.map(error => `${error.move}: ${error.error}`) ?? [];
-  const errors = [...validationErrors, ...projectionErrors];
-  const illegal = Boolean(step.validation?.includes_illegal_moves || step.validation?.hard_cap_triggers?.some(trigger => trigger.status === "prohibited"));
-  return <article className="rounded-[12px] border border-line bg-surface p-3 shadow-hairline">
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div>
-        <p className="text-meta text-ink-3">Move {step.index + 1} · {step.kind}</p>
-        <h3 className="mt-0.5 text-body font-bold text-ink">{step.label}</h3>
-      </div>
-      <span className={`rounded px-2 py-1 text-meta font-bold ${illegal || errors.length ? "bg-red/10 text-red" : "bg-green-tint text-green"}`}>{illegal || errors.length ? "needs attention" : "evaluated"}</span>
-    </div>
-    {step.notes.map(note => <p key={note} className="mt-2 text-meta leading-[1.45] text-ink-3">{note}</p>)}
-    {errors.map(error => <p key={error} role="alert" className="mt-2 rounded-[8px] bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{error}</p>)}
-    {step.validation?.restrictions?.filter(restriction => restriction.status !== "not triggered").map(restriction => <p key={`${restriction.threshold}-${restriction.rule}`} className="mt-2 text-meta leading-[1.45] text-orange">{restriction.threshold}: {restriction.rule}</p>)}
-    {step.trade_legality && <div className="mt-3 rounded-[8px] bg-inset p-2">
-      <p className="text-meta font-bold text-ink-2">Two-team trade legality</p>
-      {step.trade_legality.error && <p className="mt-1 text-meta text-red">{step.trade_legality.error}</p>}
-      <div className="mt-1 space-y-1">
-        {(step.trade_legality.rows ?? []).map(row => <p key={row.team} className="text-meta text-ink-2">{row.team}: {row.matching_ok ? "salary matching passes" : "salary matching fails"}{row.hard_cap ? ` · hard-capped at ${row.hard_cap}` : ""}{(row.issues ?? []).length ? ` · ${row.issues?.join("; ")}` : ""}</p>)}
-      </div>
-    </div>}
-    {step.projection ? <div className="mt-3 grid gap-2 lg:grid-cols-3">{step.projection.seasons.map(season => <SeasonLedger key={season.season} season={season} />)}</div> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
-    {step.projection?.warnings?.map(warning => <p key={warning} className="mt-2 text-meta leading-[1.45] text-orange">{warning}</p>)}
-  </article>;
-}
-
 export default function ScenarioSimulatorView() {
   const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
   const [moves, setMoves] = useState<ScenarioMove[]>([]);
@@ -99,6 +43,7 @@ export default function ScenarioSimulatorView() {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [share, setShare] = useState<ShareState>({ phase: "idle" });
   const [objectId, setObjectId] = useState<string | null>(null);
+  const [evaluationDate, setEvaluationDate] = useState("");
   const [moveType, setMoveType] = useState<MoveType>("trade");
   const [formError, setFormError] = useState<string | null>(null);
   const [partner, setPartner] = useState(() => team === "DEN" ? "ATL" : "DEN");
@@ -110,8 +55,9 @@ export default function ScenarioSimulatorView() {
   const [exception, setException] = useState<string>("cap_room");
   const [service, setService] = useState("4");
   const [stretch, setStretch] = useState(false);
-  const objectRef = useRef<{ objectId: string; readToken: string | null } | null>(null);
+  const [writer] = useState(() => new ScenarioWorkspaceWriter());
   const simulationSeq = useRef(0);
+  const saveSeq = useRef(0);
   const unitCount = useMemo(() => scenarioUnitCount(moves), [moves]);
 
   useEffect(() => {
@@ -128,11 +74,12 @@ export default function ScenarioSimulatorView() {
         setHydrated(true);
         return;
       }
-      objectRef.current = { objectId: object.object_id, readToken: object.read_token ?? readTokenFor(object.object_id) };
+      writer.adopt({ objectId: object.object_id, readToken: object.read_token ?? readTokenFor(object.object_id) });
       setObjectId(object.object_id);
       setTeam(object.payload.team);
       setMoves(object.payload.moves);
       setGroups(object.payload.groups ?? {});
+      setEvaluationDate(object.payload.evaluation_date ?? "");
       setHydrated(true);
     });
     return () => { cancelled = true; };
@@ -148,43 +95,28 @@ export default function ScenarioSimulatorView() {
   useEffect(() => {
     if (!hydrated) return;
     const timer = window.setTimeout(() => {
-      if (!moves.length) {
-        if (objectRef.current) {
-          const stale = objectRef.current.objectId;
-          objectRef.current = null;
-          setObjectId(null);
-          void updateObject(stale, { archived: true });
-          const url = new URL(window.location.href);
-          url.searchParams.delete("object");
-          window.history.replaceState(null, "", url);
-        }
+      const payload = { team, season: BASE_SEASON, moves, groups, surface: "scenario_simulator" as const, ...(evaluationDate ? { evaluation_date: evaluationDate } : {}) };
+      if (!moves.length && !writer.peek()) {
         setSaveState("idle");
         return;
       }
+      const seq = ++saveSeq.current;
       setSaveState("saving");
-      const payload = { team, season: BASE_SEASON, moves, groups, surface: "scenario_simulator" as const };
-      const write = async () => {
-        if (objectRef.current) {
-          const ok = await updateObject(objectRef.current.objectId, { payload });
-          if (!ok) throw new Error("save failed");
-          return objectRef.current;
-        }
-        const created = await mintObject("cap_scenario", `${team} multi-move scenario · ${BASE_SEASON}`, payload);
-        return { objectId: created.object_id, readToken: created.read_token };
-      };
-      void write().then(saved => {
-        objectRef.current = saved;
-        setObjectId(saved.objectId);
-        setSaveState("saved");
+      void writer.write(payload).then(() => {
+        if (seq !== saveSeq.current) return;
+        const saved = writer.peek();
+        setObjectId(saved?.objectId ?? null);
+        setSaveState(saved ? "saved" : "idle");
         const url = new URL(window.location.href);
-        if (url.searchParams.get("object") !== saved.objectId) {
-          url.searchParams.set("object", saved.objectId);
-          window.history.replaceState(null, "", url);
-        }
-      }).catch(() => setSaveState("error"));
+        if (saved) url.searchParams.set("object", saved.objectId);
+        else url.searchParams.delete("object");
+        window.history.replaceState(null, "", url);
+      }).catch(() => {
+        if (seq === saveSeq.current) setSaveState("error");
+      });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [hydrated, moves, groups, team]);
+  }, [hydrated, moves, groups, team, evaluationDate, writer]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -196,14 +128,14 @@ export default function ScenarioSimulatorView() {
     const seq = ++simulationSeq.current;
     setSimulationState("loading");
     const timer = window.setTimeout(() => {
-      void simulateScenario({ team, season: BASE_SEASON, moves, groups, surface: "scenario_simulator" }).then(result => {
+      void simulateScenario({ team, season: BASE_SEASON, moves, groups, surface: "scenario_simulator", ...(evaluationDate ? { evaluation_date: evaluationDate } : {}) }).then(result => {
         if (seq !== simulationSeq.current) return;
         setSimulation(result);
         setSimulationState(result ? "idle" : "error");
       });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [hydrated, team, moves, groups]);
+  }, [hydrated, team, moves, groups, evaluationDate]);
 
   function changeTeam(nextTeam: string) {
     setTeam(nextTeam);
@@ -261,7 +193,7 @@ export default function ScenarioSimulatorView() {
   }
 
   function makeShare() {
-    const current = objectRef.current;
+    const current = writer.peek();
     if (!current?.objectId || !current.readToken || share.phase === "working") return;
     setShare({ phase: "working" });
     void pinShare(current.objectId).then(ok => {
@@ -271,6 +203,7 @@ export default function ScenarioSimulatorView() {
   }
 
   const canAdd = unitCount < 3;
+  const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
     <PageHeader eyebrow="Front office" title="Multi-move scenario simulator" description="Chain a trade, signing, extension, or waiver and inspect the roster, cap, luxury-tax line, and apron position after every ordered step." actions={<div className="flex items-center gap-2"><span className="text-meta text-ink-3">{saveState === "saving" ? "Saving workspace…" : saveState === "saved" ? "Workspace saved" : saveState === "error" ? "Save failed" : objectId ? "Workspace ready" : "Workspace appears after the first move"}</span><Button variant="accent" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Pinning…" : "Share"}</Button></div>} />
     {loadError && <p role="alert" className="mb-3 rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
@@ -281,6 +214,7 @@ export default function ScenarioSimulatorView() {
         <Panel title="Build the sequence" description="At most three transactions. Grouped trade legs remain atomic when reordered or removed.">
           <div className="space-y-3">
             <label className="block text-meta font-bold text-ink-2">Team<select className="ds-field mt-1 w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
+            <div><label className="block text-meta font-bold text-ink-2">Evaluation date <span className="font-normal text-ink-3">optional</span><TextField className="mt-1 w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} aria-describedby="scenario-evaluation-date-hint" /></label><p id="scenario-evaluation-date-hint" className="mt-1 text-meta leading-[1.45] text-ink-3">Blank uses the current league date. Timing affects signings, aggregation windows, and trade restrictions.</p></div>
             <label className="block text-meta font-bold text-ink-2">Move type<select className="ds-field mt-1 w-full" value={moveType} onChange={event => setMoveType(event.target.value as MoveType)}><option value="trade">Trade</option><option value="signing">Free-agent signing</option><option value="extension">Extension</option><option value="waive">Waive</option></select></label>
             {moveType === "trade" && <div className="space-y-3">
               <label className="block text-meta font-bold text-ink-2">Partner<select className="ds-field mt-1 w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>
@@ -310,8 +244,8 @@ export default function ScenarioSimulatorView() {
         {simulationState === "error" && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {!moves.length && <Panel title="Live evaluation" description="Honest results appear here after each transaction."><p className="text-meta leading-[1.5] text-ink-3">Invalid sequences, hard-cap and apron restrictions, roster overflow, unavailable salary lines, and incomplete trade constructions are shown instead of hidden.</p></Panel>}
-        {simulation?.steps.map(step => <StepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
-        {simulation?.disclosures?.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{simulation.disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
+        {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
+        {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
     </div>
   </div>;

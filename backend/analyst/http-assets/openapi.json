@@ -4368,13 +4368,32 @@
                 ],
                 "properties": {
                   "team": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 12
                   },
                   "season": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 12
+                  },
+                  "basis": {
+                    "type": "object",
+                    "properties": {
+                      "warehouse_revision": {
+                        "type": "string",
+                        "maxLength": 60
+                      },
+                      "evaluated_at": {
+                        "type": "string",
+                        "maxLength": 40
+                      }
+                    },
+                    "additionalProperties": false
                   },
                   "waiver_date": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 16
                   },
                   "evaluation_date": {
                     "type": "string",
@@ -4404,6 +4423,13 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "surface": {
+                    "type": "string",
+                    "enum": [
+                      "scenario_simulator"
+                    ],
+                    "description": "Marks a cap-scenario object as belonging to the multi-move simulator workspace."
                   },
                   "moves": {
                     "type": "array",
@@ -4454,6 +4480,48 @@
                         },
                         "years_of_service": {
                           "type": "number"
+                        },
+                        "protection_schedule": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "number"
+                          }
+                        },
+                        "subsequent_compensation": {
+                          "type": "number"
+                        },
+                        "subsequent_compensation_by_season": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "number"
+                          }
+                        },
+                        "subsequent_contract_years": {
+                          "type": "number"
+                        },
+                        "years_of_service_at_termination": {
+                          "type": "number"
+                        },
+                        "termination_season": {
+                          "type": "string"
+                        },
+                        "extension_type": {
+                          "type": "string"
+                        },
+                        "higher_max_criteria_met": {
+                          "type": "boolean"
+                        },
+                        "max_percentage": {
+                          "type": "number"
+                        },
+                        "waiver_date": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string"
+                        },
+                        "original_contract_end": {
+                          "type": "string"
                         },
                         "prior_salary": {
                           "type": "number"
@@ -4511,11 +4579,13 @@
                   },
                   "groups": {
                     "type": "object",
+                    "maxProperties": 20,
                     "additionalProperties": {
                       "type": "object",
                       "properties": {
                         "partner": {
-                          "type": "string"
+                          "type": "string",
+                          "maxLength": 120
                         },
                         "verdict": {
                           "type": [
@@ -4524,18 +4594,48 @@
                           ]
                         },
                         "evaluated_at": {
-                          "type": "string"
+                          "type": "string",
+                          "maxLength": 40
                         }
                       },
                       "additionalProperties": false
                     }
                   },
-                  "surface": {
-                    "type": "string",
-                    "enum": [
-                      "scenario_simulator"
-                    ],
-                    "description": "Marks a cap-scenario object as belonging to the multi-move simulator workspace."
+                  "tpes": {
+                    "type": "array",
+                    "maxItems": 30,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "team",
+                        "amount"
+                      ],
+                      "properties": {
+                        "team": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 4
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "kind": {
+                          "type": "string",
+                          "maxLength": 24
+                        },
+                        "origin_year": {
+                          "type": "integer",
+                          "minimum": 2000,
+                          "maximum": 2100
+                        },
+                        "exactness": {
+                          "type": "string",
+                          "maxLength": 32
+                        }
+                      },
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "additionalProperties": false
