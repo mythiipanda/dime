@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { CheckCircle2, ChevronDown, CircleAlert, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ToolState } from "@/lib/dime-stream";
@@ -17,10 +17,24 @@ function StatusIcon({ status }: { status: ToolState["status"] }) {
   return <CircleAlert aria-hidden="true" className="size-3.5" />;
 }
 
-export function ToolChips({ tools, thinking = [], busy = false }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean }) {
+function elapsedClock(startedAt: number, now: number): string {
+  const total = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; startedAt?: number }) {
   const [expanded, setExpanded] = useState(busy);
+  const [now, setNow] = useState(() => Date.now());
   const panelId = useId();
+  useEffect(() => {
+    if (!busy || startedAt == null) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [busy, startedAt]);
   if (!busy && tools.length === 0) return null;
+  const elapsedSeconds = busy && startedAt != null ? Math.floor((now - startedAt) / 1000) : 0;
   const running = tools.filter(tool => tool.status === "running").length;
   const errors = tools.filter(tool => tool.status === "fail").length;
   const active = tools.find(tool => tool.status === "running");
@@ -37,9 +51,11 @@ export function ToolChips({ tools, thinking = [], busy = false }: { tools: ToolS
       <button type="button" className="tool-chips-summary" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(value => !value)}>
         <span className={cn("tool-chips-live", busy && "is-running")} aria-hidden="true" />
         <span className="tool-chips-title">{summary}</span>
+        {busy && startedAt != null && <span className="tool-chips-elapsed tabular-nums">{elapsedClock(startedAt, now)}</span>}
         {busy && <span className="sr-only" role="status">Tool activity is in progress</span>}
         <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform duration-150", expanded && "rotate-180")} />
       </button>
+      {busy && elapsedSeconds >= 60 && <p className="tool-chips-hint">Deep questions can take a few minutes.</p>}
       {expanded && (
         <div id={panelId} className="tool-chips-panel" role="region" aria-label="Tool details" tabIndex={0} onKeyDown={event => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
