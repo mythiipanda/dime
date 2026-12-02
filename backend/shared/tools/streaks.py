@@ -59,12 +59,6 @@ def _value_for(stat_key: str) -> Callable[[dict], Any]:
         return lambda r: _dd_count(r)
     return lambda r: _num(r.get(stat_key))
 
-def _parse_player_date(s: object) -> _dt.date | None:
-    try:
-        return _dt.datetime.strptime(str(s or "").strip(), "%b %d, %Y").date()
-    except (TypeError, ValueError):
-        return None
-
 def _parse_team_date(s: object) -> _dt.date | None:
     try:
         return _dt.datetime.strptime(str(s or "").strip(), "%Y-%m-%d").date()
@@ -145,7 +139,8 @@ def _load_player_games(season: str) -> tuple[list[dict], dict]:
         if "silver_player_gamelogs" not in tables:
             return [], {"error": "player gamelogs empty"}
         rows = con.execute(
-            "SELECT Player_ID, GAME_DATE, PTS, REB, AST, STL, BLK, FG3M"
+            "SELECT Player_ID, CAST(try_strptime(GAME_DATE, '%b %d, %Y') AS DATE),"
+            " PTS, REB, AST, STL, BLK, FG3M"
             " FROM silver_player_gamelogs WHERE _season = ?"
             " AND " + canonical_gamelog_sql() +
             " ORDER BY Player_ID, GAME_DATE",
@@ -154,8 +149,7 @@ def _load_player_games(season: str) -> tuple[list[dict], dict]:
     finally:
         con.close()
     games = []
-    for pid, gdate, pts, reb, ast, stl, blk, fg3m in rows:
-        d = _parse_player_date(gdate)
+    for pid, d, pts, reb, ast, stl, blk, fg3m in rows:
         if d is None:
             continue
         games.append({
