@@ -1,6 +1,6 @@
 import type { ScenarioMove } from "./capsheet-fixture";
 import type { MoveGroupsMap } from "./move-groups";
-import { mintObject, updateObject, fetchOwnedObject, pinShare, readTokenFor, shareLink } from "./objects-client";
+import { mintObject, updateObjectDetailed, fetchOwnedObject, pinShare, readTokenFor, shareLink } from "./objects-client";
 import { BACKEND } from "./chat";
 
 const mappingKey = (team: string, season: string) => `dime_cap_draft:${team}:${season}`;
@@ -55,8 +55,11 @@ export async function syncCapDraft(team: string, season: string, moves: Scenario
   const existing = draftMapping(team, season);
   if (moves.length === 0) {
     if (existing) {
-      const archived = await updateObject(existing, { archived: true });
-      if (!archived) return false;
+      const archived = await updateObjectDetailed(existing, { archived: true });
+      if (!archived.ok) {
+        if (archived.permanent) clearMapping(team, season, existing);
+        return false;
+      }
       clearMapping(team, season, existing);
     }
     return true;
@@ -65,12 +68,13 @@ export async function syncCapDraft(team: string, season: string, moves: Scenario
   const basis = revision ? { warehouse_revision: revision, evaluated_at: new Date().toISOString() } : undefined;
   const payload = payloadFor(team, season, moves, groups, basis);
   if (existing) {
-    const updated = await updateObject(existing, { payload });
-    if (updated) {
+    const updated = await updateObjectDetailed(existing, { payload });
+    if (updated.ok) {
       retainMapping(team, season, existing);
       return true;
     }
-    return false;
+    if (!updated.permanent) return false;
+    clearMapping(team, season, existing);
   }
   try {
     const minted = await mintObject("cap_scenario", `${team} working scenario · ${season}`, payload);
