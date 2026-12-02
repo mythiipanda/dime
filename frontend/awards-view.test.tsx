@@ -15,8 +15,8 @@ const awardsPayload = {
       candidates: [
         {
           rank: 1,
-          player: "Current Alpha",
-          team: "BOS",
+          player: "Giannis Antetokounmpo",
+          team: "MIL",
           score: 1.42,
           drivers: [
             { stat: "team win%", value: 0.78, z: 1.4 },
@@ -65,6 +65,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.match(text, /62\.0 ts%/);
     assert.match(text, /team win% at 78\.0/);
     assert.doesNotMatch(text, /0\.78 team win%/);
+    const playerLine = host.querySelector<HTMLElement>("[title='Giannis Antetokounmpo · MIL']");
+    assert.ok(playerLine);
+    assert.equal(playerLine.classList.contains("truncate"), false);
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
