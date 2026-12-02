@@ -228,7 +228,10 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
           <div className="composer-dock">{composer}<p className="mt-2 text-center text-meta text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
         </div>
         {hoistLarge && <aside className="artifact-rail" aria-label="Artifacts">
-          <StreamArtifacts artifacts={railArtifacts} />
+          {chat.messages.map((message, index) => message.role === "assistant" && message.artifacts.some(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind)) ? (
+            <StreamArtifacts key={index} artifacts={message.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
+          ) : null)}
+          {chat.live && <StreamArtifacts artifacts={chat.live.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} shareContext={chat.live.carry?.runId ? { run_id: chat.live.carry.runId, thread } : undefined} />}
         </aside>}
       </div>
     </>}
