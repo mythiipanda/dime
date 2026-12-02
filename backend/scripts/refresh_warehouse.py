@@ -1278,6 +1278,25 @@ def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
             problems.append(
                 f"silver_hist_pbp: only {n} rows for {season} "
                 "(full seasons carry 600k+) — partial season ingest")
+        if "game_id" in {r[0] for r in con.execute('DESCRIBE "silver_hist_pbp"').fetchall()}:
+            implied = (
+                "('20' || SUBSTRING(game_id, 4, 2) || '-' || "
+                "LPAD(CAST((CAST(SUBSTRING(game_id, 4, 2) AS INTEGER) + 1) % 100 "
+                "AS VARCHAR), 2, '0'))"
+            )
+            mistagged = con.execute(
+                f'SELECT COUNT(*) FROM "silver_hist_pbp" '
+                "WHERE game_id IS NOT NULL "
+                "AND LENGTH(CAST(game_id AS VARCHAR)) >= 5 "
+                "AND SUBSTRING(game_id, 1, 3) IN ('001','002','003','004','005','006') "
+                f"AND _season != {implied}"
+            ).fetchone()[0]
+            if mistagged:
+                problems.append(
+                    f"silver_hist_pbp: {mistagged} rows whose _season "
+                    "disagrees with the season encoded in game_id — "
+                    "off-by-one seeder mistag regression; the retag migration "
+                    "must run before validation")
     if "silver_playtypes" in present and completed and \
             "_season" in {r[0] for r in con.execute('DESCRIBE "silver_playtypes"').fetchall()}:
         row = con.execute(
