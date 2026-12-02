@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   DimeStream,
   deriveArtifacts,
@@ -13,6 +14,7 @@ import {
   provenanceSource,
   reduceBackendEvent,
   thinkingLabelFor,
+  TOOL_NARRATION,
   toolLabelFor,
   verificationDisclosure,
   type DimeArtifact,
@@ -38,6 +40,24 @@ test("unknown tool names fall back to a generic label", () => {
   assert.equal(toolLabelFor("mystery_capability"), "Running a tool");
   assert.equal(toolLabelFor(undefined), "Running a tool");
   assert.equal(toolLabelFor("mystery_capability", "ok"), "Ran a tool");
+});
+
+test("every cataloged analyst tool maps to a specific honest label", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../../backend/analyst/tools/manifest.json", import.meta.url), "utf8")) as { tools: { name: string }[] };
+  const shared = ["codemode", "compile_report", "load_skill", "read_source", "run_status", "submit_answer", "verify_answer_numbers"];
+  const names = [...manifest.tools.map(tool => tool.name), ...shared];
+  assert.equal(new Set(names).size, names.length);
+  for (const name of names) {
+    const narration = TOOL_NARRATION[name];
+    assert.ok(narration, name);
+    for (const status of ["running", "ok"] as const) {
+      const label = toolLabelFor(name, status);
+      assert.notEqual(label, toolLabelFor("mystery_capability", status), name);
+      assert.ok(!label.includes("_"), label);
+      assert.ok(!/^[a-z][a-z0-9_]+$/.test(label), label);
+    }
+    assert.notEqual(narration.running, narration.done, name);
+  }
 });
 
 test("tool narration switches to past tense once the tool finishes", () => {
