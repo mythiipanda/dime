@@ -86,6 +86,10 @@ export const generativeFixtures: DimeArtifact[] = [
 
 export const generativeEvents: [string, unknown][] = [
   ["status", { text: "Reading illustrative source rows" }],
+  ["tool_call", { event_id: "fx-t0", name: "warehouse_schema" }],
+  ["tool_result", { event_id: "fx-t0", name: "warehouse_schema", status: "ok", ms: 42 }],
+  ["tool_call", { event_id: "fx-t0py", name: "run_python" }],
+  ["tool_result", { event_id: "fx-t0py", name: "run_python", status: "ok", rows: 12, ms: 122 }],
   ["tool_call", { event_id: "fx-t1", name: "get_leaders", data: { stat: "pts" } }],
   ["tool_call", { event_id: "fx-t2", name: "sql_exec", data: { sql: "select …" } }],
   ["tool_result", { event_id: "fx-t1", name: "get_leaders", status: "ok", rows: 48, ms: 210 }],
