@@ -379,7 +379,8 @@ test("shared artifact renders body, provenance, evidence and capture honesty rea
     assert.match(text, /silver_salaries/);
     assert.match(text, /no longer resolvable/);
     assert.match(text, /capture-time snapshot/);
-    assert.match(text, /Fork this artifact/);
+    assert.doesNotMatch(text, /Fork this artifact/);
+    assert.match(text, /Open in Dime/);
     assert.ok(!text.includes("sql_exec"), text);
     assert.ok(!text.includes("r1"), text);
     assert.equal(mounted.host.querySelectorAll("input, select, textarea").length, 0);
@@ -389,7 +390,7 @@ test("shared artifact renders body, provenance, evidence and capture honesty rea
   }
 });
 
-test("shared shot chart preserves zone accuracy metadata and fork affordance", async () => {
+test("shared shot chart preserves zone accuracy metadata without a fork affordance the backend rejects", async () => {
   const { SharedArtifactView } = await import("./components/dime/views/SharedScenarioView");
   const shotArtifact = {
     ...artifactShared,
@@ -413,7 +414,7 @@ test("shared shot chart preserves zone accuracy metadata and fork affordance", a
     assert.match(text, /71\.2%/);
     assert.match(text, /67\.1%/);
     assert.match(text, /\+4\.1 pp/);
-    assert.match(text, /Fork this artifact/);
+    assert.doesNotMatch(text, /Fork this artifact/);
     assert.ok(mounted.host.querySelector('[role="img"][aria-label*="rim-C"]'), text);
   }
   finally {
