@@ -44,6 +44,7 @@ _SQL_TABLES = [
     "silver_on_off_derived", "silver_wowy_derived", "silver_games_missed",
     "silver_player_dimension", "silver_contract_overrides",
     "silver_coaches_history", "silver_officials",
+    "silver_rookie_extensions",
 ]
 
 RERUN_ROW_CAP = 200
