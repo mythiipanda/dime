@@ -52,7 +52,7 @@ test("command palette resolves players asynchronously and keyboard-selects the a
   }
 });
 
-test("command palette ranks folded keyword hits with grouped labels", async () => {
+test("command palette folds diacritics, orders deterministic results, and navigates with plain ctrl+n/p", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=chat", pretendToBeVisual: true });
   installInputPolyfill(dom);
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), MutationObserver: dom.window.MutationObserver, Event: dom.window.Event, CustomEvent: dom.window.CustomEvent, KeyboardEvent: dom.window.KeyboardEvent, MouseEvent: dom.window.MouseEvent, IS_REACT_ACT_ENVIRONMENT: true });
@@ -62,22 +62,48 @@ test("command palette ranks folded keyword hits with grouped labels", async () =
   const root = createRoot(dom.window.document.getElementById("root")!);
   try {
     await act(async () => root.render(<DimeCommandPalette open entries={[
-      { id: "theme", label: "Toggle theme", kind: "action", detail: "Switch appearance", keywords: ["dark light mode"], run: () => {} },
-      { id: "compare", label: "Compare", kind: "view", group: "Views", run: () => {} },
-      { id: "cap", label: "Cap Sheet", kind: "view", group: "Views", keywords: ["salary cap roster"], run: () => {} },
-    ]} onClose={() => {}} onEntity={() => {}} />));
+      { id: "contains", label: "Recap report", kind: "view", group: "Views", run: () => {} },
+      { id: "keyword", label: "Roster math", kind: "view", group: "Views", keywords: ["salary cap roster"], run: () => {} },
+      { id: "prefix", label: "Cap Sheet", kind: "view", group: "Views", run: () => {} },
+      { id: "exact", label: "Cap", kind: "view", group: "Views", run: () => {} },
+      { id: "jokic", label: "Nikola Jokic", kind: "view", group: "Views", run: () => {} },
+      { id: "evidence", label: "Evidence review", kind: "view", group: "Views", run: () => {} },
+    ]} onClose={() => {}} />));
     const input = dom.window.document.querySelector("input")!;
     assert.equal(input.getAttribute("aria-autocomplete"), "list");
     const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => {
-      input.focus();
-      setValue.call(input, "dark");
-      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-    });
-    const text = dom.window.document.body.textContent!;
-    assert.ok(text.indexOf("Actions") > -1, text);
-    assert.ok(text.indexOf("Toggle theme") > -1, text);
-    assert.match(text, /Ctrl\+N\/P/);
+    const search = async (value: string) => {
+      await act(async () => {
+        input.focus();
+        setValue.call(input, value);
+        input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+        input.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: value.at(-1) ?? "", bubbles: true }));
+      });
+    };
+    const optionLabels = () => [...dom.window.document.querySelectorAll("[role=option]")].map(option => option.querySelector("span")?.textContent);
+    await search("Jokić");
+    assert.deepEqual(optionLabels(), ["Nikola Jokic"]);
+    await search("É");
+    assert.equal(optionLabels()[0], "Evidence review");
+    await search("cap");
+    assert.deepEqual(optionLabels(), ["Cap", "Cap Sheet", "Roster math", "Recap report"]);
+    const keydown = async (key: string, init: KeyboardEventInit = {}) => {
+      await act(async () => input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, bubbles: true, ...init })));
+    };
+    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-0");
+    await keydown("n", { ctrlKey: true });
+    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-1");
+    await keydown("n", { ctrlKey: true });
+    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-2");
+    await keydown("p", { ctrlKey: true });
+    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-1");
+    await keydown("N", { ctrlKey: true, shiftKey: true });
+    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-1");
+    await keydown("p", { ctrlKey: true, altKey: true });
+    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-1");
+    await keydown("n", { ctrlKey: true, metaKey: true });
+    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-1");
+    assert.match(dom.window.document.body.textContent!, /Ctrl\+N\/P/);
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

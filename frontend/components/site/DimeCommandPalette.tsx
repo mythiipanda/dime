@@ -230,10 +230,11 @@ export default function DimeCommandPalette({
   const onKey = (event: React.KeyboardEvent) => {
     if (event.target !== inputRef.current) return;
     const key = event.key;
-    if (key === "ArrowDown" || (event.ctrlKey && key.toLowerCase() === "n")) {
+    const plainCtrl = event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey;
+    if (key === "ArrowDown" || (plainCtrl && key.toLowerCase() === "n")) {
       event.preventDefault();
       move(current => (current + 1) % Math.max(1, results.length));
-    } else if (key === "ArrowUp" || (event.ctrlKey && key.toLowerCase() === "p")) {
+    } else if (key === "ArrowUp" || (plainCtrl && key.toLowerCase() === "p")) {
       event.preventDefault();
       move(current => (current - 1 + results.length) % Math.max(1, results.length));
     } else if (key === "Home" && !query) {
