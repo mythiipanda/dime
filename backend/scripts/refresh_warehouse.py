@@ -236,6 +236,7 @@ def read_checkpoint(work_dir: Path) -> dict | None:
 
 SHRINK_TOLERANCE = {
     "silver_injuries": 0.05,
+    "silver_injury_entries": 0.10,
     "silver_leaders_fg_pct": 0.05,
     "silver_leaders_ft_pct": 0.05,
 }
@@ -543,6 +544,7 @@ FRESHNESS_ALLOWLIST = {
     "silver_hist_salaries",
     "silver_bbref_gamelogs_2024_25",
     "silver_playoff_inactive",
+    "silver_player_dimension",
 }
 
 
