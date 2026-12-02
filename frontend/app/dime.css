@@ -154,7 +154,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 
 .workspace-embedded { display: flex; height: calc(100dvh - 240px); min-height: 520px; }
 .workspace-embedded > section { width: 100%; min-height: 0; }
-.tools-view { display: flex; flex-direction: column; height: 100%; min-height: 700px; }
+.tools-view { display: flex; flex-direction: column; height: 100%; }
 .tools-view > * { flex: 1; min-height: 0; min-width: 0; width: 100%; }
 .workflow-page { max-width: 1020px; margin: 0 auto; padding: 48px 40px 64px; }
 .workflow-card { text-align: left; display: flex; flex-direction: column; min-height: 164px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-hairline); }
@@ -167,8 +167,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 
 @media (max-height: 560px) {
-  .chat-empty { margin-top: 20px; }
+  .chat-empty { margin-top: 20px; margin-bottom: 24px; }
   .chat-empty h1 { font-size: var(--type-title); }
+  .chat-empty-main { display: flex; flex-direction: column; }
+  .chat-empty-main > h1 { order: 1; }
+  .chat-empty-main .prompt-bar { order: 2; margin-top: 16px; }
+  .chat-empty-intro { order: 3; margin-top: 14px; }
+  .chat-prompts { order: 4; margin-top: 20px; }
 }
 
 @media (min-width: 641px) and (max-width: 760px) {
