@@ -7,6 +7,7 @@ import { BACKEND } from "@/lib/chat";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
 import ArtifactChart from "../ArtifactChart";
+import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 
 type ArcSeason = {
   season: string;
@@ -374,26 +375,29 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-body font-bold text-ink">History</h1>
         <span className="text-meta text-ink-2">{`1996-97 → ${SEASONS[0]} · era-relative throughout`}</span>
-        {onAsk && career && (
-          <span className="ml-auto">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => onAsk(
-                `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
-                {
-                  kind: "career_arc",
-                  summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
-                  entities: {
-                    player,
-                    ...(selectedSeason ? { season: selectedSeason } : {}),
-                    seasons: (career.rows ?? []).map((row: Record<string, unknown>) => row.season).filter(Boolean),
+        {career && (
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => navigateToWarehouseShotChart(player)}>Shot chart</Button>
+            {onAsk && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => onAsk(
+                  `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
+                  {
+                    kind: "career_arc",
+                    summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
+                    entities: {
+                      player,
+                      ...(selectedSeason ? { season: selectedSeason } : {}),
+                      seasons: (career.rows ?? []).map((row: Record<string, unknown>) => row.season).filter(Boolean),
+                    },
                   },
-                },
-              )}
-            >
-              Ask Dime about this arc
-            </Button>
+                )}
+              >
+                Ask Dime about this arc
+              </Button>
+            )}
           </span>
         )}
       </div>
@@ -421,7 +425,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         </form>
 
         {careerLoading && (
-          <div className="mt-3" aria-label="loading the arc">
+          <div className="mt-3" role="status" aria-label="Loading the arc">
             <Skeleton className="h-[200px] rounded-[8px]" />
             <div className="mt-3 space-y-2">
               {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[18px]" />)}
@@ -556,7 +560,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             )}
           </div>
           {compsLoading && (
-            <div className="mt-2 space-y-2" aria-label="loading era comps">
+            <div className="mt-2 space-y-2" role="status" aria-label="Loading era comps">
               {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[52px] rounded-[8px]" />)}
             </div>
           )}

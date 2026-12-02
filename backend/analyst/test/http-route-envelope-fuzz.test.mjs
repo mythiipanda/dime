@@ -59,7 +59,14 @@ const postRoutes = [
     "/api/boards/fill",
     "/api/boards/seed",
     "/api/workspaces",
-    "/api/projects"
+    "/api/projects",
+    "/api/v2/branches",
+    "/api/objects",
+    "/api/objects/garbage-id/pin-share",
+    "/api/objects/garbage-id/rotate-share",
+    "/api/fork",
+    "/api/sql/rerun",
+    "/api/watchlist"
 ];
 
 test("POST routes never 500 and always emit detail envelopes on garbage JSON bodies", async () => {
@@ -281,6 +288,64 @@ test("parallel mixed requests: no 500s, envelopes hold, server consistent after 
     }
 });
 
+
+test("20-route beta stress: all product GET routes parallel valid+edge inputs, zero 500s, deterministic", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const routes = [
+            ["/api/cap/sheet?team=BOS", "/api/cap/sheet?team=💯", "/api/cap/sheet?team="],
+            ["/api/trade/assets?team=BOS", "/api/trade/assets?team=xx", "/api/trade/assets"],
+            ["/api/movers", "/api/movers?season=bad"],
+            ["/api/briefing?team=BOS", "/api/briefing?team="],
+            ["/api/morning", "/api/morning?season=x"],
+            ["/api/today", "/api/today?season=9999-00"],
+            ["/api/draft", "/api/draft?season=bad"],
+            ["/api/draft/prospects", "/api/draft/prospects?season=💯"],
+            ["/api/awards", "/api/awards?season="],
+            ["/api/matchups", "/api/matchups?team=BOS"],
+            ["/api/scout-dossier?player=", "/api/scout-dossier"],
+            ["/api/compare?a=&b=", "/api/compare"],
+            ["/api/shots/chart?player=x", "/api/shots/chart"],
+            ["/api/history/career?player=x", "/api/history/career"],
+            ["/api/history/era-comps?player=", "/api/history/era-comps"],
+            ["/api/history/leaders?season=bad", "/api/history/leaders"],
+            ["/api/home", "/api/home?x=1"],
+            ["/api/datasets/freshness", "/api/datasets/freshness?z="],
+            ["/api/warehouse/tables", "/api/warehouse/basis"],
+            ["/api/watchlist", "/api/debate-card"],
+        ];
+        const flat = routes.flat();
+        const burst = [];
+        for (let rep = 0; rep < 4; rep++) {
+            for (const path of flat) {
+                burst.push(fetch(base + path).then(async response => ({
+                    path, status: response.status, text: await response.text(),
+                })));
+            }
+        }
+        const results = await Promise.all(burst);
+        assert.equal(results.length, flat.length * 4);
+        for (const { path, status, text } of results) {
+            assertEnvelope(status, text, `stress ${path.slice(0, 44)}`);
+        }
+        const byPath = new Map();
+        for (const { path, status, text } of results) {
+            const key = `${status}:${text.length}`;
+            if (!byPath.has(path)) byPath.set(path, new Set());
+            byPath.get(path).add(key);
+        }
+        for (const [path, variants] of byPath) {
+            assert.equal(variants.size, 1, `${path}: parallel responses diverged: ${[...variants].join(" | ")}`);
+        }
+        const after = await fetch(base + "/api/health");
+        assert.equal(after.status, 200, "server unhealthy after 20-route parallel stress");
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
 test("wave-2 beta surfaces: explorer/notebook/share edge inputs never 500, envelopes typed", async () => {
     const { server, root } = fixture();
     try {
@@ -325,6 +390,42 @@ test("oversized bodies yield typed 413 payload_too_large, server healthy after",
         assert.ok(JSON.stringify(JSON.parse(text).detail).includes("payload_too_large"));
         const after = await fetch(base + "/api/trade/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ team_a: "BOS" }) });
         assertEnvelope(after.status, await after.text(), "post-413 server health");
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+
+test("chat/stream rejects schema-invalid bodies fast with an error envelope, never a hanging stream", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const invalidBodies = [
+            null, 42, "garbage", [], {}, { q: "" }, { q: "   " },
+            { q: 42 }, { q: null }, { q: "hi", thread: "t-no-client" },
+            { q: "hi", history: [{ role: "system", content: "x" }] },
+            { q: "hi", history: [{ role: "user", content: "" }] },
+            { q: "hi", unknown_key: 1 }
+        ];
+        for (const input of invalidBodies) {
+            const controller = new AbortController();
+            const killer = setTimeout(() => controller.abort(), 8000);
+            let response;
+            try {
+                response = await fetch(base + "/api/v2/chat/stream", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify(input),
+                    signal: controller.signal
+                });
+            } finally {
+                clearTimeout(killer);
+            }
+            const text = await response.text();
+            assertEnvelope(response.status, text, `POST chat/stream ${JSON.stringify(input)}`);
+            assert.notEqual(response.status, 200, `schema-invalid input must never open a stream: ${JSON.stringify(input)}`);
+        }
     } finally {
         server.close();
         rmSync(root, { recursive: true, force: true });

@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template"] as const;
+export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template", "notebook", "comparison_board", "matchup_dossier"] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export const signingExceptionStateSchema = Type.Object({
@@ -110,6 +110,38 @@ export const workflowTemplatePayloadSchema = Type.Object({
     values: Type.Record(Type.String({ minLength: 1, maxLength: 64 }), Type.String({ maxLength: 600 }), { maxProperties: 20 })
 }, { additionalProperties: false });
 
+const notebookCellValueSchema = Type.Union([
+    Type.String({ maxLength: 1000 }),
+    Type.Number(),
+    Type.Boolean(),
+    Type.Null()
+]);
+const notebookResultSchema = Type.Object({
+    columns: Type.Optional(Type.Array(Type.String({ maxLength: 120 }), { maxItems: 60 })),
+    rows: Type.Optional(Type.Array(Type.Array(notebookCellValueSchema, { maxItems: 60 }), { maxItems: 25 })),
+    ms: Type.Optional(Type.Number()),
+    capped: Type.Optional(Type.Boolean()),
+    bytes_capped: Type.Optional(Type.Boolean()),
+    total_rows: Type.Optional(Type.Integer({ minimum: 0 })),
+    offset: Type.Optional(Type.Integer({ minimum: 0 })),
+    limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })),
+    answer: Type.Optional(Type.String({ maxLength: 12000 }))
+}, { additionalProperties: false });
+const notebookCellSchema = Type.Object({
+    id: Type.String({ minLength: 1, maxLength: 80 }),
+    kind: Type.Union([Type.Literal("sql"), Type.Literal("ask")]),
+    source: Type.String({ maxLength: 8000 }),
+    result: Type.Optional(notebookResultSchema),
+    error: Type.Optional(Type.String({ maxLength: 2000 })),
+    error_kind: Type.Optional(Type.Union([Type.Literal("read_only"), Type.Literal("validation"), Type.Literal("execution"), Type.Literal("cancelled"), Type.Literal("unavailable")])),
+    error_line: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+    error_column: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+    ran_at: Type.Optional(Type.String({ maxLength: 40 }))
+}, { additionalProperties: false });
+export const notebookPayloadSchema = Type.Object({
+    cells: Type.Array(notebookCellSchema, { maxItems: 40 })
+}, { additionalProperties: false });
+
 const boardPinSchema = Type.Object({
     kind: Type.Union([Type.Literal("cap_scenario"), Type.Literal("trade_scenario"), Type.Literal("artifact_ref")]),
     object_id: Type.String({ minLength: 1, maxLength: 120 }),
@@ -126,6 +158,45 @@ export const boardPayloadSchema = Type.Object({
         metric_id: Type.String({ minLength: 1, maxLength: 64 })
     }, { additionalProperties: false }), { minItems: 1, maxItems: 30 }),
     template_id: Type.Optional(Type.String({ maxLength: 64 }))
+}, { additionalProperties: false });
+
+
+const comparisonEntityBase = {
+    id: Type.String({ minLength: 1, maxLength: 80 }),
+    label: Type.Optional(Type.String({ maxLength: 160 })),
+    season: Type.Optional(Type.String({ minLength: 1, maxLength: 12 }))
+};
+const comparisonPlayerEntitySchema = Type.Object({
+    ...comparisonEntityBase,
+    kind: Type.Literal("player"),
+    player_id: Type.Integer({ minimum: 1 })
+}, { additionalProperties: false });
+const comparisonLineupEntitySchema = Type.Object({
+    ...comparisonEntityBase,
+    kind: Type.Literal("lineup"),
+    group_id: Type.String({ minLength: 1, maxLength: 120 }),
+    team: Type.Optional(Type.String({ minLength: 2, maxLength: 4 }))
+}, { additionalProperties: false });
+const comparisonTradeEntitySchema = Type.Object({
+    ...comparisonEntityBase,
+    kind: Type.Literal("trade"),
+    legs: Type.Array(Type.Object({
+        from: Type.String({ minLength: 2, maxLength: 4 }),
+        to: Type.String({ minLength: 2, maxLength: 4 }),
+        players: Type.Optional(Type.Union([Type.String({ maxLength: 600 }), Type.Array(Type.String({ minLength: 1, maxLength: 120 }), { maxItems: 12 })])),
+        picks: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()), { maxItems: 12 }))
+    }, { additionalProperties: false }), { minItems: 1, maxItems: 8 })
+}, { additionalProperties: false });
+export const comparisonBoardPayloadSchema = Type.Object({
+    entity_type: Type.Union([Type.Literal("player"), Type.Literal("lineup"), Type.Literal("trade")]),
+    season: Type.String({ minLength: 1, maxLength: 12 }),
+    entities: Type.Array(Type.Union([comparisonPlayerEntitySchema, comparisonLineupEntitySchema, comparisonTradeEntitySchema]), { minItems: 0, maxItems: 6 })
+}, { additionalProperties: false });
+
+export const matchupDossierPayloadSchema = Type.Object({
+    team_a: Type.String({ pattern: "^[A-Z]{2,4}$" }),
+    team_b: Type.String({ pattern: "^[A-Z]{2,4}$" }),
+    season: Type.String({ pattern: "^\\d{4}-\\d{2}$" })
 }, { additionalProperties: false });
 
 const rankedBoardEntrySchema = Type.Object({

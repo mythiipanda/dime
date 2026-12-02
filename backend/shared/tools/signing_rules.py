@@ -2,6 +2,14 @@ from datetime import date as _date
 from fractions import Fraction
 from typing import Any
 
+from ..sources.cba_article_vii import (
+    BAE_CAP_RATE,
+    CBA_ARTICLE_VII_SEASONS,
+    NTMLE_CAP_RATE,
+    ROOM_EXCEPTION_CAP_RATE,
+    cba_cap_lines,
+    cba_exception_amounts,
+)
 from .cap_rules import (
     CAP,
     CAP_GROWTH_ASSUMPTION,
@@ -30,29 +38,34 @@ SIGNING_MECHANISMS = (
 )
 SUPPORTED_MECHANISMS = ("minimum", "cap_room", "room_exception", "tmle", "ntmle", "bae")
 AUTO_ORDER = ("minimum", "cap_room", "room_exception", "tmle", "ntmle", "bae")
+_EXCEPTION_AMOUNTS_2026_27 = cba_exception_amounts("2026-27")
 EXCEPTION_RULES = {
     "room_exception": {
-        "amount": 9_366_000, "max_years": 3, "used_key": "room_used",
+        "amount": _EXCEPTION_AMOUNTS_2026_27["room_exception"],
+        "max_years": 3, "used_key": "room_used",
         "apron": "", "label": "mid-level exception for room teams",
-        "cap_percentage": 0.05678,
+        "cap_percentage": ROOM_EXCEPTION_CAP_RATE,
         "refs": ["Art. VII §6(g)"],
     },
     "ntmle": {
-        "amount": 15_044_000, "max_years": 4, "used_key": "ntmle_used",
+        "amount": _EXCEPTION_AMOUNTS_2026_27["ntmle"],
+        "max_years": 4, "used_key": "ntmle_used",
         "apron": "first apron", "label": "non-taxpayer mid-level exception",
-        "cap_percentage": 0.0912,
+        "cap_percentage": NTMLE_CAP_RATE,
         "refs": ["Art. VII §6(e)", "Art. VII §2(e)(2) row B"],
     },
     "tmle": {
-        "amount": 6_064_000, "max_years": 2, "used_key": "tmle_used",
+        "amount": _EXCEPTION_AMOUNTS_2026_27["tmle"],
+        "max_years": 2, "used_key": "tmle_used",
         "apron": "second apron", "label": "taxpayer mid-level exception",
         "cap_percentage": None,
         "refs": ["Art. VII §6(f)", "Art. VII §2(e)(2) row K"],
     },
     "bae": {
-        "amount": 5_477_000, "max_years": 2, "used_key": "bae_used",
+        "amount": _EXCEPTION_AMOUNTS_2026_27["bae"],
+        "max_years": 2, "used_key": "bae_used",
         "apron": "first apron", "label": "bi-annual exception",
-        "cap_percentage": 0.0332,
+        "cap_percentage": BAE_CAP_RATE,
         "refs": ["Art. VII §6(d)", "Art. VII §2(e)(2) row A"],
     },
 }
@@ -61,14 +74,8 @@ WAREHOUSE_EXCEPTION_AMOUNT_BASIS = (
 FALLBACK_EXCEPTION_AMOUNT_BASIS = (
     "warehouse-style exact cap-growth projection; not official cba amounts")
 OFFICIAL_EXCEPTION_AMOUNTS = {
-    "2023-24": {"room_exception": 7_723_000, "ntmle": 12_405_000,
-                "tmle": 5_000_000, "bae": 4_516_000},
-    "2024-25": {"room_exception": 7_983_000, "ntmle": 12_822_000,
-                "tmle": 5_168_000, "bae": 4_668_000},
-    "2025-26": {"room_exception": 8_781_000, "ntmle": 14_104_000,
-                "tmle": 5_685_000, "bae": 5_134_000},
-    "2026-27": {"room_exception": 9_366_000, "ntmle": 15_044_000,
-                "tmle": 6_064_000, "bae": 5_477_000},
+    season: cba_exception_amounts(season)
+    for season in CBA_ARTICLE_VII_SEASONS
 }
 MECHANISM_REFS = {
     "cap_room": ["Art. VII §2(b)(2)", "Art. IX §1"],
@@ -85,8 +92,9 @@ MINIMUM_SECOND_YEAR_SCALE_2023_24 = {
     9: 3_051_153, 10: 3_356_271,
 }
 MINIMUM_CAP_BY_START_YEAR = {
-    2023: 136_021_000, 2024: 140_588_000,
-    2025: 154_647_000, 2026: int(CAP["cap"]),
+    start: cba_cap_lines(season)["cap"]
+    for start, season in ((2023, "2023-24"), (2024, "2024-25"),
+                          (2025, "2025-26"), (2026, "2026-27"))
 }
 MINIMUM_PROJECTED_CAP_2027 = 181_457_100
 MINIMUM_PROJECTED_CAP_GROWTH = 1 + Fraction(str(CAP_GROWTH_ASSUMPTION))

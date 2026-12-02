@@ -123,3 +123,47 @@ test("groups metadata round-trips through sync and reload", async () => {
     globalThis.fetch = previousFetch;
   }
 });
+
+test("latest edited future-season draft is the reload bootstrap while exact season lookups stay isolated", async () => {
+  freshDom();
+  const previousFetch = globalThis.fetch;
+  const stored = { payload: null as unknown };
+  globalThis.fetch = async (input, init) => {
+    if (init?.method === "POST") {
+      stored.payload = JSON.parse(String(init.body)).payload;
+      return Response.json({ object_id: "obj-draft-future", read_token: "rt", owner_token: "ot" }, { status: 201 });
+    }
+    if ((init?.method ?? "GET") === "GET") return Response.json({ object_id: "obj-draft-future", payload: stored.payload, archived: false, read_token: "rt" });
+    return Response.json({ ok: true });
+  };
+  try {
+    const { syncCapDraft, loadCapDraft, loadLastCapDraft } = await import("./lib/cap-draft");
+    const futureMoves = [{ kind: "option_decision" as const, player: "Future Option", season: "2029-30", exercise: false }];
+    await syncCapDraft("BOS", "2029-30", futureMoves);
+    assert.equal(window.localStorage.getItem("dime_cap_draft:BOS:2029-30"), "obj-draft-future");
+    assert.equal(await loadCapDraft("BOS", "2026-27"), null, "exact season identity remains isolated");
+    const restored = await loadLastCapDraft("BOS", "2026-27");
+    assert.equal(restored?.season, "2029-30");
+    assert.deepEqual(restored?.moves, futureMoves, "reload recovery can bootstrap the latest future-season working draft");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+
+test("successful edits refresh the latest-season bootstrap marker", async () => {
+  freshDom();
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ ok: true });
+  try {
+    const { syncCapDraft } = await import("./lib/cap-draft");
+    window.localStorage.setItem("dime_cap_draft:BOS:2029-30", "obj-future");
+    window.localStorage.setItem("dime_object_token:obj-future", "ot");
+    window.localStorage.setItem("dime_cap_last:BOS", "2026-27");
+    const moves = [{ kind: "option_decision" as const, player: "Future Option", season: "2029-30", exercise: false }];
+    assert.equal(await syncCapDraft("BOS", "2029-30", moves), true);
+    assert.equal(window.localStorage.getItem("dime_cap_last:BOS"), "2029-30");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});

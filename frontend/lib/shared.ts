@@ -2,6 +2,9 @@ import { cache } from "react";
 import type { ScenarioMove } from "./capsheet-fixture";
 import type { ProjectionResponse } from "./planner";
 import type { Board, BoardMetric, BoardFill } from "./boards";
+import { validCell, type NotebookCell } from "./notebooks";
+import { evaluateComparisonBoard, isComparisonBoardPayload, type ComparisonBoardPayload, type ComparisonEvaluation } from "./comparison-boards";
+import { isMatchupDossierPayload, loadMatchupDossier, type MatchupDossierData, type MatchupDossierPayload } from "./matchup-dossier";
 
 export type SharedObject = {
   kind: string;
@@ -119,6 +122,31 @@ export function captureDisclosureText(object: { pinned?: boolean; pinned_at?: st
   return `captured ${date}${object.newer_exists ? " · the author has continued editing since this capture" : ""}${object.warehouse_moved ? " · the warehouse has been updated since this capture; the figures are the capture's, not current" : ""}`;
 }
 
+
+export type SharedComparisonBoardObject = {
+  kind: string;
+  title: string;
+  payload: ComparisonBoardPayload;
+  schema_version: number;
+  updated_at: string;
+  archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+};
+
+export type SharedMatchupDossierObject = {
+  kind: string;
+  title: string;
+  payload: MatchupDossierPayload;
+  schema_version: number;
+  updated_at: string;
+  archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+};
+
 export type SharedReportSection =
   | { kind: "text"; heading?: string; body: string; authored?: "agent" }
   | { kind: "pin"; object_id: string; note?: string; status?: "ok" | "missing" | "archived"; captured?: { object_id: string; kind: string; title: string; payload: Record<string, unknown>; captured_at: string; archived?: boolean } };
@@ -140,6 +168,18 @@ export type SharedReportObject = {
   warehouse_moved?: boolean;
 };
 
+export type SharedNotebookObject = {
+  kind: string;
+  title: string;
+  payload: { cells: NotebookCell[] };
+  schema_version: number;
+  updated_at: string;
+  archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+};
+
 export type SharedScenarioState =
   | { status: "ok"; object: SharedObject; evaluation: ProjectionResponse | null }
   | { status: "ok-report"; object: SharedReportObject }
@@ -147,6 +187,9 @@ export type SharedScenarioState =
   | { status: "ok-thread"; object: SharedThreadObject; transcript: TranscriptEntry[] }
   | { status: "ok-board"; object: SharedBoardObject; board: Board | null; metrics: BoardMetric[]; pins: SharedBoardPin[] }
   | { status: "ok-ranked-board"; object: SharedRankedBoardObject }
+  | { status: "ok-notebook"; object: SharedNotebookObject }
+  | { status: "ok-comparison-board"; object: SharedComparisonBoardObject; evaluation: ComparisonEvaluation | null }
+  | { status: "ok-matchup-dossier"; object: SharedMatchupDossierObject; data: MatchupDossierData | null }
   | { status: "ok-artifact"; object: SharedArtifactObject; artifact: Record<string, unknown> | null; evidence: SharedArtifactEvidence[]; captured_at: string | null; unavailable: boolean }
   | { status: "archived"; object: { kind: string; title: string } }
   | { status: "not_found" }
@@ -295,6 +338,25 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
     } catch {}
   }
 
+  if (envelope.kind === "notebook") {
+    const rawCells = envelope.payload.cells;
+    const cells = Array.isArray(rawCells) ? rawCells.filter(validCell) : null;
+    if (!cells || !Array.isArray(rawCells) || cells.length !== rawCells.length) return { status: "unavailable" };
+    const bodyNotebook = envelope as unknown as Record<string, unknown>;
+    const object: SharedNotebookObject = {
+      kind: envelope.kind,
+      title: envelope.title,
+      payload: { cells },
+      schema_version: typeof bodyNotebook.schema_version === "number" ? bodyNotebook.schema_version : 1,
+      updated_at: envelope.updated_at,
+      archived: envelope.archived,
+      ...(bodyNotebook.pinned === true ? { pinned: true } : {}),
+      ...(typeof bodyNotebook.pinned_at === "string" ? { pinned_at: bodyNotebook.pinned_at } : {}),
+      ...(bodyNotebook.newer_exists === true ? { newer_exists: true } : {}),
+    };
+    return { status: "ok-notebook", object };
+  }
+
   if (envelope.kind === "ranked_board") {
     if (!isRankedBoardPayload(envelope.payload)) return { status: "unavailable" };
     const bodyRb = envelope as unknown as Record<string, unknown>;
@@ -348,6 +410,52 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
       evaluation = null;
     }
     return { status: "ok-trade", object, evaluation };
+  }
+
+  if (envelope.kind === "comparison_board") {
+    if (!isComparisonBoardPayload(envelope.payload)) return { status: "unavailable" };
+    const bodyComparison = envelope as unknown as Record<string, unknown>;
+    const object: SharedComparisonBoardObject = {
+      kind: envelope.kind,
+      title: envelope.title,
+      payload: envelope.payload,
+      schema_version: typeof bodyComparison.schema_version === "number" ? bodyComparison.schema_version : 1,
+      updated_at: envelope.updated_at,
+      archived: envelope.archived,
+      ...(bodyComparison.pinned === true ? { pinned: true } : {}),
+      ...(typeof bodyComparison.pinned_at === "string" ? { pinned_at: bodyComparison.pinned_at } : {}),
+      ...(bodyComparison.newer_exists === true ? { newer_exists: true } : {}),
+    };
+    let evaluation: ComparisonEvaluation | null = null;
+    try {
+      evaluation = await evaluateComparisonBoard(object.payload);
+    } catch {
+      evaluation = null;
+    }
+    return { status: "ok-comparison-board", object, evaluation };
+  }
+
+  if (envelope.kind === "matchup_dossier") {
+    if (!isMatchupDossierPayload(envelope.payload)) return { status: "unavailable" };
+    const bodyMatchup = envelope as unknown as Record<string, unknown>;
+    const object: SharedMatchupDossierObject = {
+      kind: envelope.kind,
+      title: envelope.title,
+      payload: envelope.payload,
+      schema_version: typeof bodyMatchup.schema_version === "number" ? bodyMatchup.schema_version : 1,
+      updated_at: envelope.updated_at,
+      archived: envelope.archived,
+      ...(bodyMatchup.pinned === true ? { pinned: true } : {}),
+      ...(typeof bodyMatchup.pinned_at === "string" ? { pinned_at: bodyMatchup.pinned_at } : {}),
+      ...(bodyMatchup.newer_exists === true ? { newer_exists: true } : {}),
+    };
+    let data: MatchupDossierData | null = null;
+    try {
+      data = await loadMatchupDossier(object.payload, fetchImpl, backend);
+    } catch {
+      data = null;
+    }
+    return { status: "ok-matchup-dossier", object, data };
   }
 
   if (envelope.kind === "thread_grant") {

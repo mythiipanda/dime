@@ -238,7 +238,7 @@ test("chart and shot artifacts with no data render nothing", () => {
   );
 });
 
-test("streamed scatter artifacts render SVG circles, labels, and axes", () => {
+test("streamed scatter artifacts expose the chart frame and full point data", () => {
   const html = render({
     kind: "scatter",
     title: "Efficiency vs Volume",
@@ -253,9 +253,9 @@ test("streamed scatter artifacts render SVG circles, labels, and axes", () => {
       { label: "Role Player", x: 54.0, y: 15.0 },
     ],
   });
-  assert.ok(html.includes("<svg"), html.slice(0, 120));
-  assert.ok(html.includes('role="img"'), html);
-  assert.ok(html.includes("<circle"), html);
+  assert.ok(html.includes("recharts-responsive-container"), html.slice(0, 180));
+  assert.ok(html.includes("Highlighted"), html);
+  assert.ok(html.includes("View chart data"), html);
   assert.ok(html.includes("Nikola Jokic"), html);
   assert.ok(html.includes("Shai Gilgeous-Alexander"), html);
   assert.ok(html.includes("True Shooting %"), html);

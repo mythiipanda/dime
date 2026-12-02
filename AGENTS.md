@@ -39,7 +39,7 @@ clustering, use `../dime-internal/agent-ops/hillclimb/runbook-dab.md`.
 ## UI work
 
 Read [frontend/AGENTS.md](frontend/AGENTS.md) and the
-[component registry](frontend/DESIGN_SYSTEM.md). Use shadcn/ui's Radix variant with
+[the live `/design-system` reference](DESIGN.md). Use shadcn/ui's Radix variant with
 the Beautiful UI visual tokens. Do not reintroduce Base UI. Do not hand-roll components or animations: compose and style
 the installed primitives; use an existing library for genuinely missing behavior.
 Do not add a competing design system or chat runtime.

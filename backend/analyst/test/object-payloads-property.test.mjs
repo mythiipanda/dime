@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Value } from "typebox/value";
-import { capScenarioPayloadSchema, capScenarioMoveSchema, tradeScenarioPayloadSchema, boardPayloadSchema } from "../dist/object-payloads.js";
+import { capScenarioPayloadSchema, capScenarioMoveSchema, tradeScenarioPayloadSchema, boardPayloadSchema, comparisonBoardPayloadSchema, matchupDossierPayloadSchema } from "../dist/object-payloads.js";
 
 function rng(seed) {
     let s = seed >>> 0;
@@ -96,4 +96,23 @@ test("prop: NaN amounts never validate as numbers", () => {
         if (ok)
             assert.fail(`seed ${seed}: NaN amount passed validation — typebox Number accepts NaN?`);
     }
+});
+
+
+test("comparison board payloads validate entity-specific shapes and reject mixed kinds", () => {
+    const player = { entity_type: "player", season: "2025-26", entities: [{ id: "p1", kind: "player", player_id: 1628369, label: "Jayson Tatum" }] };
+    const lineup = { entity_type: "lineup", season: "2025-26", entities: [{ id: "l1", kind: "lineup", group_id: "-1-2-3-4-5-", label: "Five" }] };
+    const trade = { entity_type: "trade", season: "2025-26", entities: [{ id: "t1", kind: "trade", legs: [{ from: "BOS", to: "MIL", players: ["Jayson Tatum"] }] }] };
+    assert.equal(Value.Check(comparisonBoardPayloadSchema, player), true);
+    assert.equal(Value.Check(comparisonBoardPayloadSchema, lineup), true);
+    assert.equal(Value.Check(comparisonBoardPayloadSchema, trade), true);
+    assert.equal(Value.Check(comparisonBoardPayloadSchema, { ...player, entities: [{ id: "bad", kind: "lineup", group_id: "x" }] }), true);
+    assert.equal(Value.Check(comparisonBoardPayloadSchema, { entity_type: "player", season: "2025-26", entities: [{ id: "p1", kind: "player", player_id: 1, injected: true }] }), false);
+    assert.equal(Value.Check(comparisonBoardPayloadSchema, { entity_type: "player", season: "2025-26", entities: Array.from({ length: 7 }, (_, index) => ({ id: String(index), kind: "player", player_id: index + 1 })) }), false);
+});
+
+test("matchup dossier payloads validate compact durable workspace intent", () => {
+    assert.equal(Value.Check(matchupDossierPayloadSchema, { team_a: "BOS", team_b: "LAL", season: "2025-26" }), true);
+    assert.equal(Value.Check(matchupDossierPayloadSchema, { team_a: "BOS", team_b: "LAL", season: "2025-26", injected: true }), false);
+    assert.equal(Value.Check(matchupDossierPayloadSchema, { team_a: "BOS", team_b: "LAL" }), false);
 });

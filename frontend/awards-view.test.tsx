@@ -26,6 +26,19 @@ const awardsPayload = {
           case_for: "leads the pool in team win% at 78.0",
           case_against: "weakest edge is RPG (10.0 vs pool avg 8.0)",
         },
+        {
+          rank: 2,
+          player: "Current Beta",
+          team: "NYK",
+          score: 1.11,
+          drivers: [
+            { stat: "team win%", value: 0.7, z: 1.0 },
+            { stat: "TS%", value: 0.6, z: 0.9 },
+            { stat: "PPG", value: 24.0, z: 0.7 },
+          ],
+          case_for: "stays close on team win% at 70.0",
+          case_against: "trails the leader on efficiency",
+        },
       ],
     },
   ],
@@ -57,7 +70,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<AwardsView />));
+    await act(async () => root.render(<AwardsView onAsk={() => {}} />));
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /2026-27/);
@@ -68,6 +81,16 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const playerLine = host.querySelector<HTMLElement>("[title='Giannis Antetokounmpo · MIL']");
     assert.ok(playerLine);
     assert.equal(playerLine.classList.contains("truncate"), false);
+    const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Ask Dime about this race"));
+    const header = askButton?.closest("div");
+    assert.ok(header?.className.includes("flex-wrap"), "the narrow header wraps instead of compressing the season chip");
+    const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
+    assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
+    const leaderRank = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "1");
+    assert.ok(leaderRank?.className.includes("text-accent-ink"), "the leader rank uses the higher-contrast accent ink");
+    assert.equal(leaderRank?.classList.contains("text-accent"), false, "the leader rank does not use the low-contrast accent text token");
+    const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
+    assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;

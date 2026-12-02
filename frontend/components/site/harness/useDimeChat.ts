@@ -154,7 +154,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     options?.onSubmit?.();
     const tabId = thread ?? activeTab;
     const turnText = context ? serializeViewContext(context, q) : q;
-    followingRef.current = true;
+    setFollowing(true);
     appendMessage(tabId, { role: "user", text: turnText });
     setDraftState("");
     clearChatDraft(options?.thread ?? "");
@@ -249,13 +249,25 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   }, [mobileNavOpen]);
 
   const followingRef = useRef(true);
+  const [following, setFollowingState] = useState(true);
   const lastScrollTop = useRef(0);
+  const setFollowing = (value: boolean) => {
+    followingRef.current = value;
+    setFollowingState(value);
+  };
+  const jumpToLatest = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setFollowing(true);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduced ? "auto" : "smooth" });
+  };
 
   const onConversationScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
-    if (scrolledUp(lastScrollTop.current, el.scrollTop)) followingRef.current = false;
-    if (isAtBottom(el)) followingRef.current = true;
+    if (scrolledUp(lastScrollTop.current, el.scrollTop)) setFollowing(false);
+    if (isAtBottom(el)) setFollowing(true);
     lastScrollTop.current = el.scrollTop;
   };
 
@@ -346,6 +358,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     inputRef,
     scrollRef,
     onConversationScroll,
+    following,
+    jumpToLatest,
     menuBtnRef,
     sheetRef,
     addTab,

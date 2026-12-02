@@ -5,7 +5,10 @@ export type DirectOperations = {
     product_board_metrics: Record<string, never>;
     product_board_fill: { payload: Record<string, unknown> };
     product_board_seed: { payload: Record<string, unknown> };
-    product_table_detail: { table: string; season: string };
+    product_comparison_board_evaluate: { payload: Record<string, unknown> };
+    product_lineup_search: { query: string; season: string; team: string; limit: number };
+    product_table_detail: { table: string; season: string; offset: number; limit: number };
+    product_warehouse_catalog: Record<string, never>;
     product_home: Record<string, never>;
     product_save_chat: {
         thread: string;
@@ -45,6 +48,8 @@ export type DirectOperations = {
     product_freshness: Record<string, never>;
     product_rerun: {
         sql: string;
+        offset?: number;
+        limit?: number;
     };
     product_resolve: {
         query: string;
@@ -96,6 +101,9 @@ export type DirectOperations = {
     };
     product_cap_sheet: {
         team: string;
+        season: string;
+    };
+    product_league_cap_explorer: {
         season: string;
     };
     product_cap_scenario_eval: {

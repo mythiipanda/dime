@@ -113,7 +113,6 @@ export default function DimeModelPicker({
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Model: ${selected ? selected.label : "Automatic"}`}
         onClick={() => setOpen((v) => !v)}
         className="flex h-7 min-w-0 items-center gap-1.5 rounded-[7px] px-2 text-meta text-ink-3 transition-[background-color,color,transform] duration-150 hover:bg-hover hover:text-ink active:scale-[0.97] disabled:opacity-50"
       >

@@ -6,6 +6,7 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import FormChips from "@/components/dime/views/FormChips";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
+import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 
@@ -71,6 +72,12 @@ function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   return rows;
 }
 
+function barWidth(value: number, max: number): number {
+  const magnitude = Math.abs(value);
+  if (magnitude === 0) return 0;
+  return Math.max(4, (magnitude / max) * 100);
+}
+
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   return (
     <div>
@@ -97,13 +104,13 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 <div className="h-1 overflow-hidden rounded-md bg-field">
                   <div
                     className={`h-full rounded-md ${aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${Math.max(4, (Math.abs(r.away) / max) * 100)}%` }}
+                    style={{ width: `${barWidth(r.away, max)}%` }}
                   />
                 </div>
                 <div className="h-1 overflow-hidden rounded-md bg-field">
                   <div
                     className={`h-full rounded-md ${!aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${Math.max(4, (Math.abs(r.home) / max) * 100)}%` }}
+                    style={{ width: `${barWidth(r.home, max)}%` }}
                   />
                 </div>
               </div>
@@ -304,6 +311,8 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
     return list;
   }, [data]);
   const active = games.find((m) => m.id === activeId) ?? games[0];
+  const workspaceTeamA = active?.away.abbr ?? "LAL";
+  const workspaceTeamB = active?.home.abbr ?? "BOS";
 
   return (
     <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
@@ -322,7 +331,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       </div>
 
       {loading && (
-        <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]" aria-label="loading tonight's slate">
+        <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]" role="status" aria-label="Loading tonight's slate">
           <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
           </div>
@@ -340,6 +349,18 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       {!loading && !error && games.length === 0 && (
         <div className="mt-4 rounded-[10px] bg-surface p-8 text-center text-ui text-ink-3 shadow-hairline">
           No games on the current slate.
+        </div>
+      )}
+
+      {!loading && !error && (
+        <div className="mt-4">
+          <MatchupDossierWorkspace
+            key={`${workspaceTeamA}-${workspaceTeamB}-${active?.id ?? "slateless"}`}
+            initialTeamA={workspaceTeamA}
+            initialTeamB={workspaceTeamB}
+            initialSeason="2025-26"
+            onAsk={onAsk}
+          />
         </div>
       )}
 
@@ -402,6 +423,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
           </div>
         </>
       )}
+
     </div>
   );
 }

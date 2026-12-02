@@ -1,25 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Award, BookOpen, ClipboardList, Columns3, Command, Database, Home, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange } from "lucide-react";
+import dynamic from "next/dynamic";
+import { Award, BookOpen, ClipboardList, Columns3, Command, Database, Home, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange, Scale } from "lucide-react";
 import { SidebarNav } from "../ds/SidebarNav";
+import { Skeleton } from "../ds/Skeleton";
 import DimeCommandPalette, { type PaletteEntry } from "../site/DimeCommandPalette";
-import TradesView from "../dime/views/TradesView";
-import CompareView from "../dime/views/CompareView";
-import DraftView from "../dime/views/DraftView";
-import MatchupsView from "../dime/views/MatchupsView";
-import ScoutView from "../dime/views/ScoutView";
-import CapSheetView from "../dime/views/CapSheetView";
-import PlannerView from "../dime/views/PlannerView";
-import HistoryView from "../dime/views/HistoryView";
-import AwardsView from "../dime/views/AwardsView";
 import { ChatView } from "./ChatView";
 import { ThreadShareControl } from "./ThreadShareControl";
-import { DataView, HomeView, LibraryView } from "./WorkspaceViews";
 import { getThreads, type ThreadInfo } from "../../lib/api";
-import WorkflowsPanel from "../WorkflowsPanel";
-import { BoardsPanel } from "../BoardsPanel";
-import { NotebooksPanel } from "../NotebooksPanel";
 import { parseShellTab, shellNavigation, shellUrl, validThread, type ShellTab } from "../../lib/shell-navigation";
 import { WORKBENCH_EVENT, type CapScenarioSeed, type TradeConstructionSeed, type WorkbenchSeed } from "../../lib/workbench-navigation";
 import { consumeTradeSeed } from "../../lib/fork-landing";
@@ -27,8 +16,71 @@ import { replayName } from "../../lib/replay";
 import { createWorkflowDraft, saveWorkflowDraft } from "../../lib/workflow-drafts";
 
 export { parseShellTab, shellNavigation } from "../../lib/shell-navigation";
-const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, planner: CalendarRange, history: History, awards: Award };
-const navigation = shellNavigation.map(item => { const Icon = icons[item.id]; return { ...item, icon: <Icon size={17} strokeWidth={1.5} /> }; });
+const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, league: Scale, planner: CalendarRange, history: History, awards: Award };
+
+function RouteLoading() {
+  return <div className="workspace-page" role="status" aria-label="Loading view">
+    <Skeleton className="h-8 w-56" />
+    <div className="mt-8 grid gap-4 md:grid-cols-2">
+      <Skeleton className="h-36" />
+      <Skeleton className="h-36" />
+      <Skeleton className="h-24 md:col-span-2" />
+    </div>
+  </div>;
+}
+
+function ToolRouteLoading() {
+  return <div className="mx-auto w-full max-w-[1100px] px-4 py-4" role="status" aria-label="Loading view">
+    <Skeleton className="h-6 w-48" />
+    <div className="mt-4 grid gap-3 lg:grid-cols-2">
+      <Skeleton className="h-28" />
+      <Skeleton className="h-28" />
+      <Skeleton className="h-48 lg:col-span-2" />
+    </div>
+  </div>;
+}
+
+const HomeView = dynamic(() => import("./WorkspaceViews").then(module => module.HomeView), { loading: RouteLoading });
+const LibraryView = dynamic(() => import("./WorkspaceViews").then(module => module.LibraryView), { loading: RouteLoading });
+const DataView = dynamic(() => import("./WorkspaceViews").then(module => module.DataView), { loading: RouteLoading });
+const WorkflowsPanel = dynamic(() => import("../WorkflowsPanel"), { loading: RouteLoading });
+const BoardsPanel = dynamic(() => import("../BoardsPanel").then(module => module.BoardsPanel), { loading: RouteLoading });
+const NotebooksPanel = dynamic(() => import("../NotebooksPanel").then(module => module.NotebooksPanel), { loading: RouteLoading });
+const TradesView = dynamic(() => import("../dime/views/TradesView"), { loading: ToolRouteLoading });
+const CompareView = dynamic(() => import("../dime/views/CompareView"), { loading: ToolRouteLoading });
+const DraftView = dynamic(() => import("../dime/views/DraftView"), { loading: ToolRouteLoading });
+const MatchupsView = dynamic(() => import("../dime/views/MatchupsView"), { loading: ToolRouteLoading });
+const ScoutView = dynamic(() => import("../dime/views/ScoutView"), { loading: ToolRouteLoading });
+const CapSheetView = dynamic(() => import("../dime/views/CapSheetView"), { loading: ToolRouteLoading });
+const LeagueCapView = dynamic(() => import("../dime/views/LeagueCapView"), { loading: ToolRouteLoading });
+const PlannerView = dynamic(() => import("../dime/views/PlannerView"), { loading: ToolRouteLoading });
+const HistoryView = dynamic(() => import("../dime/views/HistoryView"), { loading: ToolRouteLoading });
+const AwardsView = dynamic(() => import("../dime/views/AwardsView"), { loading: ToolRouteLoading });
+
+const viewLoaders: Partial<Record<ShellTab, () => Promise<unknown>>> = {
+  today: () => import("./WorkspaceViews"),
+  briefs: () => import("./WorkspaceViews"),
+  data: () => import("./WorkspaceViews"),
+  workflows: () => import("../WorkflowsPanel"),
+  boards: () => import("../BoardsPanel"),
+  notebooks: () => import("../NotebooksPanel"),
+  trades: () => import("../dime/views/TradesView"),
+  compare: () => import("../dime/views/CompareView"),
+  draft: () => import("../dime/views/DraftView"),
+  matchups: () => import("../dime/views/MatchupsView"),
+  scout: () => import("../dime/views/ScoutView"),
+  cap: () => import("../dime/views/CapSheetView"),
+  league: () => import("../dime/views/LeagueCapView"),
+  planner: () => import("../dime/views/PlannerView"),
+  history: () => import("../dime/views/HistoryView"),
+  awards: () => import("../dime/views/AwardsView"),
+};
+
+function prefetchView(tab: ShellTab) {
+  void viewLoaders[tab]?.().catch(() => undefined);
+}
+
+const navigation = shellNavigation.map(item => { const Icon = icons[item.id]; return { ...item, icon: <Icon size={17} strokeWidth={1.5} />, prepare: () => prefetchView(item.id) }; });
 
 export function DimeShell() {
   const [tab, setTab] = useState<ShellTab>("chat");
@@ -103,6 +155,22 @@ export function DimeShell() {
   }, []);
   const reload = useCallback(() => { void getThreads().then(items => setThreads(items.sort((a, b) => b.updated.localeCompare(a.updated)))); }, []);
   useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    let cancelled = false;
+    let index = 0;
+    const pump = () => {
+      if (cancelled || index >= shellNavigation.length) return;
+      prefetchView(shellNavigation[index].id);
+      index += 1;
+      if (index < shellNavigation.length) {
+        if ("requestIdleCallback" in window) window.requestIdleCallback(pump, { timeout: 1400 });
+        else globalThis.setTimeout(pump, 180);
+      }
+    };
+    if ("requestIdleCallback" in window) window.requestIdleCallback(pump, { timeout: 1400 });
+    else globalThis.setTimeout(pump, 500);
+    return () => { cancelled = true; };
+  }, []);
   navigateRef.current = (nextTab: ShellTab) => navigate(nextTab);
   const navigate = (nextTab: ShellTab, nextThread = thread) => {
     setTab(nextTab); setThread(nextThread); setReplay(null);
@@ -193,11 +261,12 @@ export function DimeShell() {
         {tab === "briefs" && <LibraryView onThread={pick} onBoard={openBoard} />}
         {tab === "data" && <DataView />}
         {tab === "trades" && <div className="tools-view"><TradesView key={viewKey} onAsk={askBoard} seed={tradeSeed} /></div>}
-        {tab === "compare" && <div className="tools-view"><CompareView onAsk={askBoard} /></div>}
+        {tab === "compare" && <div className="tools-view"><CompareView onAsk={askBoard} onOpenBoard={openBoard} /></div>}
         {tab === "draft" && <div className="tools-view"><DraftView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "matchups" && <div className="tools-view"><MatchupsView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "scout" && <div className="tools-view"><ScoutView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "cap" && <div className="tools-view"><CapSheetView key={viewKey} onAsk={askBoard}  seed={capSeed} /></div>}
+        {tab === "league" && <div className="tools-view"><LeagueCapView key={viewKey} /></div>}
         {tab === "planner" && <div className="tools-view"><PlannerView /></div>}
         {tab === "history" && <div className="tools-view"><HistoryView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "awards" && <div className="tools-view"><AwardsView onAsk={askBoard} /></div>}

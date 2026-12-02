@@ -7,7 +7,7 @@ from .._core import coerce_player_id, team_error_message
 from ..wpa import _display_name as _wpa_name
 from ._helpers import _pkg, _warehouse_tables
 
-_CLUTCH_PBP_FIRST = 2021
+_CLUTCH_PBP_FIRST = 2022
 _CLUTCH_PBP_LAST = 2025
 _CLUTCH_SECONDS_DEFAULT = 300
 _CLUTCH_MARGIN_DEFAULT = 5
@@ -367,9 +367,160 @@ def _clutch_hist_meta(season: str, seconds: int, margin: int,
                         "is not derivable from play-by-play"}
 
 
+def _derive_hist_clutch_fast(season: str, scope: str, seconds: int, margin: int,
+                             prefixes: set[str]) -> tuple[list | None, dict] | None:
+    if scope != "player":
+        return None
+    con = _pkg().store.connect(read_only=True)
+    try:
+        tables = _warehouse_tables(con)
+        if "silver_hist_pbp" not in tables:
+            return None
+        ph = ",".join("?" * len(prefixes))
+        clock = """
+CASE WHEN length(clock) = 11 AND substr(clock, 1, 2) = 'PT' AND substr(clock, 5, 1) = 'M' AND substr(clock, 11, 1) = 'S'
+     THEN CAST(substr(clock, 3, 2) AS DOUBLE) * 60.0 + CAST(substr(clock, 6, 5) AS DOUBLE)
+END"""
+        query = f"""
+WITH homes_base AS (
+    SELECT rowid AS rid, game_id, team_tricode
+    FROM silver_hist_pbp
+    WHERE _season = ? AND period >= 4 AND substr(game_id, 1, 3) IN ({ph})
+      AND location = 'h' AND team_tricode IS NOT NULL AND team_tricode <> ''
+), homes AS (
+    SELECT game_id, team_tricode, count(*) AS votes, min(rid) AS first_rid
+    FROM homes_base GROUP BY game_id, team_tricode
+), home AS (
+    SELECT game_id, team_tricode AS home_team
+    FROM (SELECT *, row_number() OVER (PARTITION BY game_id ORDER BY votes DESC, first_rid) AS home_rank FROM homes) x
+    WHERE home_rank = 1
+), candidate_base AS (
+    SELECT rowid AS rid, game_id, action_number, clock, period, team_tricode,
+           person_id, player_name, location, score_home, score_away,
+           action_type, sub_type, description, shot_value, shot_result,
+           {clock} AS clock_left
+    FROM silver_hist_pbp
+    WHERE _season = ? AND period >= 4 AND substr(game_id, 1, 3) IN ({ph})
+), candidates AS (
+    SELECT * FROM candidate_base WHERE clock_left IS NOT NULL AND clock_left <= ?
+), score_updates AS (
+    SELECT rowid AS rid, game_id, action_number,
+           try_cast(nullif(score_home, '') AS INTEGER) AS sh,
+           try_cast(nullif(score_away, '') AS INTEGER) AS sa
+    FROM silver_hist_pbp
+    WHERE _season = ? AND period >= 4 AND substr(game_id, 1, 3) IN ({ph})
+      AND try_cast(nullif(score_home, '') AS INTEGER) IS NOT NULL
+      AND try_cast(nullif(score_away, '') AS INTEGER) IS NOT NULL
+), events AS (
+    SELECT c.*, s.sh AS pending_home, s.sa AS pending_away, h.home_team
+    FROM candidates c
+    ASOF JOIN score_updates s ON c.game_id = s.game_id AND s.action_number <= c.action_number
+    JOIN home h ON h.game_id = c.game_id
+    WHERE abs(s.sh - s.sa) <= ?
+), finals AS (
+    SELECT game_id, arg_max(sh, action_number) AS final_home, arg_max(sa, action_number) AS final_away
+    FROM score_updates GROUP BY game_id
+), countable AS (
+    SELECT *,
+      CASE WHEN action_type = 'Made Shot' THEN coalesce(shot_value, 0)
+           WHEN action_type = 'Free Throw' AND NOT coalesce(description, '') LIKE 'MISS%' THEN 1
+           ELSE 0 END AS pts,
+      CASE WHEN action_type = 'Made Shot' THEN 1 ELSE 0 END AS fgm,
+      CASE WHEN action_type IN ('Made Shot', 'Missed Shot') THEN 1 ELSE 0 END AS fga,
+      CASE WHEN action_type = 'Made Shot' AND coalesce(shot_value, 0) = 3 THEN 1 ELSE 0 END AS fg3m,
+      CASE WHEN action_type IN ('Made Shot', 'Missed Shot') AND shot_value = 3 THEN 1 ELSE 0 END AS fg3a,
+      CASE WHEN action_type = 'Free Throw' AND NOT coalesce(description, '') LIKE 'MISS%' THEN 1 ELSE 0 END AS ftm,
+      CASE WHEN action_type = 'Free Throw' THEN 1 ELSE 0 END AS fta
+    FROM events
+), player_events AS (
+    SELECT * FROM countable WHERE person_id IS NOT NULL AND person_id <> 0
+), player_agg AS (
+    SELECT person_id, sum(pts) AS pts, sum(fgm) AS fgm, sum(fga) AS fga,
+           sum(fg3m) AS fg3m, sum(fg3a) AS fg3a, sum(ftm) AS ftm, sum(fta) AS fta,
+           count(DISTINCT game_id) AS gp, min(rid) AS first_rid,
+           any_value(player_name) AS player_name
+    FROM player_events GROUP BY person_id
+), team_counts AS (
+    SELECT game_id, person_id, team_tricode, count(*) AS n, min(rid) AS first_rid
+    FROM player_events
+    WHERE team_tricode IS NOT NULL AND team_tricode <> ''
+    GROUP BY game_id, person_id, team_tricode
+), team_choice AS (
+    SELECT game_id, person_id, team_tricode
+    FROM (SELECT *, row_number() OVER (PARTITION BY game_id, person_id ORDER BY n DESC, first_rid) AS team_rank FROM team_counts) x
+    WHERE team_rank = 1
+), first_player_event AS (
+    SELECT person_id, game_id, team_tricode AS event_team
+    FROM (SELECT *, row_number() OVER (PARTITION BY person_id ORDER BY rid) AS event_rank FROM player_events) x
+    WHERE event_rank = 1
+), player_rows AS (
+    SELECT p.person_id, p.player_name, coalesce(tc.team_tricode, fp.event_team, '') AS team,
+           p.pts, p.fgm, p.fga, p.fg3m, p.fg3a, p.ftm, p.fta, p.gp, p.first_rid
+    FROM player_agg p
+    JOIN first_player_event fp ON fp.person_id = p.person_id
+    LEFT JOIN team_choice tc ON tc.person_id = p.person_id AND tc.game_id = fp.game_id
+), player_games AS (
+    SELECT DISTINCT game_id, person_id FROM player_events
+), records AS (
+    SELECT pg.person_id,
+           sum(CASE WHEN (f.final_home > f.final_away) = (tc.team_tricode = h.home_team) THEN 1 ELSE 0 END) AS w,
+           sum(CASE WHEN (f.final_home > f.final_away) = (tc.team_tricode = h.home_team) THEN 0 ELSE 1 END) AS l
+    FROM player_games pg
+    JOIN team_choice tc ON tc.game_id = pg.game_id AND tc.person_id = pg.person_id
+    JOIN home h ON h.game_id = pg.game_id
+    JOIN finals f ON f.game_id = pg.game_id
+    GROUP BY pg.person_id
+), counts AS (
+    SELECT count(*) AS clutch_events, count(DISTINCT game_id) AS games FROM events
+)
+SELECT p.person_id, p.player_name, p.team, p.gp, coalesce(r.w, 0) AS w, coalesce(r.l, 0) AS l,
+       p.pts, p.fgm, p.fga, p.fg3m, p.fg3a, p.ftm, p.fta, p.first_rid,
+       c.games, c.clutch_events
+FROM player_rows p LEFT JOIN records r ON r.person_id = p.person_id CROSS JOIN counts c
+ORDER BY p.first_rid
+"""
+        ordered_prefixes = sorted(prefixes)
+        params = [season, *ordered_prefixes, season, *ordered_prefixes, seconds,
+                  season, *ordered_prefixes, margin]
+        rows = con.execute(query, params).fetchall()
+    finally:
+        con.close()
+    if not rows:
+        return None
+    games = int(rows[0][14])
+    scored = int(rows[0][15])
+    players = []
+    for r in rows:
+        pid, name, team, gp, won, lost, pts, fgm, fga, fg3m, fg3a, ftm, fta, first_rid, _, _ = r
+        label = _wpa_name(pid, str(name or pid))
+        players.append({
+            "PLAYER_ID": int(pid),
+            "PLAYER_NAME": label,
+            "TEAM_ABBREVIATION": team,
+            "GP": int(gp),
+            "W": int(won),
+            "L": int(lost),
+            "PTS": int(pts),
+            "FGM": int(fgm),
+            **_clutch_shooting_row(int(fga), int(fgm), int(fg3a), int(fg3m)),
+            "FTM": int(ftm),
+            "FTA": int(fta),
+            "PLUS_MINUS": None,
+        })
+    return players, _clutch_hist_meta(season, seconds, margin, "regular", games, scored)
+
+
 def _derive_hist_clutch(season: str, scope: str, seconds: int, margin: int,
                         season_type: str) -> tuple[list | None, dict]:
-    rows = _clutch_pbp_rows(season, _clutch_prefixes(season_type))
+    prefixes = _clutch_prefixes(season_type)
+    fast = _derive_hist_clutch_fast(season, scope, seconds, margin, prefixes)
+    if fast is not None:
+        players, meta = fast
+        if season_type != "regular":
+            meta = dict(meta)
+            meta["clutch_definition"]["season_type"] = season_type
+        return players, meta
+    rows = _clutch_pbp_rows(season, prefixes)
     if not rows:
         return None, {"source": "warehouse:silver_hist_pbp",
                       "season": season,

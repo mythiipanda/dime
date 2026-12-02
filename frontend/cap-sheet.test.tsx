@@ -614,3 +614,19 @@ test("unknown dead-money obligations read as disclosed unknowns, never as absent
     await mounted.cleanup();
   }
 });
+
+test("cap grid labels millions and exposes its horizontal scroll region to keyboards", async () => {
+  const mounted = await mountCapSheet();
+  try {
+    assert.match(
+      mounted.host.textContent ?? "",
+      /\$\d+\.\dM/,
+      "money cells carry the millions unit instead of a bare dollar amount",
+    );
+    const region = mounted.host.querySelector('[role="region"][aria-label="Cap sheet season grid"]');
+    assert.ok(region, "the overflowing cap grid is a named region");
+    assert.equal((region as HTMLElement).tabIndex, 0, "the region is keyboard-focusable for horizontal scrolling");
+  } finally {
+    await mounted.cleanup();
+  }
+});

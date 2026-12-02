@@ -8,7 +8,7 @@ import { createProductServer } from "../dist/http.js";
 
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), "dime-objlife-"));
-    const env = { ...process.env, DIME_CONVERSATION_STORE: join(root, "chat.sqlite"), DIME_PROJECT_STORE: join(root, "projects.sqlite"), DIME_WORKSPACE_STORE: join(root, "workspaces.sqlite") };
+    const env = { ...process.env, DIME_CONVERSATION_STORE: join(root, "chat.sqlite"), DIME_PROJECT_STORE: join(root, "projects.sqlite"), DIME_WORKSPACE_STORE: join(root, "workspaces.sqlite"), DIME_OBJECT_STORE: join(root, "objects.sqlite") };
     const analyst = createAnalyst({ env, resolveModel: () => { throw new Error("No provider required"); }, saveChat: async () => {}, saveRun: async () => {} });
     const data = { close: async () => {}, call: async () => ({ ok: true }) };
     const server = createProductServer({ env, data, analyst, manifest: {} });
@@ -62,6 +62,20 @@ test("object lifecycle: create, rename, share, fork, archive end-to-end", async 
         assert.equal(boardFork.status, 422, "board fork must be rejected with typed 422");
         assert.ok(JSON.stringify(boardFork.json.detail).includes("kind_not_forkable"));
 
+        const comparison = await authCall("POST", "/api/objects", { kind: "comparison_board", title: "comparison", payload: { entity_type: "player", season: "2025-26", entities: [{ id: "p1", kind: "player", player_id: 1628369 }] } });
+        assert.ok(comparison.status === 200 || comparison.status === 201, `comparison create: ${comparison.status} ${JSON.stringify(comparison.json).slice(0, 160)}`);
+        const comparisonFork = await call(base, "POST", "/api/fork", { object_id: comparison.json.object_id }, { ...OWNER, "x-owner-token": comparison.json.owner_token });
+        assert.ok(comparisonFork.status === 200 || comparisonFork.status === 201, `comparison fork: ${comparisonFork.status} ${JSON.stringify(comparisonFork.json).slice(0, 160)}`);
+        const mixed = await authCall("POST", "/api/objects", { kind: "comparison_board", title: "mixed", payload: { entity_type: "player", season: "2025-26", entities: [{ id: "l1", kind: "lineup", group_id: "x" }] } });
+        assert.equal(mixed.status, 422, "mixed comparison entity kinds must be rejected");
+
+        const matchup = await authCall("POST", "/api/objects", { kind: "matchup_dossier", title: "BOS LAL dossier", payload: { team_a: "BOS", team_b: "LAL", season: "2025-26" } });
+        assert.ok(matchup.status === 200 || matchup.status === 201, `matchup create: ${matchup.status} ${JSON.stringify(matchup.json).slice(0, 160)}`);
+        const sameTeam = await authCall("POST", "/api/objects", { kind: "matchup_dossier", title: "invalid dossier", payload: { team_a: "BOS", team_b: "BOS", season: "2025-26" } });
+        assert.equal(sameTeam.status, 422, "same-team matchup dossiers must be rejected");
+        const matchupFork = await call(base, "POST", "/api/fork", { object_id: matchup.json.object_id }, { ...OWNER, "x-owner-token": matchup.json.owner_token });
+        assert.ok(matchupFork.status === 200 || matchupFork.status === 201, `matchup fork: ${matchupFork.status} ${JSON.stringify(matchupFork.json).slice(0, 160)}`);
+
         const archived = await authCall("PATCH", `/api/objects/${id}`, { archived: true });
         assert.equal(archived.status, 200);
 
@@ -90,6 +104,166 @@ test("object edge inputs: malformed ids and foreign-owner access never 500", asy
         }
         const noOwner = await fetch(base + "/api/objects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "board", title: "t", payload: BOARD }) });
         assert.equal(noOwner.status, 401);
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("library listing: search, kind filter, pinning, sorting, pagination contracts", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const owner = { ...OWNER, "x-dime-owner": "library-owner" };
+        const libCall = (method, path, body, headers = owner) => call(base, method, path, body, headers);
+        const seed = async (title, kind = "board") => {
+            const payload = kind === "report" ? { sections: [{ kind: "text", body: title }] } : BOARD;
+            const created = await libCall("POST", "/api/objects", { kind, title, payload });
+            assert.ok(created.status === 200 || created.status === 201, `seed ${title}: ${created.status}`);
+            return { id: created.json.object_id, token: created.json.owner_token };
+        };
+        const alpha = await seed("Alpha trade board");
+        const beta = await seed("beta cap study");
+        const gamma = await seed("Gamma draft board");
+        const scout = await seed("scout notes", "report");
+        const pinAuth = { ...owner, "x-owner-token": beta.token };
+        const pinned = await libCall("PATCH", `/api/objects/${beta.id}`, { pinned: true }, pinAuth);
+        assert.equal(pinned.status, 200, `pin write: ${pinned.status} ${JSON.stringify(pinned.json).slice(0, 140)}`);
+
+        const all = await libCall("GET", "/api/objects");
+        assert.equal(all.status, 200);
+        assert.equal(all.json.objects.length, 4);
+        assert.equal(all.json.objects[0].object_id, beta.id, "pinned object must sort first");
+
+        const searched = await libCall("GET", "/api/objects?search=board");
+        const titles = searched.json.objects.map(o => o.title);
+        assert.deepEqual(titles.sort(), ["Alpha trade board", "Gamma draft board"], "case-insensitive substring search on title");
+
+        const none = await libCall("GET", "/api/objects?search=zzzz-no-match");
+        assert.equal(none.json.objects.length, 0);
+
+        const byKind = await libCall("GET", "/api/objects?kind=report");
+        assert.equal(byKind.json.objects.length, 1);
+        assert.equal(byKind.json.objects[0].object_id, scout.id);
+
+        const titleAsc = await libCall("GET", "/api/objects?sort=title&order=asc");
+        const nonPinned = titleAsc.json.objects.filter(o => o.object_id !== beta.id).map(o => o.title);
+        assert.deepEqual(nonPinned, [...nonPinned].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())), "title asc ordering");
+        assert.equal(titleAsc.json.objects[0].object_id, beta.id, "pinned still first under custom sort");
+
+        const createdAsc = await libCall("GET", "/api/objects?sort=created_at&order=asc");
+        const restIds = createdAsc.json.objects.filter(o => o.object_id !== beta.id).map(o => o.object_id);
+        assert.deepEqual(restIds, [alpha.id, gamma.id, scout.id], "created_at asc reflects insertion order");
+
+        const page1 = await libCall("GET", "/api/objects?limit=2&offset=0");
+        const page2 = await libCall("GET", "/api/objects?limit=2&offset=2");
+        assert.equal(page1.json.objects.length, 2);
+        assert.equal(page2.json.objects.length, 2);
+        const overlap = page1.json.objects.filter(a => page2.json.objects.some(b => b.object_id === a.object_id));
+        assert.equal(overlap.length, 0, "pages must not overlap");
+        const allIds = [...page1.json.objects, ...page2.json.objects].map(o => o.object_id).sort();
+        assert.deepEqual(allIds, [alpha.id, beta.id, gamma.id, scout.id].sort(), "pages cover the full listing");
+
+        for (const bad of ["/api/objects?sort=evil;drop", "/api/objects?order=sideways", "/api/objects?limit=abc"]) {
+            const response = await libCall("GET", bad);
+            assert.equal(response.status, 422, `${bad}: expected 422, got ${response.status}`);
+            assert.ok("detail" in response.json, `${bad}: detail envelope required`);
+        }
+        const bounded = await libCall("GET", "/api/objects?limit=99999");
+        assert.ok(bounded.status === 200 || bounded.status === 422, "oversized limit bounded or rejected, never 500");
+
+        const timings = [];
+        for (let i = 0; i < 20; i++) {
+            const t0 = performance.now();
+            await libCall("GET", "/api/objects?search=board&sort=title&order=asc&limit=50");
+            timings.push(performance.now() - t0);
+        }
+        timings.sort((a, b) => a - b);
+        const p95 = timings[Math.floor(timings.length * 0.95)];
+        assert.ok(p95 < 100, `library listing p95 ${p95.toFixed(1)}ms must be < 100ms`);
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("concurrent saves serialize cleanly and share views leak no owner material", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const owner = { ...OWNER, "x-dime-owner": "concurrency-owner" };
+        const cc = (method, path, body, headers = owner) => call(base, method, path, body, headers);
+        const created = await cc("POST", "/api/objects", { kind: "board", title: "race target", payload: BOARD });
+        const id = created.json.object_id;
+        const auth = { ...owner, "x-owner-token": created.json.owner_token };
+
+        const writes = await Promise.all([
+            cc("PATCH", `/api/objects/${id}`, { title: "writer-A" }, auth),
+            cc("PATCH", `/api/objects/${id}`, { title: "writer-B" }, auth),
+            cc("PATCH", `/api/objects/${id}`, { title: "writer-C" }, auth),
+            cc("PATCH", `/api/objects/${id}`, { title: "writer-D" }, auth),
+            cc("PATCH", `/api/objects/${id}`, { title: "writer-E" }, auth),
+        ]);
+        for (const write of writes)
+            assert.equal(write.status, 200, `concurrent write must succeed: ${write.status}`);
+        const final = await cc("GET", `/api/objects/${id}`, undefined, auth);
+        assert.ok(["writer-A", "writer-B", "writer-C", "writer-D", "writer-E"].includes(final.json.title), `final title must be one of the writers: ${final.json.title}`);
+
+        const share = await cc("POST", `/api/objects/${id}/pin-share`, {}, auth);
+        assert.equal(share.status, 200);
+        const readToken = final.json.read_token;
+        assert.ok(readToken, "owner view must carry read_token");
+        const shared = await call(base, "GET", `/s/${readToken}`, undefined, { "content-type": "application/json" });
+        assert.equal(shared.status, 200);
+        const body = JSON.stringify(shared.json);
+        assert.ok(!body.includes(created.json.owner_token), "share view must never leak the owner_token");
+        assert.ok(!/"object_id"/.test(body) || !body.includes(`"object_id":"${id}"`), "share view must not expose the internal object_id");
+        for (const key of ["owner", "owner_token_hash", "read_token"])
+            assert.equal(shared.json[key], undefined, `share view must not expose ${key}`);
+
+        const writeAttempt = await call(base, "PATCH", `/api/objects/${id}`, { title: "forgery" }, { ...owner, "x-owner-token": readToken });
+        assert.ok(writeAttempt.status === 403 || writeAttempt.status === 422, `read_token must be rejected as a write credential: ${writeAttempt.status}`);
+
+        const archived = await cc("PATCH", `/api/objects/${id}`, { archived: true }, auth);
+        assert.equal(archived.status, 200);
+        const sharedAfterArchive = await call(base, "GET", `/s/${readToken}`, undefined, { "content-type": "application/json" });
+        assert.ok([200, 410, 404].includes(sharedAfterArchive.status), "archived share must be a defined state, never 500");
+        assert.notEqual(sharedAfterArchive.status, 500);
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("thread export: markdown envelope, empty-state honesty, edge ids never 500", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        for (const id of ["nonexistent-thread", "💯💯", "a".repeat(300), "%0a%0d", "..", "thread with spaces"]) {
+            const response = await fetch(base + `/api/threads/${encodeURIComponent(id)}/export`);
+            assert.notEqual(response.status, 500, `export ${id.slice(0, 20)}: never 500`);
+            const type = response.headers.get("content-type") ?? "";
+            if (response.status === 200) {
+                assert.ok(type.includes("text/markdown"), `export content-type must be markdown: ${type}`);
+                const text = await response.text();
+                assert.ok(text.startsWith("# Dime analysis thread"), "empty export still emits an honest header");
+            }
+        }
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("debate-card file: traversal and malformed names rejected, never 500", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        for (const name of ["../../../etc/passwd", "..%2f..%2fetc%2fpasswd", "debate_x.html", "debate_.html", "", "debate_a_vs_b_1.html.exe", "%00"]) {
+            const response = await fetch(base + `/api/debate-card/file?name=${encodeURIComponent(name)}`);
+            assert.ok(response.status === 400 || response.status === 404, `${name}: must be rejected or not-found, got ${response.status}`);
+            assert.notEqual(response.status, 500);
+        }
     } finally {
         server.close();
         rmSync(root, { recursive: true, force: true });

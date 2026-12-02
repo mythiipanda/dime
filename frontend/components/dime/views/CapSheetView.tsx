@@ -18,7 +18,7 @@ import { listBoards, pinArtifact, saveBoard } from "@/lib/boards";
 import { consumeCapHandoff } from "@/lib/cap-handoff";
 import {
   syncCapDraft,
-  loadCapDraft,
+  loadLastCapDraft,
   shareCapDraft,
   fetchWarehouseBasis,
 } from "@/lib/cap-draft";
@@ -71,9 +71,23 @@ const TEAMS = [
   "WAS",
 ];
 
+const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
+
+function initialCapTeam(): string {
+  const explicit = initialTeamParam();
+  if (explicit && TEAMS.includes(explicit)) return explicit;
+  try {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem(LAST_CAP_TEAM_KEY);
+      if (saved && TEAMS.includes(saved)) return saved;
+    }
+  } catch {}
+  return "BOS";
+}
+
 function money(value: number | null | undefined): string {
   if (value == null) return "-";
-  return `$${(value / 1e6).toFixed(1)}`;
+  return `$${(value / 1e6).toFixed(1)}M`;
 }
 
 function exactMoney(value: number | null | undefined): string {
@@ -418,7 +432,7 @@ export default function CapSheetView({
   ) => void;
   seed?: import("@/lib/workbench-navigation").CapScenarioSeed | null;
 }) {
-  const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
+  const [team, setTeam] = useState(initialCapTeam);
   const [sheet, setSheet] = useState<CapSheetResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -472,6 +486,12 @@ export default function CapSheetView({
   const settledDrafts = useRef<Set<string>>(new Set());
   const [draftSettled, setDraftSettled] = useState(0);
   useEffect(() => {
+    try {
+      window.localStorage.setItem(LAST_CAP_TEAM_KEY, team);
+    } catch {}
+  }, [team]);
+
+  useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.get("team") === team) return;
     url.searchParams.set("team", team);
@@ -485,7 +505,7 @@ export default function CapSheetView({
       return;
     }
     let active = true;
-    loadCapDraft(team, scenarioSeason ?? DEFAULT_SCENARIO_SEASON).then(
+    loadLastCapDraft(team, scenarioSeason ?? DEFAULT_SCENARIO_SEASON).then(
       (restored) => {
       if (!active) return;
       settledDrafts.current.add(draftKey);
@@ -845,6 +865,7 @@ export default function CapSheetView({
       {loading && !sheet && (
         <div
           className="mt-4 flex flex-col gap-3 lg:flex-row"
+          role="status"
           aria-label="Loading the cap sheet"
         >
           <div className="min-w-0 flex-1 rounded-[10px] bg-surface p-4 shadow-hairline">
@@ -902,7 +923,7 @@ export default function CapSheetView({
                 Count team-option salary
               </label>
             </div>
-            <div className="overflow-x-auto p-3">
+            <div className="overflow-x-auto p-3" role="region" aria-label="Cap sheet season grid" tabIndex={0}>
               <table className="w-full min-w-[640px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
@@ -1168,7 +1189,7 @@ export default function CapSheetView({
                   )}
                   {scenario && (
                     <p className=" pt-1.5 text-meta tabular-nums text-ink">
-                      Payroll after: {money(scenario.pay_after)}M
+                      Payroll after: {money(scenario.pay_after)}
                     </p>
                   )}
                 </div>

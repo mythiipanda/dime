@@ -16,10 +16,25 @@ def product_board_seed(payload: dict) -> dict:
     from analyst.boards import seed
     return _stamp_ok(seed(payload))
 
-@tool(description='Read a bounded public warehouse table schema and sample.')
-def product_table_detail(table: str, season: str = '') -> dict:
+@tool(description='Evaluate a durable comparison board against warehouse or domain sources.')
+def product_comparison_board_evaluate(payload: dict) -> dict:
+    from analyst.comparison_boards import evaluate
+    return _stamp_ok(evaluate(payload))
+
+@tool(description='Search cached regular-season advanced lineup rows for comparison board construction.')
+def product_lineup_search(query: str = '', season: str = '2025-26', team: str = '', limit: int = 8) -> dict:
+    from analyst.comparison_boards import search_lineups
+    return _stamp_ok(search_lineups(query, season, team, limit))
+
+@tool(description='Read a bounded public warehouse table schema and paginated sample.')
+def product_table_detail(table: str, season: str = '', offset: int = 0, limit: int = 50) -> dict:
     from analyst.dataset_engine import warehouse_table
-    return _stamp_ok(warehouse_table(table, season))
+    return _stamp_ok(warehouse_table(table, season, offset, limit))
+
+@tool(description='List actual public warehouse tables with schema, units, coverage, source and freshness metadata.')
+def product_warehouse_catalog() -> dict:
+    from analyst.dataset_engine import warehouse_catalog
+    return _stamp_ok(warehouse_catalog())
 
 @tool(description='Read the cached schedule and warehouse team ratings snapshot.')
 def product_home() -> dict:
@@ -83,8 +98,10 @@ def product_freshness() -> dict:
     return _stamp_ok(datasets_freshness())
 
 @tool(description='Run the existing read-only SQL rerun operation.')
-async def product_rerun(sql: str) -> dict:
-    from shared.tools.league import rerun_sql
+async def product_rerun(sql: str, offset: int = -1, limit: int = 0) -> dict:
+    from shared.tools.league import rerun_sql, rerun_sql_page
+    if offset >= 0 and limit:
+        return _stamp_ok(await rerun_sql_page(sql, offset, limit))
     return _stamp_ok(await rerun_sql(sql))
 
 @tool(description='Resolve NBA entities using the existing resolver.')
@@ -215,6 +232,21 @@ def product_cap_sheet(team: str, season: str = '2026-27') -> dict:
         from shared.tools.league.cap_sheet import cap_sheet_rows
         out = cap_sheet_rows(con, abbr, str(season or '2026-27'))
         return out
+    except Exception as error:
+        return {'ok': False, 'error': str(error)[:200]}
+    finally:
+        con.close()
+
+@tool(description='Read the league-wide cap, apron, exception and expiring-contract explorer from the existing per-team cap-sheet composition.')
+def product_league_cap_explorer(season: str = '2026-27') -> dict:
+    from shared import store
+    try:
+        con = store.connect(read_only=True)
+    except Exception:
+        return {'ok': False, 'error': 'warehouse unreachable'}
+    try:
+        from shared.tools.league.league_cap_explorer import league_cap_explorer
+        return league_cap_explorer(con, str(season or '2026-27'))
     except Exception as error:
         return {'ok': False, 'error': str(error)[:200]}
     finally:
@@ -872,7 +904,8 @@ def _hist_year(season: str) -> int:
         return 0
 
 def _compare_season_line(con, pid: int, season: str) -> dict:
-    if "silver_hist_player_seasons" not in _compare_tables(con):
+    tables = _compare_tables(con)
+    if "silver_hist_player_seasons" not in tables:
         return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
     year = _hist_year(season) + 1
     row = con.execute(
@@ -880,10 +913,18 @@ def _compare_season_line(con, pid: int, season: str) -> dict:
                   fg_pct, fg3_pct, ft_pct, ts_pct, efg_pct, usg_pct, off_rating, def_rating, net_rating
            FROM silver_hist_player_seasons WHERE player_id = ? AND season = ? LIMIT 1""",
         [pid, year]).fetchone()
-    if not row:
-        return {"ok": False, "error": f"no season line for {season}", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
     keys = ["season", "age", "team", "gp", "mpg", "ppg", "rpg", "apg", "spg", "bpg", "fg_pct", "fg3_pct", "ft_pct", "ts_pct", "efg_pct", "usg_pct", "off_rating", "def_rating", "net_rating"]
-    return {"ok": True, "row": dict(zip(keys, row)), "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+    if row:
+        return {"ok": True, "row": dict(zip(keys, row)), "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+    if "silver_player_season" in tables:
+        current = con.execute(
+            """SELECT AGE, TEAM, GP, MPG, PPG, RPG, APG, SPG, BPG, FG_PCT, FG3_PCT, FT_PCT, TS_PCT
+               FROM silver_player_season WHERE PLAYER_ID = ? AND _season = ? LIMIT 1""",
+            [pid, season]).fetchone()
+        if current:
+            values = [year, *current, None, None, None, None, None]
+            return {"ok": True, "row": dict(zip(keys, values)), "provenance": {"table": "silver_player_season", "as_of": _compare_as_of(con, "silver_player_season")}}
+    return {"ok": False, "error": f"no season line for {season}", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
 
 def _compare_impact(con, pid: int, season: str, name: str = "") -> dict:
     if "silver_raptor_player" not in _compare_tables(con):
@@ -941,10 +982,11 @@ def _compare_zones(con, pid: int, season: str) -> dict:
 def _compare_contract(con, pid: int, name: str) -> dict:
     if "silver_cap_players" not in _compare_tables(con):
         return {"ok": False, "error": "silver_cap_players not in warehouse"}
+    from shared.contracts import player_name_key_sql
     cite = {"table": "silver_cap_players", "as_of": _compare_as_of(con, "silver_cap_players")}
     row = con.execute(
-        """SELECT team, salary, contract_type, guaranteed, player_option, team_option
-           FROM silver_cap_players WHERE lower(player) = lower(?) ORDER BY _season DESC LIMIT 1""",
+        f"""SELECT team, salary, contract_type, guaranteed, player_option, team_option
+           FROM silver_cap_players WHERE {player_name_key_sql('player')} = {player_name_key_sql('?')} ORDER BY _season DESC LIMIT 1""",
         [name]).fetchone()
     if not row:
         return {"ok": False, "error": "no cap row for player", "provenance": cite}
@@ -954,17 +996,31 @@ def _compare_contract(con, pid: int, name: str) -> dict:
             "provenance": cite}
 
 def _compare_arc(con, pid: int) -> dict:
-    if "silver_hist_player_seasons" not in _compare_tables(con):
+    tables = _compare_tables(con)
+    if "silver_hist_player_seasons" not in tables:
         return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
     rows = con.execute(
         """SELECT season, age, gp, pts, ts_pct, usg_pct FROM silver_hist_player_seasons
            WHERE player_id = ? ORDER BY season""", [pid]).fetchall()
     if not rows:
         return {"ok": False, "error": "no career rows", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
-    return {"ok": True,
-            "rows": [{"season": int(r[0]), "age": float(r[1]) if r[1] is not None else None, "gp": int(r[2]),
-                      "pts": float(r[3]), "ts_pct": float(r[4]), "usg_pct": float(r[5])} for r in rows],
-            "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+    arc = [{"season": int(r[0]), "age": float(r[1]) if r[1] is not None else None, "gp": int(r[2]),
+            "pts": float(r[3]), "ts_pct": float(r[4]) if r[4] is not None else None, "usg_pct": float(r[5]) if r[5] is not None else None} for r in rows]
+    if "silver_player_season" in tables:
+        current_rows = con.execute(
+            """SELECT _season, AGE, GP, PPG, TS_PCT FROM silver_player_season
+               WHERE PLAYER_ID = ? ORDER BY _season""", [pid]).fetchall()
+        seen = {row["season"] for row in arc}
+        for season, age, gp, pts, ts_pct in current_rows:
+            end_year = _hist_year(str(season)) + 1
+            if end_year in seen:
+                continue
+            arc.append({"season": end_year, "age": float(age) if age is not None else None, "gp": int(gp or 0),
+                        "pts": float(pts) if pts is not None else None, "ts_pct": float(ts_pct) if ts_pct is not None else None, "usg_pct": None})
+        arc.sort(key=lambda row: row["season"])
+    provenance_table = "silver_hist_player_seasons + silver_player_season" if "silver_player_season" in tables else "silver_hist_player_seasons"
+    return {"ok": True, "rows": arc,
+            "provenance": {"table": provenance_table, "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
 
 @tool(description='Warehouse-backed half-court shot chart for one player or team with season, playoff and opponent filters.')
 def product_shot_chart(player: str = '', team: str = '', season: str = '2025-26', playoffs: bool = False, opponent: str = '') -> dict:
@@ -1388,11 +1444,11 @@ def product_draft(team: str, season: str = '') -> dict:
 
 def internal_catalogue():
     operations = (product_board_metrics, product_board_fill, product_board_seed, product_save_chat, product_save_run, product_threads, product_runs,
-        product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_home,
+        product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_warehouse_catalog, product_home, product_comparison_board_evaluate, product_lineup_search,
         product_rerun, product_resolve, product_trade, product_trade_partners, product_trade_assets, product_morning, product_debate, product_today,
         product_watchlist, product_watchlist_add, product_watchlist_remove, product_movers, product_briefing,
         product_compare, product_shot_chart, product_draft, product_prospect_compare, product_matchups, product_awards, product_scout_dossier,
-        product_cap_sheet, product_cap_scenario_eval, product_cap_projection, product_trade_legs, product_history_career, product_history_era_comps, product_history_leaders)
+        product_cap_sheet, product_league_cap_explorer, product_cap_scenario_eval, product_cap_projection, product_trade_legs, product_history_career, product_history_era_comps, product_history_leaders)
     result = {operation.name: operation for operation in operations}
     for operation in operations:
         operation.args_schema.__doc__ = operation.description

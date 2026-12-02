@@ -1,0 +1,79 @@
+import asyncio
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from analyst.python_tools import catalogue
+
+pytestmark = pytest.mark.skipif(
+    not (Path(__file__).resolve().parent.parent / "data" / "warehouse.duckdb").exists(),
+    reason="warehouse absent",
+)
+
+BUDGETS_MS = {
+    "get_shot_chart": 150,
+    "get_wowy": 150,
+    "get_draft_board": 150,
+    "get_cap_table": 150,
+    "get_lineup_stats": 150,
+    "get_lineup_on_off": 150,
+    "get_lineup_matchup_matrix": 150,
+    "get_on_off": 150,
+    "search_shots": 150,
+    "get_career_arc": 150,
+    "get_shot_compare": 150,
+    "get_defensive_matchups": 150,
+    "get_availability_impact": 150,
+    "get_era_comps": 150,
+    "get_clutch_stats": 150,
+    "get_wpa_leaders": 150,
+}
+
+PROBES = {
+    "get_shot_chart": {"player": "Jayson Tatum"},
+    "get_wowy": {"player": "Jayson Tatum"},
+    "get_draft_board": {},
+    "get_cap_table": {"team": "BOS"},
+    "get_lineup_stats": {"team": "BOS"},
+    "get_lineup_on_off": {"team": "BOS", "players": "Jayson Tatum, Jaylen Brown"},
+    "get_lineup_matchup_matrix": {"team_a": "BOS", "team_b": "MIA"},
+    "get_on_off": {"player_id": 1628369, "team_id": 1610612738},
+    "search_shots": {"player": "Jayson Tatum"},
+    "get_career_arc": {"player": "Jayson Tatum"},
+    "get_shot_compare": {"player": "Jayson Tatum"},
+    "get_defensive_matchups": {"player": "Jayson Tatum"},
+    "get_availability_impact": {"season": "2024-25"},
+    "get_era_comps": {"player_id": 1628369, "season": "2024-25"},
+    "get_clutch_stats": {"season": "2024-25"},
+    "get_wpa_leaders": {"season": "2024-25"},
+}
+
+
+async def _probe(item, kwargs):
+    if getattr(item, "coroutine", None):
+        return await item.ainvoke(kwargs)
+    return item.invoke(kwargs)
+
+
+@pytest.mark.parametrize("name", sorted(BUDGETS_MS))
+def test_warm_latency_within_budget(name):
+    item = catalogue().get(name)
+    assert item is not None, f"{name} missing from the registry — update the budget table"
+    kwargs = PROBES[name]
+    for _ in range(3):
+        asyncio.run(asyncio.wait_for(_probe(item, kwargs), timeout=60))
+    times = []
+    for _ in range(5):
+        t0 = time.monotonic()
+        asyncio.run(asyncio.wait_for(_probe(item, kwargs), timeout=60))
+        times.append((time.monotonic() - t0) * 1000)
+    best = min(times)
+    budget = BUDGETS_MS[name]
+    assert best < budget, (
+        f"{name} warm latency {best:.0f}ms exceeds the {budget}ms budget "
+        f"(samples: {[int(t) for t in times]}) — optimize the query or justify a budget bump"
+    )

@@ -57,11 +57,11 @@ def test_zones_for_transform_fidelity(rows):
     survivors = {}
     for r in rows:
         if int(r["att"] or 0) > 0:
-            survivors[r["region"]] = r
-    assert set(out.keys()) <= set(survivors.keys()), "no region may appear without an att>0 row"
-    for region, r in survivors.items():
-        assert region in out, "surviving rows must appear in output"
-        z = out[region]
+            survivors[r["region"] + "\x1f" + str(r["zone"])] = r
+    assert set(out.keys()) <= set(survivors.keys()), "no (region, zone) pair may appear without an att>0 row"
+    for pair, r in survivors.items():
+        assert pair in out, "surviving rows must appear in output"
+        z = out[pair]
         att = int(r["att"] or 0)
         makes = int(r["makes"] or 0)
         assert z["att"] == att

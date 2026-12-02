@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../node_modules/streamdown/dist/*.js";
 
 @import "../node_modules/shadow-plugin/dist/shadow-plugin.unprefixed.css";
 
@@ -138,7 +139,9 @@
   --shadow-overlay: var(--shadow-overlay);
 
   
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-head: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-ui);
   --text-meta: var(--type-meta);
   --text-ui: var(--type-ui);
   --text-body: var(--type-body);

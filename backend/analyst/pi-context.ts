@@ -51,6 +51,34 @@ const UVARC_STALL_MS = (() => {
     return Number.isFinite(n) && n >= 5000 ? n : 75000;
 })();
 
+export function uvarcStallCbThreshold() {
+    const n = Number(process.env.UVARC_STALL_CB_THRESHOLD ?? 3);
+    return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 3;
+}
+export function uvarcStallCbCooldownMs() {
+    const n = Number(process.env.UVARC_STALL_CB_COOLDOWN_MS ?? 120000);
+    return Number.isFinite(n) && n >= 1000 ? n : 120000;
+}
+const uvarcLaneCircuit = {
+    consecutiveStalls: 0,
+    openUntil: 0,
+};
+export function uvarcLaneCircuitState() {
+    return { ...uvarcLaneCircuit };
+}
+export function recordUvarcStall(now: number) {
+    uvarcLaneCircuit.consecutiveStalls += 1;
+    if (uvarcLaneCircuit.consecutiveStalls >= uvarcStallCbThreshold())
+        uvarcLaneCircuit.openUntil = now + uvarcStallCbCooldownMs();
+}
+export function recordUvarcSuccess() {
+    uvarcLaneCircuit.consecutiveStalls = 0;
+    uvarcLaneCircuit.openUntil = 0;
+}
+export function uvarcCircuitOpen(now: number): boolean {
+    return uvarcLaneCircuit.openUntil > now;
+}
+
 function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8Array>>, ms: number, lane = "uvarc"): Promise<ReadableStreamReadResult<Uint8Array>> {
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`${lane} stream stall: no bytes for ${ms}ms`)), ms);
@@ -175,6 +203,11 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
         if (!url.startsWith(baseUrl))
             return realFetch(input, init);
         init = sanitizeUvarcMessages(init);
+        if (uvarcCircuitOpen(Date.now())) {
+            console.error(`[uvarc-stall-watchdog] lane circuit open — failing fast instead of burning generation budget (consecutive stalls: ${uvarcLaneCircuitState().consecutiveStalls})`);
+            return new Response(JSON.stringify({ error: { message: `uvarc relay lane circuit open: ${uvarcLaneCircuitState().consecutiveStalls} consecutive stream stalls — failing fast until cooldown expires` } }),
+                { status: 503, statusText: "Service Unavailable", headers: { "content-type": "application/json" } });
+        }
         await uvarcLimiter.acquire();
         try {
             const retryWindowMs = uvarcRetryWindowMs();
@@ -205,9 +238,17 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
                 if (!res.ok || !res.body)
                     return res;
                 try {
-                    return await openWatchedStream(res, UVARC_STALL_MS);
+                    const watched = await openWatchedStream(res, UVARC_STALL_MS);
+                    recordUvarcSuccess();
+                    return watched;
                 }
                 catch (error) {
+                    recordUvarcStall(Date.now());
+                    if (uvarcCircuitOpen(Date.now())) {
+                        console.error(`[uvarc-stall-watchdog] lane circuit opened after ${uvarcLaneCircuitState().consecutiveStalls} consecutive stalls — remaining retries fail fast`);
+                        return new Response(JSON.stringify({ error: { message: `uvarc relay lane circuit open: stream stalled ${uvarcLaneCircuitState().consecutiveStalls} consecutive times — generation aborted fast instead of burning retry budget` } }),
+                            { status: 503, statusText: "Service Unavailable", headers: { "content-type": "application/json" } });
+                    }
                     if (attempt < UVARC_RETRY_ATTEMPTS - 1) {
                         console.error(`[uvarc-stall-watchdog] first-byte stall: zero bytes for ${UVARC_STALL_MS}ms — aborting generation and retrying (attempt ${attempt + 2}/${UVARC_RETRY_ATTEMPTS})`);
                         await sleep(retryBackoffMs(attempt));

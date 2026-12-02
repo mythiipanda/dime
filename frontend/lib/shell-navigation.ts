@@ -10,6 +10,7 @@ export const shellNavigation = [
   { id: "compare", label: "Compare", group: "Tools" },
   { id: "draft", label: "Draft", group: "Tools" },
   { id: "cap", label: "Cap", group: "Tools" },
+  { id: "league", label: "League cap", group: "Tools" },
   { id: "planner", label: "Planner", group: "Tools" },
   { id: "history", label: "History", group: "Tools" },
   { id: "matchups", label: "Matchups", group: "Tools" },
@@ -17,7 +18,7 @@ export const shellNavigation = [
   { id: "awards", label: "Awards", group: "Tools" },
 ] as const;
 export type ShellTab = typeof shellNavigation[number]["id"];
-const teamContextTabs = new Set<ShellTab>(["trades", "draft", "cap", "planner", "matchups", "scout"]);
+const teamContextTabs = new Set<ShellTab>(["trades", "draft", "cap", "league", "planner", "matchups", "scout"]);
 export function parseShellTab(value: string | null): ShellTab {
   return shellNavigation.some(item => item.id === value) ? value as ShellTab : "chat";
 }
@@ -38,6 +39,7 @@ export function shellUrl(href: string, tab: ShellTab, thread: string): URL {
     url.searchParams.delete("window");
   }
   if (tab !== "boards") url.searchParams.delete("board");
+  if (tab !== "matchups") url.searchParams.delete("md");
   if (tab !== "notebooks") url.searchParams.delete("nb");
   if (tab !== "briefs") url.searchParams.delete("artifact");
   return url;

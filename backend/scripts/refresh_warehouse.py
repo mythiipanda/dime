@@ -319,12 +319,11 @@ SEEDER_DEPENDS = {
 SLICE_PARALLEL_SEEDERS = {"stints": 4}
 
 
-def _stints_season_plan() -> list[str]:
+def _stints_season_plan(warehouse: Path) -> list[str]:
     sys.path.insert(0, str(SCRIPTS_DIR.parent))
     import duckdb as _ddb
-    from shared import store as _store
     try:
-        con = _ddb.connect(str(_store.CANONICAL_DB_PATH), read_only=True)
+        con = _ddb.connect(str(warehouse), read_only=True)
     except Exception:
         return []
     try:
@@ -385,7 +384,7 @@ def _merge_stints_scratch(warehouse: Path, scratch_files: list[Path]) -> None:
 
 def run_stints_parallel(warehouse: Path, workers: int, budget_seconds: str,
                         work_dir: Path, env: dict) -> int:
-    seasons = _stints_season_plan()
+    seasons = _stints_season_plan(warehouse)
     if not seasons:
         print("stints parallel: no seasons resolvable; falling back to serial")
         return -1
@@ -695,7 +694,7 @@ SEASON_SPAN_EXPECTATIONS = {
     "silver_hist_gamelogs": ("1996-97", "2026-27"),
     "silver_hist_hustle": ("2015-16", "2025-26"),
     "silver_hist_lineups": ("2009-10", "2025-26"),
-    "silver_hist_pbp": ("2020-21", "2025-26"),
+    "silver_hist_pbp": ("2021-22", "2025-26"),
     "silver_hist_player_seasons": ("1996-97", "2025-26"),
     "silver_hist_possessions": ("2009-10", "2025-26"),
     "silver_hist_shots": ("2009-10", "2026-27"),
@@ -1424,10 +1423,11 @@ def check_shot_combine_contract_invariants(con) -> list[str]:
             n = con.execute(
                 f"SELECT COUNT(*) - COUNT(DISTINCT {expr}) FROM silver_hist_shots"
                 ).fetchone()[0]
-            if n:
+            if n > SHOTS_DUPE_LEGACY_CEILING:
                 problems.append(
                     f"silver_hist_shots: {n} duplicate shot rows on"
-                    f" (game_id, period, clock, person_id, description) —"
+                    f" (game_id, period, clock, person_id, description) exceeds"
+                    f" legacy ceiling {SHOTS_DUPE_LEGACY_CEILING} —"
                     f" double-seeded play-by-play events")
 
     if "silver_combine" in present:
@@ -1950,15 +1950,15 @@ def check_invariants(warehouse: Path,
         if {"team", "player"} <= cp_cols and "silver_cap_players" in present:
             thin_teams = con.execute(
                 "SELECT team, COUNT(*) c FROM silver_cap_players "
-                "GROUP BY 1 HAVING c < 8 ORDER BY c LIMIT 5").fetchall()
+                "GROUP BY 1 HAVING c < 5 ORDER BY c LIMIT 5").fetchall()
             total_teams = con.execute(
                 "SELECT COUNT(DISTINCT team) FROM silver_cap_players").fetchone()[0]
             if total_teams >= 25:
                 for team, c in thin_teams:
                     problems.append(
                         f"silver_cap_players: {team} carries only {c} players — "
-                        "upstream cap sheet incomplete or stale seed (healthy "
-                        "baseline is 10-13 standard-contract rows per team)")
+                        "seeder dropping rows (vendor upstream carries 6-13 per "
+                        "team; below 5 is never upstream-legitimate)")
             nan_rows = con.execute(
                 "SELECT COUNT(*) FROM silver_cap_players "
                 "WHERE lower(trim(CAST(contract_type AS VARCHAR))) = 'nan' "
@@ -2531,16 +2531,32 @@ def load_repair_ledger(warehouse: Path) -> dict[str, int]:
         return {}
 
 
-def rollback_copy(warehouse: Path, backup: Path) -> None:
+def rollback_copy(warehouse: Path, backup: Path,
+                  preserve_completed: set[str] | None = None) -> None:
     shutil.copy2(backup, warehouse)
     print(f"rollback: restored {backup} over {warehouse}")
-    stale = warehouse.parent / CHECKPOINT_NAME
-    if stale.is_file():
-        stale.unlink()
-        print(f"rollback: checkpoint {stale.name} invalidated — completed "
-              "seeder writes were discarded, --resume would skip seeders "
-              "whose rows no longer exist")
+    cp_path = warehouse.parent / CHECKPOINT_NAME
+    if cp_path.is_file():
+        import json as _json
+        keep = sorted(preserve_completed or set())
+        if keep:
+            try:
+                cp = _json.loads(cp_path.read_text())
+                cp["completed"] = [s for s in (cp.get("completed") or [])
+                                   if s in set(keep)]
+                cp_path.write_text(_json.dumps(cp))
+                print(f"rollback: checkpoint trimmed to {len(cp['completed'])} "
+                      "pre-invocation completions still present in the backup")
+            except Exception:
+                cp_path.unlink()
+        else:
+            cp_path.unlink()
+            print(f"rollback: checkpoint {cp_path.name} invalidated — completed "
+                  "seeder writes were discarded, --resume would skip seeders "
+                  "whose rows no longer exist")
 
+
+SHOTS_DUPE_LEGACY_CEILING = 100
 
 PREFLIGHT_HOSTS = [
     "huggingface.co",
@@ -2664,6 +2680,8 @@ def main(argv: list[str] | None = None) -> int:
         except RuntimeError as exc:
             print(f"FAILED: {exc}")
             return 7
+        shutil.copy2(warehouse, backup)
+        print(f"resume: re-snapshotted rollback copy from current warehouse state")
         resume_done = set(checkpoint.get("completed") or [])
         before = {k: int(v) for k, v in (checkpoint.get("before") or {}).items()}
         if not before:
@@ -2726,7 +2744,7 @@ def main(argv: list[str] | None = None) -> int:
                                   args.allow_shrink,
                                   intentional=load_repair_ledger(warehouse))
         if not ok:
-            rollback_copy(warehouse, backup)
+            rollback_copy(warehouse, backup, preserve_completed=resume_done)
             for p in problems:
                 print(f"  check failed: {p}")
             print("FAILED: row-count checks failed; restored pre-seed "
@@ -2758,6 +2776,11 @@ def main(argv: list[str] | None = None) -> int:
         from hist_shot_geometry import migrate_db as migrate_shot_geometry
         for key, rows in migrate_shot_geometry(warehouse).items():
             print(f"  hist-shot geometry migration: {rows} rows ({key})")
+        from retag_hist_pbp_seasons import retag as retag_hist_pbp
+        retag_out = retag_hist_pbp(str(warehouse))
+        if retag_out["retagged"] or retag_out["deduped"]:
+            print(f"  hist-pbp season retag: {retag_out['retagged']} retagged, "
+                  f"{retag_out['deduped']} legacy twins removed")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))

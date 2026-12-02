@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { artifactRejectionReason, createSubmitAnswerTool } from "../dist/submit-tool.js";
+import { validateAnswerArtifact } from "../dist/artifact-schemas.js";
+
+const DOCUMENTED_KINDS = ["table", "compare", "chart", "shot_chart", "scatter", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
+
+function describedKinds() {
+    const tool = createSubmitAnswerTool(() => [], () => {});
+    const match = tool.description.match(/Kinds: ([a-z_, ]+)\./);
+    assert.ok(match, "submit description must carry a Kinds list");
+    return match[1].split(",").map(k => k.trim());
+}
+
+test("contract: documented kind list exactly matches the accepted kind set", () => {
+    const described = describedKinds();
+    assert.deepEqual([...described].sort(), [...DOCUMENTED_KINDS].sort(),
+        "drift between submit_answer description and host-accepted kinds — a documented-but-rejected kind is a silent model trap");
+});
+
+test("contract: every documented kind passes the rejection guard with a well-formed specimen", () => {
+    const specimens = {
+        table: { kind: "table", title: "t", columns: [{ key: "a", label: "A" }], rows: [[1]] },
+        compare: { kind: "compare", title: "t", aName: "x", bName: "y", rows: [{ label: "l", a: 1, b: 2 }] },
+        chart: { kind: "chart", title: "t", series: [{ name: "s", values: [1, 2] }] },
+        shot_chart: { kind: "shot_chart", title: "t", zones: [{ x: 0, y: 0, att: 10, pct: 0.5 }] },
+        scatter: { kind: "scatter", title: "t", xLabel: "x", yLabel: "y", points: [{ label: "p", x: 1, y: 2 }] },
+        player_card: { kind: "player_card", title: "t", ref: "r1", row: 0, metrics: [{ column: "pts", label: "PTS" }] },
+        team_card: { kind: "team_card", title: "t", ref: "r1", row: 0, metrics: [{ column: "pts", label: "PTS" }] },
+        memo: { kind: "memo", title: "t", sections: [{ heading: "h", body: "b" }] },
+        trade_verdict: { kind: "trade_verdict", title: "t", ref: "r1" },
+        cap_summary: { kind: "cap_summary", title: "t", ref: "r1" },
+    };
+    for (const kind of DOCUMENTED_KINDS) {
+        assert.ok(specimens[kind], `specimen missing for ${kind}`);
+        assert.equal(artifactRejectionReason(specimens[kind]), null,
+            `well-formed ${kind} must not be rejected by the guard`);
+    }
+});
+
+test("contract: unknown kinds are rejected with a named reason", () => {
+    assert.match(artifactRejectionReason({ kind: "pie_chart", title: "t" }), /unknown artifact kind/);
+    assert.match(artifactRejectionReason({ title: "t" }), /no kind/);
+});
+
+test("contract: schema-bearing kinds reject extra keys (additionalProperties false)", () => {
+    assert.throws(() => validateAnswerArtifact({
+        kind: "table", title: "t",
+        columns: [{ key: "a", label: "A" }], rows: [[1]],
+        evil_extra: 1
+    }, 0), /Invalid table artifact/);
+});
+
+test("contract: table rows must align to column count", () => {
+    assert.throws(() => validateAnswerArtifact({
+        kind: "table", title: "t",
+        columns: [{ key: "a", label: "A" }, { key: "b", label: "B" }],
+        rows: [[1]]
+    }, 0));
+});
+
+test("contract: chart rejects all-null series", () => {
+    assert.throws(() => validateAnswerArtifact({
+        kind: "chart", title: "t",
+        series: [{ name: "s", values: [null, null] }]
+    }, 0));
+});
+
+test("contract: shot_chart normalizes fractional percentages", () => {
+    const out = validateAnswerArtifact({
+        kind: "shot_chart", title: "t",
+        zones: [{ x: 0, y: 0, att: 10, pct: 0.45 }]
+    }, 0);
+    assert.ok(Array.isArray(out.zones));
+});
+
+test("contract: memo without any heading+body section is rejected", () => {
+    assert.match(artifactRejectionReason({ kind: "memo", title: "t", sections: [] }), /no sections/);
+    assert.match(artifactRejectionReason({ kind: "memo", title: "t", sections: [{ heading: "", body: "" }] }), /no sections/);
+});
+
+test("contract: kind casing is exact — capitalized variants are unknown", () => {
+    assert.match(artifactRejectionReason({ kind: "Table", title: "t", rows: [] }), /unknown artifact kind/);
+    assert.match(artifactRejectionReason({ kind: "TRADE_VERDICT", title: "t" }), /unknown artifact kind/);
+});

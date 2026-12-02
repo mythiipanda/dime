@@ -6,420 +6,423 @@
   },
   "paths": {
     "/api/objects": {
-          "post": {
-                "tags": [
-                      "objects"
-                ],
-                "operationId": "objects_create",
-                "summary": "Create a persisted object (cap scenario) with capability tokens",
-                "parameters": [
-                      {
-                            "name": "x-dime-owner",
-                            "in": "header",
-                            "required": true,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      }
-                ],
-                "requestBody": {
-                      "required": true,
-                      "content": {
-                            "application/json": {
-                                  "schema": {
-                                        "type": "object",
-                                        "required": [
-                                              "kind",
-                                              "title",
-                                              "payload"
-                                        ],
-                                        "properties": {
-                                              "kind": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                          "cap_scenario",
-                                                          "trade_scenario",
-                                                          "thread_grant",
-                                                          "board",
-                                                          "artifact_ref",
-                                                          "report",
-                                                          "ranked_board",
-                                                          "workflow_template"
-                                                    ]
-                                              },
-                                              "title": {
-                                                    "type": "string",
-                                                    "maxLength": 256
-                                              },
-                                              "payload": {
-                                                    "type": "object"
-                                              }
-                                        },
-                                        "additionalProperties": false
-                                  }
-                            }
-                      }
-                },
-                "responses": {
-                      "201": {
-                            "description": "Created object with owner and share tokens"
-                      },
-                      "401": {
-                            "description": "Owner identity missing"
-                      },
-                      "422": {
-                            "description": "Validation failed"
-                      },
-                      "429": {
-                            "description": "Rate limited"
-                      }
-                }
-          },
-          "get": {
-                "tags": [
-                      "objects"
-                ],
-                "operationId": "objects_list",
-                "summary": "List the owner's objects (metadata only)",
-                "parameters": [
-                      {
-                            "name": "x-dime-owner",
-                            "in": "header",
-                            "required": true,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      },
-                      {
-                            "name": "kind",
-                            "in": "query",
-                            "required": false,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      }
-                ],
-                "responses": {
-                      "200": {
-                            "description": "Object metadata list"
-                      }
-                }
+      "post": {
+        "tags": [
+          "objects"
+        ],
+        "operationId": "objects_create",
+        "summary": "Create a persisted object (cap scenario) with capability tokens",
+        "parameters": [
+          {
+            "name": "x-dime-owner",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "title",
+                  "payload"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "cap_scenario",
+                      "trade_scenario",
+                      "thread_grant",
+                      "board",
+                      "artifact_ref",
+                      "report",
+                      "ranked_board",
+                      "workflow_template",
+                      "notebook",
+                      "comparison_board",
+                      "matchup_dossier"
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "payload": {
+                    "type": "object"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created object with owner and share tokens"
+          },
+          "401": {
+            "description": "Owner identity missing"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "objects"
+        ],
+        "operationId": "objects_list",
+        "summary": "List the owner's objects (metadata only)",
+        "parameters": [
+          {
+            "name": "x-dime-owner",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Object metadata list"
+          }
+        }
+      }
     },
     "/api/fork": {
-          "post": {
-                "tags": [
-                      "objects"
-                ],
-                "operationId": "objects_fork",
-                "summary": "Fork a shareable object into the caller's workspace",
-                "parameters": [
-                      {
-                            "name": "x-dime-owner",
-                            "in": "header",
-                            "required": true,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      },
-                      {
-                            "name": "x-owner-token",
-                            "in": "header",
-                            "required": false,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      }
-                ],
-                "requestBody": {
-                      "required": true,
-                      "content": {
-                            "application/json": {
-                                  "schema": {
-                                        "type": "object",
-                                        "properties": {
-                                              "read_token": {
-                                                    "type": "string",
-                                                    "maxLength": 120
-                                              },
-                                              "object_id": {
-                                                    "type": "string",
-                                                    "maxLength": 60
-                                              }
-                                        },
-                                        "additionalProperties": false
-                                  }
-                            }
-                      }
-                },
-                "responses": {
-                      "201": {
-                            "description": "Forked object with owner token, read token and source lineage"
-                      },
-                      "401": {
-                            "description": "Owner identity or owner token missing"
-                      },
-                      "403": {
-                            "description": "Owner token rejected"
-                      },
-                      "404": {
-                            "description": "Object or share link not found"
-                      },
-                      "410": {
-                            "description": "Object archived"
-                      },
-                      "422": {
-                            "description": "Object kind is not forkable or the fork request is malformed"
-                      },
-                      "429": {
-                            "description": "Rate limited"
-                      }
-                }
+      "post": {
+        "tags": [
+          "objects"
+        ],
+        "operationId": "objects_fork",
+        "summary": "Fork a shareable object into the caller's workspace",
+        "parameters": [
+          {
+            "name": "x-dime-owner",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-owner-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "read_token": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "object_id": {
+                    "type": "string",
+                    "maxLength": 60
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Forked object with owner token, read token and source lineage"
+          },
+          "401": {
+            "description": "Owner identity or owner token missing"
+          },
+          "403": {
+            "description": "Owner token rejected"
+          },
+          "404": {
+            "description": "Object or share link not found"
+          },
+          "410": {
+            "description": "Object archived"
+          },
+          "422": {
+            "description": "Object kind is not forkable or the fork request is malformed"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
     },
     "/api/objects/{object_id}": {
-          "get": {
-                "tags": [
-                      "objects"
-                ],
-                "operationId": "objects_get",
-                "summary": "Read one owned object including its payload",
-                "parameters": [
-                      {
-                            "name": "object_id",
-                            "in": "path",
-                            "required": true,
-                            "schema": {
-                                  "type": "string",
-                                  "pattern": "^obj-[a-f0-9]{32}$"
-                            }
-                      },
-                      {
-                            "name": "x-owner-token",
-                            "in": "header",
-                            "required": true,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      }
-                ],
-                "responses": {
-                      "200": {
-                            "description": "Owned object"
-                      },
-                      "401": {
-                            "description": "Token missing"
-                      },
-                      "403": {
-                            "description": "Token rejected"
-                      },
-                      "404": {
-                            "description": "Not found"
-                      },
-                      "422": {
-                            "description": "Malformed id"
-                      }
-                }
+      "get": {
+        "tags": [
+          "objects"
+        ],
+        "operationId": "objects_get",
+        "summary": "Read one owned object including its payload",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^obj-[a-f0-9]{32}$"
+            }
           },
-          "patch": {
-                "tags": [
-                      "objects"
-                ],
-                "operationId": "objects_patch",
-                "summary": "Update title, payload or archived flag",
-                "parameters": [
-                      {
-                            "name": "object_id",
-                            "in": "path",
-                            "required": true,
-                            "schema": {
-                                  "type": "string",
-                                  "pattern": "^obj-[a-f0-9]{32}$"
-                            }
-                      },
-                      {
-                            "name": "x-owner-token",
-                            "in": "header",
-                            "required": true,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      }
-                ],
-                "requestBody": {
-                      "required": true,
-                      "content": {
-                            "application/json": {
-                                  "schema": {
-                                        "type": "object",
-                                        "properties": {
-                                              "title": {
-                                                    "type": "string",
-                                                    "maxLength": 256
-                                              },
-                                              "payload": {
-                                                    "type": "object"
-                                              },
-                                              "archived": {
-                                                    "type": "boolean"
-                                              }
-                                        },
-                                        "additionalProperties": false
-                                  }
-                            }
-                      }
-                },
-                "responses": {
-                      "200": {
-                            "description": "Updated object"
-                      },
-                      "401": {
-                            "description": "Token missing"
-                      },
-                      "403": {
-                            "description": "Token rejected"
-                      },
-                      "404": {
-                            "description": "Not found"
-                      },
-                      "422": {
-                            "description": "Validation failed"
-                      },
-                      "429": {
-                            "description": "Rate limited"
-                      }
-                }
+          {
+            "name": "x-owner-token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned object"
+          },
+          "401": {
+            "description": "Token missing"
+          },
+          "403": {
+            "description": "Token rejected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "Malformed id"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "objects"
+        ],
+        "operationId": "objects_patch",
+        "summary": "Update title, payload or archived flag",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^obj-[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "x-owner-token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "payload": {
+                    "type": "object"
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated object"
+          },
+          "401": {
+            "description": "Token missing"
+          },
+          "403": {
+            "description": "Token rejected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
     },
     "/api/objects/{object_id}/pin-share": {
-          "post": {
-                "tags": [
-                      "objects"
-                ],
-                "operationId": "objects_pin_share",
-                "summary": "Pin the current object state behind its existing share link",
-                "parameters": [
-                      {
-                            "name": "object_id",
-                            "in": "path",
-                            "required": true,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      },
-                      {
-                            "name": "x-dime-owner",
-                            "in": "header",
-                            "required": true,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      },
-                      {
-                            "name": "x-owner-token",
-                            "in": "header",
-                            "required": true,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      }
-                ],
-                "responses": {
-                      "200": {
-                            "description": "Shared version pinned"
-                      },
-                      "401": {
-                            "description": "Owner identity or owner token missing"
-                      },
-                      "403": {
-                            "description": "Owner token rejected"
-                      },
-                      "404": {
-                            "description": "Object not found"
-                      },
-                      "422": {
-                            "description": "Capture failed"
-                      },
-                      "429": {
-                            "description": "Rate limited"
-                      }
-                }
+      "post": {
+        "tags": [
+          "objects"
+        ],
+        "operationId": "objects_pin_share",
+        "summary": "Pin the current object state behind its existing share link",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-dime-owner",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-owner-token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shared version pinned"
+          },
+          "401": {
+            "description": "Owner identity or owner token missing"
+          },
+          "403": {
+            "description": "Owner token rejected"
+          },
+          "404": {
+            "description": "Object not found"
+          },
+          "422": {
+            "description": "Capture failed"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
     },
     "/api/objects/{object_id}/rotate-share": {
-          "post": {
-                "tags": [
-                      "objects"
-                ],
-                "operationId": "objects_rotate_share",
-                "summary": "Rotate the public share token; the previous link dies",
-                "parameters": [
-                      {
-                            "name": "object_id",
-                            "in": "path",
-                            "required": true,
-                            "schema": {
-                                  "type": "string",
-                                  "pattern": "^obj-[a-f0-9]{32}$"
-                            }
-                      },
-                      {
-                            "name": "x-owner-token",
-                            "in": "header",
-                            "required": true,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      }
-                ],
-                "responses": {
-                      "200": {
-                            "description": "New read token"
-                      },
-                      "401": {
-                            "description": "Token missing"
-                      },
-                      "403": {
-                            "description": "Token rejected"
-                      },
-                      "404": {
-                            "description": "Not found"
-                      },
-                      "429": {
-                            "description": "Rate limited"
-                      }
-                }
+      "post": {
+        "tags": [
+          "objects"
+        ],
+        "operationId": "objects_rotate_share",
+        "summary": "Rotate the public share token; the previous link dies",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^obj-[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "x-owner-token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "New read token"
+          },
+          "401": {
+            "description": "Token missing"
+          },
+          "403": {
+            "description": "Token rejected"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
     },
     "/s/{read_token}": {
-          "get": {
-                "tags": [
-                      "objects"
-                ],
-                "operationId": "objects_shared_read",
-                "summary": "Public read-only resolution of a share link; owner fields stripped",
-                "parameters": [
-                      {
-                            "name": "read_token",
-                            "in": "path",
-                            "required": true,
-                            "schema": {
-                                  "type": "string"
-                            }
-                      }
-                ],
-                "responses": {
-                      "200": {
-                            "description": "Shared object payload"
-                      },
-                      "404": {
-                            "description": "Not found"
-                      },
-                      "422": {
-                            "description": "Malformed token"
-                      }
-                }
+      "get": {
+        "tags": [
+          "objects"
+        ],
+        "operationId": "objects_shared_read",
+        "summary": "Public read-only resolution of a share link; owner fields stripped",
+        "parameters": [
+          {
+            "name": "read_token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shared object payload"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "Malformed token"
+          }
+        }
+      }
     },
     "/api/boards/metrics": {
       "get": {
@@ -533,30 +536,357 @@
         }
       }
     },
+    "/api/comparison-boards/evaluate": {
+      "post": {
+        "tags": [
+          "boards"
+        ],
+        "operationId": "comparison_boards_evaluate",
+        "summary": "Evaluate a comparison board payload against warehouse and domain sources",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aligned metric rows, entity columns, values and provenance"
+          },
+          "422": {
+            "description": "Invalid comparison board payload"
+          },
+          "503": {
+            "description": "Comparison warehouse unavailable"
+          }
+        }
+      }
+    },
+    "/api/lineups/search": {
+      "get": {
+        "tags": [
+          "boards"
+        ],
+        "operationId": "lineups_search",
+        "summary": "Search cached regular-season advanced lineup rows",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching lineup rows with provenance metadata"
+          },
+          "422": {
+            "description": "Invalid season"
+          },
+          "503": {
+            "description": "Comparison warehouse unavailable"
+          }
+        }
+      }
+    },
     "/api/home": {
       "get": {
         "summary": "Cached schedule and latest warehouse team ratings",
         "description": "Warehouse-only. Returns the current Eastern date, cached games with their source seasons, next cached date, source tables and fetch timestamps. Empty or absent schedule data is explicit; no sample data or live feed is substituted.",
         "operationId": "warehouse_home",
         "responses": {
-          "200": { "description": "Home snapshot", "content": { "application/json": { "schema": { "type": "object", "required": ["ok", "date", "schedule", "snapshot"], "properties": { "ok": { "type": "boolean" }, "date": { "type": "string", "format": "date" }, "schedule": { "type": "object" }, "snapshot": { "type": "object" } } } } } },
-          "500": { "description": "Warehouse unavailable" }
+          "200": {
+            "description": "Home snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "date",
+                    "schedule",
+                    "snapshot"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "date": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "schedule": {
+                      "type": "object"
+                    },
+                    "snapshot": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Warehouse unavailable"
+          }
         }
       }
     },
     "/api/warehouse/tables/{table}": {
       "get": {
-        "summary": "Public silver table schema, count and bounded sample",
+        "summary": "Public warehouse table schema, provenance and paginated sample",
         "operationId": "warehouse_table_detail",
-        "description": "Read-only introspection of existing silver_* tables. Returns actual DuckDB column types, filtered row count, up to 50 sample rows, available seasons, fetch timestamp and table-level data-through date. Empty tables retain their schema. Private/state tables and SQL identifiers are rejected.",
+        "description": "Read-only introspection of existing silver_* or gold_* tables. Returns actual DuckDB column types, declared units where metadata exists, filtered row count, a bounded paginated row sample, available seasons, source values, fetch timestamp and table-level data-through date. Empty tables retain their schema. Private/state tables and SQL identifiers are rejected.",
         "parameters": [
-          { "name": "table", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^silver_[a-z0-9_]+$" } },
-          { "name": "season", "in": "query", "schema": { "type": "string", "default": "" }, "description": "Optional exact _season filter; empty means all seasons." }
+          {
+            "name": "table",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(silver|gold)_[a-z0-9_]+$"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "description": "Optional exact _season filter; empty means all seasons."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "Table detail", "content": { "application/json": { "schema": { "type": "object", "required": ["ok", "table", "columns", "rows", "count", "seasons", "limit"], "properties": { "ok": { "type": "boolean" }, "table": { "type": "string" }, "columns": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "type": { "type": "string" } } } }, "rows": { "type": "array", "maxItems": 50, "items": { "type": "object" } }, "count": { "type": "integer" }, "seasons": { "type": "array", "items": { "type": "string" } }, "limit": { "const": 50 }, "last_fetch": { "type": ["string", "null"] }, "data_through": { "type": ["string", "null"] } } } } } },
-          "404": { "description": "Unknown or nonpublic table" },
-          "500": { "description": "Warehouse unavailable" }
+          "200": {
+            "description": "Table detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "table",
+                    "columns",
+                    "rows",
+                    "count",
+                    "seasons",
+                    "limit",
+                    "offset",
+                    "freshness",
+                    "coverage"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "table": {
+                      "type": "string"
+                    },
+                    "layer": {
+                      "type": "string"
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "nullable": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "rows": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "seasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "returned": {
+                      "type": "integer"
+                    },
+                    "last_fetch": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "data_through": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "freshness": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "recorded",
+                            "partial",
+                            "not_recorded"
+                          ]
+                        },
+                        "last_fetch": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "data_through": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "metadata_columns": {
+                          "type": "object"
+                        }
+                      }
+                    },
+                    "coverage": {
+                      "type": "object",
+                      "properties": {
+                        "season_count": {
+                          "type": "integer"
+                        },
+                        "season_min": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "season_max": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "data_through": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or nonpublic table"
+          },
+          "422": {
+            "description": "Invalid season, offset or limit"
+          },
+          "500": {
+            "description": "Warehouse unavailable"
+          }
         }
       }
     },
@@ -1104,9 +1434,45 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Sql Rerun Api Sql Rerun Post"
+                  "title": "SqlRerunResponse",
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "error_kind": {
+                      "type": "string",
+                      "enum": [
+                        "read_only",
+                        "validation",
+                        "execution",
+                        "unavailable"
+                      ]
+                    },
+                    "error_type": {
+                      "type": "string"
+                    },
+                    "error_line": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "error_column": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "parser_message": {
+                      "type": "string"
+                    },
+                    "rows": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "On success, columns, row dictionaries, ms, capped, bytes_capped, total_rows, offset, limit and returned_rows."
+                    }
+                  }
                 }
               }
             }
@@ -1200,12 +1566,24 @@
                   "exception_state": {
                     "type": "object",
                     "properties": {
-                      "ntmle_used": { "type": "number" },
-                      "tmle_used": { "type": "number" },
-                      "bae_used": { "type": "number" },
-                      "room_used": { "type": "number" },
-                      "bae_used_prior_cap_year": { "type": "boolean" },
-                      "operating_mode": { "type": "string" }
+                      "ntmle_used": {
+                        "type": "number"
+                      },
+                      "tmle_used": {
+                        "type": "number"
+                      },
+                      "bae_used": {
+                        "type": "number"
+                      },
+                      "room_used": {
+                        "type": "number"
+                      },
+                      "bae_used_prior_cap_year": {
+                        "type": "boolean"
+                      },
+                      "operating_mode": {
+                        "type": "string"
+                      }
                     },
                     "additionalProperties": false
                   },
@@ -1215,44 +1593,100 @@
                     "maxItems": 40,
                     "items": {
                       "type": "object",
-                      "required": ["kind"],
+                      "required": [
+                        "kind"
+                      ],
                       "properties": {
-                        "kind": { "type": "string" },
-                        "label": { "type": "string" },
-                        "amount": { "type": "number" },
-                        "player": { "type": "string" },
-                        "exercise": { "type": "boolean" },
-                        "stretch": { "type": "boolean" },
-                        "season": { "type": "string" },
-                        "exception": { "type": "string", "maxLength": 24 },
-                        "years": { "type": "number" },
-                        "first_year_amount": { "type": "number" },
-                        "mechanism": { "type": "string" },
-                        "unlikely_bonus": { "type": "number" },
-                        "years_of_service": { "type": "number" },
-                        "prior_salary": { "type": "number" },
-                        "signing_date": { "type": "string" },
-                        "prior_team": { "type": "string" },
-                        "free_agent_status": { "type": "string" },
-                        "replaces_cap_hold": { "type": "boolean" },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "number"
+                        },
+                        "player": {
+                          "type": "string"
+                        },
+                        "exercise": {
+                          "type": "boolean"
+                        },
+                        "stretch": {
+                          "type": "boolean"
+                        },
+                        "season": {
+                          "type": "string"
+                        },
+                        "exception": {
+                          "type": "string",
+                          "maxLength": 24
+                        },
+                        "years": {
+                          "type": "number"
+                        },
+                        "first_year_amount": {
+                          "type": "number"
+                        },
+                        "mechanism": {
+                          "type": "string"
+                        },
+                        "unlikely_bonus": {
+                          "type": "number"
+                        },
+                        "years_of_service": {
+                          "type": "number"
+                        },
+                        "prior_salary": {
+                          "type": "number"
+                        },
+                        "signing_date": {
+                          "type": "string"
+                        },
+                        "prior_team": {
+                          "type": "string"
+                        },
+                        "free_agent_status": {
+                          "type": "string"
+                        },
+                        "replaces_cap_hold": {
+                          "type": "boolean"
+                        },
                         "salary_schedule": {
                           "type": "array",
                           "maxItems": 8,
-                          "items": { "type": "number" }
+                          "items": {
+                            "type": "number"
+                          }
                         },
                         "exception_state": {
                           "type": "object",
                           "properties": {
-                            "ntmle_used": { "type": "number" },
-                            "tmle_used": { "type": "number" },
-                            "bae_used": { "type": "number" },
-                            "room_used": { "type": "number" },
-                            "bae_used_prior_cap_year": { "type": "boolean" },
-                            "operating_mode": { "type": "string" }
+                            "ntmle_used": {
+                              "type": "number"
+                            },
+                            "tmle_used": {
+                              "type": "number"
+                            },
+                            "bae_used": {
+                              "type": "number"
+                            },
+                            "room_used": {
+                              "type": "number"
+                            },
+                            "bae_used_prior_cap_year": {
+                              "type": "boolean"
+                            },
+                            "operating_mode": {
+                              "type": "string"
+                            }
                           },
                           "additionalProperties": false
                         },
-                        "group": { "type": "string", "maxLength": 48 }
+                        "group": {
+                          "type": "string",
+                          "maxLength": 48
+                        }
                       },
                       "additionalProperties": false
                     }
@@ -1460,7 +1894,10 @@
                                   "type": "string"
                                 },
                                 "salary": {
-                                  "type": ["number", "null"]
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
                                 },
                                 "row_kind": {
                                   "type": "string"
@@ -1525,7 +1962,10 @@
                             "type": "string"
                           },
                           "salary": {
-                            "type": ["number", "null"]
+                            "type": [
+                              "number",
+                              "null"
+                            ]
                           },
                           "row_kind": {
                             "type": "string"
@@ -1585,6 +2025,79 @@
         }
       }
     },
+    "/api/cap/league": {
+      "get": {
+        "tags": [
+          "cap"
+        ],
+        "operationId": "league_cap_explorer",
+        "summary": "Read league-wide cap, apron, exception and expiring-contract screening rows",
+        "parameters": [
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "2026-27"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "League-wide explorer rows composed from the per-team cap-sheet domain logic. Payroll components can be partial and are explicitly labeled. Active TPE inventory and exception usage ledgers are missing and must not be inferred from this response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "season",
+                    "rows",
+                    "team_count",
+                    "money_unit"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "season": {
+                      "type": "string"
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "team_count": {
+                      "type": "integer"
+                    },
+                    "money_unit": {
+                      "type": "string",
+                      "example": "usd_dollars"
+                    },
+                    "lines": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Warehouse or cap-sheet data unavailable"
+          }
+        }
+      }
+    },
     "/api/cap/projection": {
       "post": {
         "tags": [
@@ -1599,9 +2112,15 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "team": { "type": "string" },
-                  "season": { "type": "string" },
-                  "waiver_date": { "type": "string" },
+                  "team": {
+                    "type": "string"
+                  },
+                  "season": {
+                    "type": "string"
+                  },
+                  "waiver_date": {
+                    "type": "string"
+                  },
                   "horizon": {
                     "type": "integer",
                     "minimum": 1,
@@ -1613,31 +2132,60 @@
                     "maxItems": 40,
                     "items": {
                       "type": "object",
-                      "required": ["kind"],
+                      "required": [
+                        "kind"
+                      ],
                       "properties": {
-                        "kind": { "type": "string" },
-                        "label": { "type": "string" },
-                        "amount": { "type": "number" },
-                        "player": { "type": "string" },
-                        "exercise": { "type": "boolean" },
-                        "stretch": { "type": "boolean" },
-                        "season": { "type": "string" },
-                        "exception": { "type": "string" },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "number"
+                        },
+                        "player": {
+                          "type": "string"
+                        },
+                        "exercise": {
+                          "type": "boolean"
+                        },
+                        "stretch": {
+                          "type": "boolean"
+                        },
+                        "season": {
+                          "type": "string"
+                        },
+                        "exception": {
+                          "type": "string"
+                        },
                         "years": {
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 5
                         },
-                        "first_year_amount": { "type": "number" },
-                        "group": { "type": "string", "maxLength": 48 },
+                        "first_year_amount": {
+                          "type": "number"
+                        },
+                        "group": {
+                          "type": "string",
+                          "maxLength": 48
+                        },
                         "protection_schedule": {
                           "type": "object",
-                          "additionalProperties": { "type": "number" }
+                          "additionalProperties": {
+                            "type": "number"
+                          }
                         },
-                        "subsequent_compensation": { "type": "number" },
+                        "subsequent_compensation": {
+                          "type": "number"
+                        },
                         "subsequent_compensation_by_season": {
                           "type": "object",
-                          "additionalProperties": { "type": "number" }
+                          "additionalProperties": {
+                            "type": "number"
+                          }
                         },
                         "subsequent_contract_years": {
                           "type": "integer",
@@ -1649,18 +2197,39 @@
                           "minimum": 0,
                           "maximum": 30
                         },
-                        "termination_season": { "type": "string", "pattern": "^\\d{4}-\\d{2}$" },
-                        "extension_type": { "type": "string", "maxLength": 32 },
-                        "higher_max_criteria_met": { "type": "boolean" },
-                        "max_percentage": { "type": "number", "minimum": 0, "maximum": 100 },
+                        "termination_season": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}$"
+                        },
+                        "extension_type": {
+                          "type": "string",
+                          "maxLength": 32
+                        },
+                        "higher_max_criteria_met": {
+                          "type": "boolean"
+                        },
+                        "max_percentage": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
                         "years_of_service": {
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 30
                         },
-                        "waiver_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-                        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-                        "original_contract_end": { "type": "string", "pattern": "^\\d{4}-\\d{2}$" }
+                        "waiver_date": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "date": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "original_contract_end": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}$"
+                        }
                       },
                       "additionalProperties": false
                     }
@@ -1670,7 +2239,10 @@
                     "maxItems": 30,
                     "items": {
                       "type": "object",
-                      "required": ["team", "amount"],
+                      "required": [
+                        "team",
+                        "amount"
+                      ],
                       "properties": {
                         "team": {
                           "type": "string",
@@ -1681,9 +2253,17 @@
                           "type": "integer",
                           "minimum": 1
                         },
-                        "kind": { "type": "string", "maxLength": 24 },
-                        "origin_year": { "type": "integer" },
-                        "exactness": { "type": "string", "maxLength": 32 }
+                        "kind": {
+                          "type": "string",
+                          "maxLength": 24
+                        },
+                        "origin_year": {
+                          "type": "integer"
+                        },
+                        "exactness": {
+                          "type": "string",
+                          "maxLength": 32
+                        }
                       },
                       "additionalProperties": false
                     }
@@ -1702,24 +2282,43 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "ok": { "type": "boolean" },
+                    "ok": {
+                      "type": "boolean"
+                    },
                     "seasons": {
                       "type": "array",
                       "items": {
                         "type": "object",
                         "properties": {
-                          "pay_before": { "type": "integer" },
-                          "pay_after": { "type": "integer" },
-                          "roster_payroll": { "type": "integer" },
-                          "dead_money": { "type": "integer" },
+                          "pay_before": {
+                            "type": "integer"
+                          },
+                          "pay_after": {
+                            "type": "integer"
+                          },
+                          "roster_payroll": {
+                            "type": "integer"
+                          },
+                          "dead_money": {
+                            "type": "integer"
+                          },
                           "dead_money_detail": {
                             "type": "array",
                             "items": {
                               "type": "object",
                               "properties": {
-                                "player": { "type": "string" },
-                                "salary": { "type": ["integer", "null"] },
-                                "team": { "type": "string" }
+                                "player": {
+                                  "type": "string"
+                                },
+                                "salary": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "team": {
+                                  "type": "string"
+                                }
                               },
                               "additionalProperties": true
                             }
@@ -1729,8 +2328,15 @@
                             "items": {
                               "type": "object",
                               "properties": {
-                                "player": { "type": "string" },
-                                "salary": { "type": ["integer", "null"] }
+                                "player": {
+                                  "type": "string"
+                                },
+                                "salary": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                }
                               },
                               "additionalProperties": true
                             }
@@ -1741,15 +2347,22 @@
                     },
                     "errors": {
                       "type": "array",
-                      "items": { "type": "object", "additionalProperties": true }
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
                     },
                     "warnings": {
                       "type": "array",
-                      "items": { "type": "string" }
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "disclosures": {
                       "type": "array",
-                      "items": { "type": "string" }
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "additionalProperties": true
@@ -1796,8 +2409,28 @@
               "application/json": {
                 "schema": {
                   "anyOf": [
-                    { "$ref": "#/components/schemas/HTTPValidationError" },
-                    { "type": "object", "required": ["ok", "error"], "properties": { "ok": { "type": "boolean", "enum": [false] }, "error": { "type": "string" } }, "additionalProperties": true }
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "error"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": true
+                    }
                   ]
                 }
               }
@@ -3560,6 +4193,160 @@
           }
         }
       }
+    },
+    "/api/warehouse/tables": {
+      "get": {
+        "summary": "Public warehouse table catalog",
+        "operationId": "warehouse_table_catalog",
+        "description": "Read-only catalog of actual silver_* and gold_* warehouse tables. Includes row counts, column types, declared units where metadata exists, season coverage, source values and honest freshness states. Absent gold layers and absent freshness metadata are explicit; bronze and operational state tables are excluded.",
+        "responses": {
+          "200": {
+            "description": "Warehouse catalog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "layers",
+                    "tables",
+                    "metadata_scope"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "warehouse": {
+                      "type": "object"
+                    },
+                    "layers": {
+                      "type": "object"
+                    },
+                    "tables": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "layer": {
+                            "type": "string"
+                          },
+                          "row_count": {
+                            "type": "integer"
+                          },
+                          "column_count": {
+                            "type": "integer"
+                          },
+                          "columns": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "note": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "nullable": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "freshness": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "recorded",
+                                  "partial",
+                                  "not_recorded"
+                                ]
+                              },
+                              "last_fetch": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "data_through": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "sources": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "metadata_columns": {
+                                "type": "object"
+                              }
+                            }
+                          },
+                          "coverage": {
+                            "type": "object",
+                            "properties": {
+                              "season_count": {
+                                "type": "integer"
+                              },
+                              "season_min": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "season_max": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "data_through": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "metadata_scope": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Warehouse unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3955,6 +4742,20 @@
             "type": "string",
             "title": "Sql",
             "default": ""
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "title": "Offset",
+            "description": "Zero-based result row offset. Supplying offset or limit selects paginated execution."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "title": "Limit",
+            "description": "Maximum rows returned for this page."
           }
         },
         "additionalProperties": false,

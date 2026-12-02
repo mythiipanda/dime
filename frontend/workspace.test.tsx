@@ -1,3 +1,4 @@
+import "./test-dom";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
@@ -11,12 +12,18 @@ import { PromptBar } from "./components/ds/PromptBar";
 import { ShotsExplorer } from "./components/shell/ShotsExplorer";
 import TradesView from "./components/dime/views/TradesView";
 import MorningPage from "./components/dime/views/MorningPage";
+import MatchupsView from "./components/dime/views/MatchupsView";
 import CompareView from "./components/dime/views/CompareView";
 import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
 import { clearEnvelopeCache } from "./lib/api";
 
 const snapshot: HomeSnapshot = { date: "2026-11-19", schedule: { available: false, table: "silver_scoreboard", games: [], next_date: null, seasons: [], last_fetch: null }, snapshot: { table: "silver_team_ratings", season: "2025-26", rows: [{ TEAM_NAME: "Boston", GP: 82, NET_RATING: 10.3 }], last_fetch: "2026-04-13" } };
+const warehouseFreshness = { state: "recorded" as const, last_fetch: "2026-04-13", data_through: "2026-04-12", sources: ["test"], metadata_columns: { fetched_at: true, source: true, season: true } };
+const warehouseCoverage = { season_count: 1, season_min: "2025-26", season_max: "2025-26", data_through: "2026-04-12" };
+const warehouseTableFixture = (name: string, columns: { name: string; type: string; unit: string | null; note: string | null; nullable: boolean | null }[] = []) => ({ name, layer: "silver" as const, row_count: 3, column_count: columns.length, columns, freshness: warehouseFreshness, coverage: warehouseCoverage });
+const warehouseDetailFixture = (overrides: Record<string, unknown> = {}) => ({ ok: true, table: "silver_advanced", layer: "silver", count: 3, columns: [], rows: [], seasons: ["2025-26"], last_fetch: "2026-04-13", data_through: "2026-04-12", sources: ["test"], freshness: warehouseFreshness, coverage: warehouseCoverage, limit: 25, offset: 0, returned: 0, ...overrides });
+const warehouseCatalogFixture = (tables: ReturnType<typeof warehouseTableFixture>[]) => ({ ok: true, warehouse: {}, layers: { silver: { available: true, table_count: tables.length }, gold: { available: false, table_count: 0 } }, tables, metadata_scope: {} });
 
 async function mount(element: React.ReactElement, fetcher: typeof fetch, check: (host: HTMLElement, dom: JSDOM) => Promise<void>) {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
@@ -54,15 +61,16 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
   const calls: string[] = [];
   await mount(<WarehouseView />, async input => {
     const url = String(input); calls.push(url);
-    if (url.includes("freshness")) return Response.json({ ok: true, rows: ["silver_advanced", "silver_empty", "silver_broken"].map(table => ({ table, rows: 3, last_fetch: "2026-04-13", data_through: "2026-04-12" })) });
+    const column = { name: "NET_RATING", type: "DECIMAL(10,2)", unit: null, note: null, nullable: true };
+    if (url.endsWith("/api/warehouse/tables")) return Response.json(warehouseCatalogFixture(["silver_advanced", "silver_empty", "silver_broken"].map(name => warehouseTableFixture(name, [column]))));
     if (url.includes("silver_broken")) return new Response("offline", { status: 500 });
-    if (url.includes("/warehouse/tables/")) return Response.json({ ok: true, table: "silver_advanced", columns: [{ name: "NET_RATING", type: "DECIMAL(10,2)" }], count: 3, rows: url.includes("silver_empty") ? [] : [{ NET_RATING: 10.3 }], seasons: ["2025-26"], limit: 50 });
+    if (url.includes("/warehouse/tables/")) return Response.json(warehouseDetailFixture({ columns: [column], rows: url.includes("silver_empty") ? [] : [{ NET_RATING: 10.3 }], returned: url.includes("silver_empty") ? 0 : 1 }));
     return Response.json({ ok: true, revision: "revision" });
   }, async host => {
-    assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /Data through 2026-04-12/);
+    assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /Data through/); assert.match(host.textContent!, /2026-04-12/);
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("silver_empty"))!.click());
-    assert.match(host.textContent!, /No rows for this selection/); assert.match(host.textContent!, /DECIMAL/);
+    assert.match(host.textContent!, /No rows match this selection/); assert.match(host.textContent!, /DECIMAL/);
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("silver_broken"))!.click());
     assert.match(host.textContent!, /Could not load this table/);
   });
@@ -193,6 +201,18 @@ test("Morning page shows the backend error without substituting data", async () 
     assert.match(host.textContent!, /warehouse unreachable/);
     assert.match(host.textContent!, /No sample data is substituted/);
     assert.ok(host.querySelector('[role="alert"]'));
+  });
+});
+
+test("Matchup bars keep zero-magnitude ratings at zero width", async () => {
+  const team = (abbr: string, net: number) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: net, off_rating: 110, def_rating: 110, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
+  await mount(<MatchupsView />, async input => {
+    if (String(input).includes("/matchups")) return Response.json({ ok: true, date: "2026-10-21", season: "2026-27", games: [{ id: "g1", away: team("AAA", 0), home: team("BBB", 10), time: "7:00 pm ET", network: "", date: "2026-10-21" }] });
+    return Response.json({ ok: true });
+  }, async host => {
+    assert.match(host.textContent!, /Net rating/);
+    const widths = [...host.querySelectorAll<HTMLElement>("div[style]")].map(element => element.style.width).filter(Boolean);
+    assert.deepEqual(widths.slice(0, 2), ["0%", "100%"]);
   });
 });
 
@@ -377,10 +397,10 @@ test("Warehouse passes loaded seasons and table filter changes to Shots", async 
   clearEnvelopeCache();
   let resolveDetail!: (response: Response) => void;
   let first = true;
-  const detail = { ok: true, columns: [], rows: [], seasons: ["2022-23", "2021-22"], count: 0 };
+  const detail = warehouseDetailFixture({ table: "silver_shots", seasons: ["2022-23", "2021-22"], count: 0, rows: [], returned: 0 });
   await mount(<WarehouseView />, async input => {
     const url = String(input);
-    if (url.includes("freshness")) return Response.json({ ok: true, rows: [{ table: "silver_shots", rows: 0, last_fetch: null }] });
+    if (url.endsWith("/api/warehouse/tables")) return Response.json(warehouseCatalogFixture([warehouseTableFixture("silver_shots")]));
     if (url.includes("/warehouse/tables/")) {
       if (first) { first = false; return new Promise<Response>(resolve => { resolveDetail = resolve; }); }
       return Response.json(detail);
@@ -388,11 +408,11 @@ test("Warehouse passes loaded seasons and table filter changes to Shots", async 
     return Response.json({});
   }, async (host, dom) => {
     const input = () => host.querySelector<HTMLSelectElement>('[aria-label="Shot chart season"]')!;
-    assert.equal(input().value, "");
+    assert.equal(host.querySelector('[aria-label="Shot chart season"]'), null);
     await act(async () => resolveDetail(Response.json(detail)));
     assert.equal(input().value, "2022-23");
     await act(async () => {
-      const filter = host.querySelector<HTMLSelectElement>('[aria-label="Table season"]')!;
+      const filter = host.querySelector<HTMLSelectElement>('[aria-label="Filter sample rows by season"]')!;
       filter.value = "2021-22";
       filter.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     });

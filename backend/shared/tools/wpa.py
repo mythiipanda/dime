@@ -10,7 +10,7 @@ from ._core import resolve_season
 from .wpamodel import TIPOFF_SEC, seconds_remaining, win_probability
 from .league._helpers import _warehouse_tables
 
-MIN_YEAR, MAX_YEAR = 2021, 2025
+MIN_YEAR, MAX_YEAR = 2022, 2026
 MIN_EVENTS_DEFAULT = 100
 _PLAYER_NAMES: dict[int, str] | None = None
 
@@ -145,16 +145,17 @@ _WPA_PLAYERS_CACHE: dict = {}
 _WPA_CACHE_LIMIT = 8
 
 
-def _season_players(fresh, label: str, rows: list) -> dict:
+def _season_players(fresh, label: str, rows: list) -> tuple[dict, int, int]:
     key = (label, fresh) if fresh else None
     if key is not None and key in _WPA_PLAYERS_CACHE:
         return _WPA_PLAYERS_CACHE[key]
     players = score_events(rows)
+    entry = (players, len(rows), len({str(r[0]) for r in rows}))
     if key is not None:
         if len(_WPA_PLAYERS_CACHE) >= _WPA_CACHE_LIMIT:
             _WPA_PLAYERS_CACHE.clear()
-        _WPA_PLAYERS_CACHE[key] = players
-    return players
+        _WPA_PLAYERS_CACHE[key] = entry
+    return entry
 
 
 def score_events(rows: list) -> dict[str, dict[str, Any]]:
@@ -179,7 +180,7 @@ def score_events(rows: list) -> dict[str, dict[str, Any]]:
         _score_game(str(game), grows, players)
     return players
 
-@tool(description='WPA-by-play leaderboard for one season. Season is an end-year clamped to 2021..2025.\n\nDeltas come from the fitted win-probability model before and after\neach play, credited to the acting player. Documented estimates.')
+@tool(description='WPA-by-play leaderboard for one season. Season is an end-year clamped to 2022..2026.\n\nDeltas come from the fitted win-probability model before and after\neach play, credited to the acting player. Documented estimates.')
 def get_wpa_leaders(season: Union[int, str, None] = 2025,
                      limit: Union[int, str, None] = 10,
                      min_events: Union[int, str, None] = MIN_EVENTS_DEFAULT) -> dict[str, Any]:
@@ -226,22 +227,30 @@ def get_wpa_leaders(season: Union[int, str, None] = 2025,
                                  "source": "warehouse silver_hist_pbp",
                                  "estimated": True},
                         "error": "warehouse table missing: silver_hist_pbp"}
-            rows = con.execute(
-                f"""SELECT {COLUMNS} FROM silver_hist_pbp WHERE _season = ?
-                ORDER BY game_id, action_number""",
-                [label],
-            ).fetchall()
+            cache_key = (label, fresh) if fresh else None
+            cached = _WPA_PLAYERS_CACHE.get(cache_key) if cache_key is not None else None
+            if cached is None:
+                rows = con.execute(
+                    f"""SELECT {COLUMNS} FROM silver_hist_pbp WHERE _season = ?
+                    ORDER BY game_id, action_number""",
+                    [label],
+                ).fetchall()
+            else:
+                rows = []
         finally:
             con.close()
     except Exception as exc:
         return {"tool": "get_wpa_leaders", "ok": False, "rows": {},
                 "meta": {"season": year, "season_label": label},
                 "error": f"warehouse read failed: {str(exc)[:120]}"}
-    if not rows:
-        return {"tool": "get_wpa_leaders", "ok": False, "rows": {},
-                "meta": {"season": year, "season_label": label},
-                "error": f"no play-by-play coverage for season {label}"}
-    players = _season_players(fresh, label, rows)
+    if cached is None:
+        if not rows:
+            return {"tool": "get_wpa_leaders", "ok": False, "rows": {},
+                    "meta": {"season": year, "season_label": label},
+                    "error": f"no play-by-play coverage for season {label}"}
+        players, event_count, game_count = _season_players(fresh, label, rows)
+    else:
+        players, event_count, game_count = cached
     leaders = []
     for entry in players.values():
         if entry["events"] < floor:
@@ -273,8 +282,8 @@ def get_wpa_leaders(season: Union[int, str, None] = 2025,
     meta: dict[str, Any] = {
         "season": year, "season_label": label, "limit": limit,
         "min_events": floor, "players": len(leaders),
-        "games": len({str(r[0]) for r in rows}),
-        "events": len(rows),
+        "games": game_count,
+        "events": event_count,
         "model": "fitted WP sigmoid(B0+B1*lead/sqrt(sec+360)); "
                  "delta credited to the acting player; paired rows share one "
                  "action_number credited to shooter/committer only",
