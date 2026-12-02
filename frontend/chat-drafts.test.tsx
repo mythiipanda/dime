@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 
 let sharedStorage: Storage | null = null;
 
-async function boot(thread: string) {
+async function boot(thread: string, options: { modelAvailable?: boolean } = {}) {
   const dom = new JSDOM("<div id='root'></div>", { url: `http://localhost/?tab=chat&thread=${thread}` });
   if (!sharedStorage) sharedStorage = dom.window.localStorage;
   Object.defineProperty(dom.window, "localStorage", { value: sharedStorage, configurable: true });
@@ -26,16 +26,18 @@ async function boot(thread: string) {
     IS_REACT_ACT_ENVIRONMENT: true,
   });
   const previousFetch = globalThis.fetch;
+  let historyRequests = 0;
   globalThis.fetch = async (input) => {
     const url = String(input);
-    if (url.includes("/models")) return Response.json({ ok: true, models: [{ id: "test:model", label: "Test model", available: true }], providers: ["test"] });
+    if (url.includes(`/threads/${thread}/runs`)) historyRequests += 1;
+    if (url.includes("/models")) return Response.json({ ok: true, models: [{ id: "test:model", label: "Test model", available: options.modelAvailable !== false }], providers: ["test"] });
     if (url.includes("/threads") || url.includes("/runs")) return Response.json({ ok: true, runs: [], threads: [] });
     return Response.json({ ok: true });
   };
   const { ChatView } = await import("./components/shell/ChatView");
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
-  return { dom, host, root, ChatView, restore: () => { globalThis.fetch = previousFetch; } };
+  return { dom, host, root, ChatView, historyRequests: () => historyRequests, restore: () => { globalThis.fetch = previousFetch; } };
 }
 
 async function flush(ms = 40) {
@@ -88,5 +90,39 @@ test("unsent drafts survive remount (navigation/reload) and are keyed per thread
     }
   } finally {
     first.restore();
+  }
+});
+
+test("a known-new thread skips the empty history fetch", async () => {
+  const session = await boot("thread-new");
+  try {
+    await act(async () => session.root.render(<session.ChatView thread="thread-new" replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    assert.equal(session.historyRequests(), 0);
+    assert.doesNotMatch(session.host.textContent!, /Loading conversation/);
+  } finally {
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("suggested prompts prefill instead of going dead when no model can submit", async () => {
+  sharedStorage?.removeItem("dime.chat-draft:thread-offline");
+  const session = await boot("thread-offline", { modelAvailable: false });
+  try {
+    await act(async () => session.root.render(<session.ChatView thread="thread-offline" replay={null} onRunDone={() => {}} />));
+    await flush(80);
+    const suggestion = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Can Miami aggregate"));
+    assert.ok(suggestion, "suggested prompt renders");
+    assert.match(suggestion.textContent!, /Use question/);
+    await act(async () => suggestion.click());
+    await flush();
+    const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement | null;
+    assert.ok(textarea, "composer renders");
+    assert.ok(textarea.value.includes("Can Miami aggregate"), `prompt prefilled the composer, got "${textarea.value}"`);
+    assert.equal(session.dom.window.document.activeElement, textarea);
+  } finally {
+    await act(async () => session.root.unmount());
+    session.restore();
   }
 });
