@@ -9,11 +9,12 @@ import { validationDetails, validationDetail } from "./http-validation.js";
 import { createAnalyst, analystRequestSchema, backendRoot, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
 import { ObjectStore, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
-import { comparisonBoardPayloadSchema } from "./object-payloads.js";
+import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object-payloads.js";
 import { namespacedOwner } from "./product-store.js";
 import { providerPolicy } from "./providers.js";
 import { objectValue, sourceResult } from "./python-tools.js";
 import type { DirectData } from "./direct-data.js";
+import { simulateScenario } from "./scenario-simulator.js";
 export class HttpError extends Error {
     constructor(readonly status: number, readonly detail: unknown, readonly headers: Record<string, string> = {}) { super(typeof detail === "string" ? detail : "Request failed"); }
 }
@@ -766,6 +767,11 @@ export function createProductServer(options: {
     route("POST", /^\/api\/cap\/scenario$/, async ({ req, res }) => {
         const input = parseBody(capScenarioSchema, await body(req));
         const result = await data.call("product_cap_scenario_eval", { payload: { team: input.team ?? "", season: input.season ?? "2026-27", waiver_date: input.waiver_date ?? "", evaluation_date: input.evaluation_date ?? "", exception_state: input.exception_state, moves: input.moves } });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("POST", /^\/api\/scenarios\/simulate$/, async ({ req, res }) => {
+        const input = parseBody(capScenarioPayloadSchema, await body(req));
+        const result = await simulateScenario(data, input);
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("GET", /^\/api\/trade\/assets$/, async ({ res, url }) => {
