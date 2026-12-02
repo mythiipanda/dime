@@ -18,6 +18,21 @@ import { failureCopy } from "../../lib/stream/labels";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext } from "../../lib/view-context";
 
+const LARGE_ARTIFACT_KINDS = ["table", "cap_summary", "memo", "team_card", "player_card", "trade_verdict"];
+
+function useWideLayout() {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(min-width: 1280px)");
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
+
 const suggestedPrompts = [
   { text: "Can Miami aggregate salaries for Giannis under the apron?", detail: "Roster construction and cap rules" },
   { text: "Which five-man units have the best net rating on the Hornets?", detail: "Lineup performance" },
@@ -80,13 +95,13 @@ function CopyAnswerButton({ text }: { text: string }) {
   );
 }
 
-export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void }) {
+export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean }) {
   return <article className="assistant-turn">
     <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
     <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
     {message.carry?.submission?.omitted?.length ? <OmittedNote omitted={message.carry.submission.omitted} /> : null}
     {message.stopped ? <StoppedNote /> : null}
-    <StreamArtifacts artifacts={message.artifacts} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
+    <StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? LARGE_ARTIFACT_KINDS : undefined} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
     <div className="flex items-baseline justify-between gap-3">
       <div className="min-w-0 grow"><AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} /></div>
       {message.text && <CopyAnswerButton text={message.text} />}
@@ -96,12 +111,12 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry }: 
   </article>;
 }
 
-export function LiveTurn({ live, thread }: { live: { thinking: { label: string }[]; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[] }; thread: string }) {
+export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[] }; thread: string; hoistLarge?: boolean }) {
   return (
     <article className="assistant-turn" aria-label="Dime response">
       <ToolChips busy thinking={live.thinking} tools={live.tools} />
       <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>
-      <StreamArtifacts artifacts={live.artifacts} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} />
+      <StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? LARGE_ARTIFACT_KINDS : undefined} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} />
     </article>
   );
 }
@@ -158,6 +173,10 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
     if (onNavigate) onNavigate(tab);
     else window.dispatchEvent(new CustomEvent("dime:navigate", { detail: { tab } }));
   };
+  const wide = useWideLayout();
+  const streamArtifacts = [...chat.messages.flatMap(message => message.role === "assistant" ? message.artifacts : []), ...(chat.live?.artifacts ?? [])];
+  const railArtifacts = streamArtifacts.filter(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind));
+  const hoistLarge = wide && railArtifacts.length > 0;
   return <div className="chat-view">
     {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
     {empty ? <section className="chat-empty" aria-labelledby="chat-empty-title">
@@ -197,14 +216,21 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
       {chat.historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
       {chat.historyError && <p role="alert" className="mt-4 text-meta text-red">{chat.historyError}</p>}
     </section> : <>
-      <div className="conversation-shell">
-        <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll}>
-          {chat.messages.map((message, index) => message.role === "user" ? <UserTurn key={index} text={message.text} /> : <AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} />)}
-          {chat.live && <LiveTurn live={chat.live} thread={thread} />}
+      <div className="chat-split">
+        <div className="chat-main">
+          <div className="conversation-shell">
+            <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll}>
+              {chat.messages.map((message, index) => message.role === "user" ? <UserTurn key={index} text={message.text} /> : <AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} hoistLarge={hoistLarge} />)}
+              {chat.live && <LiveTurn live={chat.live} thread={thread} hoistLarge={hoistLarge} />}
+            </div>
+            {!chat.following && <button type="button" className="jump-latest" onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button>}
+          </div>
+          <div className="composer-dock">{composer}<p className="mt-2 text-center text-meta text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
         </div>
-        {!chat.following && <button type="button" className="jump-latest" onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button>}
+        {hoistLarge && <aside className="artifact-rail" aria-label="Artifacts">
+          <StreamArtifacts artifacts={railArtifacts} />
+        </aside>}
       </div>
-      <div className="composer-dock">{composer}<p className="mt-2 text-center text-meta text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
     </>}
   </div>;
 }
