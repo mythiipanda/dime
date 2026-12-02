@@ -1,5 +1,4 @@
 import argparse
-import hashlib
 import json
 import os
 import shutil
@@ -25,10 +24,51 @@ TOOL_SCHEMA_FILES = {
     "backend/analyst/gen-manifest.mjs",
     "backend/analyst/python-tools.ts",
     "backend/analyst/python_tools.py",
+    "backend/scripts/write_tool_schema_golden.py",
     "backend/tests/test_tool_schema_golden.py",
+    "backend/tests/test_tool_schema_payload_budget.py",
     GOLDEN_PATH,
 }
-CRITICAL_TOKENS = ("possession", "wpa", "clutch", "cap")
+LOCKFILE_PATHS = {
+    "frontend/package.json",
+    "frontend/bun.lock",
+    "frontend/package-lock.json",
+}
+SKILL_PIN_FILES = {
+    "backend/scripts/write_skill_content_pins.py",
+    "backend/tests/test_skill_content_pins.py",
+    PINS_PATH,
+}
+CRITICAL_PATHS = {
+    "backend/shared/possessions.py",
+    "backend/shared/sources/cap_history.py",
+    "backend/shared/tools/cap_holds.py",
+    "backend/shared/tools/cap_rules.py",
+    "backend/shared/tools/cap_sheet.py",
+    "backend/shared/tools/possessions.py",
+    "backend/shared/tools/signing_contract_rules.py",
+    "backend/shared/tools/signing_rules.py",
+    "backend/shared/tools/wpa.py",
+    "backend/shared/tools/wpamodel.py",
+    "backend/shared/tools/league/cap_hold_derivation.py",
+    "backend/shared/tools/league/cap_lines.py",
+    "backend/shared/tools/league/cap_projection.py",
+    "backend/shared/tools/league/cap_projection_moves.py",
+    "backend/shared/tools/league/cap_projection_output.py",
+    "backend/shared/tools/league/cap_projection_rules.py",
+    "backend/shared/tools/league/cap_projection_state.py",
+    "backend/shared/tools/league/cap_scenario.py",
+    "backend/shared/tools/league/cap_sheet.py",
+    "backend/shared/tools/league/cba_cap.py",
+    "backend/shared/tools/league/clutch.py",
+    "backend/shared/tools/league/league_cap_explorer.py",
+    "backend/shared/tools/league/trade_legality.py",
+    "backend/shared/tools/league/trade_value.py",
+    "backend/shared/tools/player/clutch_splits.py",
+}
+BUN_SPEC = "bun@1.4.5"
+BUN_DOWNLOAD_TIMEOUT = 300
+VALIDATION_TIMEOUT = 120
 
 
 def clip(text, limit=MAX_DETAIL_CHARS):
@@ -147,14 +187,32 @@ def schema_relevant(path):
 
 
 def skill_relevant(path):
-    return path == "SKILL.md" or path.endswith("/SKILL.md")
+    if path in SKILL_PIN_FILES:
+        return True
+    parts = path.split("/")
+    return (
+        len(parts) == 5
+        and parts[:3] == ["backend", "analyst", "skills"]
+        and bool(parts[3])
+        and parts[4] == "SKILL.md"
+    )
+
+
+def lockfile_relevant(path):
+    return path in LOCKFILE_PATHS
 
 
 def critical_relevant(path):
-    if not path.startswith("backend/shared/"):
-        return False
-    filename = path.rsplit("/", 1)[-1].lower()
-    return any(token in filename for token in CRITICAL_TOKENS)
+    return path in CRITICAL_PATHS
+
+
+def diff_triggers(paths):
+    return {
+        "schema": any(schema_relevant(path) for path in paths),
+        "skill": any(skill_relevant(path) for path in paths),
+        "lockfiles": any(lockfile_relevant(path) for path in paths),
+        "critical": [path for path in paths if critical_relevant(path)],
+    }
 
 
 def executable(names):
@@ -173,8 +231,16 @@ def npx_executable():
     return executable(["npx.cmd", "npx"] if os.name == "nt" else ["npx"])
 
 
-def file_sha256(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def read_bytes_or_none(path):
+    return path.read_bytes() if path.exists() else None
+
+
+def restore_file_bytes(path, data):
+    if data is None:
+        if path.exists():
+            path.unlink()
+        return
+    path.write_bytes(data)
 
 
 def artifact_status(path):
@@ -186,10 +252,24 @@ def artifact_status(path):
 
 def regeneration_remediation(artifact):
     return (
-        f"the canonical regenerator has already refreshed `{artifact}`; inspect the diff, then "
-        f"`git add {artifact}` and commit it with the source change. If the drift was unintended, "
-        "restore the artifact and fix the schema or skill source instead"
+        f"preflight restored `{artifact}` after probing; run the canonical regenerator yourself, "
+        f"inspect the diff, then `git add {artifact}` and commit it with the source change. "
+        "If the drift was unintended, fix the schema or skill source instead"
     )
+
+
+def probe_regeneration(artifact_path, command):
+    before = read_bytes_or_none(artifact_path)
+    try:
+        regenerated = run_process(command, ROOT, VALIDATION_TIMEOUT)
+        after = read_bytes_or_none(artifact_path)
+    finally:
+        try:
+            restore_file_bytes(artifact_path, before)
+            restore_error = None
+        except OSError as error:
+            restore_error = str(error)
+    return regenerated, before, after, restore_error
 
 
 def regeneration_check(name, artifact, script, flag, applicable, skip_reason):
@@ -197,9 +277,14 @@ def regeneration_check(name, artifact, script, flag, applicable, skip_reason):
         return skip_result(name, skip_reason)
     started = time.perf_counter()
     artifact_path = ROOT / artifact
-    before = artifact_path.read_bytes() if artifact_path.exists() else None
     command = [sys.executable, script, flag]
-    regenerated = run_process(command, ROOT, 120)
+    status = artifact_status(artifact)
+    regenerated, before, after, restore_error = probe_regeneration(artifact_path, command)
+    if restore_error:
+        details = process_details(regenerated) + f"\nrestore failed: {restore_error}"
+        return check_result(name, FAIL, "regeneration probe could not restore the original artifact bytes",
+                            started, "inspect the artifact manually and restore the intended bytes before retrying",
+                            details)
     if regenerated["returncode"] != 0:
         remediation = (
             f"run `{command_text(command)}` from the repository root after installing "
@@ -207,12 +292,15 @@ def regeneration_check(name, artifact, script, flag, applicable, skip_reason):
         )
         return check_result(name, FAIL, "canonical regeneration did not complete", started,
                             remediation, process_details(regenerated))
-    after = artifact_path.read_bytes() if artifact_path.exists() else None
     changed = before != after
-    status = artifact_status(artifact)
-    if status:
-        state = "live regeneration changed the artifact" if changed else "artifact changes are not committed"
-        details = f"{state}\ngit status: {status}"
+    if changed or status:
+        if changed and status:
+            state = "live regeneration differs from the uncommitted artifact"
+        elif changed:
+            state = "live regeneration differs from the committed artifact"
+        else:
+            state = "artifact changes are not committed"
+        details = f"{state}\ngit status: {status or '<clean>'}\noriginal artifact bytes restored after the probe"
         return check_result(name, FAIL, "committed artifact is stale or the regenerated artifact is uncommitted",
                             started, regeneration_remediation(artifact), details,
                             {"regeneration_changed": changed})
@@ -226,7 +314,7 @@ def payload_budget_check(applicable):
         return skip_result(name, "no tool schema or description inputs in the diff")
     started = time.perf_counter()
     command = [sys.executable, "-m", "pytest", "backend/tests/test_tool_schema_payload_budget.py", "-x", "-q"]
-    completed = run_process(command, ROOT, 120)
+    completed = run_process(command, ROOT, VALIDATION_TIMEOUT)
     if completed["returncode"] == 0:
         return check_result(name, PASS, "schema and description payload remains within budget", started)
     remediation = (
@@ -238,43 +326,84 @@ def payload_budget_check(applicable):
                         remediation, process_details(completed))
 
 
-def lockfile_mutation_details(completed, before, after, lockfile):
+def schema_contract_check(applicable):
+    name = "tool-schema-contract"
+    if not applicable:
+        return skip_result(name, "no tool schema or description inputs in the diff")
+    started = time.perf_counter()
+    command = [sys.executable, "-m", "pytest", "backend/tests/test_tool_schema_golden.py", "-x", "-q"]
+    completed = run_process(command, ROOT, VALIDATION_TIMEOUT)
+    if completed["returncode"] == 0:
+        return check_result(name, PASS, "schema golden tests pass, including the manifest description ban", started)
+    remediation = (
+        "fix the schema contract reported by "
+        "`python -m pytest backend/tests/test_tool_schema_golden.py -x -q`; in particular, "
+        "strip description keys from backend/analyst/tools/manifest.json because decorator text is authoritative"
+    )
+    return check_result(name, FAIL, "tool schema golden contract failed", started,
+                        remediation, process_details(completed))
+
+
+def restore_validated_file(path, before):
+    after = read_bytes_or_none(path)
+    restore_error = None
+    if after != before:
+        try:
+            restore_file_bytes(path, before)
+        except OSError as error:
+            restore_error = str(error)
+    return after, restore_error
+
+
+def lockfile_mutation_details(completed, before, after, lockfile, restore_error=None):
     details = process_details(completed)
     if before != after:
-        details += f"\n{lockfile} changed during a non-mutating validation run"
+        details += f"\n{lockfile} changed during a non-mutating validation run; restoration was attempted"
+    if restore_error:
+        details += f"\n{lockfile} restore failed: {restore_error}"
     return details
 
 
 def bun_lockfile_check(applicable):
     name = "frontend-bun-lockfile"
     if not applicable:
-        return skip_result(name, "frontend/package.json is unchanged")
+        return skip_result(name, "no frontend dependency manifest or lockfile in the diff")
     started = time.perf_counter()
     lock_path = ROOT / "frontend" / "bun.lock"
     if not lock_path.exists():
-        remediation = "run `cd frontend && npx bun@1.4.5 install`, then commit `frontend/bun.lock`"
+        remediation = f"run `cd frontend && npx {BUN_SPEC} install`, then commit `frontend/bun.lock`"
         return check_result(name, FAIL, "frontend/bun.lock is missing", started, remediation)
-    before = file_sha256(lock_path)
+    before = read_bytes_or_none(lock_path)
+    provision_command = [npx_executable(), "--yes", BUN_SPEC, "--version"]
+    provisioned = run_process(provision_command, ROOT / "frontend", BUN_DOWNLOAD_TIMEOUT)
+    if provisioned["returncode"] != 0:
+        remediation = (
+            "check network access to the npm registry or preinstall the pinned Bun package; "
+            "the download probe has a separate 300s cold-cache budget"
+        )
+        return check_result(name, FAIL, "could not provision the pinned Bun validator", started,
+                            remediation, process_details(provisioned))
     command = [
-        npx_executable(), "--yes", "bun@1.4.5", "install", "--frozen-lockfile",
+        npx_executable(), "--yes", BUN_SPEC, "install", "--frozen-lockfile",
         "--dry-run", "--ignore-scripts",
     ]
-    completed = run_process(command, ROOT / "frontend", 120)
-    after = file_sha256(lock_path)
+    completed = run_process(command, ROOT / "frontend", VALIDATION_TIMEOUT)
+    after, restore_error = restore_validated_file(lock_path, before)
     if completed["returncode"] == 0 and before == after:
         return check_result(name, PASS, "Bun 1.4.5 frozen-lockfile dry run accepts frontend/bun.lock", started)
     remediation = (
-        "run `cd frontend && npx bun@1.4.5 install` to regenerate the Bun lockfile, then commit "
+        f"run `cd frontend && npx {BUN_SPEC} install` to regenerate the Bun lockfile, then commit "
         "`frontend/bun.lock` with `frontend/package.json`"
     )
+    details = lockfile_mutation_details(completed, before, after, "frontend/bun.lock", restore_error)
     return check_result(name, FAIL, "Bun frozen-lockfile validation failed", started,
-                        remediation, lockfile_mutation_details(completed, before, after, "frontend/bun.lock"))
+                        remediation, details)
 
 
 def package_lock_check(applicable):
     name = "frontend-package-lock"
     if not applicable:
-        return skip_result(name, "frontend/package.json is unchanged")
+        return skip_result(name, "no frontend dependency manifest or lockfile in the diff")
     started = time.perf_counter()
     lock_path = ROOT / "frontend" / "package-lock.json"
     if not lock_path.exists():
@@ -283,22 +412,22 @@ def package_lock_check(applicable):
             "`frontend/package-lock.json`"
         )
         return check_result(name, FAIL, "frontend/package-lock.json is missing", started, remediation)
-    before = file_sha256(lock_path)
+    before = read_bytes_or_none(lock_path)
     command = [
         npm_executable(), "ci", "--dry-run", "--ignore-scripts", "--no-audit",
         "--no-fund", "--loglevel=error",
     ]
-    completed = run_process(command, ROOT / "frontend", 120)
-    after = file_sha256(lock_path)
+    completed = run_process(command, ROOT / "frontend", VALIDATION_TIMEOUT)
+    after, restore_error = restore_validated_file(lock_path, before)
     if completed["returncode"] == 0 and before == after:
         return check_result(name, PASS, "npm ci dry run accepts frontend/package-lock.json", started)
     remediation = (
         "run `cd frontend && npm install --package-lock-only --ignore-scripts` to regenerate the npm "
         "lockfile, then commit `frontend/package-lock.json` with `frontend/package.json`"
     )
+    details = lockfile_mutation_details(completed, before, after, "frontend/package-lock.json", restore_error)
     return check_result(name, FAIL, "npm package-lock consistency validation failed", started,
-                        remediation,
-                        lockfile_mutation_details(completed, before, after, "frontend/package-lock.json"))
+                        remediation, details)
 
 
 def strip_jsonc_trailing_commas(text):
@@ -373,14 +502,14 @@ def lock_alignment_mismatches():
 def lock_alignment_check(applicable):
     name = "frontend-lockfile-alignment"
     if not applicable:
-        return skip_result(name, "frontend/package.json is unchanged")
+        return skip_result(name, "no frontend dependency manifest or lockfile in the diff")
     started = time.perf_counter()
     try:
         mismatches = lock_alignment_mismatches()
     except (OSError, json.JSONDecodeError, TypeError, AttributeError) as error:
         remediation = (
             "regenerate both lockfiles from the same frontend/package.json with "
-            "`cd frontend && npx bun@1.4.5 install && npm install --package-lock-only --ignore-scripts`, "
+            f"`cd frontend && npx {BUN_SPEC} install && npm install --package-lock-only --ignore-scripts`, "
             "then commit `frontend/bun.lock` and `frontend/package-lock.json`"
         )
         return check_result(name, FAIL, "could not parse both frontend lockfiles", started,
@@ -389,7 +518,7 @@ def lock_alignment_check(applicable):
         return check_result(name, PASS, "root dependency versions agree across Bun and npm lockfiles", started)
     remediation = (
         "regenerate both lockfiles from the same frontend/package.json with "
-        "`cd frontend && npx bun@1.4.5 install && npm install --package-lock-only --ignore-scripts`, "
+        f"`cd frontend && npx {BUN_SPEC} install && npm install --package-lock-only --ignore-scripts`, "
         "then commit both lockfiles together"
     )
     details = "root dependency split-brain:\n" + "\n".join(mismatches[:30])
@@ -399,9 +528,9 @@ def lock_alignment_check(applicable):
 
 def critical_suite_check(paths, full):
     name = "shared-critical-suite"
-    critical = [path for path in paths if critical_relevant(path)]
+    critical = diff_triggers(paths)["critical"]
     if not critical:
-        return skip_result(name, "no possession/WPA/clutch/cap shared modules in the diff")
+        return skip_result(name, "no explicitly owned critical shared modules in the diff")
     started = time.perf_counter()
     command = [sys.executable, "-m", "pytest", "backend/tests", "-q", "-m", "not canonical_warehouse"]
     if full:
@@ -417,7 +546,7 @@ def critical_suite_check(paths, full):
         return check_result(name, FAIL, "full noncanonical backend suite failed", started,
                             remediation, process_details(completed), {"critical_paths": critical})
     summary = (
-        "diff touches possession/WPA/clutch/cap shared modules; the full noncanonical backend "
+        "diff touches explicitly owned critical shared modules; the full noncanonical backend "
         "suite is required before merge"
     )
     remediation = (
@@ -457,9 +586,10 @@ def resolve_merge_base(base):
 
 
 def build_checks(paths, full):
-    schema = any(schema_relevant(path) for path in paths)
-    skill = any(skill_relevant(path) for path in paths)
-    package = "frontend/package.json" in paths
+    triggers = diff_triggers(paths)
+    schema = triggers["schema"]
+    skill = triggers["skill"]
+    lockfiles = triggers["lockfiles"]
     return [
         regeneration_check(
             "tool-schema-golden",
@@ -475,12 +605,13 @@ def build_checks(paths, full):
             "backend/scripts/write_skill_content_pins.py",
             "--write-pins",
             skill,
-            "no SKILL.md files in the diff",
+            "no pinned skill inputs in the diff",
         ),
         payload_budget_check(schema),
-        bun_lockfile_check(package),
-        package_lock_check(package),
-        lock_alignment_check(package),
+        schema_contract_check(schema),
+        bun_lockfile_check(lockfiles),
+        package_lock_check(lockfiles),
+        lock_alignment_check(lockfiles),
         critical_suite_check(paths, full),
         no_comments_check(),
     ]
@@ -532,6 +663,10 @@ def parse_args(argv):
   python backend/scripts/lane_preflight.py --full
   python backend/scripts/lane_preflight.py --acknowledge-warn
   python backend/scripts/lane_preflight.py --base origin/dev
+
+Scope note: blackboard claims, branch ownership scans, review state, and merge
+authorization are external lane-coordination state. This mechanical gate does
+not infer or enforce them.
 """
     parser = argparse.ArgumentParser(
         prog="lane_preflight.py",
