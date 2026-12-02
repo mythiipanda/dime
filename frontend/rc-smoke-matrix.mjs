@@ -30,7 +30,7 @@ async function auditPage(page, route, mode, vp) {
   if (probe.overflow) failures.push(`${tag}: horizontal overflow`);
   if (!probe.renders) failures.push(`${tag}: main did not render`);
   if (vp.width <= 400 && probe.under44 > 0) failures.push(`${tag}: ${probe.under44} tap targets under 44px`);
-  // keyboard path smoke: tab moves focus, escape-safe
+
   await page.keyboard.press("Tab");
   const focused = await page.evaluate(() => !!document.activeElement && document.activeElement !== document.body);
   if (!focused) failures.push(`${tag}: keyboard tab does not focus anything`);
