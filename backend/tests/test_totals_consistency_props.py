@@ -152,3 +152,20 @@ def test_minutes_missing_games_still_fires():
     seed_player(con, 1, 2025, "2024-25", 10, 20, 30)
     con.execute("DELETE FROM silver_player_gamelogs WHERE Game_ID IN ('002230000','002230001')")
     assert check_player_min_consistency(con) != []
+
+
+def test_integer_minute_truncation_noise_passes():
+    con = make_con()
+    con.execute("INSERT INTO silver_hist_player_seasons VALUES (7, 2025, 'MEM', 3, 0.9, 0.0)")
+    for g in range(3):
+        con.execute("INSERT INTO silver_player_gamelogs VALUES (7, ?, 0, 0.0, '2024-25')", [f"0022400{g:03d}"])
+    assert check_player_min_consistency(con) == []
+
+
+def test_beyond_truncation_discrepancy_fails():
+    con = make_con()
+    con.execute("INSERT INTO silver_hist_player_seasons VALUES (8, 2025, 'MEM', 3, 3.0, 0.0)")
+    for g in range(3):
+        con.execute("INSERT INTO silver_player_gamelogs VALUES (8, ?, 0, 0.0, '2024-25')", [f"0022400{g:03d}"])
+    assert check_player_min_consistency(con) != []
+
