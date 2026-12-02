@@ -59,12 +59,10 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const liveId = useRef(0);
   const liveQuestion = useRef("");
   const abortRef = useRef<AbortController | null>(null);
-  const skippedHistoryThreads = useRef(new Set<string>());
 
   useEffect(() => {
     if (!thread) return;
-    if (options?.skipHistory) skippedHistoryThreads.current.add(thread);
-    if (skippedHistoryThreads.current.has(thread)) {
+    if (options?.skipHistory) {
       setHistoryLoading(false);
       setHistoryError(null);
       return;
