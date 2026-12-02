@@ -12,13 +12,14 @@ export const shellNavigation = [
   { id: "cap", label: "Cap", group: "Tools" },
   { id: "league", label: "League cap", group: "Tools" },
   { id: "planner", label: "Planner", group: "Tools" },
+  { id: "scenarios", label: "Scenarios", group: "Tools" },
   { id: "history", label: "History", group: "Tools" },
   { id: "matchups", label: "Matchups", group: "Tools" },
   { id: "scout", label: "Scout", group: "Tools" },
   { id: "awards", label: "Awards", group: "Tools" },
 ] as const;
 export type ShellTab = typeof shellNavigation[number]["id"];
-const teamContextTabs = new Set<ShellTab>(["trades", "draft", "cap", "league", "planner", "matchups", "scout"]);
+const teamContextTabs = new Set<ShellTab>(["trades", "draft", "cap", "league", "planner", "scenarios", "matchups", "scout"]);
 export function parseShellTab(value: string | null): ShellTab {
   return shellNavigation.some(item => item.id === value) ? value as ShellTab : "chat";
 }
@@ -62,6 +63,7 @@ export function shellUrl(href: string, tab: ShellTab, thread: string): URL {
     url.searchParams.delete("pin_season");
     url.searchParams.delete("window");
   }
+  if (tab !== "scenarios") url.searchParams.delete("object");
   if (tab !== "boards") url.searchParams.delete("board");
   if (tab !== "matchups") url.searchParams.delete("md");
   if (tab !== "notebooks") url.searchParams.delete("nb");
