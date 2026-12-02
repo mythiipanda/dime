@@ -1366,7 +1366,7 @@ export default function TradesView({
       <div className="space-y-1">
         {needs > 0 && !active && (
           <button
-            className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover"
+            className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
             onClick={() => suggestFillers(side)}
           >
             Side {teams[side]} needs ${(needs / 1_000_000).toFixed(1)}M more
@@ -1429,7 +1429,7 @@ export default function TradesView({
         <div className="flex flex-wrap items-center gap-1.5">
           {teams.length < 4 && (
             <button
-              className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover"
+              className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
               onClick={addTeam}
             >
               Add team
@@ -1448,14 +1448,14 @@ export default function TradesView({
             </>
           )}
           <button
-            className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover"
+            className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
             onClick={loadScenario}
           >
             Load saved
           </button>
           {onAsk && (
             <button
-              className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover disabled:opacity-40"
+              className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover disabled:opacity-40"
               disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(), tradeContext())}
             >
