@@ -183,6 +183,9 @@ test("League cap explorer renders honest detail and hands team context to the tr
       row.textContent?.includes("MEM"),
     )!;
     assert.match(memRow.textContent!, /Room/);
+    assert.match(host.querySelector("tbody td")!.className, /sticky/);
+    assert.match(host.querySelector("tbody td")!.className, /bg-inherit/);
+    assert.match(host.querySelector("tbody tr")!.className, /bg-surface/);
     await act(async () =>
       [...host.querySelectorAll("button")]
         .find((button) => button.textContent === "BOS")!
