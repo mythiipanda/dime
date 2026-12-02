@@ -76,6 +76,17 @@ def test_cross_source_gate_reports_exact_offenders_on_canonical(tmp_path):
     con.close()
     probs = rw.check_invariants(scratch)
     offenders = [p for p in probs if "cross-source payroll misalignment" in p]
+    assert len(offenders) == 1
+    for problem in offenders:
+        assert "silver_cap_players:" in problem
+        assert "$" in problem
+        assert "Cross Source Case" in problem
+
+
+def test_cross_source_gate_zero_offenders_on_canonical():
+    rw = _load()
+    probs = rw.check_invariants(WAREHOUSE)
+    offenders = [p for p in probs if "cross-source payroll misalignment" in p]
     assert offenders == []
 
 

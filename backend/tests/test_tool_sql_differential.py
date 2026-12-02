@@ -484,15 +484,11 @@ def test_clutch_pbp_derivation_matches_independent_count(con):
     if not seasons:
         pytest.skip("no pbp rows")
     season = seasons[0]
-||||||| parent of 6cc853d7 (ci: repair warehouse expansion regressions)
-        "SELECT DISTINCT _season FROM silver_hist_pbp ORDER BY 1 DESC LIMIT 1").fetchall()]
-    if not seasons:
-        pytest.skip("no pbp rows")
-    season = seasons[0]
     pts, names = _independent_clutch_pts(con, season)
     if not pts:
         pytest.skip("no clutch events derivable")
     top = sorted(pts.items(), key=lambda kv: -kv[1])[:3]
+    from shared.tools.league.clutch import get_clutch
     result = get_clutch.invoke({"scope": "player", "season": season})
     rows = _tool_rows(result)
     tool_by_name = {r.get("PLAYER_NAME"): r for r in rows}
