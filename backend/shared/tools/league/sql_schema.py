@@ -43,6 +43,7 @@ _SQL_TABLES = [
     "silver_tracking_pt_stats", "silver_wowy", "silver_zone_splits",
     "silver_on_off_derived", "silver_wowy_derived", "silver_games_missed",
     "silver_player_dimension", "silver_contract_overrides",
+    "silver_coaches_history", "silver_officials",
 ]
 
 RERUN_ROW_CAP = 200
@@ -534,7 +535,7 @@ def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]
     if _WRITE_RE.search(_blank_string_literals(sql)):
         raise SqlReadonlyError("write operations are not allowed")
     from sqlglot import exp as _sql_exp, parse_one as _parse_one
-    from sqlglot.errors import ParseError as _ParseError
+    from sqlglot.errors import ParseError as _ParseError, SqlglotError as _SqlglotError
     from sqlglot.optimizer.scope import (
         Scope as _Scope,
         traverse_scope as _traverse_scope,
@@ -542,7 +543,7 @@ def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]
 
     try:
         statement = _parse_one(sql, read="duckdb")
-    except _ParseError as exc:
+    except _SqlglotError as exc:
         detail = exc.errors[0] if getattr(exc, "errors", None) else {}
         parser_message = _re_mod.sub(r"\x1b\[[0-9;]*m", "", str(exc))
         raise SqlValidationError("invalid SQL syntax", detail.get("line"), detail.get("col"), parser_message) from exc

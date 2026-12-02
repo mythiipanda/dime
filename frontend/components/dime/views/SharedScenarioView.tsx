@@ -9,8 +9,8 @@ import { ArtifactBody, ProvenancePanel } from "@/components/site/harness/Artifac
 import { undeclaredProvenance } from "@/lib/stream/provenance";
 import { toolLabelFor } from "@/lib/stream/labels";
 import { RecordsTable } from "@/components/ds/RecordsTable";
-import { Button } from "@/components/ds/Button";
 import { ForkButton } from "@/components/dime/ForkButton";
+import { OpenInDimeButton } from "@/components/dime/OpenInDimeButton";
 import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
@@ -28,13 +28,13 @@ function sharedDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "artifact_ref" | "notebook" | "comparison_board"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
+export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "notebook" | "comparison_board" | "matchup_dossier" | "workflow_template"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <a href="/" className="text-body font-bold tracking-tight text-ink">Dime</a>
-        <span className="text-meta uppercase tracking-[0.08em] text-ink-3">{label ?? "shared cap scenario"}</span>
-        <span className="rounded-md border border-line px-2 py-px text-meta uppercase tracking-wide text-ink-3">
+        <span className="text-meta tracking-[0.08em] text-ink-3">{label ?? "shared cap scenario"}</span>
+        <span className="rounded-md border border-line px-2 py-px text-meta tracking-wide text-ink-3">
           read-only
         </span>
         {disclosure}
@@ -44,7 +44,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
         {fork ? (
           <>
             <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
-              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : fork.kind === "artifact_ref" ? "artifact" : fork.kind === "notebook" ? "notebook" : fork.kind === "comparison_board" ? "comparison" : "trade"} into your own workspace and take it from here. Your copy stays independent; nothing is sent back to the original analysis. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
+              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : fork.kind === "notebook" ? "notebook" : fork.kind === "comparison_board" ? "comparison" : fork.kind === "matchup_dossier" ? "matchup dossier" : fork.kind === "workflow_template" ? "workflow template" : "trade"} into your own workspace and take it from here. Your copy stays independent; nothing is sent back to the original analysis. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
             </p>
             <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
           </>
@@ -53,9 +53,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
             <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
               Explore the full analysis in the workbench. Ask follow-up questions, adjust the moves, run the scenarios yourself.
             </p>
-            <Button asChild variant="accent" size="sm">
-              <a href="/">Open in Dime</a>
-            </Button>
+            <OpenInDimeButton />
           </>
         )}
       </section>
@@ -66,7 +64,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
   );
 }
 
-const kindNoun: Record<string, string> = { cap_scenario: "scenario", trade_scenario: "trade construction", thread_grant: "analysis thread", board: "board", artifact_ref: "artifact", comparison_board: "comparison board" };
+const kindNoun: Record<string, string> = { cap_scenario: "scenario", trade_scenario: "trade construction", thread_grant: "analysis thread", board: "board", artifact_ref: "artifact", comparison_board: "comparison board", matchup_dossier: "matchup dossier", workflow_template: "workflow template" };
 
 export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_found" | "invalid" | "unsupported" | "unavailable"; kind?: string }) {
   const noun = kindNoun[kind ?? ""] ?? "item";
@@ -215,7 +213,7 @@ export function SharedScenarioView({
                       <span className="min-w-0 text-ink-2">
                         {effect.detail}
                         {effect.exactness !== "exact" && (
-                          <span className="ml-1.5 rounded-md border border-line px-1.5 py-px text-meta uppercase tracking-wide text-ink-3">{exactnessLabel(effect.exactness)}</span>
+                          <span className="ml-1.5 rounded-md border border-line px-1.5 py-px text-meta tracking-wide text-ink-3">{exactnessLabel(effect.exactness)}</span>
                         )}
                       </span>
                       <span className="shrink-0 text-meta tabular-nums text-ink-3">
@@ -231,8 +229,8 @@ export function SharedScenarioView({
                     <div key={ex.exception} className="flex items-baseline justify-between gap-3 text-meta">
                       <span className="text-ink-2">
                         {ex.exception.toUpperCase()}
-                        {ex.hard_caps && <span className="ml-1.5 rounded-md border border-red px-1.5 py-px text-meta uppercase tracking-wide text-red">hard-caps</span>}
-                        {ex.unavailable && <span className="ml-1.5 text-meta uppercase tracking-wide text-ink-3">unavailable</span>}
+                        {ex.hard_caps && <span className="ml-1.5 rounded-md border border-red px-1.5 py-px text-meta tracking-wide text-red">hard-caps</span>}
+                        {ex.unavailable && <span className="ml-1.5 text-meta tracking-wide text-ink-3">unavailable</span>}
                       </span>
                       <span className=" text-meta tabular-nums text-ink-3">
                         {ex.used > 0 ? `${money(ex.used)} used · ` : ""}{money(ex.remaining)} left
@@ -402,7 +400,7 @@ export function SharedTradeView({
                   <div key={row.team} className=" pt-2 first:border-t-0 first:pt-0">
                     <div className="flex items-baseline justify-between">
                       <span className="text-ui font-bold text-ink">{row.team}</span>
-                      <span className={` text-meta uppercase tracking-wide ${row.matching_ok === false ? "text-red" : "text-ink-3"}`}>
+                      <span className={` text-meta tracking-wide ${row.matching_ok === false ? "text-red" : "text-ink-3"}`}>
                         {row.matching_ok === false ? "fails" : "matches"}
                       </span>
                     </div>
@@ -571,7 +569,7 @@ export function SharedArtifactView({
   const resolved = artifact ? asResolvedArtifacts([artifact]) : [];
   const resolvedArtifact = resolved.length > 0 ? resolved[0] : null;
   return (
-    <SharedFrame label="shared artifact" fork={{ readToken: token, kind: "artifact_ref", payload: {} }}>
+    <SharedFrame label="shared artifact">
       <div className="mt-6">
         <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
@@ -676,7 +674,7 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
     <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-ui font-bold text-ink">{captured.title}</h2>
-        <span className=" text-meta uppercase tracking-wide text-ink-3">{reportPinSummary(captured)}</span>
+        <span className=" text-meta tracking-wide text-ink-3">{reportPinSummary(captured)}</span>
       </div>
       {section.note && <p className="mt-1.5 text-ui leading-[1.6] text-ink-2">{section.note}</p>}
       {moves.length > 0 && (

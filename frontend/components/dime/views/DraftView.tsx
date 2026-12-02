@@ -53,13 +53,15 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
 
 function Section({ title, cite, pin, children, wide }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
-    <section className={`flex min-w-0 flex-col rounded-xl bg-surface p-5 ${wide ? "sm:col-span-2" : ""}`}>
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className=" text-meta uppercase tracking-wider text-ink-3">{title}</h3>
-        {pin && <PinButton artifact={pin} />}
+    <section className={`flex min-w-0 flex-col ${wide ? "sm:col-span-2" : ""}`}>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-body font-bold text-ink">{title}</h2>
+        <div className="flex items-center gap-2">
+          <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} />
+          {pin && <PinButton artifact={pin} />}
+        </div>
       </div>
       <div className="min-h-12 flex-1">{children}</div>
-      <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} />
     </section>
   );
 }
@@ -246,7 +248,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       {error && !loading && !blocks && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button></div>}
 
       {blocks && (
-        <div className="grid items-stretch gap-4 sm:grid-cols-2">
+        <div className="grid items-start gap-x-12 gap-y-10 sm:grid-cols-2">
           <Section title={`${boardTitle}${blocks.board.season ? ` · ${blocks.board.season}` : ""}`} cite={blocks.board.provenance} pin={blocks.board.ok ? boardPin() : undefined} wide>
             <DraftBoardPanel
               rows={blocks.board.rows}
@@ -266,12 +268,12 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                 {Boolean(fit?.gaps.length) && (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-meta text-ink-3">Roster gaps</span>
-                    {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-md bg-inset px-2.5 py-1 text-meta">{gap.label} · #{gap.rank} of {gap.of}</span>)}
+                    {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta">{gap.label} · #{gap.rank} of {gap.of}</span>)}
                   </div>
                 )}
                 {fit?.cap && <p className="text-meta text-ink-2">{money(fit.cap.projected_room)} projected room · {money(fit.cap.committed)} committed{fit.cap.option_salary ? ` · ${money(fit.cap.option_salary)} options` : ""}</p>}
                 {fit?.targets.length ? (
-                  <div className="overflow-x-auto">
+                  <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                     <table className="w-full text-left text-meta">
                       <thead className=" text-meta text-ink-3">
                         <tr>{["Player", "Team", "Type", "Prior", "PPG", "RPG", "APG"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
@@ -299,7 +301,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
           <Section title="2027 free agents" cite={blocks.free_agents.provenance} pin={blocks.free_agents.ok ? agentsPin() : undefined}>
             {agentRows.length ? (
-              <div className="overflow-x-auto">
+              <div role="region" aria-label="2027 free agents" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
                     <tr>{["Player", "Team", "Type", "Prior salary", "Cap hold"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
@@ -322,7 +324,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
           <Section title="2027 cap room" cite={blocks.cap_room.provenance} pin={blocks.cap_room.ok ? roomPin() : undefined}>
             {roomRows.length ? (
-              <div className="overflow-x-auto">
+              <div role="region" aria-label="2027 cap room" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
                     <tr>{["Team", "Committed", "Options", "Holds", "Charges", "Room"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>

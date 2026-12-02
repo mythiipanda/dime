@@ -47,7 +47,7 @@ function Card({ title, cite, artifact, children }: { title: string; cite?: Prove
   return (
     <section className="flex flex-col rounded-xl bg-surface p-5">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className=" text-meta uppercase tracking-wider text-ink-3">{title}</h3>
+        <h3 className=" text-meta tracking-wider text-ink-3">{title}</h3>
         <PinButton artifact={artifact} />
       </div>
       <div className="min-h-12 flex-1">{children}</div>
@@ -188,7 +188,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
             <p className="mt-0.5 text-meta text-orange">{staleness(blocks?.last_result.game?.date)}</p>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
         {onAsk && data && (
           <Button
             size="sm"
@@ -218,7 +218,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           aria-label="Morning page team"
           value={team}
           onChange={event => setTeam(event.target.value)}
-          className="h-8 rounded-lg border border-line bg-surface px-2.5 text-meta text-ink"
+          className="h-8 max-w-full rounded-lg border border-line bg-surface px-2.5 text-meta text-ink"
         >
           {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
         </select>

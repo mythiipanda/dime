@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Value } from "typebox/value";
-import { capScenarioPayloadSchema, capScenarioMoveSchema, tradeScenarioPayloadSchema, boardPayloadSchema, comparisonBoardPayloadSchema } from "../dist/object-payloads.js";
+import { capScenarioPayloadSchema, capScenarioMoveSchema, tradeScenarioPayloadSchema, boardPayloadSchema, comparisonBoardPayloadSchema, matchupDossierPayloadSchema } from "../dist/object-payloads.js";
 
 function rng(seed) {
     let s = seed >>> 0;
@@ -109,4 +109,16 @@ test("comparison board payloads validate entity-specific shapes and reject mixed
     assert.equal(Value.Check(comparisonBoardPayloadSchema, { ...player, entities: [{ id: "bad", kind: "lineup", group_id: "x" }] }), true);
     assert.equal(Value.Check(comparisonBoardPayloadSchema, { entity_type: "player", season: "2025-26", entities: [{ id: "p1", kind: "player", player_id: 1, injected: true }] }), false);
     assert.equal(Value.Check(comparisonBoardPayloadSchema, { entity_type: "player", season: "2025-26", entities: Array.from({ length: 7 }, (_, index) => ({ id: String(index), kind: "player", player_id: index + 1 })) }), false);
+});
+
+test("matchup dossier payloads validate compact durable workspace intent", () => {
+    assert.equal(Value.Check(matchupDossierPayloadSchema, { team_a: "BOS", team_b: "LAL", season: "2025-26" }), true);
+    assert.equal(Value.Check(matchupDossierPayloadSchema, { team_a: "BOS", team_b: "LAL", season: "2025-26", injected: true }), false);
+    assert.equal(Value.Check(matchupDossierPayloadSchema, { team_a: "BOS", team_b: "LAL" }), false);
+});
+
+test("simulator surface marker validates without weakening unknown-key rejection", () => {
+  const payload = { team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Example Player" }], surface: "scenario_simulator" };
+  assert.equal(Value.Check(capScenarioPayloadSchema, payload), true);
+  assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, surface: "other_surface" }), false);
 });

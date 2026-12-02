@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "./ds/Button";
 import { TextField } from "./ds/TextField";
 import { deleteWorkflowTemplate, listWorkflowTemplates, loadWorkflowTemplate, renameWorkflowTemplate, type WorkflowTemplateRecord } from "../lib/workflow-templates";
+import { fetchOwnedObject, pinShare, readTokenFor, shareLink } from "../lib/objects-client";
+import { copyToClipboard } from "./dime/MintedLink";
 import { workflows, type Workflow, type WorkflowValues } from "../lib/workflows";
 
 const loadError = "Could not load saved templates. Check your connection and try again.";
@@ -25,6 +27,8 @@ export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
   const [renaming, setRenaming] = useState<WorkflowTemplateRecord | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [confirming, setConfirming] = useState<string>("");
+  const [shares, setShares] = useState<Record<string, string>>({});
+  const [copiedShare, setCopiedShare] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -83,6 +87,25 @@ export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
     setStatus(`Template renamed to '${title}'.`);
   }
 
+  async function share(template: WorkflowTemplateRecord) {
+    if (busyId) return;
+    setBusyId(template.object_id);
+    setActionError("");
+    setStatus("");
+    const pinned = await pinShare(template.object_id);
+    let token = readTokenFor(template.object_id);
+    if (pinned && !token) token = (await fetchOwnedObject(template.object_id))?.read_token ?? null;
+    if (!pinned || !token) {
+      setBusyId("");
+      setActionError(`Could not create a share link for '${template.title}'. Check your connection and try again.`);
+      return;
+    }
+    setShares(current => ({ ...current, [template.object_id]: shareLink(token) }));
+    setBusyId("");
+    setCopiedShare("");
+    setStatus(`Share link created for '${template.title}'.`);
+  }
+
   async function remove(template: WorkflowTemplateRecord) {
     if (busyId) return;
     setBusyId(template.object_id);
@@ -119,7 +142,11 @@ export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
             <label className="grid gap-2 text-meta font-bold text-ink" htmlFor={`rename-template-${template.object_id}`}>Template name</label>
             <TextField id={`rename-template-${template.object_id}`} value={renameValue} maxLength={160} onChange={event => setRenameValue(event.target.value)} autoFocus />
             <div className="flex flex-wrap gap-2"><Button type="submit" size="sm" loading={busy}>Save name</Button><Button size="sm" variant="quiet" onClick={() => { setRenaming(null); setActionError(""); }}>Cancel</Button></div>
-          </form> : isConfirming ? <div className="mt-4"><p className="text-ui text-ink-2">Delete '{template.title}'?</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="destructive" loading={busy} onClick={() => void remove(template)}>Delete template</Button><Button size="sm" variant="quiet" onClick={() => setConfirming("")}>Cancel</Button></div></div> : <div className="mt-4 flex flex-wrap gap-2"><Button size="sm" loading={busy} onClick={() => void instantiate(template)}>Use template</Button><Button size="sm" variant="quiet" onClick={() => { setRenaming(template); setRenameValue(template.title); setConfirming(""); setActionError(""); setStatus(""); }}>Rename</Button><Button size="sm" variant="quiet" onClick={() => { setConfirming(template.object_id); setRenaming(null); setActionError(""); setStatus(""); }}>Delete</Button></div>}
+          </form> : isConfirming ? <div className="mt-4"><p className="text-ui text-ink-2">Delete '{template.title}'?</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="destructive" loading={busy} onClick={() => void remove(template)}>Delete template</Button><Button size="sm" variant="quiet" onClick={() => setConfirming("")}>Cancel</Button></div></div> : <div className="mt-4 flex flex-wrap gap-2"><Button size="sm" loading={busy} onClick={() => void instantiate(template)}>Use template</Button><Button size="sm" variant="quiet" loading={busy} onClick={() => void share(template)}>Share</Button><Button size="sm" variant="quiet" onClick={() => { setRenaming(template); setRenameValue(template.title); setConfirming(""); setActionError(""); setStatus(""); }}>Rename</Button><Button size="sm" variant="quiet" onClick={() => { setConfirming(template.object_id); setRenaming(null); setActionError(""); setStatus(""); }}>Delete</Button></div>}
+          {shares[template.object_id] ? <div className="mt-4 flex max-w-full items-center gap-2">
+            <input readOnly aria-label={`Share link for ${template.title}`} className="min-w-0 flex-1 rounded-[7px] border border-line bg-field px-2 py-1 text-meta text-ink-2" value={shares[template.object_id]} onFocus={event => event.target.select()} />
+            <button className="shrink-0 text-meta text-ink-2 underline decoration-line underline-offset-2 hover:text-ink" onClick={() => copyToClipboard(shares[template.object_id], () => setCopiedShare(template.object_id))}>{copiedShare === template.object_id ? "Copied" : "Copy"}</button>
+          </div> : null}
         </li>;
       })}
     </ul> : null}

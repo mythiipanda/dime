@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template", "notebook", "comparison_board"] as const;
+export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template", "notebook", "comparison_board", "matchup_dossier"] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export const signingExceptionStateSchema = Type.Object({
@@ -59,6 +59,7 @@ export const capScenarioPayloadSchema = Type.Object({
     basis: Type.Optional(evaluationBasisSchema),
     waiver_date: Type.Optional(Type.String({ maxLength: 16 })),
     exception_state: Type.Optional(signingExceptionStateSchema),
+    surface: Type.Optional(Type.Literal("scenario_simulator")),
     moves: Type.Array(capScenarioMoveSchema, { minItems: 1, maxItems: 40 }),
     groups: Type.Optional(Type.Record(Type.String(), Type.Object({
         partner: Type.Optional(Type.String({ maxLength: 120 })),
@@ -191,6 +192,12 @@ export const comparisonBoardPayloadSchema = Type.Object({
     entity_type: Type.Union([Type.Literal("player"), Type.Literal("lineup"), Type.Literal("trade")]),
     season: Type.String({ minLength: 1, maxLength: 12 }),
     entities: Type.Array(Type.Union([comparisonPlayerEntitySchema, comparisonLineupEntitySchema, comparisonTradeEntitySchema]), { minItems: 0, maxItems: 6 })
+}, { additionalProperties: false });
+
+export const matchupDossierPayloadSchema = Type.Object({
+    team_a: Type.String({ pattern: "^[A-Z]{2,4}$" }),
+    team_b: Type.String({ pattern: "^[A-Z]{2,4}$" }),
+    season: Type.String({ pattern: "^\\d{4}-\\d{2}$" })
 }, { additionalProperties: false });
 
 const rankedBoardEntrySchema = Type.Object({

@@ -244,6 +244,15 @@ question itself calls for a filtered cohort.
 }
 ```
 
+A column declared with `sparkline: true` carries per-row trend arrays — 2 to 64
+finite numbers in chronological order — rendered as an inline 64x16 sparkline with
+the latest value beside it. Use it for rolling form or trend columns (last-N game
+results, week-over-week ratings) alongside the scalar columns. The array goes in
+the row cell position of that column; scalar cells keep their normal types.
+```typescript
+{ key: "form", label: "Recent form", sparkline: true }
+```
+
 ### `chart`
 Default `variant` is `"line"`. Use `variant: "bar"` for ranked leaderboards and
 any x-axis of distinct entities (players, teams, lineups) rather than a sequence —

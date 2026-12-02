@@ -65,14 +65,14 @@ function Board({ board }: { board: AwardBoard }) {
       <div className=" overflow-hidden rounded-card bg-surface shadow-hairline">
         <div className="flex items-center gap-3 px-4 py-1.5">
           <span className="w-5 shrink-0" />
-          <span className="min-w-0 flex-1 text-meta uppercase tracking-wide text-ink-3">player</span>
-          <span className="shrink-0 text-meta uppercase tracking-wide text-ink-3">score</span>
+          <span className="min-w-0 flex-1 text-meta tracking-wide text-ink-3">player</span>
+          <span className="shrink-0 text-meta tracking-wide text-ink-3">score</span>
         </div>
         {board.candidates.map((c) => (
           <div key={c.player} className={`px-4 py-3 ${c.rank === 1 ? "bg-field/40" : ""}`}>
             <div className="flex items-center gap-3">
-              <span className={`w-5 shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-accent" : "text-ink-3"}`}>{c.rank}</span>
-              <span className={`min-w-0 flex-1 truncate text-ui text-ink ${c.rank === 1 ? "font-bold" : "font-bold"}`} title={`${c.player} · ${c.team}`}>
+              <span className={`w-5 shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-accent-ink" : "text-ink-3"}`}>{c.rank}</span>
+              <span className={`min-w-0 flex-1 leading-snug text-ui text-ink ${c.rank === 1 ? "font-bold" : ""}`} title={`${c.player} · ${c.team}`}>
                 {c.player}
                 <span className="ml-2 text-meta font-normal text-ink-3">{c.team}</span>
               </span>
@@ -152,11 +152,11 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-11 shrink-0 items-center px-4">
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-y-1 px-4 py-1">
         <span className="text-ui font-bold text-ink">
           Awards
           {data?.season && (
-            <span className="ml-2 rounded-md border border-line px-2 py-0.5 align-middle text-meta font-normal uppercase tracking-wide text-ink-3">
+            <span className="ml-2 whitespace-nowrap rounded-md border border-line px-2 py-0.5 align-middle text-meta font-normal tracking-wide text-ink-3">
               {data.season}
             </span>
           )}
@@ -166,6 +166,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
             <Button
               size="sm"
               variant="secondary"
+              className="whitespace-nowrap"
               onClick={() => onAsk(
                 active.candidates.length > 0
                   ? `Break down the ${data?.season ?? ""} ${active.award} race: who leads, who is closing, and what the case against the favorite is.`
@@ -224,7 +225,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
       {!loading && !error && boards.length > 0 && (
         <>
-          <div className="flex shrink-0 items-center gap-1 overflow-x-auto px-4 pt-3">
+          <div role="region" aria-label="Award race selector" tabIndex={0} className="flex shrink-0 items-center gap-1 overflow-x-auto px-4 pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
             {boards.map((b) => (
               <button
                 key={b.award}

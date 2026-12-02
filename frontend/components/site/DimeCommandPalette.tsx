@@ -51,9 +51,11 @@ function groupRank(group: string): number {
   if (group === "Views") return 0;
   if (group === "Conversations") return 1;
   if (group === "Actions") return 2;
-  if (group === "Players") return 3;
-  if (group === "Teams") return 4;
-  return 5;
+  if (group === "Boards" || group === "Recent boards") return 3;
+  if (group === "Notebooks" || group === "Recent notebooks") return 4;
+  if (group === "Players") return 5;
+  if (group === "Teams") return 6;
+  return 7;
 }
 
 export default function DimeCommandPalette({
@@ -61,11 +63,19 @@ export default function DimeCommandPalette({
   entries,
   onClose,
   onEntity,
+  boards,
+  onOpenBoard,
+  notebooks,
+  onOpenNotebook,
 }: {
   open: boolean;
   entries: PaletteEntry[];
   onClose: () => void;
   onEntity?: (kind: EntityKind, hit: EntityHit) => void;
+  boards?: { id: string; title: string; updated_at?: string }[];
+  onOpenBoard?: (id: string) => void;
+  notebooks?: { id: string; title: string; updated_at?: string }[];
+  onOpenNotebook?: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -125,7 +135,31 @@ export default function DimeCommandPalette({
         score,
         group: entry.group ?? (entry.kind === "view" ? "Views" : "Actions"),
       }));
-    if (!onEntity || query.trim().length < 2) return staticResults;
+    const matchingBoards = (boards ?? [])
+      .map((board, order) => ({ board, order, score: scoreText(board.title, query) }))
+      .filter(item => item.score > 0)
+      .sort((a, b) => b.score - a.score || (b.board.updated_at ?? "").localeCompare(a.board.updated_at ?? "") || a.order - b.order)
+      .slice(0, query.trim() ? 5 : 3)
+      .map(({ board, score }) => ({
+        id: `board-${board.id}`,
+        label: board.title,
+        kind: "view" as const,
+        group: query.trim() ? "Boards" : "Recent boards",
+        detail: "Saved board",
+        score,
+        run: () => onOpenBoard?.(board.id),
+      }));
+    const matchingNotebooks = (notebooks ?? [])
+      .map((notebook, order) => ({ notebook, order, score: scoreText(notebook.title, query) }))
+      .filter(item => item.score > 0)
+      .sort((a, b) => b.score - a.score || (b.notebook.updated_at ?? "").localeCompare(a.notebook.updated_at ?? "") || a.order - b.order)
+      .slice(0, query.trim() ? 5 : 3)
+      .map(({ notebook, score }) => ({ id: `notebook-${notebook.id}`, label: notebook.title, kind: "view" as const, group: query.trim() ? "Notebooks" : "Recent notebooks", detail: "Saved notebook", score, run: () => onOpenNotebook?.(notebook.id) }));
+    const savedResults = [...matchingBoards, ...matchingNotebooks];
+    if (!onEntity || query.trim().length < 2) {
+      if (!query.trim()) return [...savedResults, ...staticResults];
+      return [...savedResults, ...staticResults].sort((a, b) => groupRank(a.group) - groupRank(b.group) || b.score - a.score);
+    }
     const players = entities.players.map((hit) => ({
       id: `player-${hit.id}`,
       label: hit.name,
@@ -144,8 +178,8 @@ export default function DimeCommandPalette({
       score: scoreText(hit.name, query),
       run: () => onEntity("team", hit),
     })).filter(entry => entry.score > 0).sort((a, b) => b.score - a.score);
-    return [...staticResults, ...players, ...teams].sort((a, b) => groupRank(a.group) - groupRank(b.group) || b.score - a.score);
-  }, [entries, entities, onEntity, query]);
+    return [...staticResults, ...players, ...teams, ...savedResults].sort((a, b) => groupRank(a.group) - groupRank(b.group) || b.score - a.score);
+  }, [entries, entities, onEntity, query, boards, notebooks, onOpenBoard, onOpenNotebook]);
 
   const grouped = useMemo(() => {
     const groups: { name: string; items: { entry: PaletteResult; index: number }[] }[] = [];

@@ -1,5 +1,7 @@
 "use client";
 
+import { Download } from "lucide-react";
+
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone } from "@/lib/dime-stream";
@@ -119,27 +121,31 @@ function renderPercentileBar(props: PercentileShapeProps, marks: ChartMark[], se
   const labelText = exactValueText(exact as string | number | null | undefined);
   const estimatedLabelWidth = labelText.length * 6.8 + 4;
   const renderedWidth = Math.min(barWidth, plotWidth);
-  const insideBar = !isMissing && renderedWidth >= estimatedLabelWidth + 12;
-  const outsideEnd = !isMissing && x + renderedWidth + 6 + estimatedLabelWidth <= plotRight - 2;
+  const insideBar = false;
+  const outsideEnd = !isMissing && x + renderedWidth + 10 + estimatedLabelWidth <= plotRight - 2;
   const labelX = isMissing
     ? plotX + 32
-    : insideBar
-      ? x + renderedWidth - 6
-      : outsideEnd
-        ? x + renderedWidth + 6
-        : plotRight - 4;
+    : outsideEnd
+      ? x + renderedWidth + 10
+      : x + renderedWidth - 8;
   const labelY = centerY;
-  const labelAnchor = insideBar || (!outsideEnd && !isMissing) ? "end" : "start";
+  const labelAnchor = !outsideEnd && !isMissing ? "end" : "start";
   const labelFill = isMissing ? "var(--ink-3)" : insideBar ? "var(--surface)" : "var(--ink)";
+  const trackH = 4;
+  const trackY = centerY - trackH / 2;
+  const valueX = isMissing ? plotX : x + renderedWidth;
   return <g>
-    <rect x={plotX} y={y} width={plotWidth} height={height} fill="var(--field)" />
+    <rect x={plotX} y={trackY} width={plotWidth} height={trackH} rx={trackH / 2} fill="var(--field)" />
     {marks.filter(mark => mark.value >= 0 && mark.value <= 100).map((mark, index) => {
       const markX = plotX + plotWidth * (mark.value / 100);
-      return <line key={index} x1={markX} x2={markX} y1={y - 3} y2={y + height + 3} stroke="var(--ink-3)" strokeWidth={1} strokeDasharray="2 3" />;
+      return <line key={index} x1={markX} x2={markX} y1={trackY - 4} y2={trackY + trackH + 4} stroke="var(--ink-3)" strokeWidth={1} strokeDasharray="2 3" />;
     })}
     {isMissing
       ? <line x1={plotX + 4} x2={plotX + 24} y1={centerY} y2={centerY} stroke="var(--ink-3)" strokeWidth={1.5} strokeDasharray="3 3" />
-      : <rect x={x} y={y} width={renderedWidth} height={height} fill="var(--accent-ink)" />}
+      : <>
+          <rect x={x} y={trackY} width={renderedWidth} height={trackH} rx={trackH / 2} fill="var(--accent-ink)" />
+          <circle cx={Math.max(x + 5, Math.min(valueX, plotRight - 5))} cy={centerY} r={5} fill="var(--accent-ink)" stroke="var(--surface)" strokeWidth={1.5} />
+        </>}
     <text x={labelX} y={labelY} textAnchor={labelAnchor} dominantBaseline="central" fontSize={12} fontWeight={isMissing ? 400 : 700} fill={labelFill} stroke={insideBar ? "none" : "var(--surface)"} strokeWidth={insideBar ? 0 : 3} paintOrder="stroke">
       {labelText}
     </text>
@@ -157,7 +163,7 @@ function PercentileTooltip({ active, payload, label }: { active?: boolean; paylo
   </div>;
 }
 
-function endValueLabel(rows: ChartDatum[], seriesKey: string, color: string, seriesIndex: number) {
+function endValueLabel(rows: ChartDatum[], seriesKey: string, color: string, seriesIndex: number, seriesName: string, multiSeries: boolean) {
   let lastIndex = -1;
   rows.forEach((row, index) => {
     if (typeof row[seriesKey] === "number") lastIndex = index;
@@ -166,8 +172,9 @@ function endValueLabel(rows: ChartDatum[], seriesKey: string, color: string, ser
     if (lastIndex < 0 || props.index !== lastIndex) return null;
     const value = rows[lastIndex]?.[seriesKey];
     if (typeof value !== "number") return null;
-    return <text x={Number(props.x ?? 0) + 5} y={Number(props.y ?? 0) - 8 + seriesIndex * 14} fontSize={12} fontWeight={700} fill={color}>
-      {formatChartValue(value)}
+    const text = multiSeries ? `${seriesName} ${formatChartValue(value)}` : formatChartValue(value);
+    return <text x={Number(props.x ?? 0) + 6} y={Number(props.y ?? 0) - 8 + seriesIndex * 14} fontSize={12} fontWeight={700} fill={color}>
+      {text}
     </text>;
   };
 }
@@ -205,6 +212,16 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     return row;
   });
   const numbered = variant === "bar" && count > 8;
+  const multiLineSeries = variant === "line" && series.length > 1;
+  const longestEndLabel = multiLineSeries
+    ? Math.max(...series.map((s, i) => {
+        const values = s.values.filter((v): v is number => typeof v === "number");
+        const last = values[values.length - 1];
+        return s.name.length + 1 + (typeof last === "number" ? String(formatChartValue(last)).length : 0);
+      }), 0)
+    : 0;
+  const lineLabelMargin = variant === "line" ? Math.max(42, longestEndLabel * 6.9 + 14) : 42;
+  const legendInEndLabels = multiLineSeries && series.length <= 4 && !labelValues;
   const rows = variant === "bar"
     ? data.map((row, i) => (numbered ? { ...row, label: `${i + 1}. ${row.label}` } : row))
     : data;
@@ -225,16 +242,47 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const dataRows = percentile
     ? data.map(row => [row.label, row.series0Raw as number | null, exactValueText(row.series0Exact as string | number | null | undefined)])
     : data.map(row => [String(row.label), ...series.map((_, i) => row[`series${i}Raw`] as number | null)]);
+  const exportPng = () => {
+    const svg = containerRef.current?.querySelector("svg");
+    if (!svg) return;
+    const clone = svg.cloneNode(true) as SVGElement;
+    const box = svg.getBoundingClientRect();
+    clone.setAttribute("width", String(box.width));
+    clone.setAttribute("height", String(box.height));
+    for (const [name, value] of Object.entries({ ink: "--ink", ink2: "--ink-2", accent: "--accent-ink", surface: "--surface", line: "--line", warn: "--warn", good: "--good" })) {
+      const resolved = getComputedStyle(containerRef.current!).getPropertyValue(value).trim();
+      if (resolved) clone.style.setProperty(value, resolved);
+    }
+    const xml = new XMLSerializer().serializeToString(clone);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = box.width * 2;
+      canvas.height = box.height * 2;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = getComputedStyle(containerRef.current!).getPropertyValue("--surface").trim() || "#000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const link = document.createElement("a");
+      link.href = canvas.toDataURL("image/png");
+      link.download = `${(title || "chart").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
+      link.click();
+    };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
+  };
+
   return <figure ref={containerRef} className="min-w-0 p-4" aria-label={title}>
+    <div className="flex items-start justify-end"><button type="button" className="icon-button -mt-1" aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={exportPng}><Download size={14} aria-hidden="true" /></button></div>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
     <figcaption className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
-      {series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}
+      {!legendInEndLabels && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}
       {!series.some(s => s.unit) && unit ? <span className="text-ink-3">{unit}</span> : null}
       {(marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-3"><span aria-hidden="true" className="w-4 shrink-0 border-t-2 border-dashed" style={{ borderColor: "var(--ink-3)" }} />{m.label}</span>)}
     </figcaption>
+    {yLabel && <p className="mb-1 text-meta text-ink-3">{yLabel}</p>}
     <ResponsiveContainer width="100%" height={chartHeight} minWidth={0} initialDimension={{ width: 640, height: chartHeight }}>
       {percentile
-        ? <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 12, bottom: 22, left: 0 }} accessibilityLayer>
+        ? <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 56, bottom: 22, left: 0 }} accessibilityLayer>
             <XAxis type="number" domain={[0, 100]} ticks={[0, 50, 100]} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} />
             <YAxis type="category" dataKey="label" width={percentileAxisWidth} interval={0} tick={<PercentileTick maxChars={percentileLabelChars} />} tickLine={false} axisLine={false} />
             <Tooltip content={<PercentileTooltip />} isAnimationActive={false} />
@@ -243,18 +291,18 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
         : variant === "bar"
           ? <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 56, bottom: 8, left: 0 }} accessibilityLayer>
               <CartesianGrid horizontal={false} stroke="var(--line-soft)" />
-              <XAxis type="number" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -4, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
-              <YAxis type="category" dataKey="label" width={numbered ? 150 : 132} tick={{ fill: "var(--ink)", fontSize: 12 }} tickLine={false} axisLine={false} label={yLabel ? { value: yLabel, angle: -90, position: "insideLeft", fill: "var(--ink-3)", fontSize: 12 } : undefined} />
+              <XAxis type="number" domain={[0, "auto"]} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -4, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
+              <YAxis type="category" dataKey="label" width={numbered ? 150 : 132} tick={{ fill: "var(--ink)", fontSize: 12 }} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} x={m.value} stroke="var(--ink-3)" strokeDasharray="4 3" />)}
               {series.map((s, i) => <Bar key={i} dataKey={`series${i}`} name={s.name} fill={toneColor[s.tone ?? (i === 0 ? "ink" : "muted")]} isAnimationActive={false}>
                 {labelValues && <LabelList dataKey={`series${i}`} position="right" style={{ fill: "var(--ink-2)", fontSize: 12 }} />}
               </Bar>)}
             </BarChart>
-          : <LineChart data={rows} margin={{ top: 8, right: 42, bottom: xLabel ? 16 : 8, left: yLabel ? 12 : 0 }} accessibilityLayer>
+          : <LineChart data={rows} margin={{ top: 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke="var(--line-soft)" />
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} minTickGap={24} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
-              <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} domain={["auto", "auto"]} label={yLabel ? { value: yLabel, angle: -90, position: "insideLeft", fill: "var(--ink-3)", fontSize: 12 } : undefined} />
+              <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} domain={["auto", "auto"]} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeDasharray="4 3" />)}
               {series.map((s, i) => {
@@ -262,7 +310,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
                 return <Line key={i} type="linear" dataKey={`series${i}`} name={s.name} stroke={color} strokeWidth={2} strokeDasharray={i % 2 ? "4 3" : undefined} dot={count <= 12 || labelValues} connectNulls={false} isAnimationActive={false}>
                   {labelValues
                     ? <LabelList dataKey={`series${i}`} position="top" style={{ fill: "var(--ink-2)", fontSize: 12 }} />
-                    : <LabelList dataKey={`series${i}`} content={endValueLabel(rows, `series${i}`, color, i)} />}
+                    : <LabelList dataKey={`series${i}`} content={endValueLabel(rows, `series${i}`, color, i, s.name, series.length > 1)} />}
                 </Line>;
               })}
             </LineChart>}

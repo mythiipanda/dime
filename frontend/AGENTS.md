@@ -1,8 +1,8 @@
 # Frontend guidance
 
 Read the root [AGENTS.md](../AGENTS.md) and [DESIGN.md](../DESIGN.md) first.
-[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) is the import registry; `/design-system` is
-the live reference. Keep all three aligned when changing the shared foundation.
+`/design-system` is the live reference. Keep it and [DESIGN.md](../DESIGN.md)
+aligned when changing the shared foundation.
 
 - Extend `components/ds` and existing `components/ui` adapters, not local clones.
 - Use shadcn/ui's Radix variant, not Base UI. Radix owns field associations, radio keyboard behavior, focus trapping and overlays; buttons and inputs use native semantics.

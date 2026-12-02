@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { join, basename } from "node:path";
 import { Type, type TSchema, type Static } from "typebox";
 import { Value } from "typebox/value";
@@ -8,11 +9,12 @@ import { validationDetails, validationDetail } from "./http-validation.js";
 import { createAnalyst, analystRequestSchema, backendRoot, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
 import { ObjectStore, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
-import { comparisonBoardPayloadSchema } from "./object-payloads.js";
+import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object-payloads.js";
 import { namespacedOwner } from "./product-store.js";
 import { providerPolicy } from "./providers.js";
 import { objectValue, sourceResult } from "./python-tools.js";
 import type { DirectData } from "./direct-data.js";
+import { simulateScenario } from "./scenario-simulator.js";
 export class HttpError extends Error {
     constructor(readonly status: number, readonly detail: unknown, readonly headers: Record<string, string> = {}) { super(typeof detail === "string" ? detail : "Request failed"); }
 }
@@ -62,7 +64,8 @@ async function body(req: IncomingMessage): Promise<unknown> {
         throw new HttpError(422, [validationDetail("json_invalid", loc, "JSON decode error", {}, { error: message })]);
     }
 }
-function json(res: ServerResponse, value: unknown, status = 200) { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)); }
+type GzipTagged = ServerResponse & { dimeGzipOk?: boolean };
+function json(res: ServerResponse, value: unknown, status = 200) { const body = JSON.stringify(value); if ((res as GzipTagged).dimeGzipOk && body.length > 1024) { res.writeHead(status, { "content-type": "application/json", "content-encoding": "gzip" }); res.end(gzipSync(body)); return; } res.writeHead(status, { "content-type": "application/json" }); res.end(body); }
 function identity(url: URL) {
     const owner = (url.searchParams.get("client") ?? "").trim().slice(0, 80), thread = (url.searchParams.get("thread") ?? "").trim().slice(0, 80);
     if (!owner || !thread)
@@ -507,8 +510,8 @@ export function createProductServer(options: {
             throw new HttpError(404, "object not found");
         if (source.archived)
             throw new HttpError(410, "object archived");
-        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board" && source.kind !== "artifact_ref" && source.kind !== "notebook" && source.kind !== "comparison_board")
-            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects. Fork covers analytical artifacts, cap scenarios, trade constructions, reports, ranked boards, notebooks and comparison boards`, source.kind)]);
+        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board" && source.kind !== "artifact_ref" && source.kind !== "notebook" && source.kind !== "comparison_board" && source.kind !== "matchup_dossier" && source.kind !== "workflow_template")
+            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects. Fork covers analytical artifacts, cap scenarios, trade constructions, reports, ranked boards, notebooks, comparison boards, matchup dossiers and workflow templates`, source.kind)]);
         const created = objects.fork(source, objectOwner(req));
         const copy = objects.get(created.object_id);
         if (!copy)
@@ -752,6 +755,10 @@ export function createProductServer(options: {
         const result = await data.call("product_cap_sheet", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: seasonParam(url, "2026-27") });
         json(res, result, result.ok === false ? 422 : 200);
     });
+    route("GET", /^\/api\/cap\/league$/, async ({ res, url }) => {
+        const result = await data.call("product_league_cap_explorer", { season: seasonParam(url, "2026-27") });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
     route("POST", /^\/api\/cap\/projection$/, async ({ req, res }) => {
         const input = parseBody(capProjectionSchema, await body(req));
         const result = await data.call("product_cap_projection", { payload: { team: input.team ?? "", season: input.season ?? "2026-27", waiver_date: input.waiver_date ?? "", moves: input.moves ?? [], horizon: input.horizon, tpes: input.tpes } });
@@ -760,6 +767,11 @@ export function createProductServer(options: {
     route("POST", /^\/api\/cap\/scenario$/, async ({ req, res }) => {
         const input = parseBody(capScenarioSchema, await body(req));
         const result = await data.call("product_cap_scenario_eval", { payload: { team: input.team ?? "", season: input.season ?? "2026-27", waiver_date: input.waiver_date ?? "", evaluation_date: input.evaluation_date ?? "", exception_state: input.exception_state, moves: input.moves } });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("POST", /^\/api\/scenarios\/simulate$/, async ({ req, res }) => {
+        const input = parseBody(capScenarioPayloadSchema, await body(req));
+        const result = await simulateScenario(data, input);
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("GET", /^\/api\/trade\/assets$/, async ({ res, url }) => {
@@ -956,6 +968,7 @@ export function createProductServer(options: {
             if (!found)
                 throw new HttpError(routes.some(route => route.pattern.test(url.pathname)) ? 405 : 404, routes.some(route => route.pattern.test(url.pathname)) ? "Method Not Allowed" : "Not Found");
             const match = found.pattern.exec(url.pathname);
+            (res as GzipTagged).dimeGzipOk = (req.headers["accept-encoding"] ?? "").includes("gzip");
             await found.run({ req, res, url, params: match?.slice(1).map(decodeURIComponent) ?? [] });
         })().catch(error => {
             if (res.headersSent) {

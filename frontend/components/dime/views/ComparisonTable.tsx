@@ -32,37 +32,37 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
   controls?: (entity: ComparisonEntityEvaluation, index: number) => ReactNode;
   caption: string;
 }) {
-  return <div className="overflow-hidden rounded-xl border border-line bg-surface">
-    <p className="border-b border-line px-4 py-2 text-meta text-ink-3 sm:hidden">Swipe horizontally to compare more columns.</p>
-    <div className="overflow-auto" role="region" aria-label={`${caption}; scroll horizontally for more entities`} tabIndex={0}>
-      <table className="min-w-full border-separate border-spacing-0 text-left text-meta">
+  return <div className="min-w-0">
+    <p className="pb-2 text-meta text-ink-3 sm:hidden">Scroll sideways to compare more columns.</p>
+    <div className="overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent" role="region" aria-label={`${caption}; scroll horizontally for more entities`} tabIndex={0}>
+      <table className="min-w-full border-separate border-spacing-0 text-left text-ui">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
-            <th scope="col" className="sticky top-0 left-0 z-20 min-w-44 border-b border-r border-line bg-surface px-4 py-3 font-bold text-ink shadow-[1px_0_0_var(--color-line)]">Metric</th>
-            {entities.map((entity, index) => <th key={entity.id} scope="col" className="sticky top-0 z-10 min-w-48 border-b border-line bg-surface px-4 py-3 align-top">
-              <div className="font-bold text-ink">{entity.label}</div>
-              <div className="mt-1 font-normal text-ink-3">{[entity.meta?.team, entity.meta?.season].filter(Boolean).join(" · ")}</div>
-              {entity.meta?.warning ? <div className="mt-1 font-normal text-amber">{entity.meta.warning}</div> : null}
+            <th scope="col" className="sticky top-0 left-0 z-20 min-w-40 border-b border-r border-line-strong bg-page px-3 py-3 font-head text-meta font-normal text-ink sm:px-4">Metric</th>
+            {entities.map((entity, index) => <th key={entity.id} scope="col" className="sticky top-0 z-10 min-w-48 border-b border-line-strong bg-page px-3 py-3 align-top sm:px-4">
+              <div className="font-head text-ui font-bold tracking-[-0.01em] text-ink">{entity.label}</div>
+              <div className="mt-1 text-meta font-normal tabular-nums text-ink-3">{[entity.meta?.team, entity.meta?.season].filter(Boolean).join(" · ")}</div>
+              {entity.meta?.warning ? <div className="mt-1 text-meta font-normal text-amber">{entity.meta.warning}</div> : null}
               {controls ? <div className="mt-2 flex flex-wrap gap-1">{controls(entity, index)}</div> : null}
             </th>)}
           </tr>
         </thead>
         <tbody>
-          {rows.map(row => <tr key={row.key}>
-            <th scope="row" className="sticky left-0 z-10 min-w-44 border-r border-line bg-surface px-4 py-3 align-top font-bold text-ink shadow-[1px_0_0_var(--color-line)]">
-              <div>{row.label}</div>
-              <div className="mt-1 font-normal text-ink-3">{row.unit}</div>
+          {rows.map(row => <tr key={row.key} className="transition-colors duration-150 hover:bg-hover/50">
+            <th scope="row" className="sticky left-0 z-10 min-w-40 border-b border-r border-line bg-page px-3 py-3 align-top sm:px-4">
+              <div className="text-ui font-bold text-ink">{row.label}</div>
+              <div className="mt-1 text-meta font-normal text-ink-3">{row.unit}</div>
             </th>
             {entities.map(entity => {
               const cell = entity.cells[row.key];
               const formatted = formatComparisonValue(cell, row.format);
               const source = provenanceText(cell);
               const numeric = typeof cell?.value === "number";
-              return <td key={`${entity.id}-${row.key}`} className={cn("border-b border-line px-4 py-3 align-top", numeric && "text-right tabular-nums")}>
+              return <td key={`${entity.id}-${row.key}`} className={cn("border-b border-line px-3 py-3 align-top sm:px-4", numeric && "text-right tabular-nums")}>
                 {formatted == null ? <span className="text-ink-3" aria-label="Not available">-</span> : <span className="font-bold text-ink">{formatted}</span>}
-                {cell?.detail ? <div className="mt-1 max-w-64 whitespace-normal text-ink-3">{cell.detail}</div> : null}
-                {source ? <div className="mt-1 max-w-64 whitespace-normal text-meta text-ink-3">{source}</div> : null}
+                {cell?.detail ? <div className={cn("mt-1 max-w-64 whitespace-normal text-meta leading-5 text-ink-2", numeric && "ml-auto text-right")}>{cell.detail}</div> : null}
+                {source ? <div className={cn("mt-1 max-w-64 whitespace-normal text-meta leading-5 text-ink-3", numeric && "ml-auto text-right")}>{source}</div> : null}
                 {cell?.reason && formatted != null ? <div className="mt-1 text-meta text-amber">{cell.reason.replaceAll("_", " ")}</div> : null}
               </td>;
             })}

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, BarChart3, Book, MessageCircle, Search, X } from "lucide-react";
+import { ArrowRight, BarChart3, Book, MessageCircle, Search, Trash2, X } from "lucide-react";
 import WarehouseView from "../dime/views/WarehouseView";
 import MorningPage from "../dime/views/MorningPage";
+import ArtifactChart from "../dime/ArtifactChart";
 import { Button } from "../ds/Button";
 import { Chip } from "../ds/Chip";
 import { PageHeader, Surface } from "../ds/Panel";
-import { listBoards, type Board } from "../../lib/boards";
+import { deleteBoard, listBoards, type Board } from "../../lib/boards";
 import { SegmentedControl } from "../ds/SegmentedControl";
 import { TextField } from "../ds/TextField";
 import { BACKEND } from "../../lib/chat";
@@ -20,18 +21,52 @@ import { undeclaredProvenance, type DimeArtifact } from "../../lib/dime-stream";
 
 export function HomeContent({ data }: { data: HomeSnapshot }) {
   const { schedule, snapshot } = data;
-  return <div className="grid items-start gap-5 lg:grid-cols-2">
-    <section className="rounded-xl bg-surface p-6">
-      <div className="mb-6 flex items-center justify-between"><h2 className="text-body font-bold">Today’s schedule</h2><Chip>{data.date} · ET</Chip></div>
-      {schedule.games.length ? <div className="">{schedule.games.map((game, index) => <div key={String(game.GAME_ID ?? game.id ?? index)} className="py-4"><p className="text-body font-bold">{game.name ? String(game.name) : `${game.VISITOR_TEAM_ABBREVIATION ?? game.VISITOR_TEAM_ID ?? "Away team unavailable"} at ${game.HOME_TEAM_ABBREVIATION ?? game.HOME_TEAM_ID ?? "Home team unavailable"}`}</p><p className="mt-1 text-meta text-ink-2">{String(game.GAME_STATUS_TEXT ?? (game.date && Number.isFinite(Date.parse(String(game.date))) ? `${new Date(String(game.date)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "Status unavailable"))}{game.HOME_TEAM_PTS != null && game.VISITOR_TEAM_PTS != null ? ` · ${game.VISITOR_TEAM_PTS}-${game.HOME_TEAM_PTS}` : ""}</p><p className="mt-2 text-meta text-ink-3">{schedule.table} · {String(game._season ?? "Season unavailable")}</p></div>)}</div> : <div className="rounded-lg border border-dashed border-line-strong bg-inset px-5 py-10"><h3 className="text-body font-bold">No games today</h3><p className="mt-2 text-meta leading-relaxed text-ink-2">{!schedule.available ? "No schedule source is available in this warehouse." : "No games are cached for today; this is not a live schedule feed."}</p><p className="mt-2 text-meta text-ink-3">{schedule.next_date ? `Next scheduled date in the warehouse: ${schedule.next_date}.` : "No future scheduled date is available in the warehouse."}</p></div>}
-      <p className="mt-5 text-meta leading-relaxed text-ink-3">Source: {schedule.table} · {schedule.seasons.join(", ") || "No season rows for today"}<br />Fetched: {schedule.last_fetch || "No current schedule timestamp"}</p>
+  const [sortKey, setSortKey] = useState<"NET_RATING" | "GP" | "TEAM_NAME">("NET_RATING");
+  const [sortAsc, setSortAsc] = useState(false);
+  const rows = [...snapshot.rows].sort((a, b) => {
+    const av = a[sortKey] ?? (sortAsc ? Infinity : -Infinity);
+    const bv = b[sortKey] ?? (sortAsc ? Infinity : -Infinity);
+    if (typeof av === "string" || typeof bv === "string") return sortAsc ? String(av).localeCompare(String(bv)) : String(bv).localeCompare(String(av));
+    return sortAsc ? (av as number) - (bv as number) : (bv as number) - (av as number);
+  });
+  const chartRows = [...snapshot.rows].filter(row => row.NET_RATING != null).slice(0, 10);
+  const leader = chartRows.reduce<{ TEAM_NAME: string; NET_RATING: number | null } | null>((best, row) => best == null || (row.NET_RATING ?? -Infinity) > (best.NET_RATING ?? -Infinity) ? row : best, null);
+  const toggleSort = (key: "NET_RATING" | "GP" | "TEAM_NAME") => {
+    if (sortKey === key) setSortAsc(value => !value);
+    else { setSortKey(key); setSortAsc(key === "TEAM_NAME"); }
+  };
+  const sortLabel = (key: "NET_RATING" | "GP" | "TEAM_NAME") => sortKey === key ? (sortAsc ? "ascending" : "descending") : "not sorted";
+  return <div className="home-dashboard">
+    <section className="home-metrics" aria-label="League snapshot metrics">
+      <div className="home-metric"><p className="home-metric-value tabular-nums">{schedule.games.length}</p><p className="home-metric-label">Games today · {data.date} ET</p></div>
+      <div className="home-metric"><p className="home-metric-value">{leader ? leader.TEAM_NAME : "—"}</p><p className="home-metric-label">Net rating leader{leader?.NET_RATING != null ? ` · ${leader.NET_RATING > 0 ? "+" : ""}${leader.NET_RATING.toFixed(1)}` : ""}</p></div>
+      <div className="home-metric"><p className="home-metric-value">{snapshot.season || "—"}</p><p className="home-metric-label">Cached season</p></div>
     </section>
-    <section className="rounded-xl bg-surface p-6">
-      <div className="mb-5 flex items-center justify-between"><h2 className="text-body font-bold">Team ratings snapshot</h2><Chip>{snapshot.season || "No season"}</Chip></div>
-      <p className="mb-4 text-meta text-ink-3">Top teams by net rating · latest cached season</p>
-      {snapshot.rows.length ? <table className="w-full text-left text-meta"><thead className=" text-meta text-ink-3"><tr><th className="pb-3 font-normal">TEAM</th><th className="pb-3 text-right font-normal">GP</th><th className="pb-3 text-right font-normal">NET RTG</th></tr></thead><tbody className="">{snapshot.rows.map(row => <tr key={row.TEAM_NAME}><td className="py-3 text-ink-2">{row.TEAM_NAME}</td><td className="text-right tabular-nums">{row.GP ?? "-"}</td><td className="text-right tabular-nums">{row.NET_RATING == null ? "-" : `${row.NET_RATING > 0 ? "+" : ""}${row.NET_RATING.toFixed(1)}`}</td></tr>)}</tbody></table> : <p className="py-8 text-ui text-ink-3">No team ratings are cached.</p>}
-      <p className="mt-5 pt-4 text-meta leading-relaxed text-ink-3">Source: {snapshot.table} · {snapshot.season || "Season unavailable"}<br />Fetched: {snapshot.last_fetch || "Timestamp unavailable"}</p>
+    <section className="home-chart" aria-label="Net rating chart">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-body font-bold">Net rating, top teams</h2><span className="text-meta text-ink-3">{snapshot.season || "Season unavailable"}</span></div>
+      {chartRows.length ? <ArtifactChart
+        variant="bar"
+        series={[{ name: "Net rating", values: chartRows.map(row => row.NET_RATING) }]}
+        xLabels={chartRows.map(row => row.TEAM_NAME)}
+        title="Net rating, top teams"
+        height={Math.max(180, chartRows.length * 34 + 54)}
+      /> : <p className="py-8 text-ui text-ink-3">No team ratings are cached.</p>}
     </section>
+    <div className="home-lower">
+      <section aria-label="Team ratings table">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-body font-bold">Team ratings</h2><span className="text-meta text-ink-3">{snapshot.table} · fetched {snapshot.last_fetch || "at an unrecorded time"}</span></div>
+        {rows.length ? <table className="w-full text-left text-ui"><thead><tr className="text-meta text-ink-3">
+          <th className="pb-2 font-normal"><button type="button" className="home-sort" aria-label={`Sort by team, ${sortLabel("TEAM_NAME")}`} onClick={() => toggleSort("TEAM_NAME")}>Team{sortKey === "TEAM_NAME" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
+          <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by games played, ${sortLabel("GP")}`} onClick={() => toggleSort("GP")}>GP{sortKey === "GP" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
+          <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by net rating, ${sortLabel("NET_RATING")}`} onClick={() => toggleSort("NET_RATING")}>Net{sortKey === "NET_RATING" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
+        </tr></thead><tbody>{rows.map(row => <tr key={row.TEAM_NAME} className="border-t border-line-soft"><td className="py-2.5 text-ink">{row.TEAM_NAME}</td><td className="py-2.5 text-right tabular-nums text-ink-2">{row.GP ?? "-"}</td><td className="py-2.5 text-right tabular-nums text-ink">{row.NET_RATING == null ? "-" : `${row.NET_RATING > 0 ? "+" : ""}${row.NET_RATING.toFixed(1)}`}</td></tr>)}</tbody></table> : <p className="py-8 text-ui text-ink-3">No team ratings are cached.</p>}
+      </section>
+      <section aria-label="Today's schedule">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-body font-bold">Today’s schedule</h2><span className="text-meta text-ink-3">{schedule.table}</span></div>
+        {schedule.games.length ? <ul>{schedule.games.map((game, index) => <li key={String(game.GAME_ID ?? game.id ?? index)} className="border-t border-line-soft py-3 first:border-t-0"><p className="text-ui font-bold text-ink">{game.name ? String(game.name) : `${game.VISITOR_TEAM_ABBREVIATION ?? game.VISITOR_TEAM_ID ?? "Away team unavailable"} at ${game.HOME_TEAM_ABBREVIATION ?? game.HOME_TEAM_ID ?? "Home team unavailable"}`}</p><p className="mt-0.5 text-meta text-ink-2">{String(game.GAME_STATUS_TEXT ?? (game.date && Number.isFinite(Date.parse(String(game.date))) ? `${new Date(String(game.date)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "Status unavailable"))}{game.HOME_TEAM_PTS != null && game.VISITOR_TEAM_PTS != null ? ` · ${game.VISITOR_TEAM_PTS}-${game.HOME_TEAM_PTS}` : ""}</p><p className="mt-1 text-meta text-ink-3">{schedule.table} · {String(game._season ?? "Season unavailable")}</p></li>)}</ul> : <div className="py-4"><h3 className="text-ui font-bold text-ink">No games today</h3><p className="mt-1 text-meta leading-relaxed text-ink-2">{!schedule.available ? "No schedule source is available in this warehouse." : "No games are cached for today; this is not a live schedule feed."}</p>{schedule.next_date ? <p className="mt-1 text-meta text-ink-3">Next scheduled date in the warehouse: {schedule.next_date}.</p> : null}</div>}
+        <p className="mt-4 text-meta leading-relaxed text-ink-3">Source: {schedule.table} · {schedule.seasons.join(", ") || "No season rows for today"} · fetched {schedule.last_fetch || "at an unrecorded time"}</p>
+      </section>
+    </div>
   </div>;
 }
 
@@ -46,8 +81,7 @@ export function HomeView({ onAsk, onMorningAsk }: { onAsk: () => void; onMorning
     return () => { active = false; };
   }, [attempt]);
   return <div className="workspace-page">
-    <PageHeader eyebrow="Your daily read" title="Around the league" description="The cached schedule and a warehouse-backed league snapshot. Evidence first, with coverage and freshness in view." actions={<Chip>Warehouse snapshot</Chip>} />
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-inset px-5 py-4"><div><p className="text-ui font-bold">Turn a question into a decision.</p><p className="mt-1 text-meta text-ink-3">Scouting, matchup analysis, and roster evaluation; start with a guided workflow.</p></div><Button size="sm" onClick={onAsk}>Explore workflows <ArrowRight width={13} height={13} /></Button></div>
+    <PageHeader title="Around the league" description="The cached schedule and a warehouse-backed league snapshot. Evidence first, with coverage and freshness in view." actions={<Button size="sm" variant="quiet" onClick={onAsk}>Explore workflows <ArrowRight width={13} height={13} /></Button>} />
     <MorningPage onAsk={onMorningAsk} />
     {error ? <div role="alert" className="rounded-xl border border-line p-6"><p className="mb-4 text-ui text-red">Could not load the warehouse snapshot. No sample data is substituted.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : data ? <HomeContent data={data} /> : <p role="status" className="py-12 text-ui text-ink-3">Loading the warehouse snapshot…</p>}
   </div>;
@@ -98,7 +132,7 @@ function WorkspaceArtifactDetail({ object, onClose }: { object: ObjectMetadata; 
   return <section className="mb-6 rounded-xl bg-surface p-5" aria-label="Workspace artifact">
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <div className="mb-2 flex items-center gap-2"><Chip>{object.parent_id ? "Forked artifact" : "Shared artifact"}</Chip><span className="rounded-md border border-line px-2 py-px text-meta uppercase tracking-wide text-ink-3">durable copy</span></div>
+        <div className="mb-2 flex items-center gap-2"><Chip>{object.parent_id ? "Forked artifact" : "Shared artifact"}</Chip><span className="rounded-md border border-line px-2 py-px text-meta tracking-wide text-ink-3">durable copy</span></div>
         <h2 className="text-body font-bold">{object.title}</h2>
         <p className="mt-1 text-meta text-ink-3">Saved in this workspace{state.status === "ready" && state.capturedAt ? ` · captured ${new Date(state.capturedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</p>
       </div>
@@ -194,14 +228,17 @@ export function LibraryView({ onThread, onBoard }: { onThread: (id: string) => v
     {loading && !boards.length ? <p role="status" className="py-16 text-center text-ui text-ink-3">Loading your library…</p> : failed ? <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Could not load your library.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : !visible.length ? <div className="rounded-xl border border-dashed border-line-strong bg-surface px-6 py-20 text-center"><Book width={24} height={24} className="mx-auto mb-4 text-ink-3" /><h2 className="mb-2 text-body font-bold">{allItems.length ? "No matching research" : "Your research starts here"}</h2><p className="text-ui text-ink-3">{allItems.length ? "Try a different search or filter." : "Conversations, projects and boards will appear here as you work with Dime."}</p></div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => <Surface key={`${item.kind}-${item.id}`} className="flex flex-col">
       <div className="mb-5 flex items-center justify-between">{item.kind === "thread" ? <MessageCircle width={19} height={19} className="text-ink-3" /> : item.kind === "artifact" ? <BarChart3 width={19} height={19} className="text-ink-3" /> : <Book width={19} height={19} className="text-ink-3" />}<Chip>{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"}</Chip></div>
       <h2 className="mb-2 text-body font-bold leading-relaxed">{item.title}</h2><p className="mb-5 text-meta text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
-      {item.kind !== "project" && <Button variant="quiet" size="sm" className="mt-auto justify-between" onClick={() => item.kind === "board" ? onBoard?.(item.id) : item.kind === "artifact" ? setOpenArtifactId(item.id) : onThread(item.id)}>Open {item.kind === "board" ? "board" : item.kind === "artifact" ? "artifact" : "conversation"} <ArrowRight width={13} height={13} /></Button>}
+      <div className="mt-auto flex items-center gap-1">
+        {item.kind !== "project" && <Button variant="quiet" size="sm" className="justify-between" onClick={() => item.kind === "board" ? onBoard?.(item.id) : item.kind === "artifact" ? setOpenArtifactId(item.id) : onThread(item.id)}>Open {item.kind === "board" ? "board" : item.kind === "artifact" ? "artifact" : "conversation"} <ArrowRight width={13} height={13} /></Button>}
+        {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><Trash2 width={13} height={13} aria-hidden="true" /></Button>}
+      </div>
     </Surface>)}</div>}
   </div>;
 }
 
 export function DataView() {
-  return <div className="workspace-page">
-    <PageHeader eyebrow="The evidence layer" title="Data" description="Explore the warehouse behind your analysis. Check dataset coverage, freshness, and source rows before drawing a conclusion." actions={<Chip>Warehouse</Chip>} />
-    <div className="workspace-embedded overflow-hidden rounded-xl border border-line"><WarehouseView /></div>
+  return <div className="workspace-page lg:flex lg:h-full lg:min-h-0 lg:flex-col">
+    <header className="ds-page-header"><div className="min-w-0"><p className="ds-eyebrow">The evidence layer</p><h1 className="ds-page-title font-head">Data</h1><p className="ds-page-description">Explore the warehouse behind your analysis. Check dataset coverage, freshness, and source rows before drawing a conclusion.</p></div><Chip>Warehouse</Chip></header>
+    <div className="lg:min-h-0 lg:flex-1"><WarehouseView /></div>
   </div>;
 }

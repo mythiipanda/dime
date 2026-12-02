@@ -111,6 +111,37 @@ _HIST_LINEUP_ROWS_CACHE: dict[tuple, list[dict[str, Any]]] = {}
 _RATING_COLUMNS = ("OFF_RATING", "DEF_RATING", "NET_RATING", "POSS", "PACE", "PIE")
 
 
+def _hist_lineup_rows_base_sql() -> str:
+    pair_cols = [lower for lower, _ in _HIST_LINEUP_PAIRS]
+    base_cols = [lower for lower, _ in _HIST_LINEUP_PAIRS[:-4]]
+    needed = sorted(set(pair_cols + ["team_id", "_season", "season_type", "measure_type", "per_mode"]))
+    b_projection = ", ".join(c for c in needed if c not in {"off_rating", "def_rating", "net_rating", "pace"})
+    base_projection = ", ".join(f"{lower} AS base_{lower}" for lower in base_cols)
+    base_out = ", ".join(f"base.base_{lower}" for lower in base_cols)
+    sql = (
+        "SELECT b.*, a.off_rating, a.def_rating, a.net_rating, a.pace, " + base_out +
+        " FROM (SELECT " + b_projection + " FROM silver_hist_lineups"
+        " WHERE _season = ? AND team_id = ? AND season_type = ?"
+        " AND measure_type = ? AND per_mode = ?) b"
+        " LEFT JOIN (SELECT group_id, team_id, _season, season_type, per_mode,"
+        " off_rating, def_rating, net_rating, pace FROM silver_hist_lineups"
+        " WHERE _season = ? AND team_id = ? AND season_type = ? AND per_mode = ?"
+        " AND measure_type = 'advanced') a"
+        " ON a.group_id = b.group_id AND a.team_id = b.team_id"
+        " AND a._season = b._season AND a.season_type = b.season_type"
+        " AND a.per_mode = b.per_mode"
+        " LEFT JOIN (SELECT group_id, team_id, _season, season_type, per_mode, "
+        + base_projection +
+        " FROM silver_hist_lineups"
+        " WHERE _season = ? AND team_id = ? AND season_type = ? AND per_mode = ?"
+        " AND measure_type = 'base') base"
+        " ON base.group_id = b.group_id AND base.team_id = b.team_id"
+        " AND base._season = b._season AND base.season_type = b.season_type"
+        " AND base.per_mode = b.per_mode"
+    )
+    return sql
+
+
 def _lineup_ratings_missing(rows: list[dict[str, Any]]) -> bool:
     return any(
         any(row.get(key) is None for key in ("OFF_RATING", "DEF_RATING", "NET_RATING"))
@@ -172,22 +203,30 @@ def _hist_lineup_rows(team_id: int, season: str, season_type: SeasonType = 'regu
         return [dict(r) for r in cached]
     try:
         from ... import store as _store
-        base_columns = ', '.join(f'base.{lower} AS base_{lower}' for lower, _ in _HIST_LINEUP_PAIRS[:-4])
-        found = _store._read_df(
-            "SELECT b.*, a.off_rating, a.def_rating, a.net_rating, a.pace, " + base_columns +
-            " FROM (SELECT * EXCLUDE (off_rating, def_rating, net_rating, pace)"
-            " FROM silver_hist_lineups WHERE _season = ? AND team_id = ?"
-            " AND season_type = ? AND measure_type = ? AND per_mode = ?) b"
-            " LEFT JOIN silver_hist_lineups a ON a.group_id = b.group_id"
-            " AND a.team_id = b.team_id AND a._season = b._season"
-            " AND a.season_type = b.season_type AND a.per_mode = b.per_mode"
-            " AND a.measure_type = 'advanced'"
-            " LEFT JOIN silver_hist_lineups base ON base.group_id = b.group_id"
-            " AND base.team_id = b.team_id AND base._season = b._season"
-            " AND base.season_type = b.season_type AND base.per_mode = b.per_mode"
-            " AND base.measure_type = 'base'",
-            [season, team_id, season_type, measure_type, per_mode],
-        )
+        if measure_type == 'base':
+            found = _store._read_df(
+                _hist_lineup_rows_base_sql(),
+                [season, team_id, season_type, measure_type, per_mode,
+                 season, team_id, season_type, per_mode,
+                 season, team_id, season_type, per_mode],
+            )
+        else:
+            base_columns = ', '.join(f'base.{lower} AS base_{lower}' for lower, _ in _HIST_LINEUP_PAIRS[:-4])
+            found = _store._read_df(
+                "SELECT b.*, a.off_rating, a.def_rating, a.net_rating, a.pace, " + base_columns +
+                " FROM (SELECT * EXCLUDE (off_rating, def_rating, net_rating, pace)"
+                " FROM silver_hist_lineups WHERE _season = ? AND team_id = ?"
+                " AND season_type = ? AND measure_type = ? AND per_mode = ?) b"
+                " LEFT JOIN silver_hist_lineups a ON a.group_id = b.group_id"
+                " AND a.team_id = b.team_id AND a._season = b._season"
+                " AND a.season_type = b.season_type AND a.per_mode = b.per_mode"
+                " AND a.measure_type = 'advanced'"
+                " LEFT JOIN silver_hist_lineups base ON base.group_id = b.group_id"
+                " AND base.team_id = b.team_id AND base._season = b._season"
+                " AND base.season_type = b.season_type AND base.per_mode = b.per_mode"
+                " AND base.measure_type = 'base'",
+                [season, team_id, season_type, measure_type, per_mode],
+            )
     except Exception:
         return []
     out: list[dict[str, Any]] = []
@@ -578,6 +617,20 @@ def _fetch_rotation_players(season: str, abbrev: str) -> list[dict[str, Any]]:
     )
 
 
+def _rotation_onoff_value(
+    cached: list[dict[str, Any]],
+) -> tuple[float | None, float | None, float | None, bool]:
+    if not cached:
+        return None, None, None, False
+    for r in cached:
+        if r.get("Stat") == "Pts per 100 Possessions":
+            try:
+                return float(r.get("On")), float(r.get("Off")), float(r.get("On-Off")), True
+            except (TypeError, ValueError):
+                return None, None, None, True
+    return None, None, None, True
+
+
 def _fetch_rotation_onoff(
     season: str, pid: object,
 ) -> tuple[float | None, float | None, float | None, bool]:
@@ -592,15 +645,36 @@ def _fetch_rotation_onoff(
         )
     except Exception:
         return None, None, None, False
-    if not cached:
-        return None, None, None, False
-    for r in cached:
-        if r.get("Stat") == "Pts per 100 Possessions":
-            try:
-                return float(r.get("On")), float(r.get("Off")), float(r.get("On-Off")), True
-            except (TypeError, ValueError):
-                return None, None, None, True
-    return None, None, None, True
+    return _rotation_onoff_value(cached)
+
+
+def _fetch_rotation_onoff_batch(
+    season: str, pids: list[object],
+) -> dict[str, tuple[float | None, float | None, float | None, bool]]:
+    season = _pkg().resolve_season(season)
+    entities = [f"player:{pid}" for pid in pids]
+    if not entities:
+        return {}
+    from ... import store as _store
+
+    marks = ", ".join(["?"] * len(entities))
+    try:
+        rows = _store._read_df(
+            'WITH ranked AS ('
+            ' SELECT rowid AS rid, Stat, "On", "Off", "On-Off", _entity,'
+            ' row_number() OVER (PARTITION BY _entity ORDER BY rowid) AS rn'
+            ' FROM silver_on_off'
+            " WHERE _season = ? AND Stat = 'Pts per 100 Possessions'"
+            f" AND _entity IN ({marks})"
+            ') SELECT Stat, "On", "Off", "On-Off", _entity FROM ranked WHERE rn = 1',
+            [season, *entities],
+        )
+    except Exception:
+        return {}
+    return {
+        str(r.get("_entity")): _rotation_onoff_value([dict(r)])
+        for r in rows
+    }
 
 
 def _fetch_rotation_clutch(season: str, team_id: int) -> list[dict[str, Any]]:
@@ -652,6 +726,9 @@ async def get_rotation_check(
         raw_players = pkg._fetch_rotation_players(season, abbr)
     except Exception:
         raw_players = []
+    onoff_batch = _fetch_rotation_onoff_batch(
+        season, [r.get("player_id", r.get("PLAYER_ID")) for r in raw_players],
+    )
     enriched: list[dict[str, Any]] = []
     for r in raw_players:
         try:
@@ -675,7 +752,9 @@ async def get_rotation_check(
 
             min_f = round(mpg * gp_f, 1) if gp_f > 0 else 0.0
             pts_f = round(ppg * gp_f, 1) if gp_f > 0 else 0.0
-            on, off, diff, cached = pkg._fetch_rotation_onoff(season, pid)
+            on, off, diff, cached = onoff_batch.get(
+                f"player:{pid}", (None, None, None, False),
+            )
             enriched.append({
                 "PLAYER": name, "PLAYER_ID": pid, "GP": gp_f, "MIN": min_f,
                 "MPG": round(mpg, 1), "PPG": round(ppg, 1), "PTS": pts_f,

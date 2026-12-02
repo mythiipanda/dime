@@ -86,17 +86,17 @@ def _zones_for(con: Any, where: str, params: list[object]) -> dict[str, dict[str
                    COUNT(*) AS att,
                    SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END) AS makes
             FROM {_pkg().TABLE}
-            WHERE {where} AND {_REGION_SQL} IS NOT NULL
+            WHERE {where} AND {_REGION_SQL} IS NOT NULL AND {zone_case} IS NOT NULL
             GROUP BY 1, 2""",
         params,
     )
-    out: dict[str, dict[str, Any]] = {}
+    out: dict[tuple[str, str], dict[str, Any]] = {}
     for r in rows:
         att = int(r["att"] or 0)
         if att <= 0:
             continue
         makes = int(r["makes"] or 0)
-        out[r["region"]] = {
+        out[r["region"] + "\x1f" + str(r["zone"])] = {
             "zone": r["zone"],
             "x": round(float(r["cx"] or 0), 1),
             "y": round(float(r["cy"] or 0), 1),
@@ -233,9 +233,18 @@ def get_shot_chart(
                 "meta": empty_meta,
                 "note": empty_note,
             }
+        league_by_region: dict[str, dict[str, Any]] = {}
+        for lkey, lz in league.items():
+            lregion = lkey.split("\x1f")[0]
+            agg = league_by_region.setdefault(lregion, {"att": 0, "makes": 0})
+            agg["att"] += lz["att"]
+            agg["makes"] += lz["makes"]
+        for agg in league_by_region.values():
+            agg["pct"] = round(100.0 * agg["makes"] / agg["att"], 1) if agg["att"] else 0.0
         out = []
-        for region, z in sorted(zones.items(), key=lambda kv: -kv[1]["att"]):
-            lg = league.get(region)
+        for zkey, z in sorted(zones.items(), key=lambda kv: (-kv[1]["att"], kv[0])):
+            region = zkey.split("\x1f")[0]
+            lg = league_by_region.get(region)
             league_pct = round(lg["pct"], 1) if lg else None
             out.append({
                 **z,

@@ -146,11 +146,11 @@ export default function WarehouseView() {
     setPage(0);
   };
 
-  return <section className="flex min-h-[calc(100dvh-9rem)] min-w-0 flex-col overflow-hidden rounded-xl bg-page" aria-label="Warehouse explorer">
-    <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+  return <section className="flex min-h-0 min-w-0 flex-col lg:h-full lg:overflow-hidden" aria-label="Warehouse explorer">
+    <div className="flex flex-wrap items-center gap-4 border-b border-line pb-4">
       <div className="min-w-48 flex-1">
-        <h1 className="text-body font-bold text-ink">Warehouse explorer</h1>
-        <p className="mt-0.5 text-meta text-ink-3">Actual silver and gold tables, with source and coverage metadata when the warehouse records it.</p>
+        <h2 className="font-head text-body font-bold text-ink">Warehouse explorer</h2>
+        <p className="mt-0.5 text-meta text-ink-3">Browse silver and gold tables with source and coverage metadata when the warehouse records it.</p>
       </div>
       <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All layers", silver: "Silver", gold: "Gold" }} />
       <div className="relative w-full sm:w-72">
@@ -159,28 +159,28 @@ export default function WarehouseView() {
       </div>
     </div>
 
-    {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[280px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain bg-inset lg:max-h-none lg:w-80" aria-label="Warehouse tables">
-        <div className="px-4 py-3 text-meta text-ink-3">
+    {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[280px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-hidden lg:flex-row">
+      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:max-h-none lg:w-80 lg:border-b-0 lg:border-r lg:pr-4" aria-label="Warehouse tables">
+        <div className="py-3 text-meta text-ink-3">
           {silverLayer ? `${silverLayer.table_count} silver tables` : "Silver layer unavailable"} · {goldLayer?.available ? `${goldLayer.table_count} gold tables` : "No gold tables in this warehouse"}
         </div>
-        {visibleTables.length ? <ul>{visibleTables.map(table => {
+        {visibleTables.length ? <ul className="pb-3">{visibleTables.map(table => {
           const active = table.name === selected;
           return <li key={table.name}>
-            <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`flex min-h-14 w-full touch-manipulation flex-col justify-center px-4 py-2 text-left ${active ? "bg-hover-2" : "hover:bg-hover"}`}>
+            <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`flex min-h-14 w-full touch-manipulation flex-col justify-center border-t border-line py-2.5 text-left transition-colors duration-150 ${active ? "shadow-[inset_2px_0_0_var(--accent)]" : "hover:bg-hover/60"}`}>
               <span className="flex min-w-0 items-baseline justify-between gap-3"><span className="min-w-0 truncate text-ui font-bold text-ink" title={table.name}>{table.name}</span><span className="shrink-0 text-meta tabular-nums text-ink-3">{fmtRows(table.row_count)}</span></span>
               <span className="mt-0.5 truncate text-meta text-ink-3">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span>
             </button>
           </li>;
-        })}</ul> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse has no published gold layer. The absence is reported rather than hidden." : "Try a table name, column name, type, or declared unit."} /></div>}
+        })}</ul> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse does not include a published gold layer." : "Try a table name, column name, type, or declared unit."} /></div>}
       </aside>
 
-      <div className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+      <div className="min-w-0 py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pl-6">
         {!selectedSummary ? <DataState tone="absent" label="Select a warehouse table" detail="Choose a table to inspect its schema, provenance, coverage and sample rows." /> : <>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="break-all text-body font-bold text-ink">{selectedSummary.name}</h2>
-              <p className="mt-1 text-meta text-ink-3">{selectedSummary.layer} layer · {fmtRows(selectedSummary.row_count)} rows · {selectedSummary.column_count} columns · {unitCount(selectedSummary.columns)} declared units</p>
+              <h3 className="break-all font-head text-body font-bold text-ink">{selectedSummary.name}</h3>
+              <p className="mt-1 text-meta text-ink-3">{selectedSummary.layer} layer · {fmtRows(selectedSummary.row_count)} rows · {selectedSummary.column_count} columns · {unitCount(selectedSummary.columns)} units</p>
             </div>
             {detail?.seasons.length ? <label className="flex items-center gap-2 text-ui text-ink-2">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-lg bg-field px-2 text-ui text-ink shadow-hairline" value={season} onChange={event => { setSeason(event.target.value); setPage(0); }}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
           </div>
@@ -188,8 +188,8 @@ export default function WarehouseView() {
           {(selected === "silver_shots" || selected === "silver_zone_splits") && detail ? <div className="mt-5"><ShotsExplorer key={`${selected}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
 
           {detailState.status === "loading" ? <div className="mt-6 space-y-3" role="status" aria-label="Loading table detail"><Skeleton className="h-24" /><Skeleton className="h-40" /><Skeleton className="h-72" /></div> : detailState.status === "error" ? <div className="mt-6"><DataState tone="error" label="Could not load table detail" detail={detailState.message} /></div> : detail ? <>
-            <section className="mt-5 rounded-lg bg-inset p-4" aria-labelledby="warehouse-provenance-heading">
-              <h3 id="warehouse-provenance-heading" className="text-ui font-bold text-ink">Freshness and provenance</h3>
+            <section className="mt-5 border-y border-line py-4" aria-labelledby="warehouse-provenance-heading">
+              <h4 id="warehouse-provenance-heading" className="font-head text-ui font-bold text-ink">Freshness and provenance</h4>
               <p className="mt-1 text-meta leading-relaxed text-ink-3">{freshnessExplanation(detail)}</p>
               <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
                 <div><dt className="text-meta text-ink-3">Latest fetch</dt><dd className="mt-0.5 text-ui text-ink">{fmtTime(detail.freshness.last_fetch)}</dd></div>
@@ -201,26 +201,26 @@ export default function WarehouseView() {
 
             <section className="mt-6" aria-labelledby="warehouse-schema-heading">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h3 id="warehouse-schema-heading" className="text-ui font-bold text-ink">Schema</h3>
+                <h4 id="warehouse-schema-heading" className="font-head text-ui font-bold text-ink">Schema</h4>
                 <p className="text-meta text-ink-3">{schemaColumns.length} of {detail.columns.length} columns{query.trim() ? " matching search" : ""}</p>
               </div>
-              {schemaColumns.length ? <div className="max-h-80 overflow-auto rounded-lg bg-surface" role="region" aria-label={`${detail.table} schema`} tabIndex={0}>
+              {schemaColumns.length ? <div className="max-h-80 overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent" role="region" aria-label={`${detail.table} schema`} tabIndex={0}>
                 <table className="w-full text-left text-meta">
-                  <thead className="sticky top-0 z-10 bg-surface"><tr><th scope="col" className="px-3 py-2 font-bold text-ink-2">Column</th><th scope="col" className="px-3 py-2 font-bold text-ink-2">Type</th><th scope="col" className="px-3 py-2 font-bold text-ink-2">Declared unit</th><th scope="col" className="px-3 py-2 font-bold text-ink-2">Metadata note</th></tr></thead>
-                  <tbody>{schemaColumns.map(column => <tr key={column.name} className="hover:bg-hover"><td className="break-all px-3 py-2 text-ink">{column.name}</td><td className="whitespace-nowrap px-3 py-2 text-ink-3">{column.type}</td><td className="px-3 py-2 text-ink-2">{column.unit || <span className="text-ink-3">Not declared</span>}</td><td className="max-w-md px-3 py-2 leading-relaxed text-ink-3">{column.note || "-"}</td></tr>)}</tbody>
+                  <thead className="sticky top-0 z-10 bg-page"><tr><th scope="col" className="border-b border-line-strong py-2 pr-3 text-left font-normal text-ink-3">Column</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3">Type</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3">Declared unit</th><th scope="col" className="border-b border-line-strong py-2 pl-3 text-left font-normal text-ink-3">Metadata note</th></tr></thead>
+                  <tbody>{schemaColumns.map(column => <tr key={column.name} className="hover:bg-hover/60"><td className="break-all border-b border-line py-2 pr-3 text-ink">{column.name}</td><td className="whitespace-nowrap border-b border-line px-3 py-2 text-ink-3">{column.type}</td><td className="border-b border-line px-3 py-2 text-ink-2">{column.unit || <span className="text-ink-3">Not declared</span>}</td><td className="max-w-md border-b border-line py-2 pl-3 leading-relaxed text-ink-3">{column.note || "-"}</td></tr>)}</tbody>
                 </table>
               </div> : <DataState tone="absent" label="No columns match this search" detail="Clear the search to inspect the full schema." />}
             </section>
 
             <section className="mt-6" aria-labelledby="warehouse-sample-heading">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <div><h3 id="warehouse-sample-heading" className="text-ui font-bold text-ink">Sample rows</h3><p className="mt-0.5 text-meta text-ink-3">Real warehouse rows. Missing values stay blank as dashes.</p></div>
+                <div><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><p className="mt-0.5 text-meta text-ink-3">Warehouse rows. Missing values are shown as dashes.</p></div>
                 <div className="flex items-center gap-2"><Button variant="quiet" size="sm" disabled={!canPrevious} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft width={13} height={13} /> Previous</Button><span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span><Button variant="quiet" size="sm" disabled={!canNext} onClick={() => setPage(value => value + 1)}>Next <ChevronRight width={13} height={13} /></Button></div>
               </div>
-              {detail.rows.length ? <div className="max-h-96 overflow-auto rounded-lg bg-surface" role="region" aria-label={`${detail.table} sample rows`} tabIndex={0}>
+              {detail.rows.length ? <div className="max-h-96 overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent" role="region" aria-label={`${detail.table} sample rows`} tabIndex={0}>
                 <table className="w-full min-w-max text-left text-meta">
-                  <thead className="sticky top-0 z-10 bg-surface"><tr>{detail.columns.map(column => <th key={column.name} scope="col" className={`whitespace-nowrap px-3 py-2 font-bold text-ink-2 ${isNumericType(column.type) ? "text-right" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
-                  <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover">{detail.columns.map(column => <td key={column.name} className={`max-w-72 truncate whitespace-nowrap px-3 py-2 ${isNumericType(column.type) ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(row[column.name])}>{row[column.name] == null ? <span className="text-ink-3">-</span> : fmtCell(row[column.name])}</td>)}</tr>)}</tbody>
+                  <thead className="sticky top-0 z-10 bg-page"><tr>{detail.columns.map(column => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3 ${isNumericType(column.type) ? "text-right" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
+                  <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{detail.columns.map(column => <td key={column.name} className={`max-w-72 truncate whitespace-nowrap border-b border-line px-3 py-2 ${isNumericType(column.type) ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(row[column.name])}>{row[column.name] == null ? <span className="text-ink-3">-</span> : fmtCell(row[column.name])}</td>)}</tr>)}</tbody>
                 </table>
               </div> : <DataState tone="absent" label="No rows match this selection" detail="The schema remains available. Choose another season or page." />}
             </section>

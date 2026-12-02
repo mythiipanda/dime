@@ -2,21 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Award, BookOpen, ClipboardList, Columns3, Command, Database, Home, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange } from "lucide-react";
+import { Award, BookOpen, ClipboardList, Columns3, Command, Database, Home, Menu, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange, Scale, ListOrdered } from "lucide-react";
 import { SidebarNav } from "../ds/SidebarNav";
 import { Skeleton } from "../ds/Skeleton";
 import DimeCommandPalette, { type PaletteEntry } from "../site/DimeCommandPalette";
 import { ChatView } from "./ChatView";
 import { ThreadShareControl } from "./ThreadShareControl";
 import { getThreads, type ThreadInfo } from "../../lib/api";
-import { parseShellTab, shellNavigation, shellUrl, validThread, type ShellTab } from "../../lib/shell-navigation";
+import { parseShellTab, shellNavigation, shellUrl, tabFromPath, validThread, type ShellTab } from "../../lib/shell-navigation";
 import { WORKBENCH_EVENT, type CapScenarioSeed, type TradeConstructionSeed, type WorkbenchSeed } from "../../lib/workbench-navigation";
 import { consumeTradeSeed } from "../../lib/fork-landing";
 import { replayName } from "../../lib/replay";
 import { createWorkflowDraft, saveWorkflowDraft } from "../../lib/workflow-drafts";
 
 export { parseShellTab, shellNavigation } from "../../lib/shell-navigation";
-const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, planner: CalendarRange, history: History, awards: Award };
+const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, league: Scale, planner: CalendarRange, scenarios: ListOrdered, history: History, awards: Award };
 
 function RouteLoading() {
   return <div className="workspace-page" role="status" aria-label="Loading view">
@@ -52,7 +52,9 @@ const DraftView = dynamic(() => import("../dime/views/DraftView"), { loading: To
 const MatchupsView = dynamic(() => import("../dime/views/MatchupsView"), { loading: ToolRouteLoading });
 const ScoutView = dynamic(() => import("../dime/views/ScoutView"), { loading: ToolRouteLoading });
 const CapSheetView = dynamic(() => import("../dime/views/CapSheetView"), { loading: ToolRouteLoading });
+const LeagueCapView = dynamic(() => import("../dime/views/LeagueCapView"), { loading: ToolRouteLoading });
 const PlannerView = dynamic(() => import("../dime/views/PlannerView"), { loading: ToolRouteLoading });
+const ScenarioSimulatorView = dynamic(() => import("../dime/views/ScenarioSimulatorView"), { loading: ToolRouteLoading });
 const HistoryView = dynamic(() => import("../dime/views/HistoryView"), { loading: ToolRouteLoading });
 const AwardsView = dynamic(() => import("../dime/views/AwardsView"), { loading: ToolRouteLoading });
 
@@ -69,7 +71,9 @@ const viewLoaders: Partial<Record<ShellTab, () => Promise<unknown>>> = {
   matchups: () => import("../dime/views/MatchupsView"),
   scout: () => import("../dime/views/ScoutView"),
   cap: () => import("../dime/views/CapSheetView"),
+  league: () => import("../dime/views/LeagueCapView"),
   planner: () => import("../dime/views/PlannerView"),
+  scenarios: () => import("../dime/views/ScenarioSimulatorView"),
   history: () => import("../dime/views/HistoryView"),
   awards: () => import("../dime/views/AwardsView"),
 };
@@ -88,6 +92,7 @@ export function DimeShell() {
   const [threads, setThreads] = useState<ThreadInfo[]>([]);
   const [replay, setReplay] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
   const navigateRef = useRef<(nextTab: ShellTab) => void>(() => {});
   const mainRef = useRef<HTMLElement | null>(null);
   const [locationKey, setLocationKey] = useState("");
@@ -100,7 +105,8 @@ export function DimeShell() {
   useEffect(() => {
     const read = () => {
       const url = new URL(window.location.href);
-      const nextTab = parseShellTab(url.searchParams.get("tab"));
+      const pathTab = tabFromPath(url.pathname);
+      const nextTab = pathTab ?? parseShellTab(url.searchParams.get("tab"));
       const candidate = url.searchParams.get("thread");
       const hasThread = validThread(candidate);
       const selected = hasThread ? candidate : crypto.randomUUID();
@@ -109,7 +115,13 @@ export function DimeShell() {
       setBoardId(nextTab === "boards" && validThread(url.searchParams.get("board")) ? url.searchParams.get("board") : null);
       setNotebookId(nextTab === "notebooks" && validThread(url.searchParams.get("nb")) ? url.searchParams.get("nb") : null);
       setLocationKey(url.search);
-      url.searchParams.set("tab", nextTab); url.searchParams.set("thread", selected);
+      if (pathTab) {
+        url.searchParams.delete("tab");
+      } else {
+        url.pathname = "/";
+        url.searchParams.set("tab", nextTab);
+      }
+      url.searchParams.set("thread", selected);
       window.history.replaceState({}, "", url);
     };
     read(); setDark(document.documentElement.classList.contains("dark"));
@@ -118,6 +130,10 @@ export function DimeShell() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPalette(current => !current);
+        return;
+      }
+      if (event.key === "Escape") {
+        setMobileNav(false);
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.altKey && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
@@ -186,6 +202,15 @@ export function DimeShell() {
     freshThreads.current.add(id);
     navigate("chat", id);
   };
+  const [paletteBoards, setPaletteBoards] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
+  const [paletteNotebooks, setPaletteNotebooks] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
+  useEffect(() => {
+    if (!palette) return;
+    import("../../lib/boards").then(mod => setPaletteBoards(mod.listBoards().map(board => ({ id: board.id, title: board.title, updated_at: board.updated_at }))));
+    let cancelled = false;
+    import("../../lib/notebook-store").then(mod => mod.listStoredNotebooks().then(list => { if (!cancelled) setPaletteNotebooks(list.map(nb => ({ id: nb.object_id, title: nb.title ?? "Untitled notebook", updated_at: nb.updated_at }))); }).catch(() => { if (!cancelled) setPaletteNotebooks([]); }));
+    return () => { cancelled = true; };
+  }, [palette]);
   const openBoard = (id: string | null) => {
     navigate("boards"); setBoardId(id);
     const url = new URL(window.location.href);
@@ -257,9 +282,10 @@ export function DimeShell() {
   const canShareThread = tab === "chat" && !replay && !!activeThread && activeThread.turns > 0;
   return <div className="dime-shell">
     <a href="#dime-main-content" className="skip-to-content">Skip to content</a>
-    <SidebarNav workspace="Dime" items={navigation} activeNav={tab} recents={threads.map(item => ({ id: item.id, label: item.title || "Untitled conversation" }))} activeThread={tab === "chat" ? thread : null} onNavigate={id => navigate(parseShellTab(id))} onNewChat={newChat} onPick={pick} footer={<div className="sidebar-copy mt-4 px-2 pb-2 text-meta leading-relaxed text-ink-3"><p>NBA intelligence · Dime</p><button className="mt-3 flex items-center gap-2 hover:text-ink" onClick={() => setPalette(true)}><Command size={12} />Command menu <kbd className="ml-auto">Ctrl/⌘ K</kbd></button></div>} />
+    {mobileNav && <div className="sidebar-backdrop" aria-hidden="true" onClick={() => setMobileNav(false)} />}
+    <SidebarNav workspace="Dime" items={navigation} activeNav={tab} recents={threads.map(item => ({ id: item.id, label: item.title || "Untitled conversation" }))} activeThread={tab === "chat" ? thread : null} mobileOpen={mobileNav} onNavigate={id => { setMobileNav(false); navigate(parseShellTab(id)); }} onNewChat={() => { setMobileNav(false); newChat(); }} onPick={id => { setMobileNav(false); pick(id); }} footer={<div className="sidebar-copy mt-4 px-2 pb-2 text-meta leading-relaxed text-ink-3"><p>NBA intelligence · Dime</p><button className="mt-3 flex items-center gap-2 hover:text-ink" onClick={() => setPalette(true)}><Command size={12} />Command menu <kbd className="ml-auto">Ctrl/⌘ K</kbd></button></div>} />
     <main ref={mainRef} className="dime-main" id="dime-main-content" tabIndex={-1}>
-      <header className="dime-header"><div className="dime-top-tab"><span>{label}</span>{tab === "chat" && <span className="max-w-48 truncate text-ink-3">{activeThread?.title || "New conversation"}</span>}</div><div className="flex items-center gap-1">{canShareThread && <ThreadShareControl key={thread} thread={thread} title={activeThread.title || "Shared analysis thread"} turns={activeThread.turns} />}<button className="icon-button" aria-label="Open command palette" onClick={() => setPalette(true)}><Search size={15} /></button><button className="icon-button" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button></div></header>
+      <header className="dime-header"><div className="flex min-w-0 items-center gap-2"><button className="icon-button mobile-menu-button" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={15} /></button><div className="dime-top-tab"><span>{label}</span>{tab === "chat" && <span className="max-w-48 truncate text-ink-3">{activeThread?.title || "New conversation"}</span>}</div></div><div className="flex items-center gap-1">{canShareThread && <ThreadShareControl key={thread} thread={thread} title={activeThread.title || "Shared analysis thread"} turns={activeThread.turns} />}<button className="icon-button" aria-label="Open command palette" onClick={() => setPalette(true)}><Search size={15} /></button><button className="icon-button" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button></div></header>
       <div className="dime-content">
         {tab === "chat" && thread && <ChatView key={`${thread}-${replay ?? "live"}`} thread={thread} replay={replay} skipHistory={freshThreads.current.has(thread)} onRunDone={onRunDone} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} onNavigate={(surface, params) => navigate(surface, undefined, params)} />}
         {tab === "workflows" && <WorkflowsPanel onRun={runWorkflow} />}
@@ -274,11 +300,13 @@ export function DimeShell() {
         {tab === "matchups" && <div className="tools-view"><MatchupsView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "scout" && <div className="tools-view"><ScoutView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "cap" && <div className="tools-view"><CapSheetView key={viewKey} onAsk={askBoard}  seed={capSeed} /></div>}
+        {tab === "league" && <div className="tools-view"><LeagueCapView key={viewKey} /></div>}
         {tab === "planner" && <div className="tools-view"><PlannerView /></div>}
+        {tab === "scenarios" && <div className="tools-view"><ScenarioSimulatorView key={viewKey} /></div>}
         {tab === "history" && <div className="tools-view"><HistoryView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "awards" && <div className="tools-view"><AwardsView onAsk={askBoard} /></div>}
       </div>
     </main>
-    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} />
+    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} boards={paletteBoards} onOpenBoard={id => { openBoard(id); }} notebooks={paletteNotebooks} onOpenNotebook={id => { openNotebook(id); }} />
   </div>;
 }

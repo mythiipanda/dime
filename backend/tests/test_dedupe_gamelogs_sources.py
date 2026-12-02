@@ -16,7 +16,7 @@ DDL = """CREATE TABLE silver_player_gamelogs(
 
 
 def row(pid, date, pts, source, season="2025-26", gid=None):
-    gid = gid or f"{'bb' if source == 'basketball-reference' else 'sd'}{pid}{date}"
+    gid = gid or f"0022500{pid:03d}{len(date):02d}"
     return ("22025", pid, gid, date, "X vs. Y", pts, source, season)
 
 

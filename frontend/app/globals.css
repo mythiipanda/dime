@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../node_modules/streamdown/dist/*.js";
 
 @import "../node_modules/shadow-plugin/dist/shadow-plugin.unprefixed.css";
 
@@ -34,10 +35,10 @@
   --accent-tint: oklch(0.96 0.019 252.878);
 
   
-  --green: oklch(0.535 0.187 255.617);
-  --green-tint: oklch(0.96 0.019 252.878);
-  --orange: oklch(0.52 0.18 23.042);
-  --orange-tint: oklch(0.956 0.017 17.462);
+  --green: oklch(0.44 0.13 152);
+  --green-tint: oklch(0.95 0.04 152);
+  --orange: oklch(0.52 0.16 62);
+  --orange-tint: oklch(0.95 0.04 72);
   --red: oklch(0.52 0.18 23.042);
   --red-tint: oklch(0.956 0.017 17.462);
 
@@ -80,10 +81,10 @@
   --accent-ink: oklch(0.788 0.113 248.33);
   --accent-tint: oklch(0.68 0.173 253.301 / 0.16);
 
-  --green: oklch(0.788 0.113 248.33);
-  --green-tint: oklch(0.68 0.173 253.301 / 0.16);
-  --orange: oklch(0.72 0.16 21.433);
-  --orange-tint: oklch(0.666 0.18 21.433 / 0.14);
+  --green: oklch(0.74 0.16 152);
+  --green-tint: oklch(0.62 0.17 152 / 0.16);
+  --orange: oklch(0.76 0.13 72);
+  --orange-tint: oklch(0.62 0.16 62 / 0.15);
   --red: oklch(0.72 0.16 21.433);
   --red-tint: oklch(0.666 0.18 21.433 / 0.14);
 
@@ -138,7 +139,9 @@
   --shadow-overlay: var(--shadow-overlay);
 
   
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-head: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-ui);
   --text-meta: var(--type-meta);
   --text-ui: var(--type-ui);
   --text-body: var(--type-body);

@@ -46,7 +46,8 @@
                       "ranked_board",
                       "workflow_template",
                       "notebook",
-                      "comparison_board"
+                      "comparison_board",
+                      "matchup_dossier"
                     ]
                   },
                   "title": {
@@ -2020,6 +2021,79 @@
           },
           "422": {
             "description": "Missing team, unavailable salary data, or domain error"
+          }
+        }
+      }
+    },
+    "/api/cap/league": {
+      "get": {
+        "tags": [
+          "cap"
+        ],
+        "operationId": "league_cap_explorer",
+        "summary": "Read league-wide cap, apron, exception and expiring-contract screening rows",
+        "parameters": [
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "2026-27"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "League-wide explorer rows composed from the per-team cap-sheet domain logic. Payroll components can be partial and are explicitly labeled. Active TPE inventory and exception usage ledgers are missing and must not be inferred from this response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "season",
+                    "rows",
+                    "team_count",
+                    "money_unit"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "season": {
+                      "type": "string"
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "team_count": {
+                      "type": "integer"
+                    },
+                    "money_unit": {
+                      "type": "string",
+                      "example": "usd_dollars"
+                    },
+                    "lines": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Warehouse or cap-sheet data unavailable"
           }
         }
       }
@@ -4272,6 +4346,308 @@
             "description": "Warehouse unavailable"
           }
         }
+      }
+    },
+    "/api/scenarios/simulate": {
+      "post": {
+        "tags": [
+          "cap"
+        ],
+        "operationId": "scenario_simulator_evaluate",
+        "summary": "Evaluate an ordered multi-move scenario after every transaction prefix",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "team",
+                  "season",
+                  "moves"
+                ],
+                "properties": {
+                  "team": {
+                    "type": "string"
+                  },
+                  "season": {
+                    "type": "string"
+                  },
+                  "waiver_date": {
+                    "type": "string"
+                  },
+                  "evaluation_date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "description": "Exact evaluation date ISO YYYY-MM-DD; omitted uses the current league date."
+                  },
+                  "exception_state": {
+                    "type": "object",
+                    "properties": {
+                      "ntmle_used": {
+                        "type": "number"
+                      },
+                      "tmle_used": {
+                        "type": "number"
+                      },
+                      "bae_used": {
+                        "type": "number"
+                      },
+                      "room_used": {
+                        "type": "number"
+                      },
+                      "bae_used_prior_cap_year": {
+                        "type": "boolean"
+                      },
+                      "operating_mode": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "moves": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 40,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "number"
+                        },
+                        "player": {
+                          "type": "string"
+                        },
+                        "exercise": {
+                          "type": "boolean"
+                        },
+                        "stretch": {
+                          "type": "boolean"
+                        },
+                        "season": {
+                          "type": "string"
+                        },
+                        "exception": {
+                          "type": "string",
+                          "maxLength": 24
+                        },
+                        "years": {
+                          "type": "number"
+                        },
+                        "first_year_amount": {
+                          "type": "number"
+                        },
+                        "mechanism": {
+                          "type": "string"
+                        },
+                        "unlikely_bonus": {
+                          "type": "number"
+                        },
+                        "years_of_service": {
+                          "type": "number"
+                        },
+                        "prior_salary": {
+                          "type": "number"
+                        },
+                        "signing_date": {
+                          "type": "string"
+                        },
+                        "prior_team": {
+                          "type": "string"
+                        },
+                        "free_agent_status": {
+                          "type": "string"
+                        },
+                        "replaces_cap_hold": {
+                          "type": "boolean"
+                        },
+                        "salary_schedule": {
+                          "type": "array",
+                          "maxItems": 8,
+                          "items": {
+                            "type": "number"
+                          }
+                        },
+                        "exception_state": {
+                          "type": "object",
+                          "properties": {
+                            "ntmle_used": {
+                              "type": "number"
+                            },
+                            "tmle_used": {
+                              "type": "number"
+                            },
+                            "bae_used": {
+                              "type": "number"
+                            },
+                            "room_used": {
+                              "type": "number"
+                            },
+                            "bae_used_prior_cap_year": {
+                              "type": "boolean"
+                            },
+                            "operating_mode": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "group": {
+                          "type": "string",
+                          "maxLength": 48
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "groups": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "partner": {
+                          "type": "string"
+                        },
+                        "verdict": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "evaluated_at": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "surface": {
+                    "type": "string",
+                    "enum": [
+                      "scenario_simulator"
+                    ],
+                    "description": "Marks a cap-scenario object as belonging to the multi-move simulator workspace."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ordered prefix evaluations. Domain failures are reported inside the affected step so illegal or incomplete sequences remain visible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "steps"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "team": {
+                      "type": "string"
+                    },
+                    "season": {
+                      "type": "string"
+                    },
+                    "baseline_projection": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "index",
+                          "kind",
+                          "label",
+                          "move_indices"
+                        ],
+                        "properties": {
+                          "index": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "move_indices": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            }
+                          },
+                          "validation": {
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
+                          "projection": {
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
+                          "trade_legality": {
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
+                          "notes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "disclosures": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error or rejected scenario input."
+          }
+        },
+        "description": "Composes the existing cap-scenario evaluator, multi-year cap projection, and multi-team trade-legality tools. Grouped contiguous trade legs are one transaction; extension moves are excluded only from current-season signing validation because their new years begin after the existing contract."
       }
     }
   },

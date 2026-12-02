@@ -6,6 +6,7 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import FormChips from "@/components/dime/views/FormChips";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
+import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 
@@ -71,6 +72,12 @@ function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   return rows;
 }
 
+function barWidth(value: number, max: number): number {
+  const magnitude = Math.abs(value);
+  if (magnitude === 0) return 0;
+  return Math.max(4, (magnitude / max) * 100);
+}
+
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   return (
     <div>
@@ -80,14 +87,14 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
           const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
           return (
             <div key={r.label} className="py-2.5">
-              <div className="flex items-baseline justify-between text-ui">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-ui">
                 <span className="text-ink-2">{r.label}</span>
                 <span className=" tabular-nums">
-                  <span className="mr-1 text-meta uppercase text-ink-3">{aName}</span>
+                  <span className="mr-1 text-meta text-ink-3">{aName}</span>
                   <span className={aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.away)}</span>
                   <span className="text-ink-3"> · </span>
                   <span className={!aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.home)}</span>
-                  <span className="ml-1 text-meta uppercase text-ink-3">{bName}</span>
+                  <span className="ml-1 text-meta text-ink-3">{bName}</span>
                   {Math.abs(r.away - r.home) > 0 && (
                     <span className="ml-1.5 text-meta font-bold text-accent">Δ {r.fmt(Math.abs(r.away - r.home))}</span>
                   )}
@@ -97,13 +104,13 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 <div className="h-1 overflow-hidden rounded-md bg-field">
                   <div
                     className={`h-full rounded-md ${aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${Math.max(4, (Math.abs(r.away) / max) * 100)}%` }}
+                    style={{ width: `${barWidth(r.away, max)}%` }}
                   />
                 </div>
                 <div className="h-1 overflow-hidden rounded-md bg-field">
                   <div
                     className={`h-full rounded-md ${!aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${Math.max(4, (Math.abs(r.home) / max) * 100)}%` }}
+                    style={{ width: `${barWidth(r.home, max)}%` }}
                   />
                 </div>
               </div>
@@ -136,7 +143,7 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
     <div className="mt-3">
       {listed.map((s) => (
         <div key={s.team.abbr} className="py-2.5">
-          <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{s.team.abbr} injury report</div>
+          <div className="text-meta font-bold tracking-wide text-ink-3">{s.team.abbr} injury report</div>
           <ul className="mt-1 space-y-1">
             {(s.entries ?? []).map((note, i) => (
               <li key={i} className="text-ui leading-[1.55] text-ink-2">{note}</li>
@@ -304,6 +311,8 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
     return list;
   }, [data]);
   const active = games.find((m) => m.id === activeId) ?? games[0];
+  const workspaceTeamA = active?.away.abbr ?? "LAL";
+  const workspaceTeamB = active?.home.abbr ?? "BOS";
 
   return (
     <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
@@ -323,10 +332,10 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
 
       {loading && (
         <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]" role="status" aria-label="Loading tonight's slate">
-          <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+          <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
           </div>
-          <Skeleton className="h-[420px] rounded-[10px]" />
+          <Skeleton className="h-[420px] min-w-0 rounded-[10px]" />
         </div>
       )}
 
@@ -340,6 +349,18 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       {!loading && !error && games.length === 0 && (
         <div className="mt-4 rounded-[10px] bg-surface p-8 text-center text-ui text-ink-3 shadow-hairline">
           No games on the current slate.
+        </div>
+      )}
+
+      {!loading && !error && (
+        <div className="mt-4">
+          <MatchupDossierWorkspace
+            key={`${workspaceTeamA}-${workspaceTeamB}-${active?.id ?? "slateless"}`}
+            initialTeamA={workspaceTeamA}
+            initialTeamB={workspaceTeamB}
+            initialSeason="2025-26"
+            onAsk={onAsk}
+          />
         </div>
       )}
 
@@ -360,7 +381,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
             </p>
           )}
           <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]">
-            <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+            <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
               {games.map((m) => {
                 const selected = m.id === active.id;
                 return (
@@ -383,11 +404,11 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-meta tabular-nums text-ink-3">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta tabular-nums text-ink-3">
                       {slateState(m) === "live" && (
                         <span className="inline-block size-1.5 rounded-md bg-accent" aria-label="live" />
                       )}
-                      <span className={slateState(m) === "live" ? "font-bold text-accent" : ""}>
+                      <span className={`whitespace-nowrap ${slateState(m) === "live" ? "font-bold text-accent" : ""}`}>
                         {m.time}
                       </span>
                       {m.network ? ` · ${m.network}` : ""}
@@ -396,12 +417,13 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                 );
               })}
             </div>
-            <div className="xl:sticky xl:top-6">
+            <div className="min-w-0 xl:sticky xl:top-6">
               <MatchupDetail key={active.id} game={active} onAsk={onAsk} />
             </div>
           </div>
         </>
       )}
+
     </div>
   );
 }

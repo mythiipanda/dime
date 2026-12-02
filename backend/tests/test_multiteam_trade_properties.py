@@ -8,6 +8,7 @@ import pytest
 hypothesis = pytest.importorskip("hypothesis")
 from hypothesis import given, settings, strategies as st
 
+from shared.sources.cba_article_vii import cba_cap_lines
 from shared.tools.league.trade_legality import (
     _aggregation_used,
     _best_tpe_subset,
@@ -106,7 +107,7 @@ def _snt_side(pay_before):
        pay=st.integers(min_value=50_000_000, max_value=250_000_000))
 @settings(max_examples=400, deadline=None, derandomize=True)
 def test_byc_output_domain_and_bounds(prior, new, pay):
-    lines = {"cap": 165_000_000}
+    lines = {"cap": cba_cap_lines("2026-27")["cap"]}
     snt = {"player": "A Player", "new_salary": new}
     amount, note = _snt_matching_amount("A Player", prior, _snt_side(pay), snt, lines)
     bird_type_raise = new * 5 > prior * 6

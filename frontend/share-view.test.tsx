@@ -379,7 +379,8 @@ test("shared artifact renders body, provenance, evidence and capture honesty rea
     assert.match(text, /silver_salaries/);
     assert.match(text, /no longer resolvable/);
     assert.match(text, /capture-time snapshot/);
-    assert.match(text, /Fork this artifact/);
+    assert.doesNotMatch(text, /Fork this artifact/);
+    assert.match(text, /Open in Dime/);
     assert.ok(!text.includes("sql_exec"), text);
     assert.ok(!text.includes("r1"), text);
     assert.equal(mounted.host.querySelectorAll("input, select, textarea").length, 0);
@@ -389,7 +390,7 @@ test("shared artifact renders body, provenance, evidence and capture honesty rea
   }
 });
 
-test("shared shot chart preserves zone accuracy metadata and fork affordance", async () => {
+test("shared shot chart preserves zone accuracy metadata without a fork affordance the backend rejects", async () => {
   const { SharedArtifactView } = await import("./components/dime/views/SharedScenarioView");
   const shotArtifact = {
     ...artifactShared,
@@ -413,7 +414,7 @@ test("shared shot chart preserves zone accuracy metadata and fork affordance", a
     assert.match(text, /71\.2%/);
     assert.match(text, /67\.1%/);
     assert.match(text, /\+4\.1 pp/);
-    assert.match(text, /Fork this artifact/);
+    assert.doesNotMatch(text, /Fork this artifact/);
     assert.ok(mounted.host.querySelector('[role="img"][aria-label*="rim-C"]'), text);
   }
   finally {
@@ -617,5 +618,48 @@ test("loadSharedScenario dispatches report kind to the document shape", async ()
   if (result.status === "ok-report") {
     assert.equal(result.object.pinned, true);
     assert.equal(result.object.newer_exists, true, "edit disclosure carries through");
+  }
+});
+
+test("shared matchup dossier renders composed sections read-only with a fork affordance", async () => {
+  const { SharedMatchupDossierView } = await import("./components/dime/views/SharedMatchupDossierView");
+  const object = {
+    kind: "matchup_dossier",
+    title: "BOS vs LAL game-prep dossier",
+    payload: { team_a: "BOS", team_b: "LAL", season: "2025-26" },
+    schema_version: 1,
+    updated_at: "2026-11-28T12:00:00.000Z",
+    archived: false,
+  };
+  const data = {
+    season: "2025-26",
+    teamA: {
+      team: "BOS",
+      scout: { ok: true, season: "2025-26", sections: {
+        four_factors: { rows: { offense: { efg_pct: 0.55, tov_pct: 0.12, oreb_pct: 0.27, ftr: 0.25 }, defense: { efg_pct: 0.52, tov_pct: 0.13, oreb_pct: 0.25, ftr: 0.24 } } },
+        rotation: { rows: { tiers: { core: [{ PLAYER: "Jayson Tatum", MPG: 36.2, PPG: 27.1, RPG: 8.7, APG: 5.2, DIFF: 7.4 }], bench: [], fringe: [] }, starter_bench_split: { starter_min_share: 0.68, starter_avg_diff: 5.2, bench_avg_diff: -1.1 }, most_used_unit: null, thin_flags: [] } },
+        shot_profile: { rows: [{ zone: "rim", fga: 20, share: 0.3, fg_pct: 0.65 }] },
+        top_lineups: { rows: [{ group: "Five", min: 120, plus_minus: 6.2, sample: "stable" }] },
+        injuries: { rows: [] },
+      }, provenance: { origin: "warehouse", sources: [{ section: "rotation", table: "silver_player_season" }] } },
+      scoutError: null,
+      shots: { ok: true, zones: [{ zone: "rim", att: 8, makes: 5, pct: 62.5 }] },
+      shotError: null,
+    },
+    teamB: { team: "LAL", scout: null, scoutError: "warehouse unavailable", shots: null, shotError: "warehouse unavailable" },
+  };
+  const mounted = await mountView(<SharedMatchupDossierView object={object} data={data} token="rtok-matchup" />);
+  try {
+    const text = mounted.host.textContent!;
+    assert.match(text, /BOS vs LAL game-prep dossier/);
+    assert.match(text, /Four factors/);
+    assert.match(text, /Jayson Tatum/);
+    assert.match(text, /Lineup and rotation matchup/);
+    assert.match(text, /Shot-zone mismatches/);
+    assert.match(text, /warehouse unavailable/);
+    assert.match(text, /Fork this dossier/);
+    assert.equal(mounted.host.querySelectorAll("input, textarea, form").length, 0, "shared dossier has no editing controls");
+  } finally {
+    await mounted.cleanup();
   }
 });

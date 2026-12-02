@@ -98,7 +98,7 @@ def test_trade_cash_limit_enforced_2026_27():
     from shared.tools.league import trade_legality as tl
     assert tl.TRADE_CASH_LIMIT_2026_27 == 8_495_000
     assert tl._trade_cash_limit(2026) == 8_495_000
-    assert tl._trade_cash_limit(2025) is None
+    assert tl._trade_cash_limit(2025) == 7_964_000
 
 
 def test_cash_limit_behavioral_vector():

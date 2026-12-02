@@ -9,6 +9,7 @@ from pathlib import Path
 DEFAULT_DATASET = "mythiix/dime-warehouse"
 DEFAULT_REVISION = "main"
 WAREHOUSE_FILE = "warehouse.duckdb"
+RUNTIME_FILE = "warehouse-runtime.duckdb"
 MANIFEST_FILE = "manifest.json"
 CHECKSUM_FILE = "warehouse.duckdb.sha256"
 CARD_FILE = "README.md"
@@ -294,6 +295,7 @@ def publish(warehouse_path, dataset=DEFAULT_DATASET, revision=DEFAULT_REVISION, 
     from huggingface_hub import CommitOperationAdd
     operations = [
         CommitOperationAdd(path_in_repo=WAREHOUSE_FILE, path_or_fileobj=str(warehouse_path)),
+        CommitOperationAdd(path_in_repo=RUNTIME_FILE, path_or_fileobj=str(warehouse_path)),
         CommitOperationAdd(path_in_repo=CHECKSUM_FILE, path_or_fileobj=checksum_text(sha256).encode()),
         CommitOperationAdd(path_in_repo=MANIFEST_FILE, path_or_fileobj=manifest_text(manifest).encode()),
         CommitOperationAdd(path_in_repo=CARD_FILE, path_or_fileobj=card.encode()),

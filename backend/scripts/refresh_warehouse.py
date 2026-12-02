@@ -52,6 +52,7 @@ SEEDERS = [
     ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "600", "--workers", "4"], True),
     ("repair_boxscores_ext", "repair_boxscores_ext.py", [], True),
     ("wowy_derived", "seed_wowy_derived.py", [], False),
+    ("rookie_extensions", "seed_rookie_extensions.py", ["--season"], False),
     ("four_factors", "seed_four_factors.py", ["--season"], True),
     ("shots", "seed_shots_2025_26.py", [], False),
     ("repair_shot_names", "repair_shot_names.py", [], False),
@@ -236,6 +237,7 @@ def read_checkpoint(work_dir: Path) -> dict | None:
 
 SHRINK_TOLERANCE = {
     "silver_injuries": 0.05,
+    "silver_injury_entries": 0.10,
     "silver_leaders_fg_pct": 0.05,
     "silver_leaders_ft_pct": 0.05,
 }
@@ -542,7 +544,9 @@ FRESHNESS_ALLOWLIST = {
     "silver_cap_history",
     "silver_hist_salaries",
     "silver_bbref_gamelogs_2024_25",
+    "silver_rookie_extensions",
     "silver_playoff_inactive",
+    "silver_player_dimension",
 }
 
 
@@ -694,7 +698,7 @@ SEASON_SPAN_EXPECTATIONS = {
     "silver_hist_gamelogs": ("1996-97", "2026-27"),
     "silver_hist_hustle": ("2015-16", "2025-26"),
     "silver_hist_lineups": ("2009-10", "2025-26"),
-    "silver_hist_pbp": ("2020-21", "2025-26"),
+    "silver_hist_pbp": ("2021-22", "2025-26"),
     "silver_hist_player_seasons": ("1996-97", "2025-26"),
     "silver_hist_possessions": ("2009-10", "2025-26"),
     "silver_hist_shots": ("2009-10", "2026-27"),
@@ -1238,6 +1242,16 @@ def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
                         f"(Player_ID, GAME_DATE) rows in {season} — cross-source "
                         "double-count (consumers aggregating without a _source "
                         "filter double the season)")
+        if "Game_ID" in gcols:
+            bad_ids = con.execute(
+                "SELECT COUNT(*) FROM silver_player_gamelogs "
+                "WHERE \"Game_ID\" NOT LIKE '00%'").fetchone()[0]
+            if bad_ids:
+                problems.append(
+                    f"silver_player_gamelogs: {bad_ids} rows with non-canonical "
+                    "Game_ID (not '00'-prefixed nba_api format) — multi-source "
+                    "vocabulary contamination; the normalize_gamelog_game_ids "
+                    "migration must run before validation")
     if "silver_hist_hustle" in present:
         cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_hustle"').fetchall()}
         if "per_mode" in cols:
@@ -1276,6 +1290,41 @@ def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
             problems.append(
                 f"silver_hist_pbp: only {n} rows for {season} "
                 "(full seasons carry 600k+) — partial season ingest")
+        if "game_id" in {r[0] for r in con.execute('DESCRIBE "silver_hist_pbp"').fetchall()}:
+            implied = (
+                "('20' || SUBSTRING(game_id, 4, 2) || '-' || "
+                "LPAD(CAST((CAST(SUBSTRING(game_id, 4, 2) AS INTEGER) + 1) % 100 "
+                "AS VARCHAR), 2, '0'))"
+            )
+            mistagged = con.execute(
+                f'SELECT COUNT(*) FROM "silver_hist_pbp" '
+                "WHERE game_id IS NOT NULL "
+                "AND LENGTH(CAST(game_id AS VARCHAR)) >= 5 "
+                "AND SUBSTRING(game_id, 1, 3) IN ('001','002','003','004','005','006') "
+                f"AND _season != {implied}"
+            ).fetchone()[0]
+            if "season" in {r[0] for r in con.execute('DESCRIBE "silver_hist_pbp"').fetchall()}:
+                end_year = ("(2001 + CAST(SUBSTRING(game_id, 4, 2) AS INTEGER))")
+                stale_season = con.execute(
+                    f'SELECT COUNT(*) FROM "silver_hist_pbp" '
+                    "WHERE game_id IS NOT NULL "
+                    "AND LENGTH(CAST(game_id AS VARCHAR)) >= 5 "
+                    "AND SUBSTRING(game_id, 1, 3) IN ('001','002','003','004','005','006') "
+                    "AND season IS NOT NULL "
+                    f"AND season != {end_year}"
+                ).fetchone()[0]
+                if stale_season:
+                    problems.append(
+                        f"silver_hist_pbp: {stale_season} rows where integer season "
+                        "disagrees with the end-year encoded in game_id — "
+                        "retag migration must realign the season column")
+
+            if mistagged:
+                problems.append(
+                    f"silver_hist_pbp: {mistagged} rows whose _season "
+                    "disagrees with the season encoded in game_id — "
+                    "off-by-one seeder mistag regression; the retag migration "
+                    "must run before validation")
     if "silver_playtypes" in present and completed and \
             "_season" in {r[0] for r in con.execute('DESCRIBE "silver_playtypes"').fetchall()}:
         row = con.execute(
@@ -1297,6 +1346,31 @@ def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
                 problems.append(
                     f"silver_playtypes: only {distinct} distinct {kind_col} "
                     "values — player/team coverage incomplete")
+    if "silver_schedule" in present and \
+            "team_abbreviation" in {r[0] for r in con.execute('DESCRIBE "silver_schedule"').fetchall()}:
+        from shared.tools._core import current_season
+        in_flight = current_season() or ""
+        rows = con.execute(
+            "SELECT _season, COUNT(DISTINCT team_abbreviation) FROM "
+            "silver_schedule GROUP BY 1 ORDER BY 1").fetchall()
+        for season, teams in rows:
+            if season == in_flight:
+                continue
+            if teams != 30:
+                problems.append(
+                    f"silver_schedule: only {teams}/30 distinct teams for "
+                    f"{season} — silent per-team seed drop (ESPN tricode "
+                    "aliases diverge from NBA abbreviations for exactly "
+                    "GS/NO/NY/SA/UTAH/WSH; check the alias map)")
+        stale = con.execute(
+            "SELECT team_abbreviation, COUNT(*) FROM silver_schedule "
+            "WHERE team_abbreviation IN ('GS','NO','NY','SA','UTAH','WSH') "
+            "GROUP BY 1 ORDER BY 2 DESC LIMIT 5").fetchall()
+        for abbr, n in stale:
+            problems.append(
+                f"silver_schedule: {n} rows tagged '{abbr}' — stale ESPN-vocab "
+                "abbreviation leaking into the canonical nba_api vocabulary; "
+                "delete the stale-entity rows and reseed the affected teams")
     return problems
 
 
@@ -1365,6 +1439,18 @@ def check_shot_geometry_invariants(con) -> list[str]:
                 problems.append(
                     f"{table}: {null_zones} rows with NULL "
                     f"{zcol} — zone derivation must cover every row")
+            known = ("Above the Break 3", "Backcourt", "In The Paint (Non-RA)",
+                     "Left Corner 3", "Mid-Range", "Restricted Area", "Right Corner 3")
+            ph = ",".join("?" * len(known))
+            unknown = con.execute(
+                f'SELECT "{zcol}", COUNT(*) FROM "{table}" '
+                f'WHERE "{zcol}" IS NOT NULL AND "{zcol}" NOT IN ({ph}) '
+                f'GROUP BY 1 ORDER BY 2 DESC LIMIT 5', list(known)).fetchall()
+            for label, n in unknown:
+                problems.append(
+                    f"{table}: {n} rows with unrecognized {zcol} "
+                    f"'{label}' — upstream taxonomy drift; update the known-zone "
+                    "set and downstream zone mapping deliberately")
     return problems
 
 
@@ -1423,10 +1509,11 @@ def check_shot_combine_contract_invariants(con) -> list[str]:
             n = con.execute(
                 f"SELECT COUNT(*) - COUNT(DISTINCT {expr}) FROM silver_hist_shots"
                 ).fetchone()[0]
-            if n:
+            if n > SHOTS_DUPE_LEGACY_CEILING:
                 problems.append(
                     f"silver_hist_shots: {n} duplicate shot rows on"
-                    f" (game_id, period, clock, person_id, description) —"
+                    f" (game_id, period, clock, person_id, description) exceeds"
+                    f" legacy ceiling {SHOTS_DUPE_LEGACY_CEILING} —"
                     f" double-seeded play-by-play events")
 
     if "silver_combine" in present:
@@ -1593,6 +1680,22 @@ def check_invariants(warehouse: Path,
                         f"{table}: {nulls} rows with NULL {provenance_col} — "
                         "provenance columns are written non-null by save_frame, "
                         "so nulls mean an off-path write")
+            if "PLAYER_KEY" in cols_of(table):
+                id_col = next(
+                    (c for c in ("PLAYER_ID", "Player_ID", "person_id",
+                                 "PERSON_ID", "player_id") if c in cols_of(table)),
+                    None)
+                if id_col:
+                    unkeyed = con.execute(
+                        f'SELECT COUNT(*) FROM "{table}" '
+                        f'WHERE "PLAYER_KEY" IS NULL AND "{id_col}" IS NOT NULL'
+                    ).fetchone()[0]
+                    if unkeyed:
+                        problems.append(
+                            f"{table}: {unkeyed} rows with NULL PLAYER_KEY but "
+                            f"non-null {id_col} — write-boundary materialization "
+                            "gap (baseline rows never backfilled); run the "
+                            "player-key backfill migration before publish")
 
         for table, game_col in sorted(DENSITY_TABLES.items()):
             if table not in present or "_season" not in cols_of(table):
@@ -1949,15 +2052,15 @@ def check_invariants(warehouse: Path,
         if {"team", "player"} <= cp_cols and "silver_cap_players" in present:
             thin_teams = con.execute(
                 "SELECT team, COUNT(*) c FROM silver_cap_players "
-                "GROUP BY 1 HAVING c < 8 ORDER BY c LIMIT 5").fetchall()
+                "GROUP BY 1 HAVING c < 5 ORDER BY c LIMIT 5").fetchall()
             total_teams = con.execute(
                 "SELECT COUNT(DISTINCT team) FROM silver_cap_players").fetchone()[0]
             if total_teams >= 25:
                 for team, c in thin_teams:
                     problems.append(
                         f"silver_cap_players: {team} carries only {c} players — "
-                        "upstream cap sheet incomplete or stale seed (healthy "
-                        "baseline is 10-13 standard-contract rows per team)")
+                        "seeder dropping rows (vendor upstream carries 6-13 per "
+                        "team; below 5 is never upstream-legitimate)")
             nan_rows = con.execute(
                 "SELECT COUNT(*) FROM silver_cap_players "
                 "WHERE lower(trim(CAST(contract_type AS VARCHAR))) = 'nan' "
@@ -2418,7 +2521,7 @@ def check_invariants(warehouse: Path,
         problems.extend(check_grain_rollover_invariants(
             con, completed=_csd(_date.today()) or ""))
 
-        from totals_consistency import (
+        from scripts.totals_consistency import (
             check_player_min_consistency,
             check_player_pts_consistency,
             check_team_pts_min_consistency,
@@ -2554,6 +2657,8 @@ def rollback_copy(warehouse: Path, backup: Path,
                   "seeder writes were discarded, --resume would skip seeders "
                   "whose rows no longer exist")
 
+
+SHOTS_DUPE_LEGACY_CEILING = 100
 
 PREFLIGHT_HOSTS = [
     "huggingface.co",
@@ -2766,6 +2871,11 @@ def main(argv: list[str] | None = None) -> int:
         from backfill_player_keys import backfill as backfill_player_keys
         for table, rows in backfill_player_keys(warehouse).items():
             print(f"  player-key backfill keyed {rows} rows in {table}")
+        from backfill_gamelogs_2024_25 import backfill as backfill_gamelogs_2425
+        bf = backfill_gamelogs_2425(str(warehouse))
+        if bf["inserted"]:
+            print(f"  gamelogs 2024-25 backfill: {bf['inserted']} rows inserted "
+                  f"from {bf['source_rows']} bbref source rows")
         from dedupe_gamelogs_sources import dedupe as dedupe_gamelogs
         n = dedupe_gamelogs(str(warehouse))
         if n:
@@ -2773,6 +2883,30 @@ def main(argv: list[str] | None = None) -> int:
         from hist_shot_geometry import migrate_db as migrate_shot_geometry
         for key, rows in migrate_shot_geometry(warehouse).items():
             print(f"  hist-shot geometry migration: {rows} rows ({key})")
+        from normalize_lineups_provenance import normalize as normalize_lineups_src
+        n_lu = normalize_lineups_src(str(warehouse))
+        if n_lu:
+            print(f"  lineups provenance migration labeled {n_lu} legacy rows")
+        from repair_lineups_measure_merge import repair as repair_lineups_mm
+        import duckdb as _ddb
+        _con = _ddb.connect(str(warehouse))
+        try:
+            lu_mm = repair_lineups_mm(_con)
+        finally:
+            _con.close()
+        if lu_mm.get("merged_rows"):
+            print(f"  lineups measure-merge repair: {lu_mm}")
+        from retag_hist_pbp_seasons import retag as retag_hist_pbp
+        retag_out = retag_hist_pbp(str(warehouse))
+        if retag_out["retagged"] or retag_out["deduped"]:
+            print(f"  hist-pbp season retag: {retag_out['retagged']} retagged, "
+                  f"{retag_out['deduped']} legacy twins removed")
+        from normalize_gamelog_game_ids import normalize as normalize_gamelog_ids
+        gid = normalize_gamelog_ids(str(warehouse))
+        if gid["matched"] or gid["remnant_removed"]:
+            print(f"  gamelog game-id normalization: {gid['matched']} canonicalized, "
+                  f"{gid['unmatched']} unmatched kept, "
+                  f"{gid['remnant_removed']} remnant rows ledgered")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))

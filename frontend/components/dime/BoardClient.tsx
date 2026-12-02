@@ -102,11 +102,11 @@ export function BoardClient() {
     <main className="mx-auto max-w-[760px] px-5 py-8">
       <header className="mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <a href="/" className="text-body font-bold tracking-tight text-ink">dime</a>
-        <span className="text-meta uppercase tracking-[0.08em] text-ink-3">ranked board</span>
+        <span className="text-meta tracking-[0.08em] text-ink-3">ranked board</span>
       </header>
       <div className="flex items-baseline justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-meta uppercase tracking-wide text-ink-3">{POPULATION_LABELS[payload.population]} · {payload.season}</p>
+          <p className="text-meta tracking-wide text-ink-3">{POPULATION_LABELS[payload.population]} · {payload.season}</p>
           <input
             value={title}
             onChange={(event) => { setTitle(event.target.value); dirty.current = true; }}
@@ -177,7 +177,7 @@ export function BoardClient() {
 
       {tierLabels.length > 0 ? (
         <section className="mt-8">
-          <h2 className="text-meta uppercase tracking-wide text-ink-3">Tier labels</h2>
+          <h2 className="text-meta tracking-wide text-ink-3">Tier labels</h2>
           <ol className="mt-2 space-y-1">
             {tierLabels.map((tier, index) => (
               <li key={index} className="flex items-center gap-2 text-ui text-ink-2">

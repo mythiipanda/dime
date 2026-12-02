@@ -20,6 +20,7 @@ export default function PinButton({ artifact }: { artifact: DimeArtifact }) {
       saveBoard(pinArtifact(board, artifact));
       setPinned(board.title);
       setFailed(false);
+      setBoards(listBoards());
     } catch {
       setFailed(true);
     }

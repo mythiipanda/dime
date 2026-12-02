@@ -378,17 +378,21 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
   );
 }
 
-export function StreamArtifacts({ artifacts, shareContext }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string } }) {
-  if (artifacts.length === 0) return null;
+export function StreamArtifacts({ artifacts, shareContext, excludeKinds, includeKinds }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string }; excludeKinds?: string[]; includeKinds?: string[] }) {
+  const indexed = artifacts.map((artifact, index) => ({ artifact, index }));
+  const visible = indexed.filter(({ artifact }) =>
+    excludeKinds?.length ? !excludeKinds.includes(artifact.kind) : includeKinds?.length ? includeKinds.includes(artifact.kind) : true
+  );
+  if (visible.length === 0) return null;
   return (
     <div className="mt-5 flex flex-col gap-4">
-      {artifacts.map((artifact, i) => (
+      {visible.map(({ artifact, index }) => (
         artifact.kind === "report_link"
-          ? <ReportLinkCard key={i} artifact={artifact} />
+          ? <ReportLinkCard key={index} artifact={artifact} />
           : <ShareableArtifact
-              key={i}
+              key={index}
               artifact={artifact}
-              shareContext={shareContext ? { ...shareContext, index: i } : undefined}
+              shareContext={shareContext ? { ...shareContext, index } : undefined}
             />
       ))}
     </div>
