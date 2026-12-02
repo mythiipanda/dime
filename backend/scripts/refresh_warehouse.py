@@ -694,7 +694,7 @@ SEASON_SPAN_EXPECTATIONS = {
     "silver_hist_gamelogs": ("1996-97", "2026-27"),
     "silver_hist_hustle": ("2015-16", "2025-26"),
     "silver_hist_lineups": ("2009-10", "2025-26"),
-    "silver_hist_pbp": ("2020-21", "2025-26"),
+    "silver_hist_pbp": ("2021-22", "2025-26"),
     "silver_hist_player_seasons": ("1996-97", "2025-26"),
     "silver_hist_possessions": ("2009-10", "2025-26"),
     "silver_hist_shots": ("2009-10", "2026-27"),
@@ -2780,6 +2780,11 @@ def main(argv: list[str] | None = None) -> int:
         n_lu = normalize_lineups_src(str(warehouse))
         if n_lu:
             print(f"  lineups provenance migration labeled {n_lu} legacy rows")
+        from retag_hist_pbp_seasons import retag as retag_hist_pbp
+        retag_out = retag_hist_pbp(str(warehouse))
+        if retag_out["retagged"] or retag_out["deduped"]:
+            print(f"  hist-pbp season retag: {retag_out['retagged']} retagged, "
+                  f"{retag_out['deduped']} legacy twins removed")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))

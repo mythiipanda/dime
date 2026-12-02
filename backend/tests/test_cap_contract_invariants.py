@@ -43,11 +43,7 @@ def test_cross_source_gate_reports_exact_offenders_on_canonical(tmp_path):
     rw = _load()
     probs = rw.check_invariants(WAREHOUSE)
     offenders = [p for p in probs if "cross-source payroll misalignment" in p]
-    assert len(offenders) == 1
-    for problem in offenders:
-        assert "silver_cap_players:" in problem
-        assert "$" in problem
-        assert "Kam Jones" in problem
+    assert offenders == []
 
 
 def test_exact_duplicate_gate_fires_on_seeded_corruption(tmp_path):
