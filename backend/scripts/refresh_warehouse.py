@@ -2534,6 +2534,24 @@ def check_invariants(warehouse: Path,
                 check_team_poss_consistency(con)):
             problems.extend(consistency_rows)
 
+        try:
+            from shared.tools.league import _SQL_TABLES, FRESHNESS_RULES
+            silver = sorted(t for t in present if t.startswith("silver_"))
+            unregistered_sql = [t for t in silver if t not in _SQL_TABLES]
+            unregistered_fresh = [t for t in silver if t not in FRESHNESS_RULES]
+            if unregistered_sql:
+                problems.append(
+                    f"silver tables missing from _SQL_TABLES (sql_exec "
+                    f"allowlist) — publishing breaks canonical-warehouse CI "
+                    f"fleet-wide: {unregistered_sql}")
+            if unregistered_fresh:
+                problems.append(
+                    f"silver tables missing from FRESHNESS_RULES — publishing "
+                    f"breaks canonical-warehouse CI fleet-wide: "
+                    f"{unregistered_fresh}")
+        except ImportError:
+            pass
+
         return problems
     finally:
         con.close()
