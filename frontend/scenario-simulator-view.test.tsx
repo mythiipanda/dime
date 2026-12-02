@@ -104,3 +104,27 @@ test("scenario simulator realigns partner after hydrating an object team", async
     dom.window.document.body.innerHTML = "";
   }
 });
+
+test("scenario simulator rejects non-numeric years of service instead of serializing a silent null", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    const selects = host.querySelectorAll("select");
+    await act(async () => {
+      selects[1].value = "signing";
+      selects[1].dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    const inputFor = (label: string) => [...host.querySelectorAll("label")].find(candidate => candidate.textContent?.includes(label))?.querySelector("input");
+    await type(inputFor("Player")!, "Veteran Minimum");
+    await type(inputFor("Year-one salary")!, "4.0");
+    await type(inputFor("Years of service")!, "abc");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    assert.match(host.textContent!, /whole number of years of service/);
+    assert.doesNotMatch(host.textContent!, /sign Veteran Minimum/);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
