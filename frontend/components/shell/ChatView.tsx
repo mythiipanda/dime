@@ -243,7 +243,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
       <div className="chat-empty-layout">
         <div className="chat-empty-main">
           <h1 id="chat-empty-title">Ask the basketball question. <br className="chat-empty-title-break" />Judge the evidence.</h1>
-          <p className="chat-empty-intro">Dime answers NBA roster, matchup and player questions from its basketball data warehouse. Open the citations to inspect the rows behind a claim; when coverage is missing, the answer says so.</p>
+          <p className="chat-empty-intro">Dime answers NBA roster, matchup and player questions from its basketball data warehouse. Open the citations to inspect the rows behind a claim; when coverage is missing, the answer says so. Deep questions take a few minutes on the free model lanes — simple questions answer fastest.</p>
           {composer}
           <div className="chat-prompts">
             <h2>Start with a real question</h2>
