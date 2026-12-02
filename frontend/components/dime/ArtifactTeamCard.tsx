@@ -2,7 +2,6 @@
 
 import { Database } from "lucide-react";
 import { Button } from "@/components/ds/Button";
-import { StatusPill } from "@/components/ds/StatusPill";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { CardSection, CardSectionSources, cardSectionCitation } from "@/components/dime/ArtifactCardSections";
 import { formatHeadlineMetric, unitEmbeddedInline } from "@/lib/metric-format";
@@ -12,7 +11,7 @@ export default function ArtifactTeamCard({ artifact }: { artifact: TeamCardArtif
   return <div className="p-4">
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1"><h3 className="mb-1 break-words text-title font-bold tracking-tight text-ink">{artifact.teamName}</h3><p className="mt-1 break-words text-ui text-ink-2">{artifact.provenance?.season}</p></div>
-      <StatusPill dot={false}>Source values</StatusPill>
+      <span className="text-meta text-ink-3">Source values</span>
     </div>
     <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
       {artifact.metrics.map((metric, i) => <div key={`${metric.column}-${i}`} className="min-w-0">
