@@ -279,6 +279,203 @@ def _mentioned_table_schema(query: str) -> dict[str, str]:
     return out
 
 
+def _column_types_for_query(query: str) -> dict[str, str]:
+    try:
+        _present, columns = _get_warehouse_schema()
+    except Exception:
+        return {}
+    mentioned = [t for t in columns
+                 if _re.search(rf"\b{_re.escape(t)}\b", query, _re.IGNORECASE)]
+    scope = mentioned or list(columns)
+    types: dict[str, str] = {}
+    conflicts: set[str] = set()
+    for table in scope:
+        for col, spec in columns.get(table, {}).items():
+            ty = str(spec.get("type", "") if isinstance(spec, dict) else spec).upper()
+            key = col.upper()
+            if key in types and types[key] != ty:
+                conflicts.add(key)
+            else:
+                types[key] = ty
+    for key in conflicts:
+        types.pop(key, None)
+    return types
+
+
+_NUMERIC_TYPE_PARTS = ("INT", "DOUBLE", "FLOAT", "DECIMAL", "NUMERIC", "REAL", "HUGEINT")
+
+
+def _rewrite_like_on_numeric(query: str) -> tuple[str, list[str]]:
+    try:
+        import sqlglot
+        from sqlglot import exp
+    except Exception:
+        return query, []
+    try:
+        statements = sqlglot.parse(query, read="duckdb")
+    except Exception:
+        return query, []
+    if len(statements) != 1 or statements[0] is None:
+        return query, []
+    types = _column_types_for_query(query)
+    if not types:
+        return query, []
+    rewritten: list[str] = []
+    tree = statements[0]
+    for node in list(tree.find_all(exp.Like, exp.ILike)):
+        left = node.this
+        if not isinstance(left, exp.Column):
+            continue
+        if isinstance(left.parent, exp.Cast):
+            continue
+        key = (left.name or "").upper()
+        ty = types.get(key)
+        if not ty or not any(part in ty for part in _NUMERIC_TYPE_PARTS):
+            continue
+        cast = exp.Cast(this=left.copy(), to=exp.DataType.build("VARCHAR"))
+        node.this.replace(cast)
+        rewritten.append(left.name)
+    if not rewritten:
+        return query, []
+    return tree.sql(dialect="duckdb"), rewritten
+
+
+_SEASONISH_COLS = {"season", "_season", "season_id"}
+_LABEL_LIT_RE = _re.compile(r"^(\d{4})-(\d{2})$")
+
+
+def _label_end_year(label: str) -> int | None:
+    m = _LABEL_LIT_RE.match(str(label).strip())
+    if not m:
+        return None
+    start = int(m.group(1))
+    if int(m.group(2)) != (start + 1) % 100:
+        return None
+    return start + 1
+
+
+def _end_year_label(year: int) -> str | None:
+    if year < 1900 or year > 2100:
+        return None
+    start = year - 1
+    return f"{start}-{year % 100:02d}"
+
+
+def _rewrite_season_comparisons(query: str) -> tuple[str, list[str]]:
+    try:
+        import sqlglot
+        from sqlglot import exp
+    except Exception:
+        return query, []
+    try:
+        statements = sqlglot.parse(query, read="duckdb")
+    except Exception:
+        return query, []
+    if len(statements) != 1 or statements[0] is None:
+        return query, []
+    types = _column_types_for_query(query)
+    if not types:
+        return query, []
+    tree = statements[0]
+    rewritten: list[str] = []
+
+    def flip_literal(lit: "exp.Expression", coltype: str) -> bool:
+        is_numeric_col = any(part in coltype for part in _NUMERIC_TYPE_PARTS)
+        if isinstance(lit, exp.Literal) and lit.is_string and is_numeric_col:
+            end_year = _label_end_year(lit.this)
+            if end_year is None:
+                return False
+            lit.replace(exp.Literal.number(str(end_year)))
+            return True
+        if isinstance(lit, exp.Literal) and not lit.is_string and not is_numeric_col:
+            try:
+                year = int(lit.this)
+            except (TypeError, ValueError):
+                return False
+            label = _end_year_label(year)
+            if label is None:
+                return False
+            lit.replace(exp.Literal.string(label))
+            return True
+        return False
+
+    def seasonish_column(node: "exp.Expression") -> tuple[str, str] | None:
+        if not isinstance(node, exp.Column):
+            return None
+        name = (node.name or "").lower()
+        if name not in _SEASONISH_COLS:
+            return None
+        ty = types.get((node.name or "").upper())
+        if not ty:
+            return None
+        return name, ty
+
+    for eq in list(tree.find_all(exp.EQ, exp.NEQ)):
+        pair = (seasonish_column(eq.this), seasonish_column(eq.expression))
+        for col_side, lit_side in ((eq.this, eq.expression), (eq.expression, eq.this)):
+            info = seasonish_column(col_side)
+            if info is None:
+                continue
+            if flip_literal(lit_side, info[1]):
+                rewritten.append(info[0] + ('!= ' if isinstance(eq, exp.NEQ) else ''))
+                break
+        del pair
+    for inclause in list(tree.find_all(exp.In)):
+        info = seasonish_column(inclause.this)
+        if info is None:
+            continue
+        flipped = [flip_literal(e, info[1]) for e in inclause.expressions]
+        if any(flipped):
+            rewritten.append(f"{info[0]}=in-list")
+    if not rewritten:
+        return query, []
+    return tree.sql(dialect="duckdb"), rewritten
+
+
+def _rewrite_mmss_casts(query: str) -> tuple[str, list[str]]:
+    try:
+        import sqlglot
+        from sqlglot import exp
+    except Exception:
+        return query, []
+    try:
+        statements = sqlglot.parse(query, read="duckdb")
+    except Exception:
+        return query, []
+    if len(statements) != 1 or statements[0] is None:
+        return query, []
+    types = _column_types_for_query(query)
+    if not types:
+        return query, []
+    tree = statements[0]
+    rewritten: list[str] = []
+    numeric_targets = set()
+    for member in exp.DataType.Type:
+        if member.name in ("INT", "BIGINT", "SMALLINT", "TINYINT", "HUGEINT",
+                           "DOUBLE", "FLOAT", "REAL", "DECIMAL"):
+            numeric_targets.add(member)
+    for cast in list(tree.find_all(exp.Cast)):
+        inner = cast.this
+        if not isinstance(inner, exp.Column):
+            continue
+        if (inner.name or "").lower() != "minutes":
+            continue
+        ty = types.get((inner.name or "").upper())
+        if not ty or "CHAR" not in ty and "TEXT" not in ty and "STRING" not in ty:
+            continue
+        target = cast.args.get("to")
+        if not isinstance(target, exp.DataType) or target.this not in numeric_targets:
+            continue
+        col_sql = inner.sql(dialect="duckdb")
+        mm = (f"CAST(NULLIF(SPLIT_PART({col_sql}, ':', 1), '') AS DOUBLE) "
+              f"+ CAST(NULLIF(SPLIT_PART({col_sql}, ':', 2), '') AS DOUBLE) / 60")
+        cast.replace(sqlglot.parse_one(mm, read="duckdb"))
+        rewritten.append("minutes")
+    if not rewritten:
+        return query, []
+    return tree.sql(dialect="duckdb"), rewritten
+
+
 _TABLE_ERROR_RE = _re.compile(r"(?:no such table|table with name)\s*[:=]?\s*[`\"]?([A-Za-z0-9_]+)", _re.I)
 _COLUMN_ERROR_RE = _re.compile(r"(?:does not have a column|no such column|column)\s*(?:named\s+|called\s+)?[`\"]?([A-Za-z0-9_]+)", _re.I)
 def _error_suggestions(query: str, error: str) -> list[str]:
@@ -323,7 +520,15 @@ async def sql_exec(sql: str) -> dict[str, Any]:
     introspected = _introspection_result(query)
     if introspected is not None:
         return introspected
-    out = await rerun_sql(query)
+    rewritten_query, like_casts = _rewrite_like_on_numeric(query)
+    rewritten_query, season_flips = _rewrite_season_comparisons(rewritten_query)
+    rewritten_query, mmss_casts = _rewrite_mmss_casts(rewritten_query)
+    out = await rerun_sql(rewritten_query)
+    if not out.get("ok") and rewritten_query != query:
+        out = await rerun_sql(query)
+        like_casts = []
+        season_flips = []
+        mmss_casts = []
     if not out.get("ok"):
         err = str(out.get("error", ""))
         hint = _refusal_hint(query, err)
@@ -363,6 +568,9 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "empty_observation": len(rows) == 0,
         "result_type": "agent_sql_result",
         "model_projection": False,
+        "like_cast_rewrites": like_casts,
+        "season_literal_rewrites": season_flips,
+        "mmss_cast_rewrites": mmss_casts,
         "method": (
             "agent-written read-only SQL executed under the shared kernel rails: "
             "SELECT/WITH only, one statement, writes blocked, tables limited to "
