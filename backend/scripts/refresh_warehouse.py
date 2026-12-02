@@ -52,6 +52,7 @@ SEEDERS = [
     ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "600", "--workers", "4"], True),
     ("repair_boxscores_ext", "repair_boxscores_ext.py", [], True),
     ("wowy_derived", "seed_wowy_derived.py", [], False),
+    ("rookie_extensions", "seed_rookie_extensions.py", ["--season"], False),
     ("four_factors", "seed_four_factors.py", ["--season"], True),
     ("shots", "seed_shots_2025_26.py", [], False),
     ("repair_shot_names", "repair_shot_names.py", [], False),
@@ -543,6 +544,7 @@ FRESHNESS_ALLOWLIST = {
     "silver_cap_history",
     "silver_hist_salaries",
     "silver_bbref_gamelogs_2024_25",
+    "silver_rookie_extensions",
     "silver_playoff_inactive",
     "silver_player_dimension",
 }
