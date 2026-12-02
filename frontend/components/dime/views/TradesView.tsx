@@ -1418,7 +1418,7 @@ export default function TradesView({
     <div className="mx-auto w-full max-w-[1100px] space-y-3 px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <div>
-          <div className="text-body font-bold text-ink">Trade builder</div>
+          <h1 className="text-body font-bold text-ink">Trade builder</h1>
           <div className="text-meta text-ink-2">
             {TRADE_SEASON} · salary_records · salary-matching evaluation
             {multi

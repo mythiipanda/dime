@@ -216,6 +216,7 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
       {chat.historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
       {chat.historyError && <p role="alert" className="mt-4 text-meta text-red">{chat.historyError}</p>}
     </section> : <>
+      <h1 className="sr-only">{chat.messages.find(m => m.role === "user")?.text.slice(0, 80) || "Conversation"}</h1>
       <div className="chat-split">
         <div className="chat-main">
           <div className="conversation-shell">
