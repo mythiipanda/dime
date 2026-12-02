@@ -124,8 +124,10 @@ def get_possession_log(game_id: str = "", period: int | None = None,
     frame = _store.read_frame(_TABLE, "game_id = ?", [gid])
     if frame is None or frame.height == 0:
         return _no_coverage(gid)
-    game_season = str(frame.to_dicts()[0].get("_season") or "")
-    from shared.possessions import derive_game_log
+    from shared.possessions import derive_game_log, season_for_game_id
+
+    game_season = season_for_game_id(gid) or str(
+        frame.to_dicts()[0].get("_season") or "")
 
     derived, note = derive_game_log(frame.to_dicts(), gid)
     if not derived:

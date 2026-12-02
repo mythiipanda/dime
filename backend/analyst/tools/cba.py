@@ -186,11 +186,13 @@ def register() -> dict[str, Any]:
     @tool("get_trade_legality", description=_orig_get_trade_legality.description)
     def get_trade_legality(legs: str = "", sign_and_trade: str = "",
                            cash: str = "", tpe: str = "",
+                           player_trade_terms: str = "", cash_ledger: str = "",
                            season: str | None = None,
                            evaluation_date: str = "") -> dict:
         res = call_sync(_orig_get_trade_legality, "get_trade_legality", {
             "legs": legs, "sign_and_trade": sign_and_trade,
             "cash": cash, "tpe": tpe,
+            "player_trade_terms": player_trade_terms, "cash_ledger": cash_ledger,
             "evaluation_date": evaluation_date, "season": season,
         })
         default_cols = ["team", "payroll_before", "payroll_after", "outgoing",

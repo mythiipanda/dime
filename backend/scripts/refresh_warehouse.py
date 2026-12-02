@@ -2419,7 +2419,7 @@ def check_invariants(warehouse: Path,
         problems.extend(check_grain_rollover_invariants(
             con, completed=_csd(_date.today()) or ""))
 
-        from totals_consistency import (
+        from scripts.totals_consistency import (
             check_player_min_consistency,
             check_player_pts_consistency,
             check_team_pts_min_consistency,
@@ -2776,6 +2776,10 @@ def main(argv: list[str] | None = None) -> int:
         from hist_shot_geometry import migrate_db as migrate_shot_geometry
         for key, rows in migrate_shot_geometry(warehouse).items():
             print(f"  hist-shot geometry migration: {rows} rows ({key})")
+        from normalize_lineups_provenance import normalize as normalize_lineups_src
+        n_lu = normalize_lineups_src(str(warehouse))
+        if n_lu:
+            print(f"  lineups provenance migration labeled {n_lu} legacy rows")
         from retag_hist_pbp_seasons import retag as retag_hist_pbp
         retag_out = retag_hist_pbp(str(warehouse))
         if retag_out["retagged"] or retag_out["deduped"]:
