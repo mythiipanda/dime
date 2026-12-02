@@ -279,6 +279,67 @@ def _mentioned_table_schema(query: str) -> dict[str, str]:
     return out
 
 
+def _column_types_for_query(query: str) -> dict[str, str]:
+    try:
+        _present, columns = _get_warehouse_schema()
+    except Exception:
+        return {}
+    mentioned = [t for t in columns
+                 if _re.search(rf"\b{_re.escape(t)}\b", query, _re.IGNORECASE)]
+    scope = mentioned or list(columns)
+    types: dict[str, str] = {}
+    conflicts: set[str] = set()
+    for table in scope:
+        for col, spec in columns.get(table, {}).items():
+            ty = str(spec.get("type", "") if isinstance(spec, dict) else spec).upper()
+            key = col.upper()
+            if key in types and types[key] != ty:
+                conflicts.add(key)
+            else:
+                types[key] = ty
+    for key in conflicts:
+        types.pop(key, None)
+    return types
+
+
+_NUMERIC_TYPE_PARTS = ("INT", "DOUBLE", "FLOAT", "DECIMAL", "NUMERIC", "REAL", "HUGEINT")
+
+
+def _rewrite_like_on_numeric(query: str) -> tuple[str, list[str]]:
+    try:
+        import sqlglot
+        from sqlglot import exp
+    except Exception:
+        return query, []
+    try:
+        statements = sqlglot.parse(query, read="duckdb")
+    except Exception:
+        return query, []
+    if len(statements) != 1 or statements[0] is None:
+        return query, []
+    types = _column_types_for_query(query)
+    if not types:
+        return query, []
+    rewritten: list[str] = []
+    tree = statements[0]
+    for node in list(tree.find_all(exp.Like, exp.ILike)):
+        left = node.this
+        if not isinstance(left, exp.Column):
+            continue
+        if isinstance(left.parent, exp.Cast):
+            continue
+        key = (left.name or "").upper()
+        ty = types.get(key)
+        if not ty or not any(part in ty for part in _NUMERIC_TYPE_PARTS):
+            continue
+        cast = exp.Cast(this=left.copy(), to=exp.DataType.build("VARCHAR"))
+        node.this.replace(cast)
+        rewritten.append(left.name)
+    if not rewritten:
+        return query, []
+    return tree.sql(dialect="duckdb"), rewritten
+
+
 _TABLE_ERROR_RE = _re.compile(r"(?:no such table|table with name)\s*[:=]?\s*[`\"]?([A-Za-z0-9_]+)", _re.I)
 _COLUMN_ERROR_RE = _re.compile(r"(?:does not have a column|no such column|column)\s*(?:named\s+|called\s+)?[`\"]?([A-Za-z0-9_]+)", _re.I)
 def _error_suggestions(query: str, error: str) -> list[str]:
@@ -323,7 +384,11 @@ async def sql_exec(sql: str) -> dict[str, Any]:
     introspected = _introspection_result(query)
     if introspected is not None:
         return introspected
-    out = await rerun_sql(query)
+    rewritten_query, like_casts = _rewrite_like_on_numeric(query)
+    out = await rerun_sql(rewritten_query)
+    if not out.get("ok") and rewritten_query != query:
+        out = await rerun_sql(query)
+        like_casts = []
     if not out.get("ok"):
         err = str(out.get("error", ""))
         hint = _refusal_hint(query, err)
@@ -363,6 +428,7 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "empty_observation": len(rows) == 0,
         "result_type": "agent_sql_result",
         "model_projection": False,
+        "like_cast_rewrites": like_casts,
         "method": (
             "agent-written read-only SQL executed under the shared kernel rails: "
             "SELECT/WITH only, one statement, writes blocked, tables limited to "
