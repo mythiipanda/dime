@@ -170,7 +170,7 @@ def _json_safe(value, depth=0):
     return str(value)[:2000]
 
 
-def _table_hint(con, code):
+def _table_hint(con, code, error_text=""):
     if con is None:
         return "", ""
     try:
@@ -181,12 +181,27 @@ def _table_hint(con, code):
     hint = ", ".join(valid) if valid else "no silver tables available"
     col_hint = ""
     try:
-        for t in valid:
-            if re.search(r"\\b" + re.escape(t) + r"\\b", code, re.IGNORECASE):
-                cols = con.execute(f"PRAGMA table_info({t})").fetchall()
-                names = [str(c[1]) for c in cols if not str(c[1]).startswith("_")]
-                col_hint = f" Columns of {t}: " + ", ".join(names[:25])
-                break
+        import difflib
+        def mentioned(text):
+            return [t for t in valid if re.search(r"\\b" + re.escape(t) + r"\\b", text or "", re.IGNORECASE)]
+        tables = []
+        for t in mentioned(error_text) + mentioned(code):
+            if t not in tables:
+                tables.append(t)
+        missing = re.search(r'referenced column\\s+"?([A-Za-z_][\\w.]*)"?\\s+not found', error_text or "", re.IGNORECASE)
+        missing_name = missing.group(1).split(".")[-1] if missing else ""
+        sections = []
+        for t in tables[:2]:
+            cols = con.execute(f"PRAGMA table_info({t})").fetchall()
+            names = [str(c[1]) for c in cols if not str(c[1]).startswith("_")]
+            section = f"Columns of {t}: " + ", ".join(names[:35])
+            if missing_name:
+                by_lower = {name.lower(): name for name in names}
+                close = [by_lower[name] for name in difflib.get_close_matches(missing_name.lower(), sorted(by_lower), n=3, cutoff=0.55)]
+                if close:
+                    section += f"; closest to {missing_name}: " + ", ".join(f"{t}.{name}" for name in close)
+            sections.append(section)
+        col_hint = " ".join(" " + section for section in sections)
     except Exception:
         pass
     return col_hint, hint
@@ -352,7 +367,7 @@ def _run_one(code):
                         "`con` (con.execute(...)). Re-run without "
                         "duckdb.connect().")
         elif any(h in msg for h in hints):
-            col_hint, valid_hint = _table_hint(con, code)
+            col_hint, valid_hint = _table_hint(con, code, msg)
             recovery = f"Unknown table or column.{col_hint} Valid tables: {valid_hint}"
             if "sqlite_" in msg and re.search(r"\\bduckdb\\.connect\\s*\\(", code):
                 recovery = ("duckdb.connect with a relative or new file path "
