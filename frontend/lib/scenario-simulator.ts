@@ -19,10 +19,13 @@ export type TradeLegalityRow = {
 
 export type TradeLegalityResult = {
   ok?: boolean;
+  legal?: boolean;
+  issues?: string[];
   error?: string;
   reason?: string;
   rows?: TradeLegalityRow[];
-  meta?: { disclaimer?: string; salary_date?: string };
+  evaluation_scope?: string;
+  meta?: { disclaimer?: string; salary_date?: string; evaluation_date?: string | null };
 };
 
 export type SimulationStep = {
@@ -52,6 +55,7 @@ export type ScenarioSimulatorPayload = {
   season: string;
   moves: ScenarioMove[];
   groups?: MoveGroupsMap;
+  evaluation_date?: string;
   surface?: "scenario_simulator";
 };
 
@@ -66,6 +70,7 @@ export async function simulateScenario(payload: ScenarioSimulatorPayload): Promi
     if (!body || typeof body !== "object") return null;
     const candidate = body as ScenarioSimulation;
     if (candidate.ok !== true || !Array.isArray(candidate.steps)) return { ok: false, error: candidate.error ?? "scenario simulation failed", steps: [] };
+    if (candidate.steps.some(step => !step || typeof step !== "object" || Array.isArray(step))) return { ok: false, error: "scenario service returned malformed step results", steps: [] };
     return candidate;
   } catch {
     return null;
@@ -93,9 +98,10 @@ export function splitNames(value: string): string[] {
 export function validScenarioPayload(value: unknown): value is ScenarioSimulatorPayload {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
+  if (candidate.evaluation_date !== undefined && (typeof candidate.evaluation_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(candidate.evaluation_date))) return false;
   return typeof candidate.team === "string" && typeof candidate.season === "string" && Array.isArray(candidate.moves) && candidate.moves.every(move => !!move && typeof move === "object" && typeof (move as ScenarioMove).kind === "string");
 }
 
 export function thresholdDelta(payroll: number, threshold: number | null | undefined): number | null {
-  return typeof threshold === "number" ? threshold - payroll : null;
+  return Number.isFinite(payroll) && typeof threshold === "number" && Number.isFinite(threshold) ? threshold - payroll : null;
 }
