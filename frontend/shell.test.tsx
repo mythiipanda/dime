@@ -19,7 +19,7 @@ import { getClientId, getThreads } from "./lib/api";
 import { LibraryView } from "./components/shell/WorkspaceViews";
 
 test("navigation exposes only this port's destinations, with Tools grouped", () => {
-  assert.deepEqual(shellNavigation.map(item => item.label), ["Home", "Ask", "Workflows", "Boards", "Notebooks", "Library", "Data", "Trades", "Compare", "Draft", "Cap", "League cap", "Planner", "History", "Matchups", "Scout", "Awards"]);
+  assert.deepEqual(shellNavigation.map(item => item.label), ["Home", "Ask", "Workflows", "Boards", "Notebooks", "Library", "Data", "Trades", "Compare", "Draft", "Cap", "League cap", "Planner", "Scenarios", "History", "Matchups", "Scout", "Awards"]);
   assert.ok(shellNavigation.slice(7).every(item => "group" in item && item.group === "Tools"));
   for (const item of shellNavigation) assert.equal(parseShellTab(item.id), item.id);
   for (const invalid of [null, "explore", "lineups", "props", "invalid"]) assert.equal(parseShellTab(invalid), "chat");
@@ -31,6 +31,8 @@ test("navigation exposes only this port's destinations, with Tools grouped", () 
   const capUrl = shellUrl("http://localhost/?tab=history&team=BOS&player=Jayson+Tatum", "cap", "thread-1");
   assert.equal(capUrl.searchParams.get("team"), "BOS"); assert.equal(capUrl.searchParams.get("player"), null);
   assert.equal(shellUrl("http://localhost/?team=BOS", "planner", "thread-1").searchParams.get("team"), "BOS");
+  assert.equal(shellUrl("http://localhost/?object=obj-scenario", "scenarios", "thread-1").searchParams.get("object"), "obj-scenario");
+  assert.equal(shellUrl("http://localhost/?object=obj-scenario", "cap", "thread-1").searchParams.get("object"), null);
   const historyUrl = shellUrl("http://localhost/?tab=cap&team=BOS&player=Jayson+Tatum", "history", "thread-1");
   assert.equal(historyUrl.searchParams.get("player"), "Jayson Tatum"); assert.equal(historyUrl.searchParams.get("team"), null);
   assert.equal(shellUrl("http://localhost/?team=BOS&player=Jayson+Tatum", "chat", "thread-1").searchParams.get("team"), null);

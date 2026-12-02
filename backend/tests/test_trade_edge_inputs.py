@@ -208,3 +208,80 @@ def test_public_trade_legality_wrapper_exposes_and_forwards_edge_inputs(monkeypa
     assert result["ok"] is True
     assert captured[0]["player_trade_terms"] == "terms-json"
     assert captured[0]["cash_ledger"] == "ledger-json"
+
+
+def test_jan15_stricter_variant_for_new_team_signing(monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 180_000_000, [("Alpha One", 16_000_000)])
+          + _roster("MIA", 180_000_000, [("Beta Two", 16_000_000)]))
+    terms = ('[{"player":"Alpha One","signed_as_free_agent":true,'
+             '"signed_date":"2026-07-15","signed_with_prior_team":false}]')
+    dec16 = get_trade_legality.invoke({
+        "legs": _balanced_legs(), "player_trade_terms": terms,
+        "season": "2026-27", "evaluation_date": "2026-12-16"})
+    assert dec16["ok"] is True
+    assert dec16["legal"] is False
+    assert any("January 15" in issue for issue in dec16["issues"])
+    jan15 = get_trade_legality.invoke({
+        "legs": _balanced_legs(), "player_trade_terms": terms,
+        "season": "2026-27", "evaluation_date": "2027-01-15"})
+    assert jan15["legal"] is True, jan15["issues"]
+
+
+def test_raise_over_20_percent_triggers_jan15_and_prior_team_resign_stays_dec15(monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 180_000_000, [("Alpha One", 16_000_000)])
+          + _roster("MIA", 180_000_000, [("Beta Two", 16_000_000)]))
+    raise_terms = ('[{"player":"Alpha One","signed_as_free_agent":true,'
+                   '"signed_date":"2026-07-01","signed_with_prior_team":true,'
+                   '"raise_over_20_percent":true}]')
+    dec20 = get_trade_legality.invoke({
+        "legs": _balanced_legs(), "player_trade_terms": raise_terms,
+        "season": "2026-27", "evaluation_date": "2026-12-20"})
+    assert dec20["legal"] is False
+    assert any("January 15" in issue for issue in dec20["issues"])
+    resign_terms = ('[{"player":"Alpha One","signed_as_free_agent":true,'
+                    '"signed_date":"2026-07-01","signed_with_prior_team":true,'
+                    '"raise_over_20_percent":false}]')
+    dec16 = get_trade_legality.invoke({
+        "legs": _balanced_legs(), "player_trade_terms": resign_terms,
+        "season": "2026-27", "evaluation_date": "2026-12-16"})
+    assert dec16["legal"] is True, dec16["issues"]
+
+
+def test_trade_deadline_proviso_waives_two_month_aggregation(monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 180_000_000, [("Alpha One", 8_000_000), ("Alpha Two", 8_000_000)])
+          + _roster("MIA", 180_000_000, [("Beta Two", 20_000_000)]))
+    legs = ('[{"from":"BOS","to":"MIA","players":"Alpha One, Alpha Two"},'
+            '{"from":"MIA","to":"BOS","players":"Beta Two"}]')
+    terms = '[{"player":"Alpha One","acquired_via_exception":true,"acquired_date":"2026-11-20"}]'
+    plain = get_trade_legality.invoke({
+        "legs": legs, "player_trade_terms": terms,
+        "season": "2026-27", "evaluation_date": "2027-01-19"})
+    assert plain["legal"] is False
+    deadline = get_trade_legality.invoke({
+        "legs": legs, "player_trade_terms": terms,
+        "season": "2026-27", "evaluation_date": "2027-01-19",
+        "trade_deadline_date": "2027-01-19"})
+    assert deadline["ok"] is True
+    assert not any("two-month" in issue for issue in deadline["issues"])
+
+
+def test_trade_deadline_date_validation_rejects_garbage(monkeypatch, tmp_path):
+    from shared.tools import get_trade_legality
+
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 180_000_000, [("Alpha One", 16_000_000)])
+          + _roster("MIA", 180_000_000, [("Beta Two", 16_000_000)]))
+    bad = get_trade_legality.invoke({
+        "legs": _balanced_legs(), "season": "2026-27",
+        "evaluation_date": "2027-01-19", "trade_deadline_date": "not-a-date"})
+    assert bad["ok"] is False
+    assert "trade_deadline_date" in bad.get("error", "")

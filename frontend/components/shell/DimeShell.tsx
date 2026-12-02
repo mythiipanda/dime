@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Award, BookOpen, ClipboardList, Columns3, Database, Home, Menu, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange, Scale } from "lucide-react";
+import { Award, BookOpen, ClipboardList, Columns3, Database, Home, Menu, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange, Scale, ListOrdered } from "lucide-react";
 import { SidebarNav } from "../ds/SidebarNav";
 import { Skeleton } from "../ds/Skeleton";
 import DimeCommandPalette, { type PaletteEntry } from "../site/DimeCommandPalette";
@@ -16,7 +16,7 @@ import { replayName } from "../../lib/replay";
 import { createWorkflowDraft, saveWorkflowDraft } from "../../lib/workflow-drafts";
 
 export { parseShellTab, shellNavigation } from "../../lib/shell-navigation";
-const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, league: Scale, planner: CalendarRange, history: History, awards: Award };
+const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, league: Scale, planner: CalendarRange, scenarios: ListOrdered, history: History, awards: Award };
 
 function RouteLoading() {
   return <div className="workspace-page" role="status" aria-label="Loading view">
@@ -54,6 +54,7 @@ const ScoutView = dynamic(() => import("../dime/views/ScoutView"), { loading: To
 const CapSheetView = dynamic(() => import("../dime/views/CapSheetView"), { loading: ToolRouteLoading });
 const LeagueCapView = dynamic(() => import("../dime/views/LeagueCapView"), { loading: ToolRouteLoading });
 const PlannerView = dynamic(() => import("../dime/views/PlannerView"), { loading: ToolRouteLoading });
+const ScenarioSimulatorView = dynamic(() => import("../dime/views/ScenarioSimulatorView"), { loading: ToolRouteLoading });
 const HistoryView = dynamic(() => import("../dime/views/HistoryView"), { loading: ToolRouteLoading });
 const AwardsView = dynamic(() => import("../dime/views/AwardsView"), { loading: ToolRouteLoading });
 
@@ -72,6 +73,7 @@ const viewLoaders: Partial<Record<ShellTab, () => Promise<unknown>>> = {
   cap: () => import("../dime/views/CapSheetView"),
   league: () => import("../dime/views/LeagueCapView"),
   planner: () => import("../dime/views/PlannerView"),
+  scenarios: () => import("../dime/views/ScenarioSimulatorView"),
   history: () => import("../dime/views/HistoryView"),
   awards: () => import("../dime/views/AwardsView"),
 };
@@ -290,6 +292,7 @@ export function DimeShell() {
         {tab === "cap" && <div className="tools-view"><CapSheetView key={viewKey} onAsk={askBoard}  seed={capSeed} /></div>}
         {tab === "league" && <div className="tools-view"><LeagueCapView key={viewKey} /></div>}
         {tab === "planner" && <div className="tools-view"><PlannerView /></div>}
+        {tab === "scenarios" && <div className="tools-view"><ScenarioSimulatorView key={viewKey} /></div>}
         {tab === "history" && <div className="tools-view"><HistoryView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "awards" && <div className="tools-view"><AwardsView onAsk={askBoard} /></div>}
       </div>

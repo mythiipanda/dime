@@ -18,7 +18,8 @@ export function ForkButton({ readToken, kind, payload }: {
     try {
       const forked = await forkObject({ read_token: readToken });
       if (kind === "cap_scenario") {
-        landCapFork(forked.object_id, payload as never);
+        if (payload.surface === "scenario_simulator") window.location.href = `/?tab=scenarios&object=${encodeURIComponent(forked.object_id)}`;
+        else landCapFork(forked.object_id, payload as never);
       } else if (kind === "report") {
         window.location.href = `/compose?id=${encodeURIComponent(forked.object_id)}`;
       } else if (kind === "ranked_board") {
