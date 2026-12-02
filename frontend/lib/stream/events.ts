@@ -1,4 +1,5 @@
 import { postChatStream } from "../api";
+import { failureKindFromMessage } from "./labels";
 import { asResolvedArtifacts, deriveArtifacts } from "./artifacts";
 import {
   failureCopy,
@@ -288,7 +289,7 @@ export function streamDimeChat(
       onError: (message) => {
         if (settled) return;
         settled = true;
-        stream.fail("connection", message);
+        stream.fail(failureKindFromMessage(message), message);
         stream.finish();
         callbacks.onError(stream.snapshot(), message);
       },

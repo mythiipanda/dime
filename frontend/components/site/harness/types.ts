@@ -1,4 +1,5 @@
 import type { DimeArtifact, StreamSnapshot, ThinkingRow, ToolState, VerificationCarry } from "@/lib/dime-stream";
+import { failureKindFromMessage } from "@/lib/stream/labels";
 
 export type Tab = { id: string; label: string };
 
@@ -42,7 +43,7 @@ export function assistantMessageFromSnapshot(
   message: string,
   stopped = snap.halted === true,
 ): Extract<ChatMsg, { role: "assistant" }> {
-  const failure = snap.failed ?? (message ? { kind: "connection", message } : null);
+  const failure = snap.failed ?? (message ? { kind: failureKindFromMessage(message), message } : null);
   return {
     role: "assistant",
     text: failure && processOnlyNarration(snap.text) ? "" : snap.text,
