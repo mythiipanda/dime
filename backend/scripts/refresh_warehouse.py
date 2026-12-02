@@ -2780,6 +2780,15 @@ def main(argv: list[str] | None = None) -> int:
         n_lu = normalize_lineups_src(str(warehouse))
         if n_lu:
             print(f"  lineups provenance migration labeled {n_lu} legacy rows")
+        from repair_lineups_measure_merge import repair as repair_lineups_mm
+        import duckdb as _ddb
+        _con = _ddb.connect(str(warehouse))
+        try:
+            lu_mm = repair_lineups_mm(_con)
+        finally:
+            _con.close()
+        if lu_mm.get("merged_rows"):
+            print(f"  lineups measure-merge repair: {lu_mm}")
         from retag_hist_pbp_seasons import retag as retag_hist_pbp
         retag_out = retag_hist_pbp(str(warehouse))
         if retag_out["retagged"] or retag_out["deduped"]:
