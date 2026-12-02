@@ -53,6 +53,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .prompt-setup-copy strong { color: var(--ink); font-weight: 700; }
 .prompt-setup-copy code { color: var(--ink); font-family: inherit; font-weight: 700; }
 .prompt-setup-action { flex-shrink: 0; color: var(--accent-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 540px) { .prompt-setup { flex-direction: column; align-items: flex-start; gap: 8px; } }
 .composer-shell { padding: 12px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); transition: border-color 150ms var(--ease-out-strong), background-color 150ms var(--ease-out-strong); }
 .composer-shell:focus-within { border-color: var(--accent-ink); }
 .composer-input { display: block; width: 100%; min-height: 44px; max-height: 180px; resize: none; border: 0; outline: none; background: transparent; color: var(--ink); font-size: var(--type-ui); line-height: 1.55; caret-color: var(--accent-ink); }
