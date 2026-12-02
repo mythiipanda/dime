@@ -48,18 +48,18 @@ def db(tmp_path):
 
 def test_parse_detail_extracts_name_and_kind():
     assert parse_detail("Charlotte Hornets re-signed forward Brandon Miller to a Rookie Scale Extension.") == ("Brandon Miller", "Rookie Scale")
-    assert parse_detail("Los Angeles Lakers re-signed center Vet Player to a Veteran Extension.") == ("Vet Player", "Veteran")
+    assert parse_detail("Los Angeles Lakers re-signed center Vet Player to a Veteran Extension.") is None
     assert parse_detail("Team re-signed guard-forward Two Way to a Rookie Scale Extension.") == ("Two Way", "Rookie Scale")
     assert parse_detail("Los Angeles Lakers signed guard Plain Signing.") is None
 
 
 def test_seed_extracts_extension_rows_only(db):
     out = seed(str(db), "2026-27")
-    assert out["rows"] == 3
+    assert out["rows"] == 2
     con = duckdb.connect(str(db), read_only=True)
     rows = con.execute("SELECT player_name, extension_type FROM silver_rookie_extensions ORDER BY 1").fetchall()
     con.close()
-    assert rows == [("Brandin Podziemski", "Rookie Scale"), ("Brandon Miller", "Rookie Scale"), ("Vet Player", "Veteran")]
+    assert rows == [("Brandin Podziemski", "Rookie Scale"), ("Brandon Miller", "Rookie Scale")]
 
 
 def test_provenance_detail_carried_verbatim(db):
@@ -89,7 +89,7 @@ def test_seed_idempotent(db):
     con = duckdb.connect(str(db), read_only=True)
     n = con.execute("SELECT COUNT(*) FROM silver_rookie_extensions").fetchone()[0]
     con.close()
-    assert n == 3
+    assert n == 2
 
 
 def test_extension_types_limited_to_known_classes(db):
@@ -97,4 +97,4 @@ def test_extension_types_limited_to_known_classes(db):
     con = duckdb.connect(str(db), read_only=True)
     kinds = {r[0] for r in con.execute("SELECT DISTINCT extension_type FROM silver_rookie_extensions").fetchall()}
     con.close()
-    assert kinds <= {"Rookie Scale", "Veteran"}
+    assert kinds == {"Rookie Scale"}

@@ -11,7 +11,7 @@ import duckdb
 TABLE = "silver_rookie_extensions"
 DETAIL_RE = re.compile(
     r"re-signed\s+(?:(?:forward|center|guard)(?:-(?:forward|center|guard))?\s+)?"
-    r"(?P<name>.+?)\s+to a\s+(?P<kind>Rookie Scale|Veteran) Extension",
+    r"(?P<name>.+?)\s+to a\s+(?P<kind>Rookie Scale) Extension",
     re.IGNORECASE)
 SALARY_COLS = ["SALARY_2025_26", "SALARY_2026_27", "SALARY_2027_28", "SALARY_2028_29"]
 OPTION_COLS = ["OPTION_2025_26", "OPTION_2026_27", "OPTION_2027_28", "OPTION_2028_29"]
