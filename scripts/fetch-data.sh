@@ -10,12 +10,12 @@ base="https://huggingface.co/datasets/${DATASET}/resolve/${REVISION}"
 hf_curl() {
   if [ -n "${HF_TOKEN:-}" ]; then
     curl -fL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" "$@" || {
-      echo "fetch-data: download failed. If this was a 401/403, your HF_TOKEN is missing or lacks read access to ${DATASET}." >&2
+      echo "fetch-data: download failed (401/403). Beta access is invite-only — use the Hugging Face read token issued with your invite. If yours is missing or expired, request a new one from the project maintainer." >&2
       exit 1
     }
   else
     curl -fL --retry 3 "$@" || {
-      echo "fetch-data: download failed. ${DATASET} is private — export HF_TOKEN with a read-access token first (see README Quickstart)." >&2
+      echo "fetch-data: download failed. ${DATASET} is private and beta access is invite-only — export HF_TOKEN with the read token issued with your invite (see README Quickstart)." >&2
       exit 1
     }
   fi
