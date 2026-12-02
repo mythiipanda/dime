@@ -202,6 +202,14 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
   },
 };
 
+export function failureKindFromMessage(message: string): string {
+  if (/^too many requests/i.test(message)) return "rate_limited";
+  if (/taking longer than the live window/i.test(message)) return "timeout";
+  if (/^chat failed with status 5/i.test(message)) return "provider_error";
+  if (/^chat failed with status/i.test(message)) return "startup";
+  return "connection";
+}
+
 export function failureCopy(kind: string): { title: string; body: string } {
   return (
     FAILURE_COPY[kind] ?? {
