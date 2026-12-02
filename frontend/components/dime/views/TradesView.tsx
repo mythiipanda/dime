@@ -191,7 +191,7 @@ export function parsePickId(id: string): Record<string, unknown> {
 }
 
 const chipButton =
-  "h-7 shrink-0 rounded-[7px] border border-line bg-surface px-2 text-meta text-ink-2 hover:bg-hover disabled:opacity-40";
+  "h-7 shrink-0 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2 hover:bg-hover disabled:opacity-40";
 const playerButton =
   "w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left text-meta hover:bg-hover";
 
@@ -931,7 +931,7 @@ export default function TradesView({
     const roster = assets[abbr];
     return (
       <div
-        className={`min-h-[52px] rounded-[8px] border border-dashed px-2 py-1.5 transition-colors ${
+        className={`min-h-[52px] rounded-xl border border-dashed px-2 py-1.5 transition-colors ${
           dragOver === side ? "border-accent bg-field" : "border-line"
         }`}
         onDragOver={(event) => {
@@ -1008,7 +1008,7 @@ export default function TradesView({
               id={`trade-team-${side}`}
               value={abbr}
               onChange={(event) => setTeamAt(side, event.target.value)}
-              className="h-7 rounded-[7px] border border-line bg-surface px-2 text-meta text-ink"
+              className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
               aria-label={`Team ${side + 1}`}
             >
               {nbaTeams.map((team) => (
@@ -1019,7 +1019,7 @@ export default function TradesView({
             </select>
             {teams.length > 2 && (
               <button
-                className="h-7 rounded-[7px] border border-line px-1.5 text-meta text-ink-3 hover:bg-hover"
+                className="h-7 rounded-full border border-line px-2.5 text-meta text-ink-3 hover:bg-hover"
                 onClick={() => removeTeam(side)}
                 title="Remove team"
               >
@@ -1140,7 +1140,7 @@ export default function TradesView({
             </div>
             <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
             {payroll.tpeCreation && (
-              <div className="mt-1 rounded-[6px] border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
+              <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
                 <span className=" text-meta tracking-wider text-accent">
                   trade exception
                 </span>{" "}
@@ -1204,7 +1204,7 @@ export default function TradesView({
               </div>
             )}
             {leg.tpe_creation && (
-              <div className="mt-1 rounded-[6px] border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
+              <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
                 <span className=" text-meta tracking-wider text-accent">
                   trade exception
                 </span>{" "}
@@ -1293,7 +1293,7 @@ export default function TradesView({
                 >
                   <input
                     autoFocus
-                    className="h-6 w-20 rounded-[6px] border border-line bg-field px-1.5 text-meta text-ink"
+                    className="h-6 w-20 rounded-full border border-line bg-field px-1.5 text-meta text-ink"
                     placeholder="0.0"
                     value={manualEntry.amount}
                     onChange={(event) =>
@@ -1339,7 +1339,7 @@ export default function TradesView({
         )}
         {(leg || check.state === "ok") && (
           <button
-            className="w-full rounded-[7px] border border-line bg-surface px-3 py-1.5 text-left text-meta text-ink-2 shadow-hairline hover:bg-field"
+            className="w-full rounded-full border border-line bg-surface px-3.5 py-1.5 text-left text-meta text-ink-2 shadow-hairline hover:bg-field"
             onClick={() => sendToCapSheet(side)}
           >
             Send {abbr} to the working scenario → cap sheet & planner
@@ -1366,7 +1366,7 @@ export default function TradesView({
       <div className="space-y-1">
         {needs > 0 && !active && (
           <button
-            className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
+            className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover"
             onClick={() => suggestFillers(side)}
           >
             Side {teams[side]} needs ${(needs / 1_000_000).toFixed(1)}M more
@@ -1387,7 +1387,7 @@ export default function TradesView({
           fillers.rows.map((row, index) => (
             <div
               key={index}
-              className="flex items-center justify-between gap-2 rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-meta"
+              className="flex items-center justify-between gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-meta"
             >
             <span className="min-w-0 truncate">
               <span className="text-ink">{row.players}</span>
@@ -1397,7 +1397,7 @@ export default function TradesView({
                 </span>
             </span>
             <button
-              className="h-6 shrink-0 rounded-[6px] border border-line px-2 text-meta text-ink-2 hover:bg-hover"
+              className="h-6 shrink-0 rounded-full border border-line px-2.5 text-meta text-ink-2 hover:bg-hover"
                 onClick={() =>
                   row.players
                     .split(",")
@@ -1429,7 +1429,7 @@ export default function TradesView({
         <div className="flex flex-wrap items-center gap-1.5">
           {teams.length < 4 && (
             <button
-              className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
+              className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover"
               onClick={addTeam}
             >
               Add team
@@ -1448,14 +1448,14 @@ export default function TradesView({
             </>
           )}
           <button
-            className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
+            className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover"
             onClick={loadScenario}
           >
             Load saved
           </button>
           {onAsk && (
             <button
-              className="h-7 rounded-[7px] border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover disabled:opacity-40"
+              className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover disabled:opacity-40"
               disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(), tradeContext())}
             >
@@ -1546,7 +1546,7 @@ export default function TradesView({
         )}
         {verdictDrift && snapshot && (
           <div
-            className="mt-1 rounded-[7px] border border-line px-2 py-1 text-meta text-ink-2"
+            className="mt-1 rounded-lg border border-line px-2 py-1 text-meta text-ink-2"
             role="status"
           >
             Verdict changed since this scenario was pinned: was{" "}
