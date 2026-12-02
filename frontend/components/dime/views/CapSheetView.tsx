@@ -1063,7 +1063,7 @@ export default function CapSheetView({
                             {clickable ? (
                               <button
                                 type="button"
-                                className="block min-h-10 w-full cursor-pointer px-2 py-2 text-right tabular-nums transition-colors hover:bg-field"
+                                className="block min-h-11 w-full cursor-pointer px-2 py-2 text-right tabular-nums transition-colors hover:bg-field"
                                 title={`${year.option} option: select to mark ${declined ? "exercised" : "declined"} in the scenario`}
                                 aria-pressed={declined}
                                 onClick={() =>

@@ -33,6 +33,8 @@ export default function DimeCommandPalette({
   onEntity,
   boards,
   onOpenBoard,
+  notebooks,
+  onOpenNotebook,
 }: {
   open: boolean;
   entries: PaletteEntry[];
@@ -40,6 +42,8 @@ export default function DimeCommandPalette({
   onEntity?: (kind: EntityKind, hit: EntityHit) => void;
   boards?: { id: string; title: string; updated_at?: string }[];
   onOpenBoard?: (id: string) => void;
+  notebooks?: { id: string; title: string; updated_at?: string }[];
+  onOpenNotebook?: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -105,7 +109,12 @@ export default function DimeCommandPalette({
         detail: "Saved board",
         run: () => onOpenBoard?.(board.id),
       }));
-    if (!onEntity || query.trim().length < 2) return [...matchingBoards, ...staticResults];
+    const matchingNotebooks = (notebooks ?? [])
+      .filter((notebook) => fuzzy(notebook.title, query))
+      .sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""))
+      .slice(0, query.trim() ? 5 : 3)
+      .map((notebook) => ({ id: `notebook-${notebook.id}`, label: notebook.title, kind: "view" as const, group: query.trim() ? "Notebooks" : "Recent notebooks", detail: "Saved notebook", run: () => onOpenNotebook?.(notebook.id) }));
+    if (!onEntity || query.trim().length < 2) return [...matchingBoards, ...matchingNotebooks, ...staticResults];
     const players = entities.players.map((hit) => ({
       id: `player-${hit.id}`,
       label: hit.name,
@@ -122,8 +131,8 @@ export default function DimeCommandPalette({
       detail: "Cap sheet",
       run: () => onEntity("team", hit),
     }));
-    return [...players, ...teams, ...matchingBoards, ...staticResults];
-  }, [entries, entities, onEntity, query, boards, onOpenBoard]);
+    return [...players, ...teams, ...matchingBoards, ...matchingNotebooks, ...staticResults];
+  }, [entries, entities, onEntity, query, boards, notebooks, onOpenBoard, onOpenNotebook]);
 
   useEffect(() => {
     setActive(0);

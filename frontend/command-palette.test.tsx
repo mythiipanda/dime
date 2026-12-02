@@ -42,3 +42,30 @@ test("command palette resolves players asynchronously and keyboard-selects the a
     dom.window.close();
   }
 });
+
+test("command palette lists recent notebooks and keyboard-selects the deep link", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=chat", pretendToBeVisual: true });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), MutationObserver: dom.window.MutationObserver, Event: dom.window.Event, CustomEvent: dom.window.CustomEvent, KeyboardEvent: dom.window.KeyboardEvent, MouseEvent: dom.window.MouseEvent, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: dom.window.navigator });
+  dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+  const { default: DimeCommandPalette } = await import("./components/site/DimeCommandPalette");
+  const root = createRoot(dom.window.document.getElementById("root")!);
+  let opened: string | null = null;
+  try {
+    await act(async () => root.render(<DimeCommandPalette open entries={[]} onClose={() => {}} notebooks={[{ id: "nb-1", title: "Cap space deep dive", updated_at: "2026-12-02T00:00:00Z" }, { id: "nb-2", title: "Rotation study", updated_at: "2026-12-01T00:00:00Z" }]} onOpenNotebook={id => { opened = id; }} />));
+    assert.match(dom.window.document.body.textContent!, /Recent notebooks/);
+    const options = [...dom.window.document.querySelectorAll("[role=option]")];
+    const notebookOption = options.findIndex(option => option.textContent?.includes("Cap space deep dive"));
+    assert.ok(notebookOption >= 0, "notebook option rendered");
+    const input = dom.window.document.querySelector("input")!;
+    await act(async () => {
+      input.focus();
+      for (let i = 0; i < notebookOption; i++) input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    assert.equal(opened, "nb-1");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
