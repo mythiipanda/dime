@@ -111,6 +111,38 @@ The manifest step is required. Without
 `DIME_EXPECTED_ASSET_MANIFEST`, the server exits at startup
 with a startup configuration failure.
 
+### What a fresh install needs (measured 2026-12-02, clean clone, Linux)
+
+Verified end-to-end from a fresh `git clone` with no inherited
+caches: the documented path above works as written and produces a
+real cited answer.
+
+| Requirement | Detail |
+| --- | --- |
+| `HF_TOKEN` | Read access to the private `mythiix/dime-warehouse` dataset. Without it `fetch-data.sh` fails with a 401. The warehouse download is **1.54 GB** (checksum-verified on fetch). |
+| One chat provider key | Chat answers need at least one configured model. **`NVIDIA_NIM_API_KEY` works out of the box** — a free NVIDIA NIM key enables five models with `minimax-m3.1-flash` as the default, no other configuration needed. `GEMINI`, `MISTRAL`, `OPENROUTER`, `INCEPTION`, `REFLECTION` and `TYPESAFE` keys are also read from `.env` (see `.env.example`). |
+| Node | 22.19+ per the prerequisites; verified working on Node 24.22. |
+| Python / uv | Python 3.12 with `uv` for the virtualenv. Cold-cache `uv venv` + `uv pip install` takes ~25 s. |
+| Disk | Budget ~4 GB: warehouse 1.54 GB, backend+frontend `node_modules`, the Python venv. |
+| OS | Verified on Linux. macOS is expected to work the same way; nothing in the install path is Linux-specific. |
+
+What happens with **no provider keys**: the server boots healthy
+(`/api/health` 200) and every warehouse surface — trades, cap sheet,
+draft board, notebooks, data explorer — works fully, but zero models
+are available, so the Ask surface shows its honest "No models are
+configured" empty state instead of answers.
+
+Measured timings on a clean install: warehouse fetch ~90 s,
+analyst `npm ci` + build ~8 s (warm npm cache; expect 1–2 min cold),
+frontend `npm install` ~6 s warm, manifest generation ~10 s,
+backend boot-to-healthy ~15 s, frontend dev server ~15 s. Serial
+time from clone to a running app is roughly 3–5 minutes dominated
+by the warehouse download. Time to first answer once running:
+first streaming activity ~3 s after submitting "What are the
+Thunder's four factors this season?", a complete multi-tool cited
+answer in about two minutes on the free NVIDIA flash lane (larger
+models answer faster or slower depending on the provider).
+
 Frontend:
 
 ```bash
