@@ -55,7 +55,7 @@ function Section({ title, cite, pin, children, wide }: { title: string; cite?: P
   return (
     <section className={`flex min-w-0 flex-col rounded-xl bg-surface p-5 ${wide ? "sm:col-span-2" : ""}`}>
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className=" text-meta uppercase tracking-wider text-ink-3">{title}</h3>
+        <h3 className=" text-meta tracking-wider text-ink-3">{title}</h3>
         {pin && <PinButton artifact={pin} />}
       </div>
       <div className="min-h-12 flex-1">{children}</div>

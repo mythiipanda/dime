@@ -65,8 +65,8 @@ function Board({ board }: { board: AwardBoard }) {
       <div className=" overflow-hidden rounded-card bg-surface shadow-hairline">
         <div className="flex items-center gap-3 px-4 py-1.5">
           <span className="w-5 shrink-0" />
-          <span className="min-w-0 flex-1 text-meta uppercase tracking-wide text-ink-3">player</span>
-          <span className="shrink-0 text-meta uppercase tracking-wide text-ink-3">score</span>
+          <span className="min-w-0 flex-1 text-meta tracking-wide text-ink-3">player</span>
+          <span className="shrink-0 text-meta tracking-wide text-ink-3">score</span>
         </div>
         {board.candidates.map((c) => (
           <div key={c.player} className={`px-4 py-3 ${c.rank === 1 ? "bg-field/40" : ""}`}>
@@ -156,7 +156,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
         <span className="text-ui font-bold text-ink">
           Awards
           {data?.season && (
-            <span className="ml-2 whitespace-nowrap rounded-md border border-line px-2 py-0.5 align-middle text-meta font-normal uppercase tracking-wide text-ink-3">
+            <span className="ml-2 whitespace-nowrap rounded-md border border-line px-2 py-0.5 align-middle text-meta font-normal tracking-wide text-ink-3">
               {data.season}
             </span>
           )}
