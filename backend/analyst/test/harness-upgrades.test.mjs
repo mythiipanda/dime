@@ -596,8 +596,8 @@ test("canonicalArgsKey normalizes nested key order and wrapBridgeTools short-cir
     assert.equal(toolResults[1].status, "ok");
     assert.equal(toolResults[2].status, "fail");
     assert.match(toolResults[1].result, /reused result of src-exec-1/);
-    assert.match(toolResults[2].error, /STOP re-issuing this query/);
-    assert.match(toolResults[2].error, /src-exec-1/);
+    assert.match(toolResults[2].error, /^This exact call already ran/);
+    assert.ok(!/STOP re-issuing|submit_answer|src-exec-1/.test(toolResults[2].error), "SSE error carries user copy, not model instructions or internal refs");
 
     const loopSource = events.find(
       (e) => e.type === "source" && /^loop_\d+_sql_exec$/.test(e.record.ref)
@@ -871,7 +871,8 @@ test("wrapBridgeTools terminates the run on the 4th blocked repeat of a failing 
     assert.equal(toolResults.length, 5);
     for (const result of toolResults)
       assert.equal(result.status, "fail");
-    assert.match(toolResults[4].error, /Run stopped: sql_exec called 5 times/);
+    assert.match(toolResults[4].error, /^Run stopped: /);
+    assert.ok(!/called 5 times|re-issuing|submit_answer/.test(toolResults[4].error), "SSE error carries user copy, not model instructions");
     const pivotSource = events.find(
       (e) => e.type === "source" && e.record.ref === "loop_2_sql_exec"
     );
@@ -1810,8 +1811,10 @@ test("wrapBridgeTools warns at the call ceiling then stops the run at the churn 
     assert.equal(toolResults[0].status, "ok");
     assert.equal(toolResults[1].status, "ok");
     assert.equal(toolResults[3].status, "ok");
-    assert.match(toolResults[2].error, /High tool-call count/);
-    assert.match(toolResults[4].error, /Run stopped: 5 tool calls.*churn ceiling/);
+    assert.match(toolResults[2].error, /^Paused: this run reached its data-pull limit/);
+    assert.ok(!/submit_answer|High tool-call count/.test(toolResults[2].error), "SSE error carries user copy, not model instructions");
+    assert.match(toolResults[4].error, /^Run stopped: too many data pulls without converging/);
+    assert.ok(!/churn ceiling|submit_answer|tool calls/.test(toolResults[4].error), "SSE error carries user copy, not model instructions");
     const warnSource = events.find(
       (e) => e.type === "source" && e.record.ref === "call_ceiling_3_sql_exec"
     );

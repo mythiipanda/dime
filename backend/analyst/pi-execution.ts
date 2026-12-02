@@ -1286,7 +1286,7 @@ function wrapBridgeTools(
                 const { record, payload } = buildCallCeilingStopRecord(tool.name, callId, tracker.toolCalls);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("gate"), ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling_stop"), ...(traceResults ? tracedResult(payload) : {}) });
                 stopRun(payload.error);
                 return sourceResult(record);
             }
@@ -1294,14 +1294,14 @@ function wrapBridgeTools(
                 const { record, payload } = buildCallCeilingRecord(tool.name, callId, tracker.toolCalls);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling_stop"), ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             if (tripped.has(tool.name)) {
                 const { record, payload } = buildBreakerRecord(tool.name, callId, failStreaks.get(tool.name) ?? 0, lastErrors.get(tool.name)?.error);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling"), ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             const key = loopArgsKey(tool.name, args[1]);
