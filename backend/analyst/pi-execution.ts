@@ -1142,6 +1142,7 @@ export function createFanoutGuard() {
     };
 }
 const SQL_STEER_SKIP_TOOLS = new Set(["sql_exec", "run_python", "web_search", "web_fetch", "warehouse_schema", "get_warehouse_freshness", "load_skill", "run_status"]);
+const CBA_ORACLE_TOOLS = new Set(["get_trade_check", "get_trade_legality", "get_cap_ledger", "get_cap_scenario", "get_fa_plan", "validate_signing", "get_signing_check"]);
 const DATA_PULL_TOOLS = new Set(["sql_exec", "run_python"]);
 const DATA_PULL_SYNTH_AT = 12;
 
@@ -1238,6 +1239,14 @@ function wrapBridgeTools(
         if (namedToolSteered.has(tool.name) || SQL_STEER_SKIP_TOOLS.has(tool.name))
             return false;
         namedToolSteered.add(tool.name);
+        if (CBA_ORACLE_TOOLS.has(tool.name)) {
+            const argsText = toolArgs && typeof toolArgs === "object" ? JSON.stringify(toolArgs).slice(0, 400) : "";
+            domain.named_tool_steer = `${tool.name} is the oracle for this question — the answer is computed by CBA rules, and no warehouse table carries the legality verdict or matching math. Do not pivot to sql_exec over silver_hist_player_seasons, silver_hist_team_seasons or the draft tables: they cannot answer this class. Recover the oracle path instead: (1) the failure above names the rejected argument or key — correct only that, keeping every other argument identical; (2) exact player names, team abbreviations, salary amounts and the legs/cash/tpe/sign_and_trade JSON shapes are in this tool's schema — re-read the schema, fix the argument shape, and call ${tool.name} again (or its sibling: get_trade_check for a two-team deal, get_trade_legality when picks/cash/TPE/sign-and-trade enter, get_cap_ledger for payroll state, get_cap_scenario for hypothetical payroll, get_fa_plan for offseason planning); (3) if a player name is uncertain, resolve it once with sql_exec over silver_salaries or silver_rosters, then retry the oracle with the exact warehouse spelling. The arguments you passed: ${argsText}`;
+            result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
+            emit({ type: "tool_call", name: "named_tool_sql_steer", args: { tool: tool.name, reason, fallback: false, family: "cba_oracle" } });
+            emit({ type: "tool_result", name: "named_tool_sql_steer", status: "ok" });
+            return true;
+        }
         domain.named_tool_steer = reason === "failed"
             ? `${tool.name} failed for this ask. The warehouse usually covers this class directly: run sql_exec over silver_hist_player_seasons (per-player season rows — _season, player_name, team_abbreviation, age, gp, min, pts/reb/ast/stl/blk/tov per game, fg3_pct, ts_pct, usg_pct, off/def/net_rating, pie), silver_hist_team_seasons (team rows with *_rank league ranks), or the draft tables silver_draft_boards, silver_draft_value_curve, silver_future_picks and silver_hist_draft for prospect/pick asks — applying the stated season and pool filter. Scouting, percentile, comp, fit and draft-board asks resolve there instead of through this named tool.`
             : `${tool.name} returned no rows for this ask — a coverage gap, not necessarily an empty answer. The warehouse usually covers this class directly: run sql_exec over silver_hist_player_seasons (per-player season rows — _season, player_name, team_abbreviation, age, gp, min, pts/reb/ast/stl/blk/tov per game, fg3_pct, ts_pct, usg_pct, off/def/net_rating, pie), silver_hist_team_seasons (team rows with *_rank league ranks), or the draft tables silver_draft_boards, silver_draft_value_curve, silver_future_picks and silver_hist_draft for prospect/pick asks — applying the stated season and pool filter.`;
