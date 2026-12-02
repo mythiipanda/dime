@@ -23,6 +23,10 @@ type MoveType = "trade" | "signing" | "extension" | "waive";
 type SaveState = "idle" | "saving" | "saved" | "error";
 type ShareState = { phase: "idle" } | { phase: "working" } | { phase: "ready"; link: string; copied: boolean } | { phase: "error" };
 
+function realignPartnerForTeam(current: string, team: string): string {
+  return current === team ? TEAMS.find(code => code !== team)! : current;
+}
+
 function describeMove(move: ScenarioMove): string {
   if (move.kind === "extend") return `extend ${move.player ?? "player"} · ${move.years ?? 1}yr from ${formatMoney(move.first_year_amount ?? 0)}`;
   if (move.kind === "signing") return `sign ${move.player ?? "free agent"} · ${formatMoney(move.amount ?? 0)} · ${String(move.exception ?? "cap room").replace(/_/g, " ")}`;
@@ -46,7 +50,7 @@ export default function ScenarioSimulatorView() {
   const [evaluationDate, setEvaluationDate] = useState("");
   const [moveType, setMoveType] = useState<MoveType>("trade");
   const [formError, setFormError] = useState<string | null>(null);
-  const [partner, setPartner] = useState("DEN");
+  const [partner, setPartner] = useState(() => team === "DEN" ? "ATL" : "DEN");
   const [outgoing, setOutgoing] = useState("");
   const [incoming, setIncoming] = useState("");
   const [player, setPlayer] = useState("");
@@ -74,12 +78,14 @@ export default function ScenarioSimulatorView() {
         setHydrated(true);
         return;
       }
+      const payload = object.payload;
       writer.adopt({ objectId: object.object_id, readToken: object.read_token ?? readTokenFor(object.object_id) });
       setObjectId(object.object_id);
-      setTeam(object.payload.team);
-      setMoves(object.payload.moves);
-      setGroups(object.payload.groups ?? {});
-      setEvaluationDate(object.payload.evaluation_date ?? "");
+      setTeam(payload.team);
+      setPartner(current => realignPartnerForTeam(current, payload.team));
+      setMoves(payload.moves);
+      setGroups(payload.groups ?? {});
+      setEvaluationDate(payload.evaluation_date ?? "");
       setHydrated(true);
     });
     return () => { cancelled = true; };
@@ -136,6 +142,11 @@ export default function ScenarioSimulatorView() {
     }, 350);
     return () => window.clearTimeout(timer);
   }, [hydrated, team, moves, groups, evaluationDate]);
+
+  function changeTeam(nextTeam: string) {
+    setTeam(nextTeam);
+    setPartner(current => realignPartnerForTeam(current, nextTeam));
+  }
 
   function addMove() {
     setFormError(null);
@@ -208,7 +219,7 @@ export default function ScenarioSimulatorView() {
       <div className="min-w-0 space-y-4">
         <Panel title="Build the sequence" description="At most three transactions. Grouped trade legs remain atomic when reordered or removed.">
           <div className="space-y-3">
-            <label className="block text-meta font-bold text-ink-2">Team<select className="ds-field mt-1 w-full" value={team} onChange={event => setTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
+            <label className="block text-meta font-bold text-ink-2">Team<select className="ds-field mt-1 w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
             <div><label className="block text-meta font-bold text-ink-2">Evaluation date <span className="font-normal text-ink-3">optional</span><TextField className="mt-1 w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} aria-describedby="scenario-evaluation-date-hint" /></label><p id="scenario-evaluation-date-hint" className="mt-1 text-meta leading-[1.45] text-ink-3">Blank uses the current league date. Timing affects signings, aggregation windows, and trade restrictions.</p></div>
             <label className="block text-meta font-bold text-ink-2">Move type<select className="ds-field mt-1 w-full" value={moveType} onChange={event => setMoveType(event.target.value as MoveType)}><option value="trade">Trade</option><option value="signing">Free-agent signing</option><option value="extension">Extension</option><option value="waive">Waive</option></select></label>
             {moveType === "trade" && <div className="space-y-3">
