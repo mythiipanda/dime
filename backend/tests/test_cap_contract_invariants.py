@@ -75,12 +75,36 @@ def test_cross_source_gate_reports_exact_offenders_on_canonical(tmp_path):
         f"INSERT INTO silver_contracts VALUES ({', '.join(['?'] * len(ct_cols))})", ct)
     con.close()
     probs = rw.check_invariants(scratch)
-    offenders = [p for p in probs if "cross-source payroll misalignment" in p]
+    offenders = [p for p in probs if "minor cross-source payroll divergence" in p]
     assert len(offenders) == 1
     for problem in offenders:
         assert "silver_cap_players:" in problem
         assert "$" in problem
         assert "Cross Source Case" in problem
+    hard, warnings = rw.split_invariant_severity(probs)
+    assert not any("minor cross-source payroll divergence" in p for p in hard)
+    assert any("minor cross-source payroll divergence" in p for p in warnings)
+
+
+def test_cross_source_gate_hard_fires_on_systemic_distortion(tmp_path):
+    rw = _load()
+    scratch = _scratch(tmp_path)
+    con = duckdb.connect(str(scratch))
+    row = con.execute(
+        "SELECT player, team FROM silver_cap_players "
+        "WHERE salary > 20000000 LIMIT 1").fetchone()
+    con.execute(
+        "UPDATE silver_cap_players SET salary = 999999 "
+        "WHERE player = ? AND team = ?", [row[0], row[1]])
+    con.close()
+    probs = rw.check_invariants(scratch)
+    offenders = [p for p in probs
+                 if "cross-source payroll misalignment" in p
+                 and "minor" not in p]
+    assert offenders, f"systemic distortion must fire hard: {probs[:4]}"
+    hard, _warnings = rw.split_invariant_severity(probs)
+    assert any("cross-source payroll misalignment" in p and "minor" not in p
+               for p in hard)
 
 
 def test_cross_source_gate_zero_offenders_on_canonical():
