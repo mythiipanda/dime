@@ -7,7 +7,7 @@ from .._core import coerce_player_id, team_error_message
 from ..wpa import _display_name as _wpa_name
 from ._helpers import _pkg, _warehouse_tables
 
-_CLUTCH_PBP_FIRST = 2021
+_CLUTCH_PBP_FIRST = 2022
 _CLUTCH_PBP_LAST = 2025
 _CLUTCH_SECONDS_DEFAULT = 300
 _CLUTCH_MARGIN_DEFAULT = 5
@@ -104,7 +104,7 @@ def _clutch_pbp_rows(season: str, prefixes: set[str]) -> list[tuple]:
             " action_type, sub_type, description, shot_value, shot_result"
             " FROM silver_hist_pbp WHERE _season = ? AND period >= 4"
             f" AND substr(game_id, 1, 3) IN ({ph})"
-            " ORDER BY game_id, action_number",
+            " ORDER BY game_id, rowid",
             [season, *sorted(prefixes)],
         ).fetchall()
     finally:
@@ -139,12 +139,9 @@ def _clutch_fold(rows: list[tuple], home_of: dict[str, str],
         home = home_of.get(gid)
         if home is None:
             continue
-        lead = finals.get(gid)
-        pending: tuple[int, int] | None = None if lead is None else lead
+        pending = finals.get(gid)
         sh = _clutch_int(r[8])
         sa = _clutch_int(r[9])
-        if sh is not None and sa is not None:
-            pending = (sh, sa)
         left = _clutch_clock_left(r[2])
         if pending is not None and left is not None:
             if left <= seconds and abs(pending[0] - pending[1]) <= margin:
@@ -414,11 +411,11 @@ WITH homes_base AS (
 ), events AS (
     SELECT c.*, s.sh AS pending_home, s.sa AS pending_away, h.home_team
     FROM candidates c
-    ASOF JOIN score_updates s ON c.game_id = s.game_id AND s.action_number <= c.action_number
+    ASOF JOIN score_updates s ON c.game_id = s.game_id AND s.rid < c.rid
     JOIN home h ON h.game_id = c.game_id
     WHERE abs(s.sh - s.sa) <= ?
 ), finals AS (
-    SELECT game_id, arg_max(sh, action_number) AS final_home, arg_max(sa, action_number) AS final_away
+    SELECT game_id, arg_max(sh, rid) AS final_home, arg_max(sa, rid) AS final_away
     FROM score_updates GROUP BY game_id
 ), countable AS (
     SELECT *,

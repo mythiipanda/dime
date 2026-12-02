@@ -23,6 +23,20 @@ OVERRIDES = [
         "date": "2026-11-30",
     },
     {
+        "player": "Kam Jones",
+        "team": "CHI",
+        "season": "2026-27",
+        "kind": "exemption",
+        "upstream_value": 1_075_459,
+        "corrected_value": None,
+        "citation": "https://www.hoopsrumors.com/2026/02/contract-details-gardner-highsmith-houstan-jones-two-ways.html",
+        "proof": ("second-round rookie deal; cap sheet carries 2150917 while "
+                  "contracts carries exactly half (1075459) — same two-way/"
+                  "promotion structural divergence class as Myron Gardner; "
+                  "flagged uncertain pending reconciliation"),
+        "date": "2026-12-01",
+    },
+    {
         "player": "Myron Gardner",
         "team": "MIA",
         "season": "2026-27",

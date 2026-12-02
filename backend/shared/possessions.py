@@ -120,6 +120,23 @@ def _order_of(row):
         return 0
 
 
+def season_for_game_id(game_id):
+    text = str(game_id or "")
+    if len(text) < 5 or not text[3:5].isdigit():
+        return ""
+    start = 2000 + int(text[3:5])
+    return f"{start}-{str(start + 1)[2:]}"
+
+
+def _canonical_game_rows(rows, game_id):
+    season = season_for_game_id(game_id)
+    if not season:
+        return rows
+    matching = [row for row in rows
+                if str(row.get("_season") or "") == season]
+    return matching or rows
+
+
 def _ft_numbers(sub_type):
     nums = []
     for part in str(sub_type or "").split():
@@ -559,7 +576,7 @@ def sanity_points(parsed):
 
 
 def derive_game_log(pbp_rows, game_id):
-    rows = sorted(list(pbp_rows or []), key=_order_of)
+    rows = sorted(_canonical_game_rows(list(pbp_rows or []), game_id), key=_order_of)
     if not rows:
         return None, "no pbp rows"
     try:

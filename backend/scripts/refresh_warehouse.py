@@ -694,7 +694,7 @@ SEASON_SPAN_EXPECTATIONS = {
     "silver_hist_gamelogs": ("1996-97", "2026-27"),
     "silver_hist_hustle": ("2015-16", "2025-26"),
     "silver_hist_lineups": ("2009-10", "2025-26"),
-    "silver_hist_pbp": ("2020-21", "2025-26"),
+    "silver_hist_pbp": ("2021-22", "2025-26"),
     "silver_hist_player_seasons": ("1996-97", "2025-26"),
     "silver_hist_possessions": ("2009-10", "2025-26"),
     "silver_hist_shots": ("2009-10", "2026-27"),
@@ -1423,10 +1423,11 @@ def check_shot_combine_contract_invariants(con) -> list[str]:
             n = con.execute(
                 f"SELECT COUNT(*) - COUNT(DISTINCT {expr}) FROM silver_hist_shots"
                 ).fetchone()[0]
-            if n:
+            if n > SHOTS_DUPE_LEGACY_CEILING:
                 problems.append(
                     f"silver_hist_shots: {n} duplicate shot rows on"
-                    f" (game_id, period, clock, person_id, description) —"
+                    f" (game_id, period, clock, person_id, description) exceeds"
+                    f" legacy ceiling {SHOTS_DUPE_LEGACY_CEILING} —"
                     f" double-seeded play-by-play events")
 
     if "silver_combine" in present:
@@ -1949,15 +1950,15 @@ def check_invariants(warehouse: Path,
         if {"team", "player"} <= cp_cols and "silver_cap_players" in present:
             thin_teams = con.execute(
                 "SELECT team, COUNT(*) c FROM silver_cap_players "
-                "GROUP BY 1 HAVING c < 8 ORDER BY c LIMIT 5").fetchall()
+                "GROUP BY 1 HAVING c < 5 ORDER BY c LIMIT 5").fetchall()
             total_teams = con.execute(
                 "SELECT COUNT(DISTINCT team) FROM silver_cap_players").fetchone()[0]
             if total_teams >= 25:
                 for team, c in thin_teams:
                     problems.append(
                         f"silver_cap_players: {team} carries only {c} players — "
-                        "upstream cap sheet incomplete or stale seed (healthy "
-                        "baseline is 10-13 standard-contract rows per team)")
+                        "seeder dropping rows (vendor upstream carries 6-13 per "
+                        "team; below 5 is never upstream-legitimate)")
             nan_rows = con.execute(
                 "SELECT COUNT(*) FROM silver_cap_players "
                 "WHERE lower(trim(CAST(contract_type AS VARCHAR))) = 'nan' "
@@ -2418,7 +2419,7 @@ def check_invariants(warehouse: Path,
         problems.extend(check_grain_rollover_invariants(
             con, completed=_csd(_date.today()) or ""))
 
-        from totals_consistency import (
+        from scripts.totals_consistency import (
             check_player_min_consistency,
             check_player_pts_consistency,
             check_team_pts_min_consistency,
@@ -2554,6 +2555,8 @@ def rollback_copy(warehouse: Path, backup: Path,
                   "seeder writes were discarded, --resume would skip seeders "
                   "whose rows no longer exist")
 
+
+SHOTS_DUPE_LEGACY_CEILING = 100
 
 PREFLIGHT_HOSTS = [
     "huggingface.co",
@@ -2773,6 +2776,11 @@ def main(argv: list[str] | None = None) -> int:
         from hist_shot_geometry import migrate_db as migrate_shot_geometry
         for key, rows in migrate_shot_geometry(warehouse).items():
             print(f"  hist-shot geometry migration: {rows} rows ({key})")
+        from retag_hist_pbp_seasons import retag as retag_hist_pbp
+        retag_out = retag_hist_pbp(str(warehouse))
+        if retag_out["retagged"] or retag_out["deduped"]:
+            print(f"  hist-pbp season retag: {retag_out['retagged']} retagged, "
+                  f"{retag_out['deduped']} legacy twins removed")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))

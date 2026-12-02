@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { deleteBoard, listBoards, type Board } from "../lib/boards";
 import { Button } from "./ds/Button";
-import { Panel } from "./ds/Panel";
 
 export function SavedBoards({ onOpen }: { onOpen: (id: string) => void }) {
   const [boards, setBoards] = useState<Board[]>([]);
@@ -12,5 +11,14 @@ export function SavedBoards({ onOpen }: { onOpen: (id: string) => void }) {
     update(); window.addEventListener("dime:boards", update); window.addEventListener("storage", update);
     return () => { window.removeEventListener("dime:boards", update); window.removeEventListener("storage", update); };
   }, []);
-  return <section aria-label="Saved boards" className="mt-8"><h2 className="mb-4 text-body font-bold">Saved boards <span className="ml-2 text-ink-3">{boards.length}</span></h2>{boards.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{boards.map(board => <Panel key={board.id} title={board.title} description={`${board.season} · ${board.rows.length} players · ${board.columns.length} metrics`}><div className="flex gap-2"><Button size="sm" onClick={() => onOpen(board.id)}>Open board<span className="sr-only"> {board.title}</span></Button><Button size="sm" variant="quiet" onClick={() => deleteBoard(board.id)}>Delete<span className="sr-only"> {board.title}</span></Button></div></Panel>)}</div> : <p className="text-meta text-ink-3">Boards you create will appear here. They stay in this browser.</p>}</section>;
+  return <section aria-labelledby="saved-boards-heading" className="mt-10 border-t border-line pt-5">
+    <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-boards-heading" className="font-head text-body font-bold text-ink">Saved boards</h2><span className="text-meta tabular-nums text-ink-3">{boards.length}</span></div>
+    {boards.length ? <div className="mt-3 border-t border-line">{boards.map(board => <div key={board.id} className="grid gap-3 border-b border-line py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      <button type="button" className="min-w-0 text-left" onClick={() => onOpen(board.id)}>
+        <span className="block truncate text-ui font-bold text-ink">{board.title}</span>
+        <span className="mt-1 block text-meta text-ink-3">{board.season} · {board.rows.length} players · {board.columns.length} metrics</span>
+      </button>
+      <div className="flex gap-2"><Button size="sm" variant="quiet" onClick={() => onOpen(board.id)}>Open<span className="sr-only"> {board.title}</span></Button><Button size="sm" variant="quiet" onClick={() => deleteBoard(board.id)}>Delete<span className="sr-only"> {board.title}</span></Button></div>
+    </div>)}</div> : <p className="mt-3 text-meta text-ink-3">Boards you create will appear here. They stay in this browser.</p>}
+  </section>;
 }

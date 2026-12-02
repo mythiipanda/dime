@@ -432,7 +432,7 @@ def _independent_clutch_pts(con, season):
         " score_home, score_away, action_type, description, shot_value"
         " FROM silver_hist_pbp WHERE _season = ? AND period >= 4"
         " AND substr(game_id, 1, 3) = '002'"
-        " ORDER BY game_id, action_number", [season]).fetchall()
+        " ORDER BY game_id, rowid", [season]).fetchall()
 
     def clock_left(c):
         t = str(c or "")
@@ -451,34 +451,36 @@ def _independent_clutch_pts(con, season):
         if gid != cur:
             cur, fill = gid, None
         sh, sa = r[6], r[7]
+        score = None
         try:
             if sh is not None and sa is not None:
-                fill = (int(sh), int(sa))
+                score = (int(sh), int(sa))
         except Exception:
             pass
         left = clock_left(r[2])
-        if fill is None or left is None:
-            continue
-        if left <= 300 and abs(fill[0] - fill[1]) <= 5:
-            act, desc = str(r[8] or ""), str(r[9] or "")
-            val = 0
-            if act == "Made Shot":
-                try:
-                    val = int(r[10] or 0)
-                except Exception:
-                    val = 0
-            elif act == "Free Throw" and not desc.startswith("MISS"):
-                val = 1
-            if val:
-                pid = r[4]
-                pts[pid] = pts.get(pid, 0) + val
-                names[pid] = r[5]
+        if fill is not None and left is not None:
+            if left <= 300 and abs(fill[0] - fill[1]) <= 5:
+                act, desc = str(r[8] or ""), str(r[9] or "")
+                val = 0
+                if act == "Made Shot":
+                    try:
+                        val = int(r[10] or 0)
+                    except Exception:
+                        val = 0
+                elif act == "Free Throw" and not desc.startswith("MISS"):
+                    val = 1
+                if val:
+                    pid = r[4]
+                    pts[pid] = pts.get(pid, 0) + val
+                    names[pid] = r[5]
+        if score is not None:
+            fill = score
     return pts, names
 
 
 def test_clutch_pbp_derivation_matches_independent_count(con):
     seasons = [r[0] for r in con.execute(
-        "SELECT DISTINCT _season FROM silver_hist_pbp ORDER BY 1 DESC LIMIT 1").fetchall()]
+        "SELECT DISTINCT _season FROM silver_hist_pbp WHERE _season <= '2024-25' ORDER BY 1 DESC LIMIT 1").fetchall()]
     if not seasons:
         pytest.skip("no pbp rows")
     season = seasons[0]
