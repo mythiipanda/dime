@@ -11,7 +11,8 @@ const nullableNumber = Type.Union([Type.Number(), Type.Null()]);
 const tableColumnSchema = Type.Object({
     key: label,
     label: label,
-    numeric: Type.Optional(Type.Boolean())
+    numeric: Type.Optional(Type.Boolean()),
+    sparkline: Type.Optional(Type.Boolean())
 }, { additionalProperties: false });
 
 const compareRowSchema = Type.Object({
@@ -157,16 +158,23 @@ function isCell(value: unknown): value is string | number | null {
     return typeof value === "number" && Number.isFinite(value);
 }
 
+function isSparklineCell(value: unknown): boolean {
+    return Array.isArray(value) && value.length >= 2 && value.length <= 64 && value.every(item => typeof item === "number" && Number.isFinite(item));
+}
+
 function validateTableRows(artifact: Record<string, unknown>, index: number) {
-    const columns = (artifact.columns as { key: string }[]).map(column => column.key);
+    const declared = artifact.columns as { key: string; sparkline?: boolean }[];
+    const columns = declared.map(column => column.key);
+    const sparklineKeys = new Set(declared.filter(column => column.sparkline).map(column => column.key));
+    const cellValid = (value: unknown, sparkline: boolean) => isCell(value) || (sparkline && (value === null || isSparklineCell(value)));
     const rows = artifact.rows as unknown[];
     rows.forEach((row, rowIndex) => {
         const at = `artifacts[${index}].rows[${rowIndex}]`;
         if (Array.isArray(row)) {
             if (row.length !== columns.length)
                 throw new Error(`Invalid table artifact at ${at}: expected ${columns.length} cell(s) to match the declared columns, got ${row.length}.${retryHint("table")}`);
-            if (!row.every(isCell))
-                throw new Error(`Invalid table artifact at ${at}: array cells must be string, finite number or null.${retryHint("table")}`);
+            if (!row.every((cell, cellIndex) => cellValid(cell, sparklineKeys.has(columns[cellIndex]))))
+                throw new Error(`Invalid table artifact at ${at}: array cells must be string, finite number or null; only columns declared with sparkline: true may carry number arrays.${retryHint("table")}`);
             return;
         }
         const record = objectValue(row);
@@ -177,8 +185,8 @@ function validateTableRows(artifact: Record<string, unknown>, index: number) {
                 throw new Error(`Invalid table artifact at ${at}: missing column '${key}'. Object rows must provide every declared column; use null for a missing value.${retryHint("table")}`);
         }
         for (const [key, value] of Object.entries(record)) {
-            if (!isCell(value))
-                throw new Error(`Invalid table artifact at ${at}.${key}: cell values must be string, finite number or null.${retryHint("table")}`);
+            if (!cellValid(value, sparklineKeys.has(key)))
+                throw new Error(`Invalid table artifact at ${at}.${key}: cell values must be string, finite number or null; only columns declared with sparkline: true may carry number arrays.${retryHint("table")}`);
         }
     });
 }
