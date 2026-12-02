@@ -4,6 +4,18 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts"],
   },
+  async rewrites() {
+    return [
+      { source: "/ask", destination: "/" },
+      { source: "/boards", destination: "/" },
+      { source: "/notebooks", destination: "/" },
+      { source: "/trades", destination: "/" },
+      { source: "/cap", destination: "/" },
+      { source: "/draft", destination: "/" },
+      { source: "/scout", destination: "/" },
+      { source: "/compare", destination: "/" },
+    ];
+  },
 };
 
 export default nextConfig;

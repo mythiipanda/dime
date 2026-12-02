@@ -192,7 +192,7 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     await act(async () => root.render(<DimeShell />));
     assert.match(host.textContent!, /Ask the basketball question\. Judge the evidence\./); assert.match(host.textContent!, /Real saved research/);
     await click("Browse guided workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
-    await click("Ask"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "chat");
+    await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");
     await click("Collapse sidebar"); assert.ok(host.querySelector(".is-collapsed")); await click("Expand sidebar");
     await click("Toggle theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
     await click("Library"); assert.match(host.textContent!, /Server project/);

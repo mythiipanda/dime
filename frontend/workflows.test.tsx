@@ -231,7 +231,7 @@ for (const mode of ["available", "empty", "error", "retry", "leave-return"]) it(
     await act(async () => { const button = host.querySelector<HTMLButtonElement>('button[type="submit"]')!; button.click(); button.click(); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
     const url = new URL(dom.window.location.href);
-    assert.equal(url.searchParams.get("tab"), "chat");
+    assert.equal(url.pathname, "/ask"); assert.equal(url.searchParams.get("tab"), null);
     assert.notEqual(url.searchParams.get("thread"), "original-thread");
     if (mode === "leave-return") {
       const revised = "Use my revised workflow request instead.";

@@ -163,7 +163,7 @@ test("Boards URL opens in the shell and Ask restores a prefill without auto-send
     await act(async () => m.root.render(<DimeShell />));
     assert.ok(m.host.querySelector('table[aria-label="Scoring guards"]'));
     await click(button(m.host, "Ask Dime about this board"));
-    assert.equal(m.dom.window.location.search.includes("tab=chat"), true);
+    assert.equal(m.dom.window.location.pathname, "/ask");
     const composer = m.host.querySelector("textarea")!;
     assert.match(composer.value, /Scoring guards/);
     assert.match(composer.value, /Stephen Curry/);

@@ -9,7 +9,7 @@ import DimeCommandPalette, { type PaletteEntry } from "../site/DimeCommandPalett
 import { ChatView } from "./ChatView";
 import { ThreadShareControl } from "./ThreadShareControl";
 import { getThreads, type ThreadInfo } from "../../lib/api";
-import { parseShellTab, shellNavigation, shellUrl, validThread, type ShellTab } from "../../lib/shell-navigation";
+import { parseShellTab, shellNavigation, shellUrl, tabFromPath, validThread, type ShellTab } from "../../lib/shell-navigation";
 import { WORKBENCH_EVENT, type CapScenarioSeed, type TradeConstructionSeed, type WorkbenchSeed } from "../../lib/workbench-navigation";
 import { consumeTradeSeed } from "../../lib/fork-landing";
 import { replayName } from "../../lib/replay";
@@ -102,14 +102,21 @@ export function DimeShell() {
   useEffect(() => {
     const read = () => {
       const url = new URL(window.location.href);
-      const nextTab = parseShellTab(url.searchParams.get("tab"));
+      const pathTab = tabFromPath(url.pathname);
+      const nextTab = pathTab ?? parseShellTab(url.searchParams.get("tab"));
       const candidate = url.searchParams.get("thread");
       const selected = validThread(candidate) ? candidate : crypto.randomUUID();
       setTab(nextTab); setThread(selected); setReplay(replayName(url.search));
       setBoardId(nextTab === "boards" && validThread(url.searchParams.get("board")) ? url.searchParams.get("board") : null);
       setNotebookId(nextTab === "notebooks" && validThread(url.searchParams.get("nb")) ? url.searchParams.get("nb") : null);
       setLocationKey(url.search);
-      url.searchParams.set("tab", nextTab); url.searchParams.set("thread", selected);
+      if (pathTab) {
+        url.searchParams.delete("tab");
+      } else {
+        url.pathname = "/";
+        url.searchParams.set("tab", nextTab);
+      }
+      url.searchParams.set("thread", selected);
       window.history.replaceState({}, "", url);
     };
     read(); setDark(document.documentElement.classList.contains("dark"));
@@ -184,6 +191,11 @@ export function DimeShell() {
     window.history.pushState({}, "", shellUrl(window.location.href, nextTab, nextThread));
   };
   const newChat = () => navigate("chat", crypto.randomUUID());
+  const [paletteBoards, setPaletteBoards] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
+  useEffect(() => {
+    if (!palette) return;
+    import("../../lib/boards").then(mod => setPaletteBoards(mod.listBoards().map(board => ({ id: board.id, title: board.title, updated_at: board.updated_at }))));
+  }, [palette]);
   const openBoard = (id: string | null) => {
     navigate("boards"); setBoardId(id);
     const url = new URL(window.location.href);
@@ -278,6 +290,6 @@ export function DimeShell() {
         {tab === "awards" && <div className="tools-view"><AwardsView onAsk={askBoard} /></div>}
       </div>
     </main>
-    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} />
+    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} boards={paletteBoards} onOpenBoard={id => { openBoard(id); }} />
   </div>;
 }
