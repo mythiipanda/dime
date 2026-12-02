@@ -181,7 +181,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     runSubmission(text, context ?? undefined, tabId);
   };
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  const replayRef = useRef(!!options?.replay);
+  useEffect(() => () => { if (!replayRef.current) abortRef.current?.abort(); }, []);
 
   useEffect(() => {
     let active = true;
