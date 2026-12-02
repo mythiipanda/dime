@@ -996,9 +996,9 @@ export default function TradesView({
       : `Team ${side === 0 ? "A" : "B"} sends`;
     return (
       <div key={`${side}-${abbr}`} className="flex-1 min-w-0 space-y-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <label
-            className="text-meta font-bold tracking-wide text-ink-2"
+            className="shrink-0 text-meta font-bold tracking-wide text-ink-2"
             htmlFor={`trade-team-${side}`}
           >
             {label}
@@ -1008,7 +1008,7 @@ export default function TradesView({
               id={`trade-team-${side}`}
               value={abbr}
               onChange={(event) => setTeamAt(side, event.target.value)}
-              className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
+              className="h-7 max-w-full rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
               aria-label={`Team ${side + 1}`}
             >
               {nbaTeams.map((team) => (
