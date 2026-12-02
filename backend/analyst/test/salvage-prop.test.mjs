@@ -18,7 +18,8 @@ test("prop: any valid store.blocks draft yields a submission carrying every bloc
     assert.ok(sub, "valid draft produced no submission");
     assert.equal(sub.blocks.length, draft.length);
     draft.forEach((item, i) => assert.equal(sub.blocks[i].text, item.text.trim()));
-    assert.ok(sub.omitted.some(note => note.includes("codemode store draft")));
+    assert.ok(sub.host_notes.some(note => note.includes("codemode store draft")));
+    assert.ok(!sub.omitted?.some(note => note.includes("codemode store draft")) ?? true, "machinery notes stay out of user-facing omitted");
   }));
 });
 
@@ -60,7 +61,8 @@ test("prop: an empty or invalid draft falls through to narration", () => {
     const pick = salvageSubmissionSource(bad, messages);
     assert.ok(pick, `no salvage for ${JSON.stringify(Object.keys(bad))}`);
     assert.equal(pick.drafted, false, "draft claimed precedence with no valid draft");
-    assert.ok(pick.submission.omitted.some(note => note.includes("narration")));
+    assert.ok(pick.submission.host_notes.some(note => note.includes("narration")));
+    assert.ok(!(pick.submission.omitted ?? []).some(note => note.includes("narration")), "machinery notes stay out of user-facing omitted");
   }
 });
 

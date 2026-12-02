@@ -35,6 +35,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
+  const ordered = [...models.filter(item => item.available !== false), ...models.filter(item => item.available === false)];
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -59,9 +60,9 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
 
   useEffect(() => {
     if (!open) return;
-    const selectedIndex = Math.max(0, models.findIndex(item => item.id === selected?.id));
+    const selectedIndex = Math.max(0, ordered.findIndex(item => item.id === selected?.id));
     setActiveIndex(selectedIndex);
-  }, [open, models, selected?.id]);
+  }, [open, ordered, selected?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -75,16 +76,16 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
       setActiveIndex(index => {
-        if (models.length === 0) return 0;
+        if (ordered.length === 0) return 0;
         if (event.key === "Home") return 0;
-        if (event.key === "End") return models.length - 1;
+        if (event.key === "End") return ordered.length - 1;
         const delta = event.key === "ArrowDown" ? 1 : -1;
-        return (index + delta + models.length) % models.length;
+        return (index + delta + ordered.length) % ordered.length;
       });
     };
     document.addEventListener("keydown", moveFocus);
     return () => document.removeEventListener("keydown", moveFocus);
-  }, [open, models.length]);
+  }, [open, ordered.length]);
 
   useEffect(() => () => {
     const el = inputRef.current;
@@ -152,10 +153,11 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
             </PopoverTrigger>
             <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-80 rounded-2xl border-line bg-surface p-2 shadow-overlay">
               <div role="listbox" aria-label="Available models" className="grid gap-0.5">
-                {models.map((item, index) => {
+                {ordered.map((item, index) => {
                   const unavailable = item.available === false;
                   const provider = item.engine ?? item.id.split(":")[0] ?? "model";
                   const chosen = item.id === selected?.id;
+                  const firstUnavailable = unavailable && index > 0 && ordered[index - 1].available !== false;
                   return (
                     <button
                       key={item.id}
@@ -165,7 +167,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                       aria-selected={chosen}
                       aria-disabled={unavailable || undefined}
                       tabIndex={index === activeIndex ? 0 : -1}
-                      className="composer-model-option"
+                      className={cn("composer-model-option", unavailable && "opacity-50", firstUnavailable && "mt-1 border-t border-line pt-1")}
                       onClick={() => pick(item)}
                     >
                       <span className="min-w-0 flex-1 text-left">

@@ -628,7 +628,7 @@ export function SharedArtifactView({
         <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
           <h2 className="text-ui font-bold text-ink">About this link</h2>
           <p className="mt-2 text-meta leading-[1.6] text-ink-3">
-            This artifact preserves the payload available when the share link was created. {evidence.length > 0 ? "The pinned evidence above shows the source rows preserved with it." : "No source rows were preserved with it, so the provenance panel is the complete available lineage."} Where the warehouse has been refreshed since, the numbers still reflect this capture-time snapshot; they are not recomputed here. This is a read-only view.
+            This artifact preserves the payload available when the share link was created. {evidence.some(ev => Array.isArray(ev.rows) && ev.rows.length > 0) ? "The pinned evidence above shows the source rows preserved with it." : "No source rows were preserved with it, so the capture-time payload is the complete available lineage."} Where the warehouse has been refreshed since, the numbers still reflect this capture-time snapshot; they are not recomputed here. This is a read-only view.
           </p>
         </section>
       </div>
