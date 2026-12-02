@@ -68,7 +68,7 @@ function sourceSummary(source: import("../../lib/evidence").PiSource) {
   };
 }
 
-export function SourcesDrawer({ sources }: { sources: import("../../lib/evidence").PiSource[] }) {
+function SourcesDrawer({ sources }: { sources: import("../../lib/evidence").PiSource[] }) {
   if (!sources.length) return null;
   return (
     <details className="answer-sources mt-3 rounded-lg border border-line bg-inset text-meta" aria-label="Sources and provenance">

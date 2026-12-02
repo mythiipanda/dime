@@ -35,7 +35,7 @@ export interface Notebook {
 }
 
 const MAX_CELLS = 40;
-export const MAX_STORED_ROWS = 25;
+const MAX_STORED_ROWS = 25;
 const MAX_CONTEXT_ROWS = 10;
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);

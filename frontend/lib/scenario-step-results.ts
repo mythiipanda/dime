@@ -5,7 +5,7 @@ function arrayValue(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
-export function errorText(error: unknown): string {
+function errorText(error: unknown): string {
   if (typeof error === "string") return error;
   if (error && typeof error === "object" && !Array.isArray(error)) {
     const row = error as { move?: unknown; error?: unknown };
@@ -113,7 +113,7 @@ function projectionNeedsAttention(step: SimulationStep): boolean {
     || seasons.some(season => !projectionSeasonComplete(season));
 }
 
-export function stepNeedsAttention(step: SimulationStep): boolean {
+function stepNeedsAttention(step: SimulationStep): boolean {
   if (stepErrors(step).length) return true;
   if (validationNeedsAttention(step) || projectionNeedsAttention(step)) return true;
   return step.kind === "trade" && !tradeEvaluationIsClean(step.trade_legality);

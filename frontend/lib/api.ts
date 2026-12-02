@@ -125,16 +125,6 @@ export interface FreshRow {
   data_through?: string | null;
 }
 
-export function getFreshness(): Promise<FreshRow[]> {
-  return getEnvelope<FreshRow[]>(apiPath("/datasets/freshness"));
-}
-
-export async function getRevision(): Promise<unknown> {
-  const res = await fetch(`${BACKEND}/api/revision`);
-  if (!res.ok) throw new Error(`revision failed: ${res.status}`);
-  return res.json();
-}
-
 export async function getModels(): Promise<ModelsResponse> {
   const res = await fetch(`${BACKEND}${apiPath("/models")}`);
   if (!res.ok) throw new Error(`models failed: ${res.status}`);
@@ -395,14 +385,6 @@ function datasetUrl(
   return `${BACKEND}${apiPath(`/datasets/${name}?${q.toString()}`)}`;
 }
 
-export async function getDatasetJson(
-  name: string,
-  params: Record<string, string>,
-): Promise<{ ok: boolean; data?: unknown[]; meta?: Record<string, unknown>; error?: string }> {
-  const res = await fetch(datasetUrl(name, params, "json"));
-  return res.json();
-}
-
 export interface ThreadInfo {
   id: string;
   title: string;
@@ -594,11 +576,6 @@ export async function resolvePlayers(q: string, limit = 4): Promise<PlayerHit[]>
   } catch {
     return [];
   }
-}
-
-export async function resolveFirstPlayerId(q: string): Promise<number | null> {
-  const hit = (await resolvePlayers(q, 1))[0];
-  return hit ? hit.id : null;
 }
 
 interface ResolvePlayerRow {

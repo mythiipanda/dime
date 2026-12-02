@@ -17,7 +17,7 @@ function retainMapping(localId: string, objectId: string) {
   } catch {}
 }
 
-export function clearMapping(localId: string) {
+function clearMapping(localId: string) {
   try {
     window.localStorage.removeItem(mappingKey(localId));
   } catch {}

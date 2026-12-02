@@ -138,17 +138,6 @@ export function comparisonObjectIdFromSegment(segment: string): string | null {
   return `obj-${segment.slice(4)}`;
 }
 
-export function shareUrlForToken(readToken: string): string {
-  return shareLink(readToken);
-}
-
-export function comparisonEntitySummary(entity: ComparisonEntity): string {
-  if (entity.kind === "player") return entity.label || `Player ${entity.player_id}`;
-  if (entity.kind === "lineup") return entity.label || entity.group_id;
-  const teams = [...new Set(entity.legs.flatMap(leg => [leg.from, leg.to]))];
-  return entity.label || `${teams.join(" / ") || "Trade"} construction`;
-}
-
 export function newEntityId(): string {
   return typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `entity-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
