@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ObjectStore } from "../dist/object-store.js";
+import { ObjectStore, validateObjectPayload } from "../dist/object-store.js";
 
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), "objstore-test-"));
@@ -42,6 +42,14 @@ test("create rejects malformed payloads at the store boundary", () => {
     } finally {
         cleanup(root);
     }
+});
+
+test("cap scenario evaluation_date rejects impossible calendar dates at the payload boundary", () => {
+    assert.equal(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-02-31" }), "invalid payload for kind");
+    assert.equal(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-13-01" }), "invalid payload for kind");
+    assert.equal(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-02-29" }), "invalid payload for kind");
+    assert.equal(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2024-02-29" }), null);
+    assert.equal(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-12-15" }), null);
 });
 
 test("update rejects malformed replacement payloads but accepts valid ones", () => {
