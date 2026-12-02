@@ -454,7 +454,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 height={130}
               />
             </div>
-            <div className="mt-2 overflow-x-auto">
+            <div role="region" aria-label={`${player} career season table`} tabIndex={0} className="mt-2 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
