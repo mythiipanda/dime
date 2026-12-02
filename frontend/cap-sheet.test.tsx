@@ -51,6 +51,7 @@ async function mountCapSheet(
     handoff?: import("./lib/cap-handoff").CapHandoff;
     failTeams?: string[];
     restoredDraft?: { season: string; moves: ScenarioMove[] };
+    storedDrafts?: { objectId: string; team?: string; season: string; moves: ScenarioMove[]; latest?: boolean; getDelayMs?: number }[];
   } = {},
 ) {
   const dom = new JSDOM("<div id='root'></div>", {
@@ -76,6 +77,7 @@ async function mountCapSheet(
   const previousFetch = globalThis.fetch;
   const previousStorage = globalThis.localStorage;
   const scenarioRequests: ScenarioRequest[] = [];
+  const storedDrafts = options.storedDrafts ?? (options.restoredDraft ? [{ objectId: "obj-restored", team: "BOS", ...options.restoredDraft, latest: true }] : []);
   const objectRequests: {
     body: {
       kind: string;
@@ -100,15 +102,18 @@ async function mountCapSheet(
       return Response.json(scenarioResult(body));
     }
     if (url.includes("/api/objects/") && (init?.method ?? "GET") === "GET") {
-      if (!options.restoredDraft) return new Response(null, { status: 404 });
+      const objectId = decodeURIComponent(url.split("/api/objects/")[1]?.split(/[/?#]/)[0] ?? "");
+      const draft = storedDrafts.find((entry) => entry.objectId === objectId);
+      if (!draft) return new Response(null, { status: 404 });
+      if (draft.getDelayMs) await new Promise((resolve) => setTimeout(resolve, draft.getDelayMs));
       return Response.json({
-        object_id: "obj-restored",
+        object_id: draft.objectId,
         kind: "cap_scenario",
-        title: "BOS working scenario",
+        title: `${draft.team ?? "BOS"} working scenario`,
         payload: {
-          team: "BOS",
-          season: options.restoredDraft.season,
-          moves: options.restoredDraft.moves,
+          team: draft.team ?? "BOS",
+          season: draft.season,
+          moves: draft.moves,
         },
         schema_version: 1,
         created_at: "2026-11-27T13:00:00.000Z",
@@ -126,6 +131,7 @@ async function mountCapSheet(
         method: init?.method ?? "GET",
       });
       if (forceObjectError.value) return new Response("x", { status: 503 });
+      if ((init?.method ?? "GET") === "PATCH") return Response.json({ ok: true });
       return Response.json(
         {
         object_id: "obj-" + "ab".repeat(16),
@@ -161,10 +167,11 @@ async function mountCapSheet(
     const { writeCapHandoff } = await import("./lib/cap-handoff");
     writeCapHandoff(options.handoff);
   }
-  if (options.restoredDraft) {
-    window.localStorage.setItem(`dime_cap_draft:BOS:${options.restoredDraft.season}`, "obj-restored");
-    window.localStorage.setItem("dime_cap_last:BOS", options.restoredDraft.season);
-    window.localStorage.setItem("dime_object_token:obj-restored", "owner-token");
+  for (const draft of storedDrafts) {
+    const draftTeam = draft.team ?? "BOS";
+    window.localStorage.setItem(`dime_cap_draft:${draftTeam}:${draft.season}`, draft.objectId);
+    window.localStorage.setItem(`dime_object_token:${draft.objectId}`, "owner-token");
+    if (draft.latest) window.localStorage.setItem(`dime_cap_last:${draftTeam}`, draft.season);
   }
   const { default: CapSheetView } =
     await import("./components/dime/views/CapSheetView");
@@ -718,6 +725,100 @@ test("seeded scenarios are not overwritten by a restored working draft", async (
       false,
       "the saved draft does not replace the seed moves",
     );
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("clearing a restored future draft archives only that draft object", async () => {
+  const currentMove = { kind: "signing", label: "Current Signing", amount: 4_000_000 } satisfies ScenarioMove;
+  const futureMove = { kind: "option_decision", player: "Jayson Tatum", season: "2028-29", exercise: false } satisfies ScenarioMove;
+  const mounted = await mountCapSheet(undefined, {
+    storedDrafts: [
+      { objectId: "obj-current", season: "2026-27", moves: [currentMove], getDelayMs: 1_200 },
+      { objectId: "obj-future", season: "2028-29", moves: [futureMove], latest: true },
+    ],
+  });
+  try {
+    await flush();
+    assert.match(mounted.host.textContent ?? "", /decline Jayson Tatum/, "the latest future-season draft restores first");
+    await clickOption(mounted.host, "Jayson Tatum", "2028-29");
+    for (const delay of [900, 100, 900, 1_000]) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      });
+    }
+    const archives = mounted.objectRequests.filter(
+      (request) => request.method === "PATCH" && (request.body as { archived?: boolean }).archived === true,
+    );
+    assert.equal(archives.length, 1, "exactly one object is archived");
+    assert.ok(
+      archives[0].url.includes("/api/objects/obj-future"),
+      "the future-season object the user cleared is archived",
+    );
+    assert.ok(
+      !archives.some((request) => request.url.includes("/api/objects/obj-current")),
+      "the unrelated current-season object is not archived",
+    );
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("a team switch after an initial seed can restore that team's working draft", async () => {
+  const restoredMove = { kind: "option_decision", player: "Jayson Tatum", season: "2028-29", exercise: false } satisfies ScenarioMove;
+  const mounted = await mountCapSheet(undefined, {
+    seed: {
+      team: "BOS",
+      season: "2029-30",
+      moves: [{ kind: "signing", label: "Future Signing", amount: 5_000_000 }],
+    },
+    storedDrafts: [
+      { objectId: "obj-atl", team: "ATL", season: "2028-29", moves: [restoredMove], latest: true },
+    ],
+  });
+  try {
+    await flush();
+    assert.equal(
+      (mounted.host.textContent ?? "").includes("decline Jayson Tatum"),
+      false,
+      "the initial seed remains authoritative on its own team",
+    );
+    const select = mounted.host.querySelector("#cap-team") as HTMLSelectElement;
+    assert.ok(select);
+    await act(async () => {
+      select.value = "ATL";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    assert.match(
+      mounted.host.textContent ?? "",
+      /decline Jayson Tatum/,
+      "switching teams releases the initial-seed bypass and restores the newly selected team's draft",
+    );
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("imported exercised options are named as exercises, not declines", async () => {
+  const mounted = await mountCapSheet(undefined, {
+    seed: {
+      team: "BOS",
+      season: "2028-29",
+      moves: [{ kind: "option_decision", player: "Jayson Tatum", season: "2028-29", exercise: true }],
+    },
+  });
+  try {
+    await flush();
+    const player = capSheetFixture.players.find((entry) => entry.player === "Jayson Tatum")!;
+    const yearIndex = player.years.findIndex((year) => year.season === "2028-29");
+    const row = [...mounted.host.querySelectorAll("tr")].find((entry) => entry.textContent?.includes("Jayson Tatum"))!;
+    const cell = row.querySelectorAll("td")[yearIndex + 1];
+    const toggle = cell.querySelector("button")!;
+    assert.match(toggle.getAttribute("aria-label") ?? "", /clear the exercise from the scenario/);
+    assert.match(toggle.getAttribute("title") ?? "", /clear the exercise from the scenario/);
+    assert.ok(!/decline/.test(toggle.getAttribute("aria-label") ?? ""), "an exercise is never called a decline");
   } finally {
     await mounted.cleanup();
   }
