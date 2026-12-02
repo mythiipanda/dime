@@ -74,7 +74,10 @@ def seed(db_path: str, season: str, dry_run: bool = False) -> dict:
             con.execute(f'DELETE FROM "{TABLE}"')
             if rows:
                 con.executemany(
-                    f'INSERT INTO "{TABLE}" VALUES (?,?,?,?,?,?,?,?,?,?,?)', rows)
+                    f'INSERT INTO "{TABLE}" (player_name, txn_date, team, '
+                    f'extension_type, salaries_json, options_json, detail, '
+                    f'_source, _season, _fetched_at, _entity) '
+                    f'VALUES (?,?,?,?,?,?,?,?,?,?,?)', rows)
         return {"rows": len(rows), "unmatched": unmatched}
     finally:
         con.close()
