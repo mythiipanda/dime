@@ -126,6 +126,18 @@ export default function ArtifactTable<T extends (string | number | null | number
       return <a className="text-accent-ink underline decoration-line underline-offset-2 hover:decoration-current" href={`/?tab=history&player=${encodeURIComponent(text)}`}>{text}</a>;
     if (key === "team" || key === "team_abbr" || label === "team")
       return <a className="text-accent-ink underline decoration-line underline-offset-2 hover:decoration-current" href={`/cap?team=${encodeURIComponent(text)}`}>{text}</a>;
+    let asNumber: number | null = null;
+    if (typeof value === "number") asNumber = value;
+    else if (typeof value === "string") {
+      const noisy = /^-?\d+\.\d{4,}$/.test(value.trim());
+      const flagged = columns[i]?.numeric && value.trim() !== "" && !Number.isNaN(Number(value));
+      if (noisy || flagged) asNumber = Number(value);
+    }
+    if (asNumber != null && Number.isFinite(asNumber)) {
+      const precision = !Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0;
+      const rounded = Math.round(asNumber * 10 ** precision) / 10 ** precision;
+      return <span className="tabular-nums">{rounded}</span>;
+    }
     return text;
   };
 
