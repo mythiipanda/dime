@@ -897,6 +897,18 @@ function buildCompositionGateRecord(toolName: string, callId: string) {
     return { record, payload };
 }
 
+
+export function userGuardError(kind: "repeat" | "repeat_stop" | "ceiling" | "ceiling_stop" | "gate" | "breaker" | "fanout"): string {
+    switch (kind) {
+        case "repeat": return "This exact call already ran — reusing its result.";
+        case "repeat_stop": return "Run stopped: the analysis kept repeating the same query.";
+        case "ceiling": return "Paused: this run reached its data-pull limit.";
+        case "ceiling_stop": return "Run stopped: too many data pulls without converging.";
+        case "gate": return "Blocked a repeated identical call.";
+        case "breaker": return "This data source kept failing — moving past it.";
+        case "fanout": return "Blocked a fan-out of identical calls.";
+    }
+}
 const LOOP_STOP_AFTER_INJECTIONS = 3;
 const SUBMIT_AUDIT_MAX_REJECTIONS = 3;
 const SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION = 0.8;
@@ -1266,7 +1278,7 @@ function wrapBridgeTools(
                 const { record, payload } = buildCompositionGateRecord(tool.name, callId);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("gate"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             const ceiling = callCeilingLimits();
@@ -1274,7 +1286,7 @@ function wrapBridgeTools(
                 const { record, payload } = buildCallCeilingStopRecord(tool.name, callId, tracker.toolCalls);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling_stop"), ...(traceResults ? tracedResult(payload) : {}) });
                 stopRun(payload.error);
                 return sourceResult(record);
             }
@@ -1282,14 +1294,14 @@ function wrapBridgeTools(
                 const { record, payload } = buildCallCeilingRecord(tool.name, callId, tracker.toolCalls);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             if (tripped.has(tool.name)) {
                 const { record, payload } = buildBreakerRecord(tool.name, callId, failStreaks.get(tool.name) ?? 0, lastErrors.get(tool.name)?.error);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             const key = loopArgsKey(tool.name, args[1]);
@@ -1321,7 +1333,7 @@ function wrapBridgeTools(
                             const { record, payload } = buildLoopStopRecord(tool.name, callId, entry.count);
                             results.set(record.ref, record);
                             emit({ type: "source", record });
-                            emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                            emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat_stop"), ...(traceResults ? tracedResult(payload) : {}) });
                             stopRun(payload.error);
                             return sourceResult(record);
                         }
@@ -1351,7 +1363,7 @@ function wrapBridgeTools(
                         };
                         results.set(record.ref, record);
                         emit({ type: "source", record });
-                        emit({ type: "tool_result", name: tool.name, status: "fail", error, ...(traceResults ? tracedResult(payload) : {}) });
+                        emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat"), ...(traceResults ? tracedResult(payload) : {}) });
                         return sourceResult(record);
                     }
                 }
@@ -1360,14 +1372,14 @@ function wrapBridgeTools(
                     const { record, payload } = buildLoopStopRecord(tool.name, callId, entry.count);
                     results.set(record.ref, record);
                     emit({ type: "source", record });
-                    emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                    emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat_stop"), ...(traceResults ? tracedResult(payload) : {}) });
                     stopRun(payload.error);
                     return sourceResult(record);
                 }
                 const { record, payload } = buildLoopRecord(tool.name, callId, entry.count, args[1], entry.lastRef, entry.lastError);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             const fanout = fanoutGuard.check(tool.name);
@@ -1402,7 +1414,7 @@ function wrapBridgeTools(
                 results.set(record.ref, record);
                 emit({ type: "source", record });
                 emit({ type: "tool_call", name: "fanout_block", args: { tool: tool.name, count: fanout.count } });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("fanout"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             try {
@@ -1466,7 +1478,7 @@ function wrapBridgeTools(
                         const { record, payload } = buildBreakerRecord(tool.name, callId, streak, typeof error === "string" ? error : undefined);
                         results.set(record.ref, record);
                         emit({ type: "source", record });
-                        emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                        emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), ...(traceResults ? tracedResult(payload) : {}) });
                         return sourceResult(record);
                     }
                 }
