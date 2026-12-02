@@ -1,6 +1,7 @@
 import asyncio
 
 from shared.tools.sql_exec import (_rewrite_like_on_numeric,
+                                   _rewrite_mmss_casts,
                                    _rewrite_season_comparisons, sql_exec)
 
 
@@ -143,3 +144,49 @@ def test_end_to_end_label_and_int_encodings_agree():
     assert a["meta"]["season_literal_rewrites"] == ["season"]
     assert b["meta"]["season_literal_rewrites"] == ["_season"]
     assert ref["meta"]["season_literal_rewrites"] == []
+
+
+def test_mmss_cast_rewritten_to_decimal_minutes():
+    query = ("SELECT teamTricode, SUM(CAST(minutes AS DOUBLE)) AS total "
+             "FROM silver_boxscores GROUP BY teamTricode")
+    rewritten, cols = _rewrite_mmss_casts(query)
+    assert cols == ["minutes"]
+    assert "SPLIT_PART(minutes, ':', 1)" in rewritten
+    assert "SPLIT_PART(minutes, ':', 2)" in rewritten
+    assert "/ 60" in rewritten
+
+
+def test_mmss_int_cast_also_rewritten():
+    query = "SELECT CAST(minutes AS INTEGER) AS m FROM silver_boxscores LIMIT 1"
+    rewritten, cols = _rewrite_mmss_casts(query)
+    assert cols == ["minutes"]
+
+
+def test_nonminutes_cast_untouched():
+    query = "SELECT CAST(points AS DOUBLE) AS p FROM silver_boxscores LIMIT 1"
+    rewritten, cols = _rewrite_mmss_casts(query)
+    assert cols == []
+    assert rewritten == query
+
+
+def test_minutes_varchar_cast_untouched():
+    query = "SELECT CAST(minutes AS VARCHAR) AS m FROM silver_boxscores LIMIT 1"
+    rewritten, cols = _rewrite_mmss_casts(query)
+    assert cols == []
+
+
+def test_end_to_end_minutes_aggregation_returns_decimal_minutes():
+    result = asyncio.run(sql_exec.ainvoke({"sql": (
+        "SELECT teamTricode, SUM(CAST(minutes AS DOUBLE)) AS total_minutes "
+        "FROM silver_boxscores WHERE GAME_ID = '0022400001' "
+        "GROUP BY teamTricode ORDER BY teamTricode LIMIT 2")}))
+    if not result["ok"] or not result["rows"]:
+        result = asyncio.run(sql_exec.ainvoke({"sql": (
+            "SELECT teamTricode, SUM(CAST(minutes AS DOUBLE)) AS total_minutes "
+            "FROM silver_boxscores GROUP BY teamTricode "
+            "ORDER BY teamTricode LIMIT 2")}))
+    assert result["ok"] is True
+    assert result["meta"]["mmss_cast_rewrites"] == ["minutes"]
+    for row in result["rows"]:
+        assert isinstance(row["total_minutes"], (int, float))
+        assert row["total_minutes"] > 0

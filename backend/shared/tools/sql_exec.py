@@ -432,6 +432,50 @@ def _rewrite_season_comparisons(query: str) -> tuple[str, list[str]]:
     return tree.sql(dialect="duckdb"), rewritten
 
 
+def _rewrite_mmss_casts(query: str) -> tuple[str, list[str]]:
+    try:
+        import sqlglot
+        from sqlglot import exp
+    except Exception:
+        return query, []
+    try:
+        statements = sqlglot.parse(query, read="duckdb")
+    except Exception:
+        return query, []
+    if len(statements) != 1 or statements[0] is None:
+        return query, []
+    types = _column_types_for_query(query)
+    if not types:
+        return query, []
+    tree = statements[0]
+    rewritten: list[str] = []
+    numeric_targets = set()
+    for member in exp.DataType.Type:
+        if member.name in ("INT", "BIGINT", "SMALLINT", "TINYINT", "HUGEINT",
+                           "DOUBLE", "FLOAT", "REAL", "DECIMAL"):
+            numeric_targets.add(member)
+    for cast in list(tree.find_all(exp.Cast)):
+        inner = cast.this
+        if not isinstance(inner, exp.Column):
+            continue
+        if (inner.name or "").lower() != "minutes":
+            continue
+        ty = types.get((inner.name or "").upper())
+        if not ty or "CHAR" not in ty and "TEXT" not in ty and "STRING" not in ty:
+            continue
+        target = cast.args.get("to")
+        if not isinstance(target, exp.DataType) or target.this not in numeric_targets:
+            continue
+        col_sql = inner.sql(dialect="duckdb")
+        mm = (f"CAST(NULLIF(SPLIT_PART({col_sql}, ':', 1), '') AS DOUBLE) "
+              f"+ CAST(NULLIF(SPLIT_PART({col_sql}, ':', 2), '') AS DOUBLE) / 60")
+        cast.replace(sqlglot.parse_one(mm, read="duckdb"))
+        rewritten.append("minutes")
+    if not rewritten:
+        return query, []
+    return tree.sql(dialect="duckdb"), rewritten
+
+
 _TABLE_ERROR_RE = _re.compile(r"(?:no such table|table with name)\s*[:=]?\s*[`\"]?([A-Za-z0-9_]+)", _re.I)
 _COLUMN_ERROR_RE = _re.compile(r"(?:does not have a column|no such column|column)\s*(?:named\s+|called\s+)?[`\"]?([A-Za-z0-9_]+)", _re.I)
 def _error_suggestions(query: str, error: str) -> list[str]:
@@ -478,11 +522,13 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         return introspected
     rewritten_query, like_casts = _rewrite_like_on_numeric(query)
     rewritten_query, season_flips = _rewrite_season_comparisons(rewritten_query)
+    rewritten_query, mmss_casts = _rewrite_mmss_casts(rewritten_query)
     out = await rerun_sql(rewritten_query)
     if not out.get("ok") and rewritten_query != query:
         out = await rerun_sql(query)
         like_casts = []
         season_flips = []
+        mmss_casts = []
     if not out.get("ok"):
         err = str(out.get("error", ""))
         hint = _refusal_hint(query, err)
@@ -524,6 +570,7 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "model_projection": False,
         "like_cast_rewrites": like_casts,
         "season_literal_rewrites": season_flips,
+        "mmss_cast_rewrites": mmss_casts,
         "method": (
             "agent-written read-only SQL executed under the shared kernel rails: "
             "SELECT/WITH only, one statement, writes blocked, tables limited to "
