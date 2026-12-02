@@ -333,7 +333,7 @@ export default function PlannerView() {
             ))}
           </div>
 
-          <div className="mt-6 overflow-x-auto rounded-[10px] bg-surface shadow-hairline">
+          <div role="region" aria-label="Cap planner payroll projection" tabIndex={0} className="mt-6 overflow-x-auto rounded-[10px] bg-surface shadow-hairline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
             <table className="w-full border-collapse text-ui">
               <thead>
                 <tr className=" text-left">
@@ -530,7 +530,7 @@ export default function PlannerView() {
             <p className="mt-1 text-meta leading-[1.5] text-ink-3">
               Usage reflects scenario moves only; league-wide exception consumption isn&apos;t derivable from seeded transactions. Non-taxpayer MLE and BAE usage hard-cap at the first apron; taxpayer MLE hard-caps at the second.
             </p>
-            <div className="mt-3 overflow-x-auto">
+            <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full border-collapse text-ui">
                 <thead>
                   <tr className=" text-left">

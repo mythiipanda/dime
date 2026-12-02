@@ -4,7 +4,7 @@ export type Form = ("W" | "L")[];
 
 export default function FormChips({ form }: { form: Form }) {
   return (
-    <div className="flex gap-1">
+    <div className="flex flex-wrap gap-1">
       {form.map((r, i) => (
         <span
           key={i}
