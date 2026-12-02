@@ -1318,6 +1318,22 @@ def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
                 problems.append(
                     f"silver_playtypes: only {distinct} distinct {kind_col} "
                     "values — player/team coverage incomplete")
+    if "silver_schedule" in present and \
+            "team_abbreviation" in {r[0] for r in con.execute('DESCRIBE "silver_schedule"').fetchall()}:
+        from shared.tools._core import current_season
+        in_flight = current_season() or ""
+        rows = con.execute(
+            "SELECT _season, COUNT(DISTINCT team_abbreviation) FROM "
+            "silver_schedule GROUP BY 1 ORDER BY 1").fetchall()
+        for season, teams in rows:
+            if season == in_flight:
+                continue
+            if teams != 30:
+                problems.append(
+                    f"silver_schedule: only {teams}/30 distinct teams for "
+                    f"{season} — silent per-team seed drop (ESPN tricode "
+                    "aliases diverge from NBA abbreviations for exactly "
+                    "GS/NO/NY/SA/UTAH/WSH; check the alias map)")
     return problems
 
 
