@@ -196,7 +196,7 @@ export function DraftBoardPanel({
       </div>
       {boardError ? <p role="alert" className="text-meta text-red">{boardError}</p> : null}
 
-      <div ref={tableScrollRef} className="max-h-[26rem] overflow-auto rounded-lg border border-line">
+      <div ref={tableScrollRef} role="region" aria-label={`${season} prospect board`} tabIndex={0} className="max-h-[26rem] overflow-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
@@ -264,7 +264,7 @@ export function DraftBoardPanel({
           <p role="alert" className="mt-4 text-meta text-red">{compareError}. No partial zero-filled comparison is shown.</p>
         ) : compareProspects.length ? (
           <div className="mt-4 space-y-5">
-            <div className="overflow-x-auto rounded-lg border border-line">
+            <div role="region" aria-label="Selected prospect production comparison" tabIndex={0} className="overflow-x-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table aria-label="Selected prospect production comparison" className="w-full min-w-[620px] text-left text-meta">
                 <thead className="bg-inset text-ink-3">
                   <tr>

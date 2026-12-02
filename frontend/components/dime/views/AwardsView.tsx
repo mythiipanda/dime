@@ -225,7 +225,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
       {!loading && !error && boards.length > 0 && (
         <>
-          <div className="flex shrink-0 items-center gap-1 overflow-x-auto px-4 pt-3">
+          <div role="region" aria-label="Award race selector" tabIndex={0} className="flex shrink-0 items-center gap-1 overflow-x-auto px-4 pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
             {boards.map((b) => (
               <button
                 key={b.award}

@@ -86,7 +86,7 @@ def _zones_for(con: Any, where: str, params: list[object]) -> dict[str, dict[str
                    COUNT(*) AS att,
                    SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END) AS makes
             FROM {_pkg().TABLE}
-            WHERE {where} AND {_REGION_SQL} IS NOT NULL
+            WHERE {where} AND {_REGION_SQL} IS NOT NULL AND {zone_case} IS NOT NULL
             GROUP BY 1, 2""",
         params,
     )
