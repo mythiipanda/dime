@@ -1301,6 +1301,22 @@ def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
                 "AND SUBSTRING(game_id, 1, 3) IN ('001','002','003','004','005','006') "
                 f"AND _season != {implied}"
             ).fetchone()[0]
+            if "season" in {r[0] for r in con.execute('DESCRIBE "silver_hist_pbp"').fetchall()}:
+                end_year = ("(2001 + CAST(SUBSTRING(game_id, 4, 2) AS INTEGER))")
+                stale_season = con.execute(
+                    f'SELECT COUNT(*) FROM "silver_hist_pbp" '
+                    "WHERE game_id IS NOT NULL "
+                    "AND LENGTH(CAST(game_id AS VARCHAR)) >= 5 "
+                    "AND SUBSTRING(game_id, 1, 3) IN ('001','002','003','004','005','006') "
+                    "AND season IS NOT NULL "
+                    f"AND season != {end_year}"
+                ).fetchone()[0]
+                if stale_season:
+                    problems.append(
+                        f"silver_hist_pbp: {stale_season} rows where integer season "
+                        "disagrees with the end-year encoded in game_id — "
+                        "retag migration must realign the season column")
+
             if mistagged:
                 problems.append(
                     f"silver_hist_pbp: {mistagged} rows whose _season "

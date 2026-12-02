@@ -41,6 +41,29 @@ def retag(db_path: str, dry_run: bool = False) -> dict:
                 AND SUBSTRING(game_id, 1, 3) IN ('001','002','003','004','005','006')
                 AND _season != {IMPLIED_SEASON_SQL}"""
             )
+        season_fixed = 0
+        if "season" in cols:
+            IMPLIED_END_YEAR_SQL = (
+                "(2001 + CAST(SUBSTRING(game_id, 4, 2) AS INTEGER))"
+            )
+            stale = con.execute(
+                f"""SELECT COUNT(*) FROM "{TABLE}"
+                WHERE game_id IS NOT NULL
+                AND LENGTH(CAST(game_id AS VARCHAR)) >= 5
+                AND SUBSTRING(game_id, 1, 3) IN ('001','002','003','004','005','006')
+                AND season IS NOT NULL
+                AND season != {IMPLIED_END_YEAR_SQL}"""
+            ).fetchone()[0]
+            if stale:
+                con.execute(
+                    f"""UPDATE "{TABLE}" SET season = {IMPLIED_END_YEAR_SQL}
+                    WHERE game_id IS NOT NULL
+                    AND LENGTH(CAST(game_id AS VARCHAR)) >= 5
+                    AND SUBSTRING(game_id, 1, 3) IN ('001','002','003','004','005','006')
+                    AND season IS NOT NULL
+                    AND season != {IMPLIED_END_YEAR_SQL}"""
+                )
+                season_fixed = int(stale)
         dupes = con.execute(
             f"""SELECT COUNT(*) FROM "{TABLE}" legacy
             WHERE legacy.event_type IS NULL
@@ -79,12 +102,13 @@ def retag(db_path: str, dry_run: bool = False) -> dict:
             ledger.write_text(json.dumps(existing))
             print(f"retag ledger: {dupes} intentional removals recorded "
                   f"at {ledger.name} — shrink gate exempts this count")
-        if mismatched or dupes:
+        if mismatched or dupes or season_fixed:
             con.execute(
                 f'CREATE OR REPLACE TABLE "{TABLE}_compact" AS SELECT * FROM "{TABLE}"')
             con.execute(f'DROP TABLE "{TABLE}"')
             con.execute(f'ALTER TABLE "{TABLE}_compact" RENAME TO "{TABLE}"')
-        return {"retagged": int(mismatched), "deduped": int(dupes)}
+        return {"retagged": int(mismatched), "deduped": int(dupes),
+                "season_fixed": int(season_fixed)}
     finally:
         con.close()
 
@@ -95,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     out = retag(args.db, dry_run=args.dry_run)
-    print(f"retag_hist_pbp_seasons: {out['retagged']} retagged, {out['deduped']} deduped")
+    print(f"retag_hist_pbp_seasons: {out['retagged']} retagged, {out['deduped']} deduped, "
+          f"{out.get('season_fixed', 0)} season-aligned")
     return 0
 
 
