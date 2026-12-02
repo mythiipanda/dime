@@ -34,9 +34,10 @@ function useWideLayout() {
 }
 
 const suggestedPrompts = [
-  { text: "Can Miami aggregate salaries for Giannis under the apron?", detail: "Roster construction and cap rules" },
-  { text: "Which five-man units have the best net rating on the Hornets?", detail: "Lineup performance" },
-  { text: "Compare Jokić and Kennard on efficiency and usage", detail: "Player evaluation" },
+  { text: "Can Miami aggregate salaries for Giannis under the apron?", detail: "Cited answer from real cap data" },
+  { text: "Which five-man units have the best net rating on the Hornets?", detail: "Cited answer from real lineup data" },
+  { text: "Compare Jokić and Embiid on efficiency and usage", detail: "Cited answer with player cards" },
+  { text: "Where do the Celtics' shots come from, and how does that compare to league average?", detail: "Cited answer with shot profile" },
 ];
 
 const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
@@ -237,9 +238,9 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
           {composer}
           <div className="chat-prompts">
             <h2>Start with a real question</h2>
-            <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading} onClick={event => { const surface = event.currentTarget.closest(".chat-empty"); changeDraft(prompt.text); surface?.querySelector("textarea")?.focus(); }}>
+            <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading || busy} onClick={() => chat.submit(prompt.text)}>
               <span className="min-w-0"><span className="chat-prompt-text">{prompt.text}</span><span className="chat-prompt-detail">{prompt.detail}</span></span>
-              <span className="chat-prompt-action">Use question</span>
+              <span className="chat-prompt-action">Ask this</span>
             </button>)}</div>
           </div>
         </div>
