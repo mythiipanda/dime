@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Pin, RefreshCw, X } from "lucide-react";
 import { Button } from "./ds/Button";
-import { StatusPill } from "./ds/StatusPill";
 import { Surface } from "./ds/Panel";
 import { ArtifactBody } from "./site/harness/ArtifactsView";
 import { rerunSql } from "../lib/api";
@@ -62,7 +61,7 @@ export default function BoardPins({ board, onCommit }: { board: Board; onCommit:
   return <section className="mt-8">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <h2 className="flex items-center gap-2 text-body font-bold"><Pin size={14} className="text-ink-3" aria-hidden="true" />Pinned artifacts</h2>
-      <StatusPill dot={false}>{pins.length} pinned</StatusPill>
+      <span className="text-meta text-ink-3">{pins.length} pinned</span>
     </div>
     <div className="grid items-start gap-4 xl:grid-cols-2">
       {pins.map(pin => <PinCard key={pin.id} pin={pin}
