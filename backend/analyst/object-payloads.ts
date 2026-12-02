@@ -59,6 +59,7 @@ export const capScenarioPayloadSchema = Type.Object({
     basis: Type.Optional(evaluationBasisSchema),
     waiver_date: Type.Optional(Type.String({ maxLength: 16 })),
     exception_state: Type.Optional(signingExceptionStateSchema),
+    surface: Type.Optional(Type.Literal("scenario_simulator")),
     moves: Type.Array(capScenarioMoveSchema, { minItems: 1, maxItems: 40 }),
     groups: Type.Optional(Type.Record(Type.String(), Type.Object({
         partner: Type.Optional(Type.String({ maxLength: 120 })),

@@ -1,0 +1,101 @@
+import { apiPath } from "./api";
+import { BACKEND } from "./chat";
+import type { ScenarioMove, ScenarioResponse } from "./capsheet-fixture";
+import type { ProjectionResponse } from "./planner";
+import type { MoveGroupsMap } from "./move-groups";
+
+export type TradeLegalityRow = {
+  team: string;
+  incoming?: number;
+  outgoing?: number;
+  matching_ok?: boolean;
+  match_rule?: string;
+  allowed_incoming?: number;
+  over_apron1?: boolean;
+  over_apron2?: boolean;
+  hard_cap?: string | null;
+  issues?: string[];
+};
+
+export type TradeLegalityResult = {
+  ok?: boolean;
+  error?: string;
+  reason?: string;
+  rows?: TradeLegalityRow[];
+  meta?: { disclaimer?: string; salary_date?: string };
+};
+
+export type SimulationStep = {
+  index: number;
+  kind: string;
+  label: string;
+  group: string | null;
+  move_indices: number[];
+  validation: (ScenarioResponse & { error?: string }) | null;
+  projection: ProjectionResponse | null;
+  trade_legality: TradeLegalityResult | null;
+  notes: string[];
+};
+
+export type ScenarioSimulation = {
+  ok: boolean;
+  error?: string;
+  team?: string;
+  season?: string;
+  baseline_projection?: ProjectionResponse | null;
+  steps: SimulationStep[];
+  disclosures?: string[];
+};
+
+export type ScenarioSimulatorPayload = {
+  team: string;
+  season: string;
+  moves: ScenarioMove[];
+  groups?: MoveGroupsMap;
+  surface?: "scenario_simulator";
+};
+
+export async function simulateScenario(payload: ScenarioSimulatorPayload): Promise<ScenarioSimulation | null> {
+  try {
+    const response = await fetch(`${BACKEND}${apiPath("/scenarios/simulate")}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body: unknown = await response.json().catch(() => null);
+    if (!body || typeof body !== "object") return null;
+    const candidate = body as ScenarioSimulation;
+    if (candidate.ok !== true || !Array.isArray(candidate.steps)) return { ok: false, error: candidate.error ?? "scenario simulation failed", steps: [] };
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
+export function scenarioUnits(moves: ScenarioMove[]): ScenarioMove[][] {
+  const units: ScenarioMove[][] = [];
+  moves.forEach((move) => {
+    const previous = units[units.length - 1];
+    if (move.group && previous?.[0]?.group === move.group) previous.push(move);
+    else units.push([move]);
+  });
+  return units;
+}
+
+export function scenarioUnitCount(moves: ScenarioMove[]): number {
+  return scenarioUnits(moves).length;
+}
+
+export function splitNames(value: string): string[] {
+  return [...new Set(value.split(/[,\n]/).map(name => name.trim()).filter(Boolean))];
+}
+
+export function validScenarioPayload(value: unknown): value is ScenarioSimulatorPayload {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.team === "string" && typeof candidate.season === "string" && Array.isArray(candidate.moves) && candidate.moves.every(move => !!move && typeof move === "object" && typeof (move as ScenarioMove).kind === "string");
+}
+
+export function thresholdDelta(payroll: number, threshold: number | null | undefined): number | null {
+  return typeof threshold === "number" ? threshold - payroll : null;
+}
