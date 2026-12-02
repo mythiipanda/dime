@@ -50,7 +50,7 @@ def _read_df(sql: str, params: list, tries: int = 5) -> list[dict[str, Any]]:
         try:
             con = pkg.store.connect(read_only=True)
             try:
-                return con.execute(sql, params).fetchdf().to_dict(orient="records")
+                return con.execute(sql, params).fetch_arrow_table().to_pylist()
             finally:
                 con.close()
         except _duckdb.CatalogException:

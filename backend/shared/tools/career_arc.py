@@ -40,7 +40,7 @@ def _rows(sql: str, params: list) -> list[dict[str, Any]]:
         return []
     try:
         try:
-            return con.execute(sql, params).fetchdf().to_dict(orient="records")
+            return con.execute(sql, params).fetch_arrow_table().to_pylist()
         except Exception:
             return []
     finally:

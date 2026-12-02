@@ -34,7 +34,7 @@ def get_rookie_leaders(stat: str = "ppg", min_value: float = 0,
         try:
             cur_rows = con.execute(
                 sql, [season, int(min_gp), float(min_value)]
-            ).fetchdf().to_dict("records")
+            ).fetch_arrow_table().to_pylist()
             hist_names = {r[0] for r in con.execute(
                 "SELECT DISTINCT player_name FROM "
                 "silver_hist_player_seasons").fetchall()}
@@ -147,7 +147,7 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
         try:
             raw = con.execute(
                 sql, [season, float(min_minutes), int(limit) * 2]
-            ).fetchdf().to_dict("records")
+            ).fetch_arrow_table().to_pylist()
             hist = False
             if not raw or playoffs:
                 raw = con.execute(
@@ -172,7 +172,7 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
                     LIMIT ?
                     """,
                     [season, float(min_minutes), 'playoffs' if playoffs else 'regular-season', int(limit) * 2],
-                ).fetchdf().to_dict("records")
+                ).fetch_arrow_table().to_pylist()
                 hist = bool(raw)
         finally:
             con.close()

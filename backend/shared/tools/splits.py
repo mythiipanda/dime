@@ -161,8 +161,8 @@ def _read_df(sql: str, params: list, tries: int = 5) -> list[dict[str, Any]]:
             try:
                 return (
                     con.execute(sql, params)
-                    .fetchdf()
-                    .to_dict(orient="records")
+                    .fetch_arrow_table()
+                    .to_pylist()
                 )
             finally:
                 con.close()

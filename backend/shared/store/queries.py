@@ -284,7 +284,7 @@ def _read_df(sql: str, params: list, tries: int = 5) -> list[dict[str, object]]:
         try:
             con = pkg.read_connect()
             try:
-                return con.execute(sql, params).fetchdf().to_dict(orient="records")
+                return con.execute(sql, params).fetch_arrow_table().to_pylist()
             finally:
                 con.close()
         except Exception as exc:
