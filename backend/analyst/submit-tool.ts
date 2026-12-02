@@ -29,7 +29,7 @@ export const submitAnswerSchema = Type.Object({
     omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
 }, { additionalProperties: false });
 
-export type AnswerSubmission = Static<typeof submitAnswerSchema>;
+export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?: string[] };
 
 const submitAnswerInputSchema = Type.Object({
     blocks: Type.Array(Type.Union([answerBlockSchema, Type.String({ minLength: 1 })]), { minItems: 1 }),
