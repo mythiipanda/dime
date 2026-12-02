@@ -29,8 +29,9 @@ function retainMapping(team: string, season: string, objectId: string) {
   } catch {}
 }
 
-function clearMapping(team: string, season: string) {
+function clearMapping(team: string, season: string, objectId?: string) {
   try {
+    if (objectId && window.localStorage.getItem(mappingKey(team, season)) !== objectId) return;
     window.localStorage.removeItem(mappingKey(team, season));
     if (window.localStorage.getItem(latestKey(team)) === season) window.localStorage.removeItem(latestKey(team));
   } catch {}
@@ -56,7 +57,7 @@ export async function syncCapDraft(team: string, season: string, moves: Scenario
     if (existing) {
       const archived = await updateObject(existing, { archived: true });
       if (!archived) return false;
-      clearMapping(team, season);
+      clearMapping(team, season, existing);
     }
     return true;
   }
@@ -69,7 +70,7 @@ export async function syncCapDraft(team: string, season: string, moves: Scenario
       retainMapping(team, season, existing);
       return true;
     }
-    clearMapping(team, season);
+    return false;
   }
   try {
     const minted = await mintObject("cap_scenario", `${team} working scenario · ${season}`, payload);

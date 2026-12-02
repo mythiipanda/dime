@@ -167,3 +167,36 @@ test("successful edits refresh the latest-season bootstrap marker", async () => 
     globalThis.fetch = previousFetch;
   }
 });
+
+test("a failed object update retains the draft identity instead of minting a duplicate", async () => {
+  freshDom();
+  window.localStorage.setItem("dime_cap_draft:BOS:2028-29", "obj-existing");
+  window.localStorage.setItem("dime_object_token:obj-existing", "ot");
+  const counts = { patch: 0, post: 0 };
+  let failPatch = true;
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const method = String(init?.method ?? "GET");
+    if (method === "PATCH") {
+      counts.patch += 1;
+      return failPatch ? new Response("x", { status: 503 }) : Response.json({ ok: true });
+    }
+    if (method === "POST") {
+      counts.post += 1;
+      return Response.json({ object_id: "obj-duplicate", read_token: "rt", owner_token: "ot" }, { status: 201 });
+    }
+    return Response.json({ ok: true, warehouse_revision: "rev" });
+  };
+  try {
+    const { syncCapDraft } = await import("./lib/cap-draft");
+    const moves = [{ kind: "option_decision" as const, player: "Future Option", season: "2028-29", exercise: false }];
+    assert.equal(await syncCapDraft("BOS", "2028-29", moves), false);
+    assert.equal(window.localStorage.getItem("dime_cap_draft:BOS:2028-29"), "obj-existing", "transient failure keeps the object mapping");
+    assert.deepEqual(counts, { patch: 1, post: 0 }, "no duplicate object is minted after a failed update");
+    failPatch = false;
+    assert.equal(await syncCapDraft("BOS", "2028-29", moves), true);
+    assert.deepEqual(counts, { patch: 2, post: 0 }, "the retry updates the same object in place");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
