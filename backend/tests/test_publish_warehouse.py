@@ -107,11 +107,13 @@ def test_publish_uploads_warehouse_manifest_and_checksum(tmp_path):
     assert commit["revision"] == "main"
     assert commit["token"] == "token"
     paths = [op.path_in_repo for op in commit["operations"]]
-    assert paths == ["warehouse.duckdb", "warehouse.duckdb.sha256", "manifest.json", "README.md"]
+    assert paths == ["warehouse.duckdb", "warehouse-runtime.duckdb", "warehouse.duckdb.sha256",
+                     "manifest.json", "README.md"]
     assert commit["operations"][0].path_or_fileobj == str(warehouse.resolve())
-    checksum = commit["operations"][1].path_or_fileobj.decode()
-    manifest = json.loads(commit["operations"][2].path_or_fileobj.decode())
-    card = commit["operations"][3].path_or_fileobj.decode()
+    assert commit["operations"][1].path_or_fileobj == str(warehouse.resolve())
+    checksum = commit["operations"][2].path_or_fileobj.decode()
+    manifest = json.loads(commit["operations"][3].path_or_fileobj.decode())
+    card = commit["operations"][4].path_or_fileobj.decode()
     assert card.startswith("---\nlicense:")
     assert _sha256(warehouse) in card
     assert checksum == f"{_sha256(warehouse)}  warehouse.duckdb\n"

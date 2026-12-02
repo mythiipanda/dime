@@ -23,6 +23,7 @@ import {
   fetchWarehouseBasis,
 } from "@/lib/cap-draft";
 import { toast } from "sonner";
+import { Check } from "lucide-react";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
@@ -913,13 +914,16 @@ export default function CapSheetView({
               <span className="text-ui font-bold text-ink">
                 {sheet.team} · payroll estimate by season
               </span>
-              <label className="flex items-center gap-1.5 text-meta text-ink-2">
+              <label className="flex items-center gap-1.5 text-meta text-ink-2 max-md:relative max-md:min-h-11">
                 <input
                   type="checkbox"
                   checked={includePending}
                   onChange={(e) => setIncludePending(e.target.checked)}
-                  className="size-3 accent-[var(--accent)]"
+                  className="peer size-3 accent-[var(--accent)] max-md:absolute max-md:inset-0 max-md:size-full max-md:opacity-0"
                 />
+                <span aria-hidden="true" className="pointer-events-none hidden size-3 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent max-md:flex">
+                  <Check className="size-2.5" strokeWidth={3} />
+                </span>
                 Count team-option salary
               </label>
             </div>
@@ -1278,7 +1282,7 @@ export default function CapSheetView({
                   onChange={(e) => setSigningLabel(e.target.value)}
                   placeholder="Alex Caruso"
                   aria-label="Signing name"
-                  className="h-7 w-0 flex-1 rounded-[7px] border border-line bg-surface px-2 text-meta text-ink placeholder:text-ink-3"
+                  className="h-7 w-0 flex-1 rounded-[7px] border border-line bg-surface px-2 text-meta text-ink placeholder:text-ink-3 max-md:min-w-11"
                 />
                 <input
                   value={signingAmount}
