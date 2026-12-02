@@ -266,7 +266,9 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
       const link = document.createElement("a");
       link.href = canvas.toDataURL("image/png");
       link.download = `${(title || "chart").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
+      document.body.appendChild(link);
       link.click();
+      link.remove();
     };
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
   };
