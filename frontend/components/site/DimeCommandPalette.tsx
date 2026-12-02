@@ -31,11 +31,15 @@ export default function DimeCommandPalette({
   entries,
   onClose,
   onEntity,
+  boards,
+  onOpenBoard,
 }: {
   open: boolean;
   entries: PaletteEntry[];
   onClose: () => void;
   onEntity?: (kind: EntityKind, hit: EntityHit) => void;
+  boards?: { id: string; title: string; updated_at?: string }[];
+  onOpenBoard?: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -89,7 +93,19 @@ export default function DimeCommandPalette({
     const staticResults = entries
       .filter((entry) => fuzzy(entry.label, query))
       .map((entry) => ({ ...entry, group: entry.kind === "view" ? "Views" : "Actions" }));
-    if (!onEntity || query.trim().length < 2) return staticResults;
+    const matchingBoards = (boards ?? [])
+      .filter((board) => fuzzy(board.title, query))
+      .sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""))
+      .slice(0, query.trim() ? 5 : 3)
+      .map((board) => ({
+        id: `board-${board.id}`,
+        label: board.title,
+        kind: "view" as const,
+        group: query.trim() ? "Boards" : "Recent boards",
+        detail: "Saved board",
+        run: () => onOpenBoard?.(board.id),
+      }));
+    if (!onEntity || query.trim().length < 2) return [...matchingBoards, ...staticResults];
     const players = entities.players.map((hit) => ({
       id: `player-${hit.id}`,
       label: hit.name,
@@ -106,8 +122,8 @@ export default function DimeCommandPalette({
       detail: "Cap sheet",
       run: () => onEntity("team", hit),
     }));
-    return [...players, ...teams, ...staticResults];
-  }, [entries, entities, onEntity, query]);
+    return [...players, ...teams, ...matchingBoards, ...staticResults];
+  }, [entries, entities, onEntity, query, boards, onOpenBoard]);
 
   useEffect(() => {
     setActive(0);
