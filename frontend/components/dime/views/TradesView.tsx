@@ -998,7 +998,7 @@ export default function TradesView({
       <div key={`${side}-${abbr}`} className="flex-1 min-w-0 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <label
-            className="text-meta font-bold uppercase tracking-wide text-ink-2"
+            className="text-meta font-bold tracking-wide text-ink-2"
             htmlFor={`trade-team-${side}`}
           >
             {label}
@@ -1123,7 +1123,7 @@ export default function TradesView({
         {payroll && (
           <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
             <div className="flex items-baseline justify-between gap-2">
-              <span className=" text-meta uppercase tracking-wider text-ink-3">
+              <span className=" text-meta tracking-wider text-ink-3">
                 payroll
               </span>
               <span className="">
@@ -1141,7 +1141,7 @@ export default function TradesView({
             <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
             {payroll.tpeCreation && (
               <div className="mt-1 rounded-[6px] border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta uppercase tracking-wider text-accent">
+                <span className=" text-meta tracking-wider text-accent">
                   trade exception
                 </span>{" "}
                 {payroll.tpeCreation.copy}{" "}
@@ -1168,7 +1168,7 @@ export default function TradesView({
         {leg && (
           <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
             <div className="flex items-baseline justify-between gap-2">
-              <span className=" text-meta uppercase tracking-wider text-ink-3">
+              <span className=" text-meta tracking-wider text-ink-3">
                 matching
               </span>
               <span
@@ -1205,7 +1205,7 @@ export default function TradesView({
             )}
             {leg.tpe_creation && (
               <div className="mt-1 rounded-[6px] border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta uppercase tracking-wider text-accent">
+                <span className=" text-meta tracking-wider text-accent">
                   trade exception
                 </span>{" "}
                 {leg.tpe_creation.copy}{" "}
@@ -1233,7 +1233,7 @@ export default function TradesView({
           manualEntry?.side === side) && (
           <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
             <div className="flex items-baseline justify-between gap-2">
-              <span className=" text-meta uppercase tracking-wider text-ink-3">
+              <span className=" text-meta tracking-wider text-ink-3">
                 exception inventory
               </span>
               {inventory.some((row) => row.team === abbr) && (

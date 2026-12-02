@@ -6,11 +6,10 @@ import type { ReportLinkArtifactPayload } from "@/lib/dime-stream";
 
 export function ReportLinkCard({ artifact }: { artifact: ReportLinkArtifactPayload }) {
   return (
-    <div className="flex items-center gap-3 rounded-[10px] bg-surface px-4 py-3 shadow-hairline">
+    <div className="flex flex-col gap-2 rounded-[10px] bg-surface px-4 py-3 shadow-hairline sm:flex-row sm:items-center sm:gap-3">
       <FileText width={15} height={15} className="shrink-0 text-ink-3" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <p className="text-meta uppercase tracking-wide text-ink-3">Report draft compiled</p>
-        <p className="truncate text-ui font-bold text-ink">{artifact.title}</p>
+        <p className="break-words text-ui font-bold text-ink">{artifact.title}</p>
       </div>
       <Link
         href={`/compose?id=${encodeURIComponent(artifact.object_id)}`}

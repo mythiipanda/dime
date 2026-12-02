@@ -90,11 +90,11 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-ui">
                 <span className="text-ink-2">{r.label}</span>
                 <span className=" tabular-nums">
-                  <span className="mr-1 text-meta uppercase text-ink-3">{aName}</span>
+                  <span className="mr-1 text-meta text-ink-3">{aName}</span>
                   <span className={aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.away)}</span>
                   <span className="text-ink-3"> · </span>
                   <span className={!aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.home)}</span>
-                  <span className="ml-1 text-meta uppercase text-ink-3">{bName}</span>
+                  <span className="ml-1 text-meta text-ink-3">{bName}</span>
                   {Math.abs(r.away - r.home) > 0 && (
                     <span className="ml-1.5 text-meta font-bold text-accent">Δ {r.fmt(Math.abs(r.away - r.home))}</span>
                   )}
@@ -143,7 +143,7 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
     <div className="mt-3">
       {listed.map((s) => (
         <div key={s.team.abbr} className="py-2.5">
-          <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{s.team.abbr} injury report</div>
+          <div className="text-meta font-bold tracking-wide text-ink-3">{s.team.abbr} injury report</div>
           <ul className="mt-1 space-y-1">
             {(s.entries ?? []).map((note, i) => (
               <li key={i} className="text-ui leading-[1.55] text-ink-2">{note}</li>

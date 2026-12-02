@@ -89,7 +89,7 @@ function MoneyWithOption({
   return (
     <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
       <span>{money(salary)}</span>
-      <span className="ml-1 inline-block w-[1ch] text-center text-meta font-normal uppercase text-ink-3">
+      <span className="ml-1 inline-block w-[1ch] text-center text-meta font-normal text-ink-3">
         {option?.[0] ?? ""}
       </span>
     </span>
@@ -1438,7 +1438,7 @@ export default function CapSheetView({
                     <div key={i}>
                       <div className="flex items-baseline gap-1.5">
                         <span
-                          className={`text-meta font-bold uppercase tracking-wide ${r.status === "active" ? "text-red" : r.status === "trigger" ? "text-ink" : "text-ink-3"}`}
+                          className={`text-meta font-bold tracking-wide ${r.status === "active" ? "text-red" : r.status === "trigger" ? "text-ink" : "text-ink-3"}`}
                         >
                           {r.status}
                         </span>

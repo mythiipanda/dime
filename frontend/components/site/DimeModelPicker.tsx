@@ -143,7 +143,7 @@ export default function DimeModelPicker({
 
           {order.map((engine) => (
             <div key={engine}>
-              <div className="px-3 pb-1 pt-2 text-meta font-bold uppercase tracking-[0.04em] text-ink-3">
+              <div className="px-3 pb-1 pt-2 text-meta font-bold tracking-[0.04em] text-ink-3">
                 {ENGINE_LABEL[engine] ?? engine}
               </div>
               {grouped[engine].map((model) => {

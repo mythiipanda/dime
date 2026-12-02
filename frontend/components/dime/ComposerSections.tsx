@@ -17,7 +17,7 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
         {sections.map((section, index) => (
           <div key={index} className={section.kind === "pin" ? "rounded-[10px] bg-surface p-4 shadow-hairline" : "px-1 py-2"}>
             <div className="flex items-start justify-between gap-3">
-              <span className=" text-meta uppercase tracking-wide text-ink-3">
+              <span className=" text-meta tracking-wide text-ink-3">
                 {section.kind === "pin" ? "pinned object" : "text"}
                 {section.kind === "text" && section.authored === "agent" ? " · drafted by the analyst" : ""}
               </span>

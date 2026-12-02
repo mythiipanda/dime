@@ -103,7 +103,7 @@ values.
 | `ink`, `ink-2`, `ink-3` | Text, strongest to faintest |
 | `line`, `line-strong`, `control-edge` | Hairlines and field edges |
 | `accent`, `accent-ink`, `accent-tint` | The one action accent: selected states, primary actions, focus emphasis |
-| `green`/`orange`/`red` + tints | Status only: success, warning, failure |
+| `green`/`orange`/`red` + tints | Status only, real hues: success green, warning amber, failure rose — never aliases of the accent or each other |
 
 - Filled emphasis goes through accent tokens, never a raw `bg-black` or hex.
 - `line` separates regions; `control-edge` identifies a field against its
@@ -126,6 +126,12 @@ values.
   without a replacement.
 - No pill spam, border spam or divider spam: use space to separate ideas;
   rules are for tables and structural boundaries.
+- Artifact surfaces inside the chat stream carry no nested framing: the shell
+  supplies one hairline boundary, and every interior section (header, chart,
+  table, footer) pads itself — the shell surface itself adds no padding, so
+  cards never read as boxes inside boxes.
+- StatusPill is reserved for genuine failure and coverage warnings, never
+  routine metadata like row counts or source names.
 
 ## Icons
 
@@ -143,6 +149,16 @@ Tokens live in `frontend/app/system.css` (`--motion-fast` and companions,
   than entrances and mirror them.
 - Animate `transform` and `opacity` only.
 - Reduced motion keeps opacity and color, drops movement.
+
+### Charts
+
+- Bar and area charts enforce a zero baseline on the value axis; lines may
+  use a fitted domain.
+- Unit and axis titles sit horizontally above the axis as a small caption,
+  never rotated -90 degrees along the axis.
+- Streaming tool activity renders as ONE quiet status line that names the
+  live query ("Querying shots, 2024-25") and collapses to "Used N sources"
+  when finished; per-tool detail lives behind the expander, not in spinners.
 - Motion is purposeful: it explains what changed or where something went.
   Nothing loops, nothing decorates.
 

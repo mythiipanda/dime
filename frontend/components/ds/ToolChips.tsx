@@ -23,13 +23,15 @@ export function ToolChips({ tools, thinking = [], busy = false }: { tools: ToolS
   if (!busy && tools.length === 0) return null;
   const running = tools.filter(tool => tool.status === "running").length;
   const errors = tools.filter(tool => tool.status === "fail").length;
+  const active = tools.find(tool => tool.status === "running");
+  const activeArgs = active?.args?.length ? `, ${active.args[0]}` : "";
   const summary = tools.length === 0
     ? "Preparing tools"
-    : running > 0
-      ? `${running} of ${tools.length} tools running`
+    : active
+      ? `Querying ${active.label ?? active.name}${activeArgs}`
       : errors > 0
-        ? `${tools.length} tools, ${errors} with errors`
-        : `${tools.length} ${tools.length === 1 ? "tool" : "tools"} completed`;
+        ? `Used ${tools.length} sources, ${errors} with errors`
+        : `Used ${tools.length} ${tools.length === 1 ? "source" : "sources"}`;
   return (
     <section className="tool-chips" aria-label="Tool activity">
       <button type="button" className="tool-chips-summary" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(value => !value)}>

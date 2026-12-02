@@ -62,7 +62,7 @@ export default function ScenarioMoveList({
           return (
             <div key={unitKeys[unitIndex]} className="rounded-[8px] border border-line px-2.5 py-2">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-meta font-bold uppercase tracking-[0.05em] text-ink-3">
+                <span className="text-meta font-bold tracking-[0.05em] text-ink-3">
                   {numbered && <span className="mr-1.5 normal-case tracking-normal">{unitIndex + 1}</span>}Trade{meta?.partner ? ` with ${meta.partner}` : ""} · {outCount} out / {inCount} in
                 </span>
                 {!readOnly && (

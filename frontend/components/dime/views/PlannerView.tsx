@@ -337,13 +337,13 @@ export default function PlannerView() {
             <table className="w-full border-collapse text-ui">
               <thead>
                 <tr className=" text-left">
-                  <th className="px-4 py-2.5 text-meta font-bold uppercase tracking-wide text-ink-3">Player</th>
+                  <th className="px-4 py-2.5 text-meta font-bold tracking-wide text-ink-3">Player</th>
                   {grid.seasons.map((block) => (
-                    <th key={block.season} className="px-3 py-2.5 text-right text-meta font-bold uppercase tracking-wide text-ink-3">
+                    <th key={block.season} className="px-3 py-2.5 text-right text-meta font-bold tracking-wide text-ink-3">
                       {block.season}
                     </th>
                   ))}
-                  {editing && <th className="px-3 py-2.5 text-right text-meta font-bold uppercase tracking-wide text-ink-3">Actions</th>}
+                  {editing && <th className="px-3 py-2.5 text-right text-meta font-bold tracking-wide text-ink-3">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -414,7 +414,7 @@ export default function PlannerView() {
               </tbody>
               <tfoot>
                 <tr className=" bg-surface-2/50">
-                  <td className="px-4 py-2 text-meta font-bold uppercase tracking-wide text-ink-3">Payroll</td>
+                  <td className="px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Payroll</td>
                   {projection.seasons.map((block) => (
                     <td key={block.season} className="px-3 py-2 text-right font-bold tabular-nums text-ink">
                       {formatMoney(block.pay_after)}
@@ -534,9 +534,9 @@ export default function PlannerView() {
               <table className="w-full border-collapse text-ui">
                 <thead>
                   <tr className=" text-left">
-                    <th className="py-1.5 pr-3 text-meta font-bold uppercase tracking-wide text-ink-3">Exception</th>
+                    <th className="py-1.5 pr-3 text-meta font-bold tracking-wide text-ink-3">Exception</th>
                     {projection.seasons.map((block) => (
-                      <th key={block.season} className="px-3 py-1.5 text-right text-meta font-bold uppercase tracking-wide text-ink-3">
+                      <th key={block.season} className="px-3 py-1.5 text-right text-meta font-bold tracking-wide text-ink-3">
                         {block.season}
                       </th>
                     ))}

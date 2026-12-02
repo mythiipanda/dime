@@ -45,7 +45,7 @@ export function SharedRankedBoardView({ object, token }: { object: SharedRankedB
           return (
             <li key={index}>
               {showTier ? (
-                <p className="mb-1 mt-4 text-meta uppercase tracking-wide text-ink-3 first:mt-0">{tierBreaks.get(entry.tier)}</p>
+                <p className="mb-1 mt-4 text-meta tracking-wide text-ink-3 first:mt-0">{tierBreaks.get(entry.tier)}</p>
               ) : null}
               <div className="flex items-baseline gap-3 py-2 last:border-0">
                 <span className="w-7 shrink-0 text-right text-ui font-bold tabular-nums text-ink-3">{index + 1}</span>

@@ -232,6 +232,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
       {!series.some(s => s.unit) && unit ? <span className="text-ink-3">{unit}</span> : null}
       {(marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-3"><span aria-hidden="true" className="w-4 shrink-0 border-t-2 border-dashed" style={{ borderColor: "var(--ink-3)" }} />{m.label}</span>)}
     </figcaption>
+    {yLabel && <p className="mb-1 text-meta text-ink-3">{yLabel}</p>}
     <ResponsiveContainer width="100%" height={chartHeight} minWidth={0} initialDimension={{ width: 640, height: chartHeight }}>
       {percentile
         ? <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 12, bottom: 22, left: 0 }} accessibilityLayer>
@@ -243,18 +244,18 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
         : variant === "bar"
           ? <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 56, bottom: 8, left: 0 }} accessibilityLayer>
               <CartesianGrid horizontal={false} stroke="var(--line-soft)" />
-              <XAxis type="number" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -4, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
-              <YAxis type="category" dataKey="label" width={numbered ? 150 : 132} tick={{ fill: "var(--ink)", fontSize: 12 }} tickLine={false} axisLine={false} label={yLabel ? { value: yLabel, angle: -90, position: "insideLeft", fill: "var(--ink-3)", fontSize: 12 } : undefined} />
+              <XAxis type="number" domain={[0, "auto"]} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -4, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
+              <YAxis type="category" dataKey="label" width={numbered ? 150 : 132} tick={{ fill: "var(--ink)", fontSize: 12 }} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} x={m.value} stroke="var(--ink-3)" strokeDasharray="4 3" />)}
               {series.map((s, i) => <Bar key={i} dataKey={`series${i}`} name={s.name} fill={toneColor[s.tone ?? (i === 0 ? "ink" : "muted")]} isAnimationActive={false}>
                 {labelValues && <LabelList dataKey={`series${i}`} position="right" style={{ fill: "var(--ink-2)", fontSize: 12 }} />}
               </Bar>)}
             </BarChart>
-          : <LineChart data={rows} margin={{ top: 8, right: 42, bottom: xLabel ? 16 : 8, left: yLabel ? 12 : 0 }} accessibilityLayer>
+          : <LineChart data={rows} margin={{ top: 8, right: 42, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke="var(--line-soft)" />
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} minTickGap={24} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
-              <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} domain={["auto", "auto"]} label={yLabel ? { value: yLabel, angle: -90, position: "insideLeft", fill: "var(--ink-3)", fontSize: 12 } : undefined} />
+              <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} domain={["auto", "auto"]} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeDasharray="4 3" />)}
               {series.map((s, i) => {
