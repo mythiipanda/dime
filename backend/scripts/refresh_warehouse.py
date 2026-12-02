@@ -1367,6 +1367,18 @@ def check_shot_geometry_invariants(con) -> list[str]:
                 problems.append(
                     f"{table}: {null_zones} rows with NULL "
                     f"{zcol} — zone derivation must cover every row")
+            known = ("Above the Break 3", "Backcourt", "In The Paint (Non-RA)",
+                     "Left Corner 3", "Mid-Range", "Restricted Area", "Right Corner 3")
+            ph = ",".join("?" * len(known))
+            unknown = con.execute(
+                f'SELECT "{zcol}", COUNT(*) FROM "{table}" '
+                f'WHERE "{zcol}" IS NOT NULL AND "{zcol}" NOT IN ({ph}) '
+                f'GROUP BY 1 ORDER BY 2 DESC LIMIT 5', list(known)).fetchall()
+            for label, n in unknown:
+                problems.append(
+                    f"{table}: {n} rows with unrecognized {zcol} "
+                    f"'{label}' — upstream taxonomy drift; update the known-zone "
+                    "set and downstream zone mapping deliberately")
     return problems
 
 
