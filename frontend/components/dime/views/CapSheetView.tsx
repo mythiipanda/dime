@@ -493,8 +493,10 @@ export default function CapSheetView({
     [moves, draftSeason],
   );
 
+  const seedImportBlocksRestore = useRef(Boolean(seed?.team));
   useEffect(() => {
     if (!seed?.team) return;
+    seedImportBlocksRestore.current = true;
     setTeam(seed.team);
     setDraftSeason(seed.season);
     setMoves(seed.moves as ScenarioMove[]);
@@ -547,19 +549,22 @@ export default function CapSheetView({
   }, [team]);
 
   useEffect(() => {
-    if (handoffConsumed.current || seed?.team || movesRef.current.length > 0) {
+    if (settledDrafts.current.has(draftKey)) return;
+    if (handoffConsumed.current || seedImportBlocksRestore.current || movesRef.current.length > 0) {
       settledDrafts.current.add(draftKey);
       setDraftSettled((count) => count + 1);
       return;
     }
     let active = true;
+    const requestedSeason = scenarioSeason ?? DEFAULT_SCENARIO_SEASON;
     const versionAtStart = movesVersion.current;
-    loadLastCapDraft(team, scenarioSeason ?? DEFAULT_SCENARIO_SEASON).then((restored) => {
+    loadLastCapDraft(team, requestedSeason).then((restored) => {
       if (!active) return;
-      settledDrafts.current.add(draftKey);
+      const unchanged = versionAtStart === movesVersion.current;
+      const settledSeason = restored && unchanged ? restored.season : requestedSeason;
+      settledDrafts.current.add(`${team}:${settledSeason}`);
       setDraftSettled((count) => count + 1);
-      if (!restored) return;
-      if (versionAtStart !== movesVersion.current) return;
+      if (!restored || !unchanged) return;
       setDraftSeason(restored.season);
       if (restored.groups) setGroups(restored.groups);
       if (restored.basis?.warehouse_revision) {
@@ -577,7 +582,7 @@ export default function CapSheetView({
     return () => {
       active = false;
     };
-  }, [draftKey, team, scenarioSeason, seed?.team]);
+  }, [draftKey, team, scenarioSeason]);
 
   useEffect(() => {
     if (!settledDrafts.current.has(draftKey)) return;
@@ -594,8 +599,10 @@ export default function CapSheetView({
           moves.length === 0 &&
           movesRef.current.length === 0 &&
           currentSeason !== DEFAULT_SCENARIO_SEASON
-        )
+        ) {
+          settledDrafts.current.delete(`${team}:${DEFAULT_SCENARIO_SEASON}`);
           setDraftSeason(DEFAULT_SCENARIO_SEASON);
+        }
         if (!ok) {
           toast.error("Scenario changes aren't saving", {
             id: `cap-sync-${draftKey}`,
@@ -727,13 +734,20 @@ export default function CapSheetView({
     });
   }
 
-  function toggledOption(player: CapPlayer, season: string): boolean {
-    return moves.some(
+  function optionDecision(player: CapPlayer, season: string): ScenarioMove | undefined {
+    return moves.find(
       (m) =>
         m.kind === "option_decision" &&
         m.player === player.player &&
         m.season === season,
     );
+  }
+
+  function optionActionCopy(decision: ScenarioMove | undefined): string {
+    if (!decision) return "mark declined in the scenario";
+    return decision.exercise === true
+      ? "clear the exercise from the scenario"
+      : "clear the decline from the scenario";
   }
 
   function removedFromSeason(player: CapPlayer): string | null {
@@ -908,6 +922,7 @@ export default function CapSheetView({
             id="cap-team"
             value={team}
             onChange={(e) => {
+              seedImportBlocksRestore.current = false;
               setTeam(e.target.value);
               setDraftSeason(DEFAULT_SCENARIO_SEASON);
               setMoves([]);
@@ -1066,7 +1081,10 @@ export default function CapSheetView({
                               <span className="inline-block w-full text-center">-</span>
                             </td>
                           );
-                        const declined = toggledOption(player, year.season);
+                        const decision = optionDecision(player, year.season);
+                        const decided = decision != null;
+                        const declined = decided && decision.exercise !== true;
+                        const actionCopy = optionActionCopy(decision);
                         const removal = removedFromSeason(player);
                         const removed =
                           removal != null && year.season >= removal;
@@ -1100,9 +1118,9 @@ export default function CapSheetView({
                               <button
                                 type="button"
                                 className="block min-h-11 w-full cursor-pointer px-2 py-2 text-right tabular-nums transition-colors hover:bg-field"
-                                title={`${year.option} option for ${player.player} in ${year.season}: ${declined ? "clear the decline from the scenario" : "mark declined in the scenario"}`}
-                                aria-label={`${year.option} option for ${player.player} in ${year.season}: ${declined ? "clear the decline from the scenario" : "mark declined in the scenario"}`}
-                                aria-pressed={declined}
+                                title={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
+                                aria-label={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
+                                aria-pressed={decided}
                                 onClick={() =>
                                   optionToggled(player, year.season)
                                 }
