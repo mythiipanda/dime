@@ -5,6 +5,7 @@ import type { Board, BoardMetric, BoardFill } from "./boards";
 import { validCell, type NotebookCell } from "./notebooks";
 import { evaluateComparisonBoard, isComparisonBoardPayload, type ComparisonBoardPayload, type ComparisonEvaluation } from "./comparison-boards";
 import { isMatchupDossierPayload, loadMatchupDossier, type MatchupDossierData, type MatchupDossierPayload } from "./matchup-dossier";
+import { workflows } from "./workflows";
 
 export type SharedObject = {
   kind: string;
@@ -180,6 +181,18 @@ export type SharedNotebookObject = {
   newer_exists?: boolean;
 };
 
+export type SharedWorkflowTemplateObject = {
+  kind: string;
+  title: string;
+  payload: { workflow_id: string; values: Record<string, string> };
+  schema_version: number;
+  updated_at: string;
+  archived: boolean;
+  pinned?: boolean;
+  pinned_at?: string;
+  newer_exists?: boolean;
+};
+
 export type SharedScenarioState =
   | { status: "ok"; object: SharedObject; evaluation: ProjectionResponse | null }
   | { status: "ok-report"; object: SharedReportObject }
@@ -188,6 +201,7 @@ export type SharedScenarioState =
   | { status: "ok-board"; object: SharedBoardObject; board: Board | null; metrics: BoardMetric[]; pins: SharedBoardPin[] }
   | { status: "ok-ranked-board"; object: SharedRankedBoardObject }
   | { status: "ok-notebook"; object: SharedNotebookObject }
+  | { status: "ok-workflow-template"; object: SharedWorkflowTemplateObject }
   | { status: "ok-comparison-board"; object: SharedComparisonBoardObject; evaluation: ComparisonEvaluation | null }
   | { status: "ok-matchup-dossier"; object: SharedMatchupDossierObject; data: MatchupDossierData | null }
   | { status: "ok-artifact"; object: SharedArtifactObject; artifact: Record<string, unknown> | null; evidence: SharedArtifactEvidence[]; captured_at: string | null; unavailable: boolean }
@@ -225,6 +239,14 @@ function isRankedBoardPayload(payload: unknown): payload is SharedRankedBoardObj
     const e = entry as Record<string, unknown>;
     return typeof e.name === "string" && typeof e.tier === "number";
   });
+}
+
+function isWorkflowTemplatePayload(payload: unknown): payload is SharedWorkflowTemplateObject["payload"] {
+  if (!payload || typeof payload !== "object") return false;
+  const shape = payload as Record<string, unknown>;
+  if (typeof shape.workflow_id !== "string" || !shape.workflow_id.trim()) return false;
+  if (!shape.values || typeof shape.values !== "object" || Array.isArray(shape.values)) return false;
+  return Object.values(shape.values as Record<string, unknown>).every(value => typeof value === "string");
 }
 
 function isEnvelope(value: unknown): value is { kind: string; title: string; payload: Record<string, unknown>; updated_at: string; archived: boolean } {
@@ -456,6 +478,23 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
       data = null;
     }
     return { status: "ok-matchup-dossier", object, data };
+  }
+
+  if (envelope.kind === "workflow_template") {
+    if (!isWorkflowTemplatePayload(envelope.payload)) return { status: "unavailable" };
+    const bodyWorkflow = envelope as unknown as Record<string, unknown>;
+    const object: SharedWorkflowTemplateObject = {
+      kind: envelope.kind,
+      title: envelope.title,
+      payload: envelope.payload,
+      schema_version: typeof bodyWorkflow.schema_version === "number" ? bodyWorkflow.schema_version : 1,
+      updated_at: envelope.updated_at,
+      archived: envelope.archived,
+      ...(bodyWorkflow.pinned === true ? { pinned: true } : {}),
+      ...(typeof bodyWorkflow.pinned_at === "string" ? { pinned_at: bodyWorkflow.pinned_at } : {}),
+      ...(bodyWorkflow.newer_exists === true ? { newer_exists: true } : {}),
+    };
+    return { status: "ok-workflow-template", object };
   }
 
   if (envelope.kind === "thread_grant") {
