@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, BarChart3, Book, MessageCircle, Search, X } from "lucide-react";
+import { ArrowRight, BarChart3, Book, MessageCircle, Search, Trash2, X } from "lucide-react";
 import WarehouseView from "../dime/views/WarehouseView";
 import MorningPage from "../dime/views/MorningPage";
 import ArtifactChart from "../dime/ArtifactChart";
 import { Button } from "../ds/Button";
 import { Chip } from "../ds/Chip";
 import { PageHeader, Surface } from "../ds/Panel";
-import { listBoards, type Board } from "../../lib/boards";
+import { deleteBoard, listBoards, type Board } from "../../lib/boards";
 import { SegmentedControl } from "../ds/SegmentedControl";
 import { TextField } from "../ds/TextField";
 import { BACKEND } from "../../lib/chat";
@@ -228,7 +228,10 @@ export function LibraryView({ onThread, onBoard }: { onThread: (id: string) => v
     {loading && !boards.length ? <p role="status" className="py-16 text-center text-ui text-ink-3">Loading your library…</p> : failed ? <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Could not load your library.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : !visible.length ? <div className="rounded-xl border border-dashed border-line-strong bg-surface px-6 py-20 text-center"><Book width={24} height={24} className="mx-auto mb-4 text-ink-3" /><h2 className="mb-2 text-body font-bold">{allItems.length ? "No matching research" : "Your research starts here"}</h2><p className="text-ui text-ink-3">{allItems.length ? "Try a different search or filter." : "Conversations, projects and boards will appear here as you work with Dime."}</p></div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => <Surface key={`${item.kind}-${item.id}`} className="flex flex-col">
       <div className="mb-5 flex items-center justify-between">{item.kind === "thread" ? <MessageCircle width={19} height={19} className="text-ink-3" /> : item.kind === "artifact" ? <BarChart3 width={19} height={19} className="text-ink-3" /> : <Book width={19} height={19} className="text-ink-3" />}<Chip>{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"}</Chip></div>
       <h2 className="mb-2 text-body font-bold leading-relaxed">{item.title}</h2><p className="mb-5 text-meta text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
-      {item.kind !== "project" && <Button variant="quiet" size="sm" className="mt-auto justify-between" onClick={() => item.kind === "board" ? onBoard?.(item.id) : item.kind === "artifact" ? setOpenArtifactId(item.id) : onThread(item.id)}>Open {item.kind === "board" ? "board" : item.kind === "artifact" ? "artifact" : "conversation"} <ArrowRight width={13} height={13} /></Button>}
+      <div className="mt-auto flex items-center gap-1">
+        {item.kind !== "project" && <Button variant="quiet" size="sm" className="justify-between" onClick={() => item.kind === "board" ? onBoard?.(item.id) : item.kind === "artifact" ? setOpenArtifactId(item.id) : onThread(item.id)}>Open {item.kind === "board" ? "board" : item.kind === "artifact" ? "artifact" : "conversation"} <ArrowRight width={13} height={13} /></Button>}
+        {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><Trash2 width={13} height={13} aria-hidden="true" /></Button>}
+      </div>
     </Surface>)}</div>}
   </div>;
 }
