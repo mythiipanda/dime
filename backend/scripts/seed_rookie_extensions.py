@@ -83,14 +83,10 @@ def seed(db_path: str, season: str, dry_run: bool = False) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--season", default=None)
-    ap.add_argument("--warehouse", default=None)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
-    if args.warehouse:
-        db_path = args.warehouse
-    else:
-        from shared import store
-        db_path = str(store.DB_PATH)
+    from shared import store
+    db_path = str(store.DB_PATH)
     season = args.season
     if not season:
         from shared.tools._core import current_season
