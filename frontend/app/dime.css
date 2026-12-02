@@ -227,5 +227,3 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 @media (max-width: 640px) and (prefers-reduced-motion: reduce) {
   .dime-sidebar { transition: none; }
 }
-.tool-chips-elapsed { color: var(--ink-3); font-size: var(--type-meta); font-weight: 400; }
-.tool-chips-hint { margin: 4px 0 0 8px; color: var(--ink-3); font-size: var(--type-meta); line-height: 1.5; }
