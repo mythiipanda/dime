@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Check } from "lucide-react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { mintRankedBoard } from "@/lib/ranked-board-client";
@@ -207,7 +207,7 @@ export function DraftBoardPanel({
                 const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                 return (
                   <th key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset px-3 py-2 font-normal ${column.numeric ? "text-right" : ""} ${hidden}`}>
-                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className="inline-flex min-h-8 items-center gap-1 rounded-sm px-1 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">
+                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className="inline-flex min-h-11 items-center gap-1 rounded-sm px-1 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-8">
                       {label}
                       {active ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
                     </button>
@@ -224,8 +224,11 @@ export function DraftBoardPanel({
               return (
                 <tr key={row.name} className="transition-colors duration-150 hover:bg-inset/70">
                   <td className="px-3 py-2 align-middle">
-                    <label className="-my-2 flex size-11 cursor-pointer items-center justify-center">
-                      <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className="size-4 rounded-sm accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 dark:[color-scheme:dark]" />
+                    <label className="relative -my-2 flex size-11 cursor-pointer items-center justify-center">
+                      <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className="peer size-4 rounded-sm accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 dark:[color-scheme:dark] max-md:absolute max-md:inset-0 max-md:size-full max-md:opacity-0" />
+                      <span aria-hidden="true" className="pointer-events-none hidden size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40 max-md:flex">
+                        <Check className="size-3" strokeWidth={3} />
+                      </span>
                     </label>
                   </td>
                   {draftSortColumns.map(column => {

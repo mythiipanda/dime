@@ -93,7 +93,7 @@ export default function ArtifactTable<T extends (string | number | null)[]>({
               <Button
                 variant="quiet" size="sm"
                 onClick={() => toggle(i)}
-                className={`h-auto min-h-9 w-full gap-1 whitespace-normal rounded-none px-0 py-2 ${
+                className={`h-auto min-h-11 w-full gap-1 whitespace-normal rounded-none px-0 py-2 md:min-h-9 ${
                   c.numeric ? "justify-end tabular-nums" : "justify-start"
                 } ${sort?.col === i ? "text-ink" : "text-ink-2"}`}
               >
