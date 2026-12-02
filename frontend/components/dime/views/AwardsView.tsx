@@ -72,7 +72,7 @@ function Board({ board }: { board: AwardBoard }) {
           <div key={c.player} className={`px-4 py-3 ${c.rank === 1 ? "bg-field/40" : ""}`}>
             <div className="flex items-center gap-3">
               <span className={`w-5 shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-accent-ink" : "text-ink-3"}`}>{c.rank}</span>
-              <span className={`min-w-0 flex-1 truncate text-ui text-ink ${c.rank === 1 ? "font-bold" : ""}`} title={`${c.player} · ${c.team}`}>
+              <span className={`min-w-0 flex-1 leading-snug text-ui text-ink ${c.rank === 1 ? "font-bold" : ""}`} title={`${c.player} · ${c.team}`}>
                 {c.player}
                 <span className="ml-2 text-meta font-normal text-ink-3">{c.team}</span>
               </span>
