@@ -138,10 +138,12 @@ frontend `npm install` ~6 s warm, manifest generation ~10 s,
 backend boot-to-healthy ~15 s, frontend dev server ~15 s. Serial
 time from clone to a running app is roughly 3–5 minutes dominated
 by the warehouse download. Time to first answer once running:
-first streaming activity ~3 s after submitting "What are the
+first streaming activity within ~3 s of submitting "What are the
 Thunder's four factors this season?", a complete multi-tool cited
-answer in about two minutes on the free NVIDIA flash lane (larger
-models answer faster or slower depending on the provider).
+answer in roughly 2–4 minutes on the free NVIDIA flash lane
+(measured twice on clean installs: 2 min and 3.8 min — the free
+lane's queue depth dominates; larger or paid models answer faster
+or slower depending on the provider).
 
 Frontend:
 
