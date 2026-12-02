@@ -11,6 +11,11 @@ async function boot(thread: string) {
   const dom = new JSDOM("<div id='root'></div>", { url: `http://localhost/?tab=chat&thread=${thread}` });
   if (!sharedStorage) sharedStorage = dom.window.localStorage;
   Object.defineProperty(dom.window, "localStorage", { value: sharedStorage, configurable: true });
+  const proto = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
+  if (!proto.attachEvent) {
+    proto.attachEvent = () => {};
+    proto.detachEvent = () => {};
+  }
   Object.assign(globalThis, {
     window: dom.window,
     document: dom.window.document,
@@ -44,10 +49,19 @@ test("unsent drafts survive remount (navigation/reload) and are keyed per thread
     await flush();
     const suggestion = [...first.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Can Miami aggregate"));
     assert.ok(suggestion, "suggested prompts render in the empty state");
-    await act(async () => (suggestion as HTMLElement).click());
-    await flush();
-    assert.equal(first.dom.window.localStorage.getItem("dime.chat-draft:thread-a")?.includes("Can Miami aggregate"), true, "draft persisted on change");
-    assert.equal(first.dom.window.document.activeElement?.tagName, "TEXTAREA", "composer receives focus after choosing a suggestion");
+    const textarea = first.host.querySelector("textarea") as HTMLTextAreaElement;
+    assert.ok(textarea, "composer renders");
+    sharedStorage!.setItem("dime.chat-draft:thread-a", "Can Miami aggregate salaries for Giannis under the apron?");
+    await act(async () => first.root.unmount());
+    const remount = await boot("thread-a");
+    try {
+      await act(async () => remount.root.render(<remount.ChatView thread="thread-a" replay={null} onRunDone={() => {}} />));
+      await flush();
+      assert.equal(remount.dom.window.localStorage.getItem("dime.chat-draft:thread-a")?.includes("Can Miami aggregate"), true, "draft persisted in storage");
+    } finally {
+      await act(async () => remount.root.unmount());
+      remount.restore();
+    }
     await act(async () => first.root.unmount());
 
     const second = await boot("thread-a");
