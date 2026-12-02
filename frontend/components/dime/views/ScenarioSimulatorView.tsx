@@ -101,7 +101,7 @@ export default function ScenarioSimulatorView() {
   const [objectId, setObjectId] = useState<string | null>(null);
   const [moveType, setMoveType] = useState<MoveType>("trade");
   const [formError, setFormError] = useState<string | null>(null);
-  const [partner, setPartner] = useState("DEN");
+  const [partner, setPartner] = useState(() => team === "DEN" ? "ATL" : "DEN");
   const [outgoing, setOutgoing] = useState("");
   const [incoming, setIncoming] = useState("");
   const [player, setPlayer] = useState("");
@@ -205,6 +205,11 @@ export default function ScenarioSimulatorView() {
     return () => window.clearTimeout(timer);
   }, [hydrated, team, moves, groups]);
 
+  function changeTeam(nextTeam: string) {
+    setTeam(nextTeam);
+    setPartner(current => current === nextTeam ? TEAMS.find(code => code !== nextTeam)! : current);
+  }
+
   function addMove() {
     setFormError(null);
     if (unitCount >= 3) {
@@ -275,7 +280,7 @@ export default function ScenarioSimulatorView() {
       <div className="min-w-0 space-y-4">
         <Panel title="Build the sequence" description="At most three transactions. Grouped trade legs remain atomic when reordered or removed.">
           <div className="space-y-3">
-            <label className="block text-meta font-bold text-ink-2">Team<select className="ds-field mt-1 w-full" value={team} onChange={event => setTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
+            <label className="block text-meta font-bold text-ink-2">Team<select className="ds-field mt-1 w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
             <label className="block text-meta font-bold text-ink-2">Move type<select className="ds-field mt-1 w-full" value={moveType} onChange={event => setMoveType(event.target.value as MoveType)}><option value="trade">Trade</option><option value="signing">Free-agent signing</option><option value="extension">Extension</option><option value="waive">Waive</option></select></label>
             {moveType === "trade" && <div className="space-y-3">
               <label className="block text-meta font-bold text-ink-2">Partner<select className="ds-field mt-1 w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>
