@@ -145,6 +145,43 @@ answer in roughly 2–4 minutes on the free NVIDIA flash lane
 lane's queue depth dominates; larger or paid models answer faster
 or slower depending on the provider).
 
+### Answer latency: what to expect
+
+**Answers on the free lanes take minutes, not seconds.** This is
+inherent, not a misconfiguration: the zero-config models
+(`minimax-m3.1-flash`, the nemotron family) run on shared free-tier
+capacity that is queued behind everyone else's traffic. Measured on
+2026-12-02 across ordinary GM questions on both free NVIDIA lanes:
+first activity within seconds, complete cited answers in roughly
+2–4 minutes when the lane is healthy — and longer, or a timeout
+after the 6-minute server cap, when the lane is saturated (the
+backend retries stalled generations; you will see tool activity
+pause and resume). Multi-part questions ("compare these players
+and build a notebook") take longer than single-fact ones, so simple
+first questions answer fastest.
+
+For serious use, configure a paid or low-latency provider key in
+`backend/.env`. Verified against the runtime
+(`backend/analyst/providers.ts`):
+
+| Provider key env var | Notes |
+| --- | --- |
+| `NVIDIA_NIM_API_KEY` | Free tier, works out of the box; `NVIDIA_NIM_MODEL` picks the default model |
+| `GEMINI_API_KEY` | Gemini flash-family models |
+| `MISTRAL_API_KEY` | mistral ministral |
+| `OPENROUTER_API_KEY` | OpenRouter free-family routes |
+| `CEREBRAS_API_KEY` | Cerebras — inference-optimized, low-latency hardware |
+| `AMD_API_KEY` | AMD DeepSeek/GLM flash models |
+
+Twelve more providers (groq, agnes, zai, reflection, inception,
+novapis, numes, coarena, packet, kilo, seek100m, uvarc) are
+supported behind opt-in flags: set the provider key plus
+`DIME_ENABLE_<PROVIDER>=true` (e.g. `GROQ_API_KEY` +
+`DIME_ENABLE_GROQ=true`). Every provider accepts a
+`<PROVIDER>_MODEL` override; the model picker in the composer
+switches per conversation. Whichever lane you use, the cited-rows
+contract is the same — check the evidence behind any number.
+
 Frontend:
 
 ```bash
