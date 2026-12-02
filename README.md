@@ -81,10 +81,18 @@ See the [current architecture](ARCHITECTURE.md),
 
 ## Quickstart
 
-Backend (Node 22.19+ and Python 3.12):
+Prerequisites: Node 22.19+, Python 3.12, and [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh`).
+
+The warehouse lives in the private Hugging Face dataset `mythiix/dime-warehouse`.
+Export `HF_TOKEN` with a token that has read access to it before fetching;
+without one the fetch fails with a 401.
+
+Backend:
 
 ```bash
 # warehouse: fetch the Hugging Face dataset (verifies checksum, writes backend/data/warehouse.duckdb)
+# needs HF_TOKEN in the environment — a read token for the private mythiix/dime-warehouse dataset
+export HF_TOKEN=hf_...
 ./scripts/fetch-data.sh
 cd backend
 uv venv --python 3.12
