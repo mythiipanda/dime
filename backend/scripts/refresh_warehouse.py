@@ -2539,6 +2539,33 @@ def check_invariants(warehouse: Path,
         con.close()
 
 
+def check_table_registration(warehouse) -> list[str]:
+    import duckdb
+    try:
+        from shared.tools.league import _SQL_TABLES, FRESHNESS_RULES
+    except ImportError:
+        return []
+    con = duckdb.connect(str(warehouse), read_only=True)
+    try:
+        silver = sorted(r[0] for r in con.execute("SHOW TABLES").fetchall()
+                        if r[0].startswith("silver_"))
+    finally:
+        con.close()
+    problems = []
+    unregistered_sql = [t for t in silver if t not in _SQL_TABLES]
+    unregistered_fresh = [t for t in silver if t not in FRESHNESS_RULES]
+    if unregistered_sql:
+        problems.append(
+            f"silver tables missing from _SQL_TABLES (sql_exec allowlist) — "
+            f"publishing breaks canonical-warehouse CI fleet-wide: "
+            f"{unregistered_sql}")
+    if unregistered_fresh:
+        problems.append(
+            f"silver tables missing from FRESHNESS_RULES — publishing breaks "
+            f"canonical-warehouse CI fleet-wide: {unregistered_fresh}")
+    return problems
+
+
 def split_invariant_severity(problems: list[str]) -> tuple[list[str], list[str]]:
     hard, warnings = [], []
     for p in problems:
@@ -3024,8 +3051,9 @@ def main(argv: list[str] | None = None) -> int:
                   f"{gid['unmatched']} unmatched kept, "
                   f"{gid['remnant_removed']} remnant rows ledgered")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
+        reg_problems = check_table_registration(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
-            check_invariants(warehouse))
+            check_invariants(warehouse) + reg_problems)
         for p in inv_warnings:
             print(f"  invariant WARNING (seeder fix in flight, publish kept): {p}")
         if inv_hard:
