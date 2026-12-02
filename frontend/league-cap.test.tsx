@@ -10,7 +10,7 @@ function explorerPayload() {
   return {
     ok: true,
     season: "2026-27",
-    team_count: 1,
+    team_count: 2,
     money_unit: "usd_dollars",
     lines: {
       cap: 164961000,
@@ -107,6 +107,53 @@ function explorerPayload() {
         salary_date: "2026-11-20T04:21:55Z",
         salary_proxy: { missing_inputs: ["exception_inventory_and_usage"] },
       },
+      {
+        team: "MEM",
+        team_name: "Memphis Grizzlies",
+        ok: true,
+        payroll: 151000000,
+        payroll_rank: 30,
+        cap_room: 13961000,
+        tax_room: 49428000,
+        room_under_apron2: 70686000,
+        over_tax: false,
+        over_apron1: false,
+        over_apron2: false,
+        cap_status: "below_cap",
+        component_status: { status: "complete", incomplete_components: [], coverage: {} },
+        exceptions: {
+          operating_mode: "below_cap",
+          usage_ledger_status: "missing",
+          usage_detail: "usage ledger missing",
+          mechanisms: {
+            room_exception: {
+              amount: 9366000,
+              money_unit: "usd_dollars",
+              max_years: 3,
+              label: "mid-level exception for room teams",
+              status: "potentially_available",
+              detail: "prior-use ledger missing",
+            },
+            ntmle: {
+              amount: 15044000,
+              money_unit: "usd_dollars",
+              max_years: 4,
+              label: "non-taxpayer mid-level exception",
+              status: "not_available_in_mode",
+              detail: "room teams use the room exception",
+            },
+            tmle: {
+              amount: 6051000,
+              money_unit: "usd_dollars",
+              max_years: 2,
+              label: "taxpayer mid-level exception",
+              status: "not_available_in_mode",
+              detail: "taxpayer MLE applies to teams operating over the tax line",
+            },
+          },
+        },
+        expiring_contracts: { status: "available", fa_year: 2027, rows: [], count: 0 },
+      },
     ],
   };
 }
@@ -132,6 +179,10 @@ test("League cap explorer renders honest detail and hands team context to the tr
     await act(async () => root.render(<LeagueCapView />));
     assert.match(host.textContent!, /Cap, apron and exceptions/);
     assert.match(host.textContent!, /\$165\.0M/);
+    const memRow = [...host.querySelectorAll("tr")].find((row) =>
+      row.textContent?.includes("MEM"),
+    )!;
+    assert.match(memRow.textContent!, /Room/);
     await act(async () =>
       [...host.querySelectorAll("button")]
         .find((button) => button.textContent === "BOS")!
