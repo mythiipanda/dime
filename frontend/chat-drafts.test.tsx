@@ -143,3 +143,25 @@ test("suggested prompts prefill instead of going dead when no model can submit",
     session.restore();
   }
 });
+
+test("attached context stays inside the ordered composer stack in the empty state", async () => {
+  const thread = "thread-context-order";
+  const session = await boot(thread);
+  try {
+    const { createWorkflowDraft } = await import("./lib/workflow-drafts");
+    createWorkflowDraft(thread, "Ask Dime about this trade", {
+      kind: "trade",
+      summary: "MIA trade scenario",
+      entities: { teams: ["MIA"] },
+    });
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} onRunDone={() => {}} />));
+    await flush();
+    const stack = session.host.querySelector(".chat-empty-main > .composer-stack");
+    assert.ok(stack, "context and prompt bar share one direct flex item in the empty state");
+    assert.deepEqual([...stack.children].map(child => child.className), ["composer-context", "prompt-bar"]);
+    assert.equal(session.host.querySelector(".chat-empty-main > .composer-context"), null, "context cannot leapfrog the ordered prompt stack");
+  } finally {
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
