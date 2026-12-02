@@ -378,9 +378,9 @@ def _era_pool(con, start_season: str | None, end_season: str | None) -> list[dic
     frame = con.execute(
         f"SELECT player_id, player_name, team_abbreviation, _season, age, gp, min, "
         f"pts, reb, ast, stl, blk, tov, fg3a, fta, fg3_pct, ft_pct, ts_pct, usg_pct, pie "
-        f"FROM silver_hist_player_seasons WHERE {where}", params).fetchdf()
+        f"FROM silver_hist_player_seasons WHERE {where}", params).fetch_arrow_table()
     pool: list[dict[str, Any]] = []
-    for row in frame.to_dict(orient="records"):
+    for row in frame.to_pylist():
         feats = _era_feats(row)
         if all(feats[f] is not None for f in _ERA_COUNTING_FEATURES_REQUIRED):
             pool.append({
