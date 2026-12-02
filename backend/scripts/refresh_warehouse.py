@@ -2685,6 +2685,56 @@ def rollback_copy(warehouse: Path, backup: Path,
                   "whose rows no longer exist")
 
 
+def seeded_copy_path(warehouse: Path) -> Path:
+    return warehouse.parent / (warehouse.stem + ".seeded.duckdb")
+
+
+def shrunk_tables(before: dict[str, int], after: dict[str, int],
+                  intentional: dict[str, int]) -> dict[str, tuple[int, int]]:
+    out = {}
+    for t in sorted(set(before) & set(after)):
+        documented = int(intentional.get(t) or 0)
+        if after[t] < before[t] - documented:
+            out[t] = (before[t], after[t])
+    for t in sorted(set(before) - set(after)):
+        out[t] = (before[t], 0)
+    return out
+
+
+def diff_shrunk_rows(backup: Path, warehouse: Path,
+                     tables: dict[str, tuple[int, int]],
+                     max_rows: int = 5) -> list[str]:
+    lines = []
+    if not tables:
+        return lines
+    import duckdb as _ddb_diff
+    con = _ddb_diff.connect(":memory:")
+    try:
+        con.execute(f"ATTACH '{backup}' AS beforedb (READ_ONLY)")
+        con.execute(f"ATTACH '{warehouse}' AS afterdb (READ_ONLY)")
+        for table in sorted(tables):
+            try:
+                rows = con.execute(
+                    f'SELECT * FROM beforedb."{table}" EXCEPT ALL '
+                    f'SELECT * FROM afterdb."{table}" LIMIT {max_rows + 1}'
+                ).fetchall()
+            except Exception as exc:
+                lines.append(f"{table}: row diff unavailable ({exc})")
+                continue
+            shown = rows[:max_rows]
+            for row in shown:
+                lines.append(f"{table} vanished row: {row}")
+            if len(rows) > max_rows:
+                lines.append(f"{table}: ... and more vanished rows "
+                             f"(truncated at {max_rows})")
+            if not rows:
+                lines.append(f"{table}: no exact-row diff — rows may differ "
+                             "by update rather than removal")
+    finally:
+        con.close()
+    return lines
+
+
 SHOTS_DUPE_LEGACY_CEILING = 100
 
 PREFLIGHT_HOSTS = [
@@ -2763,11 +2813,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="resume an interrupted run from its checkpoint in "
                              "--work-dir instead of starting over; seeders that "
                              "completed before the interruption are skipped")
+    parser.add_argument("--continue-seeded", action="store_true",
+                        help="continue from the seeded state preserved by a "
+                             "row-count gate failure: restores "
+                             "warehouse.seeded.duckdb and skips seeding, so the "
+                             "gate re-runs against the updated repair ledger "
+                             "without a reseed")
     args = parser.parse_args(argv)
     if not args.season:
         args.season = default_season()
 
-    if not args.skip_seed and not args.dry_run:
+    if not args.skip_seed and not args.dry_run and not args.continue_seeded:
         blocked = preflight_upstream_hosts()
         if blocked:
             print("FAILED: preflight — upstream hosts unreachable "
@@ -2792,7 +2848,42 @@ def main(argv: list[str] | None = None) -> int:
     backup = work_dir / "warehouse.rollback.duckdb"
     resume_done: set[str] = set()
     checkpoint: dict | None = None
-    if args.resume:
+    if args.continue_seeded:
+        checkpoint = read_checkpoint(work_dir)
+        if checkpoint is None:
+            print(f"FAILED: --continue-seeded given but no checkpoint in {work_dir}")
+            return 7
+        if checkpoint.get("fingerprint") != fingerprint:
+            print(f"FAILED: checkpoint fingerprint mismatch — the interrupted "
+                  f"run used different dataset/season/seeder args; cannot continue")
+            return 7
+        seeded = seeded_copy_path(warehouse)
+        if not seeded.is_file():
+            print(f"FAILED: --continue-seeded given but no preserved seeded "
+                  f"state at {seeded} — either no row-count gate failure "
+                  f"happened in this workdir or it was already continued")
+            return 7
+        if not backup.is_file():
+            print(f"FAILED: --continue-seeded given but rollback copy missing "
+                  f"in {work_dir}")
+            return 7
+        try:
+            ensure_writable_workdir(work_dir, seeded)
+        except RuntimeError as exc:
+            print(f"FAILED: {exc}")
+            return 7
+        shutil.copy2(seeded, warehouse)
+        shutil.copy2(warehouse, backup)
+        print(f"continue-seeded: restored {seeded} over {warehouse} — "
+              f"seeding skipped, gates re-run against the repair ledger")
+        resume_done = set(checkpoint.get("completed") or [])
+        before = {k: int(v) for k, v in (checkpoint.get("before") or {}).items()}
+        if not before:
+            print("FAILED: checkpoint carries no baseline counts; cannot continue")
+            return 7
+        args.skip_seed = True
+        manifest = {}
+    elif args.resume:
         checkpoint = read_checkpoint(work_dir)
         if checkpoint is None:
             print(f"FAILED: --resume given but no checkpoint in {work_dir}")
@@ -2869,16 +2960,35 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     if not args.dry_run:
-        ok, problems = check_counts(before, snapshot_counts(warehouse),
+        after_counts = snapshot_counts(warehouse)
+        intentional = load_repair_ledger(warehouse)
+        ok, problems = check_counts(before, after_counts,
                                   args.allow_shrink,
-                                  intentional=load_repair_ledger(warehouse))
+                                  intentional=intentional)
         if not ok:
-            rollback_copy(warehouse, backup, preserve_completed=resume_done)
+            shrunk = shrunk_tables(before, after_counts, intentional)
+            for line in diff_shrunk_rows(backup, warehouse, shrunk):
+                print(f"  row-diff: {line}")
+            seeded = seeded_copy_path(warehouse)
+            if seeded.is_file():
+                seeded.unlink()
+            warehouse.rename(seeded)
+            shutil.copy2(backup, warehouse)
+            print(f"rollback: seeded state PRESERVED at {seeded} and "
+                  f"pre-seed copy restored over {warehouse}; checkpoint kept "
+                  f"intact — seeding work is not lost")
             for p in problems:
                 print(f"  check failed: {p}")
-            print("FAILED: row-count checks failed; restored pre-seed "
-                  "copy, nothing published")
+            print("FAILED: row-count checks failed, nothing published. "
+                  "Validate the vanished rows above; if they are intentional "
+                  f"removals, ledger the per-table counts in "
+                  f"{repair_ledger_path(warehouse)} and rerun with "
+                  f"--continue-seeded --work-dir {work_dir} to skip reseeding")
             return 4
+        seeded = seeded_copy_path(warehouse)
+        if seeded.is_file():
+            seeded.unlink()
+            print(f"row-count gate passed — cleared stale seeded copy {seeded}")
     else:
         print("dry-run: row-count check skipped (seeders ran dry)")
 
@@ -2928,6 +3038,12 @@ def main(argv: list[str] | None = None) -> int:
         if retag_out["retagged"] or retag_out["deduped"]:
             print(f"  hist-pbp season retag: {retag_out['retagged']} retagged, "
                   f"{retag_out['deduped']} legacy twins removed")
+        from reconcile_cap_player_teams import reconcile as reconcile_cap_teams
+        cap_rec = reconcile_cap_teams(str(warehouse))
+        if cap_rec["reassigned"]:
+            print(f"  cap-player team reconciliation: {cap_rec['reassigned']} rows "
+                  f"(dead-money {cap_rec['dead_money']}, boxscore {cap_rec['boxscore']}, "
+                  f"roster-fallback {cap_rec['roster_fallback']})")
         from normalize_gamelog_game_ids import normalize as normalize_gamelog_ids
         gid = normalize_gamelog_ids(str(warehouse))
         if gid["matched"] or gid["remnant_removed"]:
