@@ -103,6 +103,17 @@ _TABLE_CONSTANTS: dict[str, dict[str, Any]] = {
             "the team column is team_abbreviation"
         ),
         "season_type": "'regular-season' or 'playoffs' (lowercase-hyphenated)",
+        "grain": "team-game rows only — there is no player_id; for player game rows use silver_player_gamelogs or silver_boxscores",
+    },
+    "silver_bbref_gamelogs_2024_25": {
+        "grain": "player-game rows for one season; Player_ID/Game_ID are uppercase and there is no Team_Abbreviation column",
+        "MATCHUP": "leading token is the player's team for that game (e.g. 'BRK @ ATL' or 'BRK vs. MIL'); derive the stint team with split_part(MATCHUP, ' ', 1)",
+        "season_filter": "this table is already the 2024-25 slice — filter SEASON_ID when present in the schema, but do not invent a season_type column",
+    },
+    "silver_player_gamelogs": {
+        "grain": "player-game rows; Player_ID/Game_ID are uppercase and there is no Team_Abbreviation column",
+        "MATCHUP": "leading token is the player's team for that game; derive it with split_part(MATCHUP, ' ', 1)",
+        "season_filter": "SEASON_ID carries the season code/string; do not invent season or season_type columns",
     },
     "silver_lineups": {
         "GROUP_ID": "hyphen-joined player ids, uppercase — there is no lineup_id/lineup_name; GROUP_NAME is the hyphen-joined player names",
@@ -117,6 +128,7 @@ _TABLE_CONSTANTS: dict[str, dict[str, Any]] = {
             "camelCase: teamTricode (not team_abbreviation), firstName/familyName (not player_name), "
             "minutes, fieldGoalsMade, threePointersMade; GAME_ID/TEAM_ID/PLAYER_ID are uppercase"
         ),
+        "season": "use the varchar _season label ('2024-25'); there is no season int or season_type column",
         "minutes": "VARCHAR in 'MM:SS' format (e.g. '36:36') — parse or CAST parts, never direct numeric math",
     },
 }
