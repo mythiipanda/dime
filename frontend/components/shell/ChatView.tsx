@@ -47,17 +47,57 @@ function UserTurn({ text }: { text: string }) {
   return <div className="user-turn"><span className="user-turn-context" title="View context attached from the surface you asked this in">{context.summary}</span>{prose}</div>;
 }
 
+function sourceSummary(source: import("../../lib/evidence").PiSource) {
+  const data = source.data && typeof source.data === "object" && !Array.isArray(source.data) ? source.data as Record<string, unknown> : {};
+  const meta = data.meta && typeof data.meta === "object" ? data.meta as Record<string, unknown> : {};
+  const provenance = data.provenance && typeof data.provenance === "object" ? data.provenance as Record<string, unknown> : {};
+  const pick = (...values: unknown[]) => values.find((value): value is string => typeof value === "string" && !!value.trim()) || "";
+  return {
+    table: pick(meta.table, source.label, source.tool) || "Not recorded",
+    season: pick(meta.season, provenance.season, data.season) || "Not recorded",
+    origin: pick(meta.source, provenance.origin, source.tool) || "Dime evidence",
+    query: pick(data.sql, meta.sql, meta.query, provenance.sql),
+    count: source.rows.length,
+  };
+}
+
+export function SourcesDrawer({ sources }: { sources: import("../../lib/evidence").PiSource[] }) {
+  if (!sources.length) return null;
+  return (
+    <details className="answer-sources mt-3 rounded-lg border border-line bg-inset text-meta" aria-label="Sources and provenance">
+      <summary className="cursor-pointer select-none px-3 py-2 font-bold text-ink-2 outline-accent focus-visible:outline-2">
+        {sources.length} {sources.length === 1 ? "source" : "sources"}
+      </summary>
+      <ol className="border-t border-line px-3 py-2">
+        {sources.map((source) => {
+          const summary = sourceSummary(source);
+          return <li key={source.ref} className="border-b border-line py-2 last:border-b-0">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-bold text-ink">{source.label}</span>
+              <span className="text-ink-3">{summary.table} · {summary.season} · {summary.count || "No"} rows · {summary.origin}</span>
+            </div>
+            {summary.query
+              ? <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap rounded-md bg-surface p-2 leading-relaxed text-ink-2">{summary.query}</pre>
+              : <p className="mt-1 text-ink-3">Query not recorded for this evidence.</p>}
+          </li>;
+        })}
+      </ol>
+    </details>
+  );
+}
+
 export function PiAnswer({ text, carry, prefix, animating = false }: { text: string; carry: VerificationCarry | null; prefix: string; animating?: boolean }) {
   const sources = new Map((carry?.sources ?? []).map(source => [source.ref, source]));
   if (!text && !carry?.submission?.blocks.length) return null;
-  if (!carry?.submission?.blocks.length) return <AnswerMarkdown animating={animating}>{text}</AnswerMarkdown>;
+  const drawer = <SourcesDrawer sources={carry?.sources ?? []} />;
+  if (!carry?.submission?.blocks.length) return <><AnswerMarkdown animating={animating}>{text}</AnswerMarkdown>{drawer}</>;
   return <>{carry.submission.blocks.map((block, index) => <div key={index} className="my-3">
     <AnswerMarkdown animating={animating}>{block.text}</AnswerMarkdown>
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
       return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
     })}
-  </div>)}</>;
+  </div>)}{drawer}</>;
 }
 
 function FailureNotice({ failure, onRetry }: { failure: { kind: string; message: string }; onRetry?: () => void }) {
