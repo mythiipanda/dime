@@ -56,11 +56,13 @@ def test_schema_trigger_covers_tool_inputs_and_golden_contract():
 
 def test_critical_trigger_covers_explicit_cba_and_cap_ownership():
     for path in (
+        "backend/shared/sources/cba_article_vii.py",
         "backend/shared/tools/cap_rules.py",
         "backend/shared/tools/signing_rules.py",
         "backend/shared/tools/signing_contract_rules.py",
         "backend/shared/tools/league/cap_lines.py",
         "backend/shared/tools/league/cba_cap.py",
+        "backend/shared/tools/league/cba_two_way.py",
         "backend/shared/tools/league/cap_sheet.py",
         "backend/shared/tools/league/trade_legality.py",
         "backend/shared/tools/league/trade_value.py",
