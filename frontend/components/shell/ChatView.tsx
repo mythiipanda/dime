@@ -158,10 +158,10 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, ho
   </article>;
 }
 
-export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; hoistLarge?: boolean }) {
+export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[] }; thread: string; hoistLarge?: boolean }) {
   return (
     <article className="assistant-turn" aria-label="Dime response">
-      <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} />
+      <ToolChips busy thinking={live.thinking} tools={live.tools} />
       <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>
       <StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? LARGE_ARTIFACT_KINDS : undefined} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} />
     </article>
@@ -243,7 +243,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
       <div className="chat-empty-layout">
         <div className="chat-empty-main">
           <h1 id="chat-empty-title">Ask the basketball question. <br className="chat-empty-title-break" />Judge the evidence.</h1>
-          <p className="chat-empty-intro">Dime answers NBA roster, matchup and player questions from its basketball data warehouse. Open the citations to inspect the rows behind a claim; when coverage is missing, the answer says so. Deep questions take a few minutes on the free model lanes — simple questions answer fastest.</p>
+          <p className="chat-empty-intro">Dime answers NBA roster, matchup and player questions from its basketball data warehouse. Open the citations to inspect the rows behind a claim; when coverage is missing, the answer says so.</p>
           {composer}
           <div className="chat-prompts">
             <h2>Start with a real question</h2>
