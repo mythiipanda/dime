@@ -87,7 +87,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
           const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
           return (
             <div key={r.label} className="py-2.5">
-              <div className="flex items-baseline justify-between text-ui">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-ui">
                 <span className="text-ink-2">{r.label}</span>
                 <span className=" tabular-nums">
                   <span className="mr-1 text-meta uppercase text-ink-3">{aName}</span>
@@ -332,10 +332,10 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
 
       {loading && (
         <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]" role="status" aria-label="Loading tonight's slate">
-          <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+          <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
           </div>
-          <Skeleton className="h-[420px] rounded-[10px]" />
+          <Skeleton className="h-[420px] min-w-0 rounded-[10px]" />
         </div>
       )}
 
@@ -381,7 +381,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
             </p>
           )}
           <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]">
-            <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+            <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
               {games.map((m) => {
                 const selected = m.id === active.id;
                 return (
@@ -404,11 +404,11 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-meta tabular-nums text-ink-3">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta tabular-nums text-ink-3">
                       {slateState(m) === "live" && (
                         <span className="inline-block size-1.5 rounded-md bg-accent" aria-label="live" />
                       )}
-                      <span className={slateState(m) === "live" ? "font-bold text-accent" : ""}>
+                      <span className={`whitespace-nowrap ${slateState(m) === "live" ? "font-bold text-accent" : ""}`}>
                         {m.time}
                       </span>
                       {m.network ? ` · ${m.network}` : ""}
@@ -417,7 +417,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                 );
               })}
             </div>
-            <div className="xl:sticky xl:top-6">
+            <div className="min-w-0 xl:sticky xl:top-6">
               <MatchupDetail key={active.id} game={active} onAsk={onAsk} />
             </div>
           </div>
