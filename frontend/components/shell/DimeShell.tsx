@@ -192,9 +192,13 @@ export function DimeShell() {
   };
   const newChat = () => navigate("chat", crypto.randomUUID());
   const [paletteBoards, setPaletteBoards] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
+  const [paletteNotebooks, setPaletteNotebooks] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
   useEffect(() => {
     if (!palette) return;
     import("../../lib/boards").then(mod => setPaletteBoards(mod.listBoards().map(board => ({ id: board.id, title: board.title, updated_at: board.updated_at }))));
+    let cancelled = false;
+    import("../../lib/notebook-store").then(mod => mod.listStoredNotebooks().then(list => { if (!cancelled) setPaletteNotebooks(list.map(nb => ({ id: nb.object_id, title: nb.title ?? "Untitled notebook", updated_at: nb.updated_at }))); }).catch(() => { if (!cancelled) setPaletteNotebooks([]); }));
+    return () => { cancelled = true; };
   }, [palette]);
   const openBoard = (id: string | null) => {
     navigate("boards"); setBoardId(id);
@@ -290,6 +294,6 @@ export function DimeShell() {
         {tab === "awards" && <div className="tools-view"><AwardsView onAsk={askBoard} /></div>}
       </div>
     </main>
-    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} boards={paletteBoards} onOpenBoard={id => { openBoard(id); }} />
+    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} boards={paletteBoards} onOpenBoard={id => { openBoard(id); }} notebooks={paletteNotebooks} onOpenNotebook={id => { openNotebook(id); }} />
   </div>;
 }
