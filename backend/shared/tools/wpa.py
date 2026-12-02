@@ -7,10 +7,12 @@ from langchain_core.tools import tool
 
 from .. import store
 from ._core import resolve_season
-from .wpamodel import TIPOFF_SEC, seconds_remaining, win_probability
+from .wpamodel import (
+    B0, B1, SMOOTH, TIPOFF_SEC, seconds_remaining, win_probability,
+)
 from .league._helpers import _warehouse_tables
 
-MIN_YEAR, MAX_YEAR = 2021, 2025
+MIN_YEAR, MAX_YEAR = 2022, 2026
 MIN_EVENTS_DEFAULT = 100
 _PLAYER_NAMES: dict[int, str] | None = None
 
@@ -48,6 +50,112 @@ def clamp_min_events(value: object) -> int:
 COLUMNS = ("game_id, action_number, clock, period, team_tricode,"
            " person_id, player_name, location, score_home, score_away,"
            " action_type")
+
+_WPA_SEASON_SQL = rf"""
+WITH raw AS (
+    SELECT rowid AS rid, game_id, action_number, clock, period, team_tricode,
+           person_id, player_name, location, score_home, score_away, action_type
+    FROM silver_hist_pbp
+    WHERE _season = ?
+), plays AS (
+    SELECT rid, game_id, action_number, clock, period, team_tricode,
+           person_id, player_name, location, score_home, score_away, action_type
+    FROM raw
+    WHERE coalesce(action_type, '') <> ''
+    QUALIFY row_number() OVER (PARTITION BY game_id, action_number ORDER BY rid) = 1
+), parsed AS (
+    SELECT *,
+      CASE WHEN regexp_matches(score_home, '^[+-]?[0-9]+$') THEN CAST(score_home AS INTEGER) END AS sh_new,
+      CASE WHEN regexp_matches(score_away, '^[+-]?[0-9]+$') THEN CAST(score_away AS INTEGER) END AS sa_new,
+      CASE WHEN regexp_matches(clock, '^PT[0-9]+M[0-9]+(\.[0-9]+)?S$')
+             AND CAST(regexp_extract(clock, '^PT([0-9]+)M', 1) AS INTEGER) <= 15
+           THEN CAST(regexp_extract(clock, '^PT([0-9]+)M', 1) AS DOUBLE) * 60.0
+                + CAST(regexp_extract(clock, '^PT[0-9]+M([0-9]+(?:\.[0-9]+)?)S$', 1) AS DOUBLE)
+      END AS clock_left
+    FROM plays
+), stateful AS (
+    SELECT *,
+      coalesce(sh_new, last_value(sh_new IGNORE NULLS) OVER (
+          PARTITION BY game_id ORDER BY action_number
+          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), 0) AS sh,
+      coalesce(sa_new, last_value(sa_new IGNORE NULLS) OVER (
+          PARTITION BY game_id ORDER BY action_number
+          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), 0) AS sa,
+      CASE WHEN clock_left IS NOT NULL AND period >= 1 AND period <= 4
+           THEN clock_left + 720.0 * (4 - period)
+           WHEN clock_left IS NOT NULL AND period > 4 THEN clock_left
+      END AS sec
+    FROM parsed
+), valid AS (
+    SELECT *, sh - sa AS lead,
+      {B0!r} + {B1!r} * (sh - sa) / sqrt(greatest(0.0, sec) + {SMOOTH!r}) AS z
+    FROM stateful
+    WHERE sec IS NOT NULL
+), probabilities AS (
+    SELECT *,
+      CASE WHEN z >= 0 THEN 1.0 / (1.0 + exp(-z))
+           ELSE exp(z) / (1.0 + exp(z)) END AS wp
+    FROM valid
+), deltas AS (
+    SELECT *, wp - coalesce(lag(wp) OVER (PARTITION BY game_id ORDER BY action_number),
+                            {win_probability(0, TIPOFF_SEC)!r}) AS delta
+    FROM probabilities
+), home_votes AS (
+    SELECT game_id, team_tricode, count(*) AS votes, min(rid) AS first_rid
+    FROM raw
+    WHERE location = 'h' AND coalesce(team_tricode, '') <> ''
+    GROUP BY game_id, team_tricode
+), home_choice AS (
+    SELECT game_id, team_tricode AS home_team
+    FROM (SELECT *, row_number() OVER (PARTITION BY game_id ORDER BY votes DESC, first_rid) AS home_rank FROM home_votes) x
+    WHERE home_rank = 1
+), credited AS (
+    SELECT d.*, h.home_team,
+      CASE WHEN d.location = 'h' THEN d.delta
+           WHEN d.location = 'v' THEN -d.delta
+           WHEN coalesce(d.team_tricode, '') <> '' AND d.team_tricode = h.home_team THEN d.delta
+           WHEN coalesce(d.team_tricode, '') <> '' THEN -d.delta
+      END AS signed
+    FROM deltas d
+    JOIN home_choice h ON h.game_id = d.game_id
+), countable AS (
+    SELECT * FROM credited
+    WHERE signed IS NOT NULL AND person_id IS NOT NULL AND person_id <> 0
+      AND coalesce(player_name, '') <> ''
+), player_agg AS (
+    SELECT person_id,
+           sum(signed) AS wpa,
+           count(*) AS events,
+           count(*) FILTER (signed > 0) AS plus_events,
+           count(*) FILTER (signed < 0) AS minus_events,
+           array_distinct(list(game_id)) AS game_ids,
+           min((game_id, action_number)) AS first_seq,
+           min_by(player_name, (game_id, action_number)) AS player_name
+    FROM countable
+    GROUP BY person_id
+), team_counts AS (
+    SELECT person_id, team_tricode, count(*) AS n, min((game_id, action_number)) AS first_seq
+    FROM countable
+    WHERE coalesce(team_tricode, '') <> ''
+    GROUP BY person_id, team_tricode
+), team_histories AS (
+    SELECT person_id,
+           list(team_tricode ORDER BY first_seq) AS team_names,
+           list(n ORDER BY first_seq) AS team_counts
+    FROM team_counts
+    GROUP BY person_id
+), season_counts AS (
+    SELECT count(*) AS event_count, count(DISTINCT game_id) AS game_count
+    FROM raw
+)
+SELECT p.person_id, p.player_name, p.wpa, p.events, p.plus_events,
+       p.minus_events, p.game_ids, p.first_seq, th.team_names, th.team_counts,
+       sc.event_count, sc.game_count
+FROM season_counts sc
+LEFT JOIN player_agg p ON true
+LEFT JOIN team_histories th ON th.person_id = p.person_id
+ORDER BY p.first_seq
+"""
 
 def _parse_score(raw: object) -> int | None:
     try:
@@ -145,17 +253,47 @@ _WPA_PLAYERS_CACHE: dict = {}
 _WPA_CACHE_LIMIT = 8
 
 
-def _season_players(fresh, label: str, rows: list) -> tuple[dict, int, int]:
-    key = (label, fresh) if fresh else None
-    if key is not None and key in _WPA_PLAYERS_CACHE:
-        return _WPA_PLAYERS_CACHE[key]
-    players = score_events(rows)
-    entry = (players, len(rows), len({str(r[0]) for r in rows}))
+def _cache_entry(key, players: dict, event_count: int, game_count: int) -> tuple[dict, int, int]:
+    entry = (players, event_count, game_count)
     if key is not None:
         if len(_WPA_PLAYERS_CACHE) >= _WPA_CACHE_LIMIT:
             _WPA_PLAYERS_CACHE.clear()
         _WPA_PLAYERS_CACHE[key] = entry
     return entry
+
+
+def _season_players(fresh, label: str, rows: list) -> tuple[dict, int, int]:
+    key = (label, fresh) if fresh else None
+    if key is not None and key in _WPA_PLAYERS_CACHE:
+        return _WPA_PLAYERS_CACHE[key]
+    players = score_events(rows)
+    return _cache_entry(key, players, len(rows), len({str(r[0]) for r in rows}))
+
+
+def _players_from_aggregate(rows: list) -> dict[str, dict[str, Any]]:
+    players: dict[str, dict[str, Any]] = {}
+    for pid, name, wpa_total, events, plus, minus, game_ids, _, team_names, team_counts, *_ in rows:
+        if pid is None:
+            continue
+        teams = Counter(dict(zip(team_names or [], team_counts or [])))
+        players[str(pid)] = {
+            "player_id": pid, "player": name, "wpa": float(wpa_total),
+            "events": int(events), "plus_events": int(plus),
+            "minus_events": int(minus), "games": {str(g) for g in game_ids},
+            "teams": teams,
+        }
+    return players
+
+
+def _season_players_sql(fresh, label: str, con) -> tuple[dict, int, int]:
+    key = (label, fresh) if fresh else None
+    if key is not None and key in _WPA_PLAYERS_CACHE:
+        return _WPA_PLAYERS_CACHE[key]
+    rows = con.execute(_WPA_SEASON_SQL, [label]).fetchall()
+    event_count = int(rows[0][10]) if rows else 0
+    game_count = int(rows[0][11]) if rows else 0
+    players = _players_from_aggregate(rows)
+    return _cache_entry(key, players, event_count, game_count)
 
 
 def score_events(rows: list) -> dict[str, dict[str, Any]]:
@@ -180,7 +318,7 @@ def score_events(rows: list) -> dict[str, dict[str, Any]]:
         _score_game(str(game), grows, players)
     return players
 
-@tool(description='WPA-by-play leaderboard for one season. Season is an end-year clamped to 2021..2025.\n\nDeltas come from the fitted win-probability model before and after\neach play, credited to the acting player. Documented estimates.')
+@tool(description='WPA-by-play leaderboard for one season. Season is an end-year clamped to 2022..2026.\n\nDeltas come from the fitted win-probability model before and after\neach play, credited to the acting player. Documented estimates.')
 def get_wpa_leaders(season: Union[int, str, None] = 2025,
                      limit: Union[int, str, None] = 10,
                      min_events: Union[int, str, None] = MIN_EVENTS_DEFAULT) -> dict[str, Any]:
@@ -227,30 +365,17 @@ def get_wpa_leaders(season: Union[int, str, None] = 2025,
                                  "source": "warehouse silver_hist_pbp",
                                  "estimated": True},
                         "error": "warehouse table missing: silver_hist_pbp"}
-            cache_key = (label, fresh) if fresh else None
-            cached = _WPA_PLAYERS_CACHE.get(cache_key) if cache_key is not None else None
-            if cached is None:
-                rows = con.execute(
-                    f"""SELECT {COLUMNS} FROM silver_hist_pbp WHERE _season = ?
-                    ORDER BY game_id, action_number""",
-                    [label],
-                ).fetchall()
-            else:
-                rows = []
+            players, event_count, game_count = _season_players_sql(fresh, label, con)
         finally:
             con.close()
     except Exception as exc:
         return {"tool": "get_wpa_leaders", "ok": False, "rows": {},
                 "meta": {"season": year, "season_label": label},
                 "error": f"warehouse read failed: {str(exc)[:120]}"}
-    if cached is None:
-        if not rows:
-            return {"tool": "get_wpa_leaders", "ok": False, "rows": {},
-                    "meta": {"season": year, "season_label": label},
-                    "error": f"no play-by-play coverage for season {label}"}
-        players, event_count, game_count = _season_players(fresh, label, rows)
-    else:
-        players, event_count, game_count = cached
+    if not event_count:
+        return {"tool": "get_wpa_leaders", "ok": False, "rows": {},
+                "meta": {"season": year, "season_label": label},
+                "error": f"no play-by-play coverage for season {label}"}
     leaders = []
     for entry in players.values():
         if entry["events"] < floor:

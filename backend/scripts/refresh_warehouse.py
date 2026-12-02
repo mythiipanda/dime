@@ -694,7 +694,7 @@ SEASON_SPAN_EXPECTATIONS = {
     "silver_hist_gamelogs": ("1996-97", "2026-27"),
     "silver_hist_hustle": ("2015-16", "2025-26"),
     "silver_hist_lineups": ("2009-10", "2025-26"),
-    "silver_hist_pbp": ("2020-21", "2025-26"),
+    "silver_hist_pbp": ("2021-22", "2025-26"),
     "silver_hist_player_seasons": ("1996-97", "2025-26"),
     "silver_hist_possessions": ("2009-10", "2025-26"),
     "silver_hist_shots": ("2009-10", "2026-27"),
@@ -2419,7 +2419,7 @@ def check_invariants(warehouse: Path,
         problems.extend(check_grain_rollover_invariants(
             con, completed=_csd(_date.today()) or ""))
 
-        from totals_consistency import (
+        from scripts.totals_consistency import (
             check_player_min_consistency,
             check_player_pts_consistency,
             check_team_pts_min_consistency,
@@ -2776,6 +2776,11 @@ def main(argv: list[str] | None = None) -> int:
         from hist_shot_geometry import migrate_db as migrate_shot_geometry
         for key, rows in migrate_shot_geometry(warehouse).items():
             print(f"  hist-shot geometry migration: {rows} rows ({key})")
+        from retag_hist_pbp_seasons import retag as retag_hist_pbp
+        retag_out = retag_hist_pbp(str(warehouse))
+        if retag_out["retagged"] or retag_out["deduped"]:
+            print(f"  hist-pbp season retag: {retag_out['retagged']} retagged, "
+                  f"{retag_out['deduped']} legacy twins removed")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         inv_hard, inv_warnings = split_invariant_severity(
             check_invariants(warehouse))
