@@ -56,14 +56,32 @@ export function tradeEvaluationIsClean(result: TradeLegalityResult | null | unde
   return rows.length > 0 && rows.every(row => row.matching_ok !== false);
 }
 
+function projectionSeasonRows(step: SimulationStep): unknown[] {
+  return arrayValue((step.projection as { seasons?: unknown } | null)?.seasons);
+}
+
 export function projectionSeasons(step: SimulationStep): ProjectionSeason[] {
-  const seasons = (step.projection as { seasons?: unknown } | null)?.seasons;
-  return arrayValue(seasons).filter((season): season is ProjectionSeason => !!season && typeof season === "object" && !Array.isArray(season));
+  return projectionSeasonRows(step).filter((season): season is ProjectionSeason => !!season && typeof season === "object" && !Array.isArray(season));
+}
+
+export function projectionHasMalformedSeasonRows(step: SimulationStep): boolean {
+  return projectionSeasonRows(step).some(season => !season || typeof season !== "object" || Array.isArray(season));
 }
 
 export function projectionWarnings(step: SimulationStep): string[] {
   const warnings = (step.projection as { warnings?: unknown } | null)?.warnings;
   return arrayValue(warnings).filter((warning): warning is string => typeof warning === "string");
+}
+
+export function projectionDisclosures(step: SimulationStep): string[] {
+  const disclosures = (step.projection as { disclosures?: unknown } | null)?.disclosures;
+  return arrayValue(disclosures).filter((disclosure): disclosure is string => typeof disclosure === "string");
+}
+
+export function projectionTruncatedSeasons(step: SimulationStep): string[] {
+  const meta = (step.projection as { meta?: unknown } | null)?.meta;
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return [];
+  return arrayValue((meta as { truncated_seasons?: unknown }).truncated_seasons).filter((season): season is string => typeof season === "string");
 }
 
 function validationNeedsAttention(step: SimulationStep): boolean {
@@ -89,7 +107,10 @@ function projectionNeedsAttention(step: SimulationStep): boolean {
   const projection = step.projection;
   if (!projection || projection.ok !== true) return true;
   const seasons = projectionSeasons(step);
-  return seasons.length === 0 || seasons.some(season => !projectionSeasonComplete(season));
+  return seasons.length === 0
+    || projectionHasMalformedSeasonRows(step)
+    || projectionTruncatedSeasons(step).length > 0
+    || seasons.some(season => !projectionSeasonComplete(season));
 }
 
 export function stepNeedsAttention(step: SimulationStep): boolean {

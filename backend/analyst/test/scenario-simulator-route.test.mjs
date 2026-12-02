@@ -15,7 +15,7 @@ function fixture(data) {
 }
 
 async function post(server, payload) {
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  if (!server.listening) await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${server.address().port}/api/scenarios/simulate`;
   const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
   const body = await response.json();
@@ -260,14 +260,17 @@ test("evaluation date and declared TPE inputs round-trip into validation and tra
   }
 });
 
-test("malformed evaluation dates reject instead of silently defaulting", async () => {
+test("malformed and impossible evaluation dates reject instead of silently defaulting", async () => {
   const data = { close: async () => {}, call: async () => ({ ok: true }) };
   const { server, root } = fixture(data);
   try {
-    const payload = scenarioPayload();
-    payload.evaluation_date = "12/15/2026";
-    const out = await post(server, payload);
-    assert.equal(out.status, 422);
+    for (const evaluationDate of ["12/15/2026", "2026-02-31", "2026-13-01", "2026-02-29"]) {
+      const payload = scenarioPayload();
+      payload.evaluation_date = evaluationDate;
+      const out = await post(server, payload);
+      assert.equal(out.status, 422, evaluationDate);
+      assert.match(JSON.stringify(out.body), /date/i, evaluationDate);
+    }
   } finally {
     server.close();
     rmSync(root, { recursive: true, force: true });

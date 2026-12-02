@@ -58,7 +58,7 @@ export const capScenarioPayloadSchema = Type.Object({
     season: Type.String({ minLength: 1, maxLength: 12 }),
     basis: Type.Optional(evaluationBasisSchema),
     waiver_date: Type.Optional(Type.String({ maxLength: 16 })),
-    evaluation_date: Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" })),
+    evaluation_date: Type.Optional(Type.String({ format: "date" })),
     exception_state: Type.Optional(signingExceptionStateSchema),
     surface: Type.Optional(Type.Literal("scenario_simulator")),
     moves: Type.Array(capScenarioMoveSchema, { minItems: 1, maxItems: 40 }),

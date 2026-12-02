@@ -76,6 +76,13 @@ export type ProjectionResponse = {
   errors: { move: string; error: string }[];
   warnings: string[];
   disclosures: string[];
+  meta?: {
+    horizon_seasons?: string[];
+    requested_seasons?: string[];
+    coverage?: string[];
+    truncated_seasons?: string[];
+    [key: string]: unknown;
+  };
 };
 
 export async function fetchProjection(team: string, season: string, moves: ScenarioMove[], tpes?: unknown[]): Promise<ProjectionResponse | null> {
