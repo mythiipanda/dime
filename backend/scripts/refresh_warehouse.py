@@ -1643,6 +1643,22 @@ def check_invariants(warehouse: Path,
                         f"{table}: {nulls} rows with NULL {provenance_col} — "
                         "provenance columns are written non-null by save_frame, "
                         "so nulls mean an off-path write")
+            if "PLAYER_KEY" in cols_of(table):
+                id_col = next(
+                    (c for c in ("PLAYER_ID", "Player_ID", "person_id",
+                                 "PERSON_ID", "player_id") if c in cols_of(table)),
+                    None)
+                if id_col:
+                    unkeyed = con.execute(
+                        f'SELECT COUNT(*) FROM "{table}" '
+                        f'WHERE "PLAYER_KEY" IS NULL AND "{id_col}" IS NOT NULL'
+                    ).fetchone()[0]
+                    if unkeyed:
+                        problems.append(
+                            f"{table}: {unkeyed} rows with NULL PLAYER_KEY but "
+                            f"non-null {id_col} — write-boundary materialization "
+                            "gap (baseline rows never backfilled); run the "
+                            "player-key backfill migration before publish")
 
         for table, game_col in sorted(DENSITY_TABLES.items()):
             if table not in present or "_season" not in cols_of(table):
