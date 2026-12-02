@@ -1435,25 +1435,30 @@ function wrapBridgeTools(
                 }
                 if (tool.name === "sql_exec" && domain && typeof domain.table_schema === "object" && domain.table_schema !== null && !Array.isArray(domain.table_schema)) {
                     const schema = domain.table_schema as Record<string, unknown>;
-                    const fresh: Record<string, unknown> = {};
-                    let repeated = 0;
-                    for (const [tbl, def] of Object.entries(schema)) {
-                        if (hintedSchemaTables.has(tbl))
-                            repeated += 1;
-                        else
-                            fresh[tbl] = def;
-                    }
-                    if (repeated > 0) {
-                        for (const tbl of Object.keys(fresh))
-                            hintedSchemaTables.add(tbl);
-                        if (Object.keys(fresh).length > 0)
-                            domain.table_schema = fresh;
-                        else
-                            delete domain.table_schema;
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
-                    } else {
+                    if (result.structuredContent.isError) {
                         for (const tbl of Object.keys(schema))
                             hintedSchemaTables.add(tbl);
+                    } else {
+                        const fresh: Record<string, unknown> = {};
+                        let repeated = 0;
+                        for (const [tbl, def] of Object.entries(schema)) {
+                            if (hintedSchemaTables.has(tbl))
+                                repeated += 1;
+                            else
+                                fresh[tbl] = def;
+                        }
+                        if (repeated > 0) {
+                            for (const tbl of Object.keys(fresh))
+                                hintedSchemaTables.add(tbl);
+                            if (Object.keys(fresh).length > 0)
+                                domain.table_schema = fresh;
+                            else
+                                delete domain.table_schema;
+                            result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        } else {
+                            for (const tbl of Object.keys(schema))
+                                hintedSchemaTables.add(tbl);
+                        }
                     }
                 }
                 const coverageNote = coverageNoteForResult(tool.name, args, domain);
@@ -1491,7 +1496,9 @@ function wrapBridgeTools(
                     lastErrors.set(tool.name, { error: errorText, count });
                     if (count >= 2) {
                         domain.repeated_error = `Same error as ${count - 1} earlier ${tool.name} call(s) in this run`;
-                        domain.recovery_hint = "Treat as a data limitation: note the gap and move to the next sub-question instead of retrying.";
+                        const syntaxClass = tool.name === "sql_exec" && /binder error|parser error|catalog error|syntax error/i.test(errorText);
+                        if (!syntaxClass)
+                            domain.recovery_hint = "Treat as a data limitation: note the gap and move to the next sub-question instead of retrying.";
                         result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                     }
                     await namedToolSqlSteer(tool, domain, result, "failed", args[1], args);
