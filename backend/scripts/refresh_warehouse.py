@@ -716,7 +716,7 @@ SEASON_SPAN_EXPECTATIONS = {
     "silver_lineups": ("2015-16", "2026-27"),
     "silver_on_off": ("2024-25", "2026-27"),
     "silver_on_off_derived": ("2024-25", "2026-27"),
-    "silver_player_gamelogs": ("2025-26", "2026-27"),
+    "silver_player_gamelogs": ("2024-25", "2026-27"),
     "silver_playoff_gamelogs": ("2010-11", "2025-26"),
     "silver_preseason_projections": ("2022-23", "2026-27"),
     "silver_rapm_prior": ("2021-22", "2025-26"),
@@ -2869,6 +2869,11 @@ def main(argv: list[str] | None = None) -> int:
         from backfill_player_keys import backfill as backfill_player_keys
         for table, rows in backfill_player_keys(warehouse).items():
             print(f"  player-key backfill keyed {rows} rows in {table}")
+        from backfill_gamelogs_2024_25 import backfill as backfill_gamelogs_2425
+        bf = backfill_gamelogs_2425(str(warehouse))
+        if bf["inserted"]:
+            print(f"  gamelogs 2024-25 backfill: {bf['inserted']} rows inserted "
+                  f"from {bf['source_rows']} bbref source rows")
         from dedupe_gamelogs_sources import dedupe as dedupe_gamelogs
         n = dedupe_gamelogs(str(warehouse))
         if n:
