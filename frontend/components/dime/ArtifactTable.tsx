@@ -49,6 +49,7 @@ export default function ArtifactTable<T extends (string | number | null | number
   footnote?: string;
 }) {
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
+  const [cursor, setCursor] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
   const [scroll, setScroll] = useState({ left: false, right: false });
@@ -116,7 +117,18 @@ export default function ArtifactTable<T extends (string | number | null | number
         <Button size="icon" variant="quiet" aria-label="Scroll table right" disabled={!scroll.right} onClick={() => scrollColumns(1)}><ArrowRight size={14} aria-hidden="true" /></Button>
       </div>
     </div>}
-    <div ref={regionRef} onScroll={measureScroll} role="region" aria-label={`${title} records`} aria-describedby={scroll.left || scroll.right ? hintId : undefined} tabIndex={0} className="max-h-[420px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    <div ref={regionRef} onScroll={measureScroll} role="region" aria-label={`${title} records`} aria-describedby={scroll.left || scroll.right ? hintId : undefined} tabIndex={0} onKeyDown={event => {
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      const rows = sorted.length;
+      if (!rows) return;
+      event.preventDefault();
+      setCursor(current => {
+        if (event.key === "Home") return 0;
+        if (event.key === "End") return rows - 1;
+        const delta = event.key === "ArrowDown" ? 1 : -1;
+        return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
+      });
+    }} className="max-h-[420px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
     <table className="w-full text-ui">
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
@@ -139,7 +151,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       </thead>
       <tbody className="">
         {sorted.map((row, ri) => (
-          <tr key={ri} className="h-[35px] hover:bg-hover">
+          <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
             {columns.map((c, i) => (
               <td
                 key={c.key}

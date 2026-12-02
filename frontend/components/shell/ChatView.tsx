@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, Check, Copy } from "lucide-react";
+import { X, ArrowDown, Check, Copy } from "lucide-react";
 import { Button } from "../ds/Button";
 import { PromptBar } from "../ds/PromptBar";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
@@ -176,7 +176,17 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
   const wide = useWideLayout();
   const streamArtifacts = [...chat.messages.flatMap(message => message.role === "assistant" ? message.artifacts : []), ...(chat.live?.artifacts ?? [])];
   const railArtifacts = streamArtifacts.filter(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind));
-  const hoistLarge = wide && railArtifacts.length > 0;
+  const [railDismissedAt, setRailDismissedAt] = useState(0);
+  const railDismissed = railDismissedAt >= railArtifacts.length && railArtifacts.length > 0;
+  const hoistLarge = wide && railArtifacts.length > 0 && !railDismissed;
+  useEffect(() => {
+    if (!hoistLarge) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !(event.target instanceof HTMLElement && ["INPUT", "TEXTAREA"].includes(event.target.tagName))) setRailDismissedAt(railArtifacts.length);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [hoistLarge, railArtifacts.length]);
   return <div className="chat-view">
     {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
     {empty ? <section className="chat-empty" aria-labelledby="chat-empty-title">
@@ -228,6 +238,7 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
           <div className="composer-dock">{composer}<p className="mt-2 text-center text-meta text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
         </div>
         {hoistLarge && <aside className="artifact-rail" aria-label="Artifacts">
+          <div className="flex justify-end"><button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={() => setRailDismissedAt(railArtifacts.length)}><X size={14} aria-hidden="true" /></button></div>
           {chat.messages.map((message, index) => message.role === "assistant" && message.artifacts.some(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind)) ? (
             <StreamArtifacts key={index} artifacts={message.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
           ) : null)}
