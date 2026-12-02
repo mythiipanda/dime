@@ -378,11 +378,12 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
   );
 }
 
-export function StreamArtifacts({ artifacts, shareContext }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string } }) {
-  if (artifacts.length === 0) return null;
+export function StreamArtifacts({ artifacts, shareContext, excludeKinds }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string }; excludeKinds?: string[] }) {
+  const visible = excludeKinds?.length ? artifacts.filter(artifact => !excludeKinds.includes(artifact.kind)) : artifacts;
+  if (visible.length === 0) return null;
   return (
     <div className="mt-5 flex flex-col gap-4">
-      {artifacts.map((artifact, i) => (
+      {visible.map((artifact, i) => (
         artifact.kind === "report_link"
           ? <ReportLinkCard key={i} artifact={artifact} />
           : <ShareableArtifact

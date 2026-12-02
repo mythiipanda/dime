@@ -94,6 +94,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .failure-retry { flex-shrink: 0; padding: 5px 12px; border: 1px solid var(--red); border-radius: 7px; background: var(--surface); color: var(--red); font-size: var(--type-meta); font-weight: 700; transition: background 150ms, color 150ms; }
 .failure-retry:hover { background: var(--red); color: var(--surface); }
 .conversation-shell { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.chat-split { display: flex; flex: 1; min-height: 0; }
+.chat-main { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; }
+.artifact-rail { width: min(460px, 36vw); flex-shrink: 0; overflow-y: auto; border-left: 1px solid var(--line); background: var(--canvas); padding: 20px 16px 32px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
 .jump-latest { position: absolute; bottom: 18px; left: 50%; z-index: 5; display: inline-flex; min-height: 32px; align-items: center; gap: 6px; padding: 0 10px; border-radius: 8px; background: var(--ink); color: var(--page); font-size: var(--type-meta); font-weight: 700; transform: translateX(-50%); transition: opacity 150ms var(--ease-out-strong); }
 .jump-latest:hover { opacity: 0.88; }
 .answer-markdown { --sidebar: var(--canvas); min-width: 0; color: var(--ink); font-size: var(--type-body); line-height: 1.75; overflow-wrap: anywhere; }
@@ -138,6 +142,16 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 
 .composer-dock { flex-shrink: 0; padding: 12px max(24px, calc((100% - 760px) / 2)) 18px; background: var(--page); margin-top: auto; }
 .workspace-page { max-width: 1200px; margin: 0 auto; padding: 40px; }
+.home-dashboard { display: flex; flex-direction: column; gap: 40px; }
+.home-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 24px; }
+.home-metric-value { font-size: 1.5rem; line-height: 1.3; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); font-family: var(--font-head, inherit); overflow-wrap: anywhere; }
+.home-metric-label { margin-top: 4px; font-size: var(--type-meta); color: var(--ink-3); }
+.home-chart { min-width: 0; }
+.home-lower { display: grid; gap: 40px; }
+@media (min-width: 1024px) { .home-lower { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.home-sort { color: inherit; font: inherit; cursor: pointer; }
+.home-sort:hover { color: var(--ink); }
+
 .workspace-embedded { display: flex; height: calc(100dvh - 240px); min-height: 520px; }
 .workspace-embedded > section { width: 100%; min-height: 0; }
 .tools-view { display: flex; flex-direction: column; height: 100%; min-height: 700px; }
