@@ -236,7 +236,7 @@ def _wowy_split_frame(
             tid,
             season,
         ],
-    ).fetchdf()
+    ).fetch_arrow_table().to_pylist()
 
 
 def _wowy_result(
