@@ -214,7 +214,10 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
   const busy = !!chat.live;
   const submitWithContext = (text?: string) => chat.submit(text, workflowDraft?.context);
   const pendingContext = workflowDraft?.context ?? null;
-  const composer = <>{pendingContext && <div className="composer-context"><span>{pendingContext.summary}</span></div>}<PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} /></>;
+  const composer = <div className="composer-stack">
+    {pendingContext && <div className="composer-context"><span>{pendingContext.summary}</span></div>}
+    <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} />
+  </div>;
   const empty = chat.messages.length === 0 && !chat.live;
   const openSurface = (tab: "today" | "workflows") => {
     if (onNavigate) onNavigate(tab);
