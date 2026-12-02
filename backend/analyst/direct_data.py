@@ -1116,9 +1116,13 @@ def _draft_board(con, tables: set, season: str) -> dict:
                 "available_seasons": available, "coverage": {"rows": 0, "stats_matched": 0, "stats_missing": 0},
                 "error": f"no board rows for {use or 'the requested class'}", "provenance": cite,
                 **_draft_empty_extras(con, tables, use, available)}
+    board_cols = {row[0] for row in con.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = 'silver_draft_boards'").fetchall()}
+    board_has_key = "PLAYER_KEY" in board_cols
     base_rows = con.execute(
-        'SELECT "ORDER", PLAYER_NAME, POSITION, SCHOOL, PLAYER_SLUG, TEAM_ABBREVIATION, HEIGHT, WEIGHT_LBS, CLASS_YEAR, AGE '
-        'FROM silver_draft_boards WHERE _season = ? AND BOARD = ? ORDER BY "ORDER"', [use, board_kind]).fetchall()
+        'SELECT "ORDER", PLAYER_NAME, POSITION, SCHOOL, PLAYER_SLUG, TEAM_ABBREVIATION, HEIGHT, WEIGHT_LBS, CLASS_YEAR, AGE'
+        + (', PLAYER_KEY' if board_has_key else '') +
+        ' FROM silver_draft_boards WHERE _season = ? AND BOARD = ? ORDER BY "ORDER"', [use, board_kind]).fetchall()
     deduped_rows = []
     seen_keys = set()
     for index, row in enumerate(base_rows):
@@ -1131,13 +1135,24 @@ def _draft_board(con, tables: set, season: str) -> dict:
         if len(deduped_rows) == 60:
             break
     stats_by_name: dict = {}
+    stats_by_key: dict = {}
+    stats_has_key = False
     if "silver_prospect_stats" in tables:
+        stats_cols = {row[0] for row in con.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'silver_prospect_stats'").fetchall()}
+        stats_has_key = "PLAYER_KEY" in stats_cols
         for s in con.execute(
-                'SELECT PLAYER_NAME, TEAM, GP, PTS, REB, AST, TS_PCT, USG '
-                'FROM silver_prospect_stats WHERE _season = ?', [use]).fetchall():
+                'SELECT PLAYER_NAME, TEAM, GP, PTS, REB, AST, TS_PCT, USG'
+                + (', PLAYER_KEY' if stats_has_key else '') +
+                ' FROM silver_prospect_stats WHERE _season = ?', [use]).fetchall():
             stats_by_name.setdefault(str(s[0]).lower(), []).append(s)
-    def _match_stats(name: str, school: object):
-        candidates = stats_by_name.get(str(name).lower()) or []
+            if stats_has_key and s[8]:
+                stats_by_key.setdefault(str(s[8]), []).append(s)
+    def _match_stats(name: str, school: object, player_key: object = None):
+        key = str(player_key or "")
+        candidates = stats_by_key.get(key) or [] if key else []
+        if not candidates:
+            candidates = stats_by_name.get(str(name).lower()) or []
         if not candidates:
             return None
         if len(candidates) == 1:
@@ -1149,7 +1164,7 @@ def _draft_board(con, tables: set, season: str) -> dict:
         return None
     board = []
     for r in deduped_rows:
-        s = _match_stats(r[1], r[3])
+        s = _match_stats(r[1], r[3], r[10] if board_has_key and len(r) > 10 else None)
         stat_values = (s[2], s[3], s[4], s[5], s[6], s[7]) if s else (None,) * 6
         board.append({"board_order": int(r[0]), "pick": int(r[0]), "name": str(r[1]), "position": r[2], "school": r[3],
                       "team_abbr": r[5], "height": r[6], "weight_lbs": r[7], "class_year": r[8], "age": r[9],
