@@ -1334,6 +1334,15 @@ def check_grain_rollover_invariants(con, completed: str = "") -> list[str]:
                     f"{season} — silent per-team seed drop (ESPN tricode "
                     "aliases diverge from NBA abbreviations for exactly "
                     "GS/NO/NY/SA/UTAH/WSH; check the alias map)")
+        stale = con.execute(
+            "SELECT team_abbreviation, COUNT(*) FROM silver_schedule "
+            "WHERE team_abbreviation IN ('GS','NO','NY','SA','UTAH','WSH') "
+            "GROUP BY 1 ORDER BY 2 DESC LIMIT 5").fetchall()
+        for abbr, n in stale:
+            problems.append(
+                f"silver_schedule: {n} rows tagged '{abbr}' — stale ESPN-vocab "
+                "abbreviation leaking into the canonical nba_api vocabulary; "
+                "delete the stale-entity rows and reseed the affected teams")
     return problems
 
 

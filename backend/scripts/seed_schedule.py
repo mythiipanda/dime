@@ -40,6 +40,25 @@ def seeded_seasons() -> set[str]:
         con.close()
 
 
+def seeded_teams(season: str) -> set[str]:
+    try:
+        con = store.connect(read_only=True)
+    except Exception:
+        return set()
+    try:
+        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        if TABLE not in tables:
+            return set()
+        rows = con.execute(
+            f'SELECT DISTINCT team_abbreviation FROM "{TABLE}" '
+            "WHERE _season = ?", [season]).fetchall()
+        return {str(r[0]) for r in rows if r and r[0]}
+    except Exception:
+        return set()
+    finally:
+        con.close()
+
+
 def seed_team_season(team: dict, season: str, live: bool,
                      fetch_fn=None) -> bool:
     abbr = team["abbreviation"]
@@ -81,18 +100,20 @@ def main() -> int:
     else:
         seasons = [live] if live else []
         completed = calendar_last_completed_season()
-        have = seeded_seasons()
         if completed:
             start = int(completed[:4])
             for y in range(start, max(2024, start - 2) - 1, -1):
                 label = f"{y}-{str(y + 1)[2:]}"
-                if label != live and label not in have:
+                if label != live:
                     seasons.append(label)
     teams = nba_teams()
     failures = 0
     for season in seasons:
         is_live = season == live
+        present = set() if is_live or args.force else seeded_teams(season)
         for team in teams:
+            if team["abbreviation"] in present:
+                continue
             if not seed_team_season(team, season, is_live):
                 failures += 1
     if failures:
