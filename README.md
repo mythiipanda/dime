@@ -89,7 +89,8 @@ branches: `git clone --branch v1.0-beta --depth 1 https://github.com/mythiipanda
 default clone tracks the stable main branch).
 
 The warehouse lives in the private Hugging Face dataset `mythiix/dime-warehouse`.
-Export `HF_TOKEN` with a token that has read access to it before fetching;
+Beta access is invite-only: your invite includes a Hugging Face read token
+from the project maintainer. Export it as `HF_TOKEN` before fetching;
 without one the fetch fails with a 401.
 
 Backend:
@@ -124,8 +125,8 @@ real cited answer.
 
 | Requirement | Detail |
 | --- | --- |
-| `HF_TOKEN` | Read access to the private `mythiix/dime-warehouse` dataset. Without it `fetch-data.sh` fails with a 401. The warehouse download is **1.54 GB** (checksum-verified on fetch). |
-| One chat provider key | Chat answers need at least one configured model. **`NVIDIA_NIM_API_KEY` works out of the box** — a free NVIDIA NIM key enables five models with `minimax-m3.1-flash` as the default, no other configuration needed. `GEMINI`, `MISTRAL`, `OPENROUTER`, `INCEPTION`, `REFLECTION` and `TYPESAFE` keys are also read from `.env` (see `.env.example`). |
+| `HF_TOKEN` | Read access to the private `mythiix/dime-warehouse` dataset, issued with your beta invite. Without it `fetch-data.sh` fails with a 401. The warehouse download is **1.54 GB** (checksum-verified on fetch). |
+| One chat provider key | Chat is bring-your-own-key: answers need at least one provider you configure yourself. `NVIDIA_NIM`, `GEMINI`, `MISTRAL`, `OPENROUTER`, `INCEPTION`, `REFLECTION` and `TYPESAFE` keys are read from `.env` — `.env.example` lists each with a key-acquisition link. Several providers have free tiers. |
 | Node | 22.19+ per the prerequisites; verified working on Node 24.22. |
 | Python / uv | Python 3.12 with `uv` for the virtualenv. Cold-cache `uv venv` + `uv pip install` takes ~25 s. |
 | Disk | Budget ~4 GB: warehouse 1.54 GB, backend+frontend `node_modules`, the Python venv. |
@@ -153,7 +154,7 @@ or slower depending on the provider).
 ### Answer latency: what to expect
 
 **Answers on the free lanes take minutes, not seconds.** This is
-inherent, not a misconfiguration: the zero-config models
+inherent, not a misconfiguration: the free-tier models
 (`minimax-m3.1-flash`, the nemotron family) run on shared free-tier
 capacity that is queued behind everyone else's traffic. Measured on
 2026-12-02 across ordinary GM questions on both free NVIDIA lanes:
@@ -165,13 +166,14 @@ pause and resume). Multi-part questions ("compare these players
 and build a notebook") take longer than single-fact ones, so simple
 first questions answer fastest.
 
-For serious use, configure a paid or low-latency provider key in
-`backend/.env`. Verified against the runtime
+Configure your own provider key in `backend/.env` — any of
+the providers below works; paid or low-latency tiers answer faster.
+Verified against the runtime
 (`backend/analyst/providers.ts`):
 
 | Provider key env var | Notes |
 | --- | --- |
-| `NVIDIA_NIM_API_KEY` | Free tier, works out of the box; `NVIDIA_NIM_MODEL` picks the default model |
+| `NVIDIA_NIM_API_KEY` | Free tier available; `NVIDIA_NIM_MODEL` picks the model |
 | `GEMINI_API_KEY` | Gemini flash-family models |
 | `MISTRAL_API_KEY` | mistral ministral |
 | `OPENROUTER_API_KEY` | OpenRouter free-family routes |
