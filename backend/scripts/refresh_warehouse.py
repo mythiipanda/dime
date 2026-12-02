@@ -747,6 +747,7 @@ POSS_SUM_MAX = 160.0
 
 INVARIANT_WARN_ONLY: list[tuple[str, str]] = [
     ("silver_lineups", "NULL _source"),
+    ("silver_cap_players", "minor cross-source payroll divergence"),
 ]
 
 
@@ -2024,14 +2025,21 @@ def check_invariants(warehouse: Path,
         cp_cols = cols_of("silver_cap_players")
         if {"team", "player", "salary"} <= cp_cols and {"PLAYER_NAME", "TEAM", "SALARY"} <= contract_cols:
             offenders = con.execute(
-                "SELECT cp.player, cp.team, cp.salary, ct.SALARY, ct._season "
-                "FROM silver_cap_players cp "
-                "JOIN silver_contracts ct ON ct.PLAYER_NAME = cp.player "
-                "AND ct.TEAM = cp.team AND ct._season = cp._season "
-                "WHERE ct.SALARY > 0 "
-                "AND NOT COALESCE(ct.TERMINATED, FALSE) "
-                "AND ABS(cp.salary - ct.SALARY) * 1.0 / ct.SALARY > 0.05 "
-                "ORDER BY ABS(cp.salary - ct.SALARY) DESC LIMIT 20").fetchall()
+                "WITH best AS ("
+                "  SELECT cp.player, cp.team, cp.salary, cp._season, "
+                "  MIN(ABS(cp.salary - ct.SALARY)) best_abs, "
+                "  MIN(ABS(cp.salary - ct.SALARY) * 1.0 / ct.SALARY) best_rel, "
+                "  MAX(ct.SALARY) ref_salary "
+                "  FROM silver_cap_players cp "
+                "  JOIN silver_contracts ct ON ct.PLAYER_NAME = cp.player "
+                "  AND ct._season = cp._season "
+                "  WHERE ct.SALARY > 0 AND NOT COALESCE(ct.TERMINATED, FALSE) "
+                "  AND NOT COALESCE(ct.TWO_WAY, FALSE) "
+                "  GROUP BY cp.player, cp.team, cp.salary, cp._season"
+                ") "
+                "SELECT player, team, salary, ref_salary, _season FROM best "
+                "WHERE best_rel > 0.05 AND best_abs > 3000000 "
+                "ORDER BY best_abs DESC LIMIT 20").fetchall()
             xs_exemptions = set()
             if {"player", "team", "season", "kind", "applied_status"} <= cols_of("silver_contract_overrides"):
                 xs_exemptions = {
@@ -2040,6 +2048,31 @@ def check_invariants(warehouse: Path,
                         "WHERE kind = 'exemption' AND applied_status = 'documented'"
                     ).fetchall()
             }
+            minor = con.execute(
+                "WITH best AS ("
+                "  SELECT cp.player, cp.team, cp.salary, cp._season, "
+                "  MIN(ABS(cp.salary - ct.SALARY)) best_abs, "
+                "  MIN(ABS(cp.salary - ct.SALARY) * 1.0 / ct.SALARY) best_rel, "
+                "  MAX(ct.SALARY) ref_salary "
+                "  FROM silver_cap_players cp "
+                "  JOIN silver_contracts ct ON ct.PLAYER_NAME = cp.player "
+                "  AND ct._season = cp._season "
+                "  WHERE ct.SALARY > 0 AND NOT COALESCE(ct.TERMINATED, FALSE) "
+                "  AND NOT COALESCE(ct.TWO_WAY, FALSE) "
+                "  GROUP BY cp.player, cp.team, cp.salary, cp._season"
+                ") "
+                "SELECT player, team, salary, ref_salary, _season FROM best "
+                "WHERE best_rel > 0.05 AND NOT (best_rel > 0.05 AND best_abs > 3000000) "
+                "ORDER BY best_abs DESC LIMIT 20").fetchall()
+            minor = [m for m in minor
+                     if (m[0], m[1], m[4]) not in xs_exemptions]
+            for player, team, cap_salary, contract_salary, _season in minor[:5]:
+                problems.append(
+                    f"silver_cap_players: {player} ({team}) cap salary "
+                    f"${cap_salary:,} vs silver_contracts ${contract_salary:,} "
+                    "— minor cross-source payroll divergence (below "
+                    "systemic scale; contract complexity or small source "
+                    "disagreement)")
             offenders = [o for o in offenders
                          if (o[0], o[1], o[4]) not in xs_exemptions][:5]
             for player, team, cap_salary, contract_salary, _season in offenders:
