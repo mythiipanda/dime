@@ -37,6 +37,20 @@ async function auditPage(page, route, mode, vp) {
   return errors.length === 0 && !probe.overflow && probe.renders;
 }
 
+
+async function auditHydration() {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/ask`, { waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  const btn = page.getByRole("button", { name: /new conversation|new chat/i }).first();
+  if (await btn.count()) await btn.click().catch(() => {});
+  const ok = await page.waitForSelector("textarea", { timeout: 10000 }).then(() => true).catch(() => false);
+  checks++;
+  if (!ok) failures.push("hydration: composer never mounts on /ask — shell SSRs but does not hydrate");
+  await ctx.close();
+}
+
 const browser = await chromium.launch();
 console.log(`rc-smoke-matrix: ${ROUTES.length} routes x ${VIEWPORTS.length} viewports x ${MODES.length} modes against ${BASE}`);
 for (const vp of VIEWPORTS) {
@@ -53,6 +67,7 @@ for (const vp of VIEWPORTS) {
     await ctx.close();
   }
 }
+await auditHydration();
 await browser.close();
 console.log(`checks: ${checks} route-combos, failures: ${failures.length}`);
 for (const f of failures) console.log(`FAIL ${f}`);
