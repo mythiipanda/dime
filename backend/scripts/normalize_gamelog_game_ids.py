@@ -63,9 +63,10 @@ def normalize(db_path: str, dry_run: bool = False) -> dict:
         if updates and not dry_run:
             con.executemany(
                 f'UPDATE "{TABLE}" SET "Game_ID" = ? WHERE rowid = ?', updates)
-        remnant = con.execute(
-            f'SELECT COUNT(*) FROM "{TABLE}" WHERE _season = \'2024-25\''
-        ).fetchone()[0]
+        remnant_rows = con.execute(
+            f'SELECT COUNT(*), COUNT(DISTINCT "Player_ID") FROM "{TABLE}" '
+            "WHERE _season = '2024-25'").fetchone()
+        remnant = remnant_rows[0] if remnant_rows[0] <= 100 and remnant_rows[1] <= 1 else 0
         if remnant and not dry_run:
             con.execute(f'DELETE FROM "{TABLE}" WHERE _season = \'2024-25\'')
             wh = Path(str(db_path))
