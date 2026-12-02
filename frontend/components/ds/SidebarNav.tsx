@@ -7,13 +7,14 @@ import { BasketballIcon } from "@/components/ds/BasketballIcon";
 export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; prepare?: () => void }
 export interface SidebarRecent { id: string; label: string }
 
-export function SidebarNav({ workspace, items, activeNav, recents, activeThread, onNavigate, onNewChat, onPick, footer }: {
+export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, onNavigate, onNewChat, onPick, footer }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
+  mobileOpen?: boolean;
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string) => void; footer?: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState("");
-  return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}`} aria-label="Workspace navigation">
+  return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
     <div className="flex h-11 items-center justify-between px-2">
       <div className="flex items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
       <button className="icon-button sidebar-copy" aria-label="Collapse sidebar" onClick={() => setCollapsed(true)}><PanelLeftClose width={16} height={16} /></button>
