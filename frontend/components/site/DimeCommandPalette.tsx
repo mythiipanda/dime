@@ -9,21 +9,51 @@ export type PaletteEntry = {
   label: string;
   kind: "view" | "action";
   run: () => void;
+  detail?: string;
+  group?: string;
+  keywords?: string[];
 };
 
 type EntityKind = "player" | "team";
 type EntityHit = { id: number; name: string; abbreviation?: string };
-type PaletteResult = PaletteEntry & { group: string; detail?: string };
+type PaletteResult = PaletteEntry & { group: string; detail?: string; score: number };
 
-function fuzzy(hay: string, needle: string): boolean {
-  const h = hay.toLowerCase();
-  const n = needle.toLowerCase().trim();
-  if (!n) return true;
-  let j = 0;
-  for (let i = 0; i < h.length && j < n.length; i++) {
-    if (h[i] === n[j]) j++;
-  }
-  return j === n.length;
+function fold(value: string): string {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+}
+
+function words(value: string): string[] {
+  return fold(value).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+function scoreText(text: string, query: string): number {
+  const target = fold(text);
+  const needle = fold(query);
+  if (!needle) return 1;
+  if (!target) return 0;
+  if (target === needle) return 140;
+  if (target.startsWith(needle)) return 115 - Math.min(20, target.length - needle.length);
+  const targetWords = words(target);
+  const queryWords = words(needle);
+  if (queryWords.length && queryWords.every(part => targetWords.some(word => word.startsWith(part)))) return 88 - Math.min(18, targetWords.length * 2);
+  if (target.includes(needle)) return 48;
+  return 0;
+}
+
+function scoreEntry(entry: PaletteEntry, query: string): number {
+  if (!fold(query)) return 1;
+  const label = scoreText(entry.label, query);
+  const keyword = Math.max(0, ...(entry.keywords ?? []).map(value => scoreText(value, query) - 8));
+  return Math.max(label, keyword);
+}
+
+function groupRank(group: string): number {
+  if (group === "Views") return 0;
+  if (group === "Conversations") return 1;
+  if (group === "Actions") return 2;
+  if (group === "Players") return 3;
+  if (group === "Teams") return 4;
+  return 5;
 }
 
 export default function DimeCommandPalette({
@@ -87,8 +117,14 @@ export default function DimeCommandPalette({
 
   const results = useMemo<PaletteResult[]>(() => {
     const staticResults = entries
-      .filter((entry) => fuzzy(entry.label, query))
-      .map((entry) => ({ ...entry, group: entry.kind === "view" ? "Views" : "Actions" }));
+      .map((entry, order) => ({ entry, order, score: scoreEntry(entry, query) }))
+      .filter(item => item.score > 0)
+      .sort((a, b) => b.score - a.score || a.order - b.order)
+      .map(({ entry, score }) => ({
+        ...entry,
+        score,
+        group: entry.group ?? (entry.kind === "view" ? "Views" : "Actions"),
+      }));
     if (!onEntity || query.trim().length < 2) return staticResults;
     const players = entities.players.map((hit) => ({
       id: `player-${hit.id}`,
@@ -96,18 +132,33 @@ export default function DimeCommandPalette({
       kind: "view" as const,
       group: "Players",
       detail: "History",
+      score: scoreText(hit.name, query),
       run: () => onEntity("player", hit),
-    }));
+    })).filter(entry => entry.score > 0).sort((a, b) => b.score - a.score);
     const teams = entities.teams.map((hit) => ({
       id: `team-${hit.id}`,
       label: hit.name,
       kind: "view" as const,
       group: "Teams",
       detail: "Cap sheet",
+      score: scoreText(hit.name, query),
       run: () => onEntity("team", hit),
-    }));
-    return [...players, ...teams, ...staticResults];
+    })).filter(entry => entry.score > 0).sort((a, b) => b.score - a.score);
+    return [...staticResults, ...players, ...teams].sort((a, b) => groupRank(a.group) - groupRank(b.group) || b.score - a.score);
   }, [entries, entities, onEntity, query]);
+
+  const grouped = useMemo(() => {
+    const groups: { name: string; items: { entry: PaletteResult; index: number }[] }[] = [];
+    results.forEach((entry, index) => {
+      let group = groups.find(item => item.name === entry.group);
+      if (!group) {
+        group = { name: entry.group, items: [] };
+        groups.push(group);
+      }
+      group.items.push({ entry, index });
+    });
+    return groups;
+  }, [results]);
 
   useEffect(() => {
     setActive(0);
@@ -128,22 +179,35 @@ export default function DimeCommandPalette({
     entry.run();
   };
 
+  const move = (next: number | ((current: number) => number)) => {
+    setActive(current => {
+      if (!results.length) return 0;
+      const value = typeof next === "function" ? next(current) : next;
+      return Math.max(0, Math.min(results.length - 1, value));
+    });
+  };
+
   const onKey = (event: React.KeyboardEvent) => {
     if (event.target !== inputRef.current) return;
-    if (event.key === "ArrowDown") {
+    const key = event.key;
+    if (key === "ArrowDown" || (event.ctrlKey && key.toLowerCase() === "n")) {
       event.preventDefault();
-      setActive((current) => (results.length ? (current + 1) % results.length : 0));
-    } else if (event.key === "ArrowUp") {
+      move(current => (current + 1) % Math.max(1, results.length));
+    } else if (key === "ArrowUp" || (event.ctrlKey && key.toLowerCase() === "p")) {
       event.preventDefault();
-      setActive((current) => (results.length ? (current - 1 + results.length) % results.length : 0));
-    } else if (event.key === "Enter") {
+      move(current => (current - 1 + results.length) % Math.max(1, results.length));
+    } else if (key === "Home" && !query) {
+      event.preventDefault();
+      move(0);
+    } else if (key === "End" && !query) {
+      event.preventDefault();
+      move(results.length - 1);
+    } else if (key === "Enter") {
       event.preventDefault();
       const selected = results[active];
       if (selected) run(selected);
     }
   };
-
-  let previousGroup = "";
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
@@ -156,7 +220,7 @@ export default function DimeCommandPalette({
         event.preventDefault();
         returnFocusRef.current.focus({ preventScroll: true });
       }} onKeyDown={onKey} className="overflow-x-hidden">
-        <DialogTitle className="sr-only">Command palette</DialogTitle>
+        <DialogTitle className="sr-only">Search players, teams, views and actions</DialogTitle>
         <DialogDescription className="sr-only">Search players, teams, views and actions. Use arrow keys to navigate and Enter to open.</DialogDescription>
         <div className="flex h-12 items-center gap-2 px-3.5">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" strokeWidth="2" strokeLinecap="round" className="shrink-0">
@@ -170,6 +234,7 @@ export default function DimeCommandPalette({
             placeholder="Jayson Tatum, Celtics, cap"
             aria-label="Search players, teams, views, and actions"
             role="combobox"
+            aria-autocomplete="list"
             aria-expanded="true"
             aria-controls="dime-palette-list"
             aria-activedescendant={results.length ? `dime-palette-${active}` : undefined}
@@ -177,54 +242,50 @@ export default function DimeCommandPalette({
           />
           <DialogClose aria-label="Close command palette" className="shrink-0 rounded-md bg-field px-2 py-1 text-meta text-ink-2 shadow-hairline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11">esc</DialogClose>
         </div>
+        {(entitiesLoading || entitiesError) && <div className="border-t border-line px-3 py-2 text-meta">
+          {entitiesLoading && query.trim().length >= 2 ? <span role="status" className="text-ink-3">Searching the league…</span> : null}
+          {entitiesError ? <div role="alert" className="flex items-center justify-between gap-3 text-red">
+            <span>Player and team search is unavailable.</span>
+            <button type="button" className="shrink-0 rounded-[6px] border border-line px-2 py-1 text-meta font-bold text-ink-2 hover:bg-field" onClick={() => setEntityAttempt((current) => current + 1)}>Try again</button>
+          </div> : null}
+        </div>}
         <div ref={listRef} id="dime-palette-list" role="listbox" aria-label="Players, teams, views and actions" className="max-h-[46dvh] min-h-[116px] overflow-y-auto overscroll-contain p-1.5">
-          {entitiesError && (
-            <div role="alert" className="flex items-center justify-between gap-3 px-3 py-2 text-meta text-red">
-              <span>Player and team search is unavailable.</span>
-              <button type="button" className="shrink-0 rounded-[6px] border border-line px-2 py-1 text-meta font-bold text-ink-2 hover:bg-field" onClick={() => setEntityAttempt((current) => current + 1)}>Try again</button>
-            </div>
-          )}
           {results.length === 0 && !entitiesLoading && !entitiesError && (
-            <div className="flex flex-col items-center justify-center gap-1 px-4 py-8">
+            <div role="option" aria-disabled="true" aria-selected="false" className="flex flex-col items-center justify-center gap-1 px-4 py-8">
               <span className="text-ui font-bold text-ink">No matches</span>
               <span className="text-meta text-ink-3">Try a player, team, view, or action.</span>
             </div>
           )}
-          {entitiesLoading && query.trim().length >= 2 && (
-            <div role="status" className="px-3 py-2 text-meta text-ink-3">Searching the league…</div>
-          )}
-          {results.map((entry, index) => {
-            const groupHeading = entry.group !== previousGroup ? entry.group : null;
-            previousGroup = entry.group;
-            return (
-              <div key={entry.id}>
-                {groupHeading && <div className="px-2.5 pb-0.5 pt-1.5 text-meta font-bold text-ink-3">{groupHeading}</div>}
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  role="option"
-                  id={`dime-palette-${index}`}
-                  aria-selected={index === active}
-                  data-palette-index={index}
-                  onClick={() => run(entry)}
-                  onMouseMove={() => setActive(index)}
-                  className={`flex min-h-[40px] w-full touch-manipulation select-none items-center gap-2.5 rounded-[8px] px-2.5 text-left text-ui transition-[background-color,color] duration-100 [@media(pointer:coarse)]:min-h-[44px] ${
-                    index === active ? "bg-hover-2 text-ink" : "text-ink-2"
-                  }`}
-                >
-                  <span className="min-w-0 flex-1 truncate font-bold">{entry.label}</span>
-                  {entry.detail && <span className="shrink-0 text-meta text-ink-3">{entry.detail}</span>}
-                  {!entry.detail && entry.kind === "view" && <span className="shrink-0 text-meta text-ink-3">view</span>}
-                </button>
-              </div>
-            );
-          })}
+          {grouped.map(group => <div role="group" aria-label={group.name} key={group.name}>
+            <div className="px-2.5 pb-0.5 pt-1.5 text-meta font-bold text-ink-3">{group.name}</div>
+            {group.items.map(({ entry, index }) => <button
+              type="button"
+              tabIndex={-1}
+              role="option"
+              id={`dime-palette-${index}`}
+              aria-selected={index === active}
+              aria-posinset={index + 1}
+              aria-setsize={results.length}
+              data-palette-index={index}
+              key={entry.id}
+              onClick={() => run(entry)}
+              onMouseMove={() => setActive(index)}
+              className={`flex min-h-[40px] w-full touch-manipulation select-none items-center gap-2.5 rounded-[8px] px-2.5 text-left text-ui transition-[background-color,color] duration-100 [@media(pointer:coarse)]:min-h-[44px] ${
+                index === active ? "bg-hover-2 text-ink" : "text-ink-2"
+              }`}
+            >
+              <span className="min-w-0 flex-1 truncate font-bold">{entry.label}</span>
+              {entry.detail && <span className="shrink-0 text-meta text-ink-3">{entry.detail}</span>}
+              {!entry.detail && entry.kind === "view" && <span className="shrink-0 text-meta text-ink-3">view</span>}
+            </button>)}
+          </div>)}
         </div>
+        <div className="sr-only" aria-live="polite">{results.length} {results.length === 1 ? "result" : "results"}</div>
         <div className="flex items-center gap-3 px-3.5 py-2 text-meta text-ink-3">
-          <span>Arrow keys navigate</span>
+          <span>Arrow keys or Ctrl+N/P navigate</span>
           <span>Enter open</span>
           <span>Esc close</span>
-          <span className="hidden sm:inline">Ctrl Alt arrows switch views</span>
+          <span className="hidden sm:inline">Ctrl/⌘ Alt arrows switch views</span>
         </div>
       </DialogContent>
     </Dialog>

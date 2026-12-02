@@ -96,12 +96,15 @@ export function DimeShell() {
   const [tradeSeed, setTradeSeed] = useState<TradeConstructionSeed | null>(null);
   const [capSeed, setCapSeed] = useState<CapScenarioSeed | null>(null);
   const workflowStarting = useRef(false);
+  const freshThreads = useRef(new Set<string>());
   useEffect(() => {
     const read = () => {
       const url = new URL(window.location.href);
       const nextTab = parseShellTab(url.searchParams.get("tab"));
       const candidate = url.searchParams.get("thread");
-      const selected = validThread(candidate) ? candidate : crypto.randomUUID();
+      const hasThread = validThread(candidate);
+      const selected = hasThread ? candidate : crypto.randomUUID();
+      if (!hasThread) freshThreads.current.add(selected);
       setTab(nextTab); setThread(selected); setReplay(replayName(url.search));
       setBoardId(nextTab === "boards" && validThread(url.searchParams.get("board")) ? url.searchParams.get("board") : null);
       setNotebookId(nextTab === "notebooks" && validThread(url.searchParams.get("nb")) ? url.searchParams.get("nb") : null);
@@ -114,7 +117,7 @@ export function DimeShell() {
     const key = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setPalette(true);
+        setPalette(current => !current);
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.altKey && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
@@ -170,13 +173,19 @@ export function DimeShell() {
     return () => { cancelled = true; };
   }, []);
   navigateRef.current = (nextTab: ShellTab) => navigate(nextTab);
-  const navigate = (nextTab: ShellTab, nextThread = thread) => {
+  const navigate = (nextTab: ShellTab, nextThread = thread, params?: { team?: string }) => {
     setTab(nextTab); setThread(nextThread); setReplay(null);
     if (nextTab !== "boards") setBoardId(null);
     if (nextTab !== "notebooks") setNotebookId(null);
-    window.history.pushState({}, "", shellUrl(window.location.href, nextTab, nextThread));
+    const url = shellUrl(window.location.href, nextTab, nextThread);
+    if (params?.team) url.searchParams.set("team", params.team);
+    window.history.pushState({}, "", url);
   };
-  const newChat = () => navigate("chat", crypto.randomUUID());
+  const newChat = () => {
+    const id = crypto.randomUUID();
+    freshThreads.current.add(id);
+    navigate("chat", id);
+  };
   const openBoard = (id: string | null) => {
     navigate("boards"); setBoardId(id);
     const url = new URL(window.location.href);
@@ -210,14 +219,15 @@ export function DimeShell() {
     try { window.localStorage.setItem("bui-theme", next ? "dark" : "light"); } catch {  }
   };
   const onRunDone = useCallback((question: string) => {
+    freshThreads.current.delete(thread);
     setThreads(current => [{ id: thread, title: current.find(item => item.id === thread)?.title || question.slice(0, 80), turns: (current.find(item => item.id === thread)?.turns ?? 0) + 2, updated: new Date().toISOString() }, ...current.filter(item => item.id !== thread)]);
     reload();
   }, [thread, reload]);
   const entries: PaletteEntry[] = [
-    ...shellNavigation.map(item => ({ id: item.id, label: item.label, kind: "view" as const, run: () => navigate(item.id) })),
-    ...threads.map(item => ({ id: `thread-${item.id}`, label: item.title || "Untitled conversation", kind: "view" as const, run: () => pick(item.id) })),
-    { id: "new", label: "New chat", kind: "action", run: newChat },
-    { id: "theme", label: "Toggle theme", kind: "action", run: toggleTheme },
+    ...shellNavigation.map(item => ({ id: item.id, label: item.label, kind: "view" as const, group: "Views", keywords: [item.id, item.id === "today" ? "home schedule league snapshot" : item.id === "data" ? "warehouse evidence tables" : item.id === "cap" ? "salary cap sheet roster" : item.id === "history" ? "player career leaders" : item.label], run: () => navigate(item.id) })),
+    ...threads.map(item => ({ id: `thread-${item.id}`, label: item.title || "Untitled conversation", kind: "view" as const, group: "Conversations", detail: "Saved chat", run: () => pick(item.id) })),
+    { id: "new", label: "New chat", kind: "action", detail: "Start an empty conversation", keywords: ["ask question compose"], run: newChat },
+    { id: "theme", label: "Toggle theme", kind: "action", detail: dark ? "Switch to light" : "Switch to dark", keywords: ["dark light mode appearance"], run: toggleTheme },
   ];
   const label = shellNavigation.find(item => item.id === tab)?.label;
   const viewKey = `${tab}:${locationKey}`;
@@ -247,11 +257,11 @@ export function DimeShell() {
   const canShareThread = tab === "chat" && !replay && !!activeThread && activeThread.turns > 0;
   return <div className="dime-shell">
     <a href="#dime-main-content" className="skip-to-content">Skip to content</a>
-    <SidebarNav workspace="Dime" items={navigation} activeNav={tab} recents={threads.map(item => ({ id: item.id, label: item.title || "Untitled conversation" }))} activeThread={tab === "chat" ? thread : null} onNavigate={id => navigate(parseShellTab(id))} onNewChat={newChat} onPick={pick} footer={<div className="sidebar-copy mt-4 px-2 pb-2 text-meta leading-relaxed text-ink-3"><p>NBA intelligence · Dime</p><button className="mt-3 flex items-center gap-2 hover:text-ink" onClick={() => setPalette(true)}><Command size={12} />Command menu <kbd className="ml-auto">⌘ K</kbd></button></div>} />
+    <SidebarNav workspace="Dime" items={navigation} activeNav={tab} recents={threads.map(item => ({ id: item.id, label: item.title || "Untitled conversation" }))} activeThread={tab === "chat" ? thread : null} onNavigate={id => navigate(parseShellTab(id))} onNewChat={newChat} onPick={pick} footer={<div className="sidebar-copy mt-4 px-2 pb-2 text-meta leading-relaxed text-ink-3"><p>NBA intelligence · Dime</p><button className="mt-3 flex items-center gap-2 hover:text-ink" onClick={() => setPalette(true)}><Command size={12} />Command menu <kbd className="ml-auto">Ctrl/⌘ K</kbd></button></div>} />
     <main ref={mainRef} className="dime-main" id="dime-main-content" tabIndex={-1}>
       <header className="dime-header"><div className="dime-top-tab"><span>{label}</span>{tab === "chat" && <span className="max-w-48 truncate text-ink-3">{activeThread?.title || "New conversation"}</span>}</div><div className="flex items-center gap-1">{canShareThread && <ThreadShareControl key={thread} thread={thread} title={activeThread.title || "Shared analysis thread"} turns={activeThread.turns} />}<button className="icon-button" aria-label="Open command palette" onClick={() => setPalette(true)}><Search size={15} /></button><button className="icon-button" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button></div></header>
       <div className="dime-content">
-        {tab === "chat" && thread && <ChatView key={`${thread}-${replay ?? "live"}`} thread={thread} replay={replay} onRunDone={onRunDone} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} onNavigate={navigate} />}
+        {tab === "chat" && thread && <ChatView key={`${thread}-${replay ?? "live"}`} thread={thread} replay={replay} skipHistory={freshThreads.current.has(thread)} onRunDone={onRunDone} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} onNavigate={(surface, params) => navigate(surface, undefined, params)} />}
         {tab === "workflows" && <WorkflowsPanel onRun={runWorkflow} />}
         {tab === "boards" && <BoardsPanel boardId={boardId} onOpen={openBoard} onAsk={askBoard} />}
         {tab === "notebooks" && <NotebooksPanel notebookId={notebookId} onOpen={openNotebook} />}

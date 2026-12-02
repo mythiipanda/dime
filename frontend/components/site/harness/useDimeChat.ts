@@ -27,7 +27,7 @@ const VIEW_LABELS: { id: "chat" | ViewKey; label: string }[] = [
   { id: "warehouse", label: "Warehouse" },
 ];
 
-export function useDimeChat(options?: { thread: string; replay?: string | null; onRunDone?: (question: string) => void; onSubmit?: () => void }) {
+export function useDimeChat(options?: { thread: string; replay?: string | null; skipHistory?: boolean; onRunDone?: (question: string) => void; onSubmit?: () => void }) {
   const [tabs, setTabs] = useState<Tab[]>([{ id: REFERENCE_TAB, label: "New analysis" }]);
   const [activeTab, setActiveTab] = useState(REFERENCE_TAB);
   const [messagesByTab, setMessagesByTab] = useState<Record<string, ChatMsg[]>>({});
@@ -36,7 +36,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const [activeView, setActiveView] = useState<"chat" | ViewKey>("chat");
   const thread = options?.thread;
   const messages = messagesByTab[thread ?? activeTab] ?? [];
-  const [historyLoading, setHistoryLoading] = useState(!!thread);
+  const [historyLoading, setHistoryLoading] = useState(!!thread && !options?.skipHistory);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [modelsError, setModelsError] = useState(false);
   const [modelsLoading, setModelsLoading] = useState(true);
@@ -62,6 +62,11 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   useEffect(() => {
     if (!thread) return;
+    if (options?.skipHistory) {
+      setHistoryLoading(false);
+      setHistoryError(null);
+      return;
+    }
     let cancelled = false;
     setHistoryLoading(true);
     setHistoryError(null);
@@ -72,7 +77,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     }).catch(() => { if (!cancelled) setHistoryError("Could not load this conversation."); })
       .finally(() => { if (!cancelled) setHistoryLoading(false); });
     return () => { cancelled = true; };
-  }, [thread]);
+  }, [thread, options?.skipHistory]);
 
   const addTab = () => {
     const id = `t${Date.now()}`;
@@ -263,7 +268,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     const el = scrollRef.current;
     if (!el || !followingRef.current) return;
     const running = live != null && !live.done;
-    el.scrollTo({ top: el.scrollHeight, behavior: running ? "auto" : (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth") });
+    if (typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight, behavior: running ? "auto" : (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth") });
   }, [messages, live]);
 
   const paletteEntries: PaletteEntry[] = useMemo(
@@ -352,5 +357,6 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     closeTab,
     submit,
     retry,
+    canSubmit: canSubmit(),
   };
 }

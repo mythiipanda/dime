@@ -18,6 +18,9 @@ import { citationDetails } from "../../lib/citation-details";
 import { failureCopy } from "../../lib/stream/labels";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext } from "../../lib/view-context";
+import { getHomeSnapshot, type HomeSnapshot } from "../../lib/warehouse";
+import { landingStarts, type LandingStart } from "../../lib/landing-starts";
+import { Skeleton } from "../ds/Skeleton";
 
 const suggestedPrompts = [
   { text: "Can Miami aggregate salaries for Giannis under the apron?", detail: "Roster construction and cap rules" },
@@ -106,9 +109,43 @@ export function LiveTurn({ live, thread }: { live: { thinking: { label: string }
   );
 }
 
-export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflowConsumed, onNavigate }: { thread: string; replay: string | null; onRunDone: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void; onNavigate?: (tab: "today" | "workflows") => void }) {
+type LandingSurface = "today" | "workflows" | LandingStart["tab"];
+
+function LandingStarts({ onOpenSurface }: { onOpenSurface: (tab: LandingSurface, params?: { team?: string }) => void }) {
+  const [data, setData] = useState<HomeSnapshot | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setError(false);
+    getHomeSnapshot().then(value => { if (active) setData(value); }).catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [attempt]);
+  if (error) return <section className="landing-starts" aria-labelledby="landing-starts-title">
+    <h2 id="landing-starts-title">Warehouse-backed starts</h2>
+    <div role="alert" className="landing-start-error">
+      <p>Could not load warehouse-backed starts. No sample data is substituted.</p>
+      <button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+    </div>
+  </section>;
+  if (!data) return <section className="landing-starts" aria-labelledby="landing-starts-title" role="status" aria-label="Loading warehouse-backed starts">
+    <h2 id="landing-starts-title">Warehouse-backed starts</h2>
+    <div className="grid gap-2" aria-hidden="true"><Skeleton className="h-12" /><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
+  </section>;
+  const starts = landingStarts(data);
+  return <section className="landing-starts" aria-labelledby="landing-starts-title">
+    <h2 id="landing-starts-title">Warehouse-backed starts</h2>
+    <div className="landing-start-list">{starts.map(start => <button key={start.id} type="button" className="landing-start" onClick={() => onOpenSurface(start.tab, start.team ? { team: start.team } : undefined)}>
+      <span className="min-w-0"><span className="landing-start-title">{start.title}</span><span className="landing-start-detail">{start.detail}</span></span>
+      <span className="landing-start-action">Open</span>
+    </button>)}</div>
+    <p className="landing-start-source">Real warehouse rows only. Missing coverage stays explicit.</p>
+  </section>;
+}
+
+export function ChatView({ thread, replay, skipHistory, onRunDone, workflowRequest, onWorkflowConsumed, onNavigate }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void; onNavigate?: (tab: LandingSurface, params?: { team?: string }) => void }) {
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(() => replay ? null : loadWorkflowDraft(thread) ?? (workflowRequest?.thread === thread ? createWorkflowDraft(thread, workflowRequest.text) : null));
-  const chat = useDimeChat({ thread, replay, onRunDone, onSubmit: () => {
+  const chat = useDimeChat({ thread, replay, skipHistory, onRunDone, onSubmit: () => {
     if (!workflowDraft) return;
     clearWorkflowDraft(thread);
     setWorkflowDraft(null);
@@ -154,8 +191,8 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
   const pendingContext = workflowDraft?.context ?? null;
   const composer = <>{pendingContext && <div className="composer-context"><span>{pendingContext.summary}</span></div>}<PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} /></>;
   const empty = chat.messages.length === 0 && !chat.live;
-  const openSurface = (tab: "today" | "workflows") => {
-    if (onNavigate) onNavigate(tab);
+  const openSurface = (tab: LandingSurface, params?: { team?: string }) => {
+    if (onNavigate) onNavigate(tab, params);
     else window.dispatchEvent(new CustomEvent("dime:navigate", { detail: { tab } }));
   };
   return <div className="chat-view">
@@ -168,13 +205,22 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
           {composer}
           <div className="chat-prompts">
             <h2>Start with a real question</h2>
-            <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading} onClick={event => { const surface = event.currentTarget.closest(".chat-empty"); changeDraft(prompt.text); surface?.querySelector("textarea")?.focus(); }}>
+            <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading} onClick={event => {
+              if (chat.canSubmit) {
+                chat.submit(prompt.text);
+                return;
+              }
+              const surface = event.currentTarget.closest(".chat-empty");
+              changeDraft(prompt.text);
+              surface?.querySelector("textarea")?.focus();
+            }}>
               <span className="min-w-0"><span className="chat-prompt-text">{prompt.text}</span><span className="chat-prompt-detail">{prompt.detail}</span></span>
-              <span className="chat-prompt-action">Use question</span>
+              <span className="chat-prompt-action">{chat.canSubmit ? "Ask now" : "Use question"}</span>
             </button>)}</div>
           </div>
         </div>
         <aside className="chat-orientation" aria-labelledby="chat-orientation-title">
+          <LandingStarts onOpenSurface={openSurface} />
           <h2 id="chat-orientation-title">What a good answer includes</h2>
           <div className="orientation-fact">
             <h3>Cited claims</h3>
@@ -190,7 +236,6 @@ export function ChatView({ thread, replay, onRunDone, workflowRequest, onWorkflo
           </div>
           <div className="chat-orientation-actions">
             <Button size="sm" variant="secondary" onClick={() => openSurface("workflows")}>Browse guided workflows</Button>
-            <Button size="sm" variant="quiet" onClick={() => openSurface("today")}>See today’s league snapshot</Button>
           </div>
         </aside>
       </div>

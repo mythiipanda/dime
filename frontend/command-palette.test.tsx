@@ -42,3 +42,34 @@ test("command palette resolves players asynchronously and keyboard-selects the a
     dom.window.close();
   }
 });
+
+test("command palette ranks folded keyword hits with grouped labels", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=chat", pretendToBeVisual: true });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), MutationObserver: dom.window.MutationObserver, Event: dom.window.Event, CustomEvent: dom.window.CustomEvent, KeyboardEvent: dom.window.KeyboardEvent, MouseEvent: dom.window.MouseEvent, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: dom.window.navigator });
+  dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+  const { default: DimeCommandPalette } = await import("./components/site/DimeCommandPalette");
+  const root = createRoot(dom.window.document.getElementById("root")!);
+  try {
+    await act(async () => root.render(<DimeCommandPalette open entries={[
+      { id: "theme", label: "Toggle theme", kind: "action", detail: "Switch appearance", keywords: ["dark light mode"], run: () => {} },
+      { id: "compare", label: "Compare", kind: "view", group: "Views", run: () => {} },
+      { id: "cap", label: "Cap Sheet", kind: "view", group: "Views", keywords: ["salary cap roster"], run: () => {} },
+    ]} onClose={() => {}} onEntity={() => {}} />));
+    const input = dom.window.document.querySelector("input")!;
+    assert.equal(input.getAttribute("aria-autocomplete"), "list");
+    const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      input.focus();
+      setValue.call(input, "dark");
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    const text = dom.window.document.body.textContent!;
+    assert.ok(text.indexOf("Actions") > -1, text);
+    assert.ok(text.indexOf("Toggle theme") > -1, text);
+    assert.match(text, /Ctrl\+N\/P/);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
