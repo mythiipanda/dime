@@ -1105,12 +1105,12 @@ export default function TradesView({
                         }
                       title={pick.summary || pickLabel(pick)}
                     >
-                        <span className={picked ? "" : "text-ink"}>
+                        <span className={`tabular-nums ${picked ? "" : "text-ink"}`}>
                           {pick.year}
                         </span>
-                      <span className="text-ink-3">R{pick.round}</span>
+                      <span className={pick.round === 1 && !picked ? "font-bold text-ink" : "text-ink-3"}>R{pick.round}</span>
                         {pick.orig ? (
-                          <span className="text-meta text-ink-3">
+                          <span className="text-ink-3">
                             {pick.orig}
                           </span>
                         ) : null}
