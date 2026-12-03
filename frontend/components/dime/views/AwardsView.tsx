@@ -62,14 +62,14 @@ function Board({ board }: { board: AwardBoard }) {
   }
   return (
     <div>
-      <div className=" overflow-hidden rounded-card bg-surface shadow-hairline">
-        <div className="flex items-center gap-3 px-4 py-1.5">
+      <div>
+        <div className="flex items-center gap-3 border-b border-line px-1 pb-2 pt-1">
           <span className="w-5 shrink-0" />
-          <span className="min-w-0 flex-1 text-meta tracking-wide text-ink-3">player</span>
-          <span className="shrink-0 text-meta tracking-wide text-ink-3">score</span>
+          <span className="min-w-0 flex-1 text-meta font-bold text-ink-3">Player</span>
+          <span className="shrink-0 text-meta font-bold text-ink-3">Score</span>
         </div>
-        {board.candidates.map((c) => (
-          <div key={c.player} className={`px-4 py-3 ${c.rank === 1 ? "bg-field/40" : ""}`}>
+        {board.candidates.map((c, index) => (
+          <div key={c.player} className={`border-b border-line px-1 py-3 last:border-b-0 ${c.rank === 1 ? "bg-field/40" : ""}`}>
             <div className="flex items-center gap-3">
               <span className={`w-5 shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-accent-ink" : "text-ink-3"}`}>{c.rank}</span>
               <span className={`min-w-0 flex-1 leading-snug text-ui text-ink ${c.rank === 1 ? "font-bold" : ""}`} title={`${c.player} · ${c.team}`}>
@@ -190,9 +190,9 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
       {loading && (
         <div className="px-4 pt-4">
-  <div className=" overflow-hidden rounded-card bg-surface shadow-hairline" role="status" aria-label="Loading award projections">
+  <div role="status" aria-label="Loading award projections">
             {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="px-4 py-3">
+              <div key={i} className="border-b border-line px-1 py-3 last:border-b-0">
                 <div className="flex items-center gap-3">
                   <Skeleton className="h-3.5 w-5" />
                   <Skeleton className="h-3.5 w-44" />
