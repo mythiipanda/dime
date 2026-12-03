@@ -250,7 +250,10 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
         case "usage":
             return { type: "usage", data: { input: event.input, output: event.output, messages: event.messages, generationMs: event.generationMs, inputChars: event.inputChars, outputChars: event.outputChars, estInputTokens: event.estInputTokens, estOutputTokens: event.estOutputTokens, usageSource: event.usageSource } };
         case "tool_call":
-            return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args }, ...(CONTROL_PLANE_TOOLS.has(event.name) ? { internal: true } : {}) } };
+            {
+                const declared = declaredActivityArguments(event.args);
+                return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args, ...(declared ? { arguments: declared } : {}) }, ...(CONTROL_PLANE_TOOLS.has(event.name) ? { internal: true } : {}) } };
+            }
         case "tool_result":
             return {
                 type: "tool_result",
@@ -270,6 +273,34 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
                 }
             };
     }
+}
+
+export function declaredActivityArguments(rawArgs: unknown): { name: string; value: string }[] | undefined {
+    if (!rawArgs || typeof rawArgs !== "object" || Array.isArray(rawArgs)) return undefined;
+    const entries = Object.entries(rawArgs as Record<string, unknown>).filter(([key]) => !["signal", "timeout", "execution_id", "stream_id", "sql"].includes(key));
+    const declared: { name: string; value: string }[] = [];
+    const sqlEntry = Object.entries(rawArgs as Record<string, unknown>).find(([key]) => key === "sql");
+    if (sqlEntry && typeof sqlEntry[1] === "string") {
+        const tables: string[] = [];
+        const pattern = /\b(?:from|join)\s+([a-zA-Z_][a-zA-Z0-9_.]*)/gi;
+        let match = pattern.exec(sqlEntry[1]);
+        while (match && tables.length < 4) {
+            if (!tables.includes(match[1])) tables.push(match[1]);
+            match = pattern.exec(sqlEntry[1]);
+        }
+        if (tables.length) declared.push({ name: "tables", value: tables.join(", ") });
+    } else {
+        for (const [key, value] of entries) {
+            if (declared.length >= 3) break;
+            if (typeof value === "string" && value.trim()) {
+                const trimmed = value.trim();
+                declared.push({ name: key, value: trimmed.length > 48 ? `${trimmed.slice(0, 47)}…` : trimmed });
+            } else if (typeof value === "number" && Number.isFinite(value)) {
+                declared.push({ name: key, value: String(value) });
+            }
+        }
+    }
+    return declared.length ? declared : undefined;
 }
 
 type AnalystOptions = {
