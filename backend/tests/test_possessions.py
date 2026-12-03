@@ -68,6 +68,39 @@ def test_clock_text():
     assert possessions.clock_text("PT00M04.30S") == "0:04"
 
 
+def _location_row(team_id, location):
+    return {"team_id": team_id, "location": location}
+
+
+def test_home_away_resolves_from_location_column():
+    rows = [
+        _location_row(0, "h"),
+        _location_row(BOS, "h"),
+        _location_row(ATL, "v"),
+        _location_row(0, ""),
+    ]
+    assert possessions.resolve_home_away(rows) == (BOS, ATL)
+
+
+def test_home_away_unresolvable_without_sides():
+    assert possessions.resolve_home_away([_location_row(0, "h")]) is None
+    assert possessions.resolve_home_away([]) is None
+
+
+def test_derive_game_log_reports_unresolvable_home_away():
+    rows = [
+        _row(0, _pt(12, 0), 1, 0, "", "period", "start", "Start of 1st"),
+        _row(1, _pt(11, 40), 1, BOS, "BOS", "Made Shot", "Jump Shot",
+             "Brown 10' Jump Shot (2 PTS)", home="2", away="0",
+             shot_value=2),
+        _row(2, _pt(11, 40), 1, ATL, "ATL", "Foul", "Personal",
+             "Johnson Personal Foul"),
+    ]
+    derived, note = possessions.derive_game_log(rows, "0022400001")
+    assert derived is None
+    assert note == "home and away unresolvable"
+
+
 def test_opening_tip_joins_fresh_possession_and_oreb_continues():
     rows = [
         _row(0, _pt(12, 0), 1, 0, "", "period", "start", "Start of 1st"),
