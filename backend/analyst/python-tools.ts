@@ -152,6 +152,49 @@ function filterFields(args: Record<string, unknown>, state: { truncated: boolean
     }
     return Object.keys(out).length ? out : undefined;
 }
+const SCOPE_STATUSES = new Set(["ok", "partial", "unavailable"]);
+const SCOPE_TEXT_KEYS = ["where", "having", "limit_sql", "reason", "note"] as const;
+const SCOPE_NUMBER_KEYS = ["limit", "where_chars", "having_chars", "limit_sql_chars"] as const;
+const SCOPE_BOOLEAN_KEYS = ["where_truncated", "having_truncated", "limit_sql_truncated"] as const;
+function scopeEvidence(meta: Record<string, unknown> | undefined, state: { truncated: boolean }): Record<string, JsonValue> | undefined {
+    const scope = objectValue(meta?.scope);
+    if (!scope)
+        return undefined;
+    const status = scope.status;
+    if (typeof status !== "string" || !SCOPE_STATUSES.has(status) || scope.basis !== "executed_sql_syntax")
+        return undefined;
+    const out: Record<string, JsonValue> = { status, basis: "executed_sql_syntax" };
+    for (const key of SCOPE_BOOLEAN_KEYS) {
+        if (scope[key] === true)
+            out[key] = true;
+    }
+    for (const key of SCOPE_NUMBER_KEYS) {
+        const value = finiteNumber(scope[key]);
+        if (value !== undefined)
+            out[key] = value;
+    }
+    for (const key of SCOPE_TEXT_KEYS) {
+        const value = scope[key];
+        if (typeof value !== "string" || !value)
+            continue;
+        out[key] = clipText(value, 160);
+        if (value.length > 160) {
+            if (key === "where" || key === "having" || key === "limit_sql")
+                out[`${key}_truncated`] = true;
+            state.truncated = true;
+        }
+    }
+    for (const [key, limit] of [["nested_scope", 4], ["partial_reasons", 6]] as const) {
+        const raw = scope[key];
+        const values = stringList(raw, limit);
+        if (!values)
+            continue;
+        out[key] = values;
+        if (Array.isArray(raw) && raw.length > values.length)
+            state.truncated = true;
+    }
+    return out;
+}
 function queryEvidence(record: SourceRecord, data: Record<string, unknown> | undefined, meta: Record<string, unknown> | undefined, state: { truncated: boolean }): Record<string, JsonValue> | undefined {
     const out: Record<string, JsonValue> = {};
     const sql = typeof record.args?.sql === "string" ? record.args.sql : typeof data?.sql === "string" ? data.sql : typeof meta?.sql === "string" ? meta.sql : undefined;
@@ -174,6 +217,9 @@ function queryEvidence(record: SourceRecord, data: Record<string, unknown> | und
     }
     if (typeof record.args?.code === "string")
         out.code_chars = record.args.code.length;
+    const scope = scopeEvidence(meta, state);
+    if (scope)
+        out.scope = scope;
     return Object.keys(out).length ? out : undefined;
 }
 function pickSeasonValue(...values: unknown[]) {

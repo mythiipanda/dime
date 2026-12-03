@@ -16,6 +16,7 @@ from .league import (
     rerun_sql,
 )
 from .season_semantics import annotate_result, annotate_schema
+from .scope_evidence import scope_evidence_meta
 
 TOOL = "sql_exec"
 TABLES = tuple(sorted(_SQL_TABLES))
@@ -523,9 +524,11 @@ async def sql_exec(sql: str) -> dict[str, Any]:
     rewritten_query, like_casts = _rewrite_like_on_numeric(query)
     rewritten_query, season_flips = _rewrite_season_comparisons(rewritten_query)
     rewritten_query, mmss_casts = _rewrite_mmss_casts(rewritten_query)
-    out = await rerun_sql(rewritten_query)
+    execution_query = rewritten_query
+    out = await rerun_sql(execution_query)
     if not out.get("ok") and rewritten_query != query:
-        out = await rerun_sql(query)
+        execution_query = query
+        out = await rerun_sql(execution_query)
         like_casts = []
         season_flips = []
         mmss_casts = []
@@ -554,12 +557,16 @@ async def sql_exec(sql: str) -> dict[str, Any]:
             f"sql_exec: query returned 0 rows, so no answer can be published; sql: {query[:500]}",
         )
     tables = out["tables"]
+    executed_sql = out.get("sql")
+    if not isinstance(executed_sql, str) or not executed_sql.strip():
+        executed_sql = execution_query
     meta: dict[str, Any] = {
         "source": SOURCE,
         "dataset": "warehouse",
         **warehouse_identity_meta(),
         "sql": query[:500],
         "tables": tables,
+        "scope": scope_evidence_meta(executed_sql),
         "row_cap": RERUN_ROW_CAP,
         "timeout_s": RERUN_TIMEOUT_S,
         "capped": out.get("capped", False),
