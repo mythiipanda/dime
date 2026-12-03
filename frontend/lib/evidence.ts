@@ -694,6 +694,7 @@ export interface AnswerBlock {
 export interface AnswerSubmission {
   blocks: AnswerBlock[];
   omitted?: string[];
+  followups?: string[];
 }
 
 export function parseAnswerSubmission(raw: unknown): AnswerSubmission | null {
@@ -723,5 +724,12 @@ export function parseAnswerSubmission(raw: unknown): AnswerSubmission | null {
   const omitted = Array.isArray(raw.omitted)
     ? raw.omitted.filter((item): item is string => typeof item === "string" && item.length > 0)
     : [];
-  return omitted.length > 0 ? { blocks, omitted } : { blocks };
+  const followups = Array.isArray(raw.followups)
+    ? raw.followups.filter((item): item is string => typeof item === "string" && item.length > 0).slice(0, 8)
+    : [];
+  return {
+    blocks,
+    ...(omitted.length > 0 ? { omitted } : {}),
+    ...(followups.length > 0 ? { followups } : {}),
+  };
 }

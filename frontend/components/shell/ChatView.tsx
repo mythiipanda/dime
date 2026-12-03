@@ -157,7 +157,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, ho
       <div className="min-w-0 grow"><AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} /></div>
       {message.text && <CopyAnswerButton text={message.text} />}
     </div>
-    {message.suggestions.map(suggestion => <button key={suggestion} className="suggestion-row text-meta" onClick={() => onFollowUp(suggestion)}>{suggestion}</button>)}
+    {(message.suggestions.length > 0 ? message.suggestions : (message.carry?.submission?.followups ?? [])).map(suggestion => <button key={suggestion} className="suggestion-row text-meta" onClick={() => onFollowUp(suggestion)}>{suggestion}</button>)}
   </article>;
 }
 
