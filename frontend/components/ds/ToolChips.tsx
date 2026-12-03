@@ -1,9 +1,26 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { CheckCircle2, ChevronDown, CircleAlert, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ToolState } from "@/lib/dime-stream";
+
+function formatElapsed(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+function useElapsedSeconds(startedAt: number | undefined, busy: boolean): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!busy || startedAt === undefined) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [busy, startedAt]);
+  if (!busy || startedAt === undefined) return null;
+  return Math.max(0, Math.floor((now - startedAt) / 1000));
+}
 
 function labelForStatus(status: ToolState["status"]): string {
   if (status === "running") return "Running";
@@ -17,18 +34,19 @@ function StatusIcon({ status }: { status: ToolState["status"] }) {
   return <CircleAlert aria-hidden="true" className="size-3.5" />;
 }
 
-export function ToolChips({ tools, thinking = [], busy = false }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean }) {
+export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; startedAt?: number }) {
   const [expanded, setExpanded] = useState(busy);
+  const elapsed = useElapsedSeconds(startedAt, busy);
   const panelId = useId();
   if (!busy && tools.length === 0) return null;
   const running = tools.filter(tool => tool.status === "running").length;
   const errors = tools.filter(tool => tool.status === "fail").length;
   const active = tools.find(tool => tool.status === "running");
   const activeArgs = active?.args?.length ? `, ${active.args[0]}` : "";
-  const summary = tools.length === 0
-    ? "Preparing tools"
-    : active
-      ? `Querying ${active.label ?? active.name}${activeArgs}`
+  const summary = active
+    ? `Querying ${active.label ?? active.name}${activeArgs}`
+    : busy
+      ? "Thinking"
       : errors > 0
         ? `Used ${tools.length} sources, ${errors} with errors`
         : `Used ${tools.length} ${tools.length === 1 ? "source" : "sources"}`;
@@ -37,6 +55,7 @@ export function ToolChips({ tools, thinking = [], busy = false }: { tools: ToolS
       <button type="button" className="tool-chips-summary" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(value => !value)}>
         <span className={cn("tool-chips-live", busy && "is-running")} aria-hidden="true" />
         <span className="tool-chips-title">{summary}</span>
+        {elapsed !== null && <span className="ml-auto shrink-0 tabular-nums text-meta text-ink-3" aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span>}
         {busy && <span className="sr-only" role="status">Tool activity is in progress</span>}
         <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform duration-150", expanded && "rotate-180")} />
       </button>
