@@ -217,7 +217,7 @@ export function LibraryView({ onThread, onBoard }: { onThread: (id: string) => v
   };
   const failed = error && !boards.length && !artifactItems.length;
   return <div className="workspace-page">
-    <PageHeader eyebrow="Your research, organized" title="Library" description="Conversations, analyst projects, boards and durable artifacts saved in this workspace. Pick up where you left off." actions={<Chip>{allItems.length} saved</Chip>} />
+    <PageHeader title="Library" description="Conversations, analyst projects, boards and durable artifacts saved in this workspace. Pick up where you left off." actions={<Chip>{allItems.length} saved</Chip>} />
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <SegmentedControl options={["all", "thread", "project", "board", "artifact"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: "All research", thread: "Conversations", project: "Projects", board: "Boards", artifact: "Artifacts" }} />
       <div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
@@ -238,7 +238,7 @@ export function LibraryView({ onThread, onBoard }: { onThread: (id: string) => v
 
 export function DataView() {
   return <div className="workspace-page lg:flex lg:h-full lg:min-h-0 lg:flex-col">
-    <header className="ds-page-header"><div className="min-w-0"><p className="ds-eyebrow">The evidence layer</p><h1 className="ds-page-title font-head">Data</h1><p className="ds-page-description">Explore the warehouse behind your analysis. Check dataset coverage, freshness, and source rows before drawing a conclusion.</p></div><Chip>Warehouse</Chip></header>
+    <header className="ds-page-header"><div className="min-w-0"><h1 className="ds-page-title font-head">Data</h1><p className="ds-page-description">Explore the warehouse behind your analysis. Check dataset coverage, freshness, and source rows before drawing a conclusion.</p></div><Chip>Warehouse</Chip></header>
     <div className="lg:min-h-0 lg:flex-1"><WarehouseView /></div>
   </div>;
 }
