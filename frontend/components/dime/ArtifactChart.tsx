@@ -3,7 +3,7 @@
 import { Download } from "lucide-react";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, useXAxisScale } from "recharts";
+import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, usePlotArea, useXAxisScale } from "recharts";
 import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone } from "@/lib/dime-stream";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
@@ -32,7 +32,6 @@ type LabelViewBox = {
 type BarValueLabelProps = {
   value?: unknown;
   viewBox?: LabelViewBox;
-  parentViewBox?: LabelViewBox;
   marks?: ChartMark[];
 };
 
@@ -104,14 +103,15 @@ export function planHorizontalBarValueLabel({ barX, barWidth, plotX, plotWidth, 
   return { x: beforeObstacleLimit, anchor: "end", inside: false };
 }
 
-function BarValueLabel({ value, viewBox, parentViewBox, marks = [] }: BarValueLabelProps) {
+function BarValueLabel({ value, viewBox, marks = [] }: BarValueLabelProps) {
   const xScale = useXAxisScale();
+  const plotArea = usePlotArea();
   const barX = finiteNumber(viewBox?.x);
   const barY = finiteNumber(viewBox?.y);
   const barWidth = finiteNumber(viewBox?.width);
   const barHeight = finiteNumber(viewBox?.height);
-  const plotX = finiteNumber(parentViewBox?.x);
-  const plotWidth = finiteNumber(parentViewBox?.width);
+  const plotX = finiteNumber(plotArea?.x);
+  const plotWidth = finiteNumber(plotArea?.width);
   const text = typeof value === "number" || typeof value === "string" ? String(value) : "";
   if (!text || barX === undefined || barY === undefined || barWidth === undefined || barHeight === undefined || plotX === undefined || plotWidth === undefined) return null;
   const obstacleXs = xScale ? marks.map(mark => xScale(mark.value)).filter((x): x is number => typeof x === "number" && Number.isFinite(x)) : [];
