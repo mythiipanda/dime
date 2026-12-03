@@ -466,7 +466,7 @@ test("shared artifact view normalizes object-shaped table rows into rendered cel
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /Fixture Team/);
-    assert.match(text, /218062392/);
+    assert.match(text, /218,062,392/);
   }
   finally {
     await mounted.cleanup();
