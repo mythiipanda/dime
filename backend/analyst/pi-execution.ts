@@ -1227,6 +1227,7 @@ function wrapBridgeTools(
     const failStreaks = new Map<string, number>();
     const tripped = new Set<string>();
     const hintedSchemaTables = new Set<string>();
+    let deadlineEscalationLevel = 0;
     const poolSigs = new Map<string, Set<string>>();
     const poolSteered = new Set<string>();
     let capWarehouseSteered = false;
@@ -1427,8 +1428,24 @@ function wrapBridgeTools(
                     throw new Error("Tool result has no source record");
                 emit({ type: "source", record });
                 const domain = objectValue(result.structuredContent.result);
-                if (domain && tracker.budgetMs !== undefined)
-                    domain.budget_remaining_ms = Math.max(0, Math.round(tracker.budgetMs - (Date.now() - tracker.startedAt)));
+                if (domain && tracker.budgetMs !== undefined) {
+                    const remainingMs = Math.max(0, Math.round(tracker.budgetMs - (Date.now() - tracker.startedAt)));
+                    domain.budget_remaining_ms = remainingMs;
+                    const fraction = remainingMs / tracker.budgetMs;
+                    const tiers: Array<[number, number, string]> = [
+                        [0.1, 3, "The run is about to end — call submit_answer NOW with verified partial work and list any gaps in its omitted field."],
+                        [0.25, 2, "Only a quarter of the run budget remains — stop opening new lines of inquiry; synthesize what is verified and call submit_answer."],
+                        [0.5, 1, "Half the run budget is spent — begin consolidating verified findings toward submit_answer instead of widening the analysis."]
+                    ];
+                    for (const [threshold, level, text] of tiers) {
+                        if (fraction <= threshold && deadlineEscalationLevel < level) {
+                            deadlineEscalationLevel = level;
+                            domain.deadline_directive = text;
+                            result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
+                            break;
+                        }
+                    }
+                }
                 if (tool.name === "sql_exec" && domain && typeof domain.schema_hint === "object" && domain.schema_hint !== null) {
                     if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
                         result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
