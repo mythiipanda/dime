@@ -9,7 +9,7 @@ import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
-import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
@@ -1761,12 +1761,27 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
                                 return `Not submitted — this submission is byte-identical to the one the honesty audit just rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, drop the unsupported claims, or keep them only with an explicit in-prose caveat plus an entry in omitted, then submit the REVISED answer.`;
                             }
-                            const audit = auditAnswerNumbers(
+                            let audit = auditAnswerNumbers(
                                 submission,
                                 [...(start.sources ?? []), ...connected.results.values()],
                                 start.q,
                                 toolArgsText.join(" ")
                             );
+                            if (audit.missing_in_artifacts.length > 0 && (submission.artifacts ?? []).length > 0) {
+                                const mirrorSources = [...(start.sources ?? []), ...connected.results.values()];
+                                const mirror = autoMirrorArtifacts(submission, audit.missing_in_artifacts, collectVerbatimRowNumbers(mirrorSources));
+                                if (mirror.mirrored > 0) {
+                                    submission.artifacts = mirror.artifacts;
+                                    emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: mirror.mirrored, flagged: mirror.flagged } });
+                                    emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
+                                    audit = auditAnswerNumbers(
+                                        submission,
+                                        mirrorSources,
+                                        start.q,
+                                        toolArgsText.join(" ")
+                                    );
+                                }
+                            }
                             const omitted = submission.omitted ?? [];
                             const missingArtifacts = audit.missing_in_artifacts
                                 .map(claim => {
