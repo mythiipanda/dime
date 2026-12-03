@@ -30,7 +30,7 @@ function isSqlLine(line: string): boolean {
 function isCodeLine(toolName: string, line: string): boolean {
   if (isSqlLine(line)) return true;
   if (!/python|codemode/i.test(toolName)) return false;
-  return /^code:\s*/i.test(line) || /^python:\s*/i.test(line);
+  return /^code[:=]\s*/i.test(line) || /^python[:=]\s*/i.test(line);
 }
 
 function stripSqlPrefix(line: string): string {
