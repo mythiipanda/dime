@@ -33,7 +33,7 @@ export default function ArtifactCompare({
                 </span>
               </div>
               {r.a < 0 || r.b < 0 ? (
-                <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-md bg-field" aria-hidden>
+                <div className="relative mt-1.5 h-2 overflow-hidden rounded-md bg-field" aria-hidden>
                   {(() => {
                     const lo = Math.min(0, r.a, r.b);
                     const hi = Math.max(0, r.a, r.b);
@@ -43,7 +43,7 @@ export default function ArtifactCompare({
                       <>
                         <div className="absolute inset-y-0 w-px bg-ink-3" style={{ left: `${zero}%` }} />
                         {[
-                          { v: r.a, tone: "bg-ink", player: "a" as const },
+                          { v: r.a, tone: "bg-accent-ink", player: "a" as const },
                           { v: r.b, tone: "bg-ink-3", player: "b" as const },
                         ].map((bar) => {
                           const magnitude = (Math.abs(bar.v) / span) * 100;
@@ -61,9 +61,9 @@ export default function ArtifactCompare({
                   })()}
                 </div>
               ) : (
-                <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-md bg-field" aria-hidden>
+                <div className="relative mt-1.5 h-2 overflow-hidden rounded-md bg-field" aria-hidden>
                   {[
-                    { v: r.a, tone: "bg-ink", player: "a" as const },
+                    { v: r.a, tone: "bg-accent-ink", player: "a" as const },
                     { v: r.b, tone: "bg-ink-3", player: "b" as const },
                   ]
                     .sort((x, y) => y.v - x.v || (x.player === "a" ? -1 : 1))
@@ -81,7 +81,7 @@ export default function ArtifactCompare({
         })}
       </div>
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 py-2.5 text-meta text-ink-3">
-        <span className="inline-block size-2 rounded-[2px] bg-ink" /> {aName}
+        <span className="inline-block size-2 rounded-[2px] bg-accent-ink" /> {aName}
         <span className="ml-2 inline-block size-2 rounded-[2px] bg-ink-3" /> {bName}
         {rows.some((r) => r.a < 0 || r.b < 0) ? <span className="ml-1">signed rows diverge from the zero line; elsewhere bars share one baseline; the protruding tip is the gap</span> : <span className="ml-1">bars share one baseline; the protruding tip is the gap</span>}
       </div>
