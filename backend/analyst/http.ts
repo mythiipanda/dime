@@ -933,7 +933,7 @@ export function createProductServer(options: {
     };
     route("GET", /^\/api\/v2\/chat\/stream$/, chat);
     route("POST", /^\/api\/v2\/chat\/stream$/, chat);
-    const origins = (env.CORS_ALLOWED_ORIGINS ?? "http://localhost:3000,https://dime-fawn.vercel.app,http://127.0.0.1:3000").split(",").map(s => s.trim());
+    const origins = (env.CORS_ALLOWED_ORIGINS ?? "http://localhost:3000,http://127.0.0.1:3000").split(",").map(s => s.trim());
     return createServer((req, res) => {
         void (async () => {
             const origin = req.headers.origin;
