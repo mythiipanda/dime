@@ -8,6 +8,8 @@ from hypothesis import given, settings, strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import shared.tools.player as player_pkg
+from shared.tools.player.profile import get_percentiles
 from shared.tools.player.comps import (
     _comps_archetype,
     _comps_mins,
@@ -135,3 +137,29 @@ def test_single_player_pool_yields_no_comps_not_crash():
     if kept:
         arch, rows = _score_comp_candidates(pool, pool[0], kept, stats, set(), "2024-25", 5)
         assert rows == [], "a one-player pool has no neighbors — must not echo the target"
+
+
+def test_get_percentiles_reads_complete_leaderboard_pool_past_row_600(monkeypatch):
+    source_rows = [
+        {"PLAYER_ID": 200000 + idx, "RANK": idx + 1}
+        for idx in range(605)
+    ]
+    target_id = source_rows[600]["PLAYER_ID"]
+    limits = {}
+
+    def limit_aware_warehouse(table, where, params, fetch, season, **kwargs):
+        limit = kwargs.get("limit", 25)
+        limits[table] = limit
+        if table != "silver_leaders_pts":
+            return [], {"source": "test", "rows": 0, "cached": True}
+        return source_rows[:limit], {"source": "test", "rows": len(source_rows), "cached": True}
+
+    monkeypatch.setattr(player_pkg, "_warehouse_or_live", limit_aware_warehouse)
+    result = get_percentiles.invoke({"player_id": target_id, "season": "2021-22"})
+
+    assert result["ok"] is True
+    pts = next((row for row in result["rows"] if row["stat"] == "PTS"), None)
+    assert pts is not None, "target at row index 600 must remain in the retrieved pool"
+    assert pts["rank"] == 601
+    assert pts["pool_size"] == len(source_rows)
+    assert limits["silver_leaders_pts"] >= len(source_rows)
