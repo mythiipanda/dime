@@ -107,13 +107,16 @@ export function PiAnswer({ text, carry, prefix, animating = false }: { text: str
   </div>)}{drawer}</>;
 }
 
-function FailureNotice({ failure, onRetry }: { failure: { kind: string; message: string }; onRetry?: () => void }) {
+function FailureNotice({ failure, partial, onRetry }: { failure: { kind: string; message: string }; partial?: boolean; onRetry?: () => void }) {
   const copy = failureCopy(failure.kind);
+  const body = partial && failure.kind === "timeout"
+    ? "The analysis ran past the time limit. The answer below is partial — it may be incomplete or unverified."
+    : copy.body;
   return (
     <div role="alert" className="my-4 flex items-center gap-3 rounded-lg border border-red/25 bg-red-tint px-4 py-3 text-meta">
       <div className="flex-1">
         <div className="font-bold text-ink">{copy.title}</div>
-        <p className="mt-0.5 leading-relaxed text-ink-2">{copy.body}</p>
+        <p className="mt-0.5 leading-relaxed text-ink-2">{body}</p>
       </div>
       {onRetry && <button className="failure-retry" onClick={onRetry}>Try again</button>}
     </div>
@@ -145,6 +148,7 @@ function CopyAnswerButton({ text }: { text: string }) {
 export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean }) {
   return <article className="assistant-turn">
     <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
+    {message.failure && <FailureNotice failure={message.failure} partial={!!(message.text.trim() || message.artifacts.length)} onRetry={onRetry} />}
     <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
     {message.carry?.submission?.omitted?.length ? <OmittedNote omitted={message.carry.submission.omitted} /> : null}
     {message.stopped ? <StoppedNote /> : null}
@@ -153,7 +157,6 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, ho
       <div className="min-w-0 grow"><AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} /></div>
       {message.text && <CopyAnswerButton text={message.text} />}
     </div>
-    {message.failure && <FailureNotice failure={message.failure} onRetry={onRetry} />}
     {message.suggestions.map(suggestion => <button key={suggestion} className="suggestion-row text-meta" onClick={() => onFollowUp(suggestion)}>{suggestion}</button>)}
   </article>;
 }
