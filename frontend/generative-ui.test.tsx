@@ -13,7 +13,7 @@ import ArtifactShell from "./components/dime/ArtifactShell";
 import { EvidenceTrace } from "./components/ds/EvidenceTrace";
 import { artifactToCopyText } from "./components/site/harness/ArtifactsView";
 import { assistantMessageFromSnapshot, processOnlyNarration } from "./components/site/harness/types";
-import { asResolvedArtifacts, DimeStream } from "./lib/dime-stream";
+import { asResolvedArtifacts, DimeStream, type TeamCardArtifactPayload } from "./lib/dime-stream";
 import { generativeFixtures, playerCardFixture } from "./lib/generative-fixture";
 import { replayName, replayStream } from "./lib/replay";
 import { loadChatRuns } from "./lib/chat-persistence";
@@ -69,6 +69,55 @@ test("team-card section money is compact in the card and exact in source inspect
     assert.match(popover.textContent!, /20353241 · usd_dollars/);
     await act(async () => popover.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+test("mixed team-card sections compose one metric-led fact grid", () => {
+  const artifact: TeamCardArtifactPayload = {
+    kind: "team_card", title: "Fixture snapshot", teamName: "Fixture City",
+    sourceRef: "team-src", sourceRow: 0, nameColumn: "team",
+    metrics: [{ column: "wins", label: "Wins", value: 41, unit: "games" }],
+    sections: [{ label: "Payroll", sourceRef: "cap-src", sourceRow: 0,
+      metrics: [
+        { column: "payroll", label: "Payroll", value: 172000000, unit: "usd_dollars" },
+        { column: "apron_room", label: "Room below 1st apron", value: 6000000, unit: "usd_dollars" },
+      ],
+      fields: [{ column: "apron", label: "Apron status", value: "below first apron" }] }],
+  };
+  const dom = new JSDOM(renderToStaticMarkup(<ArtifactTeamCard artifact={artifact} />));
+  const lists = [...dom.window.document.querySelectorAll("dl")];
+  assert.equal(lists.length, 2);
+  const grid = lists[1];
+  assert.ok(grid.className.includes("@xs:grid-cols-2"));
+  assert.ok(grid.className.includes("@xl:grid-cols-3"));
+  assert.ok(!grid.className.includes("sm:grid-cols-3"));
+  assert.deepEqual([...grid.children].map(child => child.querySelector("dt")?.textContent), ["Payroll", "Room below 1st apron", "Apron status"]);
+  const shortField = [...grid.children].find(child => child.querySelector("dt")?.textContent === "Apron status")!;
+  assert.ok(shortField.className.includes("justify-between"));
+  dom.window.close();
+
+  const longArtifact: TeamCardArtifactPayload = structuredClone(artifact);
+  longArtifact.sections![0].fields![0].value = "hard-capped at the second apron with no exceptions remaining";
+  const longDom = new JSDOM(renderToStaticMarkup(<ArtifactTeamCard artifact={longArtifact} />));
+  const longGrid = [...longDom.window.document.querySelectorAll("dl")][1];
+  const longField = [...longGrid.children].find(child => child.querySelector("dt")?.textContent === "Apron status")!;
+  assert.ok(longField.className.includes("col-span-full"));
+  longDom.window.close();
+});
+
+test("metric-only team-card sections keep the existing stat tile layout", () => {
+  const artifact: TeamCardArtifactPayload = {
+    kind: "team_card", title: "Fixture snapshot", teamName: "Fixture City",
+    sourceRef: "team-src", sourceRow: 0, nameColumn: "team",
+    metrics: [{ column: "wins", label: "Wins", value: 41, unit: "games" }],
+    sections: [{ label: "Four factors", sourceRef: "factor-src", sourceRow: 0,
+      metrics: [{ column: "efg_pct", label: "eFG%", value: 55.1, unit: "percent" }] }],
+  };
+  const dom = new JSDOM(renderToStaticMarkup(<ArtifactTeamCard artifact={artifact} />));
+  const grid = [...dom.window.document.querySelectorAll("dl")][1];
+  assert.ok(grid.className.includes("grid-cols-2"));
+  assert.ok(grid.className.includes("sm:grid-cols-3"));
+  assert.ok(!grid.className.includes("@xl:grid-cols-3"));
+  dom.window.close();
 });
 
 test("charts preserve observation positions when values or labels are missing", () => {
