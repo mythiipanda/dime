@@ -34,7 +34,7 @@ function useWideLayout() {
 }
 
 const suggestedPrompts = [
-  { text: "Can Miami aggregate salaries for Giannis under the apron?", detail: "Cited answer from real cap data" },
+  { text: "Which teams have the most cap space this summer?", detail: "Cited answer from real cap data" },
   { text: "Which five-man units have the best net rating on the Hornets?", detail: "Cited answer from real lineup data" },
   { text: "Compare Jokić and Embiid on efficiency and usage", detail: "Cited answer with player cards" },
   { text: "Where do the Celtics' shots come from, and how does that compare to league average?", detail: "Cited answer with shot profile" },

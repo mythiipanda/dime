@@ -138,7 +138,7 @@ export default function ArtifactTable<T extends (string | number | null | number
     if (asNumber != null && Number.isFinite(asNumber)) {
       const precision = !Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0;
       const rounded = Math.round(asNumber * 10 ** precision) / 10 ** precision;
-      return <span className="tabular-nums">{rounded}</span>;
+      return <span className="tabular-nums">{rounded.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision })}</span>;
     }
     return text;
   };
