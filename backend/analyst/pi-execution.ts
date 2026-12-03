@@ -1796,6 +1796,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const proseTables = (audit.prose_table_without_artifact ?? [])
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const phantomArtifacts = (audit.phantom_artifact_narrations ?? [])
+                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const metricGaps = audit.metric_value_gaps
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const missingTables = missingRequiredTables(start.q, consultedTables)
@@ -1814,7 +1816,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 && (start.sources?.length ?? 0) === 0
                                 && connected.results.size === 0
                                 && isDataAsk(start.q);
-                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0)
+                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && phantomArtifacts.length === 0 && surrenderFlags.length === 0)
                                 return null;
                             const budgetFraction = start.runTimeoutMs ? (Date.now() - startedAt) / start.runTimeoutMs : 0;
                             if (!zeroEvidenceOnSubmit && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION) {
@@ -1831,9 +1833,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.uncovered_asks = uncoveredAsks;
                             if (noArtifacts.length > 0)
                                 gaps.no_artifacts_on_artifact_ask = noArtifacts;
+                            if (phantomArtifacts.length > 0)
+                                gaps.phantom_artifact_narrations = [`the blocks narrate artifact kinds that exist nowhere in the payload: ${phantomArtifacts.join(", ")} — a kind named in prose as an artifact ("Artifact (kind: …)", "**Table Artifact**", "the scatter below") that was never emitted is a phantom deliverable; emit the real artifact payload for each of these kinds exactly as the artifact_payload_shape shows, or delete the narration`];
                             if (proseTables.length > 0)
                                 gaps.prose_table_without_artifact = ["the blocks present a markdown table in prose but no table artifact carries it — move the rows into a table artifact exactly as the artifact_payload_shape shows; prose tables are invisible to the reader's artifact surface"];
-                            if (missingArtifacts.length > 0 || noArtifacts.length > 0 || proseTables.length > 0) {
+                            if (missingArtifacts.length > 0 || noArtifacts.length > 0 || proseTables.length > 0 || phantomArtifacts.length > 0) {
                                 const kindSkeletons = artifactKindSkeletons(noArtifacts);
                                 const tableShape = 'a table artifact is {kind:"table", title:"<takeaway>", columns:[{key:"rank",label:"Rank",numeric:true},{key:"player",label:"Player"},{key:"value",label:"Net",numeric:true}], rows:[{rank:1,player:"X",value:4.8}]}';
                                 gaps.artifact_payload_shape = `${kindSkeletons.length ? `fill these exact shapes for the demanded kinds, copy-paste the structure and replace the placeholder values with your computed rows: ${kindSkeletons.join(" ")} — ` : ""}${tableShape} — copy each figure stated in blocks into a row; a figure in block text alone does not count`;

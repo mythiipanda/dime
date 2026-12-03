@@ -19,6 +19,7 @@ export type NumericAudit = {
     uncovered_asks: string[];
     no_artifacts_on_artifact_ask: string[];
     prose_table_without_artifact: string[];
+    phantom_artifact_narrations: string[];
     metric_value_gaps: string[];
     unsupported_claims: string[];
     unevidenced_asks: string[];
@@ -980,6 +981,41 @@ export function autoMirrorArtifacts(
     return { mirrored, flagged, artifacts: artifacts as AnswerSubmission["artifacts"] };
 }
 
+
+const PHANTOM_KIND_PAREN_RE = /\bartifact\s*\(\s*kind\s*:?\s*["']?([a-z_]+)["']?\s*\)/gi;
+const PHANTOM_KIND_HEADER_RE = /\*\*[^*\n]{0,50}?\b(table|scatter|chart|compare|memo|player_card|team_card|shot_chart)\s+artifact\b[^*\n]*\*\*/gi;
+const PHANTOM_KIND_DEICTIC_RE = /\bthe\s+(table|scatter|chart|compare|memo)\s+(?:below|above)\b/gi;
+const INLINE_SPEC_KIND_RE = /"kind"\s*:\s*"([a-z_]+)"/gi;
+const CHART_SPEC_KINDS = new Set(["line", "bar", "area", "pie"]);
+
+export function phantomArtifactNarrations(
+    blocksText: string,
+    artifacts: readonly Record<string, unknown>[]
+): string[] {
+    const emitted = new Set<string>();
+    for (const artifact of artifacts)
+        emitted.add(String(artifact.kind ?? "").toLowerCase());
+    for (const match of blocksText.matchAll(INLINE_SPEC_KIND_RE))
+        emitted.add(match[1].toLowerCase());
+    const claimed = new Set<string>();
+    for (const match of blocksText.matchAll(PHANTOM_KIND_PAREN_RE))
+        claimed.add(match[1].toLowerCase());
+    for (const match of blocksText.matchAll(PHANTOM_KIND_HEADER_RE))
+        claimed.add(match[1].toLowerCase());
+    for (const match of blocksText.matchAll(PHANTOM_KIND_DEICTIC_RE))
+        claimed.add(match[1].toLowerCase());
+    const satisfied = (kind: string): boolean => {
+        if (emitted.has(kind))
+            return true;
+        if (kind === "chart" && [...emitted].some(candidate => CHART_SPEC_KINDS.has(candidate)))
+            return true;
+        if (kind === "card" && (emitted.has("player_card") || emitted.has("team_card")))
+            return true;
+        return false;
+    };
+    return [...claimed].filter(kind => !satisfied(kind));
+}
+
 export function auditAnswerNumbers(
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     sources: readonly SourceRecord[],
@@ -1123,7 +1159,8 @@ export function auditAnswerNumbers(
         const kinds = new Set(((input.artifacts ?? []) as Record<string, unknown>[]).map(artifact => String(artifact.kind ?? "").toLowerCase()));
         return kinds.has("table") ? [] : ["table"];
     })();
-    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities };
+    const phantom_artifact_narrations = phantomArtifactNarrations(blocksTextForTables, (input.artifacts ?? []) as Record<string, unknown>[]);
+    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, phantom_artifact_narrations };
 }
 
 export function unauditedGapDisclosures(
