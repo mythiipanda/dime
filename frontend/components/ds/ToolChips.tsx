@@ -23,7 +23,7 @@ function useElapsedSeconds(startedAt: number | undefined, busy: boolean): number
 }
 
 function isSqlLine(line: string): boolean {
-  const text = line.replace(/^\w+:\s*/, "").trim().toLowerCase();
+  const text = line.replace(/^\w+[:=]\s*/, "").trim().toLowerCase();
   return (text.startsWith("select") || text.startsWith("with")) && text.includes("from");
 }
 
@@ -34,7 +34,7 @@ function isCodeLine(toolName: string, line: string): boolean {
 }
 
 function stripSqlPrefix(line: string): string {
-  return line.replace(/^\w+:\s*/, "");
+  return line.replace(/^\w+[:=]\s*/, "");
 }
 
 function labelForStatus(status: ToolState["status"]): string {

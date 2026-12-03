@@ -289,12 +289,15 @@ export function declaredActivityArguments(rawArgs: unknown): { name: string; val
             match = pattern.exec(sqlEntry[1]);
         }
         if (tables.length) declared.push({ name: "tables", value: tables.join(", ") });
+        declared.push({ name: "sql", value: sqlEntry[1].length > 2000 ? `${sqlEntry[1].slice(0, 1999)}…` : sqlEntry[1] });
     } else {
         for (const [key, value] of entries) {
             if (declared.length >= 3) break;
             if (typeof value === "string" && value.trim()) {
                 const trimmed = value.trim();
-                declared.push({ name: key, value: trimmed.length > 48 ? `${trimmed.slice(0, 47)}…` : trimmed });
+                const codeLike = key === "code" || key === "python";
+                const cap = codeLike ? 2000 : 48;
+                declared.push({ name: key, value: trimmed.length > cap ? `${trimmed.slice(0, cap - 1)}…` : trimmed });
             } else if (typeof value === "number" && Number.isFinite(value)) {
                 declared.push({ name: key, value: String(value) });
             }
