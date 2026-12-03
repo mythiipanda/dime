@@ -611,6 +611,9 @@ export type AnalystEvent = {
     submission?: AnswerSubmission;
     reasoning?: string;
 } | {
+    type: "suggestions";
+    items: string[];
+} | {
     type: "custom_data";
     tables?: Array<Record<string, unknown>>;
     artifacts?: Array<Record<string, unknown>>;
@@ -1749,6 +1752,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             acceptedSubmission = submission;
                             if (submission.artifacts && submission.artifacts.length > 0)
                                 emit({ type: "custom_data", artifacts: submission.artifacts });
+                            if (submission.followups && submission.followups.length > 0)
+                                emit({ type: "suggestions", items: submission.followups });
                         },
                         (submission) => {
                             compositionGate.recordSubmitAttempt();

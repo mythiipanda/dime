@@ -26,7 +26,8 @@ const answerBlockSchema = Type.Object({
 export const submitAnswerSchema = Type.Object({
     blocks: Type.Array(answerBlockSchema, { minItems: 1 }),
     artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
-    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
+    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+    followups: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 4 }))
 }, { additionalProperties: false });
 
 export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?: string[] };
@@ -34,7 +35,8 @@ export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?
 const submitAnswerInputSchema = Type.Object({
     blocks: Type.Array(Type.Union([answerBlockSchema, Type.String({ minLength: 1 })]), { minItems: 1 }),
     artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
-    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
+    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+    followups: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 4 }))
 }, { additionalProperties: false });
 
 function validateAnchor(
@@ -587,10 +589,12 @@ export function validateAnswerSubmission(
         return [attachArtifactProvenance(validateAnswerArtifact(artifact, index), getSource, availableRefs, blockAnchorRefs)];
     }) : undefined;
     const omitted = input.omitted?.map(item => String(item));
+    const followups = input.followups?.map(item => String(item)).filter(item => item.trim() !== "");
     return {
         blocks,
         ...(artifacts !== undefined ? { artifacts } : {}),
-        ...(omitted !== undefined ? { omitted } : {})
+        ...(omitted !== undefined ? { omitted } : {}),
+        ...(followups !== undefined && followups.length > 0 ? { followups } : {})
     };
 }
 
