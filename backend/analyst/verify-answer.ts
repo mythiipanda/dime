@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { sourceResult, type SourceRecord } from "./python-tools.js";
 import { submitAnswerSchema, type AnswerSubmission } from "./submit-tool.js";
 
-type NumericClaim = {
+export type NumericClaim = {
     values: number[];
     raw: string;
     context: string;
@@ -850,6 +850,134 @@ export function auditAskCoverage(
             uncovered.push(clause);
     }
     return uncovered;
+}
+
+export type MirrorResult = { mirrored: number; flagged: number; artifacts: AnswerSubmission["artifacts"] };
+
+export function collectVerbatimRowNumbers(sources: readonly SourceRecord[]): number[] {
+    const values: number[] = [];
+    const walk = (node: unknown) => {
+        if (node === null || node === undefined)
+            return;
+        if (typeof node === "number") {
+            if (Number.isFinite(node))
+                values.push(node);
+            return;
+        }
+        if (Array.isArray(node)) {
+            for (const item of node)
+                walk(item);
+            return;
+        }
+        if (typeof node === "object") {
+            for (const value of Object.values(node as Record<string, unknown>))
+                walk(value);
+        }
+    };
+    const walkRowsKeys = (node: unknown, depth: number) => {
+        if (depth > 6 || node === null || typeof node !== "object")
+            return;
+        if (Array.isArray(node)) {
+            for (const item of node)
+                walkRowsKeys(item, depth + 1);
+            return;
+        }
+        for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+            if (key === "rows" && Array.isArray(value))
+                walk(value);
+            else
+                walkRowsKeys(value, depth + 1);
+        }
+    };
+    for (const record of sources) {
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            walkRowsKeys(result.structuredContent.result, 0);
+        }
+        catch {
+        }
+    }
+    return values;
+}
+
+const MIRROR_ENTITY_RE = /(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)/g;
+const MIRROR_METRIC_TOKENS: Record<string, string[]> = {
+    pts: ["pts", "points", "ppg"], reb: ["reb", "rebounds", "rpg"], ast: ["ast", "assists", "apg"],
+    stl: ["stl", "steals", "spg"], blk: ["blk", "blocks", "bpg"], ts: ["ts", "true shooting", "ts%"],
+    fg3: ["fg3", "3p", "three"], fga: ["fga", "attempts"], min: ["min", "minutes", "mpg"],
+    salary: ["salary", "$"], gp: ["gp", "games"]
+};
+
+export function autoMirrorArtifacts(
+    input: Pick<AnswerSubmission, "blocks" | "artifacts">,
+    missing: readonly NumericClaim[],
+    verbatim: readonly number[]
+): MirrorResult {
+    const artifacts = (input.artifacts ?? []).map(artifact => ({ ...artifact }) as Record<string, unknown>);
+    let mirrored = 0;
+    let flagged = 0;
+    const verbatimSet = new Set(verbatim.map(value => String(value)));
+    for (const claim of missing) {
+        const exactValues = claim.values.filter(value => verbatimSet.has(String(value)));
+        if (exactValues.length === 0) {
+            flagged += 1;
+            continue;
+        }
+        const claimValue = exactValues[0];
+        const entities = (claim.context.match(MIRROR_ENTITY_RE) ?? []).filter(token => token.length > 5);
+        if (entities.length === 0) {
+            flagged += 1;
+            continue;
+        }
+        let done = false;
+        for (const artifact of artifacts) {
+            if (done)
+                break;
+            if (!Array.isArray(artifact.rows) || !Array.isArray(artifact.columns))
+                continue;
+            const columns = artifact.columns as Record<string, unknown>[];
+            const rows = artifact.rows as Record<string, unknown>[];
+            const labelCols = columns.filter(col => col.numeric !== true).map(col => String(col.key));
+            const numericCols = columns.filter(col => col.numeric === true).map(col => String(col.key));
+            for (const entity of entities) {
+                if (done)
+                    break;
+                const entityLower = entity.toLowerCase();
+                let matchedRow: Record<string, unknown> | undefined;
+                let matchCount = 0;
+                for (const row of rows) {
+                    const labelText = labelCols.map(key => String(row[key] ?? "")).join(" ").toLowerCase();
+                    if (labelText.includes(entityLower)) {
+                        matchedRow = row;
+                        matchCount += 1;
+                    }
+                }
+                if (matchCount !== 1 || !matchedRow)
+                    continue;
+                const contextLower = claim.context.toLowerCase();
+                const candidateCols = numericCols.filter(key => {
+                    const keyLower = key.toLowerCase();
+                    if (contextLower.includes(keyLower))
+                        return true;
+                    const tokens = MIRROR_METRIC_TOKENS[keyLower] ?? [];
+                    return tokens.some(token => contextLower.includes(token));
+                });
+                if (candidateCols.length !== 1)
+                    continue;
+                const col = candidateCols[0];
+                if (matchedRow[col] !== undefined && matchedRow[col] !== null && matchedRow[col] !== "")
+                    continue;
+                matchedRow[col] = claimValue;
+                mirrored += 1;
+                done = true;
+            }
+        }
+        if (!done)
+            flagged += 1;
+    }
+    return { mirrored, flagged, artifacts: artifacts as AnswerSubmission["artifacts"] };
 }
 
 export function auditAnswerNumbers(
