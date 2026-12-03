@@ -87,8 +87,18 @@ def test_home_away_unresolvable_without_sides():
     assert possessions.resolve_home_away([]) is None
 
 
-def test_derive_game_log_reports_unresolvable_home_away():
+def test_home_away_requires_distinct_home_and_away_sides():
+    assert possessions.resolve_home_away([_location_row(BOS, "h")]) is None
+    assert possessions.resolve_home_away([_location_row(ATL, "v")]) is None
     rows = [
+        _location_row(BOS, "h"),
+        _location_row(BOS, "v"),
+    ]
+    assert possessions.resolve_home_away(rows) is None
+
+
+def _home_away_gate_rows():
+    return [
         _row(0, _pt(12, 0), 1, 0, "", "period", "start", "Start of 1st"),
         _row(1, _pt(11, 40), 1, BOS, "BOS", "Made Shot", "Jump Shot",
              "Brown 10' Jump Shot (2 PTS)", home="2", away="0",
@@ -96,9 +106,24 @@ def test_derive_game_log_reports_unresolvable_home_away():
         _row(2, _pt(11, 40), 1, ATL, "ATL", "Foul", "Personal",
              "Johnson Personal Foul"),
     ]
-    derived, note = possessions.derive_game_log(rows, "0022400001")
+
+
+def test_derive_game_log_reports_unresolvable_home_away():
+    derived, note = possessions.derive_game_log(
+        _home_away_gate_rows(), "0022400001")
     assert derived is None
     assert note == "home and away unresolvable"
+
+
+def test_derive_game_log_succeeds_with_home_away_locations():
+    rows = _home_away_gate_rows()
+    rows[1]["location"] = "h"
+    rows[2]["location"] = "v"
+    derived, _ = possessions.derive_game_log(rows, "0022400001")
+    assert derived is not None
+    assert len(derived) == 1
+    assert derived[0]["off_abbr"] == "BOS"
+    assert derived[0]["def_abbr"] == "ATL"
 
 
 def test_opening_tip_joins_fresh_possession_and_oreb_continues():
