@@ -9,7 +9,7 @@ import { CitationChip } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { StreamingText } from "../ds/StreamingText";
 import { AnswerVerification, OmittedNote, StoppedNote } from "../site/harness/AnswerView";
-import { StreamArtifacts } from "../site/harness/ArtifactsView";
+import { StreamArtifacts, ArtifactShimmer } from "../site/harness/ArtifactsView";
 import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
@@ -231,7 +231,8 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
   const railArtifacts = streamArtifacts.filter(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind));
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const railDismissed = railDismissedAt >= railArtifacts.length && railArtifacts.length > 0;
-  const hoistLarge = wide && railArtifacts.length > 0 && !railDismissed;
+  const liveWorking = !!chat.live && !chat.live.done;
+  const hoistLarge = wide && (railArtifacts.length > 0 || liveWorking) && !railDismissed;
   useEffect(() => {
     if (!hoistLarge) return;
     const close = (event: KeyboardEvent) => {
@@ -313,6 +314,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
             <StreamArtifacts key={index} artifacts={message.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
           ) : null)}
           {chat.live && <StreamArtifacts artifacts={chat.live.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} shareContext={chat.live.carry?.runId ? { run_id: chat.live.carry.runId, thread } : undefined} />}
+          {liveWorking && <div className="mt-4"><ArtifactShimmer /></div>}
         </aside>}
       </div>
     </>}

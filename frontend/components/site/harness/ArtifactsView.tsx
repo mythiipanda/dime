@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { Skeleton } from "@/components/ds/Skeleton";
+import { Surface } from "@/components/ds/Panel";
 import { useState } from "react";
 import { Share2 } from "lucide-react";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
@@ -375,6 +377,22 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
         <p role="status" className="text-meta text-red">Could not create the share link. Try again.</p>
       )}
     </div>
+  );
+}
+
+export function ArtifactShimmer() {
+  return (
+    <Surface className="artifact-shell-flat relative min-w-0 overflow-hidden" aria-hidden="true">
+      <header className="flex flex-wrap items-start justify-between gap-2 px-4 py-3">
+        <Skeleton className="h-4 w-2/5" />
+      </header>
+      <div className="flex flex-col gap-2.5 px-4 pb-4">
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-11/12" />
+        <Skeleton className="h-3 w-3/5" />
+        <Skeleton className="mt-1 h-28 w-full" />
+      </div>
+    </Surface>
   );
 }
 
