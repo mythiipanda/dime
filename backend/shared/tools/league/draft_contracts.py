@@ -63,7 +63,7 @@ def _warehouse_prospect_rows(pkg, year: int) -> list[dict] | None:
             pass
 
 
-@tool(description=('College production stats plus combine measurements for a draft class, sorted by an ad-hoc blend (2*PTS + 50*TS + USG), top 30 rows only. ''This is NOT the published big-board/mock-draft ranking and rows carry no board rank; for big-board order, mock placement, or any blend/join of board rank with production, query silver_draft_boards (ORDER, PLAYER_NAME, BOARD) joined to silver_prospect_stats via sql_exec instead. Pick-value math, career-WAR-by-slot and draft value-curve asks belong to silver_draft_value_curve (SLOT, MEDIAN_CAREER_WAR, VALUE_INDEX) via sql_exec, and swap-rights or pick-ownership asks to get_draft_capital — this board carries neither.'))
+@tool(description=('College production stats plus combine measurements for a draft class, sorted by big-board rank when the player is ranked in silver_draft_boards (unranked players follow by ad-hoc blend 2*PTS + 50*TS + USG), top 30 rows only. ''This is NOT the published big-board/mock-draft ranking and rows carry no board rank; for big-board order, mock placement, or any blend/join of board rank with production, query silver_draft_boards (ORDER, PLAYER_NAME, BOARD) joined to silver_prospect_stats via sql_exec instead. Pick-value math, career-WAR-by-slot and draft value-curve asks belong to silver_draft_value_curve (SLOT, MEDIAN_CAREER_WAR, VALUE_INDEX) via sql_exec, and swap-rights or pick-ownership asks to get_draft_capital — this board carries neither.'))
 def get_draft_board(season: str = "2025") -> dict[str, Any]:
     pkg = _pkg()
     season = pkg.resolve_season(season)
@@ -120,7 +120,23 @@ def get_draft_board(season: str = "2025") -> dict[str, Any]:
                       "HEIGHT": m.get("HEIGHT_WO_SHOES_FT_IN"),
                       "WINGSPAN": m.get("WINGSPAN_FT_IN"),
                       "SCORE": round(score, 1)})
-    board.sort(key=lambda d: d["SCORE"], reverse=True)
+    try:
+        con = pkg.store.connect(read_only=True)
+        try:
+            rank_rows = con.execute(
+                "SELECT PLAYER_NAME, MIN(\"ORDER\") FROM silver_draft_boards "
+                "WHERE _season = ? AND BOARD = 'big_board' GROUP BY PLAYER_NAME",
+                [season]).fetchall()
+        finally:
+            con.close()
+    except Exception:
+        rank_rows = []
+    ranks = {norm(r[0]): r[1] for r in rank_rows}
+    for b in board:
+        b["BOARD_ORDER"] = ranks.get(norm(b["PLAYER"]))
+    board.sort(key=lambda d: (d["BOARD_ORDER"] is None,
+                              d["BOARD_ORDER"] if d["BOARD_ORDER"] is not None
+                              else -d["SCORE"]))
     rows_out, meta30 = pkg.apply_row_cap(board, 30, {}, table_hint="silver_draft_boards")
     return {"tool": "get_draft_board", "ok": True, "rows": rows_out,
             "row_count": len(rows_out),
@@ -128,7 +144,8 @@ def get_draft_board(season: str = "2025") -> dict[str, Any]:
                      **meta30,
                      "matched_measurements": sum(1 for b in rows_out
                                                  if b["HEIGHT"]),
-                     "formula": "2*PTS + 50*TS + USG"}}
+                     "formula": "2*PTS + 50*TS + USG",
+                     "ordering": "big-board rank first, blend for unranked"}}
 
 
 @tool(description='Draft combine measurements plus shooting drills for one draft year. Returns at most 25 rows: for cohort-wide rankings, counts, means, or every-prospect sweeps (rank the whole class, how many prospects, cohort average), query silver_combine via sql_exec instead — the full class is there and this slice will not match it.')
