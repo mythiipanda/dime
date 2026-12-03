@@ -153,9 +153,19 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   const canSubmit = () => !live && !historyLoading && (options?.replay || modelOptions.some(item => item.id === model && item.available !== false));
 
+  const [pending, setPending] = useState<string | null>(null);
+
   const submit = (raw?: string, context?: import("@/lib/view-context").ViewContext) => {
     const q = (raw ?? draft).trim();
-    if (!q || !canSubmit()) return;
+    if (!q) return;
+    if (!canSubmit()) {
+      if (live && !historyLoading && !pending) {
+        setPending(q);
+        setDraftState("");
+        clearChatDraft(options?.thread ?? "");
+      }
+      return;
+    }
     options?.onSubmit?.();
     const tabId = thread ?? activeTab;
     const turnText = context ? serializeViewContext(context, q) : q;
@@ -165,6 +175,14 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     clearChatDraft(options?.thread ?? "");
     runSubmission(q, context, tabId);
   };
+
+  useEffect(() => {
+    if (!live && pending) {
+      const q = pending;
+      setPending(null);
+      submit(q);
+    }
+  }, [live, pending]);
 
   const retry = (index: number) => {
     const tabId = thread ?? activeTab;
@@ -347,6 +365,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     messages,
     showReference,
     live,
+    pending,
     draft,
     setDraft,
     modelOptions,

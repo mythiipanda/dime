@@ -80,7 +80,7 @@ as written and produces a real cited answer.
 | Requirement | Detail |
 | --- | --- |
 | `HF_TOKEN` | Read access to the private `mythiix/dime-warehouse` dataset, issued with your beta invite. The warehouse download is **1.54 GB**, checksum-verified on fetch. |
-| One chat provider key | Chat answers need at least one provider you configure yourself. `NVIDIA_NIM`, `GEMINI`, `MISTRAL`, `OPENROUTER`, `INCEPTION`, `REFLECTION` and `TYPESAFE` keys are read from `.env` — `.env.example` lists each with a key-acquisition link. Several providers have free tiers. |
+| One chat provider key | Chat answers need at least one provider you configure yourself. `NVIDIA_NIM`, `GEMINI`, `MISTRAL`, `OPENROUTER`, `INCEPTION`, `REFLECTION` and `TYPESAFE` keys are read from `.env` — `.env.example` lists each with a key-acquisition link. Several providers have free tiers. Gated providers appear in the picker only when both the key and their `DIME_ENABLE_<NAME>=true` flag are set, and any OpenAI-compatible endpoint can join the picker through `DIME_CUSTOM_ENDPOINTS` (see `.env.example`). Key changes apply after restarting the analyst backend. |
 | Node | 22.19+; verified working on Node 24. |
 | Python / uv | Python 3.12 with `uv` for the virtualenv. |
 | Disk | Budget ~4 GB: warehouse 1.54 GB, backend and frontend `node_modules`, the Python venv. |
