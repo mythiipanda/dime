@@ -250,3 +250,35 @@ def test_get_team_hub_summary_flags_capped_sample(monkeypatch, hist_db):
     s = out["rows"]["summary"]
     assert s["games"] == 25 and s["covers_full_season"] is False
     assert s["wins"] == 25
+
+
+def test_get_team_hub_requests_complete_game_cohort(monkeypatch, hist_db):
+    games = [
+        {
+            "Game_ID": f"002240{index:05d}",
+            "Team_ID": 2,
+            "_season": "2024-25",
+            "WL": "W" if index < 25 else "L",
+            "PTS": 110,
+            "FGA": 90,
+            "FTA": 20,
+        }
+        for index in range(30)
+    ]
+    calls = []
+
+    def fake_wol(table, where, params, fetch, season, **kw):
+        if table == "silver_team_games":
+            calls.append(kw)
+            limit = kw.get("limit", 25)
+            return list(games[:limit]), {"rows": len(games), "cached": True}
+        return [], {}
+
+    monkeypatch.setattr(team_mod, "_warehouse_or_live", fake_wol)
+    monkeypatch.setattr(team_mod, "coerce_team_id", lambda v: 2)
+    out = team_mod.get_team_hub.invoke({"team_id": "BOS", "season": "2024-25"})
+
+    assert calls[0].get("limit", 25) >= 100
+    summary = out["rows"]["summary"]
+    assert (summary["games"], summary["wins"], summary["losses"]) == (30, 25, 5)
+    assert summary["covers_full_season"] is True

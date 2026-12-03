@@ -20,6 +20,7 @@ from .._core import (
 from ...sources import nba_stats
 from ._helpers import (
     _HIST_TEAM_GAMES_SQL,
+    _TEAM_SEASON_GAME_LIMIT,
     _abbrev,
     _cell,
     _hist_game_log_rows,
