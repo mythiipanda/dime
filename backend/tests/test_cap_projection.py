@@ -61,6 +61,14 @@ def memory_dead_con(rows, column_name="ROW_KIND"):
     return con
 
 
+def add_cap_lines(con, rows):
+    con.execute(
+        "CREATE TABLE silver_cap_room (TEAM VARCHAR, CAP_SEASON VARCHAR, "
+        "PROJECTED_CAP BIGINT, PROJECTED_TAX BIGINT, PROJECTED_APRON1 BIGINT, "
+        "PROJECTED_APRON2 BIGINT)")
+    con.executemany("INSERT INTO silver_cap_room VALUES (?, ?, ?, ?, ?, ?)", rows)
+
+
 def project(con, moves, season="2026-27", team="TST"):
     from shared.tools.league.cap_projection import project_cap_scenario
     return project_cap_scenario(con, {"team": team, "season": season, "moves": moves})
@@ -597,13 +605,8 @@ def test_cross_season_continuation_counts_before_same_season_signing_in_either_i
          None, None, None, None, None, None, None, None),
     ]
     con = memory_con(rows)
-    con.execute(
-        "CREATE TABLE silver_cap_room (TEAM VARCHAR, CAP_SEASON VARCHAR, "
-        "PROJECTED_CAP BIGINT, PROJECTED_TAX BIGINT, PROJECTED_APRON1 BIGINT, "
-        "PROJECTED_APRON2 BIGINT)")
-    con.execute(
-        "INSERT INTO silver_cap_room VALUES (?, ?, ?, ?, ?, ?)",
-        ["TST", "2027-28", 160_000_000, 190_000_000, 200_000_000, 210_000_000])
+    add_cap_lines(con, [("TST", "2027-28", 160_000_000, 190_000_000,
+                         200_000_000, 210_000_000)])
     one_year = {"kind": "signing", "player": "One Year Signing", "amount": 120_000_000,
                 "years": 1, "season": "2027-28"}
     carryover = {"kind": "signing", "player": "Carryover Signing", "amount": 50_000_000,
@@ -623,6 +626,152 @@ def test_cross_season_continuation_counts_before_same_season_signing_in_either_i
         assert row["ordering_notes"][0].startswith(f"move {signing_move}:")
         assert "$120.0M" in row["ordering_notes"][0]
         assert "$110.0M" in row["ordering_notes"][0]
+
+
+def test_cross_season_extension_counts_before_same_season_signing_in_either_input_order():
+    rows = [
+        ("Expiring", "TST", 1, 50_000_000,
+         50_000_000, None, None, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    add_cap_lines(con, [("TST", "2027-28", 140_000_000, 170_000_000,
+                         180_000_000, 190_000_000)])
+    one_year = {"kind": "signing", "player": "One Year Signing", "amount": 120_000_000,
+                "years": 1, "season": "2027-28"}
+    extension = {"kind": "extend", "player": "Expiring", "years": 2,
+                 "first_year_amount": 50_000_000, "season": "2026-27"}
+    try:
+        forward = project(con, [one_year, extension])
+        reverse = project(con, [extension, one_year])
+    finally:
+        con.close()
+    for out, signing_move in ((forward, 0), (reverse, 1)):
+        assert out["ok"] is True
+        assert out["errors"] == []
+        row = block(out, "2027-28")
+        assert row["pay_after"] == 170_000_000
+        assert row["cap_room"] == -30_000_000
+        assert len(row["ordering_notes"]) == 1
+        assert row["ordering_notes"][0].startswith(f"move {signing_move}:")
+        assert "$120.0M" in row["ordering_notes"][0]
+        assert "$90.0M" in row["ordering_notes"][0]
+        assert all("_origin_season" not in effect for effect in row["effects"])
+
+
+def test_cross_season_trade_in_counts_before_same_season_signing_in_either_input_order():
+    rows = [
+        ("Empty", "TST", 1, 0,
+         None, None, None, None, None, None, None, None),
+        ("Incoming", "OTH", 2, 150_000_000,
+         50_000_000, 50_000_000, 50_000_000, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    add_cap_lines(con, [("TST", "2027-28", 140_000_000, 170_000_000,
+                         180_000_000, 190_000_000)])
+    one_year = {"kind": "signing", "player": "One Year Signing", "amount": 120_000_000,
+                "years": 1, "season": "2027-28"}
+    trade = {"kind": "trade_in", "player": "Incoming", "season": "2026-27"}
+    try:
+        forward = project(con, [one_year, trade])
+        reverse = project(con, [trade, one_year])
+    finally:
+        con.close()
+    for out, signing_move in ((forward, 0), (reverse, 1)):
+        assert out["ok"] is True
+        assert out["errors"] == []
+        row = block(out, "2027-28")
+        assert row["pay_after"] == 170_000_000
+        assert row["cap_room"] == -30_000_000
+        assert len(row["ordering_notes"]) == 1
+        assert row["ordering_notes"][0].startswith(f"move {signing_move}:")
+        assert "$120.0M" in row["ordering_notes"][0]
+        assert "$90.0M" in row["ordering_notes"][0]
+
+
+def test_terminated_continuation_nets_to_zero_before_same_season_signing_room():
+    rows = [
+        ("Empty", "TST", 1, 0,
+         None, None, None, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    add_cap_lines(con, [("TST", "2027-28", 140_000_000, 170_000_000,
+                         180_000_000, 190_000_000)])
+    moves = [
+        {"kind": "signing", "player": "One Year Signing", "amount": 120_000_000,
+         "years": 1, "season": "2027-28"},
+        {"kind": "signing", "player": "Terminated Carryover", "amount": 50_000_000,
+         "years": 2, "season": "2026-27"},
+        {"kind": "trade_out", "player": "Terminated Carryover", "season": "2026-27"},
+    ]
+    try:
+        out = project(con, moves)
+    finally:
+        con.close()
+    assert out["ok"] is True
+    assert out["errors"] == []
+    row = block(out, "2027-28")
+    assert row["pay_after"] == 120_000_000
+    assert row["cap_room"] == 20_000_000
+    assert row["ordering_notes"] == []
+
+
+def test_partially_protected_waive_nets_start_of_season_state_in_either_input_order():
+    rows = [
+        ("Empty", "TST", 1, 0,
+         None, None, None, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    add_cap_lines(con, [("TST", "2027-28", 140_000_000, 170_000_000,
+                         180_000_000, 190_000_000)])
+    one_year = {"kind": "signing", "player": "One Year Signing", "amount": 125_000_000,
+                "years": 1, "season": "2027-28"}
+    partial = {"kind": "signing", "player": "Partially Protected", "amount": 50_000_000,
+               "years": 2, "season": "2026-27",
+               "protection_schedule": {"2026-27": {"amount": 50_000_000},
+                                       "2027-28": {"amount": 10_000_000}}}
+    waive = {"kind": "waive", "player": "Partially Protected", "season": "2026-27"}
+    try:
+        forward = project(con, [one_year, partial, waive])
+        reverse = project(con, [partial, waive, one_year])
+    finally:
+        con.close()
+    for out in (forward, reverse):
+        assert out["ok"] is True
+        assert out["errors"] == []
+        row = block(out, "2027-28")
+        assert row["pay_after"] == 135_000_000
+        assert row["cap_room"] == 5_000_000
+        assert row["ordering_notes"] == []
+
+
+def test_option_decline_nets_start_of_next_season_state_in_either_input_order():
+    rows = [
+        ("Opt", "TST", 1, 110_000_000,
+         10_000_000, 50_000_000, 50_000_000, None, None, "player", None, None),
+        ("Other", "TST", 2, 200_000_000,
+         100_000_000, 100_000_000, 100_000_000, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    add_cap_lines(con, [("TST", "2027-28", 140_000_000, 170_000_000,
+                         180_000_000, 190_000_000),
+                        ("TST", "2028-29", 140_000_000, 170_000_000,
+                         180_000_000, 190_000_000)])
+    one_year = {"kind": "signing", "player": "One Year Signing", "amount": 35_000_000,
+                "years": 1, "season": "2028-29"}
+    decline = {"kind": "option_decision", "player": "Opt", "exercise": False,
+               "season": "2027-28"}
+    try:
+        forward = project(con, [one_year, decline])
+        reverse = project(con, [decline, one_year])
+    finally:
+        con.close()
+    for out in (forward, reverse):
+        assert out["ok"] is True
+        assert out["errors"] == []
+        row = block(out, "2028-29")
+        assert row["pay_after"] == 135_000_000
+        assert row["cap_room"] == 5_000_000
+        assert row["ordering_notes"] == []
 
 
 def test_trade_out_before_sign_opens_room_sign_before_trade_is_flagged():

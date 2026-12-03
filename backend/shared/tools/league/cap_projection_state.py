@@ -487,11 +487,13 @@ class CapHoldLifecycleLedger:
 
     def sign(self, player: object, start: str, end: str, amount: int,
              move_index: int, detail_prefix: str = "signing",
-             exactness: str = "unvalidated") -> dict[str, Any] | None:
+             exactness: str = "unvalidated",
+             origin_season: str | None = None) -> dict[str, Any] | None:
         event = {"key": self._key(player), "player": str(player or ""),
                  "start": start, "end": end, "amount": int(amount or 0),
                  "move": int(move_index), "detail_prefix": detail_prefix,
-                 "exactness": exactness}
+                 "exactness": exactness,
+                 **({"origin_season": origin_season} if origin_season is not None else {})}
         if self._current_season is not None and start <= self._current_season:
             return self._apply_signing(event)
         self._scheduled.append(event)
@@ -515,8 +517,11 @@ class CapHoldLifecycleLedger:
         if active is None or not extinguished_amount:
             return None
         name = str(active.get("PLAYER_NAME") or active.get("player") or event.get("player"))
-        return {"move": int(event["move"]), "kind": "cap_hold_extinguished",
-                "detail": f"{event['detail_prefix']} {name}: cap hold extinguished",
-                "delta": -extinguished_amount, "roster_delta": 0,
-                "exactness": str(event.get("exactness") or state.get("exactness") or "unvalidated"),
-                "player_key": key}
+        effect = {"move": int(event["move"]), "kind": "cap_hold_extinguished",
+                  "detail": f"{event['detail_prefix']} {name}: cap hold extinguished",
+                  "delta": -extinguished_amount, "roster_delta": 0,
+                  "exactness": str(event.get("exactness") or state.get("exactness") or "unvalidated"),
+                  "player_key": key}
+        if event.get("origin_season") is not None:
+            effect["_origin_season"] = str(event["origin_season"])
+        return effect
