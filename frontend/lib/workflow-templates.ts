@@ -1,7 +1,7 @@
 import { fetchOwnedObject, listObjectsDetailed, mintObject, updateObject, type ObjectMetadata } from "./objects-client";
 import type { WorkflowValues } from "./workflows";
 
-export const WORKFLOW_TEMPLATE_KIND = "workflow_template";
+const WORKFLOW_TEMPLATE_KIND = "workflow_template";
 
 export interface WorkflowTemplatePayload {
   workflow_id: string;
@@ -12,7 +12,7 @@ export interface WorkflowTemplateRecord extends ObjectMetadata {
   payload?: WorkflowTemplatePayload;
 }
 
-export function validWorkflowTemplatePayload(payload: unknown): WorkflowTemplatePayload | null {
+function validWorkflowTemplatePayload(payload: unknown): WorkflowTemplatePayload | null {
   if (!payload || typeof payload !== "object") return null;
   const shape = payload as Record<string, unknown>;
   if (typeof shape.workflow_id !== "string" || !shape.workflow_id.trim()) return null;

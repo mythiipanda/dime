@@ -57,9 +57,3 @@ export function restrictionStatusLabel(value: string | null | undefined): string
   return RESTRICTION_STATUS_LABELS[value] ?? "Status unavailable";
 }
 
-export function humanizeMachineLabel(value: string | null | undefined, fallback = "Not declared"): string {
-  if (!value) return fallback;
-  if (!/[_A-Z]/.test(value)) return value;
-  const words = value.replace(/_/g, " ").trim();
-  return words ? words : fallback;
-}
