@@ -88,12 +88,20 @@ export function planHorizontalBarValueLabel({ barX, barWidth, plotX, plotWidth, 
   const inset = 7;
   const barRight = barX + barWidth;
   const plotRight = plotX + plotWidth;
-  const obstacle = obstacleXs.filter(x => Number.isFinite(x) && x > barRight + 1).sort((a, b) => a - b)[0];
-  const outsideLimit = Math.min(plotRight + marginAllowance, (obstacle ?? Number.POSITIVE_INFINITY) - clearance);
+  const obstacles = obstacleXs.filter(x => Number.isFinite(x) && x > barRight + 1).sort((a, b) => a - b);
+  const obstacle = obstacles[0];
+  const plotLimit = plotRight + marginAllowance;
+  const beforeObstacleLimit = Math.min(plotLimit, (obstacle ?? Number.POSITIVE_INFINITY) - clearance);
   const outsideX = barRight + gap;
-  if (outsideX + labelWidth <= outsideLimit) return { x: outsideX, anchor: "start", inside: false };
+  if (outsideX + labelWidth <= beforeObstacleLimit) return { x: outsideX, anchor: "start", inside: false };
   if (barWidth >= labelWidth + inset * 2) return { x: barRight - inset, anchor: "end", inside: true };
-  return { x: outsideLimit, anchor: "end", inside: false };
+  if (obstacle !== undefined) {
+    const afterObstacleX = obstacle + clearance;
+    const nextObstacle = obstacles[1];
+    const afterObstacleLimit = Math.min(plotLimit, (nextObstacle ?? Number.POSITIVE_INFINITY) - clearance);
+    if (afterObstacleX + labelWidth <= afterObstacleLimit) return { x: afterObstacleX, anchor: "start", inside: false };
+  }
+  return { x: beforeObstacleLimit, anchor: "end", inside: false };
 }
 
 function BarValueLabel({ value, viewBox, parentViewBox, marks = [] }: BarValueLabelProps) {

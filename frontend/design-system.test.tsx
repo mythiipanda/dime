@@ -320,9 +320,11 @@ test("bar value labels move inside before crossing a reference line", () => {
   const collision = planHorizontalBarValueLabel({ barX: 0, barWidth: 60, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [82] });
   assert.deepEqual(collision, { x: 53, anchor: "end", inside: true });
   const shortBar = planHorizontalBarValueLabel({ barX: 0, barWidth: 20, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [35] });
-  assert.equal(shortBar.inside, false);
-  assert.equal(shortBar.anchor, "end");
-  assert.ok(shortBar.x < 35, "the fallback label still ends before the reference line");
+  assert.deepEqual(shortBar, { x: 39, anchor: "start", inside: false });
+  const trapped = planHorizontalBarValueLabel({ barX: 0, barWidth: 20, plotX: 0, plotWidth: 60, labelWidth: 24, obstacleXs: [45], marginAllowance: 0 });
+  assert.equal(trapped.inside, false);
+  assert.equal(trapped.anchor, "end");
+  assert.ok(trapped.x < 45, "the last-resort label still ends before the reference line");
 });
 
 test("currency-shorthand units compose inline with the number, not as a detached caption", () => {
