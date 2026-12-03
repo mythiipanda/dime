@@ -343,6 +343,7 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
     <div className="flex flex-col gap-2">
       <ArtifactShell
         title={artifact.title}
+        kind={artifact.kind}
         source={artifact.source}
         copyText={artifactToCopyText(artifact)}
         footer={<WorkbenchOpenButton artifact={artifact} />}
