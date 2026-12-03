@@ -3,7 +3,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import HealthCheck, given, settings, strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -61,7 +61,7 @@ suffixes = st.sampled_from(["", " Jr.", " Jr", ", Jr.", " II", " III", " Sr.", "
 
 
 @given(base=names, suffix=suffixes, other_suffix=suffixes)
-@settings(max_examples=80)
+@settings(max_examples=80, suppress_health_check=[HealthCheck.too_slow])
 def test_suffix_decoration_invariant(base, suffix, other_suffix):
     base = base.strip()
     if not base or base.split()[-1].lower() in {"jr", "sr", "ii", "iii", "iv", "v"}:
