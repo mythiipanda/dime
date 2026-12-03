@@ -26,6 +26,31 @@ def test_observed_board_stats_mismatches_join(a, b, expected):
     assert normalize_name(b) == expected
 
 
+UNICODE_AND_LONG_NAME_CASES = [
+    (
+        "Miloš Älvaro Jovanović",
+        "Milos Alvaro Jovanovic",
+        "milosalvarojovanovic",
+    ),
+    (
+        "P.J. Ångström-Ünïcode",
+        "PJ Angstrom Unicode",
+        "pjangstromunicode",
+    ),
+    (
+        "Áleksándër Maxímílíán Constantínópoulous Van der Bérg Xavíer Théodore Rémoncourt",
+        "Aleksander Maximilian Constantinopoulous Van der Berg Xavier Theodore Remoncourt",
+        "aleksandermaximilianconstantinopoulousvanderbergxaviertheodoreremoncourt",
+    ),
+]
+
+
+@pytest.mark.parametrize("a,b,expected", UNICODE_AND_LONG_NAME_CASES)
+def test_unicode_and_long_names_normalize_to_explicit_keys(a, b, expected):
+    assert normalize_name(a) == expected
+    assert normalize_name(b) == expected
+
+
 def test_distinct_names_do_not_collapse():
     assert normalize_name("Cameron Williams") != normalize_name("Cameron Thomas")
     assert normalize_name("Joseph Tugler") != normalize_name("JoJo Tugler")
