@@ -4,11 +4,28 @@ import duckdb
 import pytest
 
 CAP_2026 = 164_961_000
+APRON1_2026 = 209_015_000
 APRON2_2026 = 221_686_000
 CASH_LIMIT_2026 = 8_495_000
 
 
-def _seed(monkeypatch, tmp_path, salaries):
+def _write_vintaged_picks(con, picks):
+    con.execute(
+        "CREATE TABLE silver_future_picks (DRAFT_YEAR INTEGER, "
+        "ROUND INTEGER, ORIG_TEAM VARCHAR, STATUS VARCHAR, "
+        "HELD_BY VARCHAR, PROTECTION VARCHAR, POOLED BOOLEAN, "
+        "CONDITIONAL BOOLEAN, SUMMARY VARCHAR, LAST_EDITED VARCHAR, "
+        "_source VARCHAR, _season VARCHAR, _fetched_at VARCHAR, "
+        "_entity VARCHAR)")
+    for year, round_number, original_team, status, held_by in picks:
+        con.execute(
+            "INSERT INTO silver_future_picks VALUES (?, ?, ?, ?, ?, "
+            "'', false, false, '', '', 'thedraftday:picks', '2026-27', "
+            "'2026-10-01T00:00:00+00:00', '')",
+            [year, round_number, original_team, status, held_by])
+
+
+def _seed(monkeypatch, tmp_path, salaries, picks=None):
     from shared import store
 
     path = tmp_path / "trade_oracle.duckdb"
@@ -28,6 +45,8 @@ def _seed(monkeypatch, tmp_path, salaries):
         con.execute(
             "INSERT INTO silver_cap_room VALUES "
             "('2026-27', 164961000, 200428000, 209015000, 221686000)")
+        if picks is not None:
+            _write_vintaged_picks(con, picks)
     finally:
         con.close()
     monkeypatch.setattr(store, "DB_PATH", path)
@@ -44,6 +63,10 @@ def _roster(team, payroll, stars):
     rows += [(f"{team} Filler {index}", team, base) for index in range(9)]
     rows.append((f"{team} Filler 9", team, filler - base * 9))
     return rows
+
+
+def _all_firsts(team):
+    return [(year, 1, team, "own", team) for year in range(2027, 2034)]
 
 
 def _leg(source, destination, players="", picks=None):
@@ -216,7 +239,8 @@ def test_public_aggregated_standard_second_apron_boundary_is_strict(
 
 @pytest.mark.parametrize(
     ("receiver_payroll", "violations"),
-    [(180_000_000, []), (190_000_000, ["first apron"])])
+    [(APRON1_2026 - 20_000_000, []),
+     (APRON1_2026 - 20_000_000 + 1, ["first apron"])])
 def test_snt_receiver_zero_outgoing_needs_matching_and_hard_cap_is_exact(
         monkeypatch, tmp_path, receiver_payroll, violations):
     _seed(monkeypatch, tmp_path,
@@ -233,11 +257,46 @@ def test_snt_receiver_zero_outgoing_needs_matching_and_hard_cap_is_exact(
     case = f"receiver_payroll={receiver_payroll} row={row!r} issues={out['issues']!r}"
     assert row["outgoing"] == 0, case
     assert row["incoming"] == 20_000_000, case
+    assert row["payroll_after"] == receiver_payroll + 20_000_000, case
     assert row["matching_ok"] is False, case
     assert row["hard_cap"] == "first apron", case
     assert row["hard_cap_violations"] == violations, case
     assert any("takes back too much" in issue for issue in out["issues"]), case
     if violations:
+        assert any("cannot use a sign-and-trade acquisition" in issue
+                   and "transaction is prohibited" in issue
+                   for issue in out["issues"]), case
+
+
+@pytest.mark.parametrize(
+    ("target_after", "expected_legal", "violations"),
+    [(APRON1_2026, True, []), (APRON1_2026 + 1, False, ["first apron"])])
+def test_public_snt_first_apron_hard_cap_exact_boundary_is_strict(
+        monkeypatch, tmp_path, target_after, expected_legal, violations):
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 150_000_000, [("Alpha One", 10_000_000)])
+          + _roster("MIA", target_after, [("Beta Two", 20_000_000)]))
+    out = _invoke(
+        [_leg("BOS", "MIA", "Alpha One"),
+         _leg("MIA", "BOS", "Beta Two")],
+        sign_and_trade=json.dumps({"player": "Alpha One",
+                                   "new_salary": 20_000_000,
+                                   "years": 3}))
+    assert out["ok"] is True
+    assert out["legal"] is expected_legal
+    rows = _rows(out)
+    row = rows["MIA"]
+    case = f"target_after={target_after} rows={rows!r} issues={out['issues']!r}"
+    assert row["outgoing"] == 20_000_000, case
+    assert row["incoming"] == 20_000_000, case
+    assert row["payroll_after"] == target_after, case
+    assert row["matching_ok"] is True, case
+    assert row["hard_cap"] == "first apron", case
+    assert row["hard_cap_violations"] == violations, case
+    assert rows["BOS"]["matching_ok"] is True, case
+    if expected_legal:
+        assert out["issues"] == [], case
+    else:
         assert any("cannot use a sign-and-trade acquisition" in issue
                    and "transaction is prohibited" in issue
                    for issue in out["issues"]), case
@@ -315,6 +374,45 @@ def test_three_way_expanded_matching_evaluates_each_side_independently(
     assert rows["DEN"]["matching_structure"] == "expanded"
     assert rows["DEN"]["expanded_required"] is True
     assert rows["DEN"]["hard_cap"] == "first apron"
+
+
+@pytest.mark.parametrize(
+    ("pick_year", "expected_legal"), [(2033, True), (2034, False)])
+def test_public_seeded_pick_horizon_exact_boundary(
+        monkeypatch, tmp_path, pick_year, expected_legal):
+    picks = _all_firsts("BOS") + _all_firsts("MIA")
+    if pick_year == 2034:
+        picks.append((2034, 1, "BOS", "own", "BOS"))
+    _seed(monkeypatch, tmp_path,
+          _roster("BOS", 150_000_000, [("Alpha One", 30_000_000)])
+          + _roster("MIA", 150_000_000, [("Beta Two", 30_000_000)]),
+          picks=picks)
+    out = _invoke([
+        _leg("BOS", "MIA", "Alpha One",
+             [{"year": pick_year, "round": 1}]),
+        _leg("MIA", "BOS", "Beta Two"),
+    ])
+    assert out["ok"] is True
+    assert out["legal"] is expected_legal
+    rows = _rows(out)
+    case = f"pick_year={pick_year} rows={rows!r} issues={out['issues']!r}"
+    assert rows["BOS"]["picks_out"][0]["year"] == pick_year, case
+    pick_check = next(row for row in out["checks"]
+                      if row["rule"] == "pick ownership")
+    stepien_check = next(
+        row for row in out["checks"]
+        if row["rule"] == "Stepien consecutive firsts + 7-year limit")
+    assert pick_check["checked"] is True, case
+    assert stepien_check["checked"] is True, case
+    assert out["meta"]["pick_vintage_basis"] == "warehouse_vintage", case
+    assert out["meta"]["pick_vintage_season"] == "2026-27", case
+    horizon_issues = [issue for issue in out["issues"]
+                      if "more than 7 drafts out" in issue]
+    if expected_legal:
+        assert out["issues"] == [], case
+    else:
+        assert len(horizon_issues) == 1, case
+        assert str(pick_year) in horizon_issues[0], case
 
 
 def test_pick_horizon_boundary_is_exact_across_season_starts():
