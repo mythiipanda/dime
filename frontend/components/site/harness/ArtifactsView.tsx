@@ -346,7 +346,7 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
         footer={<WorkbenchOpenButton artifact={artifact} />}
         actions={<>
           {workbenchTargetFor(artifact) ? null : <OpenInViewButton artifact={artifact} />}
-          <PinButton artifact={artifact} />
+          <PinButton artifact={artifact} shareContext={shareContext} />
           {shareContext && (
             <button
               className="icon-button"

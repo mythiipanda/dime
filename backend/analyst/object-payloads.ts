@@ -150,17 +150,34 @@ const boardPinSchema = Type.Object({
     note: Type.Optional(Type.String({ maxLength: 120 }))
 }, { additionalProperties: false });
 
-export const boardPayloadSchema = Type.Object({
-    season: Type.String({ minLength: 1, maxLength: 12 }),
-    pins: Type.Optional(Type.Array(boardPinSchema, { maxItems: 20 })),
-    rows: Type.Array(Type.Object({
-        player_id: Type.Integer({ minimum: 1 })
-    }, { additionalProperties: false }), { minItems: 1, maxItems: 50 }),
-    columns: Type.Array(Type.Object({
-        metric_id: Type.String({ minLength: 1, maxLength: 64 })
-    }, { additionalProperties: false }), { minItems: 1, maxItems: 30 }),
-    template_id: Type.Optional(Type.String({ maxLength: 64 }))
-}, { additionalProperties: false });
+const boardRowSchema = Type.Array(Type.Object({
+    player_id: Type.Integer({ minimum: 1 })
+}, { additionalProperties: false }), { maxItems: 50 });
+const boardColumnSchema = Type.Array(Type.Object({
+    metric_id: Type.String({ minLength: 1, maxLength: 64 })
+}, { additionalProperties: false }), { maxItems: 30 });
+const boardSeasonSchema = Type.String({ minLength: 1, maxLength: 12 });
+const boardTemplateSchema = Type.Optional(Type.String({ maxLength: 64 }));
+export const boardPayloadSchema = Type.Union([
+    Type.Object({
+        season: boardSeasonSchema,
+        pins: Type.Optional(Type.Array(boardPinSchema, { maxItems: 20 })),
+        rows: Type.Array(Type.Object({
+            player_id: Type.Integer({ minimum: 1 })
+        }, { additionalProperties: false }), { minItems: 1, maxItems: 50 }),
+        columns: Type.Array(Type.Object({
+            metric_id: Type.String({ minLength: 1, maxLength: 64 })
+        }, { additionalProperties: false }), { minItems: 1, maxItems: 30 }),
+        template_id: boardTemplateSchema
+    }, { additionalProperties: false }),
+    Type.Object({
+        season: boardSeasonSchema,
+        pins: Type.Array(boardPinSchema, { minItems: 1, maxItems: 20 }),
+        rows: boardRowSchema,
+        columns: boardColumnSchema,
+        template_id: boardTemplateSchema
+    }, { additionalProperties: false })
+]);
 
 
 const comparisonEntityBase = {

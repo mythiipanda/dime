@@ -30,6 +30,7 @@ export interface Board {
 export interface BoardPin {
   id: string; pinned_at: string; refreshed_at?: string;
   artifact: DimeArtifact;
+  ref?: { run_id: string; thread: string; artifact_index: number };
 }
 export interface BoardFill {
   ok: boolean; cells: BoardCells; players: Record<string, { name: string | null; team: string | null }>;
@@ -159,10 +160,10 @@ export function boardCsv(board: Board, metrics: BoardMetric[]): string {
   const rows = board.rows.map((r) => [r.name, r.team, ...board.columns.flatMap((c) => { const cell = board.cells[r.player_id]?.[c.metric_id]; return [cell?.value ?? "", cell ? JSON.stringify({ ...cell.citation, ...(cell.reason ? { reason: cell.reason } : {}) }) : "Not filled"]; })]);
   return [headers, ...rows].map((row) => row.map(quote).join(",")).join("\r\n");
 }
-export function pinArtifact(board: Board, artifact: DimeArtifact): Board {
+export function pinArtifact(board: Board, artifact: DimeArtifact, ref?: { run_id: string; thread: string; artifact_index: number }): Board {
   const pins = board.pins ?? [];
   if (pins.length >= 60) return board;
-  return { ...board, pins: [...pins, { id: `pin-${globalThis.crypto.randomUUID()}`, pinned_at: new Date().toISOString(), artifact }] };
+  return { ...board, pins: [...pins, { id: `pin-${globalThis.crypto.randomUUID()}`, pinned_at: new Date().toISOString(), artifact, ...(ref ? { ref } : {}) }] };
 }
 export function unpinArtifact(board: Board, pinId: string): Board {
   return { ...board, pins: (board.pins ?? []).filter(pin => pin.id !== pinId) };

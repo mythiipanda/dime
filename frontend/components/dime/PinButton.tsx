@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigg
 import { getBoard, listBoards, newBoard, pinArtifact, saveBoard, type Board } from "@/lib/boards";
 import type { DimeArtifact } from "@/lib/dime-stream";
 
-export default function PinButton({ artifact }: { artifact: DimeArtifact }) {
+export default function PinButton({ artifact, shareContext }: { artifact: DimeArtifact; shareContext?: { run_id: string; thread: string; index: number } }) {
   const [open, setOpen] = useState(false);
   const [boards, setBoards] = useState<Board[]>([]);
   const [title, setTitle] = useState("");
@@ -17,7 +17,7 @@ export default function PinButton({ artifact }: { artifact: DimeArtifact }) {
 
   function pinTo(board: Board) {
     try {
-      saveBoard(pinArtifact(board, artifact));
+      saveBoard(pinArtifact(board, artifact, shareContext ? { run_id: shareContext.run_id, thread: shareContext.thread, artifact_index: shareContext.index } : undefined));
       setPinned(board.title);
       setFailed(false);
       setBoards(listBoards());

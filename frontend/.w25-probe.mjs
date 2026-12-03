@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const errors = [];
+page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 80)); });
+await page.goto('http://localhost:3128/ask', { waitUntil: 'networkidle', timeout: 20000 });
+await page.waitForTimeout(1200);
+await page.screenshot({ path: '/tmp/w25-empty.png' });
+const examples = await page.evaluate(() => [...document.querySelectorAll('button, a')].map(b => b.textContent?.trim()).filter(t => t && t.length > 25 && t.length < 120).slice(0, 6));
+console.log('example-questions:', JSON.stringify(examples));
+const pickers = await page.evaluate(() => document.body.innerText.match(/Kimi|Gemini|minimax|Flash|model/gi)?.slice(0,4));
+console.log('model-visibility:', JSON.stringify(pickers));
+await browser.close();
+console.log('console-errors:', errors.length);
