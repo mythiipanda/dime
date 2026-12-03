@@ -188,8 +188,8 @@ export default function ArtifactShotChart({
               <th className="py-1.5 pr-3 font-bold">Zone</th>
               <th className="py-1.5 pr-3 text-right font-bold">Shots</th>
               <th className="py-1.5 pr-3 text-right font-bold">FG%</th>
-              <th className="py-1.5 pr-3 text-right font-bold">League</th>
-              <th className="py-1.5 text-right font-bold">Delta</th>
+              {visible.some(z => typeof z.league_pct === "number") && <th className="py-1.5 pr-3 text-right font-bold">League</th>}
+              {visible.some(z => typeof z.league_pct === "number") && <th className="py-1.5 text-right font-bold">Delta</th>}
             </tr>
           </thead>
           <tbody>
@@ -200,10 +200,10 @@ export default function ArtifactShotChart({
                   <td className="py-1.5 pr-3 text-ink">{zoneName(z, originalIndex)}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{z.makes !== undefined ? `${z.makes}/${z.att}` : z.att}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{z.pct.toFixed(1)}%</td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{typeof z.league_pct === "number" ? `${z.league_pct.toFixed(1)}%` : "—"}</td>
-                  <td className={`py-1.5 text-right tabular-nums ${typeof z.delta === "number" && z.delta >= 2 ? "text-green" : typeof z.delta === "number" && z.delta <= -2 ? "text-orange" : "text-ink-2"}`}>
+                  {visible.some(zone => typeof zone.league_pct === "number") && <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{typeof z.league_pct === "number" ? `${z.league_pct.toFixed(1)}%` : "—"}</td>}
+                  {visible.some(zone => typeof zone.league_pct === "number") && <td className={`py-1.5 text-right tabular-nums ${typeof z.delta === "number" && z.delta >= 2 ? "text-green" : typeof z.delta === "number" && z.delta <= -2 ? "text-orange" : "text-ink-2"}`}>
                     {typeof z.delta === "number" ? `${z.delta > 0 ? "+" : ""}${z.delta.toFixed(1)} pp` : "—"}
-                  </td>
+                  </td>}
                 </tr>
               );
             })}
