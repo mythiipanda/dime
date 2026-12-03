@@ -296,6 +296,7 @@ export default function TradesView({
   const [manualEntry, setManualEntry] = useState<{
     side: number;
     amount: string;
+    error?: string;
   } | null>(null);
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
@@ -1273,21 +1274,23 @@ export default function TradesView({
               )}
               {manualEntry?.side === side ? (
                 <form
-                  className="flex items-center gap-1.5"
+                  className="flex flex-wrap items-center gap-1.5"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    const millions = parseFloat(manualEntry.amount);
-                    if (Number.isFinite(millions) && millions > 0) {
-                      setInventory((rows) => [
-                        ...rows,
-                        {
-                          team: abbr,
-                          amount: Math.round(millions * 1_000_000),
-                          kind: "ordinary",
-                          exactness: "user_declared",
-                        },
-                      ]);
+                    const millions = Number(manualEntry.amount);
+                    if (!Number.isFinite(millions) || millions <= 0) {
+                      setManualEntry({ side, amount: manualEntry.amount, error: "Enter a positive exception amount in millions." });
+                      return;
                     }
+                    setInventory((rows) => [
+                      ...rows,
+                      {
+                        team: abbr,
+                        amount: Math.round(millions * 1_000_000),
+                        kind: "ordinary",
+                        exactness: "user_declared",
+                      },
+                    ]);
                     setManualEntry(null);
                   }}
                 >
@@ -1300,6 +1303,8 @@ export default function TradesView({
                       setManualEntry({ side, amount: event.target.value })
                     }
                     aria-label={`${abbr} exception amount in millions`}
+                    aria-invalid={manualEntry.error ? true : undefined}
+                    aria-describedby={manualEntry.error ? `trade-exception-error-${side}` : undefined}
                   />
                   <span className="text-meta text-ink-3">$M</span>
                   <button
@@ -1315,6 +1320,11 @@ export default function TradesView({
                   >
                     cancel
                   </button>
+                  {manualEntry.error && (
+                    <div id={`trade-exception-error-${side}`} role="alert" className="w-full text-meta leading-[1.35] text-red">
+                      {manualEntry.error}
+                    </div>
+                  )}
                 </form>
               ) : (
                 <button

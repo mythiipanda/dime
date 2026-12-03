@@ -192,7 +192,12 @@ export default function ScenarioSimulatorView() {
       setFormError("Enter a positive salary in millions and a whole contract length from one to five years.");
       return;
     }
-    if (moveType === "signing") applyMoves([...moves, { kind: "signing", player: name, amount: dollars, years: contractYears, exception: exception as ScenarioMove["exception"], years_of_service: Number(service) }]);
+    const serviceYears = Number(service);
+    if (moveType === "signing" && (!service.trim() || !Number.isInteger(serviceYears) || serviceYears < 0)) {
+      setFormError("Enter a whole number of years of service of zero or more.");
+      return;
+    }
+    if (moveType === "signing") applyMoves([...moves, { kind: "signing", player: name, amount: dollars, years: contractYears, exception: exception as ScenarioMove["exception"], years_of_service: serviceYears }]);
     else applyMoves([...moves, { kind: "extend", player: name, first_year_amount: dollars, years: contractYears, extension_type: "veteran" }]);
     setPlayer("");
     setAmount("");
