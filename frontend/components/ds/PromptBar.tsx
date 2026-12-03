@@ -140,7 +140,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           rows={1}
           enterKeyHint="send"
           className="composer-input"
-          placeholder="Compare Celtics 5-man lineups with Kristaps Porzingis on vs off"
+          placeholder="Compare Celtics five-man lineups with Porziņģis on and off the floor"
           aria-label="Message Dime"
         />
         <div className="composer-actions">
