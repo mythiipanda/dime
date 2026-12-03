@@ -179,6 +179,11 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                   );
                 })}
               </div>
+              {ordered.some(item => item.available === false) ? (
+                <p className="mt-1 border-t border-line px-2 pt-2 text-meta text-ink-3">
+                  Unavailable providers activate with a key in <code>backend/.env</code> and a backend restart.
+                </p>
+              ) : null}
             </PopoverContent>
           </Popover>
           <button
