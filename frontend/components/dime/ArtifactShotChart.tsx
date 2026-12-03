@@ -181,7 +181,7 @@ export default function ArtifactShotChart({
         )}
       </div>
       <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[520px] text-meta">
+        <table className="w-full text-meta">
           <caption className="sr-only">Shot zone accuracy and league comparison</caption>
           <thead>
             <tr className="text-left text-ink-3">
