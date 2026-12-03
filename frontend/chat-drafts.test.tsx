@@ -49,17 +49,17 @@ test("unsent drafts survive remount (navigation/reload) and are keyed per thread
   try {
     await act(async () => first.root.render(<first.ChatView thread="thread-a" replay={null} onRunDone={() => {}} />));
     await flush();
-    const suggestion = [...first.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("cap space this summer"));
+    const suggestion = [...first.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Nets create this summer"));
     assert.ok(suggestion, "suggested prompts render in the empty state");
     const textarea = first.host.querySelector("textarea") as HTMLTextAreaElement;
     assert.ok(textarea, "composer renders");
-    sharedStorage!.setItem("dime.chat-draft:thread-a", "Which teams have the most cap space this summer?");
+    sharedStorage!.setItem("dime.chat-draft:thread-a", "How much cap space can the Nets create this summer?");
     await act(async () => first.root.unmount());
     const remount = await boot("thread-a");
     try {
       await act(async () => remount.root.render(<remount.ChatView thread="thread-a" replay={null} onRunDone={() => {}} />));
       await flush();
-      assert.equal(remount.dom.window.localStorage.getItem("dime.chat-draft:thread-a")?.includes("cap space this summer"), true, "draft persisted in storage");
+      assert.equal(remount.dom.window.localStorage.getItem("dime.chat-draft:thread-a")?.includes("Nets create this summer"), true, "draft persisted in storage");
     } finally {
       await act(async () => remount.root.unmount());
       remount.restore();
@@ -72,7 +72,7 @@ test("unsent drafts survive remount (navigation/reload) and are keyed per thread
       await flush();
       const textarea = second.host.querySelector("textarea") as HTMLTextAreaElement | null;
       assert.ok(textarea, "composer renders");
-      assert.ok(textarea.value.includes("cap space this summer"), `draft restored after remount, got "${textarea.value}"`);
+      assert.ok(textarea.value.includes("Nets create this summer"), `draft restored after remount, got "${textarea.value}"`);
     } finally {
       await act(async () => second.root.unmount());
       second.restore();
@@ -83,7 +83,7 @@ test("unsent drafts survive remount (navigation/reload) and are keyed per thread
       await act(async () => other.root.render(<other.ChatView thread="thread-b" replay={null} onRunDone={() => {}} />));
       await flush();
       const textarea = other.host.querySelector("textarea") as HTMLTextAreaElement | null;
-      assert.ok(textarea && !textarea.value.includes("cap space this summer"), "thread-switch does not leak the other thread's draft");
+      assert.ok(textarea && !textarea.value.includes("Nets create this summer"), "thread-switch does not leak the other thread's draft");
     } finally {
       await act(async () => other.root.unmount());
       other.restore();
@@ -129,14 +129,14 @@ test("suggested prompts prefill instead of going dead when no model can submit",
   try {
     await act(async () => session.root.render(<session.ChatView thread="thread-offline" replay={null} onRunDone={() => {}} />));
     await flush(80);
-    const suggestion = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("cap space this summer"));
+    const suggestion = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Nets create this summer"));
     assert.ok(suggestion, "suggested prompt renders");
     assert.match(suggestion.textContent!, /Use question/);
     await act(async () => suggestion.click());
     await flush();
     const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement | null;
     assert.ok(textarea, "composer renders");
-    assert.ok(textarea.value.includes("cap space this summer"), `prompt prefilled the composer, got "${textarea.value}"`);
+    assert.ok(textarea.value.includes("Nets create this summer"), `prompt prefilled the composer, got "${textarea.value}"`);
     assert.equal(session.dom.window.document.activeElement, textarea);
   } finally {
     await act(async () => session.root.unmount());

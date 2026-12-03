@@ -34,10 +34,10 @@ function useWideLayout() {
 }
 
 const suggestedPrompts = [
-  { text: "Which teams have the most cap space this summer?", detail: "Cited answer from real cap data" },
-  { text: "Which five-man units have the best net rating on the Hornets?", detail: "Cited answer from real lineup data" },
-  { text: "Compare Jokić and Embiid on efficiency and usage", detail: "Cited answer with player cards" },
   { text: "Where do the Celtics' shots come from, and how does that compare to league average?", detail: "Cited answer with shot profile" },
+  { text: "Which five-man units have the best net rating on the Hornets?", detail: "Cited answer from real lineup data" },
+  { text: "How much cap space can the Nets create this summer?", detail: "Cited answer with cap-sheet artifacts" },
+  { text: "Can the Lakers aggregate salaries in a trade for Giannis Antetokounmpo?", detail: "Cited answer with a trade-legality verdict" },
 ];
 
 const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
