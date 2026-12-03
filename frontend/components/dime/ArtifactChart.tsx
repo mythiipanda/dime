@@ -3,7 +3,7 @@
 import { Download } from "lucide-react";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, useXAxisScale } from "recharts";
 import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone } from "@/lib/dime-stream";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
@@ -20,6 +20,26 @@ type LabelRenderProps = {
   y?: unknown;
   value?: unknown;
   index?: number;
+};
+
+type LabelViewBox = {
+  x?: unknown;
+  y?: unknown;
+  width?: unknown;
+  height?: unknown;
+};
+
+type BarValueLabelProps = {
+  value?: unknown;
+  viewBox?: LabelViewBox;
+  parentViewBox?: LabelViewBox;
+  marks?: ChartMark[];
+};
+
+type HorizontalBarLabelPlan = {
+  x: number;
+  anchor: "start" | "end";
+  inside: boolean;
 };
 
 type PercentileShapeProps = {
@@ -48,6 +68,50 @@ function formatChartValue(value: number | null): string | number {
 function exactValueText(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "Missing";
   return typeof value === "number" ? String(formatChartValue(value)) : value;
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+export function planHorizontalBarValueLabel({ barX, barWidth, plotX, plotWidth, labelWidth, obstacleXs, marginAllowance = 48 }: {
+  barX: number;
+  barWidth: number;
+  plotX: number;
+  plotWidth: number;
+  labelWidth: number;
+  obstacleXs: number[];
+  marginAllowance?: number;
+}): HorizontalBarLabelPlan {
+  const gap = 6;
+  const clearance = 4;
+  const inset = 7;
+  const barRight = barX + barWidth;
+  const plotRight = plotX + plotWidth;
+  const obstacle = obstacleXs.filter(x => Number.isFinite(x) && x > barRight + 1).sort((a, b) => a - b)[0];
+  const outsideLimit = Math.min(plotRight + marginAllowance, (obstacle ?? Number.POSITIVE_INFINITY) - clearance);
+  const outsideX = barRight + gap;
+  if (outsideX + labelWidth <= outsideLimit) return { x: outsideX, anchor: "start", inside: false };
+  if (barWidth >= labelWidth + inset * 2) return { x: barRight - inset, anchor: "end", inside: true };
+  return { x: outsideLimit, anchor: "end", inside: false };
+}
+
+function BarValueLabel({ value, viewBox, parentViewBox, marks = [] }: BarValueLabelProps) {
+  const xScale = useXAxisScale();
+  const barX = finiteNumber(viewBox?.x);
+  const barY = finiteNumber(viewBox?.y);
+  const barWidth = finiteNumber(viewBox?.width);
+  const barHeight = finiteNumber(viewBox?.height);
+  const plotX = finiteNumber(parentViewBox?.x);
+  const plotWidth = finiteNumber(parentViewBox?.width);
+  const text = typeof value === "number" || typeof value === "string" ? String(value) : "";
+  if (!text || barX === undefined || barY === undefined || barWidth === undefined || barHeight === undefined || plotX === undefined || plotWidth === undefined) return null;
+  const obstacleXs = xScale ? marks.map(mark => xScale(mark.value)).filter((x): x is number => typeof x === "number" && Number.isFinite(x)) : [];
+  const plan = planHorizontalBarValueLabel({ barX, barWidth, plotX, plotWidth, labelWidth: text.length * 6.8 + 4, obstacleXs });
+  const fill = plan.inside ? "var(--surface)" : "var(--ink-2)";
+  return <text x={plan.x} y={barY + barHeight / 2} textAnchor={plan.anchor} dominantBaseline="central" fontSize={12} fill={fill} stroke={plan.inside ? "none" : "var(--surface)"} strokeWidth={plan.inside ? 0 : 3} paintOrder="stroke">
+    {text}
+  </text>;
 }
 
 function useContainerWidth(): [RefObject<HTMLElement | null>, number] {
@@ -298,7 +362,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} x={m.value} stroke="var(--ink-3)" strokeDasharray="4 3" />)}
               {series.map((s, i) => <Bar key={i} dataKey={`series${i}`} name={s.name} fill={toneColor[s.tone ?? (i === 0 ? "ink" : "muted")]} isAnimationActive={false}>
-                {labelValues && <LabelList dataKey={`series${i}`} position="right" style={{ fill: "var(--ink-2)", fontSize: 12 }} />}
+                {labelValues && <LabelList dataKey={`series${i}`} position="right" content={<BarValueLabel marks={marks ?? []} />} />}
               </Bar>)}
             </BarChart>
           : <LineChart data={rows} margin={{ top: 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
