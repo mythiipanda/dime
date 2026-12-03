@@ -358,6 +358,7 @@ export default function PlannerView() {
                     ))}
                     {editing && (
                       <td className="px-3 py-2 text-right whitespace-nowrap">
+                        <div className="opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                         <button type="button" className={actionButton} onClick={() => addMove({ kind: "waive", player: row.player })}>
                           Waive
                         </button>
@@ -400,6 +401,7 @@ export default function PlannerView() {
                         >
                           Extend
                         </button>
+                        </div>
                       </td>
                     )}
                   </tr>
