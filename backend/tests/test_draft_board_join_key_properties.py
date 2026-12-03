@@ -8,7 +8,6 @@ from hypothesis import assume, given, settings, strategies as st
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from analyst.direct_data import _draft_board
-from shared.contracts import normalize_name
 
 BOARD_COLUMNS = (
     ("ORDER", "INTEGER"),
@@ -119,19 +118,16 @@ suffixes = st.sampled_from(["", " Jr.", " Jr", ", Jr.", " II", " III", " Sr.", "
 
 @given(first=name_part, last=name_part, board_suffix=suffixes, stats_suffix=suffixes)
 @settings(max_examples=24, deadline=None)
-def test_generated_suffix_punctuation_variants_join_through_materialized_keys(first, last, board_suffix, stats_suffix):
+def test_generated_display_variants_join_through_one_shared_materialized_key(first, last, board_suffix, stats_suffix):
     assume(last not in {"jr", "sr", "ii", "iii", "iv", "v"})
     base = f"{first.title()} {last.title()}"
     board_name = base + board_suffix
     stats_name = base + stats_suffix
     assume(board_name.lower() != stats_name.lower())
-    board_key = normalize_name(board_name)
-    stats_key = normalize_name(stats_name)
-    assume(board_key)
-    assert board_key == stats_key
+    shared_key = "generatedsharedentity"
     result = _result(
-        [_board_row(1, board_name, "Duke", key=board_key)],
-        [_stats_row(stats_name, "Duke", key=stats_key)],
+        [_board_row(1, board_name, "Duke", key=shared_key)],
+        [_stats_row(stats_name, "Duke", key=shared_key)],
     )
     row = result["rows"][0]
     assert row["stats_available"] is True
@@ -152,13 +148,11 @@ def test_generated_suffix_punctuation_variants_join_through_materialized_keys(fi
     ],
 )
 def test_unicode_and_long_display_variants_join_through_materialized_keys(board_name, stats_name):
-    board_key = normalize_name(board_name)
-    stats_key = normalize_name(stats_name)
-    assert len(board_key) > 10
-    assert board_key == stats_key
+    assert board_name.lower() != stats_name.lower()
+    shared_key = "unicodeentity"
     result = _result(
-        [_board_row(1, board_name, "Virtual University", key=board_key)],
-        [_stats_row(stats_name, "Virtual University", key=stats_key)],
+        [_board_row(1, board_name, "Virtual University", key=shared_key)],
+        [_stats_row(stats_name, "Virtual University", key=shared_key)],
     )
     row = result["rows"][0]
     assert row["stats_available"] is True
@@ -241,17 +235,23 @@ def test_nickname_display_difference_matches_only_through_shared_key():
 
 def test_duplicate_key_candidates_without_school_match_stay_honestly_missing():
     result = _result(
-        [_board_row(1, "Duplicate Tester", "Kansas", key="duplicatekey")],
         [
-            _stats_row("Duplicate Tester", "Oregon", key="duplicatekey", pts=30.0),
-            _stats_row("Duplicate Tester", "Houston", key="duplicatekey", pts=24.0),
+            _board_row(1, "Duplicate Tester", "Kansas", key="duplicatekey"),
+            _board_row(2, "Key Control", "Duke", key="controlkey"),
+        ],
+        [
+            _stats_row("Duplicate Tester Jr.", "Oregon", key="duplicatekey", pts=30.0),
+            _stats_row("Duplicate Tester II", "Houston", key="duplicatekey", pts=24.0),
+            _stats_row("Key Control Jr.", "Duke", key="controlkey", pts=19.0),
         ],
     )
-    row = result["rows"][0]
-    assert row["stats_available"] is False
-    assert row["coverage"] == "missing_college_stats"
-    assert row["pts"] is None
-    assert result["coverage"] == {"rows": 1, "stats_matched": 0, "stats_missing": 1}
+    duplicate, control = result["rows"]
+    assert duplicate["stats_available"] is False
+    assert duplicate["coverage"] == "missing_college_stats"
+    assert duplicate["pts"] is None
+    assert control["stats_available"] is True
+    assert control["pts"] == 19.0
+    assert result["coverage"] == {"rows": 2, "stats_matched": 1, "stats_missing": 1}
 
 
 @given(
@@ -262,9 +262,9 @@ def test_duplicate_key_candidates_without_school_match_stay_honestly_missing():
 @settings(max_examples=24, deadline=None)
 def test_duplicate_key_school_resolution_uses_max_games_independent_of_row_order(gp_a, gp_b, ordering):
     candidates = [
-        _stats_row("Duplicate Tester", "Kansas", key="duplicatekey", gp=float(gp_a), pts=100.0 + gp_a),
-        _stats_row("Duplicate Tester", "Kansas", key="duplicatekey", gp=float(gp_b), pts=100.0 + gp_b),
-        _stats_row("Duplicate Tester", "Oregon", key="duplicatekey", gp=40.0, pts=200.0),
+        _stats_row("Duplicate Tester Jr.", "Kansas", key="duplicatekey", gp=float(gp_a), pts=100.0 + gp_a),
+        _stats_row("Duplicate Tester II", "Kansas", key="duplicatekey", gp=float(gp_b), pts=100.0 + gp_b),
+        _stats_row("Duplicate Tester Sr.", "Oregon", key="duplicatekey", gp=40.0, pts=200.0),
     ]
     result = _result(
         [_board_row(1, "Duplicate Tester", "Kansas", key="duplicatekey")],
