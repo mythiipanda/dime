@@ -51,7 +51,7 @@ test("failed run renders a Try again button that resubmits without duplicating t
   try {
     await act(async () => env.root.render(<env.ChatView thread="thread-retry" replay={null} onRunDone={() => {}} />));
     await flush();
-    const suggestion = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("cap space this summer"));
+    const suggestion = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Nets create this summer"));
     assert.ok(suggestion, "suggested prompt renders");
     await act(async () => (suggestion as HTMLElement).click());
     const send = [...env.host.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? "").toLowerCase().includes("send"));
