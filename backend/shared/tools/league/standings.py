@@ -74,6 +74,7 @@ def _injury_team_rows(rows: list[dict[str, Any]],
 import os as _os
 
 _INJURIES_TTL_S = float(_os.environ.get("DIME_INJURIES_CACHE_TTL_S", "900"))
+_INJURY_REPORT_TEAMS = 30
 _injuries_cache: dict[tuple, tuple[float, list, dict]] = {}
 
 
@@ -89,6 +90,7 @@ def _injuries_load(season: str) -> tuple[list, dict]:
     rows, meta = pkg._warehouse_or_live(
         "silver_injuries", "_season = ?",
         [season], lambda: espn.injuries(season), season,
+        limit=_INJURY_REPORT_TEAMS,
     )
     rows = _injury_rows(rows)
     _injuries_cache[key] = (now, rows, dict(meta))
