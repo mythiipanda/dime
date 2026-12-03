@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     reflection_api_key: str = ""
     dime_enable_reflection: bool = False
     reflection_model: str = ""
-    cors_allowed_origins: str = "http://localhost:3000,https://dime-fawn.vercel.app,http://127.0.0.1:3000"
+    cors_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     llm_timeout_s: int = 60
     llm_max_retries: int = 1
     dime_v2_pre_tool_timeout_s: float = Field(default=0.0, ge=0)
