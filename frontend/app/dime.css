@@ -138,6 +138,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .tool-chip-copy { min-width: 0; flex: 1; }
 .tool-chip-name { display: block; overflow: hidden; color: var(--ink); font-size: var(--type-meta); font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .tool-chip-args { display: block; overflow: hidden; margin-top: 1px; color: var(--ink-2); font-size: var(--type-meta); line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.tool-chip-sql { display: block; overflow-x: auto; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); color: var(--ink-2); font-family: ui-monospace, monospace; font-size: 10.5px; line-height: 1.45; white-space: pre; }
 .tool-chip-status { flex-shrink: 0; color: var(--ink-2); font-size: var(--type-meta); }
 
 .composer-dock { flex-shrink: 0; padding: 12px max(24px, calc((100% - 760px) / 2)) 18px; background: var(--page); margin-top: auto; }
