@@ -210,3 +210,56 @@ def test_warehouse_prospect_rows_none_when_table_missing(monkeypatch, tmp_path):
     from shared.tools import league as lg
     from shared.tools.league.draft_contracts import _warehouse_prospect_rows
     assert _warehouse_prospect_rows(lg, 2025) is None
+
+
+def test_board_rank_order_surfaces_top_prospects_over_blend(monkeypatch, tmp_path):
+    from shared import store
+    path = tmp_path / "w.duckdb"
+    monkeypatch.setattr(store, "DB_PATH", path)
+    monkeypatch.setattr(store, "LOCK_PATH", tmp_path / ".write.lock")
+    store.warehouse_tables_cache_clear()
+    store.warehouse_pool_clear()
+    con = duckdb.connect(str(path))
+    con.execute(
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR, TEAM VARCHAR, "
+        "GP DOUBLE, PTS DOUBLE, REB DOUBLE, AST DOUBLE, TS_PCT DOUBLE, USG DOUBLE, "
+        "_season VARCHAR)")
+    con.execute(
+        "CREATE TABLE silver_combine (PLAYER_NAME VARCHAR, "
+        "HEIGHT_WO_SHOES_FT_IN VARCHAR, WINGSPAN_FT_IN VARCHAR, _season VARCHAR)")
+    con.execute(
+        "CREATE TABLE silver_draft_boards (PLAYER_NAME VARCHAR, BOARD VARCHAR, "
+        "\"ORDER\" DOUBLE, _season VARCHAR)")
+    rows = [
+        ("Blend King", "Test U", 30.0, 34.0, 8.0, 5.0, 0.65, 32.0),
+        ("Ranked Star", "Other U", 30.0, 15.0, 5.0, 4.0, 0.55, 18.0),
+        ("Ranked Second", "Third U", 30.0, 12.0, 4.0, 3.0, 0.52, 15.0),
+    ]
+    for row in rows:
+        con.execute("INSERT INTO silver_prospect_stats VALUES (?,?,?,?,?,?,?,?,?)",
+                    list(row) + ["2025"])
+    con.execute("INSERT INTO silver_draft_boards VALUES (?,?,?,?)",
+                ["Ranked Star", "big_board", 2.0, "2025"])
+    con.execute("INSERT INTO silver_draft_boards VALUES (?,?,?,?)",
+                ["Ranked Second", "big_board", 3.0, "2025"])
+    con.execute("INSERT INTO silver_draft_boards VALUES (?,?,?,?)",
+                ["Ranked Second", "mock_draft", 5.0, "2025"])
+    con.close()
+
+    def explode(year):
+        raise AssertionError("live fetch must not run")
+
+    monkeypatch.setattr(cbb, "get_player_stats", explode)
+    from shared.tools.league import get_draft_board
+    res = get_draft_board.invoke({"season": "2025"})
+    assert res["ok"], res.get("error")
+    ordered = [r["PLAYER"] for r in res["rows"]]
+    assert ordered.index("Ranked Star") < ordered.index("Blend King")
+    assert ordered.index("Ranked Second") < ordered.index("Blend King")
+    star = next(r for r in res["rows"] if r["PLAYER"] == "Ranked Star")
+    assert star["BOARD_ORDER"] == 2.0
+    second = next(r for r in res["rows"] if r["PLAYER"] == "Ranked Second")
+    assert second["BOARD_ORDER"] == 3.0
+    king = next(r for r in res["rows"] if r["PLAYER"] == "Blend King")
+    assert king["BOARD_ORDER"] is None
+    assert res["meta"]["ordering"] == "big-board rank first, blend for unranked"
