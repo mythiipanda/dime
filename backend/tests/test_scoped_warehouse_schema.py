@@ -102,6 +102,28 @@ def test_default_returns_compact_index_with_bounded_scope(warehouse):
     assert "tables=[...]" in schema["hint"]
 
 
+def test_cap_room_schema_uses_projection_season_and_provenance_split(warehouse):
+    con = duckdb.connect(str(warehouse))
+    try:
+        con.execute(
+            "CREATE TABLE silver_cap_room ("
+            "TEAM VARCHAR, CAP_SEASON VARCHAR, _season VARCHAR)")
+        con.execute(
+            "INSERT INTO silver_cap_room VALUES ('BOS', '2027-28', '2026-27')")
+    finally:
+        con.close()
+    _clear_caches()
+
+    index = _invoke(_tool(), {})
+    assert index["tables"]["silver_cap_room"]["seasons"] == (
+        "2027-28..2027-28 (1 season)")
+
+    scoped = _invoke(_tool(), {"tables": ["silver_cap_room"]})
+    columns = scoped["tables"]["silver_cap_room"]
+    assert columns["CAP_SEASON"]["season_semantics"]["encoding"] == "projected_cap_season"
+    assert columns["_season"]["season_semantics"]["encoding"] == "derivation_input_season"
+
+
 def test_selection_returns_only_requested_declared_tables_with_metadata(warehouse):
     scoped = _invoke(_tool(), {
         "tables": ["silver_hist_player_seasons", "silver_leaders_pts"]})

@@ -12,6 +12,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 ## Canonical spelling and grain
 
 - `_season` is the season string (`'2025-26'`) on most `silver_*` tables; `silver_hist_*` uses `_season` too but some legacy columns use a start-year int. Confirm on the table itself via `warehouse_schema`.
+- On `silver_cap_room`, `CAP_SEASON` is the semantic projection season and `_season` is derivation/input provenance; they can differ.
 - `_source`/`_fetched_at`/`_entity` are provenance columns — ignore them in analysis; check `_source` only when diagnosing stale data.
 - Two row-encodings recur: uppercase-sport columns (`PLAYER_NAME`, `TEAM_ABBREVIATION`) on API-shaped tables vs lowercase snake_case on curated tables. Never assume one spelling.
 
@@ -19,9 +20,9 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 
 | Table | Can answer | Cannot answer |
 |---|---|---|
-| `silver_cap_room` | Projected room, committed salary, holds, and projected cap/tax/apron1/apron2 per `CAP_SEASON`. | Exact live cap-sheet minutiae (trade exceptions, stretch math). |
+| `silver_cap_room` | Forward free-agency planning only: projected room, committed salary, holds, and projected cap/tax/apron1/apron2 per semantic `CAP_SEASON` (currently 2027-28). Direct reads select and report `CAP_SEASON` and frame results as projected planning. | Current-season payroll/cap-position truth (use `silver_salaries` exact `SALARY_YYYY_YY` columns with exact `silver_cap_history` lines, `get_cap_table`/`get_cap_ledger`, or cap-sheet machinery); exact live cap-sheet minutiae (trade exceptions, stretch math). |
 | `silver_cap_players` | Per-player team salary, contract type, options, guaranteed — cap-sheet rows only, narrower coverage than silver_salaries. | Historical salary; league-average contract distributions. |
-| `silver_salaries` | The complete player-salary table — one row per player with TEAM and season-tagged columns SALARY_2025_26 (current year), SALARY_2026_27 and forward. This is the table for trade matching-band math, salary lookups, and any current-or-forward salary figure. | Contract-type/option detail (use silver_cap_players/silver_contracts); historical salaries before 2022 (use silver_hist_salaries). |
+| `silver_salaries` | The complete player-salary table — one row per player with TEAM and season-tagged `SALARY_YYYY_YY` columns. This is the table for trade matching-band math, salary lookups, current-season payroll/cap-position scans with exact `silver_cap_history` lines, and any current-or-forward salary figure. | Contract-type/option detail (use silver_cap_players/silver_contracts); historical salaries before 2022 (use silver_hist_salaries). |
 | `silver_contracts` | Contract rows: options, qualifying offers, two-way flags. | Dead-cap after waives; extension rule checks. |
 | `silver_free_agents` | FA pool by year with type, prior salary, hold estimate. | Bird-rights details; market predictions beyond hold anchor. |
 | `silver_rosters` | Current roster membership. | Historical rosters (use `silver_boxscores`/`silver_hist_gamelogs` for who played). |
@@ -108,7 +109,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 
 | Table | Can answer | Cannot answer |
 |---|---|---|
-| `silver_cap_history` | League cap/tax/apron lines by season: season, season_label, salary_cap, luxury_tax, apron_1, apron_2, max-salary tier percentages, cba_era — one row per season at league grain; `_season` is the per-row season label and filters normally. | Team-level cap positions (use `silver_cap_room`/`silver_cap_players`). |
+| `silver_cap_history` | League cap/tax/apron lines by season: season, season_label, salary_cap, luxury_tax, apron_1, apron_2, max-salary tier percentages, cba_era — one row per season at league grain; `_season` is the per-row season label and filters normally. | Team-level payroll/cap positions (use `silver_salaries` with `get_cap_table`/`get_cap_ledger` or cap-sheet machinery; `silver_cap_room` is forward projected planning). |
 
 | `silver_rapm_prior` | Player RAPM prior values by season 2021-22 through 2024-25: lowercase `player_id`/`name`/`rapm`/`possessions`, one row per player-season — a prior input for lineup/impact modeling, not a current-rating surface. | Anything current-season (ends 2024-25); per-game impact. |
 
