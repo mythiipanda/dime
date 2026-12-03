@@ -1,4 +1,4 @@
-import type { DimeArtifact, PlayerCardArtifactPayload } from "./dime-stream";
+import type { CapSummaryArtifactPayload, DimeArtifact, PlayerCardArtifactPayload, TradeVerdictArtifactPayload } from "./dime-stream";
 
 export const playerCardFixture: PlayerCardArtifactPayload = {
   kind: "player_card", title: "Illustrative player snapshot", playerName: "Alex Example", team: "Fixture City",
@@ -13,6 +13,18 @@ export const playerCardFixture: PlayerCardArtifactPayload = {
     { column: "impact", label: "Impact", value: null },
   ],
 };
+
+export const tradeVerdictFixture: TradeVerdictArtifactPayload = { kind: "trade_verdict", title: "Illustrative trade verdict", legal: false, sourceRef: "design-verdict-fixture",
+  issues: ["NYK receives $24.1M more than allowed in this fictional construction"],
+  teams: [
+    { team: "DAL", playersOut: ["Alex Example"], playersIn: [], outgoing: 24600000, incoming: 0, payrollBefore: 192800000, payrollAfter: 168200000 },
+    { team: "NYK", playersOut: [], playersIn: ["Alex Example"], outgoing: 0, incoming: 24600000, payrollBefore: 156800000, payrollAfter: 181400000, matchingFailed: true },
+  ],
+  construction: { season: "2026-27", legs: [{ from: "DAL", to: "NYK", players: ["Alex Example"] }] } };
+
+export const capSummaryFixture: CapSummaryArtifactPayload = { kind: "cap_summary", title: "Illustrative cap scenario", team: "BOS", season: "2026-27", sourceRef: "design-capscenario-fixture",
+  payrollBefore: 168200000, payrollAfter: 174900000, delta: 6700000, capRoom: -12100000, roomApron1: 6400000,
+  construction: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", label: "Fixture signing", amount: 6700000 }] } };
 
 export const generativeFixtures: DimeArtifact[] = [
   playerCardFixture,
@@ -81,6 +93,8 @@ export const generativeFixtures: DimeArtifact[] = [
       { heading: "Watchouts", body: "Midrange attempts are down but efficiency there lags both corners." },
     ],
     footnote: "Fictional memo. Section citations reference fixture rows only." },
+  tradeVerdictFixture,
+  capSummaryFixture,
   { kind: "report_link", title: "Illustrative compiled report", object_id: "fixture-report-object" },
 ];
 
@@ -151,16 +165,8 @@ const generativeTurn4Events: [string, unknown][] = [
   ["token", { ms: 90, text: "## Workbench handoff fixture\n\n" }],
   ["token", { ms: 90, text: "Fictional trade evaluation with an embedded construction. No provider or warehouse call was made.\n" }],
   ["custom_data", { artifacts: [
-    { kind: "trade_verdict", title: "Illustrative trade verdict", legal: false, sourceRef: "design-verdict-fixture",
-      issues: ["NYK receives $24.1M more than allowed in this fictional construction"],
-      teams: [
-        { team: "DAL", playersOut: ["Alex Example"], playersIn: [], outgoing: 24.6, incoming: 0, payrollAfter: 168.2 },
-        { team: "NYK", playersOut: [], playersIn: ["Alex Example"], outgoing: 0, incoming: 24.6, payrollAfter: 181.4, matchingFailed: true },
-      ],
-      construction: { season: "2026-27", legs: [{ from: "DAL", to: "NYK", players: ["Alex Example"] }] } },
-    { kind: "cap_summary", title: "Illustrative cap scenario", team: "BOS", season: "2026-27", sourceRef: "design-capscenario-fixture",
-      payrollBefore: 168.2, payrollAfter: 174.9, delta: 6.7, capRoom: -12.1, roomApron1: 6.4,
-      construction: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", label: "Fixture signing", amount: 6.7 }] } },
+    tradeVerdictFixture,
+    capSummaryFixture,
     { kind: "report_link", title: "Illustrative compiled report", object_id: "fixture-report-object" },
   ] }],
   ["final_answer", { text: "## Workbench handoff fixture\n\nFictional trade evaluation with an embedded construction. No provider or warehouse call was made.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
