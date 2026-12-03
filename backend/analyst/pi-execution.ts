@@ -807,6 +807,8 @@ function buildLoopRecord(
 }
 
 const CONSECUTIVE_FAILURE_LIMIT = 5;
+const CIRCUIT_BREAKER_IDENTICAL_LIMIT = 3;
+const CIRCUIT_BREAKER_EXEMPT = new Set(["submit_answer", "verify_answer_numbers", "sql_exec"]);
 
 function buildBreakerRecord(
     toolName: string,
@@ -814,12 +816,12 @@ function buildBreakerRecord(
     failures: number,
     lastError?: string
 ) {
-    const error = `${toolName} disabled for this run after ${failures} consecutive failed calls`;
+    const error = `${toolName} is structurally disabled for the rest of this run: ${failures} consecutive failures with identical arguments or the identical error class. Repeating the same call cannot produce a different result — the failure class is deterministic, not transient.${lastError ? ` Exact error class: ${lastError.slice(0, 160)}` : ""}`;
     const payload = {
         ok: false,
         circuit_open: true,
         error,
-        summary: `${toolName} failed ${failures} calls in a row; it is blocked for the rest of this run.`,
+        summary: `${toolName} is structurally disabled for the rest of this run after ${failures} consecutive identical failures. Calls to it are rejected without executing. Use the alternatives named in recovery_hint — the information this tool cannot provide must come from another tool or be stated as a gap in the answer.`,
         ...(lastError ? { last_error: lastError } : {}),
         recovery_hint: "Repeated failures mean a data or source limitation, not a transient error. Move on: answer from warehouse tools (sql_exec, run_python, domain tools), note the gap, or call submit_answer with what you have.",
         next_actions: ["Use a different tool", "Note the data gap in the answer", "Call submit_answer"]
@@ -1226,6 +1228,7 @@ function wrapBridgeTools(
     const lastErrors = new Map<string, { error: string; count: number }>();
     const failStreaks = new Map<string, number>();
     const tripped = new Set<string>();
+    const identStreaks = new Map<string, { count: number; argsKey: string; errClass: string }>();
     const hintedSchemaTables = new Set<string>();
     const poolSigs = new Map<string, Set<string>>();
     const poolSteered = new Set<string>();
@@ -1367,6 +1370,20 @@ function wrapBridgeTools(
                         return sourceResult(record);
                     }
                 }
+                if (!CIRCUIT_BREAKER_EXEMPT.has(tool.name) && entry.lastError) {
+                    const st = identStreaks.get(tool.name);
+                    const count = (st?.count ?? 0) + 1;
+                    identStreaks.set(tool.name, { count, argsKey: key, errClass: st?.errClass ?? "" });
+                    if (count >= CIRCUIT_BREAKER_IDENTICAL_LIMIT && !tripped.has(tool.name)) {
+                        tripped.add(tool.name);
+                        const { record, payload } = buildBreakerRecord(tool.name, callId, count, entry.lastError);
+                        results.set(record.ref, record);
+                        emit({ type: "source", record });
+                        emit({ type: "tool_call", name: "circuit_breaker_trip", args: { tool: tool.name, consecutive_identical_failures: count, error_class: (entry.lastError ?? "").slice(0, 120) } });
+                        emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), ...(traceResults ? tracedResult(payload) : {}) });
+                        return sourceResult(record);
+                    }
+                }
                 entry.blocked = (entry.blocked ?? 0) + 1;
                 if (entry.blocked > LOOP_STOP_AFTER_INJECTIONS) {
                     const { record, payload } = buildLoopStopRecord(tool.name, callId, entry.count);
@@ -1476,6 +1493,21 @@ function wrapBridgeTools(
                 else if (typeof error === "string")
                     entry.lastError = error;
                 if (failed) {
+                    if (!CIRCUIT_BREAKER_EXEMPT.has(tool.name)) {
+                        const errClass = (typeof error === "string" ? error : "unknown").slice(0, 200);
+                        const st = identStreaks.get(tool.name);
+                        const count = st && (st.argsKey === key || st.errClass === errClass) ? st.count + 1 : 1;
+                        identStreaks.set(tool.name, { count, argsKey: key, errClass });
+                        if (count >= CIRCUIT_BREAKER_IDENTICAL_LIMIT && !tripped.has(tool.name)) {
+                            tripped.add(tool.name);
+                            const { record, payload } = buildBreakerRecord(tool.name, callId, count, typeof error === "string" ? error : undefined);
+                            results.set(record.ref, record);
+                            emit({ type: "source", record });
+                            emit({ type: "tool_call", name: "circuit_breaker_trip", args: { tool: tool.name, consecutive_identical_failures: count, error_class: errClass.slice(0, 120) } });
+                            emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), ...(traceResults ? tracedResult(payload) : {}) });
+                            return sourceResult(record);
+                        }
+                    }
                     const streak = (failStreaks.get(tool.name) ?? 0) + 1;
                     failStreaks.set(tool.name, streak);
                     if (streak >= CONSECUTIVE_FAILURE_LIMIT) {
@@ -1487,8 +1519,10 @@ function wrapBridgeTools(
                         return sourceResult(record);
                     }
                 }
-                else
+                else {
                     failStreaks.delete(tool.name);
+                    identStreaks.delete(tool.name);
+                }
                 if (failed && domain) {
                     const errorText = typeof error === "string" ? error : "Tool failed";
                     const previous = lastErrors.get(tool.name);
