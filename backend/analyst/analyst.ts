@@ -108,6 +108,11 @@ export type ProductEvent = {
         unverified_numbers?: Array<number | string>;
     };
 } | {
+    type: "suggestions";
+    data: {
+        items: string[];
+    };
+} | {
     type: "final_answer";
     data: {
         text: string;
@@ -237,6 +242,8 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
                     ...(event.unverified_numbers ? { unverified_numbers: event.unverified_numbers } : {})
                 }
             };
+        case "suggestions":
+            return { type: "suggestions", data: { items: event.items } };
         case "closed":
             return undefined;
         case "token":
