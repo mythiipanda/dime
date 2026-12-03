@@ -29,3 +29,9 @@ test("money keeps a human-range mantissa at billion and trillion scale", () => {
   assert.equal(formatHeadlineMetric(-2500000000, "usd_dollars"), "-$2.5B");
   assert.equal(formatHeadlineMetric(5100000000, undefined), "5.1B");
 });
+
+test("percent units ride inline and drop the detached caption", async () => {
+  const { unitEmbeddedInline } = await import("./metric-format");
+  assert.equal(formatHeadlineMetric(55.1, "%"), "55.1%");
+  assert.equal(unitEmbeddedInline("%"), true);
+});
