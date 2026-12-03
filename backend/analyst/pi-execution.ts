@@ -1767,19 +1767,24 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 start.q,
                                 toolArgsText.join(" ")
                             );
-                            if (audit.missing_in_artifacts.length > 0 && (submission.artifacts ?? []).length > 0) {
-                                const mirrorSources = [...(start.sources ?? []), ...connected.results.values()];
-                                const mirror = autoMirrorArtifacts(submission, audit.missing_in_artifacts, collectVerbatimRowNumbers(mirrorSources));
-                                if (mirror.mirrored > 0) {
-                                    submission.artifacts = mirror.artifacts;
+                            if (audit.missing_in_artifacts.length > 0) {
+                                if ((submission.artifacts ?? []).length === 0) {
+                                    emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: 0, flagged: 0, gate: "no_artifacts_in_submission" } });
+                                    emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
+                                } else {
+                                    const mirrorSources = [...(start.sources ?? []), ...connected.results.values()];
+                                    const mirror = autoMirrorArtifacts(submission, audit.missing_in_artifacts, collectVerbatimRowNumbers(mirrorSources));
                                     emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: mirror.mirrored, flagged: mirror.flagged } });
                                     emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
-                                    audit = auditAnswerNumbers(
-                                        submission,
-                                        mirrorSources,
-                                        start.q,
-                                        toolArgsText.join(" ")
-                                    );
+                                    if (mirror.mirrored > 0) {
+                                        submission.artifacts = mirror.artifacts;
+                                        audit = auditAnswerNumbers(
+                                            submission,
+                                            mirrorSources,
+                                            start.q,
+                                            toolArgsText.join(" ")
+                                        );
+                                    }
                                 }
                             }
                             const omitted = submission.omitted ?? [];
