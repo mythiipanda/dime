@@ -471,8 +471,12 @@ function isSameTurn(a: RunInfo, b: RunInfo): boolean {
 function mergeRuns(thread: string, serverOldestFirst: RunInfo[]): RunInfo[] {
   const merged: RunInfo[] = [];
   const push = (r: RunInfo) => {
-    if (merged.some((m) => isSameTurn(m, r))) return;
-    merged.push(r);
+    const dupe = merged.findIndex((m) => isSameTurn(m, r));
+    if (dupe === -1) {
+      merged.push(r);
+      return;
+    }
+    if (!merged[dupe].id && r.id) merged[dupe] = r;
   };
   for (const r of loadCachedRuns(thread)) push(r);
   for (const r of serverOldestFirst) push(r);
