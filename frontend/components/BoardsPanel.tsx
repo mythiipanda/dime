@@ -167,7 +167,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     } catch {}
     window.location.href = `/compose?id=${encodeURIComponent(minted.object_id)}${skipped > 0 ? `&skipped=${skipped}` : ""}`;
   }
-  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean } | { phase: "error" }>({ phase: "idle" });
+  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; omittedPins: number } | { phase: "error" }>({ phase: "idle" });
   useEffect(() => { startBoardSync(); }, []);
   useEffect(() => { setShare({ phase: "idle" }); }, [boardId]);
   function mintBoardShare() {
@@ -177,7 +177,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     boardShareToken(current)
       .then((result) => {
         if (!result) throw new Error("share failed");
-        setShare({ phase: "minted", link: objectShareLink(result.readToken), copied: false });
+        setShare({ phase: "minted", link: objectShareLink(result.readToken), copied: false, omittedPins: result.omittedPins });
       })
       .catch(() => setShare({ phase: "error" }));
   }
@@ -217,14 +217,14 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         {" "}compiled from this board&apos;s pins.
       </p>
     )}
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-y border-line py-3"><div className="flex flex-wrap gap-2"><AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} /><MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} /></div><div className="flex flex-wrap gap-x-1 gap-y-2">{board.rows.length > 0 && board.columns.length > 0 && share.phase !== "minted" && <Button size="sm" variant="quiet" loading={share.phase === "minting"} onClick={mintBoardShare}><Share2 size={13} />Share</Button>}<Button size="sm" variant="quiet" loading={busy || seeding} onClick={refresh}><RefreshCw size={13} />Refresh</Button><Button size="sm" variant="quiet" onClick={exportCsv}><Download size={13} />Export CSV</Button><Button size="sm" variant="quiet" onClick={() => void compileReport()}>Compile report</Button><Button size="sm" variant="quiet" loading={exporting} onClick={() => void exportReport(false)}>Report (.md)</Button><Button size="sm" variant="quiet" loading={exporting} onClick={() => void exportReport(true)}>Report (PDF)</Button><Button size="sm" variant="quiet" onClick={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</Button></div></div>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-y border-line py-3"><div className="flex flex-wrap gap-2"><AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} /><MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} /></div><div className="flex flex-wrap gap-x-1 gap-y-2">{((board.rows.length > 0 && board.columns.length > 0) || (board.pins ?? []).some(pin => !!pin.ref)) && share.phase !== "minted" && <Button size="sm" variant="quiet" loading={share.phase === "minting"} onClick={mintBoardShare}><Share2 size={13} />Share</Button>}<Button size="sm" variant="quiet" loading={busy || seeding} onClick={refresh}><RefreshCw size={13} />Refresh</Button><Button size="sm" variant="quiet" onClick={exportCsv}><Download size={13} />Export CSV</Button><Button size="sm" variant="quiet" onClick={() => void compileReport()}>Compile report</Button><Button size="sm" variant="quiet" loading={exporting} onClick={() => void exportReport(false)}>Report (.md)</Button><Button size="sm" variant="quiet" loading={exporting} onClick={() => void exportReport(true)}>Report (PDF)</Button><Button size="sm" variant="quiet" onClick={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</Button></div></div>
     {share.phase === "minted" && (
       <div className="mb-5 max-w-xl">
         <MintedLink
           link={share.link}
           copied={share.copied}
           onCopy={copyBoardShareLink}
-          note="Share link created. Recipients see this board re-evaluated from the warehouse when they open it. Future edits appear on the same link."
+          note={`Share link created. Recipients see this board re-evaluated from the warehouse when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included — only artifacts pinned from a chat answer can be shared.` : ""}`}
         />
       </div>
     )}

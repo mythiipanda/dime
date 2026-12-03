@@ -100,10 +100,11 @@ function isBoardObject(value: { payload: Record<string, unknown> }): value is Sh
   const payload = value.payload;
   return (
     typeof payload.season === "string"
-    && Array.isArray(payload.rows) && payload.rows.length > 0
+    && Array.isArray(payload.rows)
     && payload.rows.every((row) => row && typeof row === "object" && typeof (row as Record<string, unknown>).player_id === "number")
-    && Array.isArray(payload.columns) && payload.columns.length > 0
+    && Array.isArray(payload.columns)
     && payload.columns.every((column) => column && typeof column === "object" && typeof (column as Record<string, unknown>).metric_id === "string")
+    && ((payload.rows.length > 0 && payload.columns.length > 0) || (Array.isArray(payload.pins) && payload.pins.length > 0))
   );
 }
 
