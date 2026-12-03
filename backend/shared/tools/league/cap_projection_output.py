@@ -116,14 +116,16 @@ def _hold_details(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _ordering_notes(effects: list[dict[str, Any]], pay_before: int, cap: int) -> list[str]:
     notes = []
-    signings = [e for e in effects if e["kind"] == "signing" and not e.get("continuation")
+    boundary_committed = sum(int(e["delta"]) for e in effects if e.get("continuation"))
+    ordered_effects = [e for e in effects if not e.get("continuation")]
+    signings = [e for e in ordered_effects if e["kind"] == "signing"
                 and e.get("exception", "cap_room") == "cap_room"]
     for effect in signings:
-        prior_deltas = sum(int(e["delta"]) for e in effects if e["move"] < effect["move"])
-        simultaneous_hold_delta = sum(int(e["delta"]) for e in effects
+        prior_deltas = sum(int(e["delta"]) for e in ordered_effects if e["move"] < effect["move"])
+        simultaneous_hold_delta = sum(int(e["delta"]) for e in ordered_effects
                                       if e["move"] == effect["move"]
                                       and e["kind"] == "cap_hold_extinguished")
-        running_pay = pay_before + prior_deltas + simultaneous_hold_delta
+        running_pay = pay_before + boundary_committed + prior_deltas + simultaneous_hold_delta
         room_at_signing = cap - running_pay
         if effect["delta"] > room_at_signing:
             notes.append(

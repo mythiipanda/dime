@@ -591,6 +591,40 @@ def test_signing_beyond_cap_room_is_flagged_order_dependent():
     assert notes and "order-dependent" in notes[0]
 
 
+def test_cross_season_continuation_counts_before_same_season_signing_in_either_input_order():
+    rows = [
+        ("Empty", "TST", 1, 0,
+         None, None, None, None, None, None, None, None),
+    ]
+    con = memory_con(rows)
+    con.execute(
+        "CREATE TABLE silver_cap_room (TEAM VARCHAR, CAP_SEASON VARCHAR, "
+        "PROJECTED_CAP BIGINT, PROJECTED_TAX BIGINT, PROJECTED_APRON1 BIGINT, "
+        "PROJECTED_APRON2 BIGINT)")
+    con.execute(
+        "INSERT INTO silver_cap_room VALUES (?, ?, ?, ?, ?, ?)",
+        ["TST", "2027-28", 160_000_000, 190_000_000, 200_000_000, 210_000_000])
+    one_year = {"kind": "signing", "player": "One Year Signing", "amount": 120_000_000,
+                "years": 1, "season": "2027-28"}
+    carryover = {"kind": "signing", "player": "Carryover Signing", "amount": 50_000_000,
+                 "years": 3, "season": "2026-27"}
+    try:
+        forward = project(con, [one_year, carryover])
+        reverse = project(con, [carryover, one_year])
+    finally:
+        con.close()
+    for out, signing_move in ((forward, 0), (reverse, 1)):
+        assert out["ok"] is True
+        assert out["errors"] == []
+        row = block(out, "2027-28")
+        assert row["pay_after"] == 170_000_000
+        assert row["cap_room"] == -10_000_000
+        assert len(row["ordering_notes"]) == 1
+        assert row["ordering_notes"][0].startswith(f"move {signing_move}:")
+        assert "$120.0M" in row["ordering_notes"][0]
+        assert "$110.0M" in row["ordering_notes"][0]
+
+
 def test_trade_out_before_sign_opens_room_sign_before_trade_is_flagged():
     rows = [
         ("Alpha", "TST", 1, 30_000_000,
