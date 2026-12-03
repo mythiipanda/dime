@@ -14,7 +14,7 @@ import ArtifactChart from "../ArtifactChart";
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
-import { ChevronDown, X } from "lucide-react";
+import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 const PICKS_KEY = "dime_compare_v1";
@@ -176,6 +176,33 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
     if (picks.some(pick => pick.id === player.id) || picks.length >= 4) return;
     setPicks([...picks, { id: player.id, name: player.full_name, season: DEFAULT_SEASON }]);
   };
+  const resolvePlayer = async (name: string): Promise<ResolvePlayer | null> => {
+    try {
+      const response = await fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(name)}`)}`);
+      const value = await response.json();
+      return (value?.rows?.players ?? [])[0] ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const [starterLoading, setStarterLoading] = useState<string | null>(null);
+  const [starterError, setStarterError] = useState(false);
+  const loadExample = async (key: string, names: string[]) => {
+    if (starterLoading) return;
+    setStarterLoading(key);
+    setStarterError(false);
+    const resolved = await Promise.all(names.map(resolvePlayer));
+    const players = resolved.filter((player): player is ResolvePlayer => player != null);
+    setStarterLoading(null);
+    if (players.length !== names.length) { setStarterError(true); return; }
+    setPicks(current => {
+      const merged = [...current];
+      for (const player of players) {
+        if (!merged.some(pick => pick.id === player.id) && merged.length < 4) merged.push({ id: player.id, name: player.full_name, season: DEFAULT_SEASON });
+      }
+      return merged;
+    });
+  };
   const setSeason = (id: number, season: string) => setPicks(picks.map(pick => pick.id === id ? { ...pick, season } : pick));
   const removePick = (id: number) => setPicks(picks.filter(pick => pick.id !== id));
 
@@ -335,7 +362,56 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         <PlayerSearch onPick={addPick} disabled={picks.length >= 4} />
       </div>
 
-      {picks.length < 2 && <p className="border-y border-line px-2 py-14 text-center text-ui text-ink-3">Add at least two players to compare.</p>}
+      {picks.length < 2 && (
+        <div className="grid gap-x-10 gap-y-8 border-y border-line py-8 lg:grid-cols-2">
+          <div>
+            <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">What the read includes</h2>
+            <dl className="mt-4 divide-y divide-line/70">
+              {[
+                ["Season production", "Minutes, counting stats, efficiency and usage for the season you pick."],
+                ["Impact and rank", "RAPTOR, WAR and on/off standing against the league."],
+                ["Shooting zones", "Attempt and make rates by zone, measured against league average."],
+                ["Contract context", "Current salary, deal type, options and guarantee status."],
+                ["Career shape", "The age curve: scoring, efficiency and usage across seasons."],
+              ].map(([term, detail]) => (
+                <div key={term} className="grid gap-0.5 py-2.5 sm:grid-cols-[11rem_1fr] sm:gap-4">
+                  <dt className="text-ui font-bold text-ink">{term}</dt>
+                  <dd className="text-meta text-ink-3">{detail}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-3 text-meta text-ink-3">Search above to add two to four players. Every figure is cited to its warehouse table.</p>
+          </div>
+          <div>
+            <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">Start with an example</h2>
+            <div className="mt-4 divide-y divide-line/70 border-t border-line/70">
+              {[
+                { key: "jokic-embiid", names: ["Nikola Jokic", "Joel Embiid"], label: "Jokić vs Embiid", hook: "The center question: scoring efficiency, impact rank and the age curve." },
+                { key: "wemby-chet", names: ["Victor Wembanyama", "Chet Holmgren"], label: "Wembanyama vs Holmgren", hook: "Young bigs side by side — zones, defensive impact and contract context." },
+                { key: "ant-sga", names: ["Anthony Edwards", "Shai Gilgeous-Alexander"], label: "Edwards vs Gilgeous-Alexander", hook: "Lead-guard production, usage and shooting diet compared." },
+              ].map(example => (
+                <button
+                  key={example.key}
+                  type="button"
+                  disabled={starterLoading != null}
+                  onClick={() => void loadExample(example.key, example.names)}
+                  className="group flex w-full items-center justify-between gap-4 py-3 text-left transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-ui font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
+                    <span className="mt-0.5 block text-meta text-ink-3">{example.hook}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">
+                    {starterLoading === example.key ? "Loading…" : "Compare"}
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </span>
+                </button>
+              ))}
+            </div>
+            {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
+          </div>
+        </div>
+      )}
       {loading && picks.length >= 2 && !data && (
         <div role="status" aria-label="Loading the comparison" className="space-y-4">
           <div className={`grid items-stretch gap-4 ${picks.length === 2 ? "sm:grid-cols-2" : picks.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
