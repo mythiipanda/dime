@@ -161,10 +161,10 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, ho
   </article>;
 }
 
-export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[] }; thread: string; hoistLarge?: boolean }) {
+export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; hoistLarge?: boolean }) {
   return (
     <article className="assistant-turn" aria-label="Dime response">
-      <ToolChips busy thinking={live.thinking} tools={live.tools} />
+      <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} />
       <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>
       <StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? LARGE_ARTIFACT_KINDS : undefined} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} />
     </article>
