@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
+import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X, ArrowRight } from "lucide-react";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
@@ -190,11 +190,11 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   if (!boardId) return <div className="workspace-page">
     <header className="ds-page-header"><div className="min-w-0"><h1 className="ds-page-title font-head">Boards</h1><p className="ds-page-description">Warehouse-backed player boards. Every value keeps its source close.</p></div><Button variant="primary" onClick={() => create(boardTemplates[4])}><Plus size={14} />New board</Button></header>
     <section aria-labelledby="board-templates-heading" className="mb-2">
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-3"><h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Start with a template</h2><p className="text-meta text-ink-3">Warehouse-backed. No model required.</p></div>
-      <div className="mt-3 border-t border-line">{boardTemplates.map(template => <div key={template.id} className="grid gap-3 border-b border-line py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-        <div className="min-w-0"><h3 className="font-head text-ui font-bold text-ink">{template.title}</h3><p className="mt-1 max-w-2xl text-meta leading-5 text-ink-2">{template.summary}</p><p className="mt-1 text-meta tabular-nums text-ink-3">{template.seed ? `${template.seed.n} players · ${template.columns.length} metrics` : "A blank board"}</p></div>
-        <Button size="sm" variant="quiet" onClick={() => create(template)}>Use {template.title}</Button>
-      </div>)}</div>
+      <div className="mb-1"><h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Start with a template</h2></div>
+      <div className="mt-3 border-t border-line">{boardTemplates.map(template => <button key={template.id} type="button" onClick={() => create(template)} className="group grid w-full gap-1 border-b border-line py-4 text-left transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4">
+        <span className="min-w-0"><span className="block font-head text-ui font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span><span className="mt-1 block max-w-2xl text-meta leading-5 text-ink-2">{template.summary}</span><span className="mt-1 block text-meta tabular-nums text-ink-3">{template.seed ? `${template.seed.n} players · ${template.columns.length} metrics` : "A blank board"}</span></span>
+        <span className="flex items-center gap-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 group-hover:text-accent-ink md:justify-self-end">Use template<ArrowRight size={13} aria-hidden="true" /></span>
+      </button>)}</div>
     </section>
     <ComparisonBoardsIndex onOpen={onOpen} />
     <SavedBoards onOpen={onOpen} />
