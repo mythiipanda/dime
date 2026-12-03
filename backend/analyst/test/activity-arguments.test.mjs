@@ -2,10 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { declaredActivityArguments } from "../dist/analyst.js";
 
-test("sql_exec declares table gists, never raw sql", () => {
+test("sql_exec declares table gists plus the inspectable query", () => {
     const declared = declaredActivityArguments({ sql: "SELECT x FROM silver_cap_room c JOIN silver_teams t ON c.team_id = t.id WHERE c.cap > 0" });
-    assert.deepEqual(declared, [{ name: "tables", value: "silver_cap_room, silver_teams" }]);
-    assert.ok(!JSON.stringify(declared).includes("SELECT"));
+    assert.deepEqual(declared, [
+        { name: "tables", value: "silver_cap_room, silver_teams" },
+        { name: "sql", value: "SELECT x FROM silver_cap_room c JOIN silver_teams t ON c.team_id = t.id WHERE c.cap > 0" },
+    ]);
+});
+
+test("sql values cap at 2000 chars", () => {
+    const declared = declaredActivityArguments({ sql: "SELECT x FROM silver_cap_room WHERE " + "y".repeat(3000) });
+    const sql = declared.find(entry => entry.name === "sql");
+    assert.ok(sql.value.length <= 2000);
 });
 
 test("named tools declare scalar values with keys", () => {
