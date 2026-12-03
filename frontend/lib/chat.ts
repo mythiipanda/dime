@@ -117,6 +117,9 @@ export interface ModelOption {
   engine: string;
   default?: boolean;
   available?: boolean;
+  label?: string;
+  custom?: boolean;
+  probe_error?: string;
 }
 
 export interface ModelsResponse {
