@@ -68,8 +68,7 @@ async function boardPayload(board: Board): Promise<{ intent: ReturnType<typeof b
   for (const pin of (board.pins ?? []).slice(0, 20)) {
     const objectId = await mintPinObject(pin);
     if (objectId) {
-      const title = typeof pin.artifact.title === "string" ? pin.artifact.title.slice(0, 120) : "";
-      pins.push({ kind: "artifact_ref", object_id: objectId, ...(title ? { note: title } : {}) });
+      pins.push({ kind: "artifact_ref", object_id: objectId });
     } else {
       omitted += 1;
     }

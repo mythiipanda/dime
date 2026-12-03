@@ -212,7 +212,6 @@ test("syncBoardObject mints artifact_ref objects for provenance-backed pins and 
     assert.equal(pins.length, 1);
     assert.equal(pins[0].kind, "artifact_ref");
     assert.equal(pins[0].object_id, "obj-pin-1");
-    assert.equal(pins[0].note, "Celtics cap sheet");
     assert.equal((posts[1].payload.rows as unknown[]).length, 0);
   } finally {
     globalThis.fetch = previousFetch;
