@@ -363,6 +363,119 @@ function normalizeNarratedPayload(input: unknown): unknown | undefined {
     return undefined;
 }
 
+const SCAFFOLD_HEADING_START = /(?:^|\n)[ \t]*#{1,6}[ \t]*\*{0,3}\s*(?:uncovered[ \t]+sub-?questions?|omitted)\b/gi;
+const SCAFFOLD_BOLD_START = /\*{2,3}(?:uncovered[ \t]+sub-?questions?|omitted)\b/gi;
+const SCAFFOLD_BARE_LINE_START = /(?:^|\n)[ \t]*uncovered[ \t]+sub-?questions?\b/gi;
+const SECTION_BOUNDARY = /\n[ \t]*#{1,6}[ \t]|\n[ \t]*-{3,}[ \t]*(?=\n|$)/g;
+
+function scaffoldRanges(text: string): Array<[number, number]> {
+    const ranges: Array<[number, number]> = [];
+    const collect = (re: RegExp) => {
+        re.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = re.exec(text))) {
+            let start = match.index + (match[0].startsWith("\n") ? 1 : 0);
+            const before = text.slice(0, start);
+            const ruleBefore = before.match(/\n[ \t]*-{3,}[ \t]*\n+$/);
+            if (ruleBefore)
+                start = before.length - ruleBefore[0].length + 1;
+            const lineEnd = text.indexOf("\n", start);
+            const lineStop = lineEnd === -1 ? text.length : lineEnd;
+            const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+            const linePrefix = text.slice(lineStart, start + match[0].length);
+            const isBullet = /^[ \t]*[-*][ \t]/.test(linePrefix) && !/^[ \t]*#{1,6}/.test(linePrefix);
+            let end: number;
+            if (isBullet) {
+                end = lineStop;
+            } else {
+                SECTION_BOUNDARY.lastIndex = start + match[0].length;
+                const boundary = SECTION_BOUNDARY.exec(text);
+                end = boundary ? boundary.index : text.length;
+            }
+            ranges.push([start, end]);
+            re.lastIndex = end;
+        }
+    };
+    collect(SCAFFOLD_HEADING_START);
+    collect(SCAFFOLD_BOLD_START);
+    collect(SCAFFOLD_BARE_LINE_START);
+    return ranges;
+}
+
+function stripSentenceAt(text: string, index: number): [number, number] {
+    let start = index;
+    while (start > 0 && !".!?\n".includes(text[start - 1]))
+        start -= 1;
+    while (start < index && /\s/.test(text[start]))
+        start += 1;
+    let end = index;
+    while (end < text.length && !".!?\n".includes(text[end]))
+        end += 1;
+    if (end < text.length && ".!?".includes(text[end]))
+        end += 1;
+    return [start, end];
+}
+
+const META_NARRATION_TRIGGERS = [
+    /\bsubmit_answer\b/g,
+    /`(?:omitted|artifacts|blocks)`/g,
+    /(?:^|\s)(?:no|all)\s+(?:remaining\s+)?sub-questions?\s+(?:remain|are)\s+uncovered/gi,
+];
+
+export function stripMachineryNarrationText(text: string): string {
+    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`)/i.test(text))
+        return text;
+    const cuts: Array<[number, number]> = scaffoldRanges(text);
+    for (const trigger of META_NARRATION_TRIGGERS) {
+        trigger.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = trigger.exec(text)))
+            cuts.push(stripSentenceAt(text, match.index));
+    }
+    if (cuts.length === 0)
+        return text;
+    cuts.sort((a, b) => a[0] - b[0]);
+    const merged: Array<[number, number]> = [];
+    for (const [start, end] of cuts) {
+        const last = merged[merged.length - 1];
+        if (last && start <= last[1])
+            last[1] = Math.max(last[1], end);
+        else
+            merged.push([start, end]);
+    }
+    let out = "";
+    let cursor = 0;
+    for (const [start, end] of merged) {
+        out += text.slice(cursor, start);
+        cursor = end;
+    }
+    out += text.slice(cursor);
+    return out
+        .replace(/([-*][ \t]+)\[[ xX]\][ \t]+/g, "$1")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\n[ \t]+/g, "\n")
+        .replace(/(?:\n[ \t]*-{3,}[ \t]*)+$/, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
+export function stripMachineryNarration<S extends AnswerSubmission>(submission: S): { submission: S; strippedBlocks: number } {
+    let strippedBlocks = 0;
+    const blocks = submission.blocks
+        .map(block => {
+            const text = stripMachineryNarrationText(block.text);
+            if (text !== block.text && text.length < block.text.length)
+                strippedBlocks += 1;
+            return { ...block, text };
+        })
+        .filter(block => block.text.trim().length > 0);
+    if (blocks.length === 0)
+        return { submission, strippedBlocks: 0 };
+    if (blocks.length === submission.blocks.length && strippedBlocks === 0)
+        return { submission, strippedBlocks: 0 };
+    return { submission: { ...submission, blocks }, strippedBlocks };
+}
+
 export function stripToolCallMarkup(text: string): string {
     return stripSubmissionPayloadJson(text
         .replace(/<function_calls>[\s\S]*?<\/function_calls>/g, "")
