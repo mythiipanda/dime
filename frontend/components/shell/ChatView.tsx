@@ -301,6 +301,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
             <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll}>
               {chat.messages.map((message, index) => message.role === "user" ? <UserTurn key={index} text={message.text} /> : <AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} hoistLarge={hoistLarge} />)}
               {chat.live && <LiveTurn live={chat.live} thread={thread} hoistLarge={hoistLarge} />}
+              {chat.pending && <div className="opacity-55" aria-label="Queued message sends when the current answer finishes"><UserTurn text={chat.pending} /></div>}
             </div>
             {!chat.following && <button type="button" className="jump-latest" onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button>}
           </div>
