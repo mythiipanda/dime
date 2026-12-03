@@ -10,7 +10,8 @@ import { Button } from "./components/ds/Button";
 import { SegmentedControl } from "./components/ds/SegmentedControl";
 import { Form, FormField, TextField } from "./components/ds/TextField";
 import { RecordsTable } from "./components/ds/RecordsTable";
-import { planScatterLabelPlacements } from "./components/dime/ArtifactScatter";
+import { niceAxisTicks, planScatterLabelPlacements } from "./components/dime/ArtifactScatter";
+import ArtifactChart, { planHorizontalBarValueLabel } from "./components/dime/ArtifactChart";
 
 test("actions do not submit a form unless explicitly marked submit", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
@@ -302,6 +303,60 @@ test("scatter labels sparse points and honestly limits dense clouds", () => {
   const densePlacements = planScatterLabelPlacements(dense, 0, 100, 0, 100, 500, 220);
   assert.ok(densePlacements.size < dense.length, "dense scatter plots withhold labels rather than overlapping them");
   assert.ok(densePlacements.size > 0, "dense scatter plots still label orienting extreme points");
+});
+
+test("scatter axis ticks stay inside fitted domains while using round steps", () => {
+  assert.deepEqual(niceAxisTicks(15.756, 32.344, 4), [20, 25, 30]);
+  assert.deepEqual(niceAxisTicks(0.416, 0.648, 4), [0.5, 0.6]);
+  assert.deepEqual(niceAxisTicks(-32.344, -15.756, 4), [-30, -25, -20]);
+  const source = readFileSync(new URL("./components/dime/ArtifactScatter.tsx", import.meta.url), "utf8");
+  assert.ok(source.includes("domain={[domain.minX, domain.maxX]}"), "x domain stays fitted to the padded data extent");
+  assert.ok(source.includes("domain={[domain.minY, domain.maxY]}"), "y domain stays fitted to the padded data extent");
+});
+
+test("bar value labels move inside before crossing a reference line", () => {
+  const clear = planHorizontalBarValueLabel({ barX: 0, barWidth: 40, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [90] });
+  assert.deepEqual(clear, { x: 46, anchor: "start", inside: false });
+  const collision = planHorizontalBarValueLabel({ barX: 0, barWidth: 60, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [82] });
+  assert.deepEqual(collision, { x: 53, anchor: "end", inside: true });
+  const shortBar = planHorizontalBarValueLabel({ barX: 0, barWidth: 20, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [35] });
+  assert.deepEqual(shortBar, { x: 39, anchor: "start", inside: false });
+  const trapped = planHorizontalBarValueLabel({ barX: 0, barWidth: 20, plotX: 0, plotWidth: 60, labelWidth: 24, obstacleXs: [45], marginAllowance: 0 });
+  assert.equal(trapped.inside, false);
+  assert.equal(trapped.anchor, "end");
+  assert.ok(trapped.x < 45, "the last-resort label still ends before the reference line");
+});
+
+test("bar value labels use real plot bounds at 320px instead of the full Recharts parent view box", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost", pretendToBeVisual: true });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  const originalGetBoundingClientRect = dom.window.HTMLElement.prototype.getBoundingClientRect;
+  Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({ x: 0, y: 0, top: 0, left: 0, right: 320, bottom: 220, width: 320, height: 220, toJSON: () => ({}) }),
+  });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ArtifactChart title="Label regression" variant="bar" labelValues xLabels={["Near edge", "Near reference"]} marks={[{ value: 90, label: "Reference" }]} series={[{ name: "Illustrative space", values: [99.123456, 80.123456], tone: "accent" }]} />));
+    const label = [...host.querySelectorAll("text")].find(node => node.textContent === "99.123456");
+    assert.ok(label, "the exact bar value label renders");
+    const x = Number(label.getAttribute("x"));
+    assert.equal(label.getAttribute("text-anchor"), "end");
+    assert.ok(Number.isFinite(x), "the label has a finite x position");
+    assert.ok(x < 264, `the long label retreats inside the bar instead of clipping beyond the 320px SVG (x=${x})`);
+    const referenceLabel = [...host.querySelectorAll("text")].find(node => node.textContent === "80.123456");
+    const referenceX = Number(referenceLabel?.getAttribute("x"));
+    const obstacleX = Number(host.querySelector(".recharts-reference-line-line")?.getAttribute("x1"));
+    assert.ok(referenceLabel, "the bar approaching the reference line renders its exact value");
+    assert.equal(referenceLabel.getAttribute("text-anchor"), "end");
+    assert.ok(Number.isFinite(referenceX) && Number.isFinite(obstacleX), "the reference-line comparison positions are finite");
+    assert.ok(referenceX < obstacleX - 4, `the exact value ends before the reference line (label=${referenceX}, line=${obstacleX})`);
+  } finally {
+    await act(async () => root.unmount());
+    Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", { configurable: true, value: originalGetBoundingClientRect });
+    dom.window.close();
+  }
 });
 
 test("currency-shorthand units compose inline with the number, not as a detached caption", () => {

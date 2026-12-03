@@ -36,11 +36,36 @@ type ScatterShapeRenderProps = {
 
 const axisTick = { fill: "var(--ink-3)", fontSize: 12 };
 const tooltipStyle = { background: "var(--surface)", borderColor: "var(--line)", borderRadius: 8, fontSize: 12, color: "var(--ink)" };
+const axisNumberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
 
 function formatTick(value: number): string {
   if (Number.isInteger(value)) return String(value);
   const rounded = Math.round(value * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+function formatAxisTick(value: number): string {
+  return axisNumberFormat.format(value);
+}
+
+export function niceAxisTicks(min: number, max: number, count = 4): number[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || count < 2 || min >= max) return [];
+  const rawStep = (max - min) / (count - 1);
+  if (!Number.isFinite(rawStep) || rawStep <= 0) return [];
+  const power = 10 ** Math.floor(Math.log10(rawStep));
+  const error = rawStep / power;
+  const factor = error >= Math.sqrt(50) ? 10 : error >= Math.sqrt(10) ? 5 : error >= Math.sqrt(2) ? 2 : 1;
+  const step = factor * power;
+  const first = Math.ceil(min / step - 1e-10);
+  const last = Math.floor(max / step + 1e-10);
+  if (last < first) return [];
+  const precision = Math.min(12, Math.max(0, -Math.floor(Math.log10(step))));
+  const ticks: number[] = [];
+  for (let index = first; index <= last; index += 1) {
+    const value = Number((index * step).toFixed(precision));
+    ticks.push(Object.is(value, -0) ? 0 : value);
+  }
+  return ticks;
 }
 
 function paddedExtent(values: number[]): [number, number] {
@@ -199,6 +224,10 @@ export default function ArtifactScatter({
   }, [points, xMid, yMid]);
   const plotWidth = Math.max(80, containerWidth - 102);
   const plotHeight = Math.max(150, height - 48);
+  const axisTicks = useMemo(() => ({
+    x: niceAxisTicks(domain.minX, domain.maxX, 4),
+    y: niceAxisTicks(domain.minY, domain.maxY, 4),
+  }), [domain.minX, domain.maxX, domain.minY, domain.maxY]);
   const placements = useMemo(
     () => planScatterLabelPlacements(points, domain.minX, domain.maxX, domain.minY, domain.maxY, plotWidth, plotHeight),
     [points, domain.minX, domain.maxX, domain.minY, domain.maxY, plotWidth, plotHeight],
@@ -213,8 +242,8 @@ export default function ArtifactScatter({
     <ResponsiveContainer width="100%" height={height} minWidth={0} initialDimension={{ width: 640, height }}>
       <ScatterChart margin={{ top: 14, right: 18, bottom: 30, left: 4 }} accessibilityLayer>
         <CartesianGrid vertical={false} stroke="var(--line-soft)" />
-        <XAxis type="number" dataKey="x" domain={[domain.minX, domain.maxX]} tickCount={4} tickFormatter={formatTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={{ value: xLabel, position: "insideBottom", offset: -18, fill: "var(--ink-2)", fontSize: 12 }} />
-        <YAxis type="number" dataKey="y" domain={[domain.minY, domain.maxY]} tickCount={4} tickFormatter={formatTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} width={44} label={{ value: yLabel, angle: -90, position: "insideLeft", fill: "var(--ink-2)", fontSize: 12 }} />
+        <XAxis type="number" dataKey="x" domain={[domain.minX, domain.maxX]} ticks={axisTicks.x} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={{ value: xLabel, position: "insideBottom", offset: -18, fill: "var(--ink-2)", fontSize: 12 }} />
+        <YAxis type="number" dataKey="y" domain={[domain.minY, domain.maxY]} ticks={axisTicks.y} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} width={44} label={{ value: yLabel, angle: -90, position: "insideLeft", fill: "var(--ink-2)", fontSize: 12 }} />
         <Tooltip content={<ScatterTooltip xLabel={xLabel} yLabel={yLabel} />} cursor={{ stroke: "var(--line-strong)", strokeDasharray: "3 3" }} isAnimationActive={false} />
         {xMid !== undefined && <ReferenceLine x={xMid} stroke="var(--ink-3)" strokeWidth={1.25} strokeDasharray="4 3" />}
         {yMid !== undefined && <ReferenceLine y={yMid} stroke="var(--ink-3)" strokeWidth={1.25} strokeDasharray="4 3" />}
