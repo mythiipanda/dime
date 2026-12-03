@@ -456,13 +456,16 @@ function createdMs(v: unknown): number | null {
 function isSameTurn(a: RunInfo, b: RunInfo): boolean {
   if (a.id && b.id) return a.id === b.id;
 
-  if (a.id || b.id) return false;
-
-  if (a.question !== b.question || a.answer !== b.answer) return false;
   const ta = createdMs(a.created_at);
   const tb = createdMs(b.created_at);
-  if (ta === null || tb === null) return a.created_at === b.created_at;
-  return Math.abs(ta - tb) <= RUN_DEDUPE_SKEW_MS;
+  const withinSkew = ta === null || tb === null ? a.created_at === b.created_at : Math.abs(ta - tb) <= RUN_DEDUPE_SKEW_MS;
+  if (a.id || b.id) {
+    if (a.question !== b.question || !withinSkew) return false;
+    return a.answer === b.answer || a.answer.startsWith(b.answer) || b.answer.startsWith(a.answer);
+  }
+
+  if (a.question !== b.question || a.answer !== b.answer) return false;
+  return withinSkew;
 }
 
 function mergeRuns(thread: string, serverOldestFirst: RunInfo[]): RunInfo[] {
