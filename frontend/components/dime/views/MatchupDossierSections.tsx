@@ -50,7 +50,7 @@ function sourceLabel(source: TeamMatchupSource): string {
 
 function SectionShell({ title, purpose, children, unavailable, detail }: { title: string; purpose: string; children: ReactNode; unavailable?: boolean; detail?: string }) {
   return (
-    <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
+    <section className="border-t border-line pt-4 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-ui font-medium text-ink">{title}</h2>
         <p className="text-meta text-ink-3">{purpose}</p>
@@ -116,7 +116,7 @@ function KeyPlayer({ player }: { player: RotationPlayer }) {
   const gp = playerNumber(player, ["GP", "gp"]);
   const diff = playerNumber(player, ["DIFF", "diff", "on_off_diff"]);
   return (
-    <li className="rounded-lg border border-line px-3 py-2">
+    <li className="border-b border-line py-2 last:border-b-0">
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 truncate text-meta font-medium text-ink">{playerName(player)}</span>
         <span className="text-meta tabular-nums text-ink-3">{mpg == null ? "-" : `${num(mpg)} mpg`}</span>
@@ -135,13 +135,13 @@ function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
   const form = recentForm(source);
   const injuries = injuryRows(source).slice(0, 3);
   return (
-    <article className="min-w-0 rounded-lg border border-line p-3">
+    <article className="min-w-0">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-meta font-medium tracking-wide text-ink-3">{source.team}</h3>
+        <h3 className="text-meta font-bold text-ink-2">{source.team}</h3>
         {form?.last10_record ? <span className="text-meta text-ink-3">last 10 {form.last10_record}</span> : null}
       </div>
       {players.length ? (
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-3">
           {players.map((player, index) => <KeyPlayer key={`${playerName(player)}-${index}`} player={player} />)}
         </ul>
       ) : (
@@ -164,7 +164,7 @@ function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
 function KeyPlayers({ data }: { data: MatchupDossierData }) {
   return (
     <SectionShell title="Key-player scouting" purpose="rotation production, on/off context and availability">
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
         <TeamScoutingCard source={data.teamA} />
         <TeamScoutingCard source={data.teamB} />
       </div>
@@ -176,8 +176,8 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
   const summary = rotationSummary(source);
   const lineups = lineupRows(source).slice(0, 3);
   return (
-    <article className="min-w-0 rounded-lg border border-line p-3">
-      <h3 className="text-meta font-medium tracking-wide text-ink-3">{source.team}</h3>
+    <article className="min-w-0">
+      <h3 className="text-meta font-bold text-ink-2">{source.team}</h3>
       {summary ? (
         <dl className="mt-3 grid grid-cols-3 gap-2 text-meta">
           <div>
@@ -226,7 +226,7 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
 function RotationMatchups({ data }: { data: MatchupDossierData }) {
   return (
     <SectionShell title="Lineup and rotation matchup" purpose="bench shape and sample-qualified units">
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
         <RotationPanel source={data.teamA} />
         <RotationPanel source={data.teamB} />
       </div>
@@ -242,7 +242,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
   return (
     <SectionShell title="Shot-zone mismatches" purpose="season zone diet and direct head-to-head shooting" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <div className="overflow-x-auto" role="region" aria-label="Season shot-zone comparison" tabIndex={0}>
             <table className="w-full min-w-[560px] border-collapse text-meta">
               <caption className="sr-only">Shot-zone comparison for {payload.team_a} and {payload.team_b}</caption>
@@ -268,10 +268,10 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
               </tbody>
             </table>
           </div>
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
             {[{ source: data.teamA, rows: aH2h }, { source: data.teamB, rows: bH2h }].map(({ source, rows: zoneRows }) => (
-              <article key={source.team} className="rounded-lg border border-line p-3">
-                <h3 className="text-meta font-medium tracking-wide text-ink-3">{source.team} direct head-to-head zones</h3>
+              <article key={source.team}>
+                <h3 className="text-meta font-bold text-ink-2">{source.team} direct head-to-head zones</h3>
                 {zoneRows.length ? (
                   <ul className="mt-2 space-y-1.5 text-meta tabular-nums">
                     {zoneRows.map(row => (
@@ -300,7 +300,7 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
       <RotationMatchups data={data} />
       <ShotZones data={data} payload={payload} />
       <KeyPlayers data={data} />
-      <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
+      <section className="border-t border-line pt-4">
         <h2 className="text-ui font-medium text-ink">Provenance</h2>
         <div className="mt-2 grid gap-3 text-meta leading-[1.5] text-ink-3 lg:grid-cols-2">
           {[data.teamA, data.teamB].map(source => (

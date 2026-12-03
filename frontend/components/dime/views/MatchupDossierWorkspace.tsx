@@ -207,7 +207,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
   }
 
   return (
-    <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
+    <section>
       <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
         <div className="min-w-0">
           <h2 className="text-body font-medium tracking-tight text-ink">Game-prep dossier</h2>
