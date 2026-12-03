@@ -293,7 +293,11 @@ def test_public_snt_first_apron_hard_cap_exact_boundary_is_strict(
     assert row["matching_ok"] is True, case
     assert row["hard_cap"] == "first apron", case
     assert row["hard_cap_violations"] == violations, case
+    assert rows["BOS"]["players_out"] == ["Alpha One"], case
+    assert row["players_in"] == ["Alpha One"], case
     assert rows["BOS"]["matching_ok"] is True, case
+    assert rows["BOS"]["hard_cap"] == "", case
+    assert rows["BOS"]["hard_cap_violations"] == [], case
     if expected_legal:
         assert out["issues"] == [], case
     else:
