@@ -579,7 +579,7 @@ export const analystContextSchema = Type.Object({
     sources: Type.Optional(Type.Array(sourceRecordSchema)),
     submissions: Type.Optional(Type.Array(Type.Object({ run_id: Type.String(), submission: submitAnswerSchema }, { additionalProperties: false }), { maxItems: 8 })),
     cwd: Type.String(), agentDir: Type.String(),
-    bridge: Type.Object({ python: Type.String(), cwd: Type.String(), env: Type.Record(Type.String(), Type.String()) }),
+    bridge: Type.Object({ python: Type.String(), cwd: Type.String(), env: Type.Record(Type.String(), Type.String()), persistentWorkspace: Type.Optional(Type.Boolean()) }),
 });
 export type AnalystContext = Static<typeof analystContextSchema>;
 export type AnalystEvent = {
@@ -660,6 +660,7 @@ function generationChars(allMessages: any[], generated: any): { inputChars: numb
 type AnalystDeps = {
     resolveRuntime?: typeof resolvedRuntime;
     connectTools?: (options: PythonToolsOptions) => ReturnType<typeof connectPythonTools>;
+    prefetchTools?: typeof prefetchPythonTools;
     abortGraceMs?: number;
     budgetNudgeDelayMs?: number;
     retryTimeBudgetMs?: number;
@@ -1584,6 +1585,7 @@ function wrapBridgeTools(
 export function createPiExecution(deps: AnalystDeps = {}) {
     const resolveRuntime = deps.resolveRuntime ?? resolvedRuntime;
     const connectTools = deps.connectTools ?? acquirePythonTools;
+    const prefetchTools = deps.prefetchTools ?? (deps.connectTools ? undefined : prefetchPythonTools);
     const abortGraceMs = deps.abortGraceMs ?? ABORT_GRACE_MS;
     const budgetNudgeDelayMs = deps.budgetNudgeDelayMs;
     return {
@@ -1658,8 +1660,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 let bridge: Awaited<ReturnType<typeof connectPythonTools>> | undefined;
                 let bridgeClosePromise: Promise<unknown> | undefined;
                 const closeBridge = () => {
-                    if (!bridgeClosePromise && bridge)
-                        bridgeClosePromise = bridge.close().catch(() => undefined);
+                    if (!bridgeClosePromise && bridge) {
+                        try {
+                            bridgeClosePromise = Promise.resolve(bridge.close()).catch(() => undefined);
+                        }
+                        catch {
+                            bridgeClosePromise = Promise.resolve();
+                        }
+                    }
                     return bridgeClosePromise;
                 };
                 let kind = "configuration";
@@ -1712,8 +1720,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     kind = "startup";
                     bridge = await connectTools(start.bridge);
                     bridgePid = bridge.pid;
-                    if (!deps.connectTools)
-                        prefetchPythonTools(start.bridge);
+                    if (start.bridge.persistentWorkspace)
+                        prefetchTools?.(start.bridge);
                     controller.signal.addEventListener("abort", () => { void closeBridge(); }, { once: true });
                     controller.signal.throwIfAborted();
                     const connected = bridge;
@@ -2345,10 +2353,17 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         await session?.abort();
                     }
                     finally {
-                        session?.dispose();
-                        await closeBridge();
-                        controller.signal.removeEventListener("abort", cancel);
-                        emit({ type: "closed", pid: bridgePid });
+                        try {
+                            session?.dispose();
+                        }
+                        catch (error) {
+                            hostLog("session_dispose_failure", { message: error instanceof Error ? error.message : String(error ?? "") });
+                        }
+                        finally {
+                            await closeBridge();
+                            controller.signal.removeEventListener("abort", cancel);
+                            emit({ type: "closed", pid: bridgePid });
+                        }
                     }
                 }
             }

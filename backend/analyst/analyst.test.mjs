@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {createServer} from "node:http";
+import {spawn} from "node:child_process";
 import {existsSync,readFileSync} from "node:fs";
 import {mkdir,readdir,writeFile,mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -99,7 +100,7 @@ test("createAnalyst retains persistent per-thread workspace across turns and cle
   const seenHistories=[];
   const mockExec={
     async *stream(ctx){
-      seenBridgeEnvs.push({cwd:ctx.bridge.cwd,ws:ctx.bridge.env.DIME_THREAD_WORKSPACE,timeout:ctx.runTimeoutMs});
+      seenBridgeEnvs.push({cwd:ctx.bridge.cwd,runCwd:ctx.cwd,ws:ctx.bridge.env.DIME_THREAD_WORKSPACE,home:ctx.bridge.env.HOME,userprofile:ctx.bridge.env.USERPROFILE,temp:ctx.bridge.env.TEMP,tmp:ctx.bridge.env.TMP,persistent:ctx.bridge.persistentWorkspace,timeout:ctx.runTimeoutMs});
       seenHistories.push(ctx.history);
       await writeFile(join(ctx.bridge.cwd,"turn-artifact.txt"),"persisted-data","utf8");
       yield {type:"answer",text:"Turn complete",reasoning:"Turn reasoning"};
@@ -122,15 +123,90 @@ test("createAnalyst retains persistent per-thread workspace across turns and cle
   assert.equal(seenBridgeEnvs[0].ws,expectedWs);
   assert.equal(seenBridgeEnvs[1].cwd,expectedWs);
   assert.equal(seenBridgeEnvs[1].ws,expectedWs);
+  assert.equal(seenBridgeEnvs[0].persistent,true);
+  assert.equal(seenBridgeEnvs[1].persistent,true);
+  assert.equal(seenBridgeEnvs[2].persistent,false);
+  for(const seen of seenBridgeEnvs.slice(0,2)) {
+    assert.equal(seen.home,expectedWs);
+    assert.equal(seen.userprofile,expectedWs);
+    assert.equal(seen.temp,expectedWs);
+    assert.equal(seen.tmp,expectedWs);
+    assert.notEqual(seen.home,seen.runCwd);
+  }
   assert.equal(seenHistories[1].at(-1).reasoning,"Turn reasoning");
   assert(existsSync(join(expectedWs,"turn-artifact.txt")));
   assert.notEqual(seenBridgeEnvs[2].ws,expectedWs);
+  assert.equal(seenBridgeEnvs[2].home,seenBridgeEnvs[2].ws);
+  assert.equal(seenBridgeEnvs[2].userprofile,seenBridgeEnvs[2].ws);
+  assert.equal(seenBridgeEnvs[2].temp,seenBridgeEnvs[2].ws);
+  assert.equal(seenBridgeEnvs[2].tmp,seenBridgeEnvs[2].ws);
+  assert.equal(seenBridgeEnvs[2].runCwd,seenBridgeEnvs[2].ws);
   assert.equal(seenBridgeEnvs[0].timeout,12345);
   assert.equal(seenBridgeEnvs[1].timeout,undefined);
   assert.equal(seenBridgeEnvs[2].timeout,undefined);
   assert(!existsSync(seenBridgeEnvs[2].ws));
   const entries=await readdir(privateDir);
   assert(!entries.some(name=>name.startsWith("pi-")));
+});
+
+test("run cleanup failure does not mask completion events",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"dime-cleanup-failure-"));
+  try {
+    const execution={async *stream(){
+      yield {type:"answer",text:"Cleanup failure answer"};
+      yield {type:"closed"};
+    }};
+    const {analyst}=continuityHarness(dir,execution,{removeRunDirectory:async()=>{throw new Error("synthetic cleanup failure");}});
+    const events=await drainEvents(analyst.stream({q:"Cleanup failure probe"}));
+    assert(events.some(event=>event.type === "final_answer"),JSON.stringify(events));
+    assert(events.some(event=>event.type === "graph_end"),JSON.stringify(events));
+    assert(!events.some(event=>event.type === "failure"),JSON.stringify(events));
+  } finally {
+    await rm(dir,{recursive:true,force:true});
+  }
+});
+
+test("anonymous busy-cwd cleanup failure does not mask completion events",{skip:process.platform !== "win32"},async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"dime-busy-cleanup-"));
+  const stderr=[];
+  const originalWrite=process.stderr.write;
+  let child;
+  let lockedDir;
+  process.stderr.write=(chunk,...args)=>{
+    stderr.push(String(chunk));
+    const callback=args.find(arg=>typeof arg === "function");
+    if(callback) callback();
+    return true;
+  };
+  try {
+    const execution={async *stream(ctx){
+      lockedDir=ctx.cwd;
+      child=spawn(process.execPath,["-e","setTimeout(()=>{},30000)"],{cwd:ctx.cwd,stdio:"ignore"});
+      await new Promise((resolve,reject)=>{child.once("spawn",resolve);child.once("error",reject);});
+      yield {type:"answer",text:"Busy cleanup answer"};
+      yield {type:"closed"};
+    }};
+    const {analyst}=continuityHarness(dir,execution);
+    const events=await drainEvents(analyst.stream({q:"Anonymous busy cleanup"}));
+    assert(events.some(event=>event.type === "final_answer"),JSON.stringify(events));
+    assert(events.some(event=>event.type === "graph_end"),JSON.stringify(events));
+    assert(!events.some(event=>event.type === "failure"),JSON.stringify(events));
+    assert(lockedDir);
+    assert(existsSync(lockedDir),"Windows busy cwd should remain after the bounded removal attempt");
+    const warning=stderr.map(chunk=>{try{return JSON.parse(chunk);}catch{return null;}}).find(entry=>entry?.event === "run_workspace_cleanup_failed");
+    assert(warning,"cleanup warning logged");
+    assert.equal(warning.path,lockedDir);
+  } finally {
+    process.stderr.write=originalWrite;
+    if(child && child.exitCode === null) {
+      child.kill();
+      await new Promise(resolve=>{
+        const timeout=setTimeout(resolve,3000);
+        child.once("exit",()=>{clearTimeout(timeout);resolve();});
+      });
+    }
+    await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+  }
 });
 
 test("view context serializes into the model-visible turn and the persisted human message",async()=>{
@@ -182,6 +258,7 @@ function continuityHarness(dir,execution,overrides={}) {
     execution,
     saveChat:overrides.saveChat??(async()=>{}),
     saveRun:overrides.saveRun??(async()=>{}),
+    removeRunDirectory:overrides.removeRunDirectory,
   });
   return {analyst,store,sourcesDir};
 }
