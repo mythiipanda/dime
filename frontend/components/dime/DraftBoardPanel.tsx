@@ -240,7 +240,7 @@ export function DraftBoardPanel({
                       </td>
                     );
                   })}
-                  <td className="px-3 py-2 text-right align-middle text-meta text-ink-3">{row.stats_available ? "Stats matched" : "Stats missing"}</td>
+                  <td className="px-3 py-2 text-right align-middle text-meta text-ink-3">{row.stats_available ? "" : "Stats missing"}</td>
                 </tr>
               );
             })}
