@@ -536,7 +536,7 @@ def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]
     if _WRITE_RE.search(_blank_string_literals(sql)):
         raise SqlReadonlyError("write operations are not allowed")
     from sqlglot import exp as _sql_exp, parse_one as _parse_one
-    from sqlglot.errors import ParseError as _ParseError, SqlglotError as _SqlglotError
+    from sqlglot.errors import SqlglotError as _SqlglotError
     from sqlglot.optimizer.scope import (
         Scope as _Scope,
         traverse_scope as _traverse_scope,

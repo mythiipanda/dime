@@ -209,7 +209,7 @@ export type ScenarioResponse = {
   };
 };
 
-export function shortSeason(season: string): string {
+function shortSeason(season: string): string {
   return `\u2019${season.slice(5)}`;
 }
 

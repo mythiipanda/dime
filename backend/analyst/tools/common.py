@@ -53,9 +53,22 @@ def _unknown_input_result(tool: Any, name: str,
                  and key.startswith("player") and key[6:].isdigit()))
     if not unknown:
         return None
+    import difflib
+    valid = sorted(allowed)
+    suggestions = {
+        key: difflib.get_close_matches(key, valid, n=2, cutoff=0.55)
+        for key in unknown
+    }
+    suggestions = {key: hits for key, hits in suggestions.items() if hits}
+    hint = f"valid keys for {name}: {', '.join(valid)}"
+    if suggestions:
+        hint += " — did you mean " + "; ".join(
+            f"{bad} -> {' or '.join(good)}" for bad, good in sorted(suggestions.items()))
     return enrich_error(name, {
         "tool": name, "ok": False, "rows": [], "columns": [],
-        "error": f"unknown input key(s) for {name}: {', '.join(unknown)}",
+        "error": f"unknown input key(s) for {name}: {', '.join(unknown)} — {hint}",
+        "valid_keys": valid,
+        "key_suggestions": suggestions,
         "reason": "unknown_input_keys"})
 
 

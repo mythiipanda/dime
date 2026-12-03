@@ -37,11 +37,11 @@ export const draftSortColumns: { key: DraftSortKey; label: string; numeric?: boo
   { key: "usg", label: "USG", numeric: true },
 ];
 
-export function draftBoardOrder(row: DraftBoardRow): number {
+function draftBoardOrder(row: DraftBoardRow): number {
   return row.board_order ?? row.pick;
 }
 
-export function draftValue(row: DraftBoardRow, key: DraftSortKey): string | number | null {
+function draftValue(row: DraftBoardRow, key: DraftSortKey): string | number | null {
   if (key === "board_order") return draftBoardOrder(row);
   return row[key] ?? null;
 }

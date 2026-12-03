@@ -285,3 +285,22 @@ def test_trade_deadline_date_validation_rejects_garbage(monkeypatch, tmp_path):
         "evaluation_date": "2027-01-19", "trade_deadline_date": "not-a-date"})
     assert bad["ok"] is False
     assert "trade_deadline_date" in bad.get("error", "")
+
+
+def test_unknown_keys_error_names_valid_keys_and_suggestions():
+    from analyst.tools.common import _execute_tool_bounded
+    from langchain_core.tools import StructuredTool
+
+    def probe(season: str = "", team: str = "", players: str = "") -> dict:
+        return {"tool": "probe", "ok": True}
+
+    tool = StructuredTool.from_function(probe, name="probe", description="Probe tool")
+    result = asyncio.run(_execute_tool_bounded(
+        {"probe": tool}, "probe", {"season": "2026-27", "teams": "MIA", "playrs": "x"}))
+    assert result["ok"] is False
+    assert result["reason"] == "unknown_input_keys"
+    assert result["valid_keys"] == ["players", "season", "team"]
+    assert "team" in result["key_suggestions"]["teams"]
+    assert "players" in result["key_suggestions"]["playrs"]
+    assert "valid keys for probe" in result["error"]
+    assert "did you mean" in result["error"]
