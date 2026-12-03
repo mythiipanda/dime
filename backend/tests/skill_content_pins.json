@@ -36,6 +36,10 @@
       "bytes": 13328,
       "sha256": "83f72e00224f5e1985ea9ba77882c9926554b0fd8e9d6ce45f263af48f048e81"
     },
+    "backend/analyst/skills/prose-craft/SKILL.md": {
+      "bytes": 4389,
+      "sha256": "4f6bfae39b41a3423780109b501a2f44822e9dbd0347aabd346a22f66dbaa8d8"
+    },
     "backend/analyst/skills/shot-diet-and-spatial/SKILL.md": {
       "bytes": 5408,
       "sha256": "363d1e4a66fbaa516781b5e1c37acdb9051f79c4f7af8e6656886d76f102197e"
