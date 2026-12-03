@@ -11,7 +11,7 @@ import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
 import { ObjectStore, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
 import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object-payloads.js";
 import { namespacedOwner } from "./product-store.js";
-import { providerPolicy } from "./providers.js";
+import { providerPolicy, probeCustomEndpoints } from "./providers.js";
 import { objectValue, sourceResult } from "./python-tools.js";
 import type { DirectData } from "./direct-data.js";
 import { simulateScenario } from "./scenario-simulator.js";
@@ -140,6 +140,7 @@ export function createProductServer(options: {
     cardsDir?: string;
 }) {
     const { env, data, analyst } = options, policy = providerPolicy(env);
+    void probeCustomEndpoints(env);
     const projects = new ProjectStore(env.DIME_PROJECT_STORE ?? join(backendRoot, "data/v2-projects.sqlite3"));
     const workspaces = new WorkspaceStore(env.DIME_WORKSPACE_STORE ?? join(backendRoot, "data/workspaces.sqlite3"));
     const objects = new ObjectStore(env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"));
