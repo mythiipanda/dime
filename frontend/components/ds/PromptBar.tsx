@@ -12,6 +12,8 @@ export type ModelOption = {
   label?: string;
   engine?: string;
   available?: boolean;
+  custom?: boolean;
+  probeError?: string;
 };
 
 export type PromptBarProps = {
@@ -172,7 +174,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                     >
                       <span className="min-w-0 flex-1 text-left">
                         <span className="block truncate font-medium text-ink">{item.label ?? item.id}</span>
-                        <span className="mt-0.5 block text-meta text-ink-2">{provider}{unavailable ? " · unavailable" : ""}</span>
+                        <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}{unavailable ? (item.probeError ? ` · ${item.probeError}` : " · unavailable") : ""}</span>
                       </span>
                       <Check aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !chosen && "invisible")} />
                     </button>
@@ -181,7 +183,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
               </div>
               {ordered.some(item => item.available === false) ? (
                 <p className="mt-1 border-t border-line px-2 pt-2 text-meta text-ink-3">
-                  Unavailable providers activate with a key in <code>backend/.env</code> and a backend restart.
+                  Unavailable providers activate with a key in <code>backend/.env</code> and a backend restart. Any OpenAI-compatible endpoint can join the list — set <code>DIME_CUSTOM_ENDPOINTS</code> with its label, base URL, API key, and model.
                 </p>
               ) : null}
             </PopoverContent>

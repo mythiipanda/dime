@@ -4,4 +4,6 @@ export interface PickerModel {
   label: string;
   default?: boolean;
   available?: boolean;
+  custom?: boolean;
+  probeError?: string;
 }

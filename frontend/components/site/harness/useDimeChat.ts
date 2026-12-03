@@ -196,9 +196,11 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           res.models.map((m) => ({
             id: m.id,
             engine: m.engine,
-            label: modelDisplayName(m.id),
+            label: m.label ?? modelDisplayName(m.id),
             default: m.default,
             available: m.available,
+            custom: m.custom,
+            probeError: m.probe_error,
           })),
         );
         const available = res.models.filter(m => m.available !== false);
