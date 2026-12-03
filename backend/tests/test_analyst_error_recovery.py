@@ -60,8 +60,9 @@ def test_invalid_season_error_includes_season_recovery_hint(monkeypatch):
     tools = python_tools.catalogue()
     res = tools["get_standings"].invoke({"season": "badseason"})
     assert res["ok"] is False
-    assert "2024-25" in res["recovery_hint"]
-    assert "get_warehouse_freshness" in res["next_actions"]
+    assert res["arg_miss"]["field"] == "season"
+    assert res["arg_miss"]["kind"] == "season"
+    assert res["arg_miss"]["value"] == "badseason"
 
 
 def test_unknown_entity_error_includes_entity_recovery_hint(monkeypatch):
@@ -77,8 +78,8 @@ def test_unknown_entity_error_includes_entity_recovery_hint(monkeypatch):
     tools = python_tools.catalogue()
     res = tools["get_player_report"].invoke({"player": "Nobody Here"})
     assert res["ok"] is False
-    assert isinstance(res["summary"], str) and "get_player_report" in res["summary"]
-    assert "get_standings" in res["next_actions"]
+    assert res["arg_miss"]["field"] == "player"
+    assert res["arg_miss"]["kind"] == "player"
 
 
 def test_sql_column_error_attaches_schema_hint(monkeypatch):
@@ -191,3 +192,50 @@ def test_ok_result_does_not_add_error_recovery_keys(monkeypatch):
     assert "recovery_hint" not in res
     assert "next_actions" not in res
     assert "summary" not in res
+
+
+def test_run_python_preserves_python_side_recovery_hint(monkeypatch, tmp_path):
+    import duckdb
+    from shared import store
+
+    wh = tmp_path / "wh.duckdb"
+    con = duckdb.connect(str(wh))
+    con.execute("CREATE TABLE silver_standings (TEAM TEXT, WINS INTEGER)")
+    con.close()
+    monkeypatch.setenv("DIME_WAREHOUSE", str(wh))
+    monkeypatch.setattr(store, "WAREHOUSE", wh, raising=False)
+    monkeypatch.setattr(store, "DB_PATH", wh, raising=False)
+    monkeypatch.setattr(store, "connect", lambda **_kw: duckdb.connect(str(wh)))
+    monkeypatch.setenv("DIME_THREAD_WORKSPACE", str(tmp_path))
+
+    tools = python_tools.catalogue()
+    res = asyncio.run(tools["run_python"].ainvoke({"code": 'x = 1\nprint("\nbroken")\nout = x'}))
+    assert res["ok"] is False
+    assert "unterminated" in res["error"]
+    assert "triple" in res["recovery_hint"].lower()
+
+
+def test_enrich_error_passes_success_shaped_payloads_without_ok_key():
+    from analyst.tools.errors import enrich_error
+
+    payload = {"threads": [{"id": "t1", "title": "x"}]}
+    res = enrich_error("product_threads", dict(payload))
+    assert res == payload
+    assert "error" not in res
+    assert "recovery_hint" not in res
+
+    empty = {"runs": []}
+    res = enrich_error("product_runs", dict(empty))
+    assert res == empty
+    assert "summary" not in res
+
+
+def test_enrich_error_still_enriches_positive_failure_signals():
+    from analyst.tools.errors import enrich_error
+
+    explicit = enrich_error("product_x", {"ok": False, "reason": "ratings_table_empty"})
+    assert "recovery_hint" in explicit
+    assert explicit["error"]
+
+    errored = enrich_error("product_y", {"error": "boom"})
+    assert "next_actions" in errored

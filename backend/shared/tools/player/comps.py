@@ -1,7 +1,9 @@
 import sys
+import math
 from typing import Any
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -40,7 +42,10 @@ def _comps_archetype(feats: dict[str, Any]) -> str:
     def _f(key: str) -> float | None:
         try:
             v = feats.get(key)
-            return None if v is None else float(v)
+            if v is None:
+                return None
+            out = float(v)
+            return out if math.isfinite(out) else None
         except (TypeError, ValueError):
             return None
 
@@ -78,14 +83,17 @@ def _comps_archetype(feats: dict[str, Any]) -> str:
 
 
 def _comps_mins(v: object) -> float | None:
+    import math
+
     m = _pkg()._num(v)
     if m is not None:
-        return m
+        return m if math.isfinite(m) else None
     s = str(v or "").strip()
     if ":" in s:
         try:
             mm, ss = s.split(":")[:2]
-            return float(mm) + float(ss) / 60
+            out = float(mm) + float(ss) / 60
+            return out if math.isfinite(out) else None
         except (TypeError, ValueError):
             return None
     return None
@@ -122,24 +130,23 @@ def _pool_from_gamelogs(season):
     pkg = _pkg()
     try:
         games = pkg._read_df(
-            "SELECT _entity, MIN, PTS, REB, AST, STL, BLK, TOV, FG3M, FG3A, FTM, FTA, FG3_PCT, FT_PCT "
-            "FROM silver_player_gamelogs WHERE _season = ?",
+            "SELECT Player_ID, MIN, PTS, REB, AST, STL, BLK, TOV, FG3M, FG3A, FTM, FTA, FG3_PCT, FT_PCT "
+            "FROM silver_player_gamelogs WHERE _season = ? AND " + pkg.canonical_gamelog_sql(),
             [season],
         )
     except Exception:
         games = []
-    by_ent: dict[str, list[dict[str, Any]]] = {}
+    by_pid: dict[str, list[dict[str, Any]]] = {}
     for g in games:
-        if isinstance(g, dict) and g.get("_entity"):
-            by_ent.setdefault(str(g.get("_entity")), []).append(g)
+        if isinstance(g, dict) and g.get("Player_ID") is not None:
+            by_pid.setdefault(str(g.get("Player_ID")), []).append(g)
     pool = []
-    for ent, gs in by_ent.items():
+    for pid_key, gs in by_pid.items():
         feats = _gamelog_feats(gs)
         if feats is None:
             continue
-        ent_pid = ent.split(":", 1)[-1] if ":" in ent else ent
         try:
-            entry_pid = int(ent_pid)
+            entry_pid = int(pid_key)
         except (TypeError, ValueError):
             continue
         pool.append({"sid": str(entry_pid), "pid": entry_pid, "name": None, "team": None, "feats": feats})
@@ -191,13 +198,14 @@ def _feature_stats(pool, features):
     stats = {}
     dropped = []
     for feat in features:
-        vals = [e["feats"][feat] for e in pool if isinstance(e["feats"].get(feat), (int, float))]
+        vals = [e["feats"][feat] for e in pool
+                if isinstance(e["feats"].get(feat), (int, float)) and math.isfinite(e["feats"][feat])]
         if len(vals) < 2:
             dropped.append(feat)
             continue
         mean = sum(vals) / len(vals)
         var = sum((v - mean) ** 2 for v in vals) / len(vals)
-        if var <= 0:
+        if var <= 1e-12 * max(mean * mean, 1.0):
             dropped.append(feat)
             continue
         stats[feat] = (mean, math.sqrt(var))
@@ -213,11 +221,13 @@ def _comp_row(e, dist, zvec, zt, kept, target, target_arch, pct_round, season):
         tv, cv = target["feats"].get(feat), e["feats"].get(feat)
         nd = 3 if feat in pct_round else 1
         try:
-            t_round = round(float(tv), nd) if tv is not None else None
+            fv_t = float(tv) if tv is not None else None
+            t_round = round(fv_t, nd) if fv_t is not None and math.isfinite(fv_t) else None
         except (TypeError, ValueError):
             t_round = None
         try:
-            c_round = round(float(cv), nd) if cv is not None else None
+            fv_c = float(cv) if cv is not None else None
+            c_round = round(fv_c, nd) if fv_c is not None and math.isfinite(fv_c) else None
         except (TypeError, ValueError):
             c_round = None
         drivers.append({"stat": LABELS[feat], "target": t_round, "comp": c_round})
@@ -241,14 +251,22 @@ def _score_comp_candidates(pool, target, kept, stats, pct_round, season, k):
     zvec: dict[str, dict[str, float]] = {}
     for e in pool:
         zvec[e["sid"]] = {
-            feat: ((e["feats"].get(feat) - stats[feat][0]) / stats[feat][1] if isinstance(e["feats"].get(feat), (int, float)) else 0.0)
+            feat: ((e["feats"].get(feat) - stats[feat][0]) / stats[feat][1]
+                   if isinstance(e["feats"].get(feat), (int, float)) and math.isfinite(e["feats"][feat]) else 0.0)
             for feat in kept
         }
     zt = zvec[target["sid"]]
-    scored = sorted(
-        ((math.sqrt(sum((zt[f] - zvec[e["sid"]][f]) ** 2 for f in kept)), e) for e in pool if e["sid"] != target["sid"]),
-        key=lambda t: t[0],
-    )
+    corrupted = {e["sid"] for e in pool
+                 if any(isinstance(e["feats"].get(f), (int, float)) and not math.isfinite(e["feats"][f])
+                        for f in kept)}
+    seen: set[str] = set()
+    candidates = []
+    for e in pool:
+        if e["sid"] == target["sid"] or e["sid"] in corrupted or e["sid"] in seen:
+            continue
+        seen.add(e["sid"])
+        candidates.append((math.sqrt(sum((zt[f] - zvec[e["sid"]][f]) ** 2 for f in kept)), e))
+    scored = sorted(candidates, key=lambda t: (t[0], str(t[1]["sid"])))
     target_arch = _comps_archetype(target["feats"])
     rows = [_comp_row(e, dist, zvec, zt, kept, target, target_arch, pct_round, season) for dist, e in scored[:k]]
     return target_arch, rows
@@ -308,6 +326,7 @@ def get_comps(player_id: str | int, season: str | None = None, k: int = 5) -> di
         "meta": {
             "source": "warehouse",
             "season": season,
+            **pkg.store.warehouse_identity(),
             "features": kept,
             "candidates": len(pool),
             "dropped_features": dropped,
@@ -340,6 +359,13 @@ def _era_feats(row: dict[str, Any]) -> dict[str, Any]:
     return feats
 
 
+def _era_qualified(gp: Any, min_pg: Any) -> bool:
+    try:
+        return float(gp) >= 25 and float(gp) * float(min_pg) >= 500
+    except (TypeError, ValueError):
+        return False
+
+
 def _era_pool(con, start_season: str | None, end_season: str | None) -> list[dict[str, Any]]:
     where = "gp >= 25 AND gp * min >= 500"
     params: list[Any] = []
@@ -352,9 +378,9 @@ def _era_pool(con, start_season: str | None, end_season: str | None) -> list[dic
     frame = con.execute(
         f"SELECT player_id, player_name, team_abbreviation, _season, age, gp, min, "
         f"pts, reb, ast, stl, blk, tov, fg3a, fta, fg3_pct, ft_pct, ts_pct, usg_pct, pie "
-        f"FROM silver_hist_player_seasons WHERE {where}", params).fetchdf()
+        f"FROM silver_hist_player_seasons WHERE {where}", params).fetch_arrow_table()
     pool: list[dict[str, Any]] = []
-    for row in frame.to_dict(orient="records"):
+    for row in frame.to_pylist():
         feats = _era_feats(row)
         if all(feats[f] is not None for f in _ERA_COUNTING_FEATURES_REQUIRED):
             pool.append({
@@ -389,7 +415,7 @@ def _era_season_stats(pool: list[dict[str, Any]], features: list[str]) -> dict[s
             if len(vals) >= 2:
                 mean = sum(vals) / len(vals)
                 var = sum((v - mean) ** 2 for v in vals) / len(vals)
-                if var > 0:
+                if var > 1e-12 * max(mean * mean, 1.0):
                     per[f] = (mean, math.sqrt(var))
         stats[season] = per
     return stats
@@ -406,6 +432,150 @@ def _era_z(e: dict[str, Any], stats: dict[str, dict[str, tuple[float, float]]], 
         else:
             z[f] = 0.0
     return z
+
+
+def _era_matrix(con, start_season: str | None, end_season: str | None):
+    where = "gp >= 25 AND gp * min >= 500"
+    params: list[Any] = []
+    if start_season:
+        where += " AND _season >= ?"
+        params.append(start_season)
+    if end_season:
+        where += " AND _season <= ?"
+        params.append(end_season)
+    rows = con.execute(
+        "SELECT player_id, player_name, team_abbreviation, _season, age, gp, min, "
+        "pts, reb, ast, stl, blk, tov, fg3a, fta, fg3_pct, ft_pct, ts_pct, usg_pct, pie "
+        f"FROM silver_hist_player_seasons WHERE {where}", params).fetchall()
+    if not rows:
+        return rows, None
+    import numpy as np
+
+    cols = list(zip(*rows))
+    vals = np.array([cols[i] for i in range(5, 20)], dtype=float).T
+    minutes = vals[:, 1]
+    feats = np.empty((len(rows), len(_ERA_FEATURES)), dtype=float)
+    feats[:, :8] = 36.0 * vals[:, 2:10] / minutes[:, None]
+    feats[:, 8:] = vals[:, 10:]
+    return rows, feats
+
+
+def _era_fast_result(pkg, pid: int, season: str, k: int, start_season: str | None,
+                     end_season: str | None, rows: list[tuple[Any, ...]], feats) -> dict[str, Any] | None:
+    import math
+    import numpy as np
+
+    target_idx = next((i for i, row in enumerate(rows) if str(row[0]) == str(pid) and row[3] == season), None)
+    if target_idx is None or feats is None:
+        return None
+    finite = np.isfinite(feats)
+    feature_indexes = [i for i in range(len(_ERA_FEATURES)) if int(np.sum(finite[:, i])) >= 2]
+    features = [_ERA_FEATURES[i] for i in feature_indexes]
+    if not features:
+        return {"tool": "get_era_comps", "ok": False, "error": "no comparable features across eras"}
+
+    seasons = np.array([row[3] for row in rows])
+    season_keys, inverse = np.unique(seasons, return_inverse=True)
+    means = np.zeros_like(feats)
+    sds = np.zeros_like(feats)
+    stats_valid = np.zeros((len(rows), len(_ERA_FEATURES)), dtype=bool)
+    for j in range(len(_ERA_FEATURES)):
+        x = feats[:, j]
+        valid = finite[:, j]
+        counts = np.bincount(inverse[valid], minlength=len(season_keys)).astype(float)
+        usable = counts >= 2
+        sums = np.bincount(inverse[valid], weights=x[valid], minlength=len(season_keys))
+        season_means = np.zeros(len(season_keys), dtype=float)
+        season_means[usable] = sums[usable] / counts[usable]
+        row_means = season_means[inverse]
+        dev = np.where(valid, x - row_means, 0.0)
+        sq = np.bincount(inverse, weights=dev * dev, minlength=len(season_keys))
+        var = np.zeros(len(season_keys), dtype=float)
+        var[usable] = sq[usable] / counts[usable]
+        valid_var = usable & (var > 1e-12 * np.maximum(season_means * season_means, 1.0))
+        season_sds = np.zeros(len(season_keys), dtype=float)
+        season_sds[valid_var] = np.sqrt(var[valid_var])
+        means[:, j] = row_means
+        sds[:, j] = season_sds[inverse]
+        stats_valid[:, j] = valid_var[inverse]
+
+    target_numeric = finite[target_idx]
+    kept_indexes = [i for i in feature_indexes if stats_valid[target_idx, i] or bool(target_numeric[i])]
+    kept = [_ERA_FEATURES[i] for i in kept_indexes]
+    if not kept:
+        return {"tool": "get_era_comps", "ok": False, "error": "no comparable features across eras"}
+
+    z = np.zeros_like(feats)
+    for j in kept_indexes:
+        valid = stats_valid[:, j] & finite[:, j]
+        z[valid, j] = (feats[valid, j] - means[valid, j]) / sds[valid, j]
+    zt = z[target_idx]
+    same_player = np.array([str(row[0]) == str(pid) for row in rows], dtype=bool)
+    diff = z[:, kept_indexes] - zt[kept_indexes]
+    dist = np.sqrt(np.sum(diff * diff, axis=1))
+    candidate_indexes = np.flatnonzero(~same_player)
+    ordered = candidate_indexes[np.argsort(dist[candidate_indexes], kind="stable")]
+
+    def _row_feats(i: int) -> dict[str, Any]:
+        out = {}
+        for j, feat in enumerate(_ERA_FEATURES):
+            value = float(feats[i, j])
+            out[feat] = value if math.isfinite(value) else (value if not math.isnan(value) else None)
+        return out
+
+    target_feats = _row_feats(target_idx)
+    target_arch = _comps_archetype(target_feats)
+    pct_round = {f for f in kept if f.endswith("_PCT")}
+    out_rows = []
+    for i in ordered[:k]:
+        order = sorted(range(len(kept)), key=lambda pos: abs(zt[kept_indexes[pos]] - z[i, kept_indexes[pos]]))[:3]
+        drivers = []
+        candidate_feats = _row_feats(int(i))
+        for pos in order:
+            feat = kept[pos]
+            nd = 3 if feat in pct_round else 1
+            tv, cv = target_feats.get(feat), candidate_feats.get(feat)
+            drivers.append({
+                "stat": LABELS.get(feat, feat),
+                "target": round(float(tv), nd) if isinstance(tv, (int, float)) else None,
+                "comp": round(float(cv), nd) if isinstance(cv, (int, float)) else None,
+            })
+        row = rows[int(i)]
+        arch = _comps_archetype(candidate_feats)
+        ze = z[int(i)]
+        out_rows.append({
+            "PLAYER": row[1],
+            "PLAYER_ID": row[0],
+            "TEAM": row[2],
+            "season": row[3],
+            "age": row[4],
+            "similarity": round(100 / (1 + float(dist[int(i)]) / 20), 1),
+            "archetype": arch,
+            "shared_archetype": arch == target_arch,
+            "drivers": drivers,
+            "z": {f: round(float(ze[j]), 4) for f, j in zip(kept, kept_indexes)},
+        })
+    target = rows[target_idx]
+    return {
+        "tool": "get_era_comps",
+        "ok": True,
+        "qualified": True,
+        "player": {"name": target[1], "id": pid, "season": season,
+                   "archetype": target_arch,
+                   "z": {f: round(float(zt[j]), 4) for f, j in zip(kept, kept_indexes)}},
+        "rows": out_rows,
+        "meta": {
+            "source": "warehouse:silver_hist_player_seasons",
+            "season": season,
+            **pkg.store.warehouse_identity(),
+            "window": [start_season, end_season],
+            "features": kept,
+            "feature_labels": {f: LABELS.get(f, f) for f in kept},
+            "candidates": len(rows),
+            "similarity": "100/(1+d/20); d = Euclidean distance over within-season z-scores",
+            "normalization": "each feature standardized within its own season's qualified pool",
+        },
+    }
 
 
 @tool(
@@ -438,10 +608,14 @@ def get_era_comps(player_id: str | int, season: str | None = None, k: int = 5,
         return {"tool": "get_era_comps", "ok": False,
                 "error": f"warehouse unavailable: {exc}"[:240]}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_player_seasons" not in tables:
             return {"tool": "get_era_comps", "ok": False,
                     "error": "silver_hist_player_seasons not loaded; era comps unavailable"}
+        matrix_rows, matrix_feats = _era_matrix(con, start_season or None, end_season or None)
+        fast = _era_fast_result(pkg, pid, season, k, start_season, end_season, matrix_rows, matrix_feats)
+        if fast is not None:
+            return fast
         pool = _era_pool(con, start_season or None, end_season or None)
         target = next((e for e in pool if str(e["pid"]) == str(pid) and e["season"] == season), None)
         if target is None:
@@ -455,12 +629,33 @@ def get_era_comps(player_id: str | int, season: str | None = None, k: int = 5,
                 return {
                     "tool": "get_era_comps", "ok": False,
                     "error": (f"no qualifying season for player {pid} in {season}; "
-                              f"era comps pool covers {span[0]} through {span[1]} with gp>=25, min>=500"),
+                              f"era comps pool covers {span[0]} through {span[1]} with gp>=25 and gp*min>=500 total minutes"),
                 }
             cols = ["player_id", "player_name", "team_abbreviation", "_season", "age", "gp", "min",
                     "pts", "reb", "ast", "stl", "blk", "tov", "fg3a", "fta",
                     "fg3_pct", "ft_pct", "ts_pct", "usg_pct", "pie"]
             row = dict(zip(cols, target_row))
+            if not _era_qualified(row["gp"], row["min"]):
+                qualifying = sorted({e["season"] for e in pool if str(e["pid"]) == str(pid)})
+                return {
+                    "tool": "get_era_comps",
+                    "ok": True,
+                    "qualified": False,
+                    "player": {"name": row["player_name"], "id": pid, "season": season},
+                    "rows": [],
+                    "qualification": {
+                        "gp": row["gp"],
+                        "min_pg": round(float(row["min"]), 1) if isinstance(row["min"], (int, float)) else row["min"],
+                        "total_min": round(float(row["gp"]) * float(row["min"]), 1) if isinstance(row["min"], (int, float)) and isinstance(row["gp"], (int, float)) else None,
+                        "rule": "gp>=25 and gp*min>=500 total minutes",
+                    },
+                    "qualifying_seasons": qualifying,
+                    "meta": {
+                        "source": "warehouse:silver_hist_player_seasons",
+                        "season": season,
+                        "window": [start_season, end_season],
+                    },
+                }
             target = {"sid": f"{pid}:{season}", "pid": pid, "name": row["player_name"],
                       "team": row["team_abbreviation"], "season": season,
                       "age": row["age"], "feats": _era_feats(row)}
@@ -518,18 +713,23 @@ def get_era_comps(player_id: str | int, season: str | None = None, k: int = 5,
             "archetype": arch,
             "shared_archetype": arch == target_arch,
             "drivers": drivers,
+            "z": {f: round(ze[f], 4) for f in kept},
         })
     return {
         "tool": "get_era_comps",
         "ok": True,
+        "qualified": True,
         "player": {"name": target["name"], "id": pid, "season": season,
-                   "archetype": target_arch},
+                   "archetype": target_arch,
+                   "z": {f: round(zt[f], 4) for f in kept}},
         "rows": rows,
         "meta": {
             "source": "warehouse:silver_hist_player_seasons",
             "season": season,
+            **pkg.store.warehouse_identity(),
             "window": [start_season, end_season],
             "features": kept,
+            "feature_labels": {f: LABELS.get(f, f) for f in kept},
             "candidates": len(pool),
             "similarity": "100/(1+d/20); d = Euclidean distance over within-season z-scores",
             "normalization": "each feature standardized within its own season's qualified pool",

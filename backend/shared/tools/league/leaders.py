@@ -4,7 +4,8 @@ from typing import Any
 from langchain_core.tools import tool
 
 from ..leader_metrics import COUNTING_METRICS, per_game_column, per_game_value
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
+from .._core import canonical_gamelog_sql
 
 _BOX_TOTAL_COLUMNS = {
     "PTS": "points", "REB": "reboundsTotal", "AST": "assists",
@@ -26,9 +27,46 @@ def _completed_season_totals(stat_category, season, order="DESC"):
         return None
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         raw = []
+        box_games = 0
         if "silver_boxscores" in tables:
+            try:
+                box_games = con.execute(
+                    "SELECT COUNT(DISTINCT GAME_ID) FROM silver_boxscores "
+                    "WHERE _season = ? AND substring(GAME_ID, 1, 3) = '002'",
+                    [season]).fetchone()[0]
+            except duckdb.Error:
+                box_games = 0
+        log_games = 0
+        if "silver_player_gamelogs" in tables:
+            try:
+                log_games = con.execute(
+                    "SELECT COUNT(DISTINCT Game_ID) FROM silver_player_gamelogs "
+                    "WHERE _season = ? AND " + canonical_gamelog_sql(),
+                    [season]).fetchone()[0]
+            except duckdb.Error:
+                log_games = 0
+        prefer_gamelogs = log_games > box_games
+        if prefer_gamelogs and {"silver_player_gamelogs",
+                                "silver_player_season"} <= tables:
+            try:
+                raw = con.execute(
+                    "SELECT g.Player_ID, s.PLAYER, MODE(s.TEAM) AS TEAM, "
+                    "COUNT(DISTINCT g.Game_ID) AS GP, "
+                    f"SUM(g.{stat_category}) AS TOTAL "
+                    "FROM silver_player_gamelogs g "
+                    "JOIN silver_player_season s "
+                    "  ON s.PLAYER_ID = g.Player_ID AND s._season = g._season "
+                    "WHERE g._season = ? "
+                    "AND " + canonical_gamelog_sql("g.Game_ID") + " "
+                    "GROUP BY g.Player_ID, s.PLAYER "
+                    f"ORDER BY TOTAL {order}",
+                    [season],
+                ).fetchall()
+            except duckdb.Error:
+                raw = []
+        if not raw and "silver_boxscores" in tables:
             columns = {
                 row[1]
                 for row in con.execute(
@@ -42,6 +80,7 @@ def _completed_season_totals(stat_category, season, order="DESC"):
                     "COUNT(DISTINCT GAME_ID) AS GP, "
                     f"SUM({column}) AS TOTAL "
                     "FROM silver_boxscores WHERE _season = ? "
+                    "AND substring(GAME_ID, 1, 3) = '002' "
                     "AND (comment IS NULL OR comment = '') "
                     "GROUP BY PLAYER_ID, firstName, familyName "
                     f"ORDER BY TOTAL {order}",
@@ -58,6 +97,7 @@ def _completed_season_totals(stat_category, season, order="DESC"):
                     "JOIN silver_player_season s "
                     "  ON s.PLAYER_ID = g.Player_ID AND s._season = g._season "
                     "WHERE g._season = ? "
+                    "AND " + canonical_gamelog_sql("g.Game_ID") + " "
                     "GROUP BY g.Player_ID, s.PLAYER "
                     f"ORDER BY TOTAL {order}",
                     [season],
@@ -363,7 +403,7 @@ def _leaders_lead_answer(pinned: list, lead_answer: tuple, season: str):
             f"{_cleared(pinned[0], qualification)}.")
 
 
-@tool(description='Qualified league leaderboard for one stat category.\n\nranking_direction is ``desc`` for highest-first or ``asc`` for\nlowest-first. min_attempts carries an explicit user volume floor for\npercentage metrics; zero keeps the league qualification.\n\nPercentage boards use the NBA minimums carried by the warehouse\ninstead of an arbitrary attempts floor. For 3P%, the qualification is\n82 made threes over an 82-game season. This keeps the board comparable\nto the official league leaderboard and excludes tiny samples.')
+@tool(description='Qualified league leaderboard for one stat category.\n\nranking_direction is ``desc`` for highest-first or ``asc`` for\nlowest-first. min_attempts carries an explicit user volume floor for\npercentage metrics; zero keeps the league qualification.\n\nPercentage boards use the NBA minimums carried by the warehouse\ninstead of an arbitrary attempts floor. For 3P%, the qualification is\n82 made threes over an 82-game season. This keeps the board comparable\nto the official league leaderboard and excludes tiny samples.\n\nPer-game leaderboard asks use the rate categories PPG, RPG, APG, SPG, BPG, TS_PCT as stat_category - they rank by the per-game value with a qualification floor; the plain PTS/REB/AST categories are season-TOTALS boards ranked by totals, not the official per-game leaderboard, so never answer a per-game ask by dividing these totals by GP. When the ask carries its own custom qualification floor the rate board does not take (unusual games-played or minutes thresholds), run one sql_exec over silver_hist_player_seasons instead (per-game columns and gp; season is an integer year like 2025 for 2024-25) with the ask floor in WHERE and ORDER BY the per-game column.\n\nCovers standard box-score categories. Shot-location boards (corner-3,\nabove-break, rim, midrange) or position-pool counts are not here —\nrun one sql_exec GROUP BY over silver_hist_shots (zone geometry is\ndocumented on get_zone_deltas), joining silver_boxscores for position\nfilters; GROUP BY PLAYER_ID gives player-season totals and\nCOUNT of qualifying rows gives the pool size.')
 def get_leaders(
     stat_category: str = "PTS", season: str | None = None,
     ranking_direction: str = "desc", min_attempts: int = 0,
@@ -469,7 +509,7 @@ def _deduped_team_totals(stat: str, season: str):
         return None
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_boxscores" not in tables:
             return None
         return con.execute(
@@ -556,7 +596,7 @@ def get_team_compare(stat_category: str = "PTS", top: int = 3,
                 "error": "no team totals data in the warehouse"}
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         records: dict[str, tuple[int, int]] = {}
         if "silver_standings" in tables:
             for city, name, w, loss in con.execute(

@@ -1,3 +1,4 @@
+import os
 import difflib
 import re
 from typing import Any
@@ -10,7 +11,7 @@ from .common import (
     sanitize_for_wire,
 )
 from .errors import enrich_error
-from .sql_hints import schema_hint_for_sql_failure
+from .sql_hints import grain_warning_for_sql, schema_hint_for_sql_empty, schema_hint_for_sql_failure
 
 
 def _normalize_sql_result(res: dict[str, Any]) -> dict[str, Any]:
@@ -153,12 +154,41 @@ def _python_rows(res: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"printed": str(raw_rows or ""), "out": None}]
 
 
+def _build_schema_index(
+        columns: dict[str, Any],
+        spans: dict[str, str],
+        selected: list[str],
+        ) -> dict[str, Any]:
+    return sanitize_for_wire({
+        "tool": "warehouse_schema",
+        "ok": True,
+        "tables": {
+            name: {
+                "column_count": len(columns[name]),
+                "seasons": spans.get(name, "n/a"),
+            }
+            for name in selected
+        },
+        "hint": "Pass tables=[...] for column names, units and season encodings.",
+        "catalog_scope": {
+            "kind": "declared_read_only_tables",
+            "exhaustive_warehouse_inventory": False,
+            "available_table_count": len(columns),
+            "returned_table_count": len(selected),
+            "negative_claim_scope": (
+                "returned declared table names, column counts and season spans only"
+            ),
+        },
+    })
+
+
 def register() -> dict[str, Any]:
     from shared.tools.sql_exec import sql_exec as _orig_sql_exec, TABLES
     from shared.tools.league import (
         _get_warehouse_schema,
         get_warehouse_freshness as _orig_get_warehouse_freshness,
     )
+    from shared.tools.league.sql_schema import _get_warehouse_season_spans
     from shared.tools.season_semantics import annotate_schema
     try:
         from shared.tools.watchlist import get_watchlist
@@ -167,8 +197,9 @@ def register() -> dict[str, Any]:
 
     declared_catalog = ", ".join(TABLES)
     schema_description = (
-        "Read declared warehouse columns, source units and season encodings. "
-        "Pass tables to return only those declared tables (avoiding full catalog payloads). "
+        "Index declared warehouse tables by name, column count and season span. "
+        "Pass tables=[...] to read column names, units and season encodings "
+        "for specific declared tables; the default is an index, not a catalog. "
         f"Declared table allowlist: {declared_catalog}. "
         "This allowlist names declared tables, not proof of actual table content, "
         "complete warehouse inventory or data freshness. "
@@ -186,7 +217,25 @@ def register() -> dict[str, Any]:
             res = {"tool": "sql_exec", "ok": False, "error": f"{type(exc).__name__}: {exc}"}
         hint = schema_hint_for_sql_failure(sql, res)
         if hint is not None:
-            res["schema_hint"] = hint
+            table_schema = res.get("table_schema")
+            if isinstance(table_schema, dict) and isinstance(hint.get("referenced_tables"), dict):
+                remaining = {
+                    name: cols
+                    for name, cols in hint["referenced_tables"].items()
+                    if name not in table_schema
+                }
+                if remaining:
+                    hint["referenced_tables"] = remaining
+                else:
+                    hint.pop("referenced_tables", None)
+            if hint:
+                res["schema_hint"] = hint
+        empty_hint = schema_hint_for_sql_empty(sql, res)
+        if empty_hint is not None:
+            res["schema_hint"] = empty_hint
+        grain = grain_warning_for_sql(sql, res)
+        if grain is not None:
+            res["grain_warning"] = grain
         return _normalize_sql_result(res)
 
     @tool("warehouse_schema", description=schema_description)
@@ -215,6 +264,9 @@ def register() -> dict[str, Any]:
         selected, err = _select_schema_tables(columns, tables)
         if err is not None:
             return err
+        if tables is None:
+            spans = _get_warehouse_season_spans(list(columns), columns)
+            return _build_schema_index(columns, spans, selected)
         annotated = annotate_schema({"tables": {name: columns[name] for name in selected}})
         if 'silver_hist_lineups' in selected:
             annotated['lineup_variant_policy'] = (
@@ -318,7 +370,18 @@ def register() -> dict[str, Any]:
             "ok": True, "tool": "get_dataset_freshness", "rows": rows, "columns": cols,
         })
 
-    @tool("run_python", description="Execute read-only Python code over the warehouse DuckDB connection (con), polars (pl), numpy (np), math, and statistics. Useful for ad-hoc statistical modeling, linear algebra, shrinkage, and aggregations. Code runs at module top level in a fresh namespace per call: return results by assigning `out = <value>` or print() (never `return`), and never reassign `con` or call duckdb.connect() — the provided `con` is the warehouse.")
+    _persist_ns = os.environ.get("DIME_PY_PERSIST_NS", "").strip().lower() in ("1", "true", "yes")
+    _ns_note = (
+        " Variables you assign (dataframes, arrays, fitted models) are kept in this thread's namespace across calls — reuse them by name instead of re-querying; a memory cap applies, so keep only compact aggregate frames."
+        if _persist_ns else
+        " Nothing persists between calls, and a call that scans a large table (e.g. silver_hist_possessions, silver_hist_shots) repays that scan every time it runs — put the whole load-then-fit pipeline in ONE call, and push row-grain aggregation into a con.execute GROUP BY inside it so Python only fits the small aggregate frame."
+    )
+    _ns_intro = (
+        "Code runs at module top level in this thread's persistent namespace: return results by assigning `out = <value>` or print() (never `return`), and never reassign `con` or call duckdb.connect() — the provided `con` is the warehouse."
+        if _persist_ns else
+        "Code runs at module top level in a fresh namespace per call: return results by assigning `out = <value>` or print() (never `return`), and never reassign `con` or call duckdb.connect() — the provided `con` is the warehouse."
+    )
+    @tool("run_python", description="Execute read-only Python code over the warehouse DuckDB connection (con), polars (pl), numpy (np), math, and statistics. Useful for ad-hoc statistical modeling, linear algebra, shrinkage, and aggregations. " + _ns_intro + _ns_note)
     def run_python(code: str) -> dict:
         violations = _run_python_violations(code)
         default_cols = ["printed", "out"]

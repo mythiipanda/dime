@@ -6,6 +6,7 @@ import duckdb
 from langchain_core.tools import tool
 
 from ._core import clamp_season, resolve_season, team_error_message
+from .league._helpers import _warehouse_tables
 
 _TOOL_NAME = "get_competitive_ratings"
 
@@ -130,25 +131,40 @@ def summarize_team(
         "sensitivity": sensitivity,
     }
 
-def _resolve_team_abbr(raw: object) -> str | None:
-    from nba_api.stats.static import teams
+_STATIC_TEAMS: list | None = None
 
+
+def _static_teams() -> list:
+    global _STATIC_TEAMS
+    if _STATIC_TEAMS is None:
+        from nba_api.stats.static import teams
+
+        _STATIC_TEAMS = teams.get_teams()
+    return _STATIC_TEAMS
+
+
+def _team_abbr_lookup() -> dict[str, str]:
+    teams = _static_teams()
+    lookup: dict[str, str] = {}
+    for key in ("abbreviation", "full_name", "nickname", "city"):
+        for t in teams:
+            value = str(t.get(key) or "").strip().lower()
+            if value and value not in lookup:
+                lookup[value] = str(t.get("abbreviation")).upper()
+    return lookup
+
+
+_TEAM_ABBR_LOOKUP: dict[str, str] | None = None
+
+
+def _resolve_team_abbr(raw: object) -> str | None:
+    global _TEAM_ABBR_LOOKUP
     s = str(raw or "").strip().lower()
     if not s:
         return None
-    for t in teams.get_teams():
-        if s == str(t.get("abbreviation") or "").lower():
-            return str(t.get("abbreviation")).upper()
-    for t in teams.get_teams():
-        if s == str(t.get("full_name") or "").lower():
-            return str(t.get("abbreviation")).upper()
-    for t in teams.get_teams():
-        if s == str(t.get("nickname") or "").lower():
-            return str(t.get("abbreviation")).upper()
-    for t in teams.get_teams():
-        if s == str(t.get("city") or "").lower():
-            return str(t.get("abbreviation")).upper()
-    return None
+    if _TEAM_ABBR_LOOKUP is None:
+        _TEAM_ABBR_LOOKUP = _team_abbr_lookup()
+    return _TEAM_ABBR_LOOKUP.get(s)
 
 def _read(row: dict[str, Any], margin: float) -> str | None:
     if row.get("low_sample"):
@@ -255,7 +271,7 @@ def _fetch_scope(seasons, season_type, abbr):
     try:
         con = _store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             if "silver_hist_gamelogs" not in tables:
                 return None, seasons, None, ("warehouse is empty "
                                             "(silver_hist_gamelogs missing)")

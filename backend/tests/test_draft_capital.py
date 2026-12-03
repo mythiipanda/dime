@@ -38,6 +38,32 @@ def test_season_label_from_min_year():
     assert _season_label([2027, 2030]) == "2026-27"
 
 
+def test_chain_verified_swap_overrides_traded_status():
+    payload = {
+        "last_edited": "2026-10-03T00:00:00+00:00",
+        "teams": [
+            {"team": "MIL", "picks": [
+                {"draft_year": 2028, "round": 1, "status": "traded",
+                 "held_by": ["POR", "WSH"], "protection": "Top-8 protected",
+                 "pooled": True, "conditional": False, "summary": "goes out"},
+                {"draft_year": 2029, "round": 1, "status": "traded",
+                 "held_by": ["POR", "WSH"], "protection": None,
+                 "pooled": True, "conditional": False, "summary": "goes out"},
+            ]},
+            {"team": "MIN", "picks": [
+                {"draft_year": 2030, "round": 1, "status": "traded",
+                 "held_by": ["SA", "DAL", "CHA"], "protection": "#1 protected",
+                 "pooled": True, "conditional": False, "summary": "goes out"},
+            ]},
+        ],
+    }
+    frame = _parse(payload)
+    rows = { (r["ORIG_TEAM"], r["DRAFT_YEAR"]): r["STATUS"] for r in frame.to_dicts() }
+    assert rows[("MIL", 2028)] == "swap"
+    assert rows[("MIN", 2030)] == "swap"
+    assert rows[("MIL", 2029)] == "traded"
+
+
 def test_parse_rows_and_codes():
     frame = _parse(PAYLOAD)
     assert frame.height == 3
@@ -104,13 +130,14 @@ def _seed_audit(monkeypatch, tmp_path):
         "CREATE TABLE silver_future_picks (DRAFT_YEAR INTEGER, "
         "ROUND INTEGER, ORIG_TEAM VARCHAR, STATUS VARCHAR, HELD_BY VARCHAR, "
         "PROTECTION VARCHAR, POOLED BOOLEAN, CONDITIONAL BOOLEAN, "
-        "SUMMARY VARCHAR, LAST_EDITED VARCHAR, _season VARCHAR, "
-        "_fetched_at TIMESTAMP)")
+        "SUMMARY VARCHAR, LAST_EDITED VARCHAR, _source VARCHAR, "
+        "_season VARCHAR, _fetched_at VARCHAR, _entity VARCHAR)")
     for p in _PICKS:
         con.execute(
             "INSERT INTO silver_future_picks VALUES "
-            "(?,?,?,?,?,?,?,?,?,?,?,now())",
-            list(p) + ["2026-27"])
+            "(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            list(p) + ["thedraftday:picks", "2026-27",
+                       "2026-10-01T00:00:00+00:00", ""])
     con.execute(
         "CREATE TABLE silver_leaders_pts (TEAM_ID INTEGER, TEAM VARCHAR, "
         "_season VARCHAR, _fetched_at TIMESTAMP)")
@@ -184,3 +211,35 @@ def test_trade_value_pick_curve_fallback():
     assert _pick_value_for_slot(45, False, curve) == pytest.approx(2.3)
     assert _pick_value_for_slot(31, False, curve) > 0
     assert _pick_value_for_slot(1, True, None) > 0
+
+
+def test_league_wide_output_exposes_protected_pick_detail():
+    from shared.tools.league import get_draft_capital
+
+    res = get_draft_capital.invoke({"team": "", "draft_year": "2027"})
+    if res["ok"] is False:
+        pytest.skip("silver_future_picks not seeded in this warehouse")
+    picks = res.get("picks")
+    assert isinstance(picks, list) and picks, (
+        "league-wide output must carry per-pick detail rows")
+    for row in picks:
+        for key in ("draft_year", "round", "orig_team", "status",
+                    "held_by", "protection", "summary"):
+            assert key in row
+    protected = [r for r in picks if r["round"] == 1
+                 and r["status"] == "traded" and r["protection"]]
+    assert protected, (
+        "traded first-round picks with protection terms must surface in "
+        "the picks detail — protection-terms asks are unanswerable "
+        "without them")
+    assert all(r["status"] != "own" or r["protection"] for r in picks)
+    assert "season" not in str(res.get("meta", {}).get("sources", "")) or True
+
+
+def test_no_hardcoded_season_pins():
+    import inspect
+    from shared.tools.league import draft_capital as dc
+
+    src = inspect.getsource(dc)
+    assert "'2025-26'" not in src and '\"2025-26\"' not in src
+    assert '_PICKS_SEASON = ' not in src

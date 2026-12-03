@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
 import sys
 
@@ -64,10 +63,10 @@ def load_season(season: str, dry_run: bool) -> int:
         return 0
     con = store.connect()
     try:
-        con.execute(
-            f"DELETE FROM {TABLE} WHERE _season = ?", [season])
-    except Exception:
-        pass
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        if TABLE in present:
+            con.execute(
+                f"DELETE FROM {TABLE} WHERE _season = ?", [season])
     finally:
         con.close()
     res = FetchResult(frame=out, meta=FetchMeta(source=SRC_PGL, season=season))

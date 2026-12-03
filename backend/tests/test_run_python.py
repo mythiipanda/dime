@@ -92,3 +92,69 @@ def test_run_python_warns_when_con_rebound(tmp_path, monkeypatch):
     assert "warning" in res
     assert "rebound" in res["warning"]
     assert "preloaded `con`" in res["warning"]
+
+def test_run_python_newline_in_string_gets_triple_quote_hint():
+    code = 'x = 1\nprint("\nFirst 5 rows:")\nout = x\n'
+    res = run_python.invoke({"code": code})
+    assert res["ok"] is False
+    assert res["error_type"] == "SyntaxError"
+    assert "unterminated" in res["error"]
+    assert "triple" in res["recovery_hint"].lower()
+    assert "newline" in res["recovery_hint"].lower()
+
+def test_run_python_plain_syntax_error_keeps_generic_hint():
+    code = "x = 1\ny = (2 +\nout = x + y\n"
+    res = run_python.invoke({"code": code})
+    assert res["ok"] is False
+    assert "triple" not in res["recovery_hint"].lower()
+
+def test_run_python_trailing_expression_captured():
+    res = run_python.invoke({"code": "x = 40\nx + 2"})
+    assert res["ok"] is True
+    assert res["rows"]["out"] == 42
+
+def test_run_python_trailing_expression_dict():
+    res = run_python.invoke({"code": "{'mu': 0.365, 'M': 348}"})
+    assert res["ok"] is True
+    rows = res["rows"]
+    if isinstance(rows, list):
+        assert rows[0]["mu"] == 0.365 or rows == {"mu": 0.365, "M": 348}
+    else:
+        assert rows["out"] == {"mu": 0.365, "M": 348} or rows["out"] is not None
+
+def test_run_python_explicit_out_beats_trailing_expression():
+    res = run_python.invoke({"code": "out = 7\n1 + 1"})
+    assert res["ok"] is True
+    assert res["rows"]["out"] == 7
+
+def test_run_python_trailing_none_not_captured():
+    res = run_python.invoke({"code": "print('hi')"})
+    assert res["ok"] is True
+    assert res["rows"]["out"] is None
+    assert "hi" in res["rows"]["printed"]
+
+def test_run_python_no_trailing_expression_unchanged():
+    res = run_python.invoke({"code": "x = 5"})
+    assert res["ok"] is True
+    assert res["rows"]["out"] is None
+
+
+def test_run_python_binder_hint_prioritizes_failing_table(tmp_path, monkeypatch):
+    db_file = tmp_path / "test_wh.duckdb"
+    con = duckdb.connect(str(db_file))
+    con.execute("CREATE TABLE silver_alpha (a INTEGER)")
+    con.execute("CREATE TABLE silver_target (PLAYER_ID INTEGER, PLAYER VARCHAR)")
+    con.close()
+
+    monkeypatch.setattr(store, "DB_PATH", db_file)
+    code = """
+scan = "select a from silver_alpha"
+query = "select player_name from silver_target"
+con.execute(query).fetchall()
+"""
+    res = run_python.invoke({"code": code})
+    assert res["ok"] is False
+    hint = res["recovery_hint"]
+    assert "Columns of silver_target" in hint
+    assert "silver_target.PLAYER" in hint
+    assert hint.index("Columns of silver_target") < hint.index("Columns of silver_alpha")

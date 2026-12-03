@@ -31,16 +31,20 @@ const TOOL_LABELS: Record<string, ToolNarration> = {
   get_game_prediction: { running: "Simulating game matchup", done: "Simulated game matchup" },
   get_wpa_leaders: { running: "Pulling WPA leaders", done: "Pulled WPA leaders" },
   get_comps: { running: "Finding player comps", done: "Found player comps" },
+  get_era_comps: { running: "Finding cross-era comps", done: "Found cross-era comps" },
   get_lineup_stats: { running: "Analyzing lineup ratings", done: "Analyzed lineup ratings" },
   get_lineup_on_off: { running: "Comparing unit on/off splits", done: "Compared unit on/off splits" },
   get_win_prob: { running: "Computing ELO win probabilities\u2026", done: "Computed ELO win probabilities" },
   get_on_off: { running: "Calculating on/off net ratings\u2026", done: "Calculated on/off net ratings" },
   get_shot_zones: { running: "Analyzing shot distribution zones\u2026", done: "Analyzed shot distribution zones" },
+  get_phase_shot_splits: { running: "Comparing shooting by phase", done: "Compared shooting by phase" },
   get_four_factors: { running: "Analyzing four factors", done: "Analyzed four factors" },
   get_clutch_stats: { running: "Pulling clutch statistics", done: "Pulled clutch statistics" },
   get_competitive_ratings: { running: "Calculating competitive ratings", done: "Calculated competitive ratings" },
   get_hustle: { running: "Analyzing hustle stats", done: "Analyzed hustle stats" },
   get_injuries: { running: "Checking injury report", done: "Checked injury report" },
+  get_news_feed: { running: "Pulling league news", done: "Pulled league news" },
+  get_team_daily_brief: { running: "Building team daily brief", done: "Built team daily brief" },
   get_award_results: { running: "Looking up award voting results", done: "Looked up award voting results" },
   get_award_race: { running: "Ranking the award race", done: "Ranked the award race" },
   get_last_x: { running: "Pulling recent game logs", done: "Pulled recent game logs" },
@@ -70,7 +74,11 @@ const TOOL_LABELS: Record<string, ToolNarration> = {
   get_salary_history: { running: "Pulling salary history and cap context", done: "Pulled salary history and cap context" },
   get_contract_value: { running: "Evaluating contract surplus and value residuals", done: "Evaluated contract surplus and value residuals" },
   get_trade_check: { running: "Verifying trade legality and CBA matching rules", done: "Verified trade legality and CBA matching rules" },
+  get_trade_legality: { running: "Evaluating the exact trade construction", done: "Evaluated the exact trade construction" },
   get_trade_value: { running: "Grading trade value and player equity", done: "Graded trade value and player equity" },
+  get_trade_partners: { running: "Screening trade partners", done: "Screened trade partners" },
+  get_trade_targets: { running: "Screening trade targets", done: "Screened trade targets" },
+  load_skill: { running: "Loading analysis guidance", done: "Loaded analysis guidance" },
   get_situational_splits: { running: "Analyzing clutch situational splits", done: "Analyzed clutch situational splits" },
   get_playoff_sim: { running: "Simulating playoff bracket and championship odds", done: "Simulated playoff bracket and championship odds" },
   get_playoff_team_ratings: { running: "Analyzing postseason offensive and defensive ratings", done: "Analyzed postseason offensive and defensive ratings" },
@@ -107,6 +115,17 @@ const TOOL_LABELS: Record<string, ToolNarration> = {
   get_rest_advantage: { running: "Computing rest advantage and schedule fatigue", done: "Computed rest advantage and schedule fatigue" },
   get_rapm_prior: { running: "Blending RAPM priors and multi-season weights", done: "Blended RAPM priors and multi-season weights" },
   search_game_logs: { running: "Filtering historical game logs", done: "Filtered historical game logs" },
+  get_dataset: { running: "Querying dataset tables", done: "Queried dataset tables" },
+  get_dataset_freshness: { running: "Checking dataset freshness", done: "Checked dataset freshness" },
+  get_career_arc: { running: "Charting career arc", done: "Charted career arc" },
+  get_matchup_splits: { running: "Pulling matchup splits", done: "Pulled matchup splits" },
+  get_regression_check: { running: "Checking regression risk", done: "Checked regression risk" },
+  get_rotation_check: { running: "Checking rotation units", done: "Checked rotation units" },
+  get_injury_impact: { running: "Measuring injury impact", done: "Measured injury impact" },
+  get_matchup_brief: { running: "Building matchup brief", done: "Built matchup brief" },
+  get_watchlist: { running: "Pulling watchlist", done: "Pulled watchlist" },
+  get_games_on_date: { running: "Pulling date scoreboard", done: "Pulled date scoreboard" },
+  get_boxscore: { running: "Pulling box score", done: "Pulled box score" },
   four_factors: { running: "Computing four factors", done: "Computed four factors" },
   team_four_factors: { running: "Computing team four factors", done: "Computed team four factors" },
   matchup_brief: { running: "Building matchup brief", done: "Built matchup brief" },
@@ -117,9 +136,34 @@ const TOOL_LABELS: Record<string, ToolNarration> = {
   morning_briefing: { running: "Building the morning briefing", done: "Built the morning briefing" },
   award_results: { running: "Pulling award results", done: "Pulled award results" },
   player_comparison: { running: "Comparing players", done: "Compared players" },
+  get_availability_impact: { running: "Measuring player availability impact", done: "Measured player availability impact" },
+  get_cap_scenario: { running: "Running the cap scenario", done: "Ran the cap scenario" },
+  get_draft_capital: { running: "Checking draft pick capital and protections", done: "Checked draft pick capital and protections" },
+  get_impact_rank: { running: "Ranking player impact metrics", done: "Ranked player impact metrics" },
+  get_matchup_preview: { running: "Building the matchup preview", done: "Built the matchup preview" },
+  get_on_off_leaders: { running: "Ranking on/off impact leaders", done: "Ranked on/off impact leaders" },
+  get_opponent_scout: { running: "Scouting the opponent", done: "Scouted the opponent" },
+  get_pick_value: { running: "Valuing draft pick trade fairness", done: "Valued draft pick trade fairness" },
+  get_scout_pack: { running: "Assembling the scouting pack", done: "Assembled the scouting pack" },
+  get_shot_chart: { running: "Mapping the shot chart", done: "Mapped the shot chart" },
+  get_shot_zone_leaders: { running: "Ranking shot-zone leaders", done: "Ranked shot-zone leaders" },
+  get_value_contracts: { running: "Auditing contract value across the roster", done: "Audited contract value across the roster" },
+  run_python: { running: "Analyzing results in Python", done: "Analyzed results in Python" },
   sql_exec: { running: "Querying warehouse", done: "Queried warehouse" },
   web_search: { running: "Searching the web", done: "Searched the web" },
   web_fetch: { running: "Reading a web page", done: "Read a web page" },
+  get_free_agents: { running: "Pulling free-agent class", done: "Pulled free-agent class" },
+  get_fa_plan: { running: "Modeling free-agent scenarios", done: "Modeled free-agent scenarios" },
+  get_prospect: { running: "Pulling prospect profile", done: "Pulled prospect profile" },
+  get_roster_fit: { running: "Profiling roster fit", done: "Profiled roster fit" },
+  get_expectations: { running: "Comparing record with expectations", done: "Compared record with expectations" },
+  warehouse_schema: { running: "Inspecting warehouse schema", done: "Inspected warehouse schema" },
+  read_source: { running: "Reading prior source", done: "Read prior source" },
+  verify_answer_numbers: { running: "Checking answer numbers", done: "Checked answer numbers" },
+  submit_answer: { running: "Submitting answer", done: "Submitted answer" },
+  run_status: { running: "Checking run status", done: "Checked run status" },
+  compile_report: { running: "Compiling report", done: "Compiled report" },
+  codemode: { running: "Running analysis code", done: "Ran analysis code" },
   tool: { running: "Running a tool", done: "Ran a tool" },
 };
 
@@ -176,7 +220,7 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
   },
   quota: {
     title: "The model is out of quota",
-    body: "Dime's model hit its usage limit. Your question is fine \u2014 try again in a little while.",
+    body: "Dime's model hit its usage limit. Try again in a little while.",
   },
   rate_limited: {
     title: "Too many requests",
@@ -187,23 +231,31 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
     body: "Dime couldn't pull everything this question needed. Try again or narrow the question.",
   },
   provider_error: {
-    title: "The analyst is down",
-    body: "Dime's model provider didn't respond. Nothing is wrong with your question \u2014 try again shortly.",
+    title: "The model provider is unavailable",
+    body: "Dime's model provider did not respond. Try again shortly.",
   },
   connection: {
     title: "Couldn't reach Dime",
     body: "The connection to the backend dropped. Check your connection and try again.",
   },
   startup: {
-    title: "Couldn't start this run",
+    title: "Couldn't start the analysis",
     body: "Dime couldn't start the analysis. Try again in a moment.",
   },
 };
 
+export function failureKindFromMessage(message: string): string {
+  if (/^too many requests/i.test(message)) return "rate_limited";
+  if (/taking longer than the live window/i.test(message)) return "timeout";
+  if (/^chat failed with status 5/i.test(message)) return "provider_error";
+  if (/^chat failed with status/i.test(message)) return "startup";
+  return "connection";
+}
+
 export function failureCopy(kind: string): { title: string; body: string } {
   return (
     FAILURE_COPY[kind] ?? {
-      title: "Something went wrong",
+      title: "The analysis failed",
       body: "Dime hit an unexpected problem. Try again in a moment.",
     }
   );

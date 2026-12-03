@@ -15,6 +15,21 @@ description: Fit, validate, and interpret NBA statistical estimates, including R
 
 - Fit the prior only on the specified reference cohort, then score the target cohort. Supply one row per eligible player with positive attempts and makes between zero and attempts, using the same shot population for both counts. `mu` comes from the same reference rows as the variance. For an attempt-weighted method of moments, run this helper:
 
+```python
+def eb_beta_binomial_mom(rows):
+    # rows: list of (attempts, makes) for the reference cohort, one row per player
+    k = len(rows)
+    S = sum(n for n, _ in rows)
+    mu = sum(x for _, x in rows) / S
+    v = sum(n * (x / n - mu) ** 2 for n, x in rows) / S
+    noise = k * mu * (1 - mu) / S
+    tau2 = v - noise
+    M = mu * (1 - mu) / tau2 - 1
+    return mu, M
+```
+
+The noise subtraction is not optional: the observed attempt-weighted variance of shooting proportions includes binomial sampling noise `mu(1-mu)/n_i` per player, which under the same attempt weighting sums to `k * mu * (1 - mu) / S`. Without subtracting it, `M` comes out roughly half its true value and every player is over-shrunk toward the mean. Reference check on 2024-25 NBA 3P% (high-volume cohort FG3A >= 100): `mu = 0.3652`, `M = 348.57`. The naive variance-only solve gives 159 — if your M is near 159 on that cohort, the noise term was dropped. Shrunk rate per player: `(makes + M * mu) / (attempts + M)`.
+
 In closed-form matrix notation:
 $$\hat{\beta} = (X^T W X + \lambda I)^{-1} X^T W Y$$
 
@@ -31,12 +46,14 @@ $$\hat{\beta} = (X^T W X + \Lambda)^{-1} (X^T W Y + \Lambda \mu_0)$$
 where $\Lambda$ is a diagonal regularization matrix reflecting uncertainty in prior estimates.
 
 ### Querying Stint & RAPM Tables
+`silver_rapm` carries one row per player-season: `player_id`, `name`, `rapm`, `possessions`, `_season` — there are no `player_name`, `season`, `orapm`, `drapm` or `war` columns; total RAPM is the single `rapm` field.
 ```sql
-SELECT player_id, player_name, season, orapm, drapm, rapm, possessions
+SELECT player_id, name, rapm, possessions
 FROM silver_rapm
-WHERE season = '2025-26' AND possessions >= 1000
+WHERE _season = '2025-26' AND possessions >= 1000
 ORDER BY rapm DESC;
 ```
+Join to names/teams through `silver_player_season` (`player_id`) — not through `name`, whose spelling varies across feeds.
 
 ---
 
@@ -78,9 +95,9 @@ When a question asks for an empirical-Bayes estimate rather than a hand-picked p
 
 1. Restrict the reference pool to high-volume shooters (e.g. `FG3A >= 100`, optionally joined to `silver_player_season` with `GP >= 20`) so MLE noise doesn't dominate the variance estimate.
 2. Pooled mean: $\mu = \frac{\sum \text{FG3M}}{\sum \text{FG3A}}$ over that pool.
-3. Attempt-weighted sample variance $s^2 = \frac{\sum n_i (p_i - \mu)^2}{\sum n_i}$ with $\bar n$ the mean attempts; then
-$$M = \frac{\mu(1-\mu) - s^2}{s^2 - \mu(1-\mu)/\bar n}$$
-A negative numerator means the pool has less spread than binomial noise — fall back to the fixed prior above.
+3. Attempt-weighted sample variance $s^2 = \frac{\sum n_i (p_i - \mu)^2}{\sum n_i}$; subtract the binomial sampling noise $\frac{\mu(1-\mu)}{\bar n}$ (with $\bar n$ the mean attempts) to get the true between-player variance $\tau^2 = s^2 - \mu(1-\mu)/\bar n$; then
+$$M = \frac{\mu(1-\mu)}{\tau^2} - 1$$
+A negative `tau^2` means the pool has less spread than binomial noise — fall back to the fixed prior above.
 4. Shrink each player on the full qualifying cohort ($\text{FG3A} \ge 40$): $\hat\theta = \frac{\text{FG3M} + M\mu}{\text{FG3A} + M}$. Report the shift, not just the shrunk value — the biggest movers are the low-volume players, and stating who moved most carries more meaning than a re-sorted leaderboard.
 
 ---
@@ -89,7 +106,7 @@ A negative numerator means the pool has less spread than binomial noise — fall
 
 When presenting modeling results:
 - **ORAPM vs DRAPM**: Use `scatter` with `xMid: 0`, `yMid: 0`, `xLabel: "Offensive RAPM"`, `yLabel: "Defensive RAPM"`. Points in the upper-right quadrant represent two-way positive impact.
-- **Player Rankings**: Use `table` with numeric alignment and source anchors linking to the specific queried rows.
+- **Player Rankings**: Use `table` with numeric alignment, and use answer-block source anchors linking to the specific queried rows.
 - **Trend Progression**: Use `chart` with `unit` (e.g. `"Net Rtg"`, `"PPG"`) and `xLabels` to plot rolling metrics or multi-season arcs.
 
 ---
@@ -102,10 +119,12 @@ The analyst agent has direct access to the `run_python` tool equipped with prelo
 - `np`: NumPy for vectorized modeling and resampling.
 - `math` and `statistics`: Standard library mathematical algorithms.
 
+By default every `run_python` call runs in a fresh namespace — variables, frames, and fitted objects do not persist between calls unless the host enables `DIME_PY_PERSIST_NS`. Without persistence, a call that re-reads `silver_hist_possessions` or another large table repays that full scan each time, so splitting load → aggregate → fit across calls multiplies the I/O cost by the number of calls and can exhaust the run budget. Keep the whole pipeline inside one call: run a `con.execute` GROUP BY that reduces raw rows to the modeling grain (stints, player-games, team-splits), convert that small frame to polars/NumPy, then fit. For RAPM-style fits, aggregate possessions to stint rows (GROUP BY lineup/off-def player set) before building the sparse design — the solve is over ~thousands of stints, not millions of possessions.
+
 ### Warehouse Grain for Shot-Row Modeling
 
 - `silver_hist_shots` carries `person_id` and a display `player_name` (full names like "Michael Porter Jr."). Group by `person_id`, never `player_name` — names are not stable keys across feeds — and when naming a player in the answer, use the exact `player_name` value the warehouse returns rather than a shortened surname form.
-- `silver_player_season` holds only the latest season. For earlier seasons join `silver_hist_player_seasons` on `player_id`; its counting stats are per-game, so cohort thresholds like `FG3A >= 40` come from `COUNT(*)` over shot rows, not the season row.
+- `silver_player_season` covers current/recent seasons rather than full history, with one row per `PLAYER_ID` + `_season`. For earlier seasons join `silver_hist_player_seasons` on `player_id`; its counting stats are per-game, so cohort thresholds like `FG3A >= 40` come from `COUNT(*)` over shot rows, not the season row.
 
 ### Example: Fitting Bayesian Shrinkage Over Warehouse Rows
 ```python
@@ -170,9 +189,51 @@ The output can then be directly cited in `submit_answer` and visualized in a `ta
 
 Shots within a game are correlated, so resample the **game cluster**, not the shot row, when the statistic involves shot outcomes from `silver_hist_shots`.
 
-1. Aggregate each cluster first (per `game_id`: corner-3 makes/attempts, arc-3 makes/attempts, or whatever the statistic needs — corner 3s are `ABS(x_legacy) >= 220 AND y_legacy <= 92.5`).
+1. Aggregate each cluster first (per `game_id`: corner-3 makes/attempts, arc-3 makes/attempts, or whatever the statistic needs — corner 3s are `shot_value = 3 AND ABS(x_legacy) >= 220 AND y_legacy <= 92.5`).
 2. Pick a seed and a generator and say which you used: the legacy `np.random.seed(seed)` stream and `np.random.default_rng(seed)` produce different draws, so the two are not interchangeable when someone re-runs your numbers.
 3. For each of `B` resamples (1000 is conventional), sum the resampled cluster aggregates and compute the statistic on the pooled totals (e.g. `1.5 * corner_3pm/corner_3pa - 1.5 * arc_3pm/arc_3pa`).
 4. Report `std(ddof=1)` as the standard error and `np.percentile(stats, [2.5, 97.5])` as the 95% CI.
 
 State the cluster unit, the seed, the generator, and `B` alongside the estimate so the number is reproducible.
+
+---
+
+## 7. Correlation, Simple Regression, and Honest Null Results
+
+For "does X relate to Y" and "how tightly does X explain Y" asks:
+
+1. Compute the coefficient in SQL with `CORR(x, y)` over a qualified cohort — apply minute/game/possession floors in the WHERE clause, never after. Report the coefficient to three decimals with the pool size.
+2. A near-zero coefficient is a valid answer, not a failed analysis. When the data contradicts the classic claim (e.g. high-usage scorers are not less efficient — the usage/efficiency correlation across qualified player-seasons is near zero), report the measured coefficient and interpret the null. Never force the expected sign.
+3. Distinguish correlation from the causal claim explicitly: a null correlation does not prove volume is free, and a strong one does not prove direction.
+
+For simple linear fits (`y ~ x` over a small cohort such as 30 team-seasons):
+
+```python
+import statistics
+xs = [float(r[0]) for r in rows]
+ys = [float(r[1]) for r in rows]
+mx, my = statistics.mean(xs), statistics.mean(ys)
+slope = sum((x-mx)*(y-my) for x, y in zip(xs, ys)) / sum((x-mx)**2 for x in xs)
+intercept = my - slope*mx
+residuals = sorted(((name, y - (slope*x + intercept)) for name, x, y in rows), key=lambda t: t[1])
+out = {"slope": slope, "intercept": intercept, "largest_positive": residuals[-1], "largest_negative": residuals[0]}
+```
+
+Interpret residuals as outperformance/underperformance relative to the fitted line — they reflect luck, clutch performance, noise, and roster context, not proof of coaching or chemistry. Say what would change the interpretation.
+
+## 8. Aging Curves and Cohort Profiles
+
+For "how does production change with age / experience" asks, `silver_hist_player_seasons` is per-player-season rate stats (`pts`, `min`, `usg_pct`, `ts_pct`) keyed by integer end-year `season`:
+
+```sql
+SELECT CAST(age AS INT) AS a, COUNT(*) AS n, ROUND(AVG(pts), 2) AS avg_pts
+FROM silver_hist_player_seasons
+WHERE season >= 2015 AND min >= 20 AND gp >= 41
+GROUP BY a HAVING COUNT(*) >= 30
+ORDER BY a
+```
+
+1. Use rate-stat floors (`min >= 20` per game, `gp >= 41`) so the curve is not distorted by injury fill-ins, and require a minimum pool size per age bucket (`HAVING COUNT(*) >= 30`) so thin ages at the tails don't dominate.
+2. Pool several seasons (10 is standard) — a single season's curve is noise plus roster churn.
+3. `usg_pct` is a fraction (0.25 means 25%) in the sportsdataverse-backed rows used by this `season >= 2015` recipe.
+4. Report the peak age, the level at the peak, and the slope on both sides — then connect the shape to the decision (contract length, development timeline). Do not read individual player trajectories off a league-average curve.

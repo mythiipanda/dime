@@ -86,7 +86,7 @@ def parse_args(argv=None):
         description="Refresh the staged data pack when the warehouse moves. Compares the warehouse file against the staged pack and rebuilds the pack on drift. Never publishes.",
         epilog="Stdout is always one JSON verdict with keys drift, tables_changed, pack_path, sha256, fingerprint, pack, released_at. Drift is true when table names, row counts, or file bytes differ. Pack_path and sha256 are set only when a new pack is staged. Fingerprint holds warehouse and pack fingerprints with size, sample digest, and per-table counts.",
     )
-    parser.add_argument("--warehouse", default=str(CANONICAL_WAREHOUSE),
+    parser.add_argument("--warehouse", default=os.environ.get("DIME_WAREHOUSE") or str(CANONICAL_WAREHOUSE),
                         help="Warehouse file to compare from. Opens read only.")
     parser.add_argument("--pack-path", default=None,
                         help="Baseline pack zip to compare against. Defaults to the newest dime_data zip in the stage dir.")

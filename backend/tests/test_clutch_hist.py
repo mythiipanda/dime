@@ -16,7 +16,7 @@ def _clutch_rows(season, seconds, margin, season_type):
             " person_id, player_name, location, score_home, score_away,"
             " action_type, sub_type, description, shot_value, shot_result,"
             " is_field_goal FROM silver_hist_pbp"
-            " WHERE _season = ? AND period >= 4 ORDER BY game_id, action_number",
+            " WHERE _season = ? AND period >= 4 ORDER BY game_id, rowid",
             [season],
         ).fetchall()
     finally:
@@ -62,18 +62,14 @@ def _fold(rows, seconds, margin, prefixes):
         except (TypeError, ValueError):
             lead_away = None
         cur = lead.get(gid)
-        if lead_home is not None and lead_away is not None:
-            cur = (lead_home, lead_away)
-            lead[gid] = cur
-        if cur is None:
-            continue
         left = _parse_clock(r[2])
-        if left is None:
-            continue
-        sec = left if int(r[3]) > 4 else left
-        gap = abs(cur[0] - cur[1])
-        if sec <= seconds and gap <= margin:
-            final.setdefault(gid, []).append(r)
+        if cur is not None and left is not None:
+            sec = left if int(r[3]) > 4 else left
+            gap = abs(cur[0] - cur[1])
+            if sec <= seconds and gap <= margin:
+                final.setdefault(gid, []).append(r)
+        if lead_home is not None and lead_away is not None:
+            lead[gid] = (lead_home, lead_away)
     return final, home_of
 
 def test_hist_player_clutch_matches_independent_fold():
@@ -140,7 +136,7 @@ def test_pre_pbp_season_returns_honest_gap():
          "clutch_seconds": 300, "clutch_margin": 5,
          "season_type": "regular"})
     assert out["ok"] is False
-    assert "2020-21" in out["error"] and "2024-25" in out["error"]
+    assert "2021-22" in out["error"] and "2024-25" in out["error"]
 
 def test_current_season_reads_silver_clutch():
     out = get_clutch.invoke({"scope": "player", "season": "2025-26"})

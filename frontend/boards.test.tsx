@@ -73,7 +73,7 @@ test("blank boards do not seed or fill and Ask only receives a prefill prompt", 
   const m = await mount();
   try {
     await click(button(m.host, "Blank board"));
-    assert.ok(m.host.textContent?.includes("Make room for a better decision"));
+    assert.ok(m.host.textContent?.includes("Add players to start the board"));
     assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path)).length, 0);
     await click(button(m.host, "Ask Dime about this board"));
     assert.equal(asks.length, 1); assert.match(asks[0], /Blank board/);
@@ -163,7 +163,7 @@ test("Boards URL opens in the shell and Ask restores a prefill without auto-send
     await act(async () => m.root.render(<DimeShell />));
     assert.ok(m.host.querySelector('table[aria-label="Scoring guards"]'));
     await click(button(m.host, "Ask Dime about this board"));
-    assert.equal(m.dom.window.location.search.includes("tab=chat"), true);
+    assert.equal(m.dom.window.location.pathname, "/ask");
     const composer = m.host.querySelector("textarea")!;
     assert.match(composer.value, /Scoring guards/);
     assert.match(composer.value, /Stephen Curry/);
@@ -199,7 +199,7 @@ for (const nullReason of [undefined, "no_metric_row"]) {
       assert.match(m.host.querySelector('[role="alert"]')!.textContent!, /Metric catalog unavailable/);
       const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label^="Source: Stephen Curry · Points"]')!;
       assert.ok(trigger);
-      assert.equal(trigger.textContent, nullReason ? "—" : "25.5");
+      assert.equal(trigger.textContent, nullReason ? "-" : "25.5");
       assert.doesNotMatch(m.host.querySelector("tbody")!.textContent!, /Not filled/);
       await click(trigger);
       const evidence = m.dom.window.document.querySelector('[role="dialog"]')!;

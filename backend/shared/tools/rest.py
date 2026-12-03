@@ -7,6 +7,7 @@ import duckdb
 from langchain_core.tools import tool
 
 from ._core import clamp_season, resolve_season, team_error_message
+from .league._helpers import _warehouse_tables
 
 _REST_NOTE = (
     "Rest = calendar days since the team's previous game minus 1; "
@@ -190,7 +191,7 @@ def _load_scoreboard(
 
     con = _store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_scoreboard" not in tables:
             return [], {"null_score": 0, "unknown_game_type": 0,
                         "unparseable_date": 0}, \
@@ -225,11 +226,11 @@ def _game_row(g: TeamGame) -> dict[str, Any]:
 def get_rest_advantage(team: str = "league", season: str | None = None,
                        season_type: str = "all", date: str = "",
                        opponent: str = "") -> dict[str, Any]:
-    season = resolve_season(season, "silver_scoreboard")
-    season = clamp_season(season)
     args, err = _rest_args(team, season_type, date, opponent)
     if err is not None:
         return {"tool": "get_rest_advantage", "ok": False, "error": err}
+    season = resolve_season(season, "silver_scoreboard")
+    season = clamp_season(season, table="silver_scoreboard")
     want_all, st, date_str, opp_raw, day, abbr, opp_abbr = args
     try:
         rows, dropped, error = _load_scoreboard(season)
@@ -349,12 +350,12 @@ def _preview_result(games, by_team, abbr, opp_abbr, day,
     if not own_prior:
         return {"tool": "get_rest_advantage", "ok": False,
                 "error": f"no completed games for {abbr} before "
-                         f"{date_str} — cannot establish a rest "
+                         f"{date_str}; cannot establish a rest "
                          "baseline"}
     if not opp_prior:
         return {"tool": "get_rest_advantage", "ok": False,
                 "error": f"no completed games for {opp_abbr} before "
-                         f"{date_str} — cannot establish a rest "
+                         f"{date_str}; cannot establish a rest "
                          "baseline"}
     last_own = own_prior[-1]
     last_opp = opp_prior[-1]

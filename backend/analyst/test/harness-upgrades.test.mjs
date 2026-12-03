@@ -452,7 +452,7 @@ test("normalizeLoopArgs canonicalizes season years to YYYY-YY", () => {
   );
 });
 
-test("canonicalArgsKey normalizes nested key order and wrapBridgeTools short-circuits 3rd identical call", async () => {
+test("canonicalArgsKey normalizes nested key order and wrapBridgeTools short-circuits repeated identical calls", async () => {
   assert.equal(
     canonicalArgsKey({ b: 2, a: { z: true, y: [1, { d: 4, c: 3 }] } }),
     canonicalArgsKey({ a: { y: [1, { c: 3, d: 4 }], z: true }, b: 2 })
@@ -589,16 +589,18 @@ test("canonicalArgsKey normalizes nested key order and wrapBridgeTools short-cir
     })) {
       events.push(event);
     }
-    assert.equal(execCount, 2);
+    assert.equal(execCount, 1);
     const toolResults = events.filter((e) => e.type === "tool_result");
     assert.equal(toolResults.length, 3);
     assert.equal(toolResults[0].status, "ok");
     assert.equal(toolResults[1].status, "ok");
-    assert.equal(toolResults[2].status, "ok");
-    assert.match(toolResults[2].result, /reused result of src-exec-2/);
+    assert.equal(toolResults[2].status, "fail");
+    assert.match(toolResults[1].result, /reused result of src-exec-1/);
+    assert.match(toolResults[2].error, /^This exact call already ran/);
+    assert.ok(!/STOP re-issuing|submit_answer|src-exec-1/.test(toolResults[2].error), "SSE error carries user copy, not model instructions or internal refs");
 
     const loopSource = events.find(
-      (e) => e.type === "source" && e.record.ref === "loop_3_sql_exec"
+      (e) => e.type === "source" && /^loop_\d+_sql_exec$/.test(e.record.ref)
     );
     assert.equal(
       loopSource,
@@ -609,6 +611,114 @@ test("canonicalArgsKey normalizes nested key order and wrapBridgeTools short-cir
       events.find((e) => e.type === "answer")?.text,
       "Recovered after loop warning."
     );
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("sql_exec cosmetic rewrites share one loop key and six interceptions fire the storm steer", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-dupe-storm-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  let execCount = 0;
+  let turn = 0;
+  const runtime = await makeFixtureRuntime(agentDir, (model) => {
+    turn++;
+    if (turn === 1) {
+      const pairs = [
+        ["SELECT 1", "  select   1 ;\n"],
+        ["SELECT 2", "SELECT  2-- trailing\n"],
+        ["SELECT 3", "\n\nselect 3  "],
+        ["SELECT 4", "SELECT 4;"],
+        ["SELECT 5", "select      5"],
+        ["SELECT 6", "SELECT 6 /* c */"],
+      ];
+      const calls = pairs
+        .flatMap((pair, i) => pair.map((sql, j) => `await tools.sql_exec({ sql: ${JSON.stringify(sql)} })`))
+        .join(";\n");
+      const code = `${calls}; return { done: true };`;
+      const msg = {
+        role: "assistant",
+        api: model.api,
+        provider: model.provider,
+        model: model.id,
+        content: [{ type: "toolCall", id: "call-storm", name: "codemode", arguments: { code } }],
+        stopReason: "toolUse",
+        timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "toolUse", message: msg });
+      stream.end();
+      return stream;
+    }
+    const msg = {
+      role: "assistant",
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      content: [{ type: "text", text: "done" }],
+      stopReason: "stop",
+      timestamp: Date.now(),
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheWrite: 0, total: 0 } },
+    };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: "stop", message: msg });
+    stream.end();
+    return stream;
+  });
+
+  const resultsMap = new Map();
+  const mockBridge = {
+    tools: [
+      {
+        name: "sql_exec",
+        label: "sql_exec",
+        description: "Run SQL",
+        parameters: Type.Object({ sql: Type.String() }),
+        async execute(callId) {
+          execCount++;
+          const ref = `src-exec-${execCount}`;
+          const payload = { rows: [{ val: 1 }] };
+          const record = {
+            ref,
+            callId,
+            tool: "sql_exec",
+            response: { content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent: payload, isError: false },
+          };
+          resultsMap.set(ref, record);
+          return { content: [], details: undefined, structuredContent: { ref, tool: "sql_exec", result: payload, isError: false }, isError: false };
+        },
+      },
+    ],
+    results: resultsMap,
+    pid: 1003,
+    close: async () => {},
+  };
+
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  try {
+    const events = [];
+    for await (const event of pi.stream({
+      q: "storm test",
+      history: [],
+      model: "fixture:fixture",
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd, env: {} },
+    })) {
+      events.push(event);
+    }
+    assert.equal(execCount, 6, "cosmetic rewrites must not execute — only the first of each pair runs");
+    const storm = events.find((e) => e.type === "tool_result" && e.name === "dupe_storm_steer");
+    assert.ok(storm, "dupe_storm_steer emitted once the run crosses six interceptions");
+    const stormCalls = events.filter((e) => e.type === "tool_call" && e.name === "dupe_storm_steer");
+    assert.equal(stormCalls.length, 1, "storm steer is one-shot");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -756,14 +866,15 @@ test("wrapBridgeTools terminates the run on the 4th blocked repeat of a failing 
     })) {
       events.push(event);
     }
-    assert.equal(execCount, 2);
+    assert.equal(execCount, 1);
     const toolResults = events.filter((e) => e.type === "tool_result" && e.name === "sql_exec");
-    assert.equal(toolResults.length, 6);
+    assert.equal(toolResults.length, 5);
     for (const result of toolResults)
       assert.equal(result.status, "fail");
-    assert.match(toolResults[5].error, /Run stopped: sql_exec called 6 times/);
+    assert.match(toolResults[4].error, /^Run stopped: /);
+    assert.ok(!/called 5 times|re-issuing|submit_answer/.test(toolResults[4].error), "SSE error carries user copy, not model instructions");
     const pivotSource = events.find(
-      (e) => e.type === "source" && e.record.ref === "loop_3_sql_exec"
+      (e) => e.type === "source" && e.record.ref === "loop_2_sql_exec"
     );
     assert.ok(pivotSource, "failing repeats should emit a pivot source record");
     const pivotPayload = pivotSource.record.response.structuredContent;
@@ -771,7 +882,7 @@ test("wrapBridgeTools terminates the run on the 4th blocked repeat of a failing 
     assert.equal(pivotPayload.last_error, "warehouse unavailable");
     assert.match(pivotPayload.error, /keeps failing.*do not retry/);
     const stopSource = events.find(
-      (e) => e.type === "source" && e.record.ref === "loop_stop_6_sql_exec"
+      (e) => e.type === "source" && e.record.ref === "loop_stop_5_sql_exec"
     );
     assert.ok(stopSource, "loop-stop source record should be emitted");
     assert.equal(stopSource.record.response.structuredContent.loop_terminated, true);
@@ -779,8 +890,8 @@ test("wrapBridgeTools terminates the run on the 4th blocked repeat of a failing 
     const failure = events.find((e) => e.type === "failure");
     assert.ok(failure, "run should terminate with a failure event");
     assert.equal(failure.kind, "loop_stop");
-    assert.match(failure.message, /Run stopped: sql_exec called 6 times/);
-    assert.equal(turn, 6, "model should not get another turn after the loop stop");
+    assert.match(failure.message, /Run stopped: sql_exec called 5 times/);
+    assert.equal(turn, 5, "model should not get another turn after the loop stop");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -1018,6 +1129,92 @@ test("repeated identical tool errors carry a data-limitation hint", async () => 
     const transcript = seenContexts.map((context) => context.messages.map((message) => messageText(message.content)).join("\n")).join("\n");
     assert.match(transcript, /repeated_error"?\s*:\s*"Same error as 1 earlier get_trade_check call/);
     assert.match(transcript, /recovery_hint"?\s*:\s*"Treat as a data limitation/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("repeated sql_exec binder errors keep table_schema and schema-directed recovery", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-binder-repeat-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  let turn = 0;
+  const runtime = await makeFixtureRuntime(agentDir, (model, context) => {
+    turn++;
+    const content = turn <= 2
+      ? [{ type: "toolCall", id: `call-binder-${turn}`, name: "codemode", arguments: { code: turn === 1
+          ? `return await tools.sql_exec({ sql: "SELECT PLAYER_NAME, CAP_HOLD_EST FROM silver_salaries LIMIT 5" });`
+          : `return await tools.sql_exec({ sql: "SELECT PLAYER_NAME, CAP_HOLD_ESTIMATE FROM silver_salaries LIMIT 5" });` } }]
+      : [{ type: "text", text: "Done." }];
+    const msg = {
+      role: "assistant",
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      content,
+      stopReason: turn <= 2 ? "toolUse" : "stop",
+      timestamp: Date.now(),
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: msg.stopReason, message: msg });
+    stream.end();
+    return stream;
+  });
+
+  const resultsMap = new Map();
+  let execCount = 0;
+  const mockBridge = {
+    tools: [{
+      name: "sql_exec",
+      label: "sql_exec",
+      description: "Run SQL",
+      parameters: Type.Object({ sql: Type.String(), params: Type.Optional(Type.Record(Type.String(), Type.Unknown())) }),
+      async execute(callId) {
+        execCount++;
+        const ref = `src-binder-${execCount}`;
+        const payload = {
+          ok: false,
+          error: 'Binder Error: Referenced column "CAP_HOLD_EST" not found in silver_salaries',
+          recovery_hint: "table_schema below carries every column of the mentioned tables with types — correct the query against it directly",
+          table_schema: { silver_salaries: { columns: { PLAYER_NAME: "VARCHAR", SALARY: "BIGINT (usd_dollars)" } } },
+        };
+        const record = { ref, callId, tool: "sql_exec", response: { content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent: payload, isError: true } };
+        resultsMap.set(ref, record);
+        return { content: [{ type: "text", text: JSON.stringify(payload) }], details: undefined, structuredContent: { ref, tool: "sql_exec", result: payload, isError: true }, isError: true };
+      },
+    }],
+    results: resultsMap,
+    pid: 1007,
+    close: async () => {},
+  };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  try {
+    const events = [];
+    for await (const event of pi.stream({
+      q: "Retry a binder error",
+      history: [],
+      model: "fixture:fixture",
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd, env: {} },
+    })) events.push(event);
+    assert.equal(execCount, 2);
+    const payloads = events
+      .filter((e) => e.type === "source" && e.record?.tool === "sql_exec")
+      .map((e) => e.record.response?.structuredContent);
+    assert.equal(payloads.length, 2);
+    for (const payload of payloads)
+      assert.ok(payload.table_schema?.silver_salaries, "table_schema survives every binder failure — correction material is re-inlined, never one-shot-deleted");
+    for (const payload of payloads)
+      assert.notEqual(payload.recovery_hint, "Treat as a data limitation: note the gap and move to the next sub-question instead of retrying.", "syntax-class errors never receive the data-limitation overwrite");
+    assert.match(String(payloads[1].recovery_hint), /correct the query against it directly/, "schema-directed recovery hint survives repeat failures");
+    assert.match(String(payloads[1].repeated_error ?? ""), /Same error as 1 earlier/, "repeat annotation still surfaces");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -1580,10 +1777,10 @@ test("history replays stored reasoning for thinking-as-text models", async () =>
   assert.equal(thinking.thinking, "Checked league scoring leaders.");
 });
 
-test("cerebras kimi resolves with thinking-as-text compat, not reasoning_content replay", async () => {
+test("cerebras thinking-as-text models resolve with compat, not reasoning_content replay", async () => {
   const { providerPolicy } = await import("../dist/providers.js");
   const policy = providerPolicy({ CEREBRAS_API_KEY: "test-key" });
-  const resolved = policy.resolve("cerebras:moonshotai-kimi-k3.1-pro-trial");
+  const resolved = policy.resolve("cerebras:gpt-oss-120b");
   assert.equal(resolved.compat.requiresThinkingAsText, true);
   assert.equal(resolved.compat.requiresReasoningContentOnAssistantMessages, undefined);
 });
@@ -1700,8 +1897,10 @@ test("wrapBridgeTools warns at the call ceiling then stops the run at the churn 
     assert.equal(toolResults[0].status, "ok");
     assert.equal(toolResults[1].status, "ok");
     assert.equal(toolResults[3].status, "ok");
-    assert.match(toolResults[2].error, /High tool-call count/);
-    assert.match(toolResults[4].error, /Run stopped: 5 tool calls.*churn ceiling/);
+    assert.match(toolResults[2].error, /^Paused: this run reached its data-pull limit/);
+    assert.ok(!/submit_answer|High tool-call count/.test(toolResults[2].error), "SSE error carries user copy, not model instructions");
+    assert.match(toolResults[4].error, /^Run stopped: too many data pulls without converging/);
+    assert.ok(!/churn ceiling|submit_answer|tool calls/.test(toolResults[4].error), "SSE error carries user copy, not model instructions");
     const warnSource = events.find(
       (e) => e.type === "source" && e.record.ref === "call_ceiling_3_sql_exec"
     );
@@ -1864,6 +2063,67 @@ test("verify_answer_numbers flags artifact asks answered with zero artifacts", a
     "Who led MEM in scoring in 2021-22?",
   );
   assert.equal(noArtifactAsk.no_artifacts_on_artifact_ask.length, 0);
+});
+
+test("verify_answer_numbers skips stipulated echoes but flags coincidental hallucinations", async () => {
+  const { auditAnswerNumbers } = await import("../dist/verify-answer.js");
+  const sources = [makePayloadSourceRecord("src-1", { rows: [{ player: "Example Player", salary: 5000000 }] })];
+  const question = "Using the stipulated apron of $207800000 and matching band outgoing <= $7250000 permitting the 200% rule, evaluate the trade.";
+  const restated = auditAnswerNumbers(
+    {
+      blocks: [{ text: "The stipulated apron is $207,800,000 and the matching band for outgoing <= $7,250,000 permits the 200% rule as the question stipulated." }],
+      artifacts: [{ kind: "table", title: "T", columns: [{ key: "salary", label: "S", numeric: true }], rows: [{ salary: 5000000 }] }],
+    },
+    sources,
+    question,
+  );
+  const restatedFlags = JSON.stringify(restated.unsupported_claims) + JSON.stringify(restated.missing_in_artifacts);
+  assert.ok(!restatedFlags.includes("207,800,000") && !restatedFlags.includes("7,250,000"), "stipulated restatement should pass unaudited");
+
+  const hallucinated = auditAnswerNumbers(
+    {
+      blocks: [{ text: "His extension salary reaches $207,800,000 over the lifetime of the deal." }],
+      artifacts: [{ kind: "table", title: "T", columns: [{ key: "salary", label: "S", numeric: true }], rows: [{ salary: 5000000 }] }],
+    },
+    sources,
+    question,
+  );
+  assert.ok(JSON.stringify(hallucinated.unsupported_claims).includes("207,800,000"), "coincidental hallucination without rule context must still flag");
+});
+
+test("verify_answer_numbers accepts inline JSON chart specs as artifact coverage", async () => {
+  const { auditAnswerNumbers } = await import("../dist/verify-answer.js");
+  const sources = [makePayloadSourceRecord("src-1", { rows: [{ season: "2024-25", net_rating: 3.8 }] })];
+  const question = 'Produce a structured multi-line trend-chart payload (JSON spec or tool artifact with "kind": "line") plotting ratings per season.';
+  const inlineLine = auditAnswerNumbers(
+    {
+      blocks: [{
+        text: 'Denver peaked in 2023-24.\n```json\n{"kind": "line", "title": "Nuggets ratings", "xLabels": ["2023-24", "2024-25"], "series": [{"name": "net rating", "values": [3.8, 3.8]}]}\n```',
+      }],
+    },
+    sources,
+    question,
+  );
+  assert.equal(inlineLine.no_artifacts_on_artifact_ask.length, 0);
+
+  const barQuestion = 'Produce a structured bar-chart payload (JSON spec or tool artifact with "kind": "bar") of the top 10 scorers.';
+  const inlineBar = auditAnswerNumbers(
+    {
+      blocks: [{
+        text: 'SGA leads at 32.7.\n```json\n{"kind": "bar", "title": "Top scorers", "xLabels": ["SGA"], "series": [{"name": "ppg", "values": [32.7]}]}\n```',
+      }],
+    },
+    sources,
+    barQuestion,
+  );
+  assert.equal(inlineBar.no_artifacts_on_artifact_ask.length, 0);
+
+  const noSpec = auditAnswerNumbers(
+    { blocks: [{ text: "Denver peaked in 2023-24." }] },
+    sources,
+    question,
+  );
+  assert.ok(noSpec.no_artifacts_on_artifact_ask.length > 0);
 });
 
 test("verify_answer_numbers flags required stat terms absent from prose and payloads", async () => {
@@ -2070,7 +2330,7 @@ test("wrapBridgeTools appends a pool fan-out hint on the 3rd distinct player of 
     })) {
       events.push(event);
     }
-    assert.equal(execCount, 5);
+    assert.equal(execCount, 4);
     const steers = events.filter((e) => e.type === "tool_result" && e.name === "pool_fanout_steer");
     assert.equal(steers.length, 1, "steer fires once per tool");
     const zoneCall = events.find((e) => e.type === "tool_call" && e.name === "pool_fanout_steer");
@@ -2174,7 +2434,7 @@ test("wrapBridgeTools appends a pool fan-out hint on the 3rd distinct team for l
     })) {
       events.push(event);
     }
-    assert.equal(execCount, 5);
+    assert.equal(execCount, 4);
     const steers = events.filter((e) => e.type === "tool_result" && e.name === "pool_fanout_steer");
     assert.equal(steers.length, 1, "steer fires once per tool");
     const steerCall = events.find((e) => e.type === "tool_call" && e.name === "pool_fanout_steer");
@@ -2337,7 +2597,7 @@ test("cap-ask web_search gets one warehouse steer, never blocks the call", async
   }
 });
 
-test("cap-ask does not steer web calls on non-cap questions", async () => {
+test("warehouse steer does not fire on web calls for non-data questions", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "dime-cap-steer-off-"));
   const agentDir = join(cwd, "agent");
   await mkdir(agentDir, { recursive: true });
@@ -2383,10 +2643,65 @@ test("cap-ask does not steer web calls on non-cap questions", async () => {
   });
   try {
     const events = [];
-    for await (const event of pi.stream({ q: "What did the coach say about the rotation?", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd, env: {} } }))
+    for await (const event of pi.stream({ q: "What did the coach say after the game?", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd, env: {} } }))
       events.push(event);
     assert.equal(execCount, 1);
-    assert.equal(events.filter((e) => e.name === "cap_warehouse_steer").length, 0, "no steer on non-cap asks");
+    assert.equal(events.filter((e) => e.name === "cap_warehouse_steer").length, 0, "no steer on non-data asks");
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("warehouse steer fires on web calls for stat data asks", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-data-steer-on-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  let execCount = 0;
+  let turn = 0;
+  const runtime = await makeFixtureRuntime(agentDir, (model) => {
+    turn++;
+    const msg = turn === 1
+      ? {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "toolCall", id: "call-web", name: "codemode", arguments: { code: 'await tools.web_search({ q: "nba news" })' } }],
+        stopReason: "toolUse", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      }
+      : {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: msg.stopReason === "toolUse" ? "toolUse" : "stop", message: msg });
+    stream.end();
+    return stream;
+  });
+
+  const resultsMap = new Map();
+  const webTool = {
+    name: "web_search", label: "web_search", description: "search the web",
+    parameters: Type.Object({ q: Type.String() }),
+    async execute(callId) {
+      execCount++;
+      const ref = `src-web-${execCount}`;
+      const payload = { rows: [{ title: "hit" }] };
+      resultsMap.set(ref, { ref, callId, tool: "web_search", response: { content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent: payload, isError: false } });
+      return { content: [], details: undefined, structuredContent: { ref, tool: "web_search", result: payload, isError: false }, isError: false };
+    },
+  };
+  const mockBridge = { tools: [webTool], results: resultsMap, pid: 1006, close: async () => {} };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+  try {
+    const events = [];
+    for await (const event of pi.stream({ q: "How many points per game did Wembanyama average this season?", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd, env: {} } }))
+      events.push(event);
+    assert.equal(execCount, 1);
+    assert.equal(events.filter((e) => e.type === "tool_result" && e.name === "cap_warehouse_steer").length, 1, "steer fires once per run on data asks");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -2841,7 +3156,11 @@ test("guard chain does not steer or stop same-team lineup volume (dab-v1-189 con
     })) {
       events.push(event);
     }
-    assert.equal(execCount, N);
+    assert.equal(execCount, 7, "first seven calls execute; the eighth is fan-out blocked before execution");
+    assert.ok(
+      events.some((e) => e.type === "tool_call" && e.name === "fanout_block"),
+      "per-turn enumeration escalates to the fan-out block (dab-v1-189's ask is fully covered by two sql_exec sweeps over silver_hist_lineups, so blocking enumeration loses nothing)"
+    );
     assert.equal(
       events.filter((e) => e.type === "tool_call" && e.name === "pool_fanout_steer").length,
       0,
@@ -2876,4 +3195,203 @@ test("generated tool manifest stays in sync with tools/manifest.json", async () 
     manifest.tools.filter((tool) => tool.guidelines).map((tool) => [tool.name, tool.guidelines])
   );
   assert.deepEqual(TOOL_PROMPT_GUIDELINES, manifestGuidelines);
+});
+
+test("composition gate: procrastinator shape — directive fires, 3 data calls pass, 4th blocked, submit lifts permanently", async () => {
+  const { createCompositionGate } = await import("../dist/pi-execution.js");
+  const gate = createCompositionGate();
+  gate.noteEvidence();
+  assert.equal(gate.fireDirective(), true);
+  assert.equal(gate.recordDataCall(), "allow");
+  assert.equal(gate.recordDataCall(), "allow");
+  assert.equal(gate.recordDataCall(), "allow");
+  assert.equal(gate.recordDataCall(), "block");
+  assert.equal(gate.recordDataCall(), "block");
+  gate.recordSubmitAttempt();
+  assert.equal(gate.recordDataCall(), "allow");
+  assert.equal(gate.lifted, true);
+});
+
+test("composition gate: control shape — early submit attempt means the gate never blocks late data work", async () => {
+  const { createCompositionGate } = await import("../dist/pi-execution.js");
+  const gate = createCompositionGate();
+  gate.noteEvidence();
+  gate.recordSubmitAttempt();
+  assert.equal(gate.fireDirective(), false);
+  for (let i = 0; i < 12; i++)
+    assert.equal(gate.recordDataCall(), "allow");
+});
+
+test("composition gate: median path — submission before the directive window keeps data tools open throughout", async () => {
+  const { createCompositionGate } = await import("../dist/pi-execution.js");
+  const gate = createCompositionGate();
+  gate.noteEvidence();
+  assert.equal(gate.recordDataCall(), "allow");
+  gate.recordSubmitAttempt();
+  assert.equal(gate.fireDirective(), false);
+  assert.equal(gate.recordDataCall(), "allow");
+});
+
+test("composition gate: zero-evidence dormancy — no row-bearing result means the directive never fires", async () => {
+  const { createCompositionGate } = await import("../dist/pi-execution.js");
+  const gate = createCompositionGate();
+  assert.equal(gate.fireDirective(), false);
+  for (let i = 0; i < 10; i++)
+    assert.equal(gate.recordDataCall(), "allow");
+  assert.equal(gate.directiveFired, false);
+});
+
+test("composition gate: directive is one-shot even if ignored", async () => {
+  const { createCompositionGate } = await import("../dist/pi-execution.js");
+  const gate = createCompositionGate();
+  gate.noteEvidence();
+  assert.equal(gate.fireDirective(), true);
+  assert.equal(gate.fireDirective(), false);
+});
+
+function makeSingleToolBridge(toolName, resultsMap, execCounter) {
+  return {
+    tools: [
+      {
+        name: toolName,
+        label: toolName,
+        description: toolName,
+        parameters: Type.Object({}),
+        async execute(callId) {
+          execCounter.n++;
+          const ref = `src-${toolName}-${execCounter.n}`;
+          const payload = { rows: [{ x: 1 }] };
+          const record = {
+            ref,
+            callId,
+            tool: toolName,
+            response: {
+              content: [{ type: "text", text: JSON.stringify(payload) }],
+              structuredContent: payload,
+              isError: false,
+            },
+          };
+          resultsMap.set(ref, record);
+          return {
+            content: [],
+            details: undefined,
+            structuredContent: { ref, tool: toolName, result: payload, isError: false },
+            isError: false,
+          };
+        },
+      },
+    ],
+    results: resultsMap,
+    pid: 1006,
+    close: async () => {},
+  };
+}
+
+function makeRepeatingRuntime(agentDir, toolName, calls) {
+  let seqIdx = 0;
+  return makeFixtureRuntime(agentDir, (model) => {
+    if (seqIdx < calls) {
+      seqIdx++;
+      const code = `return await tools.${toolName}({ season: "2024-25", slice: ${seqIdx} });`;
+      const msg = {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "toolCall", id: `rep-${seqIdx}`, name: "codemode", arguments: { code } }],
+        stopReason: "toolUse", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "toolUse", message: msg });
+      stream.end();
+      return stream;
+    }
+    const msg = {
+      role: "assistant", api: model.api, provider: model.provider, model: model.id,
+      content: [{ type: "text", text: "final answer" }],
+      stopReason: "stop", timestamp: Date.now(),
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: "stop", message: msg });
+    stream.end();
+    return stream;
+  });
+}
+
+async function driveFixture(toolName, calls) {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-replay-mech-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const runtime = await makeRepeatingRuntime(agentDir, toolName, calls);
+  const execCounter = { n: 0 };
+  const resultsMap = new Map();
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => makeSingleToolBridge(toolName, resultsMap, execCounter),
+  });
+  const events = [];
+  try {
+    for await (const event of pi.stream({
+      q: "fixture sweep question",
+      history: [],
+      model: "fixture:fixture",
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd, env: {} },
+    })) {
+      events.push(event);
+    }
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+  return { events, execCount: execCounter.n };
+}
+
+test("repeated_tool_steer actually fires on the fourth same-tool call", async () => {
+  const { events } = await driveFixture("get_tracking_profile", 5);
+  assert.ok(
+    events.some((e) => e.type === "tool_call" && e.name === "repeated_tool_steer"),
+    "repeated_tool_steer fires on a real same-tool fan-out trigger"
+  );
+});
+
+test("data_pull_synth_steer actually fires at the data-pull threshold", async () => {
+  const { events } = await driveFixture("sql_exec", 13);
+  assert.ok(
+    events.some((e) => e.type === "tool_call" && e.name === "data_pull_synth_steer"),
+    "data_pull_synth_steer fires on a real data-pull trigger"
+  );
+});
+
+test("seasonCoverageNote confirms coverage for a present season on zero rows", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_gamelogs: { seasons: { "2020-21": 2500, "2021-22": 2560, "2025-26": 200 } } } };
+  const note = seasonCoverageNote("SELECT * FROM silver_hist_gamelogs WHERE TEAM='DET' AND _season='2021-22'", inventory);
+  assert.ok(note.includes("DOES carry"), note);
+  assert.ok(note.includes("2021-22"), note);
+  assert.ok(note.includes("never substitute"), note);
+});
+
+test("seasonCoverageNote flags a genuinely absent season with the coverage span", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_gamelogs: { seasons: { "2020-21": 2500, "2021-22": 2560 } } } };
+  const note = seasonCoverageNote("SELECT * FROM silver_hist_gamelogs WHERE _season='1995-96'", inventory);
+  assert.ok(note.includes("genuinely lacks"), note);
+  assert.ok(note.includes("1995-96"), note);
+  assert.ok(note.includes("2020-21..2021-22"), note);
+});
+
+test("seasonCoverageNote converts integer season form to the label", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_player_seasons: { seasons: { "2024-25": 600 } } } };
+  const note = seasonCoverageNote("SELECT * FROM silver_hist_player_seasons WHERE season = 2025", inventory);
+  assert.ok(note.includes("DOES carry"), note);
+  assert.ok(note.includes("2024-25"), note);
+});
+
+test("seasonCoverageNote is silent without season filters or known tables", async () => {
+  const { seasonCoverageNote } = await import("../dist/pi-execution.js");
+  const inventory = { tables: { silver_hist_gamelogs: { seasons: { "2021-22": 2560 } } } };
+  assert.equal(seasonCoverageNote("SELECT * FROM silver_hist_gamelogs", inventory), undefined);
+  assert.equal(seasonCoverageNote("SELECT * FROM silver_unknown WHERE _season='2021-22'", inventory), undefined);
+  assert.equal(seasonCoverageNote("SELECT * FROM silver_hist_gamelogs WHERE _season='2021-22'", null), undefined);
 });

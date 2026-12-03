@@ -47,6 +47,7 @@ export const TOOL_NAMES = [
     "get_trade_legality",
     "get_trade_value",
     "get_draft_capital",
+    "get_pick_value",
     "get_trade_partners",
     "get_trade_targets",
     "get_value_contracts",
@@ -74,6 +75,7 @@ export const TOOL_NAMES = [
     "get_season_series",
     "get_team_game_log",
     "get_zone_deltas",
+    "get_shot_zone_leaders",
     "search_shots",
     "get_shot_chart",
     "get_stint_timeline",
@@ -176,6 +178,7 @@ export const TOOL_NAMESPACES = {
     "get_trade_legality": "cba",
     "get_trade_value": "cba",
     "get_draft_capital": "cba",
+    "get_pick_value": "cba",
     "get_trade_partners": "cba",
     "get_trade_targets": "cba",
     "get_value_contracts": "cba",
@@ -203,6 +206,7 @@ export const TOOL_NAMESPACES = {
     "get_season_series": "matchup",
     "get_team_game_log": "team",
     "get_zone_deltas": "spatial",
+    "get_shot_zone_leaders": "spatial",
     "search_shots": "spatial",
     "get_shot_chart": "spatial",
     "get_stint_timeline": "matchup",
@@ -280,7 +284,7 @@ export const TOOL_PROMPT_GUIDELINES: Partial<Record<string, string[]>> = {
         "Use for a league-wide payroll, tax, and apron-room comparison across all 30 teams, ranked by payroll. Do not use for one team's player-level ledger rows; figures are season-specific team totals, not per-game rates.",
     ],
     "get_lineup_leaders": [
-        "Use for the league-wide five-man net-rating leaderboard with the stated minutes floor. Do not use tiny-sample lineups or mixed qualification floors; values are per-48-minute net ratings.",
+        "Use for the league-wide five-man lineup leaderboard with the stated minutes floor: sort 'net' for best units, 'worst' for bottom units, 'minutes' for most-used units. Ratings are official per-100-possessions values. Do not use tiny-sample lineups or mixed qualification floors.",
     ],
     "get_contract_value": [
         "Use for production-vs-salary residuals or modeled contract value by player, team, or season. Do not treat residual sign alone as trade value or cap legality; rows are player-season estimates with declared salary units.",
@@ -301,13 +305,16 @@ export const TOOL_PROMPT_GUIDELINES: Partial<Record<string, string[]>> = {
         "Use for lineup-vs-lineup shared-minute net ratings between two teams' qualifying five-man units. Do not treat estimated shared minutes as play-clock minutes or ignore sample flags; cells are unit-pair matchup grains.",
     ],
     "get_wowy": [
-        "Use for two players' four-way with/without-you lineup splits. Do not infer individual causation from small cells; rows are lineup-state minutes and ratings per possession.",
+        "Use for two players' four-way with/without-you lineup-rating reads. Do not infer individual causation from small cells; rows are lineup-state minutes and ratings per possession on a lineup-row basis — for possession-count or net-per-100 four-way splits use silver_stints via sql_exec.",
     ],
     "get_shot_compare": [
         "Use for two players' zone-by-zone shot diet comparison. Do not fill missing cells as zeros or mix seasons; each row is a zone with both-player availability caveats.",
     ],
     "get_zone_deltas": [
         "Use for one player's zone efficiency versus pooled league FG% in percentage points. Do not use for shot volume or team context; season is end-year and small zones are excluded by min_attempts.",
+    ],
+    "get_shot_zone_leaders": [
+        "Use for any league-wide zone leaderboard or who-leads-the-league-in-a-zone ask (corner threes, above-the-break volume, rim finishing, midrange diet). Never loop per-player zone tools or hand-write coordinate math in sql_exec for these.",
     ],
     "search_shots": [
         "Use to find or aggregate warehouse shot attempts by player, team, zone, period, or clock filters. Do not use for score-aware clutch or free-throw-inclusive efficiency; results are shot-level rows or group_by leaderboards with declared time-based filters.",

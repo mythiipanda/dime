@@ -1,5 +1,6 @@
 import sys
 from typing import Any
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -73,8 +74,7 @@ def _hist_team_games(team_id: int, season: str) -> list[dict[str, Any]]:
     try:
         con = _store.connect(read_only=True)
         try:
-            tables = {r[0]
-                      for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             if "silver_hist_gamelogs" not in tables:
                 return []
             cols = {r[1] for r in con.execute(
@@ -125,7 +125,7 @@ def _team_game_window(tid: int, abbr: str, season: str,
         from ... import store as _store
         con = _store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             if playoffs:
                 if "silver_playoffs" not in tables:
                     return {}

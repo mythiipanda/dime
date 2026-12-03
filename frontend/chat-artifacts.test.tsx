@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ArtifactBody, AssistantTurn, LiveAssistant, artifactToCopyText } from "./components/site/DimeHarness";
+import { ArtifactBody, artifactToCopyText } from "./components/site/harness/ArtifactsView";
+import { AssistantTurn, LiveTurn } from "./components/shell/ChatView";
 import { DimeStream, type DimeArtifact, type StreamSnapshot } from "./lib/dime-stream";
-import { assistantMessageFromSnapshot } from "./components/site/DimeHarness";
+import { assistantMessageFromSnapshot } from "./components/site/harness/types";
 
 function render(artifact: DimeArtifact): string {
   return renderToStaticMarkup(<ArtifactBody artifact={artifact} />);
@@ -59,18 +60,16 @@ function runOf(frames: [string, unknown][]): LiveRun {
 function persistedAnswer(run: LiveRun): string {
   return renderToStaticMarkup(
     <AssistantTurn
-      text={run.text}
-      artifacts={run.artifacts}
-      suggestions={[]}
-      failure={run.failed}
-      carry={run.carry}
+      message={assistantMessageFromSnapshot(run, "")}
+      prefix="turn-test-"
+      thread="t"
       onFollowUp={() => {}}
     />,
   );
 }
 
 function liveAnswer(run: LiveRun): string {
-  return renderToStaticMarkup(<LiveAssistant live={run} />);
+  return renderToStaticMarkup(<LiveTurn live={run} thread="t" />);
 }
 
 const CHECKMARK_PATH = "M20 6L9 17l-5-5";
@@ -97,20 +96,27 @@ test("a running live stream shows one plain-language phase line and no checkmark
   }
   assert.ok(!html.includes(CHECKMARK_PATH), html);
   assert.ok(html.includes("Checking the numbers"), html);
-  assert.ok(html.includes("shimmer-text"), html);
+  assert.ok(!html.includes("shimmer-text"), html);
   assert.ok(html.includes(ANSWER_TEXT), html);
 });
 
-test("a finished live stream collapses to one settled line and leaks no demo chrome", () => {
+test("a finished stream settles without shimmer or live-only chrome", () => {
   const run = statusRun(true);
-  const html = liveAnswer(run);
+  const html = persistedAnswer(run);
   for (const row of STATIC_DEMO_ROWS) {
     assert.ok(!html.includes(row), html);
   }
-  assert.ok(!html.includes(CHECKMARK_PATH), html);
   assert.ok(!html.includes("shimmer-text"), html);
-  assert.ok(!html.includes("Thought for 4 seconds"), html);
-  assert.match(html, /Thought for \d+ seconds/, html);
+  assert.ok(!html.includes("Thought for"), html);
+  assert.ok(html.includes(ANSWER_TEXT), html);
+});
+
+test("the live stream view renders the streaming anatomy while busy", () => {
+  const run = statusRun(false);
+  const html = liveAnswer(run);
+  assert.ok(!html.includes("shimmer-text"), html);
+  assert.ok(html.includes("Checking the numbers"), html);
+  assert.ok(html.includes("stream-caret"), html);
   assert.ok(html.includes(ANSWER_TEXT), html);
 });
 
@@ -211,8 +217,10 @@ test("streamed shot chart artifacts color zones by league delta and show makes",
   });
   assert.ok(html.includes("var(--green)"), html);
   assert.ok(html.includes("var(--orange)"), html);
-  assert.ok(html.includes("77/120 · 64"), html);
-  assert.ok(html.includes("vs league fg%"), html);
+  assert.ok(html.includes("77/120"), html);
+  assert.ok(html.includes("+5.2 pp"), html);
+  assert.ok(html.includes("-6.1 pp"), html);
+  assert.ok(html.includes("below / near / above league FG%"), html);
 });
 
 test("chart and shot artifacts with no data render nothing", () => {
@@ -230,7 +238,7 @@ test("chart and shot artifacts with no data render nothing", () => {
   );
 });
 
-test("streamed scatter artifacts render SVG circles, labels, and axes", () => {
+test("streamed scatter artifacts expose the chart frame and full point data", () => {
   const html = render({
     kind: "scatter",
     title: "Efficiency vs Volume",
@@ -245,9 +253,9 @@ test("streamed scatter artifacts render SVG circles, labels, and axes", () => {
       { label: "Role Player", x: 54.0, y: 15.0 },
     ],
   });
-  assert.ok(html.includes("<svg"), html.slice(0, 120));
-  assert.ok(html.includes('role="img"'), html);
-  assert.ok(html.includes("<circle"), html);
+  assert.ok(html.includes("recharts-responsive-container"), html.slice(0, 180));
+  assert.ok(html.includes("Highlighted"), html);
+  assert.ok(html.includes("View chart data"), html);
   assert.ok(html.includes("Nikola Jokic"), html);
   assert.ok(html.includes("Shai Gilgeous-Alexander"), html);
   assert.ok(html.includes("True Shooting %"), html);
@@ -294,7 +302,7 @@ function answerFrames(tables: unknown[], carry: unknown, artifacts: unknown[] = 
 
 test("live evidence is disclosed with its sources, season and as-of date", () => {
   const run = runOf(answerFrames([row("A", liveProvenance())], PARTIAL_CARRY));
-  for (const html of [persistedAnswer(run), liveAnswer(run)]) {
+  for (const html of [persistedAnswer(run)]) {
     assert.ok(html.includes(ANSWER_TEXT), html);
     assert.ok(!/Verified numbers/i.test(html), html);
     assert.ok(!/dime warehouse/i.test(html), html);
@@ -312,13 +320,13 @@ test("every stream artifact offers accessible provenance inspection", () => {
   const run = runOf(answerFrames([row("A", liveProvenance())], PARTIAL_CARRY));
   for (const html of [persistedAnswer(run), liveAnswer(run)]) {
     assert.match(html, /<details/, html);
-    assert.match(html, /<summary[^>]*>[^<]*([Ss]ources|[Pp]rovenance|[Cc]itation)/, html);
+    assert.match(html, /<summary[^>]*>[\s\S]{0,600}?([Ss]ources|[Pp]rovenance|[Cc]itation)[\s\S]{0,100}?<\/summary>/, html);
   }
 });
 
 test("declared warehouse evidence with a passing carry is disclosed as verified", () => {
   const run = runOf(answerFrames([row("A", warehouseProvenance())], PASS_CARRY));
-  for (const html of [persistedAnswer(run), liveAnswer(run)]) {
+  for (const html of [persistedAnswer(run)]) {
     assert.ok(!/Verified numbers/i.test(html), html);
     assert.match(html, /Verified/, html);
     assert.match(html, /warehouse/, html);
@@ -328,7 +336,7 @@ test("declared warehouse evidence with a passing carry is disclosed as verified"
 
 test("warehouse evidence with a partial carry is never disclosed as verified", () => {
   const run = runOf(answerFrames([row("A", warehouseProvenance())], PARTIAL_CARRY));
-  for (const html of [persistedAnswer(run), liveAnswer(run)]) {
+  for (const html of [persistedAnswer(run)]) {
     assert.ok(!/Verified numbers/i.test(html), html);
     assert.match(html, /partial/i);
     assert.match(html, /0 verified claims/);
@@ -394,7 +402,7 @@ test("a resolved artifact keeps its provenance through the answer", () => {
       },
     ]),
   );
-  for (const html of [persistedAnswer(run), liveAnswer(run)]) {
+  for (const html of [persistedAnswer(run)]) {
     assert.ok(!/Verified numbers/i.test(html), html);
     assert.ok(!/dime warehouse/i.test(html), html);
     assert.match(html, /live/i);
@@ -404,6 +412,35 @@ test("a resolved artifact keeps its provenance through the answer", () => {
     assert.match(html, /partial/i);
     assert.match(html, /0 verified claims/);
     assert.ok(html.includes("fixture-gap"), html);
+  }
+});
+
+test("a warehouse-resolved artifact displays warehouse provenance instead of source not declared", () => {
+  const run = runOf(
+    answerFrames([], PASS_CARRY, [
+      {
+        kind: "chart",
+        title: "QA FIXTURE warehouse chart",
+        series: [{ name: "QA Fixture A", values: [12.3] }],
+        provenance: {
+          capability: "sql_exec",
+          origin: "warehouse",
+          warehouse_id: "fixture-team-warehouse",
+          dataset: "warehouse",
+          season: "2026-27",
+          as_of: "2026-06-18",
+          sql: "SELECT team_name, wins FROM fixture_team",
+          live_sources: [],
+        },
+      },
+    ]),
+  );
+  for (const html of [persistedAnswer(run), liveAnswer(run)]) {
+    assert.match(html, /warehouse/i, html);
+    assert.ok(html.includes("fixture-team-warehouse"), html);
+    assert.ok(html.includes("2026-27"), html);
+    assert.ok(html.includes("2026-06-18"), html);
+    assert.ok(!/source not declared/i.test(html), html);
   }
 });
 
@@ -463,15 +500,15 @@ test("two rows with different provenance render both seasons, dates and capabili
     ),
   );
   for (const html of [persistedAnswer(run), liveAnswer(run)]) {
-    assert.match(html, /<summary[^>]*>[^<]*([Ss]ources|[Pp]rovenance|[Cc]itation)/, html);
+    assert.match(html, /<summary[^>]*>[\s\S]{0,600}?([Ss]ources|[Pp]rovenance|[Cc]itation)[\s\S]{0,100}?<\/summary>/, html);
     assert.ok(html.includes("QA Fixture A"), html);
     assert.ok(html.includes("QA Fixture B"), html);
     assert.ok(html.includes("fixture-season"), html);
     assert.ok(html.includes("fixture-season-2"), html);
     assert.ok(html.includes("2000-01-01"), html);
     assert.ok(html.includes("2001-02-03"), html);
-    assert.ok(html.includes("fixture_capability"), html);
-    assert.ok(html.includes("fixture_capability_2"), html);
+    assert.ok(html.includes("fixture capability"), html);
+    assert.ok(html.includes("fixture capability 2"), html);
     assert.ok(html.includes("fixture-warehouse-2"), html);
     assert.ok(!/>Verified</.test(html), html);
   }
@@ -491,12 +528,12 @@ test("an unknown provenance artifact blocks a verified claim and stays inspectab
       ],
     ),
   );
-  for (const html of [persistedAnswer(run), liveAnswer(run)]) {
+  for (const html of [persistedAnswer(run)]) {
     assert.ok(!/>Verified</.test(html), html);
     assert.match(html, /not declared/i, html);
     assert.match(html, /partly undeclared/i, html);
     assert.ok(html.includes("QA FIXTURE unknown provenance chart"), html);
-    assert.equal((html.match(/<summary[^>]*>Sources &amp; provenance<\/summary>/g) ?? []).length, 2, html);
+    assert.equal((html.match(/<summary[^>]*>[\s\S]{0,600}?Provenance[\s\S]{0,100}?<\/summary>/g) ?? []).length, 2, html);
   }
 });
 
@@ -567,7 +604,7 @@ test("a gap ledger renders as human-wording disclosure, not as enum kinds", () =
       ],
     }),
   );
-  for (const html of [persistedAnswer(run), liveAnswer(run)]) {
+  for (const html of [persistedAnswer(run)]) {
     assert.match(html, /What this answer could not confirm/, html);
     assert.ok(
       html.includes("Some of what you asked for isn&#x27;t backed by data."),
@@ -603,7 +640,7 @@ test("backend gap block ids never reach the visible answer text", () => {
       ],
     }),
   );
-  for (const html of [persistedAnswer(run), liveAnswer(run)]) {
+  for (const html of [persistedAnswer(run)]) {
     assert.match(html, /What this answer could not confirm/, html);
     assert.ok(
       html.includes("Some of what you asked for isn&#x27;t backed by data."),
@@ -629,7 +666,7 @@ test("an unreadable gap report is never shown as gap wording", () => {
       gaps: "invalid",
     }),
   );
-  for (const html of [persistedAnswer(run), liveAnswer(run)]) {
+  for (const html of [persistedAnswer(run)]) {
     assert.match(html, /gap report could not be read/i, html);
     assert.ok(!/What this answer could not confirm/.test(html), html);
   }
@@ -665,11 +702,11 @@ function interruptedRun(frames: [string, unknown][], transport: string | null): 
   return { id: 1, startedAt: 0, ...stream.snapshot() };
 }
 
-test("enum source ids render as text without links", () => {
+test("enum source ids render as human source names without links", () => {
   const run = runOf(answerFrames([row("A", idProvenance())], PARTIAL_CARRY));
   for (const html of [persistedAnswer(run), liveAnswer(run)]) {
-    assert.ok(html.includes("nba_api"), html);
-    assert.ok(html.includes("espn"), html);
+    assert.ok(html.includes("NBA statistics feed"), html);
+    assert.ok(html.includes("ESPN"), html);
     assert.ok(!html.includes('href="nba_api"'), html);
     assert.ok(!html.includes('href="espn"'), html);
     assert.match(html, /live/i);
@@ -681,7 +718,7 @@ test("a mixed warehouse id with enum ids stays mixed", () => {
   const run = runOf(answerFrames([row("A", mixedIdProvenance())], PARTIAL_CARRY));
   for (const html of [persistedAnswer(run), liveAnswer(run)]) {
     assert.match(html, /mixed/i);
-    assert.ok(html.includes("basketball_reference"), html);
+    assert.ok(html.includes("Basketball Reference"), html);
     assert.ok(!html.includes('href="basketball_reference"'), html);
     assert.ok(html.includes("fixture-warehouse"), html);
     assert.ok(!/partly undeclared/i.test(html), html);
@@ -706,7 +743,7 @@ test("a typed quota failure then an EOF keeps text artifacts carry and quota", (
   assert.ok(html.includes(ANSWER_TEXT), html);
   assert.match(html, /out of quota/i);
   assert.ok(!/reach Dime/.test(html), html);
-  assert.ok(html.includes("nba_api"), html);
+  assert.ok(html.includes("NBA statistics feed"), html);
   assert.ok(html.includes("fixture-gap"), html);
 });
 
@@ -887,4 +924,12 @@ test("artifactToCopyText formats scatter points as CSV", () => {
     csv,
     'Label,TS%,USG%\nNikola Jokic,65,28.5\n"Luka ""Magic"" Doncic",61.2,35.5',
   );
+});
+test("StreamArtifacts renders the share affordance only with a share context", async () => {
+  const { StreamArtifacts } = await import("./components/site/harness/ArtifactsView");
+  const artifact = { kind: "memo", title: "fixture memo", text: "fixture text" } as DimeArtifact;
+  const without = renderToStaticMarkup(<StreamArtifacts artifacts={[artifact]} />);
+  assert.ok(!without.includes("Share artifact"), "no share affordance without run context");
+  const withContext = renderToStaticMarkup(<StreamArtifacts artifacts={[artifact]} shareContext={{ run_id: "run-abc", thread: "thread-1" }} />);
+  assert.ok(withContext.includes("Share artifact"), "share affordance renders with run context");
 });

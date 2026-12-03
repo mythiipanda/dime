@@ -6,6 +6,7 @@ import numpy as np
 from langchain_core.tools import tool
 
 from ._core import clamp_season, coerce_team_id, is_past_game_date, resolve_season, team_error_message
+from .league._helpers import _warehouse_tables
 from .preview import (
     _abbrev,
     _entity_date,
@@ -27,7 +28,6 @@ STATUS_PENALTY = {
     "DAY-TO-DAY": 0.3,
 }
 MAX_INJURY_PENALTY = 3.0
-STALE_HOURS = 72
 
 def _err(message: str) -> dict[str, Any]:
     return {"tool": "get_game_prediction", "ok": False, "error": message}
@@ -150,7 +150,7 @@ def season_team_ratings(
     con: Any, season: str,
 ) -> tuple[dict[int, dict[str, Any]], RatingsSource | None]:
     season = resolve_season(season)
-    tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if STORED_RATINGS_TABLE in tables:
         stored = _stored_ratings(con, season)
         if stored:
@@ -173,7 +173,7 @@ def _injury_penalty(con: Any, full_name: str,
     out = {"penalty": 0.0, "players": [], "fetched_at": None,
            "note": "no injury data in warehouse; no adjustment applied"}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
     except Exception:
         return out
     if "silver_injuries" not in tables:

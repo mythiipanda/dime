@@ -41,7 +41,9 @@ def test_load_lineups_per_team_entity(scratch, monkeypatch):
     frame = pl.DataFrame({"GROUP_ID": ["a"], "TEAM_ID": [1],
                           "TEAM_ABBREVIATION": ["ATL"], "MIN": [10.0]})
 
-    def fake_lineups(team_id, season):
+    def fake_lineups(team_id, season, measure_type_detailed=None):
+        if measure_type_detailed:
+            return _result(frame)
         calls.append((team_id, season))
         return _result(frame)
 
@@ -53,7 +55,7 @@ def test_load_lineups_per_team_entity(scratch, monkeypatch):
                         lambda: [{"id": 1, "abbreviation": "ATL"},
                                  {"id": 2, "abbreviation": "BOS"}])
     n = scs.load_lineups("2026-27", dry_run=False)
-    assert n == 2 and calls == [(1, "2026-27"), (2, "2026-27")]
+    assert n == 4 and sorted(calls) == [(1, "2026-27"), (2, "2026-27")]
     rows = store.read_frame_optional("silver_lineups", "1=1", [])
     assert set(rows["_entity"]) == {"team:1", "team:2"}
     assert set(rows["_season"]) == {"2026-27"}
@@ -76,7 +78,7 @@ def test_load_on_off_pool_and_entities(scratch, monkeypatch):
     monkeypatch.setattr("shared.sources.pbpstats.on_off", fake_on_off)
     monkeypatch.setattr(m, "LIVE_SLEEP_S", 0)
     n = scs.load_on_off("2026-27", dry_run=False)
-    assert seen == [10, 11]
+    assert sorted(seen) == [10, 11]
     assert n == 2
     rows = store.read_frame_optional("silver_on_off", "1=1", [])
     assert set(rows["_entity"]) == {"player:10", "player:11"}
@@ -92,3 +94,26 @@ def test_load_team_ratings_replaces_season(scratch, monkeypatch):
     rows = store.read_frame_optional("silver_team_ratings", "1=1", [])
     assert rows["_season"].to_list() == ["2026-27"]
     assert rows["_source"].to_list() == ["nba_api"]
+
+
+def test_load_lineups_writes_measure_labeled_rows_with_ratings(scratch, monkeypatch):
+    base = pl.DataFrame({"GROUP_ID": ["a"], "TEAM_ID": [1],
+                         "TEAM_ABBREVIATION": ["ATL"], "MIN": [10.0]})
+    adv = pl.DataFrame({"GROUP_ID": ["a"], "TEAM_ID": [1],
+                        "TEAM_ABBREVIATION": ["ATL"], "MIN": [10.0],
+                        "NET_RATING": [5.5], "OFF_RATING": [120.0]})
+
+    def fake_lineups(team_id, season, measure_type_detailed=None):
+        return _result(adv if measure_type_detailed else base)
+
+    import scripts.seed_current_season as m
+    monkeypatch.setattr("shared.sources.nba_stats.lineups", fake_lineups)
+    monkeypatch.setattr(m, "LIVE_SLEEP_S", 0)
+    import nba_api.stats.static.teams as tmod
+    monkeypatch.setattr(tmod, "get_teams",
+                        lambda: [{"id": 1, "abbreviation": "ATL"}])
+    scs.load_lineups("2026-27", dry_run=False)
+    rows = store.read_frame_optional("silver_lineups", "1=1", [])
+    assert set(rows["MEASURE"]) == {"base", "advanced"}
+    adv_rows = rows.filter(pl.col("MEASURE") == "advanced")
+    assert adv_rows["NET_RATING"].to_list() == [5.5]

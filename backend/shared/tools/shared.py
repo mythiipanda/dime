@@ -109,8 +109,41 @@ from pathlib import Path
 os.environ["MPLBACKEND"] = "Agg"
 
 import duckdb
-import numpy as np
-import polars as pl
+
+
+class _LazyMod:
+    def __init__(self, name):
+        object.__setattr__(self, "_lname", name)
+        object.__setattr__(self, "_lmod", None)
+
+    def _load(self):
+        m = object.__getattribute__(self, "_lmod")
+        if m is None:
+            import importlib
+            m = importlib.import_module(object.__getattribute__(self, "_lname"))
+            object.__setattr__(self, "_lmod", m)
+        return m
+
+    def __getattr__(self, item):
+        return getattr(self._load(), item)
+
+
+np = _LazyMod("numpy")
+pl = _LazyMod("polars")
+
+
+def _np_type(value, cls_name):
+    if not type(value).__module__.startswith("numpy"):
+        return False
+    import numpy as _np
+    return isinstance(value, getattr(_np, cls_name))
+
+
+def _is_pl_df(value):
+    if type(value).__name__ != "DataFrame" or not type(value).__module__.startswith("polars"):
+        return False
+    import polars as _pl
+    return isinstance(value, _pl.DataFrame)
 
 
 def _json_safe(value, depth=0):
@@ -118,9 +151,9 @@ def _json_safe(value, depth=0):
         return str(value)[:2000]
     if value is None or isinstance(value, (bool, str)):
         return value
-    if isinstance(value, (int, np.integer)):
+    if isinstance(value, int) or (not isinstance(value, bool) and _np_type(value, "integer")):
         return int(value)
-    if isinstance(value, (float, np.floating)):
+    if isinstance(value, float) or _np_type(value, "floating"):
         num = float(value)
         return num if math.isfinite(num) else None
     if isinstance(value, decimal.Decimal):
@@ -128,7 +161,7 @@ def _json_safe(value, depth=0):
         return num if math.isfinite(num) else None
     if isinstance(value, (datetime.date, datetime.datetime)):
         return value.isoformat()
-    if isinstance(value, np.ndarray):
+    if _np_type(value, "ndarray"):
         return _json_safe(value.tolist(), depth + 1)
     if isinstance(value, dict):
         return {str(k): _json_safe(v, depth + 1) for k, v in value.items()}
@@ -137,7 +170,7 @@ def _json_safe(value, depth=0):
     return str(value)[:2000]
 
 
-def _table_hint(con, code):
+def _table_hint(con, code, error_text=""):
     if con is None:
         return "", ""
     try:
@@ -148,12 +181,27 @@ def _table_hint(con, code):
     hint = ", ".join(valid) if valid else "no silver tables available"
     col_hint = ""
     try:
-        for t in valid:
-            if re.search(r"\\b" + re.escape(t) + r"\\b", code, re.IGNORECASE):
-                cols = con.execute(f"PRAGMA table_info({t})").fetchall()
-                names = [str(c[1]) for c in cols if not str(c[1]).startswith("_")]
-                col_hint = f" Columns of {t}: " + ", ".join(names[:25])
-                break
+        import difflib
+        def mentioned(text):
+            return [t for t in valid if re.search(r"\\b" + re.escape(t) + r"\\b", text or "", re.IGNORECASE)]
+        tables = []
+        for t in mentioned(error_text) + mentioned(code):
+            if t not in tables:
+                tables.append(t)
+        missing = re.search(r'referenced column\\s+"?([A-Za-z_][\\w.]*)"?\\s+not found', error_text or "", re.IGNORECASE)
+        missing_name = missing.group(1).split(".")[-1] if missing else ""
+        sections = []
+        for t in tables[:2]:
+            cols = con.execute(f"PRAGMA table_info({t})").fetchall()
+            names = [str(c[1]) for c in cols if not str(c[1]).startswith("_")]
+            section = f"Columns of {t}: " + ", ".join(names[:35])
+            if missing_name:
+                by_lower = {name.lower(): name for name in names}
+                close = [by_lower[name] for name in difflib.get_close_matches(missing_name.lower(), sorted(by_lower), n=3, cutoff=0.55)]
+                if close:
+                    section += f"; closest to {missing_name}: " + ", ".join(f"{t}.{name}" for name in close)
+            sections.append(section)
+        col_hint = " ".join(" " + section for section in sections)
     except Exception:
         pass
     return col_hint, hint
@@ -186,7 +234,7 @@ def _code_context(code, lineno):
 
 
 def _serialize_out(out):
-    if isinstance(out, pl.DataFrame):
+    if _is_pl_df(out):
         return _json_safe(out.head(500).to_dicts()), None
     if isinstance(out, list) and all(isinstance(x, dict) for x in out):
         return _json_safe(out[:500]), None
@@ -196,21 +244,44 @@ def _serialize_out(out):
         if len(encoded) > 16000:
             return None, encoded[:16000]
         return None, safe
-    if isinstance(out, (int, float, bool, np.integer, np.floating)):
+    if isinstance(out, (int, float, bool)) or _np_type(out, "integer") or _np_type(out, "floating"):
         return None, _json_safe(out)
+    if isinstance(out, (list, tuple, set, frozenset)):
+        return None, _json_safe(list(out)[:500])
     if out is not None:
         return None, str(out)[:16000]
     return None, None
 
 
-def _main():
+_shared_con = {"con": None}
+
+
+def _connect(db_path):
+    con = _shared_con["con"]
+    if con is not None:
+        try:
+            con.execute("SELECT 1")
+            return con
+        except Exception:
+            try:
+                con.close()
+            except Exception:
+                pass
+            _shared_con["con"] = None
+    if not db_path:
+        return None
+    con = duckdb.connect(db_path, read_only=True)
+    _shared_con["con"] = con
+    return con
+
+
+def _run_one(code):
     result_path = Path(os.environ["DIME_PY_RESULT_PATH"])
     db_path = os.environ.get("DIME_WAREHOUSE", "")
-    code = sys.stdin.read()
     con = None
     try:
         if db_path:
-            con = duckdb.connect(db_path, read_only=True)
+            con = _connect(db_path)
     except Exception as exc:
         result_path.write_text(json.dumps({
             "ok": False,
@@ -229,9 +300,34 @@ def _main():
         "statistics": statistics,
         "out": None,
     }
+    _ns_persist = os.environ.get("DIME_PY_PERSIST_NS", "").strip().lower() in ("1", "true", "yes")
+    _ns_file = Path(".dime_py_ns.pkl")
+    _ns_restored = []
+    if _ns_persist and _ns_file.exists():
+        try:
+            import pickle as _pickle_mod
+            with open(_ns_file, "rb") as _fh:
+                for _k, _b in _pickle_mod.load(_fh).items():
+                    if _k not in ns:
+                        try:
+                            ns[_k] = _pickle_mod.loads(_b)
+                            _ns_restored.append(_k)
+                        except Exception:
+                            pass
+        except Exception:
+            pass
     try:
         sys.stdout = buf
-        exec(compile(code, "<dime>", "exec"), ns, ns)
+        import ast as _ast
+        _tree = _ast.parse(code)
+        if _tree.body and isinstance(_tree.body[-1], _ast.Expr):
+            _prefix = _ast.Module(body=_tree.body[:-1], type_ignores=[])
+            exec(compile(_prefix, "<dime>", "exec"), ns, ns)
+            _last_val = eval(compile(_ast.Expression(_tree.body[-1].value), "<dime>", "eval"), ns, ns)
+            if _last_val is not None and ns.get("out") is None:
+                ns["out"] = _last_val
+        else:
+            exec(compile(_tree, "<dime>", "exec"), ns, ns)
     except Exception as exc:
         sys.stdout = old_stdout
         msg = str(exc) or type(exc).__name__
@@ -251,6 +347,14 @@ def _main():
                 recovery = ("run_python executes Python code; raw SQL is not "
                             "valid here. Pass the query as a string to "
                             "con.execute or call sql_exec instead.")
+            elif "unterminated" in msg and "literal" in msg:
+                _lines = code.splitlines()
+                _ln = getattr(exc, "lineno", None)
+                _errline = _lines[_ln - 1].rstrip() if _ln and 1 <= _ln <= len(_lines) else ""
+                if _errline.endswith(('"', "'")):
+                    recovery = ("A real newline landed inside a single-quoted Python string, which Python rejects. "
+                                "Text spanning lines is only legal inside triple-quoted strings: use triple quotes for any multi-line text, "
+                                "or split the output across separate print() calls so no string crosses a line break. Fix the marked line and rerun.")
         elif isinstance(exc, NameError) and re.search(r"\\b(store|load)\\s*\\(", code):
             recovery = ("store()/load() exist only in codemode, not in "
                         "run_python: run_python is Python executed fresh per "
@@ -263,7 +367,7 @@ def _main():
                         "`con` (con.execute(...)). Re-run without "
                         "duckdb.connect().")
         elif any(h in msg for h in hints):
-            col_hint, valid_hint = _table_hint(con, code)
+            col_hint, valid_hint = _table_hint(con, code, msg)
             recovery = f"Unknown table or column.{col_hint} Valid tables: {valid_hint}"
             if "sqlite_" in msg and re.search(r"\\bduckdb\\.connect\\s*\\(", code):
                 recovery = ("duckdb.connect with a relative or new file path "
@@ -291,11 +395,39 @@ def _main():
         return
     finally:
         sys.stdout = old_stdout
-        if con is not None:
+        _ns_kept = []
+        if _ns_persist:
             try:
-                con.close()
+                import pickle as _pickle_mod
+                import types as _types_mod
+                _cap = int(os.environ.get("DIME_PY_NS_CAP_MB", "32") or "32") * 1024 * 1024
+                _preloaded = {"__builtins__", "con", "pl", "np", "math", "statistics", "out"}
+                _blob = {}
+                _total = 0
+                for _k in sorted(ns.keys()):
+                    if _k in _preloaded or _k.startswith("_"):
+                        continue
+                    _v = ns[_k]
+                    if isinstance(_v, (_types_mod.ModuleType, _types_mod.FunctionType, _types_mod.BuiltinFunctionType, type)):
+                        continue
+                    try:
+                        _b = _pickle_mod.dumps(_v)
+                    except Exception:
+                        continue
+                    if _total + len(_b) > _cap:
+                        continue
+                    _blob[_k] = _b
+                    _total += len(_b)
+                    _ns_kept.append(_k)
+                _tmp_ns = Path(".dime_py_ns.pkl.tmp")
+                with open(_tmp_ns, "wb") as _fh:
+                    _pickle_mod.dump(_blob, _fh)
+                _tmp_ns.replace(_ns_file)
             except Exception:
                 pass
+        else:
+            _ns_kept = []
+
     text = buf.getvalue()[:16000]
     structured_rows, out_val = _serialize_out(ns.get("out"))
     workspace_files = sorted(
@@ -310,7 +442,15 @@ def _main():
         "stdout": text,
         "workspace_files": workspace_files,
     }
+    if _ns_persist:
+        payload["namespace"] = {"kept": sorted(_ns_kept), "restored": sorted(_ns_restored)}
     if con is not None and ns.get("con") is not con:
+        try:
+            orphan = ns.get("con")
+            if hasattr(orphan, "close"):
+                orphan.close()
+        except Exception:
+            pass
         payload["warning"] = (
             "Your code rebound `con` to a different DuckDB connection; a bare "
             "duckdb.connect() (or ':memory:'/new file) opens an empty database "
@@ -321,7 +461,38 @@ def _main():
     result_path.write_text(json.dumps(payload), encoding="utf-8")
 
 
-_main()
+def _worker_loop():
+    proto = sys.__stdout__
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        try:
+            req = json.loads(line)
+        except Exception:
+            break
+        code = req.get("code") or ""
+        os.environ["DIME_PY_RESULT_PATH"] = req["result_path"]
+        try:
+            _run_one(code)
+        except Exception:
+            try:
+                from pathlib import Path as _P2
+                _P2(os.environ["DIME_PY_RESULT_PATH"]).write_text(json.dumps({
+                    "ok": False,
+                    "error": "worker-internal error executing the call",
+                    "recovery_hint": "Resubmit; the worker restarts automatically on the next call.",
+                }), encoding="utf-8")
+            except Exception:
+                pass
+        try:
+            proto.write(json.dumps({"done": True}) + chr(10))
+            proto.flush()
+        except Exception:
+            break
+
+
+_worker_loop()
 """
 
 _SAFE_ENV_KEYS = (
@@ -335,6 +506,8 @@ _SAFE_ENV_KEYS = (
     "CONDA_PREFIX",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
+    "DIME_PY_PERSIST_NS",
+    "DIME_PY_NS_CAP_MB",
 )
 
 def _workspace_dir() -> tuple[_Path, bool]:
@@ -363,6 +536,92 @@ def _clean_subprocess_env(workspace: _Path, db_path: _Path, result_path: _Path) 
     })
     return env
 
+
+import threading as _threading
+
+_PY_TIMEOUT_S = float(_os.environ.get("DIME_PY_TIMEOUT_S", "240") or "240")
+
+
+class _PyWorker:
+    def __init__(self, workspace: _Path, db_path: _Path):
+        env = _clean_subprocess_env(workspace, db_path, _Path("unused"))
+        env.pop("DIME_PY_RESULT_PATH", None)
+        self.proc = _subprocess.Popen(
+            [_sys.executable, "-B", "-c", _BOOTSTRAP_SCRIPT],
+            stdin=_subprocess.PIPE,
+            stdout=_subprocess.PIPE,
+            stderr=_subprocess.DEVNULL,
+            cwd=str(workspace),
+            env=env,
+            text=True,
+        )
+        self.lock = _threading.Lock()
+        self._replies: "_queue.SimpleQueue" = _queue.SimpleQueue()
+        self._reader = _threading.Thread(target=self._pump, daemon=True)
+        self._reader.start()
+
+    def _pump(self):
+        try:
+            for line in self.proc.stdout:
+                self._replies.put(line)
+        except Exception:
+            pass
+        self._replies.put(None)
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def kill(self):
+        try:
+            self.proc.kill()
+        except Exception:
+            pass
+
+    def run(self, code: str, result_path: _Path) -> str | None:
+        request = _json.dumps({"code": code, "result_path": str(result_path)}) + "\n"
+        try:
+            self.proc.stdin.write(request)
+            self.proc.stdin.flush()
+        except Exception:
+            return "dead"
+        deadline = _time.time() + _PY_TIMEOUT_S
+        while True:
+            remaining = deadline - _time.time()
+            if remaining <= 0:
+                return "timeout"
+            try:
+                line = self._replies.get(timeout=min(remaining, 1.0))
+            except _queue.Empty:
+                continue
+            if line is None:
+                return "dead"
+            return None
+
+
+import queue as _queue
+import time as _time
+
+_workers: dict[tuple[str, str], _PyWorker] = {}
+_workers_lock = _threading.Lock()
+
+
+def _worker_for(workspace: _Path, db_path: _Path) -> _PyWorker:
+    key = (str(workspace), str(db_path))
+    with _workers_lock:
+        worker = _workers.get(key)
+        if worker is not None and worker.alive():
+            return worker
+        worker = _PyWorker(workspace, db_path)
+        _workers[key] = worker
+        return worker
+
+
+def _drop_worker(workspace: _Path, db_path: _Path, worker: _PyWorker):
+    with _workers_lock:
+        if _workers.get((str(workspace), str(db_path))) is worker:
+            del _workers[(str(workspace), str(db_path))]
+    worker.kill()
+
 def _format_subprocess_result(payload: dict[str, Any]) -> dict[str, Any]:
     if not payload.get("ok"):
         out: dict[str, Any] = {
@@ -389,6 +648,15 @@ def _format_subprocess_result(payload: dict[str, Any]) -> dict[str, Any]:
             "out": payload.get("out_val"),
             "workspace_files": workspace_files,
         }
+    namespace = payload.get("namespace")
+    if namespace:
+        kept = ", ".join(namespace.get("kept") or []) or "none"
+        restored = ", ".join(namespace.get("restored") or [])
+        note = f"namespace kept for the next call: {kept}"
+        if restored:
+            note += f"; restored into this call: {restored}"
+        if isinstance(rows_payload, dict):
+            rows_payload["namespace"] = note
     out_ok: dict[str, Any] = {
         "tool": "run_python",
         "ok": True,
@@ -401,7 +669,7 @@ def _format_subprocess_result(payload: dict[str, Any]) -> dict[str, Any]:
         out_ok["warning"] = str(payload["warning"])
     return out_ok
 
-@tool(description='Run isolated Python in the thread workspace with read-only DuckDB warehouse access.\n\nPreloaded: con (read-only DuckDB connection), pl (polars), np (numpy), math, statistics. Standard scientific imports (scipy, statsmodels, sklearn, matplotlib, duckdb, polars, json, pathlib) are allowed and workspace files persist across turns for identified threads. Print to stdout or assign `out`. Each call runs up to 240 seconds; aggregate and filter large tables in SQL first so Python iterates over compact arrays, and split resampling loops across calls when a single pass would exceed the cap.')
+@tool(description='Run isolated Python in the thread workspace with read-only DuckDB warehouse access.\n\nPreloaded: con (read-only DuckDB connection), pl (polars), np (numpy), math, statistics. Standard scientific imports (scipy, statsmodels, sklearn, matplotlib, duckdb, polars, json, pathlib) are allowed and workspace files persist across turns for identified threads. Print to stdout or assign `out`. Each call runs up to 240 seconds; aggregate and filter large tables in SQL first so Python iterates over compact arrays, and split resampling loops across calls when a single pass would exceed the cap.' + (' Variables you assign are kept in this thread\'s namespace across calls — reuse them by name instead of re-querying the warehouse.' if _os.environ.get('DIME_PY_PERSIST_NS','').strip().lower() in ('1','true','yes') else ''))
 def run_python(code: str) -> dict[str, Any]:
     from ..store import DB_PATH
 
@@ -412,11 +680,40 @@ def run_python(code: str) -> dict[str, Any]:
     _os.close(fd)
     result_path = _Path(raw_result_path)
     try:
+        if not ephemeral:
+            worker = _worker_for(workspace, _Path(DB_PATH))
+            with worker.lock:
+                status = worker.run(str(code), result_path)
+                if status == "timeout":
+                    _drop_worker(workspace, _Path(DB_PATH), worker)
+                    return {
+                        "tool": "run_python",
+                        "ok": False,
+                        "error": f"run_python timed out after {int(_PY_TIMEOUT_S)}s",
+                        "recovery_hint": "Filter rows in SQL before Python modeling or reduce iteration count.",
+                    }
+                if status == "dead":
+                    _drop_worker(workspace, _Path(DB_PATH), worker)
+                    return {
+                        "tool": "run_python",
+                        "ok": False,
+                        "error": "run_python worker exited before completing the call",
+                        "recovery_hint": "Resubmit the call — the worker restarts automatically.",
+                    }
+            raw = result_path.read_text(encoding="utf-8") if result_path.exists() else ""
+            if not raw.strip():
+                return {
+                    "tool": "run_python",
+                    "ok": False,
+                    "error": "run_python worker produced no result payload",
+                    "recovery_hint": "Check script imports, memory usage, or stderr output.",
+                }
+            return _format_subprocess_result(_json.loads(raw))
         env = _clean_subprocess_env(workspace, _Path(DB_PATH), result_path)
         try:
             proc = _subprocess.run(
                 [_sys.executable, "-B", "-c", _BOOTSTRAP_SCRIPT],
-                input=str(code),
+                input=_json.dumps({"code": str(code), "result_path": str(result_path)}) + "\n",
                 cwd=str(workspace),
                 env=env,
                 capture_output=True,

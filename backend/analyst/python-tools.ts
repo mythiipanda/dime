@@ -11,7 +11,7 @@ import { NAMESPACE_DESCRIPTIONS, TOOL_NAMES, TOOL_NAMESPACES } from "./tool-mani
 
 export const ANALYST_TOOL_NAMES = TOOL_NAMES;
 
-export type PythonToolName = (typeof ANALYST_TOOL_NAMES)[number];
+type PythonToolName = (typeof ANALYST_TOOL_NAMES)[number];
 
 const NAMESPACES: Record<string, ToolNamespace> = NAMESPACE_DESCRIPTIONS;
 
@@ -344,7 +344,10 @@ function caveatEvidence(data: Record<string, unknown> | undefined, meta: Record<
 }
 function sourcePayload(record: SourceRecord) {
     const response = record.response;
-    const text = response.content.map(objectValue).filter(item => item?.type === "text").map(item => item?.text).join("\n");
+    const items = Array.isArray(response.content) ? response.content : [];
+    const text = items.map(objectValue)
+        .filter((item): item is Record<string, unknown> & { text: string } => item?.type === "text" && typeof item.text === "string")
+        .map(item => item.text).join("\n");
     let result: unknown = response.structuredContent;
     if (result === undefined) {
         try {

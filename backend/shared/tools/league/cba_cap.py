@@ -1,15 +1,52 @@
+import os
 import difflib as _dl
+from pathlib import Path
 from typing import Any
 
 from langchain_core.tools import tool
 
-from ...contracts import contract_details, resolve_salary_column, salary_records
-from .._core import coerce_team_id, team_error_message
+from ...contracts import (
+    canonical_team_abbr,
+    contract_details,
+    dead_money_row_predicate,
+    is_dead_money_row,
+    normalize_name,
+    resolve_salary_column,
+    row_kind_column,
+    salary_records,
+)
+from .._core import coerce_team_id, team_error_message, warehouse_identity_meta
 from ..competitive import _resolve_team_abbr
-from ._helpers import _owned_connection, _pkg, _warehouse_tables
+from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money
+from .cap_lines import resolve_cap_lines
+from .cba_two_way import (
+    _case_insensitive_value,
+    _salary_column_season,
+    merge_dead_rows,
+    payroll_evidence_season,
+    salary_row_cap_status,
+    two_way_state_for_record,
+    two_way_states_for_records,
+)
 
-CAP = {"cap": 165_000_000, "tax": 201_048_000,
-       "apron1": 209_661_000, "apron2": 222_372_000}
+from ..cap_rules import (
+    CAP,
+    allowed_incoming as _allowed_incoming,
+    apron_state as _apron_state,
+    hard_cap_consequences as _hard_cap_consequences,
+    matching_election as _matching_election,
+    operative_match_rule as _operative_match_rule,
+    outgoing_needed as _seasoned_outgoing_needed,
+    payroll_proxy_meta as _payroll_proxy_meta,
+    used_expanded_matching as _used_expanded_matching,
+)
+
+
+_CAP_ROW_UNITS = {
+    "payroll": "usd_dollars",
+    "cap_room": "usd_dollars",
+    "room_under_apron2": "usd_dollars",
+}
 
 
 def _team_salary_lookup(con, name: str) -> str | None:
@@ -18,9 +55,13 @@ def _team_salary_lookup(con, name: str) -> str | None:
             and "silver_salaries" in _warehouse_tables(con)):
         return None
     try:
+        scols = {r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()}
+        kind_column = row_kind_column(scols)
+        order = (" ORDER BY CASE WHEN " + dead_money_row_predicate(kind_column) + " THEN 1 ELSE 0 END"
+                 if kind_column else "")
         row = con.execute(
             "SELECT TEAM FROM silver_salaries "
-            "WHERE LOWER(PLAYER_NAME) = LOWER(?) LIMIT 1", [name]).fetchone()
+            "WHERE LOWER(PLAYER_NAME) = LOWER(?)" + order + " LIMIT 1", [name]).fetchone()
     except Exception:
         return None
     return str(row[0]) if row and row[0] else None
@@ -141,8 +182,8 @@ def _stale_candidate_team(cand: tuple, con: object) -> str:
 
 
 def _resolve_stale_trade_player(want: str, team: str,
-                                con: object = None) -> tuple[str, int] | None:
-    target = str(team or "").upper()
+                                con: object = None) -> tuple[str, int | None] | None:
+    target = canonical_team_abbr(team)
     w = str(want or "").strip()
     if not w or not target:
         return None
@@ -161,8 +202,8 @@ def _resolve_stale_trade_player(want: str, team: str,
                     c_first = cname.lower().split()[0] if cname.split() else ""
                     if not _first_name_compatible(wl_first, c_first):
                         continue
-                if str(_stale_candidate_team(cand, live)).upper() == target:
-                    return cname, int(cand[1] or 0)
+                if canonical_team_abbr(_stale_candidate_team(cand, live)) == target:
+                    return cname, int(cand[1]) if cand[1] is not None else None
     except Exception:
         return None
     return None
@@ -183,16 +224,20 @@ def _locate_player_team(name: str, con: object, season: str | None = None) -> tu
     exact, subs, loose = _name_match_tiers(rows, w)
     fuzzy = [r for r in loose
              if _first_name_compatible(_first_token(w), _first_token(str(r[0])))]
-    for cand in (exact + subs + fuzzy)[:1]:
-        cname, csal, cteam = str(cand[0]), int(cand[1] or 0), str(cand[2] or "")
-        cur = _stale_candidate_team(cand, con)
-        return cname, str(cur or cteam).upper(), csal
-    return None
+    ordered = exact + subs + fuzzy
+    if not ordered:
+        return None
+    cand = ordered[0]
+    if cand[1] is None:
+        return None
+    cname, csal, cteam = str(cand[0]), int(cand[1]), str(cand[2] or "")
+    cur = _stale_candidate_team(cand, con)
+    return cname, canonical_team_abbr(cur or cteam), csal
 
 
 def _norm_trade_teams(team_a: str, team_b: str) -> tuple[str, str] | None:
-    a = _resolve_team_abbr(team_a) or str(team_a or "").strip().upper()
-    b = _resolve_team_abbr(team_b) or str(team_b or "").strip().upper()
+    a = canonical_team_abbr(_resolve_team_abbr(team_a) or team_a)
+    b = canonical_team_abbr(_resolve_team_abbr(team_b) or team_b)
     if a and b and a == b:
         return None
     return a, b
@@ -203,7 +248,7 @@ def _auto_correct_side(unks: list[str], old_team: str, plist: str,
     located = []
     for u in unks:
         base = u.split(" (suggestions")[0].strip()
-        hit = _locate_player_team(base, con)
+        hit = _locate_player_team(base, con, season)
         if hit is None:
             return None
         located.append((base,) + hit)
@@ -211,11 +256,12 @@ def _auto_correct_side(unks: list[str], old_team: str, plist: str,
     if len(new_teams) != 1:
         return None
     new_team = new_teams.pop()
-    if new_team == str(old_team).upper():
+    if canonical_team_abbr(new_team) == canonical_team_abbr(old_team):
         return None
     matched = _match_trade_players(new_team, plist, con, season)
+    salary_sheet_season = str(season or "current")
     corrections = [
-        f"{cname} is on {t} per the 2026-27 salary sheet "
+        f"{cname} is on {t} per the {salary_sheet_season} salary sheet "
         f"(not {str(old_team).upper()}); computed for the corrected team"
         for base, cname, t, _s in located
     ]
@@ -232,131 +278,435 @@ def _resolve_salary_column(scols: set[str], season: str | None) -> str:
     return resolve_salary_column(scols, season)
 
 
+def _salary_column_or_raise(scols: list[str], season: str | None) -> str:
+    scol = _resolve_salary_column(set(scols), season)
+    if scol:
+        return scol
+    raise SalaryColumnError(
+        "salary_column_unmatched",
+        f"silver_salaries has no salary column for season {season or 'unknown'}")
+
+
+def _season_team_lookup_index(con: object, season: str,
+                              tables: set[str]) -> list[dict]:
+    lookups = (
+        ("silver_leaders_pts", "PLAYER", "TEAM", "PLAYER_ID"),
+        ("silver_player_season", "PLAYER", "TEAM", "PLAYER_ID"),
+        ("silver_hist_player_seasons", "player_name", "team_abbreviation", "player_id"),
+    )
+    indexed = []
+    for table, name_col, team_col, id_col in lookups:
+        if table not in tables:
+            continue
+        try:
+            rows = con.execute(
+                f"SELECT {team_col}, {id_col}, {name_col} FROM {table} WHERE _season = ? "
+                f"AND upper({team_col}) <> 'TOT'",
+                [season]).fetchall()
+        except Exception:
+            rows = []
+        by_id: dict[int, str] = {}
+        by_name: dict[str, str] = {}
+        for team, player_id, player in rows:
+            abbr = canonical_team_abbr(team)
+            if not abbr:
+                continue
+            try:
+                pid = int(player_id) if player_id is not None else None
+            except (TypeError, ValueError):
+                pid = None
+            if pid is not None and pid not in by_id:
+                by_id[pid] = abbr
+            name_key = str(player or "").lower()
+            if name_key and name_key not in by_name:
+                by_name[name_key] = abbr
+        indexed.append({"ids": by_id, "names": by_name})
+    return indexed
+
+
+def _season_team_from_index(index: list[dict], name: str,
+                            player_id: object) -> str | None:
+    try:
+        pid = int(player_id) if player_id is not None else None
+    except (TypeError, ValueError):
+        pid = None
+    name_key = str(name or "").lower()
+    for source in index:
+        hit = source["ids"].get(pid) if pid is not None else None
+        if hit:
+            return hit
+        hit = source["names"].get(name_key)
+        if hit:
+            return hit
+    return None
+
+
+def _season_record_team(row: dict, con: object, season: str | None,
+                        tables: set[str], cache: dict[str, str],
+                        lookup_index: list[dict] | None = None) -> str:
+    name = str(row.get('PLAYER_NAME') or '')
+    if not season:
+        return str(row.get('TEAM') or '')
+    key = name.lower()
+    if key not in cache:
+        if lookup_index is None:
+            team = _season_player_team(con, name, season, tables,
+                                       row.get('PLAYER_ID'))
+        else:
+            team = _season_team_from_index(lookup_index, name,
+                                           row.get('PLAYER_ID'))
+        cache[key] = team or str(row.get('TEAM') or '')
+    return cache[key]
+
+
+def _known_salary_span(row: dict) -> tuple[str, str] | None:
+    labels = []
+    for key, value in row.items():
+        label = _salary_column_season(str(key))
+        if label and value is not None:
+            labels.append(label)
+    if not labels:
+        return None
+    return min(labels), max(labels)
+
+
+def _int_identity(value: object) -> int | None:
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _truthy_flag(value: object) -> bool:
+    if isinstance(value, (int, float)):
+        return bool(value)
+    return str(value or "").strip().lower() in {"true", "1", "yes"}
+
+
+def _table_rows(con: object, table: str, season: str | None) -> list[dict]:
+    try:
+        columns = [r[1] for r in con.execute(f"PRAGMA table_info({table})").fetchall()]
+        if "_season" in columns and season:
+            cur = con.execute(f"SELECT * FROM {table} WHERE _season = ?", [season])
+        else:
+            cur = con.execute(f"SELECT * FROM {table}")
+        return [dict(zip(columns, values, strict=False)) for values in cur.fetchall()]
+    except Exception:
+        return []
+
+
+def _empty_contract_coverage() -> dict[str, set]:
+    return {"names": set(), "ids": set()}
+
+
+def _add_contract_identity(coverage: dict[str, set], row: dict) -> None:
+    team = canonical_team_abbr(_case_insensitive_value(row, "team"))
+    raw_name = (_case_insensitive_value(row, "player_name")
+                or _case_insensitive_value(row, "player"))
+    name = normalize_name(raw_name)
+    if team and name:
+        coverage["names"].add((team, name))
+    player_id = _case_insensitive_value(row, "player_id")
+    if player_id is None:
+        player_id = _case_insensitive_value(row, "source_player_id")
+    player_id = _int_identity(player_id)
+    if team and player_id is not None:
+        coverage["ids"].add((team, player_id))
+
+
+def _target_contract_coverage(con: object, tables: set[str],
+                              target_season: str | None) -> dict[str, set]:
+    coverage = _empty_contract_coverage()
+    if not target_season:
+        return coverage
+    if "silver_contracts" in tables:
+        for row in _table_rows(con, "silver_contracts", target_season):
+            if _truthy_flag(_case_insensitive_value(row, "terminated")):
+                continue
+            _add_contract_identity(coverage, row)
+    if "silver_cap_players" in tables:
+        for row in _table_rows(con, "silver_cap_players", target_season):
+            contract_type = str(_case_insensitive_value(row, "contract_type") or "").strip().lower()
+            if contract_type and contract_type != "nan":
+                _add_contract_identity(coverage, row)
+    return coverage
+
+
+def _coverage_match(row: dict, coverage: dict[str, set] | None) -> bool:
+    if not coverage:
+        return False
+    team = canonical_team_abbr(row.get("TEAM"))
+    player_id = _int_identity(row.get("PLAYER_ID"))
+    if player_id is not None and (team, player_id) in coverage["ids"]:
+        return True
+    name = normalize_name(row.get("PLAYER_NAME"))
+    return bool(team and name and (team, name) in coverage["names"])
+
+
+def _target_option_evidence(row: dict, target_season: str | None) -> bool:
+    if not target_season:
+        return False
+    value = row.get("OPTION_" + target_season.replace("-", "_"))
+    return (value is not None
+            and str(value).strip().lower() not in {"", "none", "nan"})
+
+
+def _row_target_contract_evidence(row: dict, target_season: str | None,
+                                  coverage: dict[str, set] | None) -> bool:
+    if not target_season:
+        return False
+    if _target_option_evidence(row, target_season):
+        return True
+    if (str(row.get("_season") or "") == target_season
+            and row.get("SALARY") is not None):
+        return True
+    return _coverage_match(row, coverage)
+
+
+def _null_salary_amount_unknown(row: dict, salary_column: str,
+                                evidence_season: str | None = None,
+                                contract_coverage: dict[str, set] | None = None) -> bool:
+    if row.get("salary") is not None:
+        return False
+    label = _salary_column_season(salary_column)
+    if label is None and str(salary_column) == "SALARY":
+        label = str(evidence_season or row.get("_season") or "")
+    span = _known_salary_span(row)
+    if label and span is not None:
+        return (span[0] <= label <= span[1]
+                or _row_target_contract_evidence(row, label, contract_coverage))
+    if str(salary_column) == "SALARY":
+        return True
+    if label is None:
+        return True
+    row_season = str(row.get("_season") or "")
+    if row_season == label:
+        return True
+    return not row_season
+
+
+def _known_amount_sum(values) -> int:
+    return sum(value for value in values if value is not None)
+
+
+def _explicit_dead_rows_from(records: list[dict], scols: list[str], scol: str,
+                             team_code: str, evidence_season: str | None,
+                             contract_coverage: dict[str, set] | None = None) -> list[dict]:
+    if not row_kind_column(scols):
+        return []
+    dead = []
+    for row in records:
+        if not is_dead_money_row(row):
+            continue
+        if canonical_team_abbr(row.get("TEAM")) != team_code:
+            continue
+        value = row.get(scol)
+        row["salary"] = value
+        if value is None and not _null_salary_amount_unknown(
+                row, scol, evidence_season, contract_coverage):
+            continue
+        item = {"player": str(row.get("PLAYER_NAME") or ""),
+                "salary": value,
+                "team": canonical_team_abbr(row.get("TEAM"))}
+        if row.get("PLAYER_ID") is not None:
+            item["_player_id"] = row.get("PLAYER_ID")
+        if item["salary"] is None:
+            item["amount_unknown"] = True
+        dead.append(item)
+    return dead
+
+
+_SILVER_PAYROLL_CACHE: dict[tuple, dict[str, tuple]] = {}
+
+
+def _warehouse_freshness_key(con: object) -> tuple | None:
+    try:
+        from ...store.schema import _connection_db_path
+        path = _connection_db_path(con)
+        if path is not None:
+            stat = Path(path).stat()
+            return (str(path), stat.st_mtime_ns, stat.st_size)
+    except Exception:
+        pass
+    return None
+
+
+def _silver_salary_payroll_all(con: object, season: str | None,
+                               tables: set[str]) -> dict[str, tuple | None]:
+    scols = [r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()]
+    scol = _salary_column_or_raise(scols, season)
+    freshness = _warehouse_freshness_key(con)
+    key = (freshness, scol, str(season)) if freshness is not None else None
+    cached = _SILVER_PAYROLL_CACHE.get(key) if key is not None else None
+    if cached is not None:
+        return cached
+    from ...persist_cache import code_salt, disk_read, disk_write, warehouse_freshness
+    strict_freshness = warehouse_freshness(con)
+    disk_path = None
+    disk_value = None
+    if key is not None and strict_freshness is not None:
+        disk_key = key + (code_salt(__file__), code_salt(os.path.join(os.path.dirname(__file__), "cba_two_way.py")))
+        disk_value, disk_path = disk_read("payroll", disk_key)
+        if disk_value is not None:
+            _SILVER_PAYROLL_CACHE[key] = disk_value
+            return disk_value
+    cur = con.execute("SELECT * FROM silver_salaries")
+    names = [d[0] for d in cur.description]
+    records = [dict(zip(names, row)) for row in cur.fetchall()]
+    if records and "_season" in names:
+        latest = max(str(row.get("_season") or "") for row in records)
+        records = [row for row in records
+                   if str(row.get("_season") or "") == latest]
+    for row in records:
+        row["TEAM"] = canonical_team_abbr(row.get("TEAM"))
+        row["salary"] = row.get(scol)
+    evidence_season = payroll_evidence_season(records, scol, season)
+    contract_coverage = _target_contract_coverage(con, tables, evidence_season)
+    states_by_player = two_way_states_for_records(con, evidence_season, tables, records)
+    lookup_index = (_season_team_lookup_index(con, season, tables)
+                    if season else None)
+    team_cache: dict[str, str] = {}
+    per_team_rows: dict[str, list] = {}
+    per_team_players: dict[str, list[dict]] = {}
+    per_team_inferred: dict[str, list[dict]] = {}
+    for row in records:
+        name = str(row.get('PLAYER_NAME') or '')
+        row_team = row["TEAM"]
+        state = two_way_state_for_record(states_by_player, name, row.get('PLAYER_ID'))
+        status = salary_row_cap_status(row, state, row_team, evidence_season)
+        entry = status.get("dead_entry")
+        if entry is not None:
+            per_team_inferred.setdefault(
+                canonical_team_abbr(entry.get("team") or row_team), []).append(entry)
+        if not status["counts_as_standard"]:
+            continue
+        record_team = _season_record_team(row, con, season, tables, team_cache,
+                                          lookup_index)
+        salary = row.get('salary')
+        if salary is None and not _null_salary_amount_unknown(
+                row, scol, evidence_season, contract_coverage):
+            continue
+        bucket = canonical_team_abbr(record_team)
+        per_team_rows.setdefault(bucket, []).append((row['PLAYER_NAME'], salary))
+        item = {"player": row['PLAYER_NAME'], "salary": salary,
+                "team": record_team, **contract_details(row)}
+        if salary is None:
+            item["amount_unknown"] = True
+        per_team_players.setdefault(bucket, []).append(item)
+    teams = sorted({row["TEAM"] for row in records})
+    explicit_by_team: dict[str, list[dict]] = {}
+    if row_kind_column(scols):
+        for team_code in teams:
+            explicit_by_team[team_code] = _explicit_dead_rows_from(
+                records, scols, scol, team_code, evidence_season, contract_coverage)
+    result: dict[str, tuple | None] = {}
+    for team_code in teams:
+        rows = per_team_rows.get(team_code, [])
+        players = per_team_players.get(team_code, [])
+        inferred = per_team_inferred.get(team_code, [])
+        explicit = explicit_by_team.get(team_code, [])
+        dead = merge_dead_rows(explicit, inferred, team_code)
+        dead_total = _known_amount_sum(row["salary"] for row in dead)
+        result[team_code] = (_known_amount_sum(row[1] for row in rows) + dead_total,
+                             players, dead)
+    if key is not None:
+        if len(_SILVER_PAYROLL_CACHE) > 8:
+            _SILVER_PAYROLL_CACHE.clear()
+        _SILVER_PAYROLL_CACHE[key] = result
+        disk_write(disk_path, result)
+    return result
+
+
+def _silver_salary_payroll(con: object, team_code: str, season: str | None,
+                           tables: set[str]) -> tuple[int, list[dict], list[dict]] | None:
+    return _silver_salary_payroll_all(con, season, tables).get(team_code)
+
+
 def _payroll(team: str, con: object = None,
-             season: str | None = None) -> tuple[int, list[dict]]:
+             season: str | None = None) -> tuple[int, list[dict], list[dict]]:
     own = con is None
     if own:
         con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
+        team_code = canonical_team_abbr(team)
         if "silver_salaries" in tables:
-            scols = [r[1] for r in con.execute(
-                "PRAGMA table_info(silver_salaries)").fetchall()]
-            scol = _resolve_salary_column(set(scols), season)
-            if not scol:
-                raise SalaryColumnError(
-                    "salary_column_unmatched",
-                    f"silver_salaries has no salary column for season "
-                    f"{season or 'unknown'}")
-            records = salary_records(con, salary_season=season)
-            team_cache: dict[str, str] = {}
-            rows = []
-            players = []
-            for r in records:
-                name = str(r.get('PLAYER_NAME') or '')
-                key = name.lower()
-                if season:
-                    if key not in team_cache:
-                        team_cache[key] = (_season_player_team(con, name, season, tables)
-                                           or str(r.get('TEAM') or ''))
-                    record_team = team_cache[key]
-                else:
-                    record_team = str(r.get('TEAM') or '')
-                if record_team.upper() != team.upper():
-                    continue
-                salary = r.get('salary')
-                if salary is None:
-                    continue
-                rows.append((r['PLAYER_NAME'], salary))
-                players.append({"player": r['PLAYER_NAME'], "salary": salary,
-                                "team": record_team, **contract_details(r)})
-            if rows:
-                return sum(r[1] or 0 for r in rows), players
+            result = _silver_salary_payroll(con, team_code, season, tables)
+            if result is not None:
+                return result
         if "silver_cap_players" in tables:
-            rows = con.execute(
-                """SELECT player, salary FROM silver_cap_players
-                WHERE team = ?""",
-                [team.upper()],
-            ).fetchall()
+            cap_rows = con.execute(
+                "SELECT player, salary, team FROM silver_cap_players").fetchall()
+            live_team = {}
+            if "silver_salaries" in tables:
+                try:
+                    live_team = {
+                        str(r[0]).lower(): canonical_team_abbr(r[1])
+                        for r in con.execute(
+                            "SELECT PLAYER_NAME, TEAM FROM silver_salaries").fetchall()
+                        if r and r[0] and r[1]
+                    }
+                except Exception:
+                    live_team = {}
+            rows = [(r[0], r[1]) for r in cap_rows
+                    if (live_team.get(str(r[0]).lower())
+                        or canonical_team_abbr(r[2])) == team_code]
         else:
             rows = []
     finally:
         if own:
             con.close()
-    players = [{"player": r[0], "salary": r[1], **contract_details(None)} for r in rows]
-    return sum(r[1] or 0 for r in rows), players
-
-
-def _apron_state(payroll: int) -> dict[str, object]:
-    return {
-        "over_tax": payroll > CAP["tax"],
-        "over_apron1": payroll > CAP["apron1"],
-        "over_apron2": payroll > CAP["apron2"],
-        "room_apron1": CAP["apron1"] - payroll,
-        "room_apron2": CAP["apron2"] - payroll,
-    }
-
-
-def _allowed_incoming(outgoing: int, over_apron1: bool,
-                      cap_room: int = 0) -> tuple[int, str]:
-    if over_apron1:
-        return outgoing, "100% (above the first apron)"
-    if outgoing <= 7_500_000:
-        matched = int(outgoing * 2 + 250_000)
-        rule = "200% plus $250k (below the first apron)"
-    elif outgoing <= 29_000_000:
-        matched = int(outgoing + 7_500_000)
-        rule = "outgoing salary plus $7.5M (below the first apron)"
-    else:
-        matched = int(outgoing * 1.25 + 250_000)
-        rule = "125% plus $250k (below the first apron)"
-    if cap_room > 0 and outgoing + cap_room + 250_000 > matched:
-        return outgoing + cap_room + 250_000, "cap room plus outgoing salary plus $250k (under the cap)"
-    return matched, rule
+    players = []
+    for r in rows:
+        item = {"player": r[0], "salary": r[1], **contract_details(None)}
+        if r[1] is None:
+            item["amount_unknown"] = True
+        players.append(item)
+    return _known_amount_sum(r[1] for r in rows), players, []
 
 
 def _outgoing_needed(incoming: int, over_apron1: bool,
-                     cap_room: int = 0) -> int:
-    if over_apron1:
-        return incoming
-    candidates: list[int] = []
-    tier1 = -(-(incoming - 250_000) // 2)
-    if 0 < tier1 <= 7_500_000:
-        candidates.append(tier1)
-    tier2 = incoming - 7_500_000
-    if 7_500_000 < tier2 <= 29_000_000:
-        candidates.append(tier2)
-    tier3 = -(-(incoming - 250_000) * 4 // 5)
-    if tier3 > 29_000_000:
-        candidates.append(tier3)
-    needed = min(candidates) if candidates else 0
-    if cap_room > 0:
-        needed = min(needed, incoming - cap_room - 250_000)
-    return max(0, needed)
+                     cap_room: int = 0, *, season: str = "2026-27",
+                     lines: dict[str, Any] | None = None,
+                     apron_match_percent: int = 100) -> int:
+    return _seasoned_outgoing_needed(
+        incoming, over_apron1, cap_room, season=season, lines=lines,
+        apron_match_percent=apron_match_percent)
 
 
 def _season_player_team(con: object, name: str, season: str,
-                        tables: set[str] | None = None) -> str | None:
+                        tables: set[str] | None = None,
+                        player_id: object = None) -> str | None:
     if tables is None:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
     lookups = (
-        ("silver_leaders_pts", "PLAYER", "TEAM"),
-        ("silver_player_season", "PLAYER", "TEAM"),
-        ("silver_hist_player_seasons", "player_name", "team_abbreviation"),
+        ("silver_leaders_pts", "PLAYER", "TEAM", "PLAYER_ID"),
+        ("silver_player_season", "PLAYER", "TEAM", "PLAYER_ID"),
+        ("silver_hist_player_seasons", "player_name", "team_abbreviation", "player_id"),
     )
-    for table, name_col, team_col in lookups:
+    for table, name_col, team_col, id_col in lookups:
         if table not in tables:
             continue
-        try:
-            row = con.execute(
-                f"SELECT {team_col} FROM {table} WHERE _season = ? "
-                f"AND lower({name_col}) = lower(?) "
-                f"AND upper({team_col}) <> 'TOT' LIMIT 1",
-                [season, name]).fetchone()
-        except Exception:
-            row = None
+        row = None
+        if player_id is not None:
+            try:
+                row = con.execute(
+                    f"SELECT {team_col} FROM {table} WHERE _season = ? "
+                    f"AND {id_col} = ? AND upper({team_col}) <> 'TOT' LIMIT 1",
+                    [season, player_id]).fetchone()
+            except Exception:
+                row = None
+        if row is None:
+            try:
+                row = con.execute(
+                    f"SELECT {team_col} FROM {table} WHERE _season = ? "
+                    f"AND lower({name_col}) = lower(?) "
+                    f"AND upper({team_col}) <> 'TOT' LIMIT 1",
+                    [season, name]).fetchone()
+            except Exception:
+                row = None
         if row and row[0]:
-            return str(row[0]).upper()
+            return canonical_team_abbr(row[0])
     return None
 
 
@@ -365,7 +715,7 @@ def _salary_vintage(con: object = None) -> tuple[str, int, str | None]:
     if own:
         con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_salaries" not in tables:
             return "", 0, None
         row = con.execute(
@@ -388,7 +738,7 @@ def _payroll_source(con: object = None) -> str:
     if own:
         con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_salaries" in tables:
             season, n, fetched = _salary_vintage(con)
             if n > 300 and season:
@@ -407,7 +757,7 @@ def _salary_date(con: object = None) -> str | None:
     if own:
         con = _pkg().store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         for table in ("silver_salaries", "silver_cap_players"):
             if table not in tables:
                 continue
@@ -425,7 +775,42 @@ def _salary_date(con: object = None) -> str | None:
     return None
 
 
-@tool(description='Payroll plus apron room for one abbreviation. 2026-27 thresholds.')
+def _sum_semantics(unknown_count: int) -> str:
+    return "known_amounts_partial_sum" if unknown_count else "exact"
+
+
+def _amount_unknown_count(rows: list[dict]) -> int:
+    return sum(1 for row in rows if row.get("amount_unknown"))
+
+
+def _payroll_amount_status(players: list[dict], dead: list[dict]) -> dict[str, Any]:
+    roster_unknown = _amount_unknown_count(players)
+    dead_unknown = _amount_unknown_count(dead)
+    unknown = roster_unknown + dead_unknown
+    return {"amount_unknown": bool(unknown),
+            "unknown_amount_count": unknown,
+            "roster_unknown_amount_count": roster_unknown,
+            "dead_unknown_amount_count": dead_unknown,
+            "payroll_semantics": _sum_semantics(unknown),
+            "roster_payroll_semantics": _sum_semantics(roster_unknown),
+            "dead_money_semantics": _sum_semantics(dead_unknown)}
+
+
+def _room_amount_fields(key: str, upper_bound: int, partial: bool) -> dict[str, Any]:
+    if not partial:
+        return {key: upper_bound}
+    return {key: None, key + "_upper_bound": upper_bound}
+
+
+def _threshold_state(total: int, line: int, partial: bool) -> bool | None:
+    if total > line:
+        return True
+    if partial:
+        return None
+    return False
+
+
+@tool(description='Payroll plus apron room for one abbreviation, on the salary-ledger basis. Exact cap/tax/apron lines are resolved for the evaluation season; missing coverage is reported as unavailable rather than substituted. Any all-30-teams sweep or league-wide analysis is ONE sql_exec over the warehouse table the ask names (or silver_cap_room for committed-salary audits), never per-team calls of this tool. Never answer a league-wide payroll-tier, committed-salary, over-tax or over-apron audit from this tool: those audits are ONE sql_exec over silver_cap_room unless the ask names a specific table — a named table is authoritative (COMMITTED_SALARY plus the projected cap/tax/apron lines per team), and the payroll basis here differs, so per-team fanout totals produce wrong tier counts — not a data gap. Team-level only, no player salaries: an individual player salary lives in silver_salaries (PLAYER_NAME, TEAM, SALARY for the row-season cap hit; SALARY_YYYY_YY only for that exact contract year), and trade legality or matching-band math for a named swap goes to get_trade_check, which already returns both sides salaries, the ceiling and the verdict.')
 def get_cap_ledger(team: str = "") -> dict[str, Any]:
     if not team:
         return {"tool": "get_cap_ledger", "ok": False, "error": "team needed"}
@@ -441,63 +826,105 @@ def get_cap_ledger(team: str = "") -> dict[str, Any]:
     con = _pkg().store.connect(read_only=True)
     try:
         try:
-            total, players = _payroll(team, con)
+            total, players, dead = _payroll(team, con)
         except SalaryColumnError as exc:
             return {"tool": "get_cap_ledger", "ok": False,
                     "reason": exc.reason, "error": str(exc)}
         source = _payroll_source(con)
         salary_date = _salary_date(con)
         season, _, _ = _salary_vintage(con)
+        season = season or _pkg().current_season() or _pkg().resolve_season(None)
+        cap_resolution = resolve_cap_lines(con, season)
     finally:
         con.close()
-    return {"tool": "get_cap_ledger", "ok": True,
-            "rows": {"team": team.upper(), "payroll": total,
-                     "players": sorted(players, key=lambda p: p["salary"] or 0,
-                                       reverse=True),
-                     "room_under_apron2": CAP["apron2"] - total,
-                     "over_tax": total > CAP["tax"]},
-            "meta": {"source": source, "season": season or "2026-27",
+    if not cap_resolution["ok"]:
+        return {"tool": "get_cap_ledger", "ok": False,
+                "reason": "cap_lines_unavailable",
+                "error": cap_resolution["error"]}
+    lines = cap_resolution["lines"]
+    dead_total = _known_amount_sum(d["salary"] for d in dead)
+    amount_status = _payroll_amount_status(players, dead)
+    partial = bool(amount_status["amount_unknown"])
+    row = {"team": team.upper(), "payroll": total,
+           "roster_payroll": total - dead_total,
+           "dead_money": dead_total,
+           "dead_money_detail": sorted(dead, key=lambda d: d["salary"] or 0, reverse=True),
+           "players": sorted(players, key=lambda p: p["salary"] or 0,
+                             reverse=True),
+           **amount_status,
+           **_room_amount_fields("room_under_apron2", lines["apron2"] - total, partial),
+           "over_tax": _threshold_state(total, lines["tax"], partial)}
+    result = {"tool": "get_cap_ledger", "ok": True,
+            "rows": row,
+            "units": _CAP_ROW_UNITS,
+            "meta": {"source": source, "season": season,
+                     **warehouse_identity_meta(),
                      "salary_date": salary_date,
-                     **{k: v for k, v in CAP.items()}}}
+                     "cap_lines_source": cap_resolution["source"],
+                     "cap_lines_projected": cap_resolution["projected"],
+                     **_payroll_proxy_meta(),
+                     **{k: v for k, v in lines.items()}}}
+    declare_money(result, ["room_under_apron2_upper_bound"])
+    return declare_money(result, ["payroll", "room_under_apron2", "salary", "remaining_guaranteed"])
 
 
-@tool(description='League-wide payroll, tax position, and apron room for all 30 teams, ranked by payroll. 2026-27 thresholds.')
+@tool(description='League-wide payroll, tax position, and apron room for all 30 teams, ranked by payroll, on the salary-ledger basis. Exact cap/tax/apron lines are resolved for the requested season; missing coverage is reported as unavailable rather than substituted. For committed-salary audits or over-the-line scans against the projected cap/tax/apron lines, use silver_cap_room via sql_exec instead — its COMMITTED_SALARY basis differs from this payroll total. Requested-season payroll must use salary coverage for that exact season; when coverage is absent, report that season unavailable or surface salary_column_unmatched instead of substituting another year. Team-level only, no player salaries: an individual player salary lives in silver_salaries, and trade legality or matching-band math goes to get_trade_check.')
 def get_cap_table(season: str | None = None) -> dict[str, Any]:
     from nba_api.stats.static import teams as _teams
     con = _pkg().store.connect(read_only=True)
     try:
         rows = []
         missing = []
+        season_used, _, _ = _salary_vintage(con)
+        season_used = (str(season or "").strip() or season_used
+                       or _pkg().current_season() or _pkg().resolve_season(None))
+        cap_resolution = resolve_cap_lines(con, season_used)
+        if not cap_resolution["ok"]:
+            return {"tool": "get_cap_table", "ok": False,
+                    "reason": "cap_lines_unavailable",
+                    "error": cap_resolution["error"]}
+        lines = cap_resolution["lines"]
         for item in _teams.get_teams():
             abbr = str(item["abbreviation"]).upper()
             try:
-                total, _players = _payroll(abbr, con, season)
+                total, _players, dead = _payroll(abbr, con, season)
             except SalaryColumnError as exc:
                 return {"tool": "get_cap_table", "ok": False,
                         "reason": exc.reason, "error": str(exc)}
             except Exception as exc:
                 missing.append({"team": abbr, "error": str(exc)[:200]})
                 continue
+            dead_total = _known_amount_sum(d["salary"] for d in dead)
+            amount_status = _payroll_amount_status(_players, dead)
+            partial = bool(amount_status["amount_unknown"])
             rows.append({"team": abbr, "payroll": total,
-                         "cap_room": CAP["cap"] - total,
-                         "room_under_apron2": CAP["apron2"] - total,
-                         "over_tax": total > CAP["tax"],
-                         "over_apron1": total > CAP["apron1"],
-                         "over_apron2": total > CAP["apron2"]})
+                         "roster_payroll": total - dead_total,
+                         "dead_money": dead_total,
+                         **amount_status,
+                         **_room_amount_fields("cap_room", lines["cap"] - total, partial),
+                         **_room_amount_fields("room_under_apron2", lines["apron2"] - total, partial),
+                         "over_tax": _threshold_state(total, lines["tax"], partial),
+                         "over_apron1": _threshold_state(total, lines["apron1"], partial),
+                         "over_apron2": _threshold_state(total, lines["apron2"], partial)})
         source = _payroll_source(con)
         salary_date = _salary_date(con)
-        season_used, _, _ = _salary_vintage(con)
     finally:
         con.close()
     rows.sort(key=lambda r: r["payroll"], reverse=True)
     res = {"tool": "get_cap_table", "ok": True,
            "rows": rows,
-           "meta": {"source": source, "season": season or season_used or "2026-27",
+           "units": _CAP_ROW_UNITS,
+           "meta": {"source": source, "season": season_used,
+                    **warehouse_identity_meta(),
                     "salary_date": salary_date,
-                    **{k: v for k, v in CAP.items()}}}
+                    "cap_lines_source": cap_resolution["source"],
+                    "cap_lines_projected": cap_resolution["projected"],
+                    **_payroll_proxy_meta(),
+                    **{k: v for k, v in lines.items()}}}
     if missing:
         res["meta"]["missing_teams"] = missing
-    return res
+    declare_money(res, ["cap_room_upper_bound", "room_under_apron2_upper_bound"])
+    return declare_money(res, ["payroll", "cap_room", "room_under_apron2"])
 
 
 class _RosterIndex:
@@ -526,10 +953,10 @@ class _RosterIndex:
 
 
 def _match_trade_player(orig: str, team: str, index: _RosterIndex,
-                        con: object) -> tuple[str, int] | None:
+                        con: object) -> tuple[str, int | None] | None:
     hit = index.close_hit(orig.lower())
     if hit:
-        return hit["player"], hit["salary"] or 0
+        return hit["player"], hit["salary"]
     return _resolve_stale_trade_player(orig, team, con)
 
 
@@ -538,23 +965,32 @@ def _unknown_trade_name(orig: str, index: _RosterIndex) -> str:
     return f"{orig} (suggestions: {', '.join(sug)})" if sug else orig
 
 
+def _match_trade_player_rows(team: str, names: str,
+                             con: object = None,
+                             season: str | None = None
+                             ) -> tuple[list[dict[str, Any]], list[str]]:
+    with _owned_connection(con) as live:
+        _, roster, _dead = _payroll(team, live, season)
+        index = _RosterIndex(roster)
+        matched: list[dict[str, Any]] = []
+        unknown: list[str] = []
+        for orig in [n.strip() for n in names.split(",") if n.strip()]:
+            found = _match_trade_player(orig, team, index, live)
+            if found and found[1] is not None:
+                matched.append({"player": found[0], "salary": found[1]})
+            elif found:
+                unknown.append(f"{found[0]} (salary amount unknown; trade math unevaluable)")
+            else:
+                unknown.append(_unknown_trade_name(orig, index))
+    return matched, unknown
+
+
 def _match_trade_players(team: str, names: str,
                          con: object = None,
                          season: str | None = None) -> tuple[int, list[str], list[str]]:
-    with _owned_connection(con) as live:
-        _, roster = _payroll(team, live, season)
-        index = _RosterIndex(roster)
-        matched: list[str] = []
-        unknown: list[str] = []
-        total_out = 0
-        for orig in [n.strip() for n in names.split(",") if n.strip()]:
-            found = _match_trade_player(orig, team, index, live)
-            if found:
-                matched.append(found[0])
-                total_out += found[1]
-            else:
-                unknown.append(_unknown_trade_name(orig, index))
-    return total_out, matched, unknown
+    rows, unknown = _match_trade_player_rows(team, names, con, season)
+    matched = [row["player"] for row in rows]
+    return sum(int(row["salary"] or 0) for row in rows), matched, unknown
 
 
 def _unknown_player_hints(unknown: list[str], con: object = None) -> list[str]:
@@ -564,12 +1000,21 @@ def _unknown_player_hints(unknown: list[str], con: object = None) -> list[str]:
         con2 = _pkg().store.connect(read_only=True) if own else con
         try:
             for u in unknown:
+                if "salary amount unknown" in u:
+                    continue
                 base = u.split(" (suggestions")[0].strip()
                 bits = [b for b in base.split() if len(b) > 1]
                 like = "%" + "%".join(bits[:2]) + "%" if bits else base
+                try:
+                    scols2 = {r[1] for r in con2.execute("PRAGMA table_info(silver_salaries)").fetchall()}
+                except Exception:
+                    scols2 = set()
+                kind_column2 = row_kind_column(scols2)
+                order2 = (" ORDER BY CASE WHEN " + dead_money_row_predicate(kind_column2) + " THEN 1 ELSE 0 END"
+                          if kind_column2 else "")
                 hit = con2.execute(
                     """SELECT TEAM, PLAYER_NAME FROM silver_salaries
-                    WHERE PLAYER_NAME LIKE ? LIMIT 1""",
+                    WHERE PLAYER_NAME LIKE ?""" + order2 + " LIMIT 1",
                     [like],
                 ).fetchone()
                 if hit:

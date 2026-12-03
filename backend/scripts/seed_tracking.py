@@ -171,7 +171,7 @@ def table_count(table: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--seasons", default="2024-25,2025-26")
+    ap.add_argument("--seasons", default="")
     ap.add_argument("--season-types", default="Regular Season")
     ap.add_argument("--scratch-db", default="")
     ap.add_argument("--limit-units", type=int, default=0)
@@ -191,6 +191,12 @@ def main(argv: list[str] | None = None) -> int:
 
 def _run(args, target) -> int:
     seasons = [s.strip() for s in str(args.seasons).split(",") if s.strip()]
+    if not seasons:
+        from shared.tools._core import completed_season_for_date, current_season
+        from datetime import date
+        cur = current_season() or "2026-27"
+        comp = completed_season_for_date(date.today()) or "2025-26"
+        seasons = sorted({cur, comp}, reverse=True)
     season_types = tuple(
         t.strip() for t in str(args.season_types).split(",") if t.strip())
     units = planned_units(seasons, season_types)
@@ -203,6 +209,7 @@ def _run(args, target) -> int:
         return 0
     failed = 0
     done = 0
+    todo = []
     for unit in units:
         table = unit_table(unit)
         entity = unit_entity(unit)
@@ -210,10 +217,14 @@ def _run(args, target) -> int:
             print(f"skip {table} {unit.season} {entity}", flush=True)
             done += 1
             continue
-        if run_unit(unit):
-            done += 1
-        else:
-            failed += 1
+        todo.append(unit)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for unit, ok in zip(todo, pool.map(run_unit, todo)):
+            if ok:
+                done += 1
+            else:
+                failed += 1
     for table in (PT_STATS_TABLE, PT_DEFEND_TABLE, PT_SHOT_TABLE):
         print(f"{table}: {table_count(table)} rows")
     print(f"done units={done} failed={failed}")

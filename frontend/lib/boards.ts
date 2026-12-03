@@ -1,6 +1,6 @@
 import type { DimeArtifact } from "./dime-stream";
 
-export type MetricCategory = "Scoring" | "Efficiency" | "Playmaking" | "Rebounding" | "Defense" | "Impact" | "Contract";
+type MetricCategory = "Scoring" | "Efficiency" | "Playmaking" | "Rebounding" | "Defense" | "Impact" | "Contract";
 export interface BoardMetric {
   id: string; label: string; category: MetricCategory;
   unit: "per_game" | "pct" | "rating" | "usd" | "count";
@@ -13,14 +13,14 @@ export interface BoardColumn { metric_id: string; presentation?: BoardPresentati
 export function metricPresentation(metric: BoardMetric): BoardPresentation {
   return { label: metric.label, unit: metric.unit, format: metric.unit === "usd" ? "currency" : metric.unit === "pct" ? "percent" : metric.unit === "count" ? "integer" : "decimal" };
 }
-export interface BoardCitation {
+interface BoardCitation {
   table: string | null; column: string | null; season: string;
   sql: string | null; params: unknown[]; source: string | null; fetched_at: string | null;
   row_key: Record<string, unknown>; salary_vintage?: { season: string; fetched_at: string | null };
   identity_resolution?: Record<string, unknown>;
 }
 export interface BoardCell { value: number | null; reason?: string; citation: BoardCitation }
-export type BoardCells = Record<string, Record<string, BoardCell>>;
+type BoardCells = Record<string, Record<string, BoardCell>>;
 export interface BoardRow { player_id: number; name: string; team: string }
 export interface Board {
   id: string; title: string; season: string; rows: BoardRow[]; columns: BoardColumn[];
@@ -40,11 +40,11 @@ export interface BoardTemplate {
   seed?: { metric_id: string; n: number; min_mpg?: number; min_gp?: number };
 }
 export const boardTemplates: readonly BoardTemplate[] = [
-  { id: "scoring-guards", title: "Scoring guards", summary: "Scoring volume, shot efficiency and creation. A starting pool to refine, not a position filter.", tag: "Scoring & creation", seed: { metric_id: "ppg", n: 10, min_mpg: 20 }, columns: ["ppg", "ts_pct", "usg_pct", "ast_pct", "fg3_pct", "salary_2026_27"] },
-  { id: "rim-protectors", title: "Rim protectors", summary: "Start with shot blockers. Compare rebounding share and defensive impact.", tag: "Defense", seed: { metric_id: "bpg", n: 10, min_mpg: 15 }, columns: ["bpg", "reb_pct", "def_rating", "mpg", "salary_2026_27"] },
-  { id: "playmakers", title: "Playmakers", summary: "Find the creators. Put assist volume, usage and ball security side by side.", tag: "Player evaluation", seed: { metric_id: "apg", n: 10, min_mpg: 20 }, columns: ["apg", "ast_pct", "ast_to", "tov_pct", "usg_pct"] },
-  { id: "value-contracts", title: "Value contracts", summary: "An affordable starting pool. Weigh salary against on-court impact and opportunity.", tag: "Roster planning", seed: { metric_id: "salary_2026_27", n: 10 }, columns: ["salary_2026_27", "net_rating", "pie", "gp", "mpg"] },
-  { id: "blank", title: "Blank board", summary: "Your question, your shortlist. Choose players and the metrics that matter.", tag: "Start from scratch", columns: [] },
+  { id: "scoring-guards", title: "Scoring guards", summary: "Compare scoring volume, shot efficiency, creation and salary for high-minute guards. The starting pool uses points per game, not a position tag.", tag: "Scoring & creation", seed: { metric_id: "ppg", n: 10, min_mpg: 20 }, columns: ["ppg", "ts_pct", "usg_pct", "ast_pct", "fg3_pct", "salary_2026_27"] },
+  { id: "rim-protectors", title: "Rim protectors", summary: "Compare shot blocking, rebounding share, defensive impact and salary.", tag: "Defense", seed: { metric_id: "bpg", n: 10, min_mpg: 15 }, columns: ["bpg", "reb_pct", "def_rating", "mpg", "salary_2026_27"] },
+  { id: "playmakers", title: "Playmakers", summary: "Compare assist volume, usage and ball security for high-minute creators.", tag: "Player evaluation", seed: { metric_id: "apg", n: 10, min_mpg: 20 }, columns: ["apg", "ast_pct", "ast_to", "tov_pct", "usg_pct"] },
+  { id: "value-contracts", title: "Value contracts", summary: "Weigh salary against on-court impact and opportunity in an affordable starting pool.", tag: "Roster planning", seed: { metric_id: "salary_2026_27", n: 10 }, columns: ["salary_2026_27", "net_rating", "pie", "gp", "mpg"] },
+  { id: "blank", title: "Blank board", summary: "Choose the players and metrics that answer your roster question.", tag: "Start from scratch", columns: [] },
 ];
 
 const KEY = "dime_boards_v1";
@@ -211,5 +211,5 @@ export function applyPinRerun(artifact: DimeArtifact, rows: Map<PinRequery["key"
   } as DimeArtifact;
 }
 export function boardPrompt(board: Board, metrics: BoardMetric[]): string {
-  return `Analyze my board "${board.title}" for ${board.season}.\nPlayers: ${board.rows.map((r) => `${r.name} (${r.team || "team unknown"}, player_id ${r.player_id})`).join("; ") || "None selected"}.\nMetrics: ${board.columns.map((c) => metrics.find((m) => m.id === c.metric_id)?.label || c.metric_id).join(", ") || "None selected"}.\nCompare trade-offs and identify the most promising targets. Source numbers from the warehouse with citations; state when data is missing. Salary, if requested, is the 2026-27 vintage.`;
+  return `Analyze my board "${board.title}" for ${board.season}.\nPlayers: ${board.rows.map((r) => `${r.name} (${r.team || "team unknown"}, player ID ${r.player_id})`).join("; ") || "None selected"}.\nMetrics: ${board.columns.map((c) => metrics.find((m) => m.id === c.metric_id)?.label || c.metric_id).join(", ") || "None selected"}.\nCompare trade-offs and identify the most promising targets. Source numbers from the warehouse with citations; state when data is missing. Salary, if requested, is the 2026-27 vintage.`;
 }

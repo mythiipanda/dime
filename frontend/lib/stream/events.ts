@@ -1,4 +1,5 @@
 import { postChatStream } from "../api";
+import { failureKindFromMessage } from "./labels";
 import { asResolvedArtifacts, deriveArtifacts } from "./artifacts";
 import {
   failureCopy,
@@ -50,6 +51,7 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
   node_update: (d) =>
     d.status === "running" ? [{ type: "thinking", label: thinkingLabelFor(d.node) }] : [],
   tool_call: (d) => {
+    if (d.internal === true) return [];
     const name = asString(d.name) || "tool";
     return [
       {
@@ -63,6 +65,7 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
     ];
   },
   tool_result: (d) => {
+    if (d.internal === true) return [];
     const name = asString(d.name) || "tool";
     const status: ToolActivityStatus = d.status === "fail" ? "fail" : "ok";
     return [
@@ -79,8 +82,19 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
     ];
   },
   custom_data: (d) => {
+    const raw = Array.isArray(d.artifacts) ? d.artifacts : [];
+    for (const entry of raw) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const grant = entry as Record<string, unknown>;
+      if (grant.kind === "object_grant" && typeof grant.object_id === "string" && typeof grant.owner_token === "string") {
+        try {
+          window.localStorage.setItem(`dime_object_token:${grant.object_id}`, grant.owner_token);
+        } catch {}
+      }
+    }
+    const visible = raw.filter((entry) => !(typeof entry === "object" && entry !== null && (entry as Record<string, unknown>).kind === "object_grant"));
     const derived = deriveArtifacts(d.tables);
-    const resolved = asResolvedArtifacts(d.artifacts);
+    const resolved = asResolvedArtifacts(visible);
     return [...derived, ...resolved].map((artifact) => ({
       type: "artifact",
       artifact,
@@ -122,10 +136,35 @@ function failureAuthorityFor(type: string): FailureAuthority | null {
   return null;
 }
 
+
+const STREAM_MARKER = /\[\s*\[?\s*\{\s*"text"\s*:|\{\s*"blocks"\s*:/;
+const MARKER_SKELETONS = ['[[{"text":', '[{"text":', '{"blocks":'];
+const MARKER_SCAN_WINDOW = 24;
+
+function markerPrefixStart(raw: string): number {
+  const windowStart = Math.max(0, raw.length - MARKER_SCAN_WINDOW);
+  for (let i = windowStart; i < raw.length; i++) {
+    if (raw[i] !== "[" && raw[i] !== "{") continue;
+    const candidate = raw.slice(i).replace(/\s+/g, "");
+    if (candidate.length > 0 && MARKER_SKELETONS.some(skeleton => skeleton.startsWith(candidate))) return i;
+  }
+  return -1;
+}
+
+export function visibleStreamText(raw: string, endOfStream: boolean): string {
+  const marker = raw.search(STREAM_MARKER);
+  if (marker !== -1) return raw.slice(0, marker);
+  if (endOfStream) return raw.replace(/\[\s*\[?\s*\{?\s*"?[a-z]{0,5}$/, "");
+  const holdback = markerPrefixStart(raw);
+  return holdback === -1 ? raw : raw.slice(0, holdback);
+}
+
 export class DimeStream {
   private snap = emptySnapshot();
   private seq = 0;
   private hasTypedFailure = false;
+  private rawText = "";
+  private sawFinal = false;
 
   snapshot(): StreamSnapshot {
     return {
@@ -155,6 +194,7 @@ export class DimeStream {
   }
 
   finish(): void {
+    if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText, true);
     this.snap.done = true;
   }
 
@@ -221,7 +261,8 @@ export class DimeStream {
   ): void {
     switch (event.type) {
       case "text_delta":
-        this.snap.text += event.text;
+        this.rawText += event.text;
+        if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText, false);
         break;
       case "thinking": {
         const last = this.snap.thinking[this.snap.thinking.length - 1];
@@ -240,6 +281,7 @@ export class DimeStream {
         this.snap.artifacts = [...this.snap.artifacts, event.artifact];
         break;
       case "final":
+        this.sawFinal = true;
         this.snap.text = event.text;
         this.snap.carry = event.carry;
         if (event.artifacts) this.snap.artifacts = event.artifacts;
@@ -254,7 +296,7 @@ export class DimeStream {
 export function streamDimeChat(
   q: string,
   callbacks: DimeStreamCallbacks,
-  opts?: { signal?: AbortSignal; model?: string | null; thread?: string; replay?: string | null },
+  opts?: { signal?: AbortSignal; model?: string | null; thread?: string; replay?: string | null; context?: unknown; turn?: number },
 ): void {
   const stream = new DimeStream();
   let settled = false;
@@ -275,13 +317,13 @@ export function streamDimeChat(
       onError: (message) => {
         if (settled) return;
         settled = true;
-        stream.fail("connection", message);
+        stream.fail(failureKindFromMessage(message), message);
         stream.finish();
         callbacks.onError(stream.snapshot(), message);
       },
     };
   if (process.env.NODE_ENV === "development" && opts?.replay) {
-    void import("../replay").then(({ replayStream }) => replayStream(opts.replay!, handlers, opts.signal));
+    void import("../replay").then(({ replayStream }) => replayStream(opts.replay!, handlers, opts.signal, opts.turn ?? 0));
     return;
   }
   void postChatStream(
@@ -290,5 +332,6 @@ export function streamDimeChat(
     handlers,
     opts?.signal,
     opts?.thread ?? null,
+    opts?.context ? { context: opts.context } : undefined,
   );
 }

@@ -1,17 +1,39 @@
 
+import math
 from typing import Any
 
 from langchain_core.tools import tool
 
 from .. import store as _store
-from .team import _hist_lineup_rows, _lineup_key
+from .team import _hist_lineup_rows, _lineup_key, _lineup_ratings_missing, _merge_official_lineup_ratings
 from ..sources import nba_stats
-from ._core import MAX_ROWS, TTL_PBPSTATS, InvalidSeasonError, _coerce_player_id_cached, _warehouse_or_live, clamp_season, coerce_team_id, resolve_season
+from ._core import MAX_ROWS, TTL_PBPSTATS, InvalidSeasonError, _TEAM_ID_ABBR, _coerce_player_id_cached, _warehouse_or_live, clamp_season, coerce_team_id, resolve_season
 
 BLOWOUT_MARGIN = 20
 BLOWOUT_SHARE_FLAG = 0.5
 
 _ALL_ROWS = 100_000
+
+import math as _math
+
+
+_PLAUSIBLE_LO = 50.0
+_PLAUSIBLE_HI = 160.0
+
+
+def _ratings_plausible(ratings: dict) -> bool:
+    off = ratings.get("OFF_RATING")
+    deff = ratings.get("DEF_RATING")
+    if off is None or deff is None:
+        return False
+    try:
+        off_f, def_f = float(off), float(deff)
+    except (TypeError, ValueError):
+        return False
+    if not (_math.isfinite(off_f) and _math.isfinite(def_f)):
+        return False
+    return _PLAUSIBLE_LO <= off_f <= _PLAUSIBLE_HI and _PLAUSIBLE_LO <= def_f <= _PLAUSIBLE_HI
+
 
 def _ratings(pf: float, off_poss: int, pa: float,
             def_poss: int) -> dict[str, float]:
@@ -35,7 +57,7 @@ def _flags(poss: int, blowout_share: float, min_possessions: int,
             f"played with a {BLOWOUT_MARGIN}+ point margin")
     if estimated:
         flags.append("estimated-possessions: no play-level data, "
-                     "ratings from MIN*2 possessions")
+                     "per-100 ratings unavailable")
     return flags
 
 def _canon_row_key(r: dict[str, Any]) -> tuple[float, str]:
@@ -78,13 +100,18 @@ def _apply_sample_floor(
             warning += " — pass include_small=True to view them with warnings"
     return visible, hidden, warning
 
+def _finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(float(value))
+
+
 def _best_net_unit(units: list[dict[str, Any]],
                    min_possessions: int) -> dict[str, Any] | None:
-    eligible = [u for u in units if u.get("poss", 0) >= min_possessions]
+    eligible = [u for u in units if u.get("poss", 0) >= min_possessions
+                and _finite_number(u.get("NET_RATING"))]
     if not eligible:
         return None
     return max(eligible,
-               key=lambda u: (u.get("NET_RATING", 0.0),
+               key=lambda u: (float(u["NET_RATING"]),
                               u.get("poss", 0)))
 
 _POSSESSION_AGGS_SQL = (
@@ -191,7 +218,7 @@ def _fetch_lineup_inputs(
     )
     return rows, meta, _safe_aggs(team_id, season)
 
-@tool(description='Per-unit five-man lineup ratings with possession floors for one team. Names, abbrevs, or ids. For all qualifying units sorted by minutes use get_lineups; for the league-wide board use get_lineup_leaders.\n\nUnits under min_possessions (default 100) are hidden; blowout-heavy\nunits are flagged. Ratings are per 100 possessions, warehouse-first.\nThe best lineup (highest NET_RATING among units meeting the floor) is\nreturned in the top-level best_net_unit field and flagged per-row as\nis_best_net_unit, so it is never the most-used unit by default.')
+@tool(description='Per-unit five-man lineup ratings with possession floors for one team. Names, abbrevs, or ids. For all qualifying units sorted by minutes use get_lineups; for the league-wide board use get_lineup_leaders.\n\nUnits under min_possessions (default 100) are hidden; blowout-heavy\nunits are flagged. Ratings are per 100 possessions, warehouse-first.\nThe best lineup (highest NET_RATING among units meeting the floor) is\nreturned in the top-level best_net_unit field and flagged per-row as\nis_best_net_unit, so it is never the most-used unit by default.\nFor a player on-versus-off split (not unit ratings) use get_on_off or\nget_on_off_leaders.')
 def get_lineup_stats(
     team: str | int, season: str | None = None, min_possessions: int = 100,
     include_small: bool = False, limit: int = 10,
@@ -209,14 +236,19 @@ def get_lineup_stats(
     else:
         rows, meta, agg = [], {"source": "warehouse"}, _safe_aggs(team_id, season)
     hist = False
-    if not rows:
-        rows = _hist_lineup_rows(team_id, season)
-        hist = bool(rows)
-        if hist and not current:
+    if not rows or _lineup_ratings_missing(rows):
+        hist_rows = _hist_lineup_rows(team_id, season)
+        if hist_rows:
+            rows = hist_rows
+            hist = True
             meta = {**meta, "source": "warehouse",
                     "coverage": "historical_lineups"}
     if not rows and not current:
         rows, meta, agg = _fetch_lineup_inputs(team_id, season)
+    rating_meta = {}
+    if meta.get('coverage') != 'historical_lineups':
+        rows, rating_meta = _merge_official_lineup_ratings(rows, team_id, season)
+        meta = {**meta, **rating_meta}
     if not rows:
         return {"tool": "get_lineup_stats", "ok": True, "rows": [],
                 "meta": {**meta, "data_note": (
@@ -234,31 +266,39 @@ def get_lineup_stats(
         key = _lineup_key(r)
         name = r.get("GROUP_NAME") or "unknown"
         a = agg.get(key) if (agg is not None and key is not None) else None
+        official = all(r.get(k) is not None for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING'))
         if a is not None:
             off_poss, def_poss = a["off_poss"], a["def_poss"]
             pf, pa = float(a["pf"]), float(a["pa"])
             poss = off_poss + def_poss
             blowout_share = round(a["blowout"] / poss, 3) if poss else 0.0
-            if hist:
+            if hist or official:
                 est_min = round(float(r.get("MIN") or 0), 1)
             else:
                 est_min = round(poss / 2, 1)
         else:
-            poss = int(round(float(r.get("MIN") or 0) * 2))
-            off_poss = def_poss = poss // 2
-            pf = float(r.get("PTS") or 0)
-            pa = pf - float(r.get("PLUS_MINUS") or 0)
+            per_side_poss = (int(r.get("POSS") or 0)
+                             or int(round(float(r.get("MIN") or 0) * 2)))
+            off_poss = def_poss = per_side_poss
+            poss = off_poss + def_poss
             blowout_share = 0.0
             est_min = round(float(r.get("MIN") or 0), 1)
-        estimated_by_unit.append(a is None)
-        flags = _flags(poss, blowout_share, min_possessions, a is None)
+        estimated_by_unit.append(a is None and not official)
+        flags = _flags(poss, blowout_share, min_possessions, a is None and not official)
+        if official:
+            ratings = {k: r[k] for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING')}
+            rating_basis = "official advanced measure"
+        elif a is not None:
+            ratings = _ratings(pf, off_poss, pa, def_poss)
+            rating_basis = "possession-level calculation"
+        else:
+            ratings = {"OFF_RATING": None, "DEF_RATING": None, "NET_RATING": None}
+            rating_basis = "unavailable: no possession-level or official ratings"
         units.append({
             "GROUP_NAME": name, "EST_MIN": est_min, "GP": r.get("GP"),
             "poss": poss, "off_poss": off_poss, "def_poss": def_poss,
-            **({k: r[k] for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING')}
-               if hist and all(r.get(k) is not None for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING'))
-               else _ratings(pf, off_poss, pa, def_poss)),
-            "PLUS_MINUS": r.get("PLUS_MINUS"),
+            **ratings,
+            "PLUS_MINUS": r.get("PLUS_MINUS"), "rating_basis": rating_basis,
             "blowout_share": blowout_share, "flags": flags})
     any_estimated = any(estimated_by_unit)
     all_estimated = bool(estimated_by_unit) and all(estimated_by_unit)
@@ -274,11 +314,11 @@ def get_lineup_stats(
         minute_note = ("minutes are clock minutes from the warehouse "
                        "lineup table")
     elif all_estimated:
-        minute_note = ("play-level data missing; ratings estimated from "
-                       "lineup minutes")
+        minute_note = ("play-level data missing; minute-estimated units "
+                       "omit per-100 ratings")
     elif any_estimated:
         minute_note = ("some units use play-level possession data and "
-                       "some are estimated from lineup minutes")
+                       "some minute-estimated units omit per-100 ratings")
     else:
         minute_note = ("silver_lineups MIN is from a partial upstream "
                        "fetch, so minutes are estimated as poss/2")
@@ -286,8 +326,7 @@ def get_lineup_stats(
         data_note = minute_note
     elif any_estimated:
         data_note = ("mixed possession data: not all units use "
-                     "play-level possessions; estimated units use "
-                     "MIN*2 possessions; " + minute_note)
+                     "play-level possessions; " + minute_note)
     elif not estimated:
         data_note = ("play-level possession data (verified against gamelog "
                      "totals) drives ratings and possession counts; "
@@ -344,16 +383,39 @@ def _lineup_onoff_sql(n_pids: int) -> str:
     )
 
 
-@tool(description='On/off-court splits for an arbitrary 2-5 player combination on one team, computed from possession-level data. Names or ids, comma-separated. For single-player splits use get_on_off; for a named two-player pair use get_wowy; for whole-lineup ratings use get_lineup_stats.\n\nReturns possessions, points for/against, and per-100 OFF/DEF/NET ratings\nfor the unit together versus all other possessions by that team, plus\nthe on-minus-off delta. Possessions flagged as garbage time are excluded.\nUnits under min_possessions (default 100) are flagged as tiny-sample, not\ndropped; blowout-heavy splits are flagged at the same share rule as\nget_lineup_stats.')
+def _lineup_fourway_sql() -> str:
+    return (
+        "SELECT a_on, b_on, SUM(poss) AS poss, SUM(tpts) AS tpts, SUM(opts) AS opts"
+        " FROM ("
+        " SELECT home_abbr AS team, poss_end - poss_start AS poss,"
+        " (score_home_out - score_home_in) AS tpts,"
+        " (score_away_out - score_away_in) AS opts,"
+        " CAST(? IN (home_player_1, home_player_2, home_player_3, home_player_4, home_player_5) AS INTEGER) AS a_on,"
+        " CAST(? IN (home_player_1, home_player_2, home_player_3, home_player_4, home_player_5) AS INTEGER) AS b_on"
+        " FROM silver_stints WHERE _season = ? AND SUBSTR(game_id, 1, 3) = '002'"
+        " UNION ALL"
+        " SELECT away_abbr, poss_end - poss_start,"
+        " (score_away_out - score_away_in),"
+        " (score_home_out - score_home_in),"
+        " CAST(? IN (away_player_1, away_player_2, away_player_3, away_player_4, away_player_5) AS INTEGER),"
+        " CAST(? IN (away_player_1, away_player_2, away_player_3, away_player_4, away_player_5) AS INTEGER)"
+        " FROM silver_stints WHERE _season = ? AND SUBSTR(game_id, 1, 3) = '002'"
+        " ) s WHERE team = ? GROUP BY a_on, b_on"
+    )
+
+
+@tool(description='On/off-court splits for an arbitrary 2-5 player combination on one team, computed from possession-level data. Names or ids, comma-separated. For single-player splits use get_on_off; for a named two-player pair use get_wowy; for whole-lineup ratings use get_lineup_stats. With exactly two players the response also carries a four_way split: both on, A only, B only, and both off, each with possessions and per-100 OFF/DEF/NET ratings - use those cells directly for is-it-the-pair-or-just-one-player asks instead of hand-deriving them.\n\nReturns possessions, points for/against, and per-100 OFF/DEF/NET ratings\nfor the unit together versus all other possessions by that team, plus\nthe on-minus-off delta. Possessions flagged as garbage time are excluded.\nUnits under min_possessions (default 100) are flagged as tiny-sample, not\ndropped; blowout-heavy splits are flagged at the same share rule as\nget_lineup_stats.')
 def get_lineup_on_off(
     team: str | int, players: str = "", season: str | None = None,
-    min_possessions: int = 100,
+    min_possessions: int = 100, player_a: str = "", player_b: str = "",
 ) -> dict[str, Any]:
     season = resolve_season(season)
+    if not players.strip() and player_a.strip() and player_b.strip():
+        players = f"{player_a.strip()}, {player_b.strip()}"
     names = [p.strip() for p in players.split(",") if p.strip()]
     if not 2 <= len(names) <= 5:
         return {"tool": "get_lineup_on_off", "ok": False, "rows": [], "columns": [],
-                "error": "pass 2 to 5 comma-separated player names or ids"}
+                "error": 'pass the players as one comma-separated string in the players argument, e.g. players="Nikola Jokic, Jamal Murray" (2 to 5 names or ids)'}
     try:
         team_id = coerce_team_id(team)
     except Exception as e:
@@ -361,7 +423,7 @@ def get_lineup_on_off(
     pids: list[int] = []
     for name in names:
         try:
-            pid = int(name) if name.strip().isdigit() else int(_coerce_player_id_cached(name))
+            pid = int(name) if name.strip().isascii() and name.strip().isdigit() else int(_coerce_player_id_cached(name))
         except Exception as e:
             return {"tool": "get_lineup_on_off", "ok": False, "rows": [], "columns": [],
                     "error": f"could not resolve player '{name}': {e}"}
@@ -402,6 +464,33 @@ def get_lineup_on_off(
               "blowout_share": blowout_share}
     off_row = {"state": "off", **off, **off_rat,
                "poss": off["off_poss"] + off["def_poss"]}
+    four_way = None
+    if len(pids) == 2:
+        abbr = _TEAM_ID_ABBR.get(team_id)
+        fw_sql = _lineup_fourway_sql()
+        fw_params = [pids[0], pids[1], season, pids[0], pids[1], season, abbr]
+        try:
+            fw_rows = _store._read_df(fw_sql, fw_params) if abbr else []
+        except Exception:
+            fw_rows = []
+        if fw_rows:
+            cells = {}
+            labels = {(1, 1): "both_on", (1, 0): "a_only",
+                      (0, 1): "b_only", (0, 0): "both_off"}
+            for r in fw_rows:
+                key = (int(r["a_on"] or 0), int(r["b_on"] or 0))
+                cell = labels.get(key)
+                if not cell:
+                    continue
+                poss_n = int(r["poss"] or 0)
+                tpts, opts = float(r["tpts"] or 0), float(r["opts"] or 0)
+                net = round(100.0 * (tpts - opts) / poss_n, 1) if poss_n else 0.0
+                cells[cell] = {"poss": poss_n, "net_per_100": net,
+                               "points_for": round(tpts, 1),
+                               "points_against": round(opts, 1)}
+            if cells:
+                four_way = {"player_a": names[0], "player_b": names[1],
+                            "cells": cells}
     return {"tool": "get_lineup_on_off", "ok": True,
             "team_id": team_id, "season": season,
             "players": [{"player_id": p, "name": n} for p, n in zip(pids, names)],
@@ -410,6 +499,7 @@ def get_lineup_on_off(
                         "OFF_RATING", "DEF_RATING", "NET_RATING", "blowout_share"],
             "on": on_row, "off": off_row,
             "delta": delta, "flags": flags,
+            **({"four_way": four_way} if four_way else {}),
             "meta": {"sample_floor": f"{min_possessions} possessions",
                      "scope": ("possession-level on/off for the named "
                                "combination; garbage time excluded; "

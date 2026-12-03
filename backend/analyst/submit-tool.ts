@@ -2,26 +2,26 @@ import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { objectValue, sourceResult, sourceRecordSchema, type SourceRecord } from "./python-tools.js";
-import { resolvePlayerCard } from "./player-card.js";
-import { validateAnswerArtifact } from "./artifact-schemas.js";
+import { resolvePlayerCard, resolveProvenance } from "./player-card.js";
+import { artifactSourceSelectorSchema, validateAnswerArtifact } from "./artifact-schemas.js";
 import { resolveTeamCard } from "./team-card.js";
+import { resolveTradeVerdict } from "./trade-verdict.js";
+import { resolveCapSummary } from "./cap-summary.js";
 
-export { sourceRecordSchema, type SourceRecord } from "./python-tools.js";
 
-export const anchorSelectorSchema = Type.Object({
+const anchorSelectorSchema = Type.Object({
     ref: Type.String({ minLength: 1 }),
     row: Type.Integer({ minimum: 0 }),
     columns: Type.Array(Type.String({ minLength: 1 }), { minItems: 1 })
 }, { additionalProperties: false });
 
-export type AnchorSelector = Static<typeof anchorSelectorSchema>;
+type AnchorSelector = Static<typeof anchorSelectorSchema>;
 
-export const answerBlockSchema = Type.Object({
+const answerBlockSchema = Type.Object({
     text: Type.String({ minLength: 1 }),
     anchors: Type.Optional(Type.Array(anchorSelectorSchema))
 }, { additionalProperties: false });
 
-export type AnswerBlock = Static<typeof answerBlockSchema>;
 
 export const submitAnswerSchema = Type.Object({
     blocks: Type.Array(answerBlockSchema, { minItems: 1 }),
@@ -29,7 +29,13 @@ export const submitAnswerSchema = Type.Object({
     omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
 }, { additionalProperties: false });
 
-export type AnswerSubmission = Static<typeof submitAnswerSchema>;
+export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?: string[] };
+
+const submitAnswerInputSchema = Type.Object({
+    blocks: Type.Array(Type.Union([answerBlockSchema, Type.String({ minLength: 1 })]), { minItems: 1 }),
+    artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
+    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
+}, { additionalProperties: false });
 
 function validateAnchor(
     anchor: AnchorSelector,
@@ -65,9 +71,221 @@ function validateAnchor(
     }
 }
 
-const KNOWN_ARTIFACT_KINDS: readonly string[] = ["table", "compare", "chart", "shot_chart", "scatter", "player_card", "team_card", "memo"];
+type ArtifactSourceSelector = Static<typeof artifactSourceSelectorSchema>;
 
-function artifactRejectionReason(artifact: Record<string, unknown>): string | null {
+function validateArtifactSource(
+    selector: ArtifactSourceSelector,
+    getSource: (ref: string) => SourceRecord | undefined,
+    availableRefs?: readonly string[]
+): { record: SourceRecord; data: Record<string, unknown> } {
+    const record = getSource(selector.ref);
+    if (!record) {
+        const refHint = availableRefs && availableRefs.length > 0
+            ? `. Available refs: [${availableRefs.slice(0, 20).join(", ")}]`
+            : "";
+        throw new Error(`Unknown artifact source ref: ${selector.ref}${refHint}`);
+    }
+    const res = sourceResult(record);
+    if (res.isError)
+        throw new Error(`Artifact source ref is an error result: ${selector.ref}`);
+    const data = objectValue(res.structuredContent.result);
+    if (!data)
+        throw new Error(`Artifact source ref has no object data: ${selector.ref}`);
+    const rows = Array.isArray(data.rows) ? data.rows : undefined;
+    if (!rows)
+        throw new Error(`Artifact source ref has no rows array: ${selector.ref}`);
+    const checkColumns = (rowData: Record<string, unknown>, rowIndex: number) => {
+        if (!selector.columns)
+            return;
+        for (const col of selector.columns) {
+            if (!Object.hasOwn(rowData, col)) {
+                const availableColumns = Object.keys(rowData).slice(0, 30).join(", ");
+                throw new Error(`Artifact source column '${col}' does not exist on row ${rowIndex} for ref: ${selector.ref}. Available columns: [${availableColumns}].`);
+            }
+        }
+    };
+    if (selector.rows) {
+        for (const rowIndex of selector.rows) {
+            if (rowIndex >= rows.length)
+                throw new Error(`Artifact source row index ${rowIndex} out of bounds (length: ${rows.length}) for ref: ${selector.ref}`);
+            const rowData = objectValue(rows[rowIndex]);
+            if (!rowData)
+                throw new Error(`Artifact source row ${rowIndex} is not an object for ref: ${selector.ref}`);
+            checkColumns(rowData, rowIndex);
+        }
+    }
+    else if (selector.columns) {
+        const rowData = objectValue(rows[0]);
+        if (!rowData)
+            throw new Error(`Artifact source columns require at least one row on ref: ${selector.ref}`);
+        checkColumns(rowData, 0);
+    }
+    return { record, data };
+}
+
+function mergeSourcesProvenance(entries: { record: SourceRecord; data: Record<string, unknown> }[]): Record<string, unknown> {
+    const provs = entries.map(entry => resolveProvenance(entry.record, entry.data) as Record<string, unknown>);
+    const tools = [...new Set(entries.map(entry => entry.record.tool))];
+    const merged: Record<string, unknown> = { origin: "undeclared" };
+    if (tools.length > 0)
+        merged.capability = tools.join(" + ");
+    const origins = new Set(provs.map(prov => prov.origin).filter(value => value !== undefined));
+    if (origins.size === 1)
+        merged.origin = [...origins][0];
+    else if (origins.size > 1)
+        merged.origin = "mixed";
+    const warehouseIds = new Set(provs.map(prov => prov.warehouse_id).filter(value => value !== undefined));
+    if (warehouseIds.size === 1)
+        merged.warehouse_id = [...warehouseIds][0];
+    else if (warehouseIds.size > 1)
+        merged.warehouse_id = "multiple warehouse revisions";
+    const liveSources = [...new Set(provs.flatMap(prov => Array.isArray(prov.live_sources) ? prov.live_sources as string[] : []))];
+    if (liveSources.length > 0)
+        merged.live_sources = liveSources;
+    const mergedLabels: Record<string, string> = { dataset: "multiple datasets", season: "multiple seasons", as_of: "multiple snapshots" };
+    for (const key of ["dataset", "season", "as_of"]) {
+        const values = [...new Set(provs.map(prov => prov[key]).filter(value => value !== undefined))];
+        if (provs.every(prov => prov[key] !== undefined) && values.length === 1)
+            merged[key] = values[0];
+        else if (values.length > 1)
+            merged[key] = mergedLabels[key];
+        else if (values.length === 1)
+            merged[key] = key === "season" ? "season partly declared" : key === "as_of" ? "snapshot partly declared" : "dataset partly declared";
+    }
+    if (provs.length === 1 && typeof provs[0].sql === "string")
+        merged.sql = provs[0].sql;
+    if (provs.length > 1)
+        merged.evidence = provs.map((provenance, index) => ({ label: `Source ${index + 1}`, provenance }));
+    return merged;
+}
+
+function attachArtifactProvenance(
+    artifact: Record<string, unknown>,
+    getSource: (ref: string) => SourceRecord | undefined,
+    availableRefs?: readonly string[],
+    fallbackRefs?: readonly string[]
+): Record<string, unknown> {
+    if (artifact.sources === undefined) {
+        if (!fallbackRefs || fallbackRefs.length === 0)
+            return artifact;
+        const uniqueRefs = [...new Set(fallbackRefs)];
+        const entries = uniqueRefs.flatMap(ref => {
+            const record = getSource(ref);
+            if (!record || (availableRefs && !availableRefs.includes(ref)))
+                return [];
+            const res = sourceResult(record);
+            if (res.isError)
+                return [];
+            const data = objectValue(res.structuredContent.result);
+            if (!data)
+                return [];
+            return [{ record, data }];
+        });
+        if (entries.length === 0)
+            return artifact;
+        return { ...artifact, provenance: mergeSourcesProvenance(entries) };
+    }
+    if (!Value.Check(Type.Array(artifactSourceSelectorSchema, { minItems: 1 }), artifact.sources))
+        throw new Error("Invalid artifact sources: each entry needs a ref with optional rows and columns arrays");
+    const entries = (artifact.sources as ArtifactSourceSelector[]).map(selector => validateArtifactSource(selector, getSource, availableRefs));
+    return { ...artifact, provenance: mergeSourcesProvenance(entries) };
+}
+
+const KNOWN_ARTIFACT_KINDS: readonly string[] = ["table", "compare", "chart", "shot_chart", "scatter", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
+
+const MARKDOWN_TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
+const MARKDOWN_TABLE_NULL_CELLS = new Set(["", "-", "—", "–", "n/a", "null"]);
+const PROMOTED_TABLE_LIMIT = 3;
+const PROMOTED_ROW_LIMIT = 100;
+
+function splitMarkdownRow(line: string): string[] {
+    return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim());
+}
+
+function isMarkdownSeparator(line: string): boolean {
+    const cells = splitMarkdownRow(line);
+    return cells.length > 0 && cells.every(cell => /^:?-+:?$/.test(cell));
+}
+
+function markdownCellValue(raw: string): string | number | null {
+    const cleaned = raw.replace(/\*\*|__|`/g, "").trim();
+    if (MARKDOWN_TABLE_NULL_CELLS.has(cleaned.toLowerCase()))
+        return null;
+    const numeric = cleaned.replace(/,/g, "").replace(/^\$/, "").replace(/%$/, "");
+    if (/^-?\d+(?:\.\d+)?$/.test(numeric))
+        return Number(numeric);
+    return cleaned;
+}
+
+function markdownColumnKey(label: string, used: Set<string>): string {
+    const base = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "col";
+    let key = base;
+    let suffix = 2;
+    while (used.has(key)) {
+        key = `${base}_${suffix}`;
+        suffix += 1;
+    }
+    used.add(key);
+    return key;
+}
+
+function markdownTableTitle(lines: string[], tableStart: number): string {
+    for (let i = tableStart - 1; i >= 0; i -= 1) {
+        const line = lines[i].trim();
+        if (!line)
+            continue;
+        if (MARKDOWN_TABLE_ROW_RE.test(line))
+            break;
+        const cleaned = line.replace(/^[#>\s*-]+/, "").replace(/\*\*/g, "").trim();
+        return cleaned.length > 0 && cleaned.length <= 80 ? cleaned : "Table";
+    }
+    return "Table";
+}
+
+function markdownTableArtifacts(text: string): Record<string, unknown>[] {
+    const lines = text.split("\n");
+    const artifacts: Record<string, unknown>[] = [];
+    let i = 0;
+    while (i < lines.length - 1 && artifacts.length < PROMOTED_TABLE_LIMIT) {
+        if (!(MARKDOWN_TABLE_ROW_RE.test(lines[i]) && isMarkdownSeparator(lines[i + 1]))) {
+            i += 1;
+            continue;
+        }
+        const start = i;
+        const headers = splitMarkdownRow(lines[i]);
+        const rawRows: string[][] = [];
+        i += 2;
+        while (i < lines.length && MARKDOWN_TABLE_ROW_RE.test(lines[i]) && !isMarkdownSeparator(lines[i])) {
+            const cells = splitMarkdownRow(lines[i]);
+            if (cells.length === headers.length)
+                rawRows.push(cells);
+            i += 1;
+        }
+        if (headers.length < 2 || rawRows.length === 0)
+            continue;
+        const used = new Set<string>();
+        const columns = headers.map(header => {
+            const key = markdownColumnKey(header, used);
+            const label = header.replace(/\*\*/g, "").trim() || key;
+            return { key, label };
+        });
+        const numeric = columns.map((_, index) => rawRows.some(cells => typeof markdownCellValue(cells[index]) === "number")
+            && rawRows.every(cells => {
+                const value = markdownCellValue(cells[index]);
+                return value === null || typeof value === "number";
+            }));
+        artifacts.push({
+            kind: "table",
+            title: markdownTableTitle(lines, start),
+            columns: columns.map((column, index) => ({ ...column, numeric: numeric[index] })),
+            rows: rawRows.slice(0, PROMOTED_ROW_LIMIT).map(cells =>
+                Object.fromEntries(columns.map((column, index) => [column.key, markdownCellValue(cells[index])])))
+        });
+    }
+    return artifacts;
+}
+
+export function artifactRejectionReason(artifact: Record<string, unknown>): string | null {
     const kind = typeof artifact.kind === "string" ? artifact.kind : "";
     if (!KNOWN_ARTIFACT_KINDS.includes(kind))
         return kind ? `unknown artifact kind "${kind}"` : "artifact has no kind";
@@ -96,22 +314,140 @@ function artifactRejectionReason(artifact: Record<string, unknown>): string | nu
     }
 }
 
+export function extractNarratedSubmissionPayload(text: string): unknown | undefined {
+    const candidates: string[] = [];
+    for (const match of text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/g))
+        candidates.push(match[1].trim());
+    const arrayStart = text.search(/\[\s*\[?\s*\{\s*"text"\s*:/);
+    if (arrayStart !== -1) {
+        const malformed = text.slice(arrayStart).trim();
+        if (/^\[\s*\{/.test(malformed) && /,\s*"artifacts"\s*:/.test(malformed))
+            candidates.unshift(`{"blocks":${malformed}${malformed.endsWith("}") ? "" : "}"}`);
+        else if (malformed.endsWith("]"))
+            candidates.unshift(`{"blocks":${malformed}}`);
+    }
+    const brace = text.indexOf("{");
+    if (brace !== -1)
+        candidates.push(text.slice(brace));
+    for (const candidate of candidates) {
+        for (const attempt of [candidate, candidate.slice(0, candidate.lastIndexOf("}") + 1)]) {
+            if (!attempt)
+                continue;
+            try {
+                const normalized = normalizeNarratedPayload(JSON.parse(attempt));
+                if (normalized !== undefined)
+                    return normalized;
+            }
+            catch {
+            }
+        }
+    }
+    return undefined;
+}
+
+function normalizeNarratedPayload(input: unknown): unknown | undefined {
+    let parsed: unknown = input;
+    while (Array.isArray(parsed) && parsed.length === 1)
+        parsed = parsed[0];
+    const obj = objectValue(parsed);
+    if (obj && Array.isArray(obj.blocks)) {
+        let blocks: unknown = obj.blocks;
+        while (Array.isArray(blocks) && blocks.length === 1 && Array.isArray(blocks[0]))
+            blocks = blocks[0];
+        if (Array.isArray(blocks) && blocks.length > 0 && blocks.every(block => typeof objectValue(block)?.text === "string"))
+            return { ...obj, blocks };
+        return undefined;
+    }
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(block => typeof objectValue(block)?.text === "string"))
+        return { blocks: parsed };
+    return undefined;
+}
+
+export function stripToolCallMarkup(text: string): string {
+    return stripSubmissionPayloadJson(text
+        .replace(/<function_calls>[\s\S]*?<\/function_calls>/g, "")
+        .replace(/<invoke\b[^>]*>[\s\S]*?<\/invoke>/g, "")
+        .replace(/<invoke\b[^>]*\/?>/g, "")
+        .replace(/<\/?function_calls>/g, ""))
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
+export function stripSubmissionPayloadJson(text: string): string {
+    let out = text;
+    for (;;) {
+        const start = out.search(/\[\s*\[?\s*\{\s*"text"\s*:|\{\s*"blocks"\s*:/);
+        if (start === -1)
+            break;
+        let depth = 0;
+        let end = -1;
+        let inString = false;
+        let escaped = false;
+        for (let i = start; i < out.length; i++) {
+            const ch = out[i];
+            if (inString) {
+                if (escaped)
+                    escaped = false;
+                else if (ch === "\\")
+                    escaped = true;
+                else if (ch === '"')
+                    inString = false;
+                continue;
+            }
+            if (ch === '"')
+                inString = true;
+            else if (ch === "[" || ch === "{")
+                depth += 1;
+            else if (ch === "]" || ch === "}") {
+                depth -= 1;
+                if (depth === 0) {
+                    end = i + 1;
+                    break;
+                }
+            }
+        }
+        out = out.slice(0, start) + (end === -1 ? "" : out.slice(end));
+    }
+    return out;
+}
+
+export function coerceSubmissionInput(input: unknown): unknown {
+    const obj = objectValue(input);
+    if (!obj || !Array.isArray(obj.blocks))
+        return input;
+    const rawBlocks = obj.blocks as unknown[];
+    const coerced = rawBlocks.map(block => typeof block === "string" ? { text: block } : block);
+    if (coerced.every((block, index) => block === rawBlocks[index]))
+        return input;
+    return { ...obj, blocks: coerced };
+}
+
 export function validateAnswerSubmission(
     input: unknown,
     getSource: (ref: string) => SourceRecord | undefined,
     availableRefs?: readonly string[],
     artifactWarnings?: string[]
 ): AnswerSubmission {
+    input = coerceSubmissionInput(input);
     if (!Value.Check(submitAnswerSchema, input)) {
         throw new Error("Invalid answer submission schema: blocks with non-empty text required");
     }
-    const blocks = input.blocks.map(block => {
+    const blocks = input.blocks.flatMap(block => {
         const anchors = block.anchors ?? [];
         for (const anchor of anchors)
             validateAnchor(anchor, getSource, availableRefs);
-        return { text: block.text, anchors };
+        const text = stripToolCallMarkup(block.text);
+        return text ? [{ text, anchors }] : [];
     });
-    const artifacts = input.artifacts ? structuredClone(input.artifacts).flatMap((artifact, index) => {
+    if (blocks.length === 0) {
+        throw new Error("Invalid answer submission: blocks held only tool-call markup, no answer prose");
+    }
+    const blockAnchorRefs = blocks.flatMap(block => (block.anchors ?? []).map(anchor => String(objectValue(anchor)?.ref ?? "")).filter(ref => ref.length > 0));
+    const submitted = input.artifacts ? structuredClone(input.artifacts) : [];
+    if (!submitted.some(artifact => objectValue(artifact)?.kind === "table"))
+        for (const block of blocks)
+            submitted.push(...markdownTableArtifacts(block.text));
+    const artifacts = (input.artifacts || submitted.length > 0) ? submitted.flatMap((artifact, index) => {
         const reason = artifactRejectionReason(artifact);
         if (reason) {
             artifactWarnings?.push(`dropped artifact: ${reason}`);
@@ -120,6 +456,8 @@ export function validateAnswerSubmission(
         const kind = artifact.kind as string;
         if (kind === "player_card") return [resolvePlayerCard(artifact, getSource)];
         if (kind === "team_card") return [resolveTeamCard(artifact, getSource)];
+        if (kind === "trade_verdict") return [resolveTradeVerdict(artifact, getSource)];
+        if (kind === "cap_summary") return [resolveCapSummary(artifact, getSource)];
         if (kind === "memo") {
             for (const section of artifact.sections as unknown[]) {
                 const anchors = objectValue(section)?.anchors;
@@ -131,9 +469,9 @@ export function validateAnswerSubmission(
                     }
                 }
             }
-            return [artifact];
+            return [attachArtifactProvenance(artifact, getSource, availableRefs, blockAnchorRefs)];
         }
-        return [validateAnswerArtifact(artifact, index)];
+        return [attachArtifactProvenance(validateAnswerArtifact(artifact, index), getSource, availableRefs, blockAnchorRefs)];
     }) : undefined;
     const omitted = input.omitted?.map(item => String(item));
     return {
@@ -141,6 +479,28 @@ export function validateAnswerSubmission(
         ...(artifacts !== undefined ? { artifacts } : {}),
         ...(omitted !== undefined ? { omitted } : {})
     };
+}
+
+export function resolveSalvagedArtifacts(
+    artifacts: Record<string, unknown>[],
+    getSource: (ref: string) => SourceRecord | undefined,
+    availableRefs?: readonly string[]
+): { artifacts: Record<string, unknown>[]; dropped: number } {
+    const out: Record<string, unknown>[] = [];
+    let dropped = 0;
+    for (const artifact of artifacts) {
+        try {
+            const kind = artifact.kind as string;
+            if (kind === "player_card") out.push(resolvePlayerCard(artifact, getSource));
+            else if (kind === "team_card") out.push(resolveTeamCard(artifact, getSource));
+            else if (kind === "trade_verdict") out.push(resolveTradeVerdict(artifact, getSource));
+            else if (kind === "cap_summary") out.push(resolveCapSummary(artifact, getSource));
+            else out.push(attachArtifactProvenance(validateAnswerArtifact(artifact, out.length), getSource, availableRefs));
+        } catch {
+            dropped++;
+        }
+    }
+    return { artifacts: out, dropped };
 }
 
 export function createSubmitAnswerTool(
@@ -151,8 +511,8 @@ export function createSubmitAnswerTool(
     return defineTool({
         name: "submit_answer",
         label: "Submit answer",
-        description: "Submit final prose blocks with optional source selectors and visual artifacts. Blocks carry the complete user-facing answer verbatim — the reader sees only what the submission holds, so write the full answer text into block text; never describe or announce the submission, name this tool call, or point to answer text that lives outside the submission. Kinds: (table, compare, chart, shot_chart, scatter, player_card, team_card, memo) — load the visual-artifacts skill for schemas. player_card/team_card use ref/row/nameColumn and metrics [{column,label}], with optional sections [{label, ref, row, metrics, fields}] each resolved from its own source row; the host resolves values, units and per-section provenance. memo sections may carry anchors validated like block anchors. Artifacts with unknown kinds or no usable data are dropped and reported back as warnings. On a partial submission, pass omitted: string[] naming the requested sub-questions or checks left out. Validates selector traceability, not semantic correctness.",
-        parameters: submitAnswerSchema,
+        description: "Submit final prose blocks plus the visual artifacts the ask's shape calls for. Ranked lists, leaderboards, top-N boards, rosters and multi-row results carry a 'table'; head-to-head asks a 'compare'; trends and season paths a 'chart'; court-location asks a 'shot_chart' \u2014 even when the ask names no artifact kind. The reader sees only what the submission holds: write the complete user-facing answer verbatim into block text; never describe or announce the submission or point to answer text outside it. Kinds: table, compare, chart, shot_chart, scatter, player_card, team_card, memo, trade_verdict, cap_summary. Exact minimal shapes \u2014 table {kind,title,columns:[{key,label}],rows:[[cell,...] matching columns]}; compare {kind,title,aName,bName,rows:[{label,a,b}]}; chart {kind,title,series:[{name,values:[number|null,...]}],xLabels?} \u2014 values align to xLabels by index; scatter {kind,title,xLabel,yLabel,points:[{label,x,y}]}; shot_chart {kind,title,zones:[{x,y,att,pct}]} pct 0-1; memo {kind,title,sections:[{heading,body}]} \u2014 sections may carry anchors. Multi-section deliverables (scouting reports, team or season reviews, executive briefings) compose as one memo artifact: 4-7 sections, each body 40-80 words of tight prose, no section longer. Block text for those stays a 1-2 sentence summary pointing at the memo \u2014 the memo sections carry the substance, so the longhand report never goes into blocks. Extra keys rejected; only listed fields plus optional footnote. player_card/team_card: ref/row/nameColumn + metrics [{column,label}], optional sections [{label,ref,row,metrics,fields}] each from its own source row \u2014 host resolves values, units, provenance. trade_verdict exactly {kind,title,ref} of this run's get_trade_check/get_trade_legality result; cap_summary exactly {kind,title,ref} of this run's get_cap_scenario result \u2014 host resolves all figures from the evaluator; never write outcomes, salaries, payrolls or apron flags yourself, and never emit one when no such evaluation ran this run. table/compare/chart/shot_chart/scatter/memo may carry sources: [{ref,rows?,columns?}] validated like anchors with merged provenance \u2014 include whenever figures come from tool results. Unknown kinds or unusable data are dropped with warnings. Every requested figure must appear verbatim \u2014 exact computed values, never rounded-away; prose-only numbers outside blocks do not count. A block that merely announces ('Submitted.', 'Done') discards the analysis \u2014 put computed values in blocks even when not every check passed. On partial submission pass omitted: string[] naming unmet sub-questions. Validates selector traceability, not semantic correctness.",
+        parameters: submitAnswerInputSchema,
         async execute(_callId, args) {
             const sources = getContextSources();
             const sourceMap = new Map(sources.map(s => [s.ref, s]));

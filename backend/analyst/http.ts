@@ -1,25 +1,37 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { join, basename } from "node:path";
 import { Type, type TSchema, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { validationDetails, validationDetail } from "./http-validation.js";
 import { createAnalyst, analystRequestSchema, backendRoot, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
+import { ObjectStore, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
+import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object-payloads.js";
+import { namespacedOwner } from "./product-store.js";
 import { providerPolicy } from "./providers.js";
-import { objectValue } from "./python-tools.js";
+import { objectValue, sourceResult } from "./python-tools.js";
 import type { DirectData } from "./direct-data.js";
+import { simulateScenario } from "./scenario-simulator.js";
 export class HttpError extends Error {
     constructor(readonly status: number, readonly detail: unknown, readonly headers: Record<string, string> = {}) { super(typeof detail === "string" ? detail : "Request failed"); }
 }
 const text = (max = 2000) => Type.String({ minLength: 1, maxLength: max, pattern: "\\S" });
+const isoDate = Type.String({ format: "date" });
+const seasonKey = Type.String({ pattern: "^\\d{4}-\\d{2}$" });
+const seasonAmounts = Type.Record(seasonKey, Type.Number());
 const workspaceCreate = Type.Object({ name: Type.String({ minLength: 1, maxLength: 256 }), owner: Type.String({ minLength: 1, maxLength: 256 }) }, { additionalProperties: false });
 const members = Type.Optional(Type.Union([Type.Array(Type.String(), { maxItems: 1024 }), Type.Null()]));
 const workspaceUpdate = Type.Object({ name: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 256 }), Type.Null()])), add_thread_ids: members, remove_thread_ids: members, add_brief_ids: members, remove_brief_ids: members }, { additionalProperties: false });
 const branchCreate = Type.Object({ thread: text(80), client: text(80), parent_sequence: Type.Integer({ minimum: 1 }), branch_id: Type.Optional(Type.Union([text(64), Type.Null()])) }, { additionalProperties: false });
-const tradeSchema = Type.Object({ team_a: Type.Optional(Type.String()), team_b: Type.Optional(Type.String()), players_a: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())])), players_b: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())])), season: Type.Optional(Type.String()) }, { additionalProperties: false });
-const partnersSchema = Type.Object({ player: Type.Optional(Type.String()), season: Type.Optional(Type.String()), teams: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())])), max_packages: Type.Optional(Type.Integer({ minimum: 1, maximum: 10 })) }, { additionalProperties: false });
+const tradeLegsSchema = Type.Object({ legs: Type.Array(Type.Object({ from: Type.String({ minLength: 2, maxLength: 4 }), to: Type.String({ minLength: 2, maxLength: 4 }), players: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())])), picks: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()), { maxItems: 12 })) }, { additionalProperties: true }), { minItems: 1, maxItems: 8 }), season: Type.Optional(Type.String()), evaluation_date: Type.Optional(isoDate), tpes: Type.Optional(Type.Array(Type.Object({ team: Type.String({ minLength: 2, maxLength: 4 }), amount: Type.Integer({ minimum: 1 }), kind: Type.Optional(Type.String({ maxLength: 24 })), origin_year: Type.Optional(Type.Integer()), exactness: Type.Optional(Type.String({ maxLength: 32 })) }, { additionalProperties: false }), { maxItems: 30 })) }, { additionalProperties: false });
+const tradeSchema = Type.Object({ team_a: Type.Optional(Type.String()), team_b: Type.Optional(Type.String()), players_a: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())])), players_b: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())])), season: Type.Optional(Type.String()), evaluation_date: Type.Optional(isoDate) }, { additionalProperties: false });
+const capScenarioSchema = Type.Object({ team: Type.Optional(Type.String()), season: Type.Optional(Type.String()), waiver_date: Type.Optional(Type.String()), evaluation_date: Type.Optional(isoDate), exception_state: Type.Optional(signingExceptionStateSchema), moves: Type.Array(capScenarioMoveSchema, { minItems: 1, maxItems: 40 }) }, { additionalProperties: false });
+const capProjectionMoveSchema = Type.Object({ kind: Type.String(), label: Type.Optional(Type.String()), amount: Type.Optional(Type.Number()), player: Type.Optional(Type.String()), exercise: Type.Optional(Type.Boolean()), stretch: Type.Optional(Type.Boolean()), season: Type.Optional(Type.String()), exception: Type.Optional(Type.String()), years: Type.Optional(Type.Integer({ minimum: 1, maximum: 5 })), first_year_amount: Type.Optional(Type.Number()), group: Type.Optional(Type.String({ maxLength: 48 })), protection_schedule: Type.Optional(seasonAmounts), subsequent_compensation: Type.Optional(Type.Number()), subsequent_compensation_by_season: Type.Optional(seasonAmounts), subsequent_contract_years: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })), years_of_service_at_termination: Type.Optional(Type.Integer({ minimum: 0, maximum: 30 })), termination_season: Type.Optional(seasonKey), extension_type: Type.Optional(Type.String({ maxLength: 32 })), higher_max_criteria_met: Type.Optional(Type.Boolean()), max_percentage: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })), years_of_service: Type.Optional(Type.Integer({ minimum: 0, maximum: 30 })), waiver_date: Type.Optional(isoDate), date: Type.Optional(isoDate), original_contract_end: Type.Optional(seasonKey) }, { additionalProperties: false });
+const capProjectionSchema = Type.Object({ team: Type.Optional(Type.String()), season: Type.Optional(Type.String()), waiver_date: Type.Optional(Type.String()), horizon: Type.Optional(Type.Integer({ minimum: 1, maximum: 3 })), moves: Type.Array(capProjectionMoveSchema, { minItems: 0, maxItems: 40 }), tpes: Type.Optional(Type.Array(Type.Object({ team: Type.String({ minLength: 2, maxLength: 4 }), amount: Type.Integer({ minimum: 1 }), kind: Type.Optional(Type.String({ maxLength: 24 })), origin_year: Type.Optional(Type.Integer()), exactness: Type.Optional(Type.String({ maxLength: 32 })) }, { additionalProperties: false }), { maxItems: 30 })) }, { additionalProperties: false });
+const partnersSchema = Type.Object({ player: Type.Optional(Type.String()), season: Type.Optional(Type.String()), teams: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())])), max_packages: Type.Optional(Type.Integer({ minimum: 1, maximum: 10 })), evaluation_date: Type.Optional(isoDate) }, { additionalProperties: false });
 const watchSchema = Type.Object({ entity_type: Type.String(), entity_id: Type.String(), season: Type.Optional(Type.String()) });
 const boardSeason = Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}$" }));
 const boardMetric = Type.String({ minLength: 1, maxLength: 80 });
@@ -32,10 +44,16 @@ export function parseBody<S extends TSchema>(schema: S, input: unknown): Static<
         throw new HttpError(422, validationDetails(schema, input));
     return input;
 }
+const MAX_BODY_BYTES = Number(process.env.DIME_MAX_BODY_BYTES ?? 1_048_576);
+
 async function body(req: IncomingMessage): Promise<unknown> {
     let value = "";
-    for await (const chunk of req)
+    for await (const chunk of req) {
         value += String(chunk);
+        if (value.length > MAX_BODY_BYTES) {
+            throw new HttpError(413, [validationDetail("payload_too_large", ["body"], `body exceeds ${MAX_BODY_BYTES} bytes`, null)]);
+        }
+    }
     try {
         return JSON.parse(value);
     }
@@ -46,7 +64,8 @@ async function body(req: IncomingMessage): Promise<unknown> {
         throw new HttpError(422, [validationDetail("json_invalid", loc, "JSON decode error", {}, { error: message })]);
     }
 }
-function json(res: ServerResponse, value: unknown, status = 200) { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)); }
+type GzipTagged = ServerResponse & { dimeGzipOk?: boolean };
+function json(res: ServerResponse, value: unknown, status = 200) { const body = JSON.stringify(value); if ((res as GzipTagged).dimeGzipOk && body.length > 1024) { res.writeHead(status, { "content-type": "application/json", "content-encoding": "gzip" }); res.end(gzipSync(body)); return; } res.writeHead(status, { "content-type": "application/json" }); res.end(body); }
 function identity(url: URL) {
     const owner = (url.searchParams.get("client") ?? "").trim().slice(0, 80), thread = (url.searchParams.get("thread") ?? "").trim().slice(0, 80);
     if (!owner || !thread)
@@ -77,6 +96,25 @@ function queryBoolean(url: URL, name: string) {
         return false;
     throw new HttpError(422, [validationDetail("bool_parsing", ["query", name], "Input should be a valid boolean, unable to interpret input", raw)]);
 }
+function seasonParam(url: URL, fallback: string) {
+    const raw = url.searchParams.get("season");
+    if (raw === null || raw === "")
+        return fallback;
+    if (!/^\d{4}-\d{2}$/.test(raw.trim()))
+        throw new HttpError(422, [validationDetail("season_format", ["query", "season"], "season must match YYYY-YY (e.g. 2025-26)", raw)]);
+    return raw.trim();
+}
+function draftClassParam(url: URL) {
+    const legacySeason = seasonParam(url, "");
+    const raw = url.searchParams.get("class_year") ?? url.searchParams.get("draft_year") ?? "";
+    if (raw) {
+        const value = raw.trim();
+        if (!/^\d{4}$/.test(value))
+            throw new HttpError(422, [validationDetail("draft_class_format", ["query", "class_year"], "class_year must be a four-digit draft year", raw)]);
+        return value;
+    }
+    return legacySeason ? String(Number(legacySeason.slice(0, 4)) + 1) : "";
+}
 function enabled(env: NodeJS.ProcessEnv) {
     const mode = (env.DIME_RUNTIME_V2 ?? "").trim().toLowerCase();
     if (!["", "on", "off", "shadow", "action_loop"].includes(mode))
@@ -104,6 +142,7 @@ export function createProductServer(options: {
     const { env, data, analyst } = options, policy = providerPolicy(env);
     const projects = new ProjectStore(env.DIME_PROJECT_STORE ?? join(backendRoot, "data/v2-projects.sqlite3"));
     const workspaces = new WorkspaceStore(env.DIME_WORKSPACE_STORE ?? join(backendRoot, "data/workspaces.sqlite3"));
+    const objects = new ObjectStore(env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"));
     const chatRate = new RateWindow(), sqlRate = new RateWindow();
     const requireProjects = () => {
         if (!enabled(env))
@@ -137,12 +176,19 @@ export function createProductServer(options: {
         if (result.ok === false) throw new HttpError(result.status === 422 ? 422 : 503, result.error ?? "Boards warehouse unavailable");
         json(res, result);
     });
+    route("GET", /^\/api\/warehouse\/basis$/, async ({ res }) => {
+        const path = env.DIME_WAREHOUSE ?? join(backendRoot, "data", "warehouse.duckdb");
+        const info = await stat(path).catch(() => null);
+        if (!info) { json(res, { ok: false, error: "Warehouse unavailable", detail: [validationDetail("warehouse_unavailable", ["warehouse"], "warehouse file missing or unreadable", null)] }, 503); return; }
+        json(res, { ok: true, warehouse_revision: info.mtime.toISOString() });
+    });
     route("GET", /^\/api\/healthz$/, async ({ res }) => { const result = await data.call("product_warehouse_health", {}); json(res, result, result.ok ? 200 : 503); });
     route("GET", /^\/api\/datasets\/freshness$/, async ({ res }) => json(res, await data.call("product_freshness", {})));
     route("GET", /^\/api\/home$/, async ({ res }) => json(res, await data.call("product_home", {})));
+    route("GET", /^\/api\/warehouse\/tables$/, async ({ res }) => json(res, await data.call("product_warehouse_catalog", {})));
     route("GET", /^\/api\/warehouse\/tables\/([^/]+)$/, async ({ res, url, params }) => {
-        if (!/^silver_[a-z0-9_]+$/.test(params[0])) { json(res, { ok: false, error: "Table not found" }, 404); return; }
-        const result = await data.call("product_table_detail", { table: params[0], season: url.searchParams.get("season") ?? "" });
+        if (!/^(?:silver|gold)_[a-z0-9_]+$/.test(params[0])) { json(res, { ok: false, error: "Table not found", detail: [{ type: "not_found", loc: ["table", params[0]], msg: "warehouse tables are silver_* or gold_* snake_case", url: "" }] }, 404); return; }
+        const result = await data.call("product_table_detail", { table: params[0], season: seasonParam(url, ""), offset: integer(url, "offset", 0, 0), limit: integer(url, "limit", 50, 1, 100) });
         json(res, result, result.ok ? 200 : 404);
     });
     route("GET", /^\/api\/datasets\/([^/]+)$/, async ({ res, url, params }) => {
@@ -251,37 +297,508 @@ export function createProductServer(options: {
         }
     });
     route("DELETE", /^\/api\/workspaces\/([^/]+)$/, async ({ req, res, params }) => { authorizedWorkspace(req, params[0]); workspaces.delete(params[0]); json(res, { ok: true, id: params[0] }); });
+    const objectCreate = Type.Object({ kind: Type.String({ minLength: 1, maxLength: 40 }), title: Type.String({ minLength: 1, maxLength: 256 }), payload: Type.Unknown() }, { additionalProperties: false });
+    const objectPatch = Type.Object({ title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })), payload: Type.Optional(Type.Unknown()), archived: Type.Optional(Type.Boolean()), pinned: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
+    const objectIdShape = /^obj-[a-f0-9]{32}$/;
+    const readTokenShape = /^[A-Za-z0-9_-]{32,64}$/;
+    const objectOwner = (req: IncomingMessage) => {
+        const owner = req.headers["x-dime-owner"];
+        if (typeof owner !== "string" || !owner.trim())
+            throw new HttpError(401, "owner identity required");
+        return owner.trim().slice(0, 80);
+    };
+    const ownerToken = (req: IncomingMessage) => {
+        const token = req.headers["x-owner-token"];
+        if (typeof token !== "string" || !token)
+            throw new HttpError(401, "owner token required");
+        return token;
+    };
+    const objectRate = new RateWindow();
+    const objectWriteRate = (req: IncomingMessage) => {
+        const wait = objectRate.take(req.socket.remoteAddress ?? "unknown", positive(env.DIME_OBJECT_WRITE_RATE_LIMIT, 60), 60);
+        if (wait)
+            throw new HttpError(429, "Too Many Requests", { "Retry-After": String(wait) });
+    };
+    const publicObject = (value: { kind: string; title: string; payload: unknown; schema_version: number; updated_at: string; archived: boolean }) => ({ kind: value.kind, title: value.title, payload: value.payload, schema_version: value.schema_version, updated_at: value.updated_at, archived: value.archived });
+    const ownedObject = (value: { object_id: string; kind: string; title: string; payload: unknown; schema_version: number; created_at: string; updated_at: string; archived: boolean; read_token: string }) => ({ object_id: value.object_id, kind: value.kind, title: value.title, payload: value.payload, schema_version: value.schema_version, created_at: value.created_at, updated_at: value.updated_at, archived: value.archived, read_token: value.read_token });
+    const authorizedObject = (req: IncomingMessage, id: string) => {
+        if (!objectIdShape.test(id))
+            throw new HttpError(422, [validationDetail("object_id_format", ["params", "object_id"], "Invalid object id", id)]);
+        const token = ownerToken(req);
+        const value = objects.get(id);
+        if (!value)
+            throw new HttpError(404, "object not found");
+        if (!objects.verify(value, token))
+            throw new HttpError(403, "owner token rejected");
+        return value;
+    };
+    const stampThreadGrant = async (owner: string, payload: unknown) => {
+        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+        const thread = typeof shape.thread === "string" ? shape.thread.trim().slice(0, 120) : "";
+        if (!thread)
+            throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], "thread grant payload requires a thread id", null)]);
+        const runs = await data.call("product_runs", { thread, owner });
+        if (!Array.isArray(runs.runs) || runs.runs.length === 0)
+            throw new HttpError(422, [validationDetail("thread_not_owned", ["body", "payload", "thread"], "thread has no runs for this owner", null)]);
+        return { thread, owner, granted_before: new Date().toISOString() };
+    };
+    const stampArtifactRef = (owner: string, payload: unknown) => {
+        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+        const runId = typeof shape.run_id === "string" ? shape.run_id.trim().slice(0, 60) : "";
+        const thread = typeof shape.thread === "string" ? shape.thread.trim().slice(0, 120) : "";
+        const index = typeof shape.artifact_index === "number" && Number.isInteger(shape.artifact_index) ? shape.artifact_index : -1;
+        if (!runId || !thread || index < 0)
+            throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], "artifact ref payload requires run_id, thread and artifact_index", null)]);
+        let resolved;
+        try {
+            resolved = analyst.store.readSources({ owner, thread }, runId);
+        }
+        catch {
+            throw new HttpError(422, [validationDetail("run_not_owned", ["body", "payload", "run_id"], "run not found for this owner and thread", null)]);
+        }
+        const artifacts = resolved.submission && Array.isArray((resolved.submission as Record<string, unknown>).artifacts) ? (resolved.submission as Record<string, unknown>).artifacts as unknown[] : [];
+        if (index >= artifacts.length)
+            throw new HttpError(422, [validationDetail("artifact_index_out_of_range", ["body", "payload", "artifact_index"], "artifact index out of range for the run submission", null)]);
+        return { run_id: runId, artifact_index: index, thread, owner };
+    };
+    const validateReportPins = (store: ObjectStore, owner: string, payload: unknown): string | null => {
+        owner = namespacedOwner(owner);
+        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+        if (!Array.isArray(shape.sections))
+            return null;
+        for (const section of shape.sections) {
+            const s = section && typeof section === "object" ? section as Record<string, unknown> : {};
+            if (s.kind !== "pin")
+                continue;
+            const target = typeof s.object_id === "string" ? store.get(s.object_id) : undefined;
+            if (!target) {
+                if (s.captured && typeof s.captured === "object")
+                    continue;
+                return `pin section target does not exist`;
+            }
+            if (target.owner !== owner && !(s.captured && typeof s.captured === "object"))
+                return `pin section target is owned by someone else — cross-owner composition requires a self-contained frozen capture`;
+            if (target.archived)
+                return `pin section target is archived`;
+        }
+        return null;
+    };
+    const validateBoardPins = (store: ObjectStore, owner: string, payload: unknown): string | null => {
+        owner = namespacedOwner(owner);
+        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+        if (!Array.isArray(shape.pins))
+            return null;
+        for (const pin of shape.pins) {
+            const p = pin && typeof pin === "object" ? pin as Record<string, unknown> : {};
+            const target = typeof p.object_id === "string" ? store.get(p.object_id) : undefined;
+            if (!target)
+                return `pin target does not exist`;
+            if (target.owner !== owner)
+                return `pin target is owned by someone else — cross-owner pinning is not supported`;
+            if (target.kind !== p.kind)
+                return `pin kind does not match the referenced object`;
+        }
+        return null;
+    };
+
+    route("POST", /^\/api\/objects$/, async ({ req, res }) => {
+        objectWriteRate(req);
+        const owner = objectOwner(req);
+        const input = parseBody(objectCreate, await body(req));
+        const payload = input.kind === "thread_grant" ? await stampThreadGrant(owner, input.payload) : input.kind === "artifact_ref" ? stampArtifactRef(owner, input.payload) : input.payload;
+        const invalid = validateObjectPayload(input.kind, payload);
+        if (invalid)
+            throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], invalid, null)]);
+        const pinInvalid = input.kind === "board" ? validateBoardPins(objects, owner, payload) : input.kind === "report" ? validateReportPins(objects, owner, payload) : null;
+        if (pinInvalid)
+            throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], pinInvalid, null)]);
+        const created = objects.create({ kind: input.kind as ObjectKind, owner, title: input.title, payload });
+        const value = objects.get(created.object_id);
+        if (!value)
+            throw new Error("object create lost");
+        if (value.kind === "artifact_ref") {
+            const resolvedRef = resolveArtifactRef(value.payload);
+            if (!resolvedRef.unavailable && resolvedRef.artifact) {
+                try {
+                    objects.writeArtifactSnapshot(value.object_id, { artifact: resolvedRef.artifact, evidence: resolvedRef.evidence, captured_at: value.created_at });
+                }
+                catch (error) {
+                    console.warn("artifact snapshot write failed; link falls back to live resolution", error);
+                }
+            }
+        }
+        json(res, { ...ownedObject(value), owner_token: created.owner_token }, 201);
+    });
+    route("GET", /^\/api\/objects$/, async ({ req, res, url }) => {
+        const owner = objectOwner(req);
+        const kind = url.searchParams.get("kind") ?? undefined;
+        const search = url.searchParams.get("search") ?? undefined;
+        const sort = url.searchParams.get("sort") ?? undefined;
+        const order = url.searchParams.get("order") ?? undefined;
+        if (sort !== undefined && !["updated_at", "created_at", "title"].includes(sort))
+            throw new HttpError(422, [validationDetail("sort_invalid", ["query", "sort"], "sort must be updated_at, created_at, or title", sort)]);
+        if (order !== undefined && !["asc", "desc"].includes(order))
+            throw new HttpError(422, [validationDetail("order_invalid", ["query", "order"], "order must be asc or desc", order)]);
+        const rawLimit = url.searchParams.get("limit");
+        const rawOffset = url.searchParams.get("offset");
+        const limit = rawLimit === null ? undefined : integer(url, "limit", 200, 1, 500);
+        const offset = rawOffset === null ? undefined : integer(url, "offset", 0, 0);
+        json(res, { objects: objects.list(owner, kind, queryBoolean(url, "include_archived"), { search, sort, order, limit, offset }) });
+    });
+    route("GET", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
+        json(res, ownedObject(authorizedObject(req, params[0])));
+    });
+    route("PATCH", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
+        objectWriteRate(req);
+        const value = authorizedObject(req, params[0]);
+        const input = parseBody(objectPatch, await body(req));
+        if (input.payload !== undefined) {
+            if (value.kind === "thread_grant" || value.kind === "artifact_ref")
+                throw new HttpError(422, [validationDetail("payload_immutable", ["body", "payload"], "grant and artifact ref payloads are immutable — archive and re-create instead", null)]);
+            const invalid = validateObjectPayload(value.kind, input.payload);
+            if (invalid)
+                throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], invalid, null)]);
+            const pinInvalid = value.kind === "board" ? validateBoardPins(objects, value.owner, input.payload) : value.kind === "report" ? validateReportPins(objects, value.owner, input.payload) : null;
+            if (pinInvalid)
+                throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], pinInvalid, null)]);
+        }
+        objects.update(value, input);
+        const updated = objects.get(value.object_id);
+        if (!updated)
+            throw new Error("object update lost");
+        json(res, ownedObject(updated));
+    });
+    route("POST", /^\/api\/objects\/([^/]+)\/pin-share$/, async ({ req, res, params }) => {
+        objectWriteRate(req);
+        const value = authorizedObject(req, params[0]);
+        let seq: number;
+        try {
+            seq = objects.pinShare(value);
+        }
+        catch (error) {
+            throw new HttpError(422, [validationDetail("capture_failed", ["body"], error instanceof Error ? error.message : "capture failed", null)]);
+        }
+        json(res, { object_id: value.object_id, shared_version_seq: seq });
+    });
+    route("POST", /^\/api\/objects\/([^/]+)\/rotate-share$/, async ({ req, res, params }) => {
+        objectWriteRate(req);
+        const value = authorizedObject(req, params[0]);
+        try {
+            json(res, { object_id: value.object_id, read_token: objects.rotateShare(value) });
+        }
+        catch (error) {
+            throw new HttpError(422, [validationDetail("capture_failed", ["body"], error instanceof Error ? error.message : "capture failed", null)]);
+        }
+    });
+    route("POST", /^\/api\/fork$/, async ({ req, res }) => {
+        objectWriteRate(req);
+        const input = parseBody(Type.Object({
+            read_token: Type.Optional(Type.String({ maxLength: 120 })),
+            object_id: Type.Optional(Type.String({ maxLength: 60 }))
+        }, { additionalProperties: false }), await body(req));
+        let source;
+        if (input.read_token) {
+            source = objects.getByReadToken(input.read_token.trim());
+        }
+        else if (input.object_id) {
+            source = authorizedObject(req, input.object_id);
+        }
+        else {
+            throw new HttpError(422, [validationDetail("payload_invalid", ["body"], "fork requires a read_token or an object_id", null)]);
+        }
+        if (!source)
+            throw new HttpError(404, "object not found");
+        if (source.archived)
+            throw new HttpError(410, "object archived");
+        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board" && source.kind !== "artifact_ref" && source.kind !== "notebook" && source.kind !== "comparison_board" && source.kind !== "matchup_dossier" && source.kind !== "workflow_template")
+            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects. Fork covers analytical artifacts, cap scenarios, trade constructions, reports, ranked boards, notebooks, comparison boards, matchup dossiers and workflow templates`, source.kind)]);
+        const created = objects.fork(source, objectOwner(req));
+        const copy = objects.get(created.object_id);
+        if (!copy)
+            throw new Error("object fork lost");
+        if (source.kind === "artifact_ref") {
+            let copied = false;
+            try {
+                copied = objects.copyArtifactSnapshot(source.object_id, copy.object_id);
+            }
+            catch (error) {
+                console.warn("artifact snapshot copy failed during fork", error);
+            }
+            if (!copied) {
+                const resolvedRef = resolveArtifactRef(source.payload);
+                if (!resolvedRef.unavailable && resolvedRef.artifact) {
+                    try {
+                        objects.writeArtifactSnapshot(copy.object_id, { artifact: resolvedRef.artifact, evidence: resolvedRef.evidence, captured_at: copy.created_at });
+                    }
+                    catch (error) {
+                        console.warn("artifact snapshot write failed during fork", error);
+                    }
+                }
+            }
+        }
+        json(res, { object_id: created.object_id, owner_token: created.owner_token, read_token: copy.read_token, forked_from: source.object_id }, 201);
+    });
+    const resolveThreadTranscript = async (payload: unknown) => {
+        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+        const thread = typeof shape.thread === "string" ? shape.thread : "";
+        const owner = typeof shape.owner === "string" ? shape.owner : "";
+        const grantedBefore = typeof shape.granted_before === "string" ? shape.granted_before : "";
+        if (!thread || !owner || !grantedBefore)
+            return [];
+        const result = await data.call("product_runs", { thread, owner }).catch(() => null);
+        const runs = result && Array.isArray(result.runs) ? result.runs : [];
+        return runs
+            .filter((run: unknown) => {
+                const row = objectValue(run);
+                return row && typeof row.created_at === "string" && row.created_at <= grantedBefore;
+            })
+            .slice(0, 50)
+            .map((run: unknown) => {
+                const row = objectValue(run);
+                return {
+                    question: typeof row?.question === "string" ? row.question : "",
+                    answer: typeof row?.answer === "string" ? row.answer : "",
+                    tables: Array.isArray(row?.tables) ? row.tables : [],
+                    created_at: typeof row?.created_at === "string" ? row.created_at : ""
+                };
+            });
+    };
+    const resolveArtifactRef = (payload: unknown): { artifact: unknown; evidence: unknown[]; unavailable: boolean } => {
+        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+        const runId = typeof shape.run_id === "string" ? shape.run_id : "";
+        const thread = typeof shape.thread === "string" ? shape.thread : "";
+        const owner = typeof shape.owner === "string" ? shape.owner : "";
+        const index = typeof shape.artifact_index === "number" ? shape.artifact_index : -1;
+        try {
+            const resolved = analyst.store.readSources({ owner, thread }, runId);
+            const artifacts = resolved.submission && Array.isArray((resolved.submission as Record<string, unknown>).artifacts) ? (resolved.submission as Record<string, unknown>).artifacts as unknown[] : [];
+            const artifact = index >= 0 && index < artifacts.length ? artifacts[index] : null;
+            if (!artifact)
+                throw new Error("artifact missing");
+            const artifactShape = artifact && typeof artifact === "object" ? artifact as Record<string, unknown> : {};
+            let selectors = Array.isArray(artifactShape.sources) ? artifactShape.sources as { ref?: string; rows?: number[]; columns?: string[] }[] : [];
+            if (selectors.length === 0 && typeof artifactShape.sourceRef === "string") {
+                const mergedSelectors: { ref?: string; rows?: number[]; columns?: string[] }[] = [];
+                const addSelector = (ref: unknown, row: unknown, columns: unknown) => {
+                    if (typeof ref !== "string" || typeof row !== "number" || !Number.isInteger(row) || row < 0)
+                        return;
+                    const cols = Array.isArray(columns) ? columns.filter((column): column is string => typeof column === "string") : [];
+                    const existing = mergedSelectors.find(selector => selector.ref === ref);
+                    if (!existing) {
+                        mergedSelectors.push({ ref, rows: [row], columns: cols });
+                        return;
+                    }
+                    existing.rows = [...new Set([...(existing.rows ?? []), row])];
+                    existing.columns = [...new Set([...(existing.columns ?? []), ...cols])];
+                };
+                const metricColumns = (value: unknown) => [
+                    ...((value as Record<string, unknown>)?.nameColumn ? [(value as Record<string, unknown>).nameColumn] : []),
+                    ...((value as Record<string, unknown>)?.teamColumn ? [(value as Record<string, unknown>).teamColumn] : []),
+                    ...(Array.isArray((value as Record<string, unknown>)?.metrics) ? ((value as Record<string, unknown>).metrics as Record<string, unknown>[]).map(metric => metric.column) : []),
+                    ...(Array.isArray((value as Record<string, unknown>)?.fields) ? ((value as Record<string, unknown>).fields as Record<string, unknown>[]).map(field => field.column) : []),
+                ];
+                addSelector(artifactShape.sourceRef, artifactShape.sourceRow, metricColumns(artifactShape));
+                if (Array.isArray(artifactShape.sections)) {
+                    for (const section of artifactShape.sections as Record<string, unknown>[])
+                        addSelector(section?.sourceRef, section?.sourceRow, metricColumns(section));
+                }
+                selectors = mergedSelectors;
+            }
+            const records = new Map((resolved.sources ?? []).map(record => [record.ref, record]));
+            const evidence = selectors.map(selector => {
+                const record = selector.ref ? records.get(selector.ref) : undefined;
+                if (!record)
+                    return { ref: selector.ref ?? "", missing: true };
+                const result = sourceResult(record);
+                const data = objectValue(result.structuredContent.result) ?? {};
+                const rows = Array.isArray(data.rows) ? data.rows as Record<string, unknown>[] : [];
+                const picked = Array.isArray(selector.rows) ? selector.rows.map(i => rows[i]).filter((row): row is Record<string, unknown> => !!row) : rows;
+                const meta = objectValue(data.meta);
+                return {
+                    ref: record.ref,
+                    tool: record.tool,
+                    ...(meta ? { meta } : {}),
+                    rows: picked.slice(0, 200)
+                };
+            });
+            return { artifact, evidence, unavailable: false };
+        }
+        catch {
+            return { artifact: null, evidence: [], unavailable: true };
+        }
+    };
+
+    route("GET", /^\/s\/([^/]+)$/, async ({ res, params }) => {
+        if (!readTokenShape.test(params[0]))
+            throw new HttpError(422, [validationDetail("read_token_format", ["params", "read_token"], "Invalid share token", params[0])]);
+        let value = objects.getByReadToken(params[0]);
+        if (!value)
+            throw new HttpError(404, "not found");
+        let pinnedCapturedAt: string | null = null;
+        const pinSeq = value.shared_version_seq;
+        if (typeof pinSeq === "number") {
+            const pinned = objects.versionAt(value.object_id, pinSeq);
+            if (pinned) {
+                pinnedCapturedAt = pinned.captured_at;
+                value = { ...value, payload: pinned.payload, title: pinned.title };
+            }
+        }
+        let newerExists = false;
+        if (typeof pinSeq === "number") {
+            const latest = objects.versions(value.object_id)[0];
+            newerExists = latest !== undefined && latest.seq > pinSeq;
+        }
+        const shared = { ...publicObject(value), ...(pinnedCapturedAt ? { pinned: true, pinned_at: pinnedCapturedAt, newer_exists: newerExists } : {}) };
+        if (value.kind === "board" && !value.archived) {
+            const shape = value.payload && typeof value.payload === "object" ? value.payload as Record<string, unknown> : {};
+            const pins = Array.isArray(shape.pins) ? shape.pins as { kind?: string; object_id?: string; note?: string }[] : [];
+            const resolvedPins = pins.map(pin => {
+                const target = typeof pin.object_id === "string" ? objects.get(pin.object_id) : undefined;
+                if (!target)
+                    return { kind: pin.kind, object_id: pin.object_id, ...(pin.note ? { note: pin.note } : {}), status: "missing" };
+                if (target.archived)
+                    return { kind: pin.kind, object_id: pin.object_id, ...(pin.note ? { note: pin.note } : {}), status: "archived" };
+                const base = { kind: pin.kind, object_id: pin.object_id, ...(pin.note ? { note: pin.note } : {}), status: "ok", title: target.title, payload: target.payload };
+                if (pin.kind === "artifact_ref") {
+                    const snapshot = objects.readArtifactSnapshot(target.object_id);
+                    if (snapshot)
+                        return { ...base, artifact: snapshot.artifact, artifact_unavailable: false };
+                    const resolvedRef = resolveArtifactRef(target.payload);
+                    return { ...base, artifact: resolvedRef.artifact, artifact_unavailable: resolvedRef.unavailable };
+                }
+                return base;
+            });
+            json(res, { ...shared, pins: resolvedPins });
+            return;
+        }
+        if (value.kind === "report" && !value.archived) {
+            if (!pinnedCapturedAt) {
+                const resolved = objects.resolveReportLive(value);
+                json(res, { ...shared, payload: resolved });
+                return;
+            }
+            json(res, shared);
+            return;
+        }
+        if (value.kind === "thread_grant" && !value.archived) {
+            const transcript = await resolveThreadTranscript(value.payload);
+            json(res, { ...shared, payload: { thread: true }, transcript });
+            return;
+        }
+        if (value.kind === "artifact_ref" && !value.archived) {
+            const shape = value.payload && typeof value.payload === "object" ? value.payload as Record<string, unknown> : {};
+            const index = typeof shape.artifact_index === "number" ? shape.artifact_index : -1;
+            const snapshot = objects.readArtifactSnapshot(value.object_id);
+            if (snapshot) {
+                json(res, {
+                    ...shared,
+                    payload: { artifact_index: index },
+                    artifact: snapshot.artifact,
+                    evidence: snapshot.evidence,
+                    captured_at: snapshot.captured_at || value.created_at
+                });
+                return;
+            }
+            const resolvedRef = resolveArtifactRef(value.payload);
+            if (resolvedRef.unavailable) {
+                json(res, { ...shared, payload: { artifact_index: index }, artifact: null, evidence: [], unavailable: true });
+                return;
+            }
+            json(res, {
+                ...shared,
+                payload: { artifact_index: index },
+                artifact: resolvedRef.artifact,
+                evidence: resolvedRef.evidence,
+                captured_at: typeof shape.granted_before === "string" ? shape.granted_before : value.created_at
+            });
+            return;
+        }
+        json(res, shared);
+    });
     route("POST", /^\/api\/sql\/rerun$/, async ({ req, res }) => {
-        const input = parseBody(Type.Object({ sql: Type.Optional(Type.String()) }, { additionalProperties: false }), await body(req));
+        const input = parseBody(Type.Object({ sql: Type.Optional(Type.String()), offset: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000000 })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })) }, { additionalProperties: false }), await body(req));
         const wait = sqlRate.take(req.socket.remoteAddress ?? "unknown", positive(env.DIME_SQL_RERUN_RATE_LIMIT, 30), positive(env.DIME_SQL_RERUN_RATE_WINDOW_S, 60));
         if (wait)
             throw new HttpError(429, "Too Many Requests", { "Retry-After": String(wait) });
         const sql = (input.sql ?? "").trim();
         if (!sql || sql.length > 8000) {
-            json(res, { ok: false, error: sql ? "sql too long" : "sql required", rows: {} });
+            json(res, { ok: false, error: sql ? "sql too long" : "sql required", error_kind: "validation", rows: {} });
             return;
         }
-        const out = await data.call("product_rerun", { sql });
-        json(res, out.ok ? { ok: true, rows: { columns: out.columns, rows: out.rows, ms: out.ms ?? 0, capped: out.capped ?? false } } : { ok: false, error: out.error ?? "rerun failed", rows: {} });
+        const paginated = input.offset !== undefined || input.limit !== undefined;
+        const out = await data.call("product_rerun", paginated ? { sql, offset: input.offset ?? 0, limit: input.limit ?? 50 } : { sql });
+        const rows = {
+            columns: out.columns,
+            rows: out.rows,
+            ms: out.ms ?? 0,
+            capped: out.capped ?? false,
+            bytes_capped: out.bytes_capped ?? false,
+            total_rows: out.total_rows,
+            offset: out.offset,
+            limit: out.limit,
+            returned_rows: out.returned_rows,
+        };
+        json(res, out.ok ? { ok: true, rows } : {
+            ok: false,
+            error: out.error ?? "rerun failed",
+            error_kind: out.error_kind ?? "execution",
+            error_type: out.error_type,
+            error_line: out.error_line,
+            error_column: out.error_column,
+            parser_message: out.parser_message,
+            rows: {},
+        });
     });
     route("GET", /^\/api\/resolve$/, async ({ res, url }) => json(res, await data.call("product_resolve", { query: (url.searchParams.get("q") ?? "").slice(0, 80) })));
-    route("POST", /^\/api\/trade\/check$/, async ({ req, res }) => { const input = parseBody(tradeSchema, await body(req)); const players = (value: string | string[] | undefined) => Array.isArray(value) ? value.map(s => s.trim()).filter(Boolean).join(", ") : value ?? ""; const result = await data.call("product_trade", { team_a: input.team_a ?? "", team_b: input.team_b ?? "", players_a: players(input.players_a), players_b: players(input.players_b), season: input.season ?? "2025-26" }); json(res, result, result.ok === false ? 422 : 200); });
+    route("POST", /^\/api\/trade\/check$/, async ({ req, res }) => { const input = parseBody(tradeSchema, await body(req)); const players = (value: string | string[] | undefined) => Array.isArray(value) ? value.map(s => s.trim()).filter(Boolean).join(", ") : value ?? ""; const result = await data.call("product_trade", { team_a: input.team_a ?? "", team_b: input.team_b ?? "", players_a: players(input.players_a), players_b: players(input.players_b), season: input.season ?? "2026-27", evaluation_date: input.evaluation_date ?? "" }); json(res, result, result.ok === false ? 422 : 200); });
+    route("GET", /^\/api\/cap\/sheet$/, async ({ res, url }) => {
+        const result = await data.call("product_cap_sheet", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: seasonParam(url, "2026-27") });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("GET", /^\/api\/cap\/league$/, async ({ res, url }) => {
+        const result = await data.call("product_league_cap_explorer", { season: seasonParam(url, "2026-27") });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("POST", /^\/api\/cap\/projection$/, async ({ req, res }) => {
+        const input = parseBody(capProjectionSchema, await body(req));
+        const result = await data.call("product_cap_projection", { payload: { team: input.team ?? "", season: input.season ?? "2026-27", waiver_date: input.waiver_date ?? "", moves: input.moves ?? [], horizon: input.horizon, tpes: input.tpes } });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("POST", /^\/api\/cap\/scenario$/, async ({ req, res }) => {
+        const input = parseBody(capScenarioSchema, await body(req));
+        const result = await data.call("product_cap_scenario_eval", { payload: { team: input.team ?? "", season: input.season ?? "2026-27", waiver_date: input.waiver_date ?? "", evaluation_date: input.evaluation_date ?? "", exception_state: input.exception_state, moves: input.moves } });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("POST", /^\/api\/scenarios\/simulate$/, async ({ req, res }) => {
+        const input = parseBody(capScenarioPayloadSchema, await body(req));
+        const result = await simulateScenario(data, input);
+        json(res, result, result.ok === false ? 422 : 200);
+    });
     route("GET", /^\/api\/trade\/assets$/, async ({ res, url }) => {
-        const result = await data.call("product_trade_assets", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: url.searchParams.get("season") ?? "2026-27" });
+        const result = await data.call("product_trade_assets", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: seasonParam(url, "2026-27") });
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("POST", /^\/api\/trade\/partners$/, async ({ req, res }) => {
         const input = parseBody(partnersSchema, await body(req));
         const teams = (value: string | string[] | undefined) => Array.isArray(value) ? value.map(s => s.trim()).filter(Boolean).join(", ") : value ?? "";
-        const result = await data.call("product_trade_partners", { player: input.player ?? "", season: input.season ?? "2026-27", teams: teams(input.teams), max_packages: input.max_packages ?? 3 });
+        const result = await data.call("product_trade_partners", { player: input.player ?? "", season: input.season ?? "2026-27", teams: teams(input.teams), max_packages: input.max_packages ?? 3, evaluation_date: input.evaluation_date ?? "" });
         json(res, result, result.ok === false ? 422 : 200);
     });
+    route("POST", /^\/api\/trade\/legs$/, async ({ req, res }) => { const input = parseBody(tradeLegsSchema, await body(req)); const result = await data.call("product_trade_legs", { legs: JSON.stringify(input.legs), season: input.season ?? "2026-27", evaluation_date: input.evaluation_date ?? "", tpes: input.tpes ? JSON.stringify(input.tpes) : "" }); json(res, result, result.ok === false ? 422 : 200); });
+    route("GET", /^\/api\/history\/career$/, async ({ res, url }) => { const result = await data.call("product_history_career", { player: (url.searchParams.get("player") ?? "").slice(0, 80) }); json(res, result, result.ok === false ? 422 : 200); });
+    route("GET", /^\/api\/history\/era-comps$/, async ({ res, url }) => { const result = await data.call("product_history_era_comps", { player_id: integer(url, "player_id", 0, 0), season: seasonParam(url, ""), k: integer(url, "k", 8, 1, 25), player: url.searchParams.get("player") ?? "", start_season: url.searchParams.get("start") ?? "", end_season: url.searchParams.get("end") ?? "" }); json(res, result, result.ok === false ? 422 : 200); });
+    route("GET", /^\/api\/history\/leaders$/, async ({ res, url }) => { const result = await data.call("product_history_leaders", { season: seasonParam(url, ""), category: url.searchParams.get("category") ?? "pts" }); json(res, result, result.ok === false ? 422 : 200); });
     route("GET", /^\/api\/morning$/, async ({ res, url }) => {
-        const result = await data.call("product_morning", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: url.searchParams.get("season") ?? "" });
+        const result = await data.call("product_morning", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: seasonParam(url, "") });
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("GET", /^\/api\/draft$/, async ({ res, url }) => {
-        const result = await data.call("product_draft", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: url.searchParams.get("season") ?? "" });
+        const result = await data.call("product_draft", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: draftClassParam(url) });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("GET", /^\/api\/draft\/prospects$/, async ({ res, url }) => {
+        const players = (url.searchParams.get("players") ?? "").trim().slice(0, 500);
+        const result = await data.call("product_prospect_compare", { prospect_names: players, draft_year: draftClassParam(url) });
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("GET", /^\/api\/debate-card$/, async ({ res, url }) => {
@@ -290,7 +807,7 @@ export function createProductServer(options: {
             json(res, { ok: false, error: "two player names required" });
             return;
         }
-        const value = await data.call("product_debate", { a, b, season: url.searchParams.get("season") ?? "2025-26" });
+        const value = await data.call("product_debate", { a, b, season: seasonParam(url, "2025-26") });
         const result = objectValue(value.result);
         if (!result?.ok) {
             json(res, { ok: false, error: result?.error ?? value.error ?? "debate card failed" });
@@ -316,8 +833,11 @@ export function createProductServer(options: {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "content-length": info.size, "last-modified": info.mtime.toUTCString(), "etag": createHash("md5").update(String(info.mtimeMs / 1000) + "-" + info.size).digest("hex") });
         res.end(await readFile(path));
     });
-    route("GET", /^\/api\/today$/, async ({ res, url }) => json(res, await data.call("product_today", { season: url.searchParams.get("season") ?? "2025-26" })));
-    route("GET", /^\/api\/watchlist$/, async ({ res, url }) => json(res, await data.call("product_watchlist", { season: url.searchParams.get("season") ?? "2025-26" })));
+    route("GET", /^\/api\/today$/, async ({ res, url }) => json(res, await data.call("product_today", { season: seasonParam(url, "2025-26") })));
+    route("GET", /^\/api\/matchups$/, async ({ res, url }) => json(res, await data.call("product_matchups", { season: seasonParam(url, "") })));
+    route("GET", /^\/api\/awards$/, async ({ res, url }) => json(res, await data.call("product_awards", { season: seasonParam(url, "") })));
+    route("GET", /^\/api\/scout-dossier$/, async ({ res, url }) => { const result = await data.call("product_scout_dossier", { team: (url.searchParams.get("team") ?? "").slice(0, 24), opponent: (url.searchParams.get("opponent") ?? "").slice(0, 24), season: seasonParam(url, "") }); json(res, result, result.ok === false ? 422 : 200); });
+    route("GET", /^\/api\/watchlist$/, async ({ res, url }) => json(res, await data.call("product_watchlist", { season: seasonParam(url, "2025-26") })));
     route("POST", /^\/api\/watchlist$/, async ({ req, res }) => { const input = parseBody(watchSchema, await body(req)); json(res, await data.call("product_watchlist_add", { ...input, season: input.season ?? "2025-26" })); });
     route("DELETE", /^\/api\/watchlist$/, async ({ res, url }) => {
         const entity_type = url.searchParams.get("entity_type"), entity_id = url.searchParams.get("entity_id");
@@ -325,10 +845,34 @@ export function createProductServer(options: {
             throw new HttpError(422, [["entity_type", entity_type], ["entity_id", entity_id]].filter(([, value]) => value === null).map(([name]) => validationDetail("missing", ["query", String(name)], "Field required", null)));
         json(res, await data.call("product_watchlist_remove", { entity_type, entity_id }));
     });
-    route("GET", /^\/api\/movers$/, async ({ res, url }) => json(res, await data.call("product_movers", { season: url.searchParams.get("season") ?? "2025-26", days: integer(url, "days", 7, 1, 30) })));
-    route("GET", /^\/api\/briefing$/, async ({ res, url }) => json(res, await data.call("product_briefing", { season: url.searchParams.get("season") ?? "2025-26" })));
+    route("GET", /^\/api\/movers$/, async ({ res, url }) => json(res, await data.call("product_movers", { season: seasonParam(url, "2025-26"), days: integer(url, "days", 7, 1, 30) })));
+    route("GET", /^\/api\/briefing$/, async ({ res, url }) => json(res, await data.call("product_briefing", { season: seasonParam(url, "2025-26") })));
+    route("POST", /^\/api\/comparison-boards\/evaluate$/, async ({ req, res }) => {
+        const payload = parseBody(comparisonBoardPayloadSchema, await body(req));
+        const result = await data.call("product_comparison_board_evaluate", { payload });
+        json(res, result, result.ok === false ? (result.status === 422 ? 422 : 503) : 200);
+    });
+    route("GET", /^\/api\/lineups\/search$/, async ({ res, url }) => {
+        const result = await data.call("product_lineup_search", {
+            query: (url.searchParams.get("query") ?? "").slice(0, 120),
+            season: seasonParam(url, "2025-26"),
+            team: (url.searchParams.get("team") ?? "").slice(0, 4),
+            limit: integer(url, "limit", 8, 1, 20),
+        });
+        json(res, result, result.ok === false ? (result.status === 422 ? 422 : 503) : 200);
+    });
     route("GET", /^\/api\/compare$/, async ({ res, url }) => {
-        const result = await data.call("product_compare", { players: url.searchParams.get("players") ?? "", season: url.searchParams.get("season") ?? "2025-26" });
+        const result = await data.call("product_compare", { players: url.searchParams.get("players") ?? "", season: seasonParam(url, "2025-26") });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("GET", /^\/api\/shots\/chart$/, async ({ res, url }) => {
+        const result = await data.call("product_shot_chart", {
+            player: url.searchParams.get("player") ?? "",
+            team: url.searchParams.get("team") ?? "",
+            season: seasonParam(url, "2025-26"),
+            playoffs: queryBoolean(url, "playoffs"),
+            opponent: url.searchParams.get("opponent") ?? "",
+        });
         json(res, result, result.ok === false ? 422 : 200);
     });
     const chat: Handler = async ({ req, res, url }) => {
@@ -356,14 +900,27 @@ export function createProductServer(options: {
         let heartbeat: ReturnType<typeof setTimeout> | undefined;
         const resetHeartbeat = () => { clearTimeout(heartbeat); heartbeat = setTimeout(() => { res.write(encodeEvent({ type: "ping", data: { ok: true } })); resetHeartbeat(); }, 15000); };
         resetHeartbeat();
-        res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "x-dime-run-id": run });
+        res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "x-dime-run-id": run, "x-dime-run-timeout-ms": String(timeoutMs) });
+        let abnormal = false;
         try {
-            for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
-                res.write(encodeEvent(event));
-                resetHeartbeat();
+            try {
+                for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
+                    res.write(encodeEvent(event));
+                    resetHeartbeat();
+                }
             }
-            if (controller.signal.aborted && !res.destroyed) {
+            catch (streamError) {
+                abnormal = true;
+                if (!res.destroyed && !res.writableEnded) {
+                    const message = streamError instanceof Error ? streamError.message.slice(0, 200) : "stream failed";
+                    res.write(encodeEvent({ type: "failure", data: { kind: "stream_error", message } }));
+                }
+            }
+            if (!res.destroyed && !res.writableEnded && controller.signal.aborted) {
+                abnormal = true;
                 res.write(encodeEvent({ type: "failure", data: { kind: "timeout", message: "The run timed out before finishing." } }));
+            }
+            if (abnormal && !res.destroyed && !res.writableEnded) {
                 res.write(encodeEvent({ type: "graph_end", data: {} }));
             }
         }
@@ -411,6 +968,7 @@ export function createProductServer(options: {
             if (!found)
                 throw new HttpError(routes.some(route => route.pattern.test(url.pathname)) ? 405 : 404, routes.some(route => route.pattern.test(url.pathname)) ? "Method Not Allowed" : "Not Found");
             const match = found.pattern.exec(url.pathname);
+            (res as GzipTagged).dimeGzipOk = (req.headers["accept-encoding"] ?? "").includes("gzip");
             await found.run({ req, res, url, params: match?.slice(1).map(decodeURIComponent) ?? [] });
         })().catch(error => {
             if (res.headersSent) {

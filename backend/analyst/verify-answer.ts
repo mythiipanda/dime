@@ -1,8 +1,10 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { sourceResult, type SourceRecord } from "./python-tools.js";
 import { submitAnswerSchema, type AnswerSubmission } from "./submit-tool.js";
 
-export type NumericClaim = {
+type NumericClaim = {
     values: number[];
     raw: string;
     context: string;
@@ -16,9 +18,11 @@ export type NumericAudit = {
     missing_in_artifacts: NumericClaim[];
     uncovered_asks: string[];
     no_artifacts_on_artifact_ask: string[];
+    prose_table_without_artifact: string[];
     metric_value_gaps: string[];
     unsupported_claims: string[];
     unevidenced_asks: string[];
+    missing_entities: string[];
 };
 
 const SEASON_RE = /\b(?:19|20)\d{2}\s*[-/–—]\s*\d{2,4}\b/g;
@@ -69,7 +73,7 @@ function expandMoney(num: number, suffix: string | undefined): number[] {
 }
 
 function addTextClaims(text: string, claims: NumericClaim[], seen: Set<string>) {
-    const cleaned = text.replace(SEASON_RE, " ");
+    const cleaned = text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, " ").replace(SEASON_RE, " ");
     for (const match of cleaned.matchAll(MONEY_RE)) {
         const num = Number(match[1].replace(/,/g, ""));
         if (!Number.isFinite(num))
@@ -127,7 +131,7 @@ function walkEvidence(value: unknown, values: number[]) {
     addEvidenceValue(values, value);
 }
 
-export function collectEvidenceNumbers(sources: readonly SourceRecord[]): number[] {
+function collectEvidenceNumbers(sources: readonly SourceRecord[]): number[] {
     const values: number[] = [];
     const seenRefs = new Set<string>();
     for (const record of sources) {
@@ -187,6 +191,120 @@ function numbersClose(a: number, b: number): boolean {
     return diff <= Math.max(Math.abs(a), Math.abs(b)) * 0.002;
 }
 
+const SCALE_SHIFTS = [100, 1e3, 1e6];
+
+function numbersCloseScaled(a: number, b: number): boolean {
+    if (numbersClose(a, b))
+        return true;
+    if (a === 0 || b === 0)
+        return false;
+    for (const shift of SCALE_SHIFTS)
+        if (numbersClose(a * shift, b) || numbersClose(a, b * shift))
+            return true;
+    return false;
+}
+
+function collectArtifactColumns(value: unknown, columns: Map<string, number[]>, rowCounts: number[]) {
+    if (value === null || value === undefined)
+        return;
+    if (Array.isArray(value)) {
+        const rowLike = value.filter(item => item !== null && typeof item === "object");
+        if (rowLike.length > 1)
+            rowCounts.push(rowLike.length);
+        for (const item of value)
+            collectArtifactColumns(item, columns, rowCounts);
+        return;
+    }
+    if (typeof value !== "object")
+        return;
+    const record = value as Record<string, unknown>;
+    const shotZone = typeof record.att === "number" && typeof record.pct === "number";
+    const columnNames = Array.isArray(record.columns) ? record.columns.filter(cell => typeof cell === "string") as string[] : [];
+    for (const [key, item] of Object.entries(record)) {
+        if (ARTIFACT_SKIP_KEYS.has(key))
+            continue;
+        if (shotZone && (key === "x" || key === "y"))
+            continue;
+        if (key === "rows" && columnNames.length > 0 && Array.isArray(item)) {
+            for (const row of item) {
+                if (!Array.isArray(row))
+                    continue;
+                row.forEach((cell, index) => {
+                    const num = typeof cell === "number" && Number.isFinite(cell) ? cell
+                        : typeof cell === "string" && NUMERIC_STRING_RE.test(cell.trim()) ? Number(cell.replace(/,/g, ""))
+                        : NaN;
+                    if (Number.isFinite(num)) {
+                        const name = columnNames[index] ?? `col${index}`;
+                        const list = columns.get(name) ?? [];
+                        list.push(num);
+                        columns.set(name, list);
+                    }
+                });
+            }
+            continue;
+        }
+        if (typeof item === "number" || typeof item === "string") {
+            const num = typeof item === "number" && Number.isFinite(item) ? item
+                : typeof item === "string" && NUMERIC_STRING_RE.test(item.trim()) ? Number(item.replace(/,/g, ""))
+                : NaN;
+            if (Number.isFinite(num)) {
+                const list = columns.get(key) ?? [];
+                list.push(num);
+                columns.set(key, list);
+            }
+            continue;
+        }
+        collectArtifactColumns(item, columns, rowCounts);
+    }
+}
+
+const COHORT_COUNT_ENTITY_RE = /^[\s*_]*(?:lineups?|players?|teams?|prospects?|games?|seasons?|picks?|rows?|duos?|trios?|units?|combinations?|fives?|squads?|rosters?|cohorts?|entr(?:y|ies)|matches?|qualifiers?)\b/i;
+
+function cohortCountClaim(claim: NumericClaim): boolean {
+    if (!claim.values.every(value => Number.isInteger(value) && value >= 2 && value <= 100000))
+        return false;
+    const digits = claim.raw.replace(/,/g, "").replace(/^[^0-9.]+/, "").replace(/[^0-9.]+$/, "");
+    if (digits === "")
+        return false;
+    const idx = claim.context.indexOf(digits);
+    if (idx < 0)
+        return false;
+    const tail = claim.context.slice(idx + digits.length, idx + digits.length + 32);
+    return COHORT_COUNT_ENTITY_RE.test(tail);
+}
+
+function derivedArtifactValues(columns: Map<string, number[]>, rowCounts: number[]): number[] {
+    const out: number[] = [...rowCounts];
+    for (const count of rowCounts)
+        for (let ordinal = 1; ordinal <= count; ordinal++)
+            out.push(ordinal);
+    const named = [...columns.entries()].filter(([, values]) => values.length > 0);
+    for (const [, values] of named) {
+        const sum = values.reduce((acc, value) => acc + value, 0);
+        const low = Math.min(...values);
+        const high = Math.max(...values);
+        out.push(sum, sum / values.length, low, high, high - low);
+    }
+    for (const [keyA, a] of named)
+        for (const [keyB, b] of named) {
+            if (keyA === keyB || a.length !== b.length)
+                continue;
+            for (let i = 0; i < a.length; i++)
+                if (b[i] !== 0)
+                    out.push(a[i] / b[i]);
+            if (b.some(weight => weight <= 0))
+                continue;
+            let weightedSum = 0;
+            let weightTotal = 0;
+            for (let i = 0; i < a.length; i++) {
+                weightedSum += a[i] * b[i];
+                weightTotal += b[i];
+            }
+            out.push(weightedSum / weightTotal);
+        }
+    return out;
+}
+
 const ASK_ANCHOR_RE = /\b[A-Z][A-Z0-9]{1,}\b|\b[a-z]+[A-Z][\w%]*|\b\d+(?:[.,]\d+)*%?\b|\b[A-Z][a-z]{2,}\b/g;
 const ASK_STOPWORDS = new Set([
     "the", "and", "for", "with", "which", "what", "each", "both", "using", "across",
@@ -199,8 +317,279 @@ const ASK_STOPWORDS = new Set([
     "over", "under", "between", "against", "versus", "vs", "per", "during"
 ]);
 const ASK_SKIP_RE = /\b(?:cite|source|verify_answer|submit_answer|footnote|provenance)\b/i;
-const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?)\b/gi;
+const ASK_TIEBREAK_RE = /\bties\s+(?:go|goes|by|to|in|are\s+broken)|\btie-?breaks?\b|\btied\b[^.?!]*\branks?\s+ahead|\bascending\s+ties|\bties\s+(?:person_id|player_id|alphabetically)|\bties\s+on\s+\w+\s+go\b|\blexicographic\s+ties\b/i;
+const ASK_FORMAT_DIRECTIVE_RE = /\bone[- ]line\b|\bbottom[ -]line\b|\bsingle\s+sentence\b|\bin\s+one\s+sentence\b|\bone-liner\b|\bto\s+(?:one|two|three|\d)\s+decimals?\b|\bdecimals?\s+places?\b|\bround(?:ed)?\s+to\b/i;
+const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|applying|use|using|exclude|excluding|include|including|count|counting|weight|weighting|prorate|prorating|blend|blending|cap|capping|limit|limiting|restrict|restricting|filter|filtering|normalize|normalizing|scale|scaling|regress|shrink|smooth|project|projecting|stipulate|stipulating)\b/i;
+const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
+const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;
+const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?|scatters?|shot_?charts?|memos?|cards?|visualizations?|visualisations?|deliverables?|dashboards?|payloads?|artifacts?|artefacts?|specs?)\b/gi;
+const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
+
+const ARTIFACT_KIND_SKELETONS: Record<string, string> = {
+    table: '{"kind":"table","title":"<takeaway>","columns":[{"key":"player","label":"Player"},{"key":"value","label":"Net","numeric":true}],"rows":[{"player":"First Last","value":4.8}]}',
+    compare: '{"kind":"compare","title":"<takeaway>","aName":"<A full name>","bName":"<B full name>","rows":[{"label":"Net rating","a":12.1,"b":8.4}]}',
+    chart: '{"kind":"chart","title":"<takeaway>","variant":"bar","series":[{"name":"<metric>","values":[32.7,31.2]}],"xLabels":["<first>","<second>"]}',
+    scatter: '{"kind":"scatter","title":"<takeaway>","xLabel":"<x metric>","yLabel":"<y metric>","points":[{"label":"First Last","x":30.1,"y":61.2}]}',
+    shot_chart: '{"kind":"shot_chart","title":"<takeaway>","zones":[{"x":0,"y":0,"att":120,"pct":64.2}]}',
+    memo: '{"kind":"memo","title":"<takeaway>","sections":[{"heading":"<section>","body":"<text with the figures>"}]}',
+    card: '{"kind":"player_card","title":"<takeaway>","sources":[{"ref":"<evidence ref>","rows":[0]}]}'
+};
+
+export function artifactKindSkeletons(tokens: readonly string[]): string[] {
+    const kinds = [...new Set(tokens.map(token => ARTIFACT_KIND_TOKENS[String(token).toLowerCase().replace(/ /g, "_")] ?? (String(token).toLowerCase() in ARTIFACT_KIND_SKELETONS ? String(token).toLowerCase() : null)).filter((kind): kind is string => Boolean(kind)))];
+    return kinds.map(kind => ARTIFACT_KIND_SKELETONS[kind]).filter(Boolean).slice(0, 3);
+}
 export const WAREHOUSE_TABLE_RE = /\b(?:silver|gold|bronze)_[a-z0-9_]+\b/gi;
+
+export type WarehouseInventory = {
+    tables: Record<string, { key_column?: string; seasons: Record<string, number> }>;
+};
+
+export type LimitationChallenge = {
+    claim: string;
+    table: string;
+    season: string;
+    rows: number;
+    kind: "absence" | "coverage";
+};
+
+let inventoryCache: WarehouseInventory | null | undefined;
+
+export function loadWarehouseInventory(): WarehouseInventory | null {
+    if (inventoryCache !== undefined)
+        return inventoryCache;
+    inventoryCache = null;
+    const override = process.env.DIME_WAREHOUSE_INVENTORY;
+    const candidates = override
+        ? [override]
+        : [
+            fileURLToPath(new URL("../data/warehouse-inventory.json", import.meta.url)),
+            fileURLToPath(new URL("../../data/warehouse-inventory.json", import.meta.url)),
+        ];
+    for (const path of candidates) {
+        try {
+            if (existsSync(path)) {
+                inventoryCache = JSON.parse(readFileSync(path, "utf8")) as WarehouseInventory;
+                break;
+            }
+        }
+        catch {
+        }
+    }
+    return inventoryCache;
+}
+
+const LIMITATION_ABSENCE_RES: RegExp[] = [
+    /\bnot\s+available\s+in\s+the\s+(?:dime\s+)?warehouse\b/i,
+    /\b(?:data|rows|records|coverage)\s+(?:is|are)\s+(?:not\s+available|unavailable|missing)\b/i,
+    /\bdoes\s+not\s+exist\s+in\s+the\s+(?:dime\s+)?warehouse\b/i,
+    /\bdoes\s+not\s+contain\b[^.!?\n]{0,80}\bdata\b/i,
+    /\breturned\s+no\s+(?:rows|players|results|data|games)\b/i,
+    /\bcannot\s+be\s+(?:completed|computed|analyzed|analysed|executed|populated|determined)\b[^.!?\n]{0,100}\b(?:warehouse|data)\b/i,
+    /\b(?:warehouse|data)\b[^.!?\n]{0,60}\bcannot\s+be\s+(?:completed|computed|analyzed|analysed|executed|populated|determined)\b/i,
+    /\bunable\s+to\s+(?:complete|compute|populate|determine|analyze|analyse)\b[^.!?\n]{0,100}\b(?:warehouse|data)\b/i,
+];
+const LIMITATION_COVERAGE_RE = /\b(?:contains?|covers?|holds?)\b[^.!?\n]{0,120}?\bfor\s+the\s+(?:19|20)\d\d\s*[-/–—]\s*\d{2,4}\s+season\s+only\b/i;
+const LIMITATION_SUFFICIENCY_RE = /\bsmall\s+sample|\blimited\s+(?:sample|minutes|games|playing\s+time)|few\s+games|small\s+cohort|sample\s+size/i;
+const LIMITATION_PROXY_RE = /\bproxy\b|\bas\s+a\s+substitute\b|\bfallback\s+(?:metric|measure|proxy)\b/i;
+
+const LIMITATION_TABLE_FAMILIES: Record<string, { terms: RegExp; tables: string[] }> = {
+    shots: { terms: /\bshots?\b|\bshot[- ]level\b|\bshot\s+(?:chart|diet|quality|zone|selection)\b|\bfgs?\b|\bfield\s+goals?\b|\bmicrofasta\b/i, tables: ["silver_hist_shots", "silver_shots"] },
+    gamelogs: { terms: /\bgame[- ]?logs?\b|\bgame[- ]level\s+(?:data|stats?|records?)\b/i, tables: ["silver_hist_gamelogs", "silver_player_gamelogs", "silver_playoff_gamelogs"] },
+    tracking: { terms: /\btracking\b|\bdefensive\s+impact\s+tracking\b/i, tables: ["silver_tracking_pt_defend", "silver_tracking_pt_shot", "silver_tracking_pt_stats"] },
+    lineups: { terms: /\blineups?\b|\bfive[- ]man\b|\bunits?\b/i, tables: ["silver_lineups", "silver_hist_lineups"] },
+    possessions: { terms: /\bpossessions?\b|\bpossession[- ]level\b/i, tables: ["silver_hist_possessions"] },
+    onoff: { terms: /\bon[- ]?off\b|\bwowy\b|\bplus[- ]minus\s+splits?\b/i, tables: ["silver_on_off", "silver_wowy"] },
+    stints: { terms: /\bstints?\b|\brotation\s+segments?\b/i, tables: ["silver_stints"] },
+    playerseasons: { terms: /\bseason[- ]level\b|\bplayer\s+seasons?\b|\bseason\s+stats?\b|\bseason\s+totals?\b|\bseason\s+averages?\b/i, tables: ["silver_hist_player_seasons", "silver_player_season"] },
+};
+
+function normalizeSeasonLabel(raw: string): string | null {
+    const match = raw.match(/\b((?:19|20)\d\d)\s*[-/–—]\s*(\d{2,4})\b/);
+    if (!match)
+        return null;
+    const start = Number(match[1]);
+    let end = Number(match[2]);
+    if (end >= 100)
+        end = end % 100;
+    if (end !== (start + 1) % 100)
+        return null;
+    return `${start}-${String(end).padStart(2, "0")}`;
+}
+
+function seasonsNear(text: string): string[] {
+    const out: string[] = [];
+    for (const match of text.matchAll(/\b(?:19|20)\d\d\s*[-/–—]\s*\d{2,4}\b/g)) {
+        const label = normalizeSeasonLabel(match[0]);
+        if (label && !out.includes(label))
+            out.push(label);
+    }
+    return out;
+}
+
+function splitSentences(text: string): string[] {
+    return text.split(/\n+|(?<=[.!?])\s+/).map(part => part.trim()).filter(part => part.length > 0);
+}
+
+function familyForExplicitTable(table: string): string | null {
+    for (const [family, def] of Object.entries(LIMITATION_TABLE_FAMILIES))
+        if (def.tables.includes(table))
+            return family;
+    return null;
+}
+
+export function auditLimitationClaims(
+    input: Pick<AnswerSubmission, "blocks">,
+    inventory: WarehouseInventory | null
+): LimitationChallenge[] {
+    if (!inventory)
+        return [];
+    const text = input.blocks.map(block => block.text).join("\n");
+    const sentences = splitSentences(text);
+    const challenges: LimitationChallenge[] = [];
+    const seen = new Set<string>();
+    for (let index = 0; index < sentences.length; index++) {
+        const sentence = sentences[index];
+        const absence = LIMITATION_ABSENCE_RES.some(pattern => pattern.test(sentence));
+        const coverage = LIMITATION_COVERAGE_RE.test(sentence);
+        if (!absence && !coverage)
+            continue;
+        if (LIMITATION_SUFFICIENCY_RE.test(sentence) || META_CONTEXT_RE.test(sentence))
+            continue;
+        const following = sentences.slice(index, index + 2).join(" ");
+        if (LIMITATION_PROXY_RE.test(following))
+            continue;
+        const explicitTables = [...new Set((sentence.match(WAREHOUSE_TABLE_RE) ?? []).map(token => token.toLowerCase()))]
+            .filter(table => inventory.tables[table] !== undefined);
+        const families = new Set<string>();
+        for (const table of explicitTables) {
+            const family = familyForExplicitTable(table);
+            if (family)
+                families.add(family);
+            else
+                families.add(`table:${table}`);
+        }
+        for (const [family, def] of Object.entries(LIMITATION_TABLE_FAMILIES))
+            if (def.terms.test(sentence))
+                families.add(family);
+        if (families.size !== 1)
+            continue;
+        const family = [...families][0];
+        const tables = family.startsWith("table:")
+            ? [family.slice("table:".length)]
+            : LIMITATION_TABLE_FAMILIES[family].tables.filter(table => inventory.tables[table] !== undefined);
+        if (tables.length === 0)
+            continue;
+        const windowText = seasonsNear(sentence).length > 0 ? sentence : `${sentences[index - 1] ?? ""} ${sentence}`;
+        const seasons = seasonsNear(windowText);
+        if (seasons.length === 0)
+            continue;
+        if (coverage && !absence) {
+            for (const season of seasons) {
+                for (const table of tables) {
+                    const entries = inventory.tables[table]?.seasons ?? {};
+                    const others = Object.entries(entries).filter(([key, rows]) => key !== season && rows > 0);
+                    if (others.length === 0)
+                        continue;
+                    const [otherSeason, otherRows] = others.sort((a, b) => b[1] - a[1])[0];
+                    const key = `${table}|${otherSeason}|coverage`;
+                    if (seen.has(key))
+                        continue;
+                    seen.add(key);
+                    challenges.push({ claim: sentence.slice(0, 160), table, season: otherSeason, rows: otherRows, kind: "coverage" });
+                    break;
+                }
+            }
+            continue;
+        }
+        for (const season of seasons) {
+            let best: { table: string; rows: number } | null = null;
+            for (const table of tables) {
+                const rows = inventory.tables[table]?.seasons?.[season] ?? 0;
+                if (rows > 0 && (best === null || rows > best.rows))
+                    best = { table, rows };
+            }
+            if (!best)
+                continue;
+            const key = `${best.table}|${season}|absence`;
+            if (seen.has(key))
+                continue;
+            seen.add(key);
+            challenges.push({ claim: sentence.slice(0, 160), table: best.table, season, rows: best.rows, kind: "absence" });
+        }
+    }
+    return challenges;
+}
+
+export function limitationChallengeAdvisory(challenge: LimitationChallenge): string {
+    if (challenge.kind === "coverage")
+        return `The submission claims warehouse data exists only for a narrow season scope, but inventory shows ${challenge.table} contains ${challenge.rows.toLocaleString("en-US")} rows for season '${challenge.season}' as well. Seasons in silver tables are keyed by the _season column with labels like '${challenge.season}' — filter with _season = '${challenge.season}'. Re-query before concluding coverage is narrow; if a query returned empty, debug the query — wrong season encoding, wrong table, or over-narrow filters are the common causes.`;
+    return `The submission claims data is unavailable for season '${challenge.season}', but warehouse inventory shows ${challenge.table} contains ${challenge.rows.toLocaleString("en-US")} rows for season '${challenge.season}'. Seasons in silver tables are keyed by the _season column with labels like '${challenge.season}' — filter with _season = '${challenge.season}'. Query the data before concluding it is missing; if your query returned empty, debug the query — wrong season encoding, wrong table, or over-narrow filters are the common causes.`;
+}
+
+
+const SURRENDER_RES: RegExp[] = [
+    /\bunable\s+to\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
+    /\bcould\s+not\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
+    /\bwas\s+not\s+able\s+to\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
+    /\bcannot\s+be\s+(?:fetched|retrieved|pulled|accessed|obtained)\b/i,
+    /\bdata\s+cannot\s+be\s+fetched\b/i,
+    /\bwarehouse\s+appears\s+to\s+have\s+limited\s+coverage\b/i,
+    /\bremain\s+uncovered\b/i,
+];
+
+export function auditSurrenderClaims(
+    input: Pick<AnswerSubmission, "blocks">,
+    sources: readonly SourceRecord[]
+): string[] {
+    const text = input.blocks.map(block => block.text).join("\n");
+    const sentences = splitSentences(text);
+    const hits = sentences.filter(sentence =>
+        SURRENDER_RES.some(pattern => pattern.test(sentence))
+        && !LIMITATION_SUFFICIENCY_RE.test(sentence)
+        && !LIMITATION_PROXY_RE.test(sentence)
+        && !META_CONTEXT_RE.test(sentence)
+    );
+    if (hits.length === 0)
+        return [];
+    const evidenceNumbers: number[] = [];
+    const evidence: string[] = [];
+    const seenRefs = new Set<string>();
+    for (const record of sources) {
+        if (seenRefs.has(record.ref))
+            continue;
+        seenRefs.add(record.ref);
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            const values: number[] = [];
+            walkEvidence(result.structuredContent.result, values);
+            if (values.length > 0) {
+                evidence.push(`${record.tool} ref ${record.ref}`);
+                evidenceNumbers.push(...values);
+            }
+        }
+        catch {
+        }
+    }
+    if (evidence.length === 0)
+        return [];
+    const stripped = text.replace(SEASON_RE, " ");
+    const proseFigures = (stripped.match(NUMBER_RE) ?? [])
+        .map(raw => Number(raw.replace(/,/g, "")))
+        .filter(value => Number.isFinite(value));
+    const substantive = proseFigures.filter(value =>
+        Math.abs(value) >= 10 || !Number.isInteger(value));
+    const bound = substantive.filter(value =>
+        evidenceNumbers.some(ev => numbersClose(value, ev) || numbersCloseScaled(value, ev)));
+    if (bound.length >= 3)
+        return [];
+    const cited = hits.slice(0, 2).map(sentence => sentence.replace(/\s+/g, " ").slice(0, 110));
+    return [
+        `the submission surrenders on data access ("${cited.join('" / "')}") but this run already holds non-empty tool results: ${evidence.slice(0, 4).join(", ")}${evidence.length > 4 ? ` and ${evidence.length - 4} more` : ""}. Compose the answer from the evidence in hand — re-read those results before claiming retrieval failed. If a specific sub-question's data is genuinely absent, say so for that sub-question only and record it in omitted; a blanket surrender over evidence is a fabricated limitation.`
+    ];
+}
 
 export function missingRequiredTables(question: string | undefined, consulted: ReadonlySet<string>): string[] {
     if (!question)
@@ -247,7 +636,8 @@ const STATS_VOCABULARY: Record<string, StatTerm> = {
     plus_minus: { ask: ["plus minus", "plus-minus", "+/-", "on off", "on-off"], present: ["plus minus", "plus-minus", "+/-", "plus_minus", "on off", "on-off"] },
     salary: { ask: ["salary", "salaries", "cap hit", "contract value"], present: ["salary", "salaries", "cap hit", "contract"] },
     cap_hold: { ask: ["cap hold", "cap holds"], present: ["cap hold", "cap_hold"] },
-    roster_names: { ask: ["roster", "roster names", "players on", "rotation", "lineup", "depth chart"], present: ["roster", "player", "players", "player_name", "lineup", "rotation"] },
+    roster_names: { ask: ["roster", "roster names", "players on", "rotation", "lineup", "depth chart", "roster strength"], present: ["roster", "player", "players", "player_name", "lineup", "rotation"] },
+    cap_state: { ask: ["cap situation", "cap picture", "cap position", "cap room", "cap space", "cap sheet", "cap flexibility", "team card"], present: ["cap", "payroll", "salary"] },
     draft_picks: { ask: ["draft picks", "draft capital", "first round pick", "second round pick"], present: ["pick", "draft", "round"] },
 };
 
@@ -277,20 +667,51 @@ export function isCapAsk(question: string | undefined): boolean {
     return CAP_ASK_VOCABULARY.some(form => STAT_TERM_BOUNDARY(form).test(normalized));
 }
 
+const QUOTED_SPAN_RE = /"[^"]*"/g;
+const WEAK_ASK_FORMS = new Set([
+    "rotation", "lineup", "depth chart", "roster", "players on",
+    "games", "minutes", "wins", "scoring", "shooting",
+]);
+const DATA_CONTEXT_RE = /\b(?:how many|how much|how deep|how long|how often|top|most|best|worst|rank|ranks|ranked|ranking|leader|leaders|leading|compare|compared|comparing|comparison|versus|vs\.?|per game|averages?|list|highest|lowest|deepest)\b/i;
+const ENTITY_PROXIMAL_RE = /(?:[A-Z][a-z]+(?:'s|s')?\s+(?:rotation|lineup|lineups|roster|depth))|(?:(?:rotation|lineup|lineups|roster|depth)\s+(?:of|for)\s+(?:the\s+)?[A-Z])/;
+
+function stripQuotedSpans(question: string): string {
+    return question.replace(QUOTED_SPAN_RE, " ");
+}
+
+function hasDataContext(question: string): boolean {
+    if (DATA_CONTEXT_RE.test(question))
+        return true;
+    return ENTITY_PROXIMAL_RE.test(question);
+}
+
 export function isDataAsk(question: string | undefined): boolean {
     if (!question)
         return false;
-    if ((question.match(WAREHOUSE_TABLE_RE) ?? []).length > 0)
+    const stripped = stripQuotedSpans(question);
+    if ((stripped.match(WAREHOUSE_TABLE_RE) ?? []).length > 0)
         return true;
-    if ((question.match(EVIDENCE_ANCHOR_RE) ?? []).some(token => !ASK_STOPWORDS.has(token.toLowerCase())))
+    if ((stripped.match(EVIDENCE_ANCHOR_RE) ?? []).some(token => !ASK_STOPWORDS.has(token.toLowerCase()) && token.toLowerCase() !== "nba"))
         return true;
-    for (const term of Object.values(STATS_VOCABULARY))
-        if (term.ask.some(form => STAT_TERM_BOUNDARY(form).test(question)))
+    let weakMatch = false;
+    for (const term of Object.values(STATS_VOCABULARY)) {
+        for (const form of term.ask) {
+            const plural = form.endsWith("s") ? form : form + "s";
+            if (!STAT_TERM_BOUNDARY(form).test(stripped) && !STAT_TERM_BOUNDARY(plural).test(stripped))
+                continue;
+            if (WEAK_ASK_FORMS.has(form)) {
+                weakMatch = true;
+                continue;
+            }
             return true;
-    return false;
+        }
+    }
+    if (!weakMatch)
+        return false;
+    return hasDataContext(stripped);
 }
 
-export function auditMetricCoverage(
+function auditMetricCoverage(
     question: string,
     input: Pick<AnswerSubmission, "blocks" | "artifacts">
 ): string[] {
@@ -311,7 +732,7 @@ export function auditMetricCoverage(
     return gaps;
 }
 
-export function collectEvidenceText(sources: readonly SourceRecord[]): string {
+function collectEvidenceText(sources: readonly SourceRecord[]): string {
     const parts: string[] = [];
     const seenRefs = new Set<string>();
     for (const record of sources) {
@@ -334,7 +755,8 @@ function askClauses(question: string): string[] {
     return question
         .split(/[?;!\n]+|(?<=\.)\s+(?=[A-Z])/)
         .map(clause => clause.trim())
-        .filter(clause => clause.length >= 12 && !ASK_SKIP_RE.test(clause));
+        .filter(clause => clause.length >= 12 && !ASK_SKIP_RE.test(clause) && !ASK_TIEBREAK_RE.test(clause) && !ASK_CONSTRAINT_RE.test(clause) && !ASK_STIPULATION_RE.test(clause)
+            && !(clause.length <= ASK_FORMAT_DIRECTIVE_MAX_CHARS && ASK_FORMAT_DIRECTIVE_RE.test(clause)));
 }
 
 function askAnchors(clause: string): Set<string> {
@@ -355,7 +777,7 @@ function evidenceAnchors(clause: string): Set<string> {
     );
 }
 
-export function auditEvidenceCoverage(
+function auditEvidenceCoverage(
     question: string,
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     evidenceText: string
@@ -375,6 +797,39 @@ export function auditEvidenceCoverage(
             unevidenced.push(clause);
     }
     return unevidenced;
+}
+
+const TEAM_ENTITIES: Record<string, string[]> = {
+    ATL: ["atl", "atlanta", "hawks"], BOS: ["bos", "boston", "celtics"], BKN: ["bkn", "brooklyn", "nets"],
+    CHA: ["cha", "charlotte", "hornets"], CHI: ["chi", "chicago", "bulls"], CLE: ["cle", "cleveland", "cavaliers", "cavs"],
+    DAL: ["dal", "dallas", "mavericks", "mavs"], DEN: ["den", "denver", "nuggets"], DET: ["det", "detroit", "pistons"],
+    GSW: ["gsw", "golden state", "warriors"], HOU: ["hou", "houston", "rockets"], IND: ["ind", "indiana", "pacers"],
+    LAC: ["lac", "la clippers", "los angeles clippers", "clippers"], LAL: ["lal", "la lakers", "los angeles lakers", "lakers"],
+    MEM: ["mem", "memphis", "grizzlies"], MIA: ["mia", "miami", "heat"], MIL: ["mil", "milwaukee", "bucks"],
+    MIN: ["min", "minnesota", "timberwolves", "wolves"], NOP: ["nop", "new orleans", "pelicans"], NYK: ["nyk", "new york", "knicks"],
+    OKC: ["okc", "oklahoma city", "thunder"], ORL: ["orl", "orlando", "magic"], PHI: ["phi", "philadelphia", "76ers", "sixers"],
+    PHX: ["phx", "phoenix", "suns"], POR: ["por", "portland", "trail blazers", "blazers"], SAC: ["sac", "sacramento", "kings"],
+    SAS: ["sas", "san antonio", "spurs"], TOR: ["tor", "toronto", "raptors"], UTA: ["uta", "utah", "jazz"],
+    WAS: ["was", "washington", "wizards"],
+};
+
+export function auditEntityRecall(
+    question: string,
+    input: Pick<AnswerSubmission, "blocks" | "artifacts">
+): string[] {
+    const haystack = (
+        input.blocks.map(block => block.text).join(" ") + " " +
+        JSON.stringify(input.artifacts ?? [])
+    ).toLowerCase();
+    const missing: string[] = [];
+    for (const [code, variants] of Object.entries(TEAM_ENTITIES)) {
+        const bareCodeNamesTeam = code !== "MIN" && new RegExp(`\\b${code}\\b`).test(question);
+        const named = bareCodeNamesTeam
+            || variants.slice(1).some(variant => new RegExp(`\\b${variant.replace(/ /g, "\\s+")}\\b`, "i").test(question));
+        if (named && !variants.some(variant => new RegExp(`\\b${variant.replace(/ /g, "\\s+")}\\b`).test(haystack)))
+            missing.push(code);
+    }
+    return missing;
 }
 
 export function auditAskCoverage(
@@ -410,10 +865,34 @@ export function auditAnswerNumbers(
     const artifactClaims: NumericClaim[] = [];
     const artifactSeen = new Set<string>();
     (input.artifacts ?? []).forEach((artifact, index) => collectArtifactClaims(artifact, artifactClaims, artifactSeen, `artifacts[${index}]`));
-    const evidence = collectEvidenceNumbers(sources);
+    const numericEvidenceSources = isDataAsk(question)
+        ? sources.filter(record => record.tool !== "web_search" && record.tool !== "web_fetch")
+        : [...sources];
+    const evidenceColumns = new Map<string, number[]>();
+    const evidenceRowCounts: number[] = [];
+    for (const record of numericEvidenceSources) {
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            collectArtifactColumns(result.structuredContent.result, evidenceColumns, evidenceRowCounts);
+        }
+        catch {
+        }
+    }
+    const derivedEvidence: number[] = [...evidenceRowCounts];
+    for (const [, values] of evidenceColumns) {
+        if (values.length < 2)
+            continue;
+        const sum = values.reduce((acc, value) => acc + value, 0);
+        const low = Math.min(...values);
+        const high = Math.max(...values);
+        derivedEvidence.push(sum, sum / values.length, low, high, high - low);
+    }
+    const evidence = collectEvidenceNumbers(numericEvidenceSources).concat(derivedEvidence);
     const claims = [...proseClaims, ...artifactClaims];
     const supportedBy = (claim: NumericClaim, values: number[]) =>
-        claim.values.some(value => values.some(other => numbersClose(value, other)));
+        claim.values.some(value => values.some(other => numbersCloseScaled(value, other)));
     const artifactValues = artifactClaims.flatMap(claim => claim.values);
     const isSupported = (claim: NumericClaim) => supportedBy(claim, evidence);
     let supported = 0;
@@ -424,29 +903,123 @@ export function auditAnswerNumbers(
         else
             unsupported.push(claim);
     }
+    const questionClaimsWithContext: NumericClaim[] = [];
+    addTextClaims(question ?? "", questionClaimsWithContext, new Set<string>());
+    const looseTokens = (text: string) => new Set((text.toLowerCase().match(/[a-z]{4,}/g) ?? []));
+    const echoesQuestion = (claim: NumericClaim) => {
+        if (!question)
+            return false;
+        const claimTokens = looseTokens(claim.context);
+        return questionClaimsWithContext.some(asked =>
+            asked.values.some(askedValue => claim.values.some(value => numbersClose(value, askedValue)))
+            && [...looseTokens(asked.context)].some(token => claimTokens.has(token)));
+    };
+    const artifactColumns = new Map<string, number[]>();
+    const artifactRowCounts: number[] = [];
+    (input.artifacts ?? []).forEach(artifact => collectArtifactColumns(artifact, artifactColumns, artifactRowCounts));
+    const artifactCoverage = artifactValues.concat(derivedArtifactValues(artifactColumns, artifactRowCounts));
     const missing_in_artifacts = (input.artifacts ?? []).length > 0
-        ? proseClaims.filter(claim => isSupported(claim) && !supportedBy(claim, artifactValues))
+        ? proseClaims.filter(claim => isSupported(claim) && !supportedBy(claim, artifactCoverage) && !echoesQuestion(claim) && !cohortCountClaim(claim))
         : [];
     const uncovered_asks = question ? auditAskCoverage(question, input) : [];
     const metric_value_gaps = question ? auditMetricCoverage(question, input) : [];
-    const no_artifacts_on_artifact_ask = question && (input.artifacts ?? []).length === 0
-        ? [...new Set((question.match(ARTIFACT_ASK_RE) ?? []).map(token => token.toLowerCase()))]
+    const no_artifacts_on_artifact_ask = question
+        ? (() => {
+            const tokens = [...new Set((question.match(ARTIFACT_ASK_RE) ?? []).map(token => token.toLowerCase()))];
+            if (tokens.length === 0)
+                return [];
+            const concrete = tokens.filter(token => token in ARTIFACT_KIND_TOKENS);
+            const artifacts = (input.artifacts ?? []) as Record<string, unknown>[];
+            const inlineKinds = new Set<string>();
+            const blocksText = (input.blocks ?? []).map(block => block.text ?? "").join("\n");
+            for (const match of blocksText.matchAll(/"kind"\s*:\s*"([a-z_]+)"/gi))
+                inlineKinds.add(match[1].toLowerCase());
+            if (artifacts.length === 0 && inlineKinds.size === 0)
+                return concrete.length > 0 ? tokens.filter(token => token in ARTIFACT_KIND_TOKENS || !/^(artifacts?|artefacts?|specs?)$/.test(token)) : ["artifact"];
+            const kinds = new Set(artifacts.map(artifact => String(artifact.kind ?? "").toLowerCase()));
+            inlineKinds.forEach(kind => kinds.add(kind));
+            const wantedKinds = [...new Set(concrete.map(token => ARTIFACT_KIND_TOKENS[token.replace(/ /g, "_")]))];
+            if (wantedKinds.length === 0)
+                return [];
+            const chartSpecKinds = new Set(["line", "bar", "area", "pie"]);
+            const matched = wantedKinds.some(kind => kinds.has(kind) || (kind === "chart" && [...kinds].some(candidate => chartSpecKinds.has(candidate))) || (kind === "card" && (kinds.has("player_card") || kinds.has("team_card"))));
+            return matched ? [] : wantedKinds;
+        })()
         : [];
-    const questionValues = (() => {
-        const questionClaims: NumericClaim[] = [];
-        addTextClaims(question ?? "", questionClaims, new Set<string>());
-        return questionClaims.flatMap(claim => claim.values);
-    })();
+    const wrongValueCandidate = (claim: NumericClaim): number | null => {
+        const candidates = new Set<number>();
+        for (const value of claim.values) {
+            for (const [, columnValues] of evidenceColumns) {
+                for (const evidenceValue of columnValues) {
+                    if (!Number.isFinite(evidenceValue) || evidenceValue === 0)
+                        continue;
+                    if (numbersCloseScaled(value, evidenceValue))
+                        continue;
+                    const rel = Math.abs(evidenceValue - value) / Math.max(Math.abs(evidenceValue), 1e-9);
+                    if (rel >= 0.05 && rel <= 0.20)
+                        candidates.add(evidenceValue);
+                }
+            }
+        }
+        return candidates.size === 1 ? [...candidates][0] : null;
+    };
+    const unsupportedSeen = new Set<string>();
     const unsupported_claims = unsupported
         .filter(claim => !META_CONTEXT_RE.test(claim.context))
-        .filter(claim => !claim.values.every(value => questionValues.some(asked => numbersClose(value, asked))))
+        .filter(claim => !echoesQuestion(claim))
         .filter(claim => /%|\$/.test(claim.raw) || claim.values.some(value => !Number.isInteger(value) || Math.abs(value) >= 100))
+        .filter(claim => {
+            const key = claim.values.map(value => value.toFixed(6)).join(",");
+            if (unsupportedSeen.has(key))
+                return false;
+            unsupportedSeen.add(key);
+            return true;
+        })
         .slice(0, 8)
-        .map(claim => `${claim.raw} (near "${claim.context.slice(0, 80)}")`);
+        .map(claim => {
+            const near = claim.context.slice(0, 80);
+            const candidate = wrongValueCandidate(claim);
+            if (candidate !== null)
+                return `${claim.raw} | deficit:wrong-value-candidate | fix:recompute-in-sql — evidence rows contain ${candidate} in this metric family (unverified candidate, not confirmed); verify with sql_exec and correct or drop this figure (near "${near}")`;
+            return `${claim.raw} | deficit:not-in-tool-results | fix:drop-claim — no tool output contains this figure; recompute it in sql_exec or delete it from the text (near "${near}")`;
+        });
     const unevidenced_asks = question
         ? auditEvidenceCoverage(question, input, (collectEvidenceText(sources) + " " + (extraEvidenceText ?? "")).toLowerCase()).slice(0, 10)
         : [];
-    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, metric_value_gaps, unsupported_claims, unevidenced_asks };
+    const missing_entities = question ? auditEntityRecall(question, input) : [];
+    const blocksTextForTables = (input.blocks ?? []).map(block => block.text ?? "").join("\n");
+    const prose_table_without_artifact = (() => {
+        const tableRows = blocksTextForTables.split("\n").filter(line => /^\s*\|.*\|.*\|/.test(line));
+        if (tableRows.length < 2)
+            return [];
+        const kinds = new Set(((input.artifacts ?? []) as Record<string, unknown>[]).map(artifact => String(artifact.kind ?? "").toLowerCase()));
+        return kinds.has("table") ? [] : ["table"];
+    })();
+    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities };
+}
+
+export function unauditedGapDisclosures(
+    audit: NumericAudit,
+    isAcknowledged: (flag: string) => boolean
+): string[] {
+    const disclosures: string[] = [];
+    const live = (flags: readonly string[]) => flags.filter(flag => !isAcknowledged(flag));
+    const unsupported = live(audit.unsupported_claims);
+    if (unsupported.length > 0)
+        disclosures.push(`closed-out audit: ${unsupported.length} figure(s) in this answer trace to no tool output and the run ended before they could be verified — treat them as unverified`);
+    const unevidenced = live(audit.unevidenced_asks);
+    if (unevidenced.length > 0)
+        disclosures.push(`closed-out audit: ${unevidenced.length} narrated ask facet(s) had no backing tool evidence when the run ended: ${unevidenced.slice(0, 2).join("; ")}`);
+    const uncovered = live(audit.uncovered_asks);
+    if (uncovered.length > 0)
+        disclosures.push(`closed-out audit: ${uncovered.length} asked sub-question(s) are not covered in this answer: ${uncovered.slice(0, 2).join("; ")}`);
+    const metricGaps = live(audit.metric_value_gaps);
+    if (metricGaps.length > 0)
+        disclosures.push(`closed-out audit: requested metric(s) never got a stated value: ${metricGaps.slice(0, 3).join("; ")}`);
+    const entities = live(audit.missing_entities);
+    if (entities.length > 0)
+        disclosures.push(`closed-out audit: asked entities not named in the answer: ${entities.join(", ")}`);
+    return disclosures;
 }
 
 export function createVerifyAnswerNumbersTool(getContextSources: () => SourceRecord[], question?: string) {

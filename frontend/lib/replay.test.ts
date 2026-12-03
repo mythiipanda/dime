@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { replayName, replayStream } from "./replay";
 import { DimeStream } from "./dime-stream";
 import { loadChatRuns } from "./chat-persistence";
+process.env.DIME_REPLAY_PACE_MS = "0";
 
 test("saved runs without snapshots restore follow-up suggestions through DimeStream", async () => {
   const previous = globalThis.fetch;
@@ -54,5 +55,27 @@ test("replay rejects production and invalid names and honors cancellation", asyn
     const controller = new AbortController(); controller.abort();
     await replayStream("scouting", handlers, controller.signal);
     assert.equal(events, 0); assert.equal(done, 0);
+  } finally { Object.assign(process.env, { NODE_ENV: previous }); }
+});
+
+test("generative replay sequences turn-aware fixture compositions", async () => {
+  const previous = process.env.NODE_ENV;
+  Object.assign(process.env, { NODE_ENV: "development" });
+  try {
+    const seen: string[] = [];
+    for (const turn of [0, 1, 2, 3, 4, 5]) {
+      let text = "";
+      await replayStream("generative", {
+        onEvent: (type, data) => { if (type === "final_answer") text = (data as { text: string }).text; },
+        onDone: () => {}, onError: message => assert.fail(message),
+      }, undefined, turn);
+      seen.push(text);
+    }
+    assert.match(seen[0], /Generative answer fixture/);
+    assert.match(seen[1], /Recovery fixture/);
+    assert.match(seen[2], /Comparison fixture/);
+    assert.match(seen[3], /Same-kind stacking fixture/);
+    assert.match(seen[4], /Workbench handoff fixture/);
+    assert.equal(seen[5], seen[0]);
   } finally { Object.assign(process.env, { NODE_ENV: previous }); }
 });

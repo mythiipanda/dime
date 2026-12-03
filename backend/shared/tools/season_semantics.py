@@ -18,7 +18,8 @@ _ENCODINGS: dict[str, dict[str, str]] = {
         "unit": "season_label",
         "format": "YYYY-YY",
         "anchor": "start_year",
-        "note": "canonical warehouse season label; the leading year is the start year",
+        "note": "canonical warehouse season label; the leading year is the start year; "
+                "present on nearly every silver table, the one season filter key that works warehouse-wide",
         "source": "shared/store.py save_frame writes FetchMeta.season; "
                   "scripts/seed_history.py season_label(end_year)",
     },
@@ -26,7 +27,8 @@ _ENCODINGS: dict[str, dict[str, str]] = {
         "unit": "season_end_year",
         "format": "4-digit end year",
         "anchor": "end_year",
-        "note": "numeric end year; 2025 means the 2024-25 season",
+        "note": "numeric end year; 2025 means the 2024-25 season; "
+                "duplicates `_season`, which carries the same season as a 'YYYY-YY' label",
         "source": "scripts/seed_historical_playoffs.py reads numeric season "
                   "from silver_hist_gamelogs; shared/tools/history.py season_label",
     },
@@ -170,6 +172,7 @@ def _annotation(table: str, column: str) -> dict[str, Any] | None:
     if encoding == UNKNOWN:
         entry["ambiguous"] = True
         entry["requires_label_evidence"] = True
+        entry["note"] += "; `_season` on the same table carries the season as a canonical 'YYYY-YY' label"
     return entry
 
 
@@ -367,9 +370,33 @@ def _attribution(sql: object, tables: list[str]) -> dict[str, Any]:
     return result
 
 
+def _result_vocabulary(rows: Any, output: str, cap: int = 12) -> list[Any]:
+    if not isinstance(rows, list) or len(rows) < 3:
+        return []
+    distinct: list[Any] = []
+    seen: set[str] = set()
+    for row in rows:
+        if not isinstance(row, Mapping) or output not in row:
+            continue
+        value = row[output]
+        if value is None or isinstance(value, float):
+            continue
+        key = repr(value)
+        if key in seen:
+            continue
+        seen.add(key)
+        distinct.append(value)
+        if len(distinct) > cap:
+            return []
+    if 1 < len(distinct) <= cap and len(distinct) <= max(2, len(rows) // 4):
+        return sorted(distinct, key=str)
+    return []
+
+
 def _declared_column_semantics(
     schema: Mapping[str, Any] | None,
     attribution: Mapping[str, Any],
+    rows: Any = None,
 ) -> dict[str, dict[str, str]]:
     tables = (schema or {}).get("tables") or {}
     lineage = attribution.get("columns") or {}
@@ -397,7 +424,10 @@ def _declared_column_semantics(
             semantics["unit"] = unit
         if isinstance(note, str) and note.strip():
             semantics["note"] = note
-        if "unit" in semantics or "note" in semantics:
+        samples = _result_vocabulary(rows, str(output))
+        if samples:
+            semantics["sample_values"] = samples
+        if "unit" in semantics or "note" in semantics or "sample_values" in semantics:
             declared[output] = semantics
     return declared
 
@@ -557,6 +587,38 @@ def _season_column_entries(supported: list[dict[str, Any]],
     return columns, ambiguities
 
 
+def _join_unambiguous_units(
+    schema: Mapping[str, Any] | None,
+    tables: list[str],
+    outputs: list[str],
+) -> dict[str, dict[str, str]]:
+    table_schemas = (schema or {}).get("tables") or {}
+    involved = {
+        str(name): cols for name, cols in table_schemas.items()
+        if str(name) in set(tables) and isinstance(cols, Mapping)
+    }
+    if not involved:
+        return {}
+    declared: dict[str, dict[str, str]] = {}
+    for output in outputs:
+        key = str(output).lower()
+        units = {
+            str(meta["unit"]).strip()
+            for cols in involved.values()
+            for col, meta in cols.items()
+            if str(col).lower() == key
+            and isinstance(meta, Mapping)
+            and isinstance(meta.get("unit"), str)
+            and str(meta.get("unit") or "").strip()
+        }
+        if len(units) == 1:
+            declared[str(output)] = {
+                "unit": next(iter(units)),
+                "note": "join output; column name carries one distinct unit across the involved tables",
+            }
+    return declared
+
+
 def annotate_result(
     result: Mapping[str, Any],
     schema: Mapping[str, Any] | None,
@@ -587,8 +649,10 @@ def annotate_result(
         if name.lower() in candidates or name.lower() in _SEASON_NAMES
     ]
     attribution = _attribution(result.get("sql"), tables)
-    output["declared_column_semantics"] = _declared_column_semantics(
-        schema, attribution)
+    declared = _declared_column_semantics(schema, attribution, rows)
+    if not declared and len(tables) > 1:
+        declared = _join_unambiguous_units(schema, tables, outputs)
+    output["declared_column_semantics"] = declared
     semantics["query_attribution"] = {
         key: attribution.get(key) for key in (
             "mode", "reason", "lineage_proven")

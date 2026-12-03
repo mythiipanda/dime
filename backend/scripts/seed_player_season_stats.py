@@ -24,6 +24,20 @@ def label(end_year: int) -> str:
     return f"{end_year - 1}-{str(end_year)[2:]}"
 
 
+def seeded_seasons() -> set[str]:
+    con = store.connect()
+    try:
+        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        if "silver_hist_player_seasons" not in tables:
+            return set()
+        return {r[0] for r in con.execute(
+            "SELECT DISTINCT _season FROM silver_hist_player_seasons").fetchall()}
+    except Exception:
+        return set()
+    finally:
+        con.close()
+
+
 def transform_player_season_stats(df: pl.DataFrame) -> pl.DataFrame:
     rs = df.filter(pl.col("season_type") == "regular-season")
 
@@ -54,10 +68,19 @@ def transform_player_season_stats(df: pl.DataFrame) -> pl.DataFrame:
 def main() -> None:
     args = argparse.ArgumentParser()
     args.add_argument("--start", type=int, default=2015)
-    args.add_argument("--end", type=int, default=2024)
+    args.add_argument("--end", type=int, default=0)
+    args.add_argument("--force", action="store_true")
     ns = args.parse_args()
+    if not ns.end:
+        from shared.tools._core import completed_season_for_date
+        from datetime import date
+        cs = completed_season_for_date(date.today()) or "2025-26"
+        ns.end = 2000 + int(cs.split("-")[1])
+    have = set() if ns.force else seeded_seasons()
     total = 0
     for y in range(ns.start, ns.end + 1):
+        if label(y) in have:
+            continue
         try:
             df = pl.read_parquet(f"{BASE}/player_season_stats_{y}.parquet")
         except Exception as exc:

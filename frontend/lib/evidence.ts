@@ -1,12 +1,12 @@
 import type { AiMessage } from "./chat";
 import { gradeClaim, type GradeInput, type GradedClaim } from "./grades";
 
-export interface EvidenceGap {
+interface EvidenceGap {
   kind?: string;
   blocks?: string[];
 }
 
-export interface OutputStatus {
+interface OutputStatus {
   requirement_kind?: string;
   requirement_id?: string | null;
   output_id?: string;
@@ -17,7 +17,7 @@ export interface OutputStatus {
   subject_id?: string | number | null;
 }
 
-export interface EvidenceCarry {
+interface EvidenceCarry {
   run_id?: string;
   verification?: string;
   verified_claims?: number;
@@ -25,7 +25,7 @@ export interface EvidenceCarry {
   gaps?: EvidenceGap[];
 }
 
-export interface EvidenceProvenance {
+interface EvidenceProvenance {
   capability?: string;
   season?: string;
   as_of?: string;
@@ -61,7 +61,7 @@ export function evidenceNote(meta: unknown): string | null {
       : raw.length <= 4
         ? raw.toUpperCase()
         : raw.charAt(0).toUpperCase() + raw.slice(1);
-    return `${name} live data — couldn't be traced to source data.`;
+    return `${name} live data; couldn't be traced to source data.`;
   }
   return "Couldn't be traced to source data.";
 }
@@ -545,20 +545,6 @@ function incompleteLabels(ai: AiMessage): string[] {
   return labels;
 }
 
-export function gapReasons(ai: AiMessage): string[] {
-  const carry = carryOf(ai);
-  const gaps = Array.isArray(carry.gaps) ? carry.gaps : [];
-  const seen = new Set<string>();
-  const reasons: string[] = [];
-  gaps.forEach((gap) => {
-    const kind =
-      typeof gap === "string" ? gap : isRecord(gap) ? String(gap.kind || "") : "";
-    if (!kind || seen.has(kind)) return;
-    seen.add(kind);
-    reasons.push(gapMessage(kind));
-  });
-  return reasons;
-}
 
 function reasonText(ai: AiMessage): string {
   const carry = carryOf(ai);
@@ -577,7 +563,7 @@ export function unverifiedSummary(ai: AiMessage): string | null {
   if (!signal) return null;
   if (labels.length === 0) {
     if (gaps.length === 0) return null;
-    return "Dime couldn't check this answer — " + reasonText(ai);
+    return "Dime couldn't check this answer; " + reasonText(ai);
   }
   const n = labels.length;
   return n === 1

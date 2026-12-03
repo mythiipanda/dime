@@ -1,28 +1,199 @@
 "use client";
 
-import { useRef, useEffect } from "react";
-import { ArrowUp, Square } from "iconoir-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowUp, Check, ChevronsUpDown, Square } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
 const providerKeys: Record<string, string> = { gemini: "GEMINI_API_KEY (or GOOGLE_API_KEY)", nvidia: "NVIDIA_NIM_API_KEY", openrouter: "OPENROUTER_API_KEY", mistral: "MISTRAL_API_KEY", cerebras: "CEREBRAS_API_KEY", groq: "GROQ_API_KEY", agnes: "AGNES_API_KEY", reflection: "REFLECTION_API_KEY", inception: "INCEPTION_API_KEY" };
 
-export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, modelError, onRetry, providers, modelsLoading }: {
-  value: string; onChange: (text: string) => void; onSend: (text: string) => void; onStop: () => void; busy: boolean;
-  models: { id: string; label: string; available?: boolean }[]; model: string | null; onModelChange: (id: string) => void; modelError?: boolean; onRetry: () => void;
-  providers?: string[]; modelsLoading?: boolean;
-}) {
-  const input = useRef<HTMLTextAreaElement>(null);
-  const selected = models.find((item) => item.id === model && item.available !== false);
-  const provider = (selected?.id || models[0]?.id || "Dime").split(":")[0];
-  useEffect(() => { if (input.current) { input.current.style.height = "auto"; input.current.style.height = Math.min(180, input.current.scrollHeight) + "px"; } }, [value]);
-  const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models unavailable; retry loading models" : !selected ? "Send disabled: configure a provider to enable a model" : !value.trim() ? "Enter a message to send" : undefined;
+export type ModelOption = {
+  id: string;
+  label?: string;
+  engine?: string;
+  available?: boolean;
+};
+
+export type PromptBarProps = {
+  value: string;
+  onChange: (value: string) => void;
+  onSend: (text: string) => void;
+  onStop: () => void;
+  busy: boolean;
+  models: ModelOption[];
+  model: string | null;
+  onModelChange: (id: string) => void;
+  onRetry: () => void;
+  modelError?: boolean;
+  providers?: string[];
+  modelsLoading?: boolean;
+};
+
+export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false }: PromptBarProps) {
+  const selected = models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
+  const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
+  const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
-  return <form className="composer" onSubmit={(e) => { e.preventDefault(); if (!busy && selected) onSend(value); }}>
-    <textarea ref={input} rows={2} aria-label="Message Dime" placeholder="Ask anything about a player, team, or basketball decision…" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!busy && selected) onSend(value); } }} />
-    <div className="mt-3 flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2"><span title={provider} aria-label={`${provider} provider`} className="flex size-5 items-center justify-center rounded-md border border-line bg-field text-[10px] font-semibold uppercase text-ink-2">{provider.charAt(0)}</span>{modelError ? <button type="button" className="text-[11px] text-red" onClick={onRetry}>Models unavailable · Retry</button> : <select aria-label="Model" title={selected?.id || "Configure a provider to send messages"} value={model || ""} onChange={(e) => onModelChange(e.target.value)}><option value="" disabled>{models.length ? "No models configured" : "No models available"}</option>{models.map((m) => <option key={m.id} value={m.id} title={m.id} disabled={m.available === false}>{m.label}{m.available === false ? " · Unavailable" : ""}</option>)}</select>}</div>
-      <button type={busy ? "button" : "submit"} onClick={busy ? onStop : undefined} disabled={!busy && !!disabledReason} title={busy ? "Stop response" : disabledReason} aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined} aria-label={busy ? "Stop response" : "Send message"} className="flex size-7 items-center justify-center rounded-lg bg-ink text-page transition-opacity hover:opacity-80 disabled:bg-hover-2 disabled:text-ink-3">{busy ? <Square width={13} height={13} /> : <ArrowUp width={17} height={17} />}</button>
+  const ordered = [...models.filter(item => item.available !== false), ...models.filter(item => item.available === false)];
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const autosize = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const styles = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
+    const line = styles ? Number.parseFloat(styles.lineHeight) || 22 : 22;
+    const paddingY = styles ? (Number.parseFloat(styles.paddingTop) || 0) + (Number.parseFloat(styles.paddingBottom) || 0) : 0;
+    const next = Math.min(el.scrollHeight, line * 7 + paddingY);
+    el.style.height = `${next}px`;
+    el.style.overflowY = el.scrollHeight > next + 1 ? "auto" : "hidden";
+  }, []);
+
+  useEffect(() => {
+    autosize();
+  }, [value, autosize]);
+
+  useEffect(() => {
+    if (!open) return;
+    const selectedIndex = Math.max(0, ordered.findIndex(item => item.id === selected?.id));
+    setActiveIndex(selectedIndex);
+  }, [open, ordered, selected?.id]);
+
+  useEffect(() => {
+    if (!open) return;
+    optionRefs.current[activeIndex]?.focus();
+  }, [open, activeIndex]);
+
+  useEffect(() => {
+    if (!open) return;
+    const moveFocus = (event: globalThis.KeyboardEvent) => {
+      if (!rootRef.current?.isConnected) return;
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      setActiveIndex(index => {
+        if (ordered.length === 0) return 0;
+        if (event.key === "Home") return 0;
+        if (event.key === "End") return ordered.length - 1;
+        const delta = event.key === "ArrowDown" ? 1 : -1;
+        return (index + delta + ordered.length) % ordered.length;
+      });
+    };
+    document.addEventListener("keydown", moveFocus);
+    return () => document.removeEventListener("keydown", moveFocus);
+  }, [open, ordered.length]);
+
+  useEffect(() => () => {
+    const el = inputRef.current;
+    if (el) {
+      el.style.height = "";
+      el.style.overflowY = "";
+    }
+  }, []);
+
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (canSend) onSend(value);
+  };
+
+  const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  };
+
+  const pick = (item: ModelOption) => {
+    if (item.available === false) return;
+    onModelChange(item.id);
+    setOpen(false);
+    inputRef.current?.focus();
+  };
+
+  return (
+    <div ref={rootRef} className="prompt-bar">
+      {modelError ? (
+        <div className="prompt-setup" role="status">
+          <p className="prompt-setup-copy">
+            <strong>Models are unavailable.</strong> Dime could not load the model list. Check that the analyst backend is running, then retry.
+          </p>
+          <button type="button" onClick={onRetry} className="prompt-setup-action">Retry model loading</button>
+        </div>
+      ) : !selected && !modelsLoading ? (
+        <div id="provider-setup" className="prompt-setup" role="status">
+          <p className="prompt-setup-copy">
+            <strong>No models are configured.</strong> Add one supported key to <code>backend/.env</code>: {keys.join(", ")}. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page.
+          </p>
+          <a href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer" className="prompt-setup-action">Setup instructions</a>
+        </div>
+      ) : null}
+      <form className="composer-shell" onSubmit={submit} aria-label="Ask Dime">
+        <textarea
+          ref={inputRef}
+          value={value}
+          onChange={event => onChange(event.target.value)}
+          onKeyDown={keyDown}
+          rows={1}
+          enterKeyHint="send"
+          className="composer-input"
+          placeholder="Compare Celtics 5-man lineups with Kristaps Porzingis on vs off"
+          aria-label="Message Dime"
+        />
+        <div className="composer-actions">
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <button type="button" className="composer-model" aria-label={`${selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")} — choose model`} disabled={models.length === 0} title={selected?.label ?? "Choose model"}>
+                <span className="composer-model-label">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")}</span>
+                <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-80 rounded-2xl border-line bg-surface p-2 shadow-overlay">
+              <div role="listbox" aria-label="Available models" className="grid gap-0.5">
+                {ordered.map((item, index) => {
+                  const unavailable = item.available === false;
+                  const provider = item.engine ?? item.id.split(":")[0] ?? "model";
+                  const chosen = item.id === selected?.id;
+                  const firstUnavailable = unavailable && index > 0 && ordered[index - 1].available !== false;
+                  return (
+                    <button
+                      key={item.id}
+                      ref={node => { optionRefs.current[index] = node; }}
+                      type="button"
+                      role="option"
+                      aria-selected={chosen}
+                      aria-disabled={unavailable || undefined}
+                      tabIndex={index === activeIndex ? 0 : -1}
+                      className={cn("composer-model-option", unavailable && "opacity-50", firstUnavailable && "mt-1 border-t border-line pt-1")}
+                      onClick={() => pick(item)}
+                    >
+                      <span className="min-w-0 flex-1 text-left">
+                        <span className="block truncate font-medium text-ink">{item.label ?? item.id}</span>
+                        <span className="mt-0.5 block text-meta text-ink-2">{provider}{unavailable ? " · unavailable" : ""}</span>
+                      </span>
+                      <Check aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !chosen && "invisible")} />
+                    </button>
+                  );
+                })}
+              </div>
+            </PopoverContent>
+          </Popover>
+          <button
+            type={busy ? "button" : "submit"}
+            className="composer-send"
+            disabled={!busy && !canSend}
+            aria-label={busy ? "Stop response" : "Send message"}
+            title={busy ? "Stop response" : disabledReason}
+            aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined}
+            onClick={busy ? onStop : undefined}
+          >
+            {busy ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
+          </button>
+        </div>
+      </form>
     </div>
-    {!selected && !modelsLoading && !modelError && <p id="provider-setup" className="mt-4 border-t border-line pt-3 text-[11px] leading-relaxed text-ink-2">Send is disabled: no models are configured. Add one supported key to <code>backend/.env</code>: <span className="font-mono text-[10px]">{keys.join(", ")}</span>. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page. <a className="underline underline-offset-2" href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer">Setup instructions</a>.</p>}
-  </form>;
+  );
 }

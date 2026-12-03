@@ -1,18 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Copy, Download, Plus, RefreshCw, X } from "lucide-react";
+import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
+import { boardShareToken, startBoardSync } from "../lib/board-objects";
+import { shareLink as objectShareLink } from "../lib/objects-client";
+import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
+import { capDraftObjectFor } from "../lib/cap-draft";
+import { mintReport } from "../lib/report-client";
 import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "../lib/board-report";
 import { BoardsTable } from "./BoardsTable";
 import { SavedBoards } from "./SavedBoards";
 import BoardPins from "./BoardPins";
+import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
+import { comparisonObjectIdFromSegment } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
-import { Panel, PageHeader } from "./ds/Panel";
+import { PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
-import { StatusPill } from "./ds/StatusPill";
 import { TextField } from "./ds/TextField";
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogClose } from "./ui/dialog";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
@@ -33,8 +39,8 @@ function AddPlayer({ board, onAdd }: { board: Board; onAdd: (player: PlayerHit) 
   }, [query]);
   return <Popover><PopoverTrigger asChild><Button size="sm" disabled={board.rows.length >= 50}><Plus size={14} />Add player</Button></PopoverTrigger>
     <PopoverContent align="start" aria-label="Add a player" className="w-80 bg-surface text-ink">
-      <TextField autoFocus aria-label="Find a player" placeholder="Search player names…" value={query} onChange={event => { setQuery(event.target.value); setHits([]); setLoading(event.target.value.trim().length >= 2); }} />
-      <div aria-live="polite" className="max-h-64 overflow-auto">{query.trim().length < 2 ? <p className="p-3 text-xs text-ink-3">Type at least two characters.</p> : loading ? <p className="p-3 text-xs text-ink-3">Searching players…</p> : hits.length ? hits.map(hit => <Button key={hit.id} variant="quiet" className="w-full justify-start" disabled={board.rows.some(row => row.player_id === hit.id)} onClick={() => { onAdd(hit); setQuery(""); setHits([]); }}>{hit.name}</Button>) : <p className="p-3 text-xs text-ink-3">No players found. Try a full name.</p>}</div>
+      <TextField autoFocus aria-label="Find a player" placeholder="Jayson Tatum" value={query} onChange={event => { setQuery(event.target.value); setHits([]); setLoading(event.target.value.trim().length >= 2); }} />
+      <div aria-live="polite" className="max-h-64 overflow-auto">{query.trim().length < 2 ? <p className="p-3 text-meta text-ink-3">Keep typing to search players.</p> : loading ? <p className="p-3 text-meta text-ink-3">Searching players…</p> : hits.length ? hits.map(hit => <Button key={hit.id} variant="quiet" className="w-full justify-start" disabled={board.rows.some(row => row.player_id === hit.id)} onClick={() => { onAdd(hit); setQuery(""); setHits([]); }}>{hit.name}</Button>) : <p className="p-3 text-meta text-ink-3">No players match. Try a full name.</p>}</div>
     </PopoverContent>
   </Popover>;
 }
@@ -43,19 +49,20 @@ function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board
   const [query, setQuery] = useState("");
   const filtered = metrics.filter(metric => `${metric.label} ${metric.definition}`.toLowerCase().includes(query.toLowerCase()));
   return <Dialog><DialogTrigger asChild><Button size="sm" disabled={board.columns.length >= 30}><Plus size={14} />Add metric</Button></DialogTrigger>
-    <DialogContent className="max-w-lg p-6"><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-lg font-medium">Choose a metric</DialogTitle><DialogDescription className="mt-2 text-xs text-ink-3">Warehouse-backed definitions. Salary uses the single 2026–27 vintage.</DialogDescription></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close metric picker"><X size={16} /></Button></DialogClose></div>
+    <DialogContent className="max-w-lg p-6"><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a metric</DialogTitle><DialogDescription className="mt-2 text-meta text-ink-3">Warehouse-backed definitions. Salary uses the single 2026-27 vintage.</DialogDescription></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close metric picker"><X size={16} /></Button></DialogClose></div>
       <TextField className="my-4" aria-label="Search metrics" placeholder="Search metrics…" value={query} onChange={event => setQuery(event.target.value)} />
-      <div className="max-h-[55vh] overflow-auto">{[...new Set(filtered.map(metric => metric.category))].map(category => <section key={category}><h3 className="sticky top-0 bg-surface py-3 text-xs text-ink-3">{category}</h3>{filtered.filter(metric => metric.category === category).map(metric => <div key={metric.id} className="flex items-center gap-3 border-t border-line py-3"><div className="min-w-0 flex-1"><p className="text-sm font-medium">{metric.label}</p><p className="mt-1 text-xs leading-relaxed text-ink-3">{metric.definition}</p></div><Button size="sm" disabled={board.columns.some(column => column.metric_id === metric.id)} onClick={() => onAdd(metric.id)}>{board.columns.some(column => column.metric_id === metric.id) ? "Added" : "Add"}<span className="sr-only"> {metric.label}</span></Button></div>)}</section>)}{!filtered.length && <p role="status" className="py-6 text-sm text-ink-3">No matching metrics.</p>}</div>
+      <div className="max-h-[55vh] overflow-auto">{[...new Set(filtered.map(metric => metric.category))].map(category => <section key={category}><h3 className="sticky top-0 bg-surface py-3 text-meta text-ink-3">{category}</h3>{filtered.filter(metric => metric.category === category).map(metric => <div key={metric.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-body font-bold">{metric.label}</p><p className="mt-1 text-meta leading-relaxed text-ink-3">{metric.definition}</p></div><Button size="sm" disabled={board.columns.some(column => column.metric_id === metric.id)} onClick={() => onAdd(metric.id)}>{board.columns.some(column => column.metric_id === metric.id) ? "Added" : "Add"}<span className="sr-only"> {metric.label}</span></Button></div>)}</section>)}{!filtered.length && <p role="status" className="py-6 text-body text-ink-3">No matching metrics.</p>}</div>
     </DialogContent>
   </Dialog>;
 }
 
-export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null; onOpen: (id: string | null) => void; onAsk: (prompt: string) => void }) {
+export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null; onOpen: (id: string | null) => void; onAsk: (prompt: string, context?: import("../lib/view-context").ViewContext) => void }) {
   const [board, setBoard] = useState<Board | null>(null);
   const [metrics, setMetrics] = useState<BoardMetric[]>([]);
   const [catalogError, setCatalogError] = useState("");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [error, setError] = useState("");
+  const [staleValues, setStaleValues] = useState(false);
   const [busy, setBusy] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -65,7 +72,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const latest = useRef<Board | null>(null);
   const seedAbort = useRef<AbortController | null>(null);
   const commit = useCallback((next: Board) => { const saved = saveBoard(next, metrics); latest.current = saved; setBoard(saved); }, [metrics]);
-  useEffect(() => { if (latest.current?.id !== boardId) { seedAbort.current?.abort(); setSeeding(false); setError(""); } const next = boardId ? getBoard(boardId) : null; latest.current = next; setBoard(next); setTitleDraft(next?.title || ""); setSort(null); }, [boardId]);
+  useEffect(() => { if (latest.current?.id !== boardId) { seedAbort.current?.abort(); setSeeding(false); setError(""); setStaleValues(false); } const next = boardId ? getBoard(boardId) : null; latest.current = next; setBoard(next); setTitleDraft(next?.title || ""); setSort(null); }, [boardId]);
   useEffect(() => { const ctrl = new AbortController(); setCatalogError(""); getBoardMetrics(ctrl.signal).then(setMetrics).catch((e) => { if (!ctrl.signal.aborted) setCatalogError(e instanceof Error ? e.message : "Metric catalog unavailable."); }); return () => ctrl.abort(); }, [catalogAttempt]);
   useEffect(() => () => seedAbort.current?.abort(), []);
   useEffect(() => { if (latest.current && metrics.length) commit(latest.current); }, [metrics, boardId, commit]);
@@ -73,18 +80,18 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   useEffect(() => {
     const current = latest.current;
     if (!current?.rows.length || !current.columns.length) { setBusy(false); return; }
-    const ctrl = new AbortController(); setBusy(true); setError("");
+    const ctrl = new AbortController(); setBusy(true); setError(""); setStaleValues(false);
     fillBoardCells(current.season, current.rows.map((r) => r.player_id), current.columns.map((c) => c.metric_id), ctrl.signal).then((data) => {
       if (ctrl.signal.aborted || !latest.current || boardShape(latest.current) !== boardShape(current)) return;
       const active = latest.current;
       commit({ ...active, cells: data.cells, rows: active.rows.map((r) => ({ ...r, name: data.players[r.player_id]?.name || r.name, team: data.players[r.player_id]?.team || "" })) });
-    }).catch((e) => { if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : "Could not fill this board."); }).finally(() => { if (!ctrl.signal.aborted) setBusy(false); });
+    }).catch((e) => { if (!ctrl.signal.aborted) { setError(e instanceof Error ? e.message : "Could not fill this board."); setStaleValues(true); } }).finally(() => { if (!ctrl.signal.aborted) setBusy(false); });
     return () => ctrl.abort();
   }, [signature, retry, commit]);
   async function populate(current: Board, template: BoardTemplate) {
     if (!template.seed) return;
     seedAbort.current?.abort(); const ctrl = new AbortController(); seedAbort.current = ctrl;
-    setSeeding(true); setError("");
+    setSeeding(true); setError(""); setStaleValues(false);
     try {
       const result = await seedBoardRows(current.season, template.seed, ctrl.signal);
       if (ctrl.signal.aborted || latest.current?.id !== current.id || latest.current.season !== current.season) return;
@@ -92,7 +99,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       const seeded = result.player_ids.filter((id) => !active.rows.some((r) => r.player_id === id)).map((id) => ({ player_id: id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "" }));
       commit({ ...active, rows: [...active.rows, ...seeded].slice(0, 50), cells: {} });
       if (!result.player_ids.length) setError("No players matched this template in the selected season. Try another season or add players manually.");
-    } catch (e) { if (!ctrl.signal.aborted && latest.current?.id === current.id) setError(e instanceof Error ? e.message : "Could not populate this template."); }
+    } catch (e) { if (!ctrl.signal.aborted && latest.current?.id === current.id) { setError(e instanceof Error ? e.message : "Could not populate this template."); setStaleValues(true); } }
     finally { if (!ctrl.signal.aborted) setSeeding(false); }
   }
   function create(template: BoardTemplate) { const next = saveBoard(newBoard(template), metrics); latest.current = next; setBoard(next); setError(""); onOpen(next.id); if (template.seed) void populate(next, template); }
@@ -106,12 +113,12 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     try {
       const { board: refreshed, failed } = await refreshBoardPins(current, sql => rerunSql(sql));
       if (refreshed !== current) commit(refreshed);
-      if (failed.length) setError(`Re-run failed for ${failed.join(", ")}; pinned values exported.`);
+      if (failed.length) setError(`Could not refresh ${failed.join(", ")}; the export uses the pinned values.`);
       const report = buildBoardReport(refreshed, metrics);
       const base = current.title.replace(/[^a-z0-9-]/gi, "-");
       if (pdf) {
         const win = window.open("", "_blank");
-        if (!win) { setError("Pop-up blocked. Allow pop-ups to export the PDF report."); return; }
+        if (!win) { setError("The browser blocked the PDF window. Allow pop-ups for Dime, then export again."); return; }
         win.document.write(boardReportHtml(report)); win.document.close(); win.print();
       } else {
         const url = URL.createObjectURL(new Blob([boardReportMarkdown(report)], { type: "text/markdown;charset=utf-8;" }));
@@ -119,27 +126,113 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       }
     } finally { setExporting(false); }
   }
+  function boardReportId(): string | null {
+    if (!boardId) return null;
+    try {
+      return window.localStorage.getItem(`dime_board_report:${boardId}`);
+    } catch {
+      return null;
+    }
+  }
+  async function compileReport() {
+    setStaleValues(false);
+    const current = latest.current;
+    if (!current) return;
+    const sections: { kind: "pin"; object_id: string; note?: string; since?: string }[] = [];
+    let skipped = 0;
+    for (const pin of current.pins ?? []) {
+      const artifact = pin.artifact as { kind?: string; team?: string; season?: string; title?: string };
+      if (artifact.kind === "cap_scenario" && artifact.team && artifact.season) {
+        const draftId = capDraftObjectFor(artifact.team, artifact.season);
+        if (draftId) {
+          sections.push({ kind: "pin", object_id: draftId, since: new Date().toISOString(), ...(artifact.title ? { note: artifact.title.slice(0, 280) } : {}) });
+          continue;
+        }
+      }
+      skipped += 1;
+    }
+    if (sections.length === 0) {
+      setStaleValues(false); setError(skipped > 0
+        ? "None of this board's pins can be linked to a live cap scenario. Open the scenario in the cap sheet, then compile again."
+        : "This board has no pins yet. Save a scenario to the board before compiling a report.");
+      return;
+    }
+    const minted = await mintReport(`${current.title} report`, { season: current.season, sections });
+    if (!minted) {
+      setStaleValues(false); setError("Could not create the report. The board is unchanged. Try again.");
+      return;
+    }
+    try {
+      window.localStorage.setItem(`dime_board_report:${current.id}`, minted.object_id);
+    } catch {}
+    window.location.href = `/compose?id=${encodeURIComponent(minted.object_id)}${skipped > 0 ? `&skipped=${skipped}` : ""}`;
+  }
+  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean } | { phase: "error" }>({ phase: "idle" });
+  useEffect(() => { startBoardSync(); }, []);
+  useEffect(() => { setShare({ phase: "idle" }); }, [boardId]);
+  function mintBoardShare() {
+    const current = latest.current;
+    if (!current || share.phase === "minting") return;
+    setShare({ phase: "minting" });
+    boardShareToken(current)
+      .then((result) => {
+        if (!result) throw new Error("share failed");
+        setShare({ phase: "minted", link: objectShareLink(result.readToken), copied: false });
+      })
+      .catch(() => setShare({ phase: "error" }));
+  }
+  function copyBoardShareLink(link: string) {
+    copyToClipboard(link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current));
+  }
   const notice = catalogError || error;
+  const comparisonObjectId = boardId ? comparisonObjectIdFromSegment(boardId) : null;
+  if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
   if (!boardId) return <div className="workspace-page">
-    <PageHeader eyebrow="Your shortlist, with evidence" title="Boards" description="Compare players, inspect every source, and keep the work that moves a decision forward." actions={<Button variant="primary" onClick={() => create(boardTemplates[4])}><Plus size={14} />New board</Button>} />
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h2 className="text-sm font-medium">Start with a template</h2><StatusPill dot={false}>Warehouse-backed · No model required</StatusPill></div>
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{boardTemplates.map(template => <Panel key={template.id} title={template.title} description={template.summary}><p className="mb-5 text-xs text-ink-3">{template.seed ? `${template.seed.n} players · ${template.columns.length} metrics` : "An open canvas"}</p><Button size="sm" onClick={() => create(template)}>Use {template.title}<ArrowUpRight size={13} /></Button></Panel>)}</div>
+    <header className="ds-page-header"><div className="min-w-0"><h1 className="ds-page-title font-head">Boards</h1><p className="ds-page-description">Warehouse-backed player boards. Every value keeps its source close.</p></div><Button variant="primary" onClick={() => create(boardTemplates[4])}><Plus size={14} />New board</Button></header>
+    <section aria-labelledby="board-templates-heading" className="mb-2">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-3"><h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Start with a template</h2><p className="text-meta text-ink-3">Warehouse-backed. No model required.</p></div>
+      <div className="mt-3 border-t border-line">{boardTemplates.map(template => <div key={template.id} className="grid gap-3 border-b border-line py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+        <div className="min-w-0"><h3 className="font-head text-ui font-bold text-ink">{template.title}</h3><p className="mt-1 max-w-2xl text-meta leading-5 text-ink-2">{template.summary}</p><p className="mt-1 text-meta tabular-nums text-ink-3">{template.seed ? `${template.seed.n} players · ${template.columns.length} metrics` : "A blank board"}</p></div>
+        <Button size="sm" variant="quiet" onClick={() => create(template)}>Use {template.title}</Button>
+      </div>)}</div>
+    </section>
+    <ComparisonBoardsIndex onOpen={onOpen} />
     <SavedBoards onOpen={onOpen} />
-    {notice && <p role="alert" className="mt-5 text-sm text-red">{notice}<Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button></p>}
-    <p className="mt-6 text-xs leading-relaxed text-ink-3">Saved in this browser. Missing data stays visible. CSV exports keep the source citations.</p>
+    {notice && <p role="alert" className="mt-5 text-body text-red">{notice}<Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button></p>}
+    <p className="mt-6 max-w-2xl text-meta leading-relaxed text-ink-3">Boards sync as you edit; this browser controls edit access. Missing values stay visible, and CSV exports keep source citations.</p>
   </div>;
-  if (!board) return <div className="workspace-page"><PageHeader eyebrow="Local research" title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
+  if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
   return <div className="workspace-page">
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><StatusPill dot={false}>{boardsArePersistent() ? "Saved on this device" : "Storage unavailable · session only"}</StatusPill></div>
-    <PageHeader eyebrow="Player board" title={board.title} description={`${board.rows.length} players · ${board.columns.length} metrics · Evidence attached to every filled value`} />
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-5"><div className="w-full max-w-sm"><label htmlFor="board-title" className="mb-2 block text-xs text-ink-3">Board title</label><TextField id="board-title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} /></div>
-      <div><p className="mb-2 text-xs text-ink-3">Season</p><SegmentedControl label="Board season" options={[...new Set([board.season, "2025-26", "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
-    </div>
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2"><AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} /><MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} /></div><div className="flex flex-wrap gap-2"><Button size="sm" loading={busy || seeding} onClick={refresh}><RefreshCw size={13} />Refresh</Button><Button size="sm" onClick={exportCsv}><Download size={13} />Export CSV</Button><Button size="sm" loading={exporting} onClick={() => void exportReport(false)}>Report (.md)</Button><Button size="sm" loading={exporting} onClick={() => void exportReport(true)}>Report (PDF)</Button><Button size="sm" onClick={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</Button></div></div>
-    {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-red">{notice}{board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
-    {(busy || seeding) && <p role="status" className="mb-4 text-xs text-ink-3">{seeding ? "Finding the starting player pool…" : "Filling from the warehouse…"}</p>}
-    {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <Panel title={seeding ? "Building your starting pool" : !board.rows.length ? "Make room for a better decision." : "Choose what to compare."} description={!board.rows.length ? "Add a player, then choose your metrics. Dime fills the grid from the warehouse." : "Add a metric to see warehouse-backed values."}>{!seeding && !board.rows.length && template?.seed && <Button onClick={() => void populate(board, template)}>Populate template</Button>}</Panel>}
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><p className="text-meta text-ink-3">{boardsArePersistent() ? "Synced" : "Storage unavailable. Session only."}</p></div>
+    <header className="ds-page-header">
+      <div className="min-w-0 flex-1">
+        <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="ds-page-title font-head w-full max-w-3xl border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
+        <p className="ds-page-description">{board.rows.length} players · {board.columns.length} metrics · every filled value links to evidence</p>
+      </div>
+      <div className="flex items-center gap-3"><span className="text-meta text-ink-3">Season</span><SegmentedControl label="Board season" options={[...new Set([board.season, "2025-26", "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
+    </header>
+    {boardReportId() && (
+      <p className="mb-3 text-meta text-ink-3">
+        <a className="underline decoration-line underline-offset-2 hover:text-ink" href={`/compose?id=${encodeURIComponent(boardReportId() ?? "")}`}>Report draft</a>
+        {" "}compiled from this board&apos;s pins.
+      </p>
+    )}
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-y border-line py-3"><div className="flex flex-wrap gap-2"><AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} /><MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} /></div><div className="flex flex-wrap gap-x-1 gap-y-2">{board.rows.length > 0 && board.columns.length > 0 && share.phase !== "minted" && <Button size="sm" variant="quiet" loading={share.phase === "minting"} onClick={mintBoardShare}><Share2 size={13} />Share</Button>}<Button size="sm" variant="quiet" loading={busy || seeding} onClick={refresh}><RefreshCw size={13} />Refresh</Button><Button size="sm" variant="quiet" onClick={exportCsv}><Download size={13} />Export CSV</Button><Button size="sm" variant="quiet" onClick={() => void compileReport()}>Compile report</Button><Button size="sm" variant="quiet" loading={exporting} onClick={() => void exportReport(false)}>Report (.md)</Button><Button size="sm" variant="quiet" loading={exporting} onClick={() => void exportReport(true)}>Report (PDF)</Button><Button size="sm" variant="quiet" onClick={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</Button></div></div>
+    {share.phase === "minted" && (
+      <div className="mb-5 max-w-xl">
+        <MintedLink
+          link={share.link}
+          copied={share.copied}
+          onCopy={copyBoardShareLink}
+          note="Share link created. Recipients see this board re-evaluated from the warehouse when they open it. Future edits appear on the same link."
+        />
+      </div>
+    )}
+    {share.phase === "error" && <p role="alert" className="mb-5 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
+    {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-body text-red">{notice}{staleValues && board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
+    {(busy || seeding) && <p role="status" className="mb-4 text-meta text-ink-3">{seeding ? "Finding the starting player pool…" : "Filling from the warehouse…"}</p>}
+    {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <div className="border-y border-line px-4 py-12 text-center"><h2 className="font-head text-body font-bold text-ink">{seeding ? "Building your starting pool" : !board.rows.length ? "Add players to start the board." : "Choose the metrics to compare."}</h2><p className="mx-auto mt-2 max-w-md text-ui leading-6 text-ink-3">{!board.rows.length ? "Add a player, then choose your metrics. Dime fills the grid from the warehouse." : "Add a metric to see warehouse-backed values."}</p>{!seeding && !board.rows.length && template?.seed && <Button className="mt-4" onClick={() => void populate(board, template)}>Add template players</Button>}</div>}
     <BoardPins board={board} onCommit={commit} />
-    <div className="mt-5 flex flex-wrap items-start justify-between gap-4"><p className="max-w-lg text-xs leading-relaxed text-ink-3">Click a value to inspect its source. Best marks the strongest rank in this board; defensive rating and salary favor lower values. Salary uses 2026–27 data.</p><Button onClick={() => onAsk(boardPrompt(board, metrics))}>Ask Dime about this board<ArrowUpRight size={13} /></Button></div>
+    <div className="mt-5 flex flex-wrap items-start justify-between gap-4"><p className="max-w-lg text-meta leading-relaxed text-ink-3">Select a value to inspect its source. Best marks the strongest value in this board; lower is better for defensive rating and salary. Salary uses 2026-27 data.</p><Button onClick={() => onAsk(boardPrompt(board, metrics), { kind: "board", summary: `${board.title} · ${board.rows.length} players · ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } })}>Ask Dime about this board</Button></div>
   </div>;
 }

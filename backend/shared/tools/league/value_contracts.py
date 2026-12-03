@@ -2,7 +2,8 @@ from typing import Any
 
 from langchain_core.tools import tool
 
-from ._helpers import _owned_connection, _pkg
+from ...contracts import canonical_team_abbr
+from ._helpers import _owned_connection, _pkg, declare_money, _warehouse_tables
 from .cba_cap import CAP, _payroll_source, _salary_date, _resolve_team_abbr
 from .draft_contracts import _contract_norm
 from .._core import season_rows_error, team_error_message
@@ -23,7 +24,7 @@ def _value_score(row: dict, use_w: dict[str, float]) -> float:
 
 
 def _prod_rows(con, season: str) -> tuple[list[dict], set[str], str | None]:
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_leaders_pts" not in tables:
         return [], set(), "silver_leaders_pts missing - no production source"
     cols = {r[1] for r in con.execute(
@@ -47,6 +48,7 @@ def _cap_band(cap_share: float) -> str:
 
 def _team_rows(team: str, prod: list[dict], cap: list[dict],
                have: set[str], use_w: dict[str, float]) -> list[dict]:
+    team = canonical_team_abbr(team)
     prod_by_name: dict[str, dict] = {}
     for r in prod:
         prod_by_name.setdefault(_contract_norm(r.get("PLAYER")), r)
@@ -68,8 +70,9 @@ def _team_rows(team: str, prod: list[dict], cap: list[dict],
                "cap_band": _cap_band(cap_share),
                "gp": gp, "mpg": mpg, "rotation": rotation,
                "value_score": score, "value_per_m": vpd}
-        if p and str(p.get("TEAM") or "").upper() != team:
-            row["production_team"] = str(p.get("TEAM")).upper()
+        production_team = canonical_team_abbr(p.get("TEAM")) if p else ""
+        if p and production_team != team:
+            row["production_team"] = production_team
         if p is None:
             row["no_production"] = True
         out.append(row)
@@ -108,22 +111,24 @@ def _summary(rows: list[dict]) -> dict[str, Any]:
             "overpaid": sum(1 for r in rot if r["value_flag"] == "overpaid")}
 
 
-@tool(description="Value-contract depth audit for one team. Ranks the roster by "
+@tool(description="Value-contract depth audit. Ranks rosters by "
     "production per cap dollar: salary, cap share, pinned value score "
     "(PTS + 1.2REB + 1.5AST + 2STL + 2BLK - 1.5TOV per game), value per $1M, "
     "and cheap/expensive depth flags (Presti rule: rotation players under "
-    "~10% of cap). 'benchmark_team' adds the same audit for a comparison "
+    "~10% of cap). Omit 'team' for the league-wide audit in ONE call - "
+    "never fan this tool out team by team to locate a player or compare "
+    "across teams. 'benchmark_team' adds the same audit for a comparison "
     "roster plus summary deltas.")
 def get_value_contracts(team: str = "", season: str | None = None,
                         benchmark_team: str = "") -> dict[str, Any]:
     raw_team = str(team or "").strip()
-    team = (_resolve_team_abbr(raw_team) or "").upper()
-    if not team:
+    team = (_resolve_team_abbr(canonical_team_abbr(raw_team)) or "").upper()
+    if not team and raw_team:
         return {"tool": "get_value_contracts", "ok": False,
-                "error": "team needed" if not raw_team
-                         else team_error_message(raw_team)}
-    bench = (_resolve_team_abbr(str(benchmark_team or "")) or "").upper() \
-        if str(benchmark_team or "").strip() else ""
+                "error": team_error_message(raw_team)}
+    raw_bench = str(benchmark_team or "").strip()
+    bench = (_resolve_team_abbr(canonical_team_abbr(raw_bench)) or "").upper() \
+        if raw_bench else ""
     with _owned_connection(None, read_only=True) as con:
         if not season:
             try:
@@ -141,9 +146,11 @@ def get_value_contracts(team: str = "", season: str | None = None,
                     "error": season_rows_error(con, "silver_leaders_pts",
                                                season)}
         from shared.contracts import salary_records
+        wanted = ({team, bench} - {""}) if team else set()
         cap = [r for r in salary_records(con)
-               if str(r.get("TEAM") or "").upper() in ({team, bench} - {""})]
-        if not any(str(r.get("TEAM")).upper() == team for r in cap):
+               if not wanted or canonical_team_abbr(r.get("TEAM")) in wanted]
+        if team and not any(canonical_team_abbr(r.get("TEAM")) == team
+                            for r in cap):
             return {"tool": "get_value_contracts", "ok": False,
                     "error": season_rows_error(con, "silver_salaries",
                                                season, team)}
@@ -152,9 +159,17 @@ def get_value_contracts(team: str = "", season: str | None = None,
     missing = [c for c in _PROD_WEIGHTS if c not in have]
     use_w = {c: (0.0 if c in missing else w)
              for c, w in _PROD_WEIGHTS.items()}
-    rows = _team_rows(team, prod, [c for c in cap
-                                   if str(c.get("TEAM")).upper() == team],
-                      have, use_w)
+    if team:
+        rows = _team_rows(team, prod, [c for c in cap
+                                       if canonical_team_abbr(c.get("TEAM")) == team],
+                          have, use_w)
+    else:
+        rows = []
+        for t in sorted({canonical_team_abbr(c.get("TEAM")) for c in cap
+                         if str(c.get("TEAM") or "").strip()}):
+            rows.extend(_team_rows(t, prod, [c for c in cap
+                                             if canonical_team_abbr(c.get("TEAM")) == t],
+                                   have, use_w))
     checks = [
         {"rule": "value proxy", "checked": True,
          "note": "score = PTS + 1.2REB + 1.5AST + 2STL + 2BLK - 1.5TOV "
@@ -178,6 +193,7 @@ def get_value_contracts(team: str = "", season: str | None = None,
            "rows": rows, "summary": _summary(rows),
            "checks": checks, "salary_date": salary_date,
            "meta": {"source": source, "season": season,
+                    "scope": team or "league-wide",
                     "salary_date": salary_date,
                     "formula": "score = PTS + 1.2REB + 1.5AST + 2STL + "
                                "2BLK - 1.5TOV per game; value_per_m = "
@@ -191,7 +207,7 @@ def get_value_contracts(team: str = "", season: str | None = None,
     if bench:
         brows = _team_rows(bench, prod,
                            [c for c in cap
-                            if str(c.get("TEAM")).upper() == bench],
+                            if canonical_team_abbr(c.get("TEAM")) == bench],
                            have, use_w)
         if not brows:
             out["benchmark"] = {"team": bench,
@@ -209,4 +225,4 @@ def get_value_contracts(team: str = "", season: str | None = None,
                     - (b["median_value_per_m"] or 0),
                 "bargain_count_delta":
                     a["bargains"] - b["bargains"]}
-    return out
+    return declare_money(out, ["salary"])

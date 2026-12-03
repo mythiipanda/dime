@@ -46,13 +46,13 @@ const SOURCE_LABELS: Record<string, string> = {
   get_team_trajectory: "Team trajectory",
   get_ratings: "Team ratings",
   get_rookie_leaders: "Rookie leaderboard",
-  get_cap_ledger: "Salary cap & apron",
+  get_cap_ledger: "Salary cap and apron",
   get_leaders: "Statistical leaders",
   get_lineup_leaders: "Lineup net rating",
   get_playoffs: "Playoff results",
   get_team_leaders: "Team leaders",
-  get_team_compare: "Team compare",
-  get_elo_standings: "ELO standings",
+  get_team_compare: "Team comparison",
+  get_elo_standings: "Elo standings",
   get_draft_board: "Draft board",
   get_combine: "Combine testing",
   get_young_player_usage: "Young player usage",
@@ -87,7 +87,7 @@ const SOURCE_LABELS: Record<string, string> = {
   search_shots: "Shot search",
   get_stint_timeline: "Stint timeline",
   get_possession_log: "Possession log",
-  get_elo: "ELO ratings",
+  get_elo: "Elo ratings",
   get_team_shot_zones: "Team shot zones",
   get_historical_leaders: "Historical leaders",
   get_today: "Today slate",
@@ -99,7 +99,7 @@ const SOURCE_LABELS: Record<string, string> = {
   get_dataset: "Data engine",
   get_dataset_freshness: "Data freshness",
   get_career_arc: "Career arc",
-  run_python: "Python execution",
+  run_python: "Custom calculation",
   get_matchup_preview: "Matchup preview",
   get_matchup_splits: "Matchup splits",
   get_regression_check: "Regression check",
@@ -116,7 +116,7 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 function sourceLabel(source?: string) {
-  if (!source) return null;
+  if (!source || source === "source not declared") return null;
   const head = source.split("·")[0].trim();
   return SOURCE_LABELS[head] ?? source.trim();
 }
@@ -126,12 +126,14 @@ export default function ArtifactShell({
   source,
   copyText,
   actions,
+  footer,
   children,
 }: {
   title: string;
   source?: string;
   copyText?: string;
   actions?: React.ReactNode;
+  footer?: React.ReactNode;
   delay?: number;
   children: React.ReactNode;
 }) {
@@ -156,13 +158,14 @@ export default function ArtifactShell({
   };
 
   return (
-    <Surface className="relative min-w-0 overflow-hidden">
-      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-3">
-        <div className="min-w-0 flex-1"><h3 className="break-words text-[13px] font-medium text-ink">{title}</h3>{label && <p className="mt-1 break-words text-xs text-ink-3">{label}</p>}</div>
+    <Surface className="artifact-shell-flat relative min-w-0 overflow-hidden">
+      <header className="flex flex-wrap items-start justify-between gap-2 px-4 py-3">
+        <div className="min-w-0 flex-1"><h3 className="break-words text-body font-bold tracking-tight text-ink">{title}</h3>{label && <p className="mt-1 break-words text-meta text-ink-3">{label}</p>}</div>
         <div className="flex items-center gap-1">{actions}<Button size="icon" variant="quiet" aria-label={copied ? "Copied" : copyText ? "Copy data" : "Copy"} title={copied ? "Copied" : copyText ? "Copy data" : "Copy"} onClick={copy}>{copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}</Button></div>
       </header>
-      <div className="min-w-0">{children}</div>
-      <p role="status" className={error ? "px-4 pb-3 text-xs text-red" : "sr-only"}>{error ? "Could not copy. Select the visible data and copy it manually." : copied ? "Data copied." : ""}</p>
+      <div className="min-w-0 pb-1">{children}</div>
+      {footer ? <div className="flex justify-end px-4 pb-3">{footer}</div> : null}
+      <p role="status" className={error ? "px-4 pb-3 text-meta text-red" : "sr-only"}>{error ? "Could not copy the data. Select it and copy it manually." : copied ? "Data copied." : ""}</p>
     </Surface>
   );
 }

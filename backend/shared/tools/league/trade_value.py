@@ -1,28 +1,45 @@
 import itertools as _it
 import re as _re
 from typing import Any
-import unicodedata as _ud
 
 from langchain_core.tools import tool
 
-from ...contracts import contract_details, match_record, normalize_name, salary_records
-from ._helpers import _owned_connection, _pkg, _warehouse_tables
+from ...contracts import (
+    canonical_team_abbr,
+    contract_details,
+    match_record,
+    normalize_name,
+    roster_row_predicate,
+    row_kind_column,
+    salary_records,
+)
+from ..cap_rules import (
+    parse_league_evaluation_date as _parse_evaluation_date,
+    transition_matching_state as _transition_matching_state,
+    transition_tpe_active as _transition_tpe_active,
+)
+from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money, declare_units
+from .cap_lines import resolve_cap_lines
 from .cba_cap import (
-    CAP,
     SalaryColumnError,
     _allowed_incoming,
     _outgoing_needed,
     _apron_state,
     _auto_correct_side,
+    _hard_cap_consequences,
     _locate_player_team,
     _match_trade_players,
+    _matching_election,
     _norm_trade_teams,
+    _operative_match_rule,
     _payroll,
+    _payroll_proxy_meta,
     _payroll_source,
     _salary_date,
     _season_player_team,
     _salary_vintage,
     _unknown_player_hints,
+    _used_expanded_matching,
 )
 
 PICK_VALUE_M: dict[int, float] = {
@@ -101,16 +118,26 @@ def _trade_guard_vintage_error(con, season: str) -> str | None:
 
 def _trade_guard_team_error(con, team: str, players: str,
                             season: str | None = None) -> str | None:
+    team_code = canonical_team_abbr(team)
     for player in [x.strip() for x in str(players).split(",") if x.strip()]:
         actual = _season_player_team(con, player, season) if season else None
         if not actual:
+            kind_filter = ""
+            try:
+                scols = {r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()}
+                kind_column = row_kind_column(scols)
+                if kind_column:
+                    kind_filter = "AND " + roster_row_predicate(kind_column)
+            except Exception:
+                pass
             row = con.execute(
-                "SELECT TEAM FROM silver_salaries WHERE lower(PLAYER_NAME) = lower(?) LIMIT 1",
+                "SELECT TEAM FROM silver_salaries WHERE lower(PLAYER_NAME) = lower(?) "
+                + kind_filter + " ORDER BY TEAM LIMIT 1",
                 [player]).fetchone()
-            actual = str(row[0] or "").upper() if row and row[0] else ""
-        if actual and actual != team.upper():
+            actual = canonical_team_abbr(row[0]) if row and row[0] else ""
+        if actual and actual != team_code:
             return (f"salary data lists {player} with {actual}, "
-                    f"not {team.upper()} in season {season}; "
+                    f"not {team_code} in season {season}; "
                     "trade math was not calculated")
     return None
 
@@ -178,10 +205,13 @@ def _trade_match_sides(team_a: str, players_a: str, team_b: str,
 
 
 def _trade_side_rows(team: str, side: tuple, payroll: int, state: dict,
-                     allow: int, rule: str, needed: int) -> dict[str, Any]:
+                     allow: int, rule: str, needed: int,
+                     hard_cap: str,
+                     election: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"team": team.upper(), "out": side[0], "players": side[1],
             "payroll": payroll, "allowed_in": allow, "match_rule": rule,
-            "outgoing_needed": needed,
+            "outgoing_needed": needed, "hard_cap": hard_cap,
+            **(election or {}),
             **{k: v for k, v in state.items()}}
 
 
@@ -213,13 +243,35 @@ def _trade_check_checks(team_a: str, rule_a: str, team_b: str,
     ]
 
 
-@tool(description='Trade legality check. Player names comma separated per side.\n\n2023 CBA matching below the first apron: 200 percent plus 250k when\noutgoing is up to 7.5M, outgoing plus 7.5M up to 29M, 125 percent\nplus 250k above that. 100 percent above the first apron, no\naggregation above the second apron. Cash and exceptions stay out.')
+def _tpe_creation_block(outgoing: int, incoming: int, pay_before: int,
+                        pay_after: int, over_apron1: bool,
+                        lines: dict[str, Any]) -> dict[str, Any] | None:
+    if not (outgoing > incoming and pay_before > lines["cap"]
+            and pay_after > lines["cap"] and not over_apron1):
+        return None
+    amount = outgoing - incoming
+    return {
+        "amount": amount,
+        "expiry": "one year from the trade execution date",
+        "condition": ("would generate only if this construction is executed as a "
+                      "non-simultaneous trade; a simultaneous execution forfeits the exception"),
+        "copy": (f"If executed as a non-simultaneous trade, this construction would generate "
+                 f"a ${amount / 1_000_000:.1f}M trade exception expiring one year from the "
+                 f"execution date. Executed simultaneously, it generates nothing."),
+    }
+
+@tool(description='Trade legality check. Player names comma separated per side.\nExact cap/tax/apron lines are resolved for the requested season; missing\ncoverage is reported as unavailable rather than substituted. Optional\nevaluation_date is ISO YYYY-MM-DD; blank uses the current league date.\n\n2023 CBA simultaneous salary matching: standard matching covers up to\n100 percent of outgoing salary plus a $250k cushion, with the cushion\nreduced to $0 over the first apron. Above that standard band, expanded\nmatching uses 200 percent plus 250k when outgoing is up to 8.846M,\noutgoing plus 9.096M up to 35.384M, or 125 percent plus 250k above that.\n100 percent exact matching applies above the first apron, with no\naggregation above the second apron. Expanded matching use hard-caps at\nthe first apron and cannot finish above it; cap-room absorption does not.\nCash and exceptions stay out. Payroll/apron values use the warehouse\nsalary ledger as a proxy for exact Apron Team Salary; bonus, dead-money,\nroster-status, exception-inventory, free-agent/tender, and offseason\nadjustments are not computable, so apron and hard-cap conclusions are\nscreening estimates near either apron. Legality rows expose\nmatching_structure, matching_mechanisms, expanded_required, and a\nmatching_note inferred as the least restrictive available simultaneous\nstructure; they do not model actual trade-call exception elections or\nprior hard-cap history.')
+
 def get_trade_check(
     team_a: str = "", players_a: str = "", team_b: str = "", players_b: str = "",
-    season: str | None = None,
+    season: str | None = None, evaluation_date: str = "",
 ) -> dict[str, Any]:
     season = (str(season or "").strip() or _pkg().current_season()
               or _pkg().resolve_season(None))
+    evaluation_day, evaluation_error = _parse_evaluation_date(evaluation_date)
+    if evaluation_error:
+        return {"tool": "get_trade_check", "ok": False,
+                "error": evaluation_error}
     if not players_a and not players_b:
         return {"tool": "get_trade_check", "ok": False,
                 "error": "two teams needed"}
@@ -227,8 +279,13 @@ def get_trade_check(
     with _owned_connection(None, read_only=True) as guard_con:
         guard_error = _trade_guard(guard_con, season, team_a, players_a,
                                    team_b, players_b)
+        cap_resolution = None if guard_error else resolve_cap_lines(guard_con, season)
     if guard_error:
         return {"tool": "get_trade_check", "ok": False, "error": guard_error}
+    if not cap_resolution["ok"]:
+        return {"tool": "get_trade_check", "ok": False,
+                "reason": "cap_lines_unavailable",
+                "error": cap_resolution["error"]}
 
     if (not team_a or not team_b) and players_a and players_b:
         with _owned_connection(None, read_only=True) as infer_con:
@@ -255,7 +312,7 @@ def get_trade_check(
         out_a, names_a, unk_a = side_a
         out_b, names_b, unk_b = side_b
         if unk_a or unk_b:
-            return {"tool": "get_trade_check", "ok": False,
+            return {"tool": "get_trade_check", "ok": False, "legal": None,
                     "error": _trade_unknown_message(
                         team_a, unk_a, team_b, unk_b, con)}
         if not names_a or not names_b:
@@ -265,25 +322,76 @@ def get_trade_check(
                               f"not grading a one-sided 'trade'. If you "
                               f"meant a past real-world trade, say which "
                               f"teams and players were in it.")}
-        pay_a, _ = _payroll(team_a, con, season)
-        pay_b, _ = _payroll(team_b, con, season)
+        pay_a, _roster_a, _dead_a = _payroll(team_a, con, season)
+        pay_b, _roster_b, _dead_b = _payroll(team_b, con, season)
         salary_date = _salary_date(con)
         source = _payroll_source(con)
-    state_a = _apron_state(pay_a)
-    state_b = _apron_state(pay_b)
-    room_a = max(0, CAP["cap"] - pay_a)
-    room_b = max(0, CAP["cap"] - pay_b)
-    allow_a, rule_a = _allowed_incoming(out_a, bool(state_a["over_apron1"]), room_a)
-    allow_b, rule_b = _allowed_incoming(out_b, bool(state_b["over_apron1"]), room_b)
-    need_a = _outgoing_needed(out_b, bool(state_a["over_apron1"]), room_a)
-    need_b = _outgoing_needed(out_a, bool(state_b["over_apron1"]), room_b)
+    pay_after_a = pay_a - out_a + out_b
+    pay_after_b = pay_b - out_b + out_a
+    lines = cap_resolution["lines"]
+    state_a = _apron_state(pay_after_a, lines)
+    state_b = _apron_state(pay_after_b, lines)
+    room_a = max(0, lines["cap"] - pay_a)
+    room_b = max(0, lines["cap"] - pay_b)
+    transition_a = _transition_matching_state(
+        season, evaluation_day, out_b, out_a, bool(state_a["over_apron1"]))
+    transition_b = _transition_matching_state(
+        season, evaluation_day, out_a, out_b, bool(state_b["over_apron1"]))
+    percent_a = int(transition_a["apron_match_percent"])
+    percent_b = int(transition_b["apron_match_percent"])
+    allow_a, rule_a = _allowed_incoming(
+        out_a, bool(state_a["over_apron1"]), room_a, season=season, lines=lines,
+        apron_match_percent=percent_a)
+    allow_b, rule_b = _allowed_incoming(
+        out_b, bool(state_b["over_apron1"]), room_b, season=season, lines=lines,
+        apron_match_percent=percent_b)
+    need_a = _outgoing_needed(
+        out_b, bool(state_a["over_apron1"]), room_a, season=season, lines=lines,
+        apron_match_percent=percent_a)
+    need_b = _outgoing_needed(
+        out_a, bool(state_b["over_apron1"]), room_b, season=season, lines=lines,
+        apron_match_percent=percent_b)
+    cushion_a = 0 if state_a["over_apron1"] else 250_000
+    cushion_b = 0 if state_b["over_apron1"] else 250_000
+    expanded_a = _used_expanded_matching(
+        out_b, out_a, room_a, cushion=cushion_a)
+    expanded_b = _used_expanded_matching(
+        out_a, out_b, room_b, cushion=cushion_b)
+    if transition_a["applicable"]:
+        expanded_a = False
+    if transition_b["applicable"]:
+        expanded_b = False
+    election_a = _matching_election(
+        out_b, out_a, room_a, cushion_a, len(names_a), expanded_a,
+        transition_tpe=bool(transition_a["applicable"]))
+    election_b = _matching_election(
+        out_a, out_b, room_b, cushion_b, len(names_b), expanded_b,
+        transition_tpe=bool(transition_b["applicable"]))
+    rule_a = _operative_match_rule(rule_a, election_a)
+    rule_b = _operative_match_rule(rule_b, election_b)
+    hard_cap_a = _hard_cap_consequences(
+        team_a.upper(), pay_after_a, aggregates=len(names_a) > 1,
+        expanded_matching=expanded_a, lines=lines)
+    hard_cap_b = _hard_cap_consequences(
+        team_b.upper(), pay_after_b, aggregates=len(names_b) > 1,
+        expanded_matching=expanded_b, lines=lines)
     issues = _trade_check_issues(team_a, state_a, names_a, team_b, state_b,
                                  names_b, out_a, allow_a, out_b, allow_b)
-    return {"tool": "get_trade_check", "ok": True,
-            "rows": {"team_a": _trade_side_rows(
-                         team_a, side_a, pay_a, state_a, allow_a, rule_a, need_a),
-                     "team_b": _trade_side_rows(
-                         team_b, side_b, pay_b, state_b, allow_b, rule_b, need_b),
+    issues.extend(hard_cap_a["issues"])
+    issues.extend(hard_cap_b["issues"])
+    rows_a = _trade_side_rows(
+        team_a, side_a, pay_a, state_a, allow_a, rule_a,
+        need_a, hard_cap_a["hard_cap"], election_a)
+    rows_b = _trade_side_rows(
+        team_b, side_b, pay_b, state_b, allow_b, rule_b,
+        need_b, hard_cap_b["hard_cap"], election_b)
+    rows_a["tpe_creation"] = _tpe_creation_block(
+        out_a, out_b, pay_a, pay_after_a, bool(state_a["over_apron1"]), lines)
+    rows_b["tpe_creation"] = _tpe_creation_block(
+        out_b, out_a, pay_b, pay_after_b, bool(state_b["over_apron1"]), lines)
+    out = {"tool": "get_trade_check", "ok": True,
+            "rows": {"team_a": rows_a,
+                     "team_b": rows_b,
                      "legal": not issues, "issues": issues,
                      "checks": _trade_check_checks(team_a, rule_a, team_b,
                                                    rule_b),
@@ -295,7 +403,14 @@ def get_trade_check(
                      "base-year, trade-kicker, minimum-salary, and sign-and-trade rules. "
                      "Confirm with a cap specialist."},
             "meta": {"source": source, "rules": "v1-simplified",
-                     "salary_date": salary_date, "season": season}}
+                     "salary_date": salary_date, "season": season,
+                     "evaluation_date": evaluation_day.isoformat(),
+                     "transition_tpe_active": _transition_tpe_active(season, evaluation_day),
+                     "cap_lines": lines,
+                     "cap_lines_source": cap_resolution["source"],
+                     "cap_lines_projected": cap_resolution["projected"],
+                     **_payroll_proxy_meta()}}
+    return declare_money(out, ["amount", "salary", "incoming", "outgoing", "allowed_incoming", "capacity", "payroll", "cap_room", "player_salary", "max_return_salary"])
 
 
 _TRADE_PARTNER_PACKAGE_MAX = 3
@@ -307,40 +422,62 @@ _TRADE_PARTNER_DISCLAIMER = (
 
 
 def _partner_package_rows(team: str, roster: list[dict], incoming: int,
-                          allow_a: int, state: dict, room: int,
-                          limit: int) -> list[dict]:
+                          pay_a: int, room_a: int, pay_b: int, room_b: int,
+                          limit: int, lines: dict[str, Any],
+                          season: str, apron_match_percent: int) -> list[dict]:
     paid = [p for p in roster
             if isinstance(p.get("salary"), (int, float)) and p["salary"] > 0]
     paid.sort(key=lambda p: int(p["salary"]))
-    over_apron1 = bool(state["over_apron1"])
-    over_apron2 = bool(state["over_apron2"])
-    max_size = 1 if over_apron2 else _TRADE_PARTNER_PACKAGE_MAX
-    fits: list[tuple[int, list[dict], int, str]] = []
-    for size in range(1, max_size + 1):
+    fits: list[tuple[int, list[dict], int, str, dict]] = []
+    for size in range(1, _TRADE_PARTNER_PACKAGE_MAX + 1):
         for combo in _it.combinations(paid, size):
             total = sum(int(p["salary"]) for p in combo)
-            allow_b, rule_b = _allowed_incoming(total, over_apron1, room)
+            state_a = _apron_state(pay_a - incoming + total, lines)
+            state_b = _apron_state(pay_b - total + incoming, lines)
+            if size > 1 and state_b["over_apron2"]:
+                continue
+            allow_a, _ = _allowed_incoming(
+                incoming, bool(state_a["over_apron1"]), room_a,
+                season=season, lines=lines, apron_match_percent=apron_match_percent)
+            allow_b, rule_b = _allowed_incoming(
+                total, bool(state_b["over_apron1"]), room_b,
+                season=season, lines=lines, apron_match_percent=apron_match_percent)
             if total > allow_a or allow_b < incoming:
                 continue
-            fits.append((total, list(combo), size, rule_b))
+            fits.append((total, list(combo), size, rule_b, state_b))
     fits.sort(key=lambda item: (item[2], item[0]))
     return [{"team": team.upper(),
              "players": ", ".join(str(p["player"]) for p in combo),
              "package_salary": total, "incoming": incoming,
-             "match_rule": rule_b, "over_apron1": over_apron1,
-             "over_apron2": over_apron2, "legal": True}
-            for total, combo, _, rule_b in fits[:limit]]
+             "match_rule": rule_b,
+             "over_apron1": bool(state_b["over_apron1"]),
+             "over_apron2": bool(state_b["over_apron2"]), "legal": True}
+            for total, combo, _, rule_b, state_b in fits[:limit]]
 
 
 @tool(description='Find CBA-legal salary-matching trade packages for one player '
-      'across the league. Player name; season defaults to 2026-27; teams '
+      'across the league. Player name; season defaults to the current season; '
+      'exact cap/tax/apron lines are resolved for the requested season and '
+      'missing coverage is reported as unavailable rather than substituted; teams '
       'optionally restricts partners (comma-separated abbreviations); '
-      'max_packages caps rows per team (default 3). Each row is a roster '
+      'max_packages caps rows per team (default 3); evaluation_date is ISO '
+      'YYYY-MM-DD, blank uses the current league date. Each row is a roster '
       'package (up to 3 players) whose salary satisfies both sides\' matching '
-      'rules under the same simplified 2023 CBA as get_trade_check.')
+      'rules under the same simplified 2023 CBA as get_trade_check. '
+      'Payroll/apron values use the warehouse salary ledger as a proxy '
+      'for exact Apron Team Salary; bonus, dead-money, roster-status, '
+      'exception-inventory, free-agent/tender, and offseason adjustments '
+      'are not computable, so apron and hard-cap conclusions are '
+      'screening estimates near either apron.')
 def get_trade_partners(player: str = "", season: str | None = None,
-                       teams: str = "", max_packages: int = 3) -> dict[str, Any]:
-    season = str(season or "").strip() or "2026-27"
+                       teams: str = "", max_packages: int = 3,
+                       evaluation_date: str = "") -> dict[str, Any]:
+    season = (str(season or "").strip() or _pkg().current_season()
+              or _pkg().resolve_season(None))
+    evaluation_day, evaluation_error = _parse_evaluation_date(evaluation_date)
+    if evaluation_error:
+        return {"tool": "get_trade_partners", "ok": False,
+                "error": evaluation_error}
     if not str(player or "").strip():
         return {"tool": "get_trade_partners", "ok": False,
                 "error": "player needed"}
@@ -348,7 +485,7 @@ def get_trade_partners(player: str = "", season: str | None = None,
         limit = max(1, min(int(max_packages or 3), 10))
     except (TypeError, ValueError):
         limit = 3
-    restrict = {t.strip().upper()
+    restrict = {canonical_team_abbr(t)
                 for t in str(teams or "").split(",") if t.strip()}
 
     with _owned_connection(None, read_only=True) as con:
@@ -367,41 +504,64 @@ def get_trade_partners(player: str = "", season: str | None = None,
         if record.get("salary") is None:
             return {"tool": "get_trade_partners", "ok": False,
                     "error": f"no {season} salary for {record['PLAYER_NAME']}"}
+        cap_resolution = resolve_cap_lines(con, season)
+        if not cap_resolution["ok"]:
+            return {"tool": "get_trade_partners", "ok": False,
+                    "reason": "cap_lines_unavailable",
+                    "error": cap_resolution["error"]}
+        lines = cap_resolution["lines"]
         name = str(record["PLAYER_NAME"])
-        team_a = str(record["TEAM"] or "").upper()
+        team_a = canonical_team_abbr(record["TEAM"])
         incoming = int(record["salary"])
-        pay_a, _ = _payroll(team_a, con, season)
-        state_a = _apron_state(pay_a)
-        room_a = max(0, CAP["cap"] - pay_a)
-        allow_a, rule_a = _allowed_incoming(
-            incoming, bool(state_a["over_apron1"]), room_a)
+        pay_a, _roster_a, _dead_a = _payroll(team_a, con, season)
+        room_a = max(0, lines["cap"] - pay_a)
+        expanded_a, rule_expanded_a = _allowed_incoming(
+            incoming, False, room_a, season=season, lines=lines)
+        apron_match_percent = (110 if _transition_tpe_active(season, evaluation_day)
+                               else 100)
+        strict_a, rule_strict_a = _allowed_incoming(
+            incoming, True, room_a, season=season, lines=lines,
+            apron_match_percent=apron_match_percent)
+        below_apron_max = lines["apron1"] - pay_a + incoming
+        if min(expanded_a, below_apron_max) >= strict_a:
+            allow_a = min(expanded_a, below_apron_max)
+            rule_a = rule_expanded_a
+        else:
+            allow_a, rule_a = strict_a, rule_strict_a
         rows: list[dict] = []
         no_fit: list[str] = []
-        partners = sorted({str(r["TEAM"]).upper() for r in records
+        partners = sorted({canonical_team_abbr(r["TEAM"]) for r in records
                            if r.get("TEAM")} - {team_a})
         for team in partners:
             if restrict and team not in restrict:
                 continue
-            pay_b, roster = _payroll(team, con, season)
-            state_b = _apron_state(pay_b)
-            room_b = max(0, CAP["cap"] - pay_b)
+            pay_b, roster, _dead = _payroll(team, con, season)
+            room_b = max(0, lines["cap"] - pay_b)
             packages = _partner_package_rows(
-                team, roster, incoming, allow_a, state_b, room_b, limit)
+                team, roster, incoming, pay_a, room_a, pay_b, room_b, limit,
+                lines, season, apron_match_percent)
             if packages:
                 rows.extend(packages)
             else:
                 no_fit.append(team)
         source = _payroll_source(con)
         salary_date = _salary_date(con)
-    return {"tool": "get_trade_partners", "ok": True,
+    out = {"tool": "get_trade_partners", "ok": True,
             "rows": rows,
             "meta": {"source": source, "salary_date": salary_date,
                      "season": season, "rules": "v1-simplified",
+                     "evaluation_date": evaluation_day.isoformat(),
+                     "transition_tpe_active": _transition_tpe_active(season, evaluation_day),
+                     "cap_lines": lines,
+                     "cap_lines_source": cap_resolution["source"],
+                     "cap_lines_projected": cap_resolution["projected"],
+                     **_payroll_proxy_meta(),
                      "player": name, "player_team": team_a,
                      "player_salary": incoming, "max_return_salary": allow_a,
                      "match_rule_in": rule_a,
                      "teams_without_fit": no_fit,
                      "disclaimer": _TRADE_PARTNER_DISCLAIMER}}
+    return declare_money(out, ["amount", "salary", "incoming", "outgoing", "allowed_incoming", "capacity", "payroll", "cap_room", "player_salary", "max_return_salary"])
 
 
 _TRADE_VALUE_WEIGHTS = {"PTS": 1.0, "REB": 1.2, "AST": 1.5,
@@ -428,8 +588,7 @@ _TRADE_TAG_NEEDS = {"spacer": "need_shooting",
 
 
 def _trade_value_norm(s: object) -> str:
-    return "".join(c for c in _ud.normalize("NFKD", str(s or ""))
-                   if not _ud.combining(c)).strip().lower()
+    return normalize_name(s)
 
 
 class _TradeWarehouse:
@@ -481,7 +640,7 @@ def _trade_leader_weights(warehouse: _TradeWarehouse) -> dict[str, float]:
 
 
 def _trade_adv_rows(con, warehouse: _TradeWarehouse,
-                    prod_season: str) -> dict[str, dict]:
+                    prod_season: str) -> dict[tuple[str, object], dict]:
     if "silver_advanced" not in warehouse.tables:
         warehouse.note("silver_advanced missing: age, TS_PCT, USG_PCT "
                        "and NET_RATING unavailable")
@@ -490,12 +649,16 @@ def _trade_adv_rows(con, warehouse: _TradeWarehouse,
         "silver_advanced", ["PLAYER_NAME", "AGE", "TS_PCT", "USG_PCT"])
     if missing:
         warehouse.note("silver_advanced missing columns: " + ", ".join(missing))
-    rows: dict[str, dict] = {}
+    pid = "PLAYER_ID" if "PLAYER_ID" in warehouse.cols.get(
+        "silver_advanced", set()) else "NULL"
+    rows: dict[tuple[str, object], dict] = {}
     for r in con.execute(
-            "SELECT PLAYER_NAME, AGE, TS_PCT, USG_PCT FROM "
+            f"SELECT PLAYER_NAME, AGE, TS_PCT, USG_PCT, {pid} FROM "
             "silver_advanced WHERE _season = ?", [prod_season]).fetchall():
-        rows.setdefault(_trade_value_norm(r[0]),
-                        {"age": r[1], "ts": r[2], "usg": r[3]})
+        row = {"age": r[1], "ts": r[2], "usg": r[3]}
+        rows.setdefault(("name", _trade_value_norm(r[0])), row)
+        if r[4] is not None:
+            rows.setdefault(("id", r[4]), row)
     return rows
 
 
@@ -513,8 +676,22 @@ def _trade_season_scoped(table: str, name_col: str, val_col: str,
     return f"SELECT {name_col}, {val_col} FROM {table}", []
 
 
+def _inferred_salary_column_season(con, sal_season: str) -> str | None:
+    if "silver_salaries" not in _warehouse_tables(con):
+        return sal_season
+    try:
+        scols = {r[1] for r in con.execute(
+            "PRAGMA table_info(silver_salaries)").fetchall()}
+    except Exception:
+        return sal_season
+    exact = "SALARY_" + sal_season.replace("-", "_")
+    if exact in scols:
+        return sal_season
+    return None if "SALARY" in scols else sal_season
+
+
 def _trade_sheet_salaries(con, warehouse: _TradeWarehouse,
-                          sal_season: str, leaders: dict | None = None) -> dict[str, int]:
+                          sal_season: str | None, leaders: dict | None = None) -> dict[str, int]:
     salaries: dict[str, int] = {}
     records = salary_records(con, sal_season, include_fallback=True)
     matched = set()
@@ -582,7 +759,7 @@ def _trade_rating_rows(con, warehouse: _TradeWarehouse,
         row = dict(zip(names, r))
         abbr = id_to_abbr.get(row["TEAM_ID"], "")
         if abbr:
-            ratings[str(abbr).upper()] = row
+            ratings[canonical_team_abbr(abbr)] = row
     return ratings
 
 
@@ -622,7 +799,10 @@ def _trade_value_player(display: str, leaders: dict, adv: dict,
     matches = [(k, v) for k, v in leaders.items() if normalize_name(v.get('contract', {}).get('PLAYER_NAME')) == normalize_name(display)]
     if len(matches) == 1:
         key, lead = matches[0]
-    advanced = adv.get(key, {})
+    player_id = lead.get("PLAYER_ID") if lead else None
+    advanced = adv.get(("id", player_id), {}) if player_id is not None else {}
+    if not advanced:
+        advanced = adv.get(("name", key), {})
     gp = lead["gp"] if lead else 0
     out: dict[str, Any] = {
         **contract_details(lead.get('contract') if lead else None),
@@ -707,7 +887,7 @@ def _trade_value_pick(desc: str, giving_abbr: str, ratings: dict,
         gaps.append(f"{desc}: unparseable pick, valued at 0")
         return entry
     if is_frp:
-        net_rank = (ratings.get(giving_abbr.upper(), {}) or {}).get(
+        net_rank = (ratings.get(canonical_team_abbr(giving_abbr), {}) or {}).get(
             "NET_RATING_RANK")
         _trade_first_round_slot(entry, net_rank, giving_abbr, prot, curve_m)
     else:
@@ -744,7 +924,7 @@ def _trade_grades(winner: str, delta: float, total_a: float, total_b: float,
 
 
 def _trade_timeline(ratings: dict, team_abbr: str) -> tuple[str, list]:
-    r = ratings.get(team_abbr.upper(), {})
+    r = ratings.get(canonical_team_abbr(team_abbr), {})
     needs = [name for name, col in _TRADE_NEED_COLUMNS
              if isinstance(r.get(col), (int, float)) and r[col] >= 20]
     net_rank = r.get("NET_RATING_RANK")
@@ -864,7 +1044,7 @@ def get_trade_value(
                 "- check the team names")
         team_a, team_b = norm
     with _owned_connection(None, read_only=True) as vintage_con:
-        sal_season, sal_rows, _ = _salary_vintage(vintage_con)
+        sal_season, _, _ = _salary_vintage(vintage_con)
     sal_season = sal_season or "2026-27"
     prod_season = _pkg().last_completed_season()
     disclaimer = (f"All dollar figures are rough estimates from {prod_season} "
@@ -874,9 +1054,10 @@ def get_trade_value(
     if not team_a or not team_b:
         return _trade_value_error("two teams needed")
     with _owned_connection(None) as con:
+        salary_column_season = _inferred_salary_column_season(con, sal_season)
         try:
             team_a, names_a, unk_a, team_b, names_b, unk_b = _trade_value_sides(
-                con, team_a, players_a, team_b, players_b, sal_season)
+                con, team_a, players_a, team_b, players_b, salary_column_season)
         except SalaryColumnError as exc:
             return {"tool": "get_trade_value", "ok": False,
                     "reason": exc.reason, "error": str(exc)}
@@ -901,7 +1082,7 @@ def get_trade_value(
         use_w = _trade_leader_weights(warehouse)
         leaders = _trade_leader_rows(con, prod_season)
         adv = _trade_adv_rows(con, warehouse, prod_season)
-        salaries = _trade_sheet_salaries(con, warehouse, sal_season, leaders)
+        salaries = _trade_sheet_salaries(con, warehouse, salary_column_season, leaders)
         if not salaries:
             warehouse.note("no 2026-27 salary rows: residuals unavailable")
         ratings = _trade_rating_rows(con, warehouse, prod_season)
@@ -926,7 +1107,7 @@ def get_trade_value(
     total_a = _trade_side_total(players_a, picks_list_a)
     total_b = _trade_side_total(players_b, picks_list_b)
     delta = round(total_a - total_b, 1)
-    abbr_a, abbr_b = team_a.upper(), team_b.upper()
+    abbr_a, abbr_b = canonical_team_abbr(team_a), canonical_team_abbr(team_b)
     winner = abbr_a if delta >= 0.5 else abbr_b if delta <= -0.5 else "even"
 
     fit = {abbr_a: _trade_fit(abbr_a, players_b, ratings),
@@ -941,7 +1122,7 @@ def get_trade_value(
           f"versus {sal_season} salaries, so this is not cap-legality advice: "
           "pair it with get_trade_check.")
 
-    return {"tool": "get_trade_value", "ok": True,
+    return declare_units({"tool": "get_trade_value", "ok": True,
             "rows": {"team_a": {"team": abbr_a, "players": players_a,
                                 "picks": picks_list_a, "side_total_m": total_a},
                      "team_b": {"team": abbr_b, "players": players_b,
@@ -960,4 +1141,7 @@ def get_trade_value(
             "meta": {"source": payroll_source,
                      "production_season": prod_season,
                      "salary_season": sal_season,
-                     "estimates": True}}
+                     "estimates": True}},
+            {"salary": "usd_dollars", "side_total_m": "usd_millions",
+             "delta_m": "usd_millions", "residual_m": "usd_millions",
+             "value_m": "usd_millions"})

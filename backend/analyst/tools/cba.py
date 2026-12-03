@@ -36,17 +36,14 @@ def _trade_check_rows(raw_rows: Any) -> list[dict[str, Any]]:
         for side_key in ("team_a", "team_b"):
             side_data = raw_rows.get(side_key)
             if isinstance(side_data, dict):
-                rows.append({
-                    "side": side_key,
-                    "team": side_data.get("team", ""),
-                    "payroll": side_data.get("payroll"),
-                    "outgoing": side_data.get("out") if "out" in side_data else side_data.get("outgoing"),
-                    "allowed_incoming": side_data.get("allowed_in") if "allowed_in" in side_data else side_data.get("allowed_incoming"),
-                    "match_rule": side_data.get("match_rule"),
-                    "outgoing_needed": side_data.get("outgoing_needed"),
-                    "legal": legal_val,
-                    "issues": issues_val,
-                })
+                row = {k: v for k, v in side_data.items() if k not in ("out", "allowed_in")}
+                row["side"] = side_key
+                row["team"] = side_data.get("team", "")
+                row["outgoing"] = side_data.get("out") if "out" in side_data else side_data.get("outgoing")
+                row["allowed_incoming"] = side_data.get("allowed_in") if "allowed_in" in side_data else side_data.get("allowed_incoming")
+                row["legal"] = legal_val
+                row["issues"] = issues_val
+                rows.append(row)
     elif isinstance(raw_rows, list):
         rows = [r for r in raw_rows if isinstance(r, dict)]
     return rows
@@ -104,6 +101,7 @@ def register() -> dict[str, Any]:
         get_contract_value as _orig_get_contract_value,
         get_salary_history as _orig_get_salary_history,
         get_draft_capital as _orig_get_draft_capital,
+        get_pick_value as _orig_get_pick_value,
         get_trade_check as _orig_get_trade_check,
         get_trade_legality as _orig_get_trade_legality,
         get_value_contracts as _orig_get_value_contracts,
@@ -139,11 +137,16 @@ def register() -> dict[str, Any]:
 
     @tool("get_cap_scenario", description=_orig_get_cap_scenario.description)
     def get_cap_scenario(team: str = "", signings: str = "",
-                         in_players: str = "", out_players: str = "",
-                         season: str | None = None) -> dict:
+                         in_players: str = "", trade_out_players: str = "",
+                         waive_players: str = "", season: str | None = None,
+                         stretch: bool = False, waiver_date: str = "",
+                         out_players: str = "", evaluation_date: str = "") -> dict:
         res = call_sync(_orig_get_cap_scenario, "get_cap_scenario", {
             "team": team, "signings": signings, "in_players": in_players,
-            "out_players": out_players, "season": season,
+            "trade_out_players": trade_out_players,
+            "waive_players": waive_players, "season": season,
+            "stretch": stretch, "waiver_date": waiver_date,
+            "out_players": out_players, "evaluation_date": evaluation_date,
         })
         default_cols = ["step", "kind", "detail", "delta", "payroll"]
         rows = [r for r in res.get("rows") or [] if isinstance(r, dict)] if res.get("ok") else []
@@ -162,14 +165,19 @@ def register() -> dict[str, Any]:
         return finish_dict_list(res, "get_contract_value", ["player", "team", "salary", "salary_hat", "residual", "gp"])
 
     @tool("get_trade_check", description=_orig_get_trade_check.description)
-    def get_trade_check(team_a: str = "", players_a: str = "", team_b: str = "", players_b: str = "", season: str | None = None) -> dict:
+    def get_trade_check(team_a: str = "", players_a: str = "", team_b: str = "", players_b: str = "", season: str | None = None, evaluation_date: str = "") -> dict:
         res = call_sync(_orig_get_trade_check, "get_trade_check", {
-            "team_a": team_a, "players_a": players_a, "team_b": team_b, "players_b": players_b, "season": season,
+            "team_a": team_a, "players_a": players_a, "team_b": team_b, "players_b": players_b, "season": season, "evaluation_date": evaluation_date,
         })
-        default_cols = ["side", "team", "payroll", "outgoing", "allowed_incoming", "match_rule", "outgoing_needed", "legal", "issues"]
-        rows = _trade_check_rows(res.get("rows")) if res.get("ok") else []
+        default_cols = ["side", "team", "payroll", "outgoing", "allowed_incoming", "match_rule", "outgoing_needed", "hard_cap", "legal", "issues"]
+        raw_rows = res.get("rows")
+        rows = _trade_check_rows(raw_rows) if res.get("ok") else []
         res["rows"] = rows
         res["columns"] = list(rows[0].keys()) if rows else default_cols
+        if isinstance(raw_rows, dict):
+            for key in ("legal", "issues", "checks", "salary_date"):
+                if key in raw_rows:
+                    res[key] = raw_rows[key]
         res["ok"] = bool(res.get("ok", False))
         if not res["ok"]:
             enrich_error("get_trade_check", res)
@@ -178,10 +186,14 @@ def register() -> dict[str, Any]:
     @tool("get_trade_legality", description=_orig_get_trade_legality.description)
     def get_trade_legality(legs: str = "", sign_and_trade: str = "",
                            cash: str = "", tpe: str = "",
-                           season: str | None = None) -> dict:
+                           player_trade_terms: str = "", cash_ledger: str = "",
+                           season: str | None = None,
+                           evaluation_date: str = "") -> dict:
         res = call_sync(_orig_get_trade_legality, "get_trade_legality", {
             "legs": legs, "sign_and_trade": sign_and_trade,
-            "cash": cash, "tpe": tpe, "season": season,
+            "cash": cash, "tpe": tpe,
+            "player_trade_terms": player_trade_terms, "cash_ledger": cash_ledger,
+            "evaluation_date": evaluation_date, "season": season,
         })
         default_cols = ["team", "payroll_before", "payroll_after", "outgoing",
                         "incoming", "allowed_incoming", "match_rule",
@@ -195,9 +207,9 @@ def register() -> dict[str, Any]:
         return sanitize_for_wire(res)
 
     @tool("get_trade_partners", description=_orig_get_trade_partners.description)
-    def get_trade_partners(player: str = "", season: str | None = None, teams: str = "", max_packages: int = 3) -> dict:
+    def get_trade_partners(player: str = "", season: str | None = None, teams: str = "", max_packages: int = 3, evaluation_date: str = "") -> dict:
         res = call_sync(_orig_get_trade_partners, "get_trade_partners", {
-            "player": player, "season": season, "teams": teams, "max_packages": max_packages,
+            "player": player, "season": season, "teams": teams, "max_packages": max_packages, "evaluation_date": evaluation_date,
         })
         default_cols = ["team", "players", "package_salary", "incoming", "match_rule", "over_apron1", "over_apron2", "legal"]
         rows = list(res.get("rows") or []) if res.get("ok") else []
@@ -231,6 +243,25 @@ def register() -> dict[str, Any]:
             "years_ahead": years_ahead,
         })
         return finish_dict_list(res, "get_draft_capital", ["draft_year", "round", "orig_team", "status", "held_by", "direction", "est_slot", "est_value_m"])
+
+    @tool("get_pick_value", description=_orig_get_pick_value.description)
+    def get_pick_value(side_a: str = "", side_b: str = "") -> dict:
+        res = call_sync(_orig_get_pick_value, "get_pick_value", {
+            "side_a": side_a, "side_b": side_b,
+        })
+        rows = []
+        if isinstance(res, dict) and res.get("ok"):
+            for side_key in ("side_a", "side_b"):
+                side = res.get(side_key)
+                if isinstance(side, dict):
+                    for pick in side.get("per_pick", []):
+                        rows.append({"side": side_key, **pick})
+        res["rows"] = rows
+        res["columns"] = list(rows[0].keys()) if rows else ["side", "slot", "round", "value_index", "est_value_m"]
+        res["ok"] = bool(res.get("ok", False))
+        if not res["ok"]:
+            enrich_error("get_pick_value", res)
+        return sanitize_for_wire(res)
 
 
     @tool("get_value_contracts", description=_orig_get_value_contracts.description)
@@ -318,6 +349,7 @@ def register() -> dict[str, Any]:
         "get_cap_table": get_cap_table,
         "get_contract_value": get_contract_value,
         "get_draft_capital": get_draft_capital,
+        "get_pick_value": get_pick_value,
         "get_trade_check": get_trade_check,
         "get_trade_legality": get_trade_legality,
         "get_trade_partners": get_trade_partners,

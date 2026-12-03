@@ -1,8 +1,10 @@
+import math
 import sys
 from typing import Any
 
 from langchain_core.tools import tool
 from ...lineup_variants import SeasonType, validate_variants
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -17,7 +19,7 @@ def _hist_on_off_rows(pid: int, tid: int, season: str) -> list[dict[str, Any]]:
     except Exception:
         return []
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_possessions" not in tables:
             return []
         rows = con.execute(
@@ -82,7 +84,7 @@ def _hist_on_off_rows(pid: int, tid: int, season: str) -> list[dict[str, Any]]:
     return out
 
 
-@tool(description="On and off splits for one player on one team. Possession level.")
+@tool(description="Single-player on/off-court splits for one team, possession level: the team's OFF/DEF/NET rating per 100 possessions with the player on the floor versus off, the on-minus-off gap, and the possession count in each bucket.\n\nREACH FOR THIS for 'how does the team do when X sits', 'does the team fall apart without X', 'net rating with X on vs off', 'on-minus-off gap' asks — it returns the answer-shaped split directly. For a 2-5 player combination split use get_lineup_on_off; for a named two-player 2x2 use get_wowy or get_on_off_leaders; for game-level record when a player SAT OUT entirely (missed games, not minutes) use get_availability_impact; for five-man unit ratings use get_lineup_stats.")
 def get_on_off(player_id: str | int, team_id: str | int, season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
     season = pkg.resolve_season(season)
@@ -234,7 +236,7 @@ def _wowy_split_frame(
             tid,
             season,
         ],
-    ).fetchdf()
+    ).fetch_arrow_table().to_pylist()
 
 
 def _wowy_result(
@@ -243,7 +245,10 @@ def _wowy_result(
     both_on = next((row for row in rows if row["split"] == "Both ON"), None)
     net_rating = both_on.get("net_rating") if both_on is not None else None
     net_text = f"{net_rating:+.1f}" if net_rating is not None else "N/A"
-    minutes = both_on["minutes"] if both_on else 0
+    raw_minutes = both_on["minutes"] if both_on else 0
+    minutes = (round(float(raw_minutes), 1)
+               if isinstance(raw_minutes, (int, float)) and math.isfinite(float(raw_minutes))
+               else 0)
     meta: dict[str, Any] = {"source": table, "season": season, "team": tabbr}
     if table != "silver_lineups":
         meta["minutes_note"] = "minutes are clock minutes from the warehouse lineup table"
@@ -274,7 +279,7 @@ def _wowy_team_abbreviation(con, season: str, shared_tid: object) -> str:
 
 
 @tool(
-    description="With-or-without-you (WOWY) 4-way lineup combination splits for two players.\n\nAccepts player_a and player_b by name or id, or comma-separated player_ids.\nComputes Both ON, A ON / B OFF, B ON / A OFF, and Both OFF with minutes,\noffensive rating, defensive rating, and net rating from warehouse lineups."
+    description="With-or-without-you (WOWY) 4-way lineup combination splits for two players.\n\nAccepts player_a and player_b by name or id, or comma-separated player_ids.\nComputes Both ON, A ON / B OFF, B ON / A OFF, and Both OFF with minutes,\noffensive rating, defensive rating, and net rating from warehouse lineup-combination rows.\nIts possession counts and net ratings are lineup-row aggregates that will NOT match a\nstint-derived split: when the ask wants possession counts or net points per 100 in the\nfour states, compute it from silver_stints via sql_exec instead of calling this tool."
 )
 def get_wowy(
     player_a: str = "",
@@ -308,9 +313,9 @@ def get_wowy(
                     "error": f"{raw_a} and {raw_b} never shared the court in {season}. WOWY needs teammates.",
                 }
             tabbr = str(shared_tid) if tid else _wowy_team_abbreviation(con, season, shared_tid)
-            frame = _wowy_split_frame(con, table, extra, season, shared_tid, pid_a, pid_b, raw_a, raw_b)
-            if len(frame) > 0:
-                return _wowy_result(frame.to_dict(orient="records"), table, season, tabbr, raw_a, raw_b)
+            rows = _wowy_split_frame(con, table, extra, season, shared_tid, pid_a, pid_b, raw_a, raw_b)
+            if len(rows) > 0:
+                return _wowy_result(rows, table, season, tabbr, raw_a, raw_b)
         except Exception:
             pass
         finally:

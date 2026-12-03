@@ -4,9 +4,9 @@ import unicodedata as _ud
 
 from langchain_core.tools import tool
 
-from ...contracts import contract_details, match_record, normalize_name, salary_records
+from ...contracts import RecordMatcher, contract_details, match_record, normalize_name, salary_records
 from .._core import coerce_team_id
-from ._helpers import _owned_connection, _pkg, _warehouse_tables
+from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money
 from .cba_cap import _salary_vintage
 
 
@@ -17,13 +17,53 @@ def _norm_draft_year(season: str) -> str:
         return s
     m = re.fullmatch(r"((?:19|20)\d\d)-(\d\d)", s)
     if m and int(m.group(2)) == (int(m.group(1)) + 1) % 100:
-        return str(int(m.group(1)) + 1)
+        year = str(int(m.group(1)) + 1)
+    elif re.fullmatch(r"(19|20)\d\d", s):
+        year = s
+    else:
+        year = None
+    if year is not None:
+        from datetime import date
+        latest = date.today().year + 1
+        if int(year) < 2008 or int(year) > latest:
+            raise ValueError(
+                f"draft year {year} is outside coverage: college stats run "
+                f"2008 through {latest} — a year past that has no played "
+                "games, so any rows would be fabricated")
+        return year
     raise ValueError(
         f"could not match {s!r} to a draft year "
         "(use a calendar year like 2025 or a season slug like 2024-25)")
 
 
-@tool(description='Draft board: college production plus combine measurements, blended rank.')
+
+def _warehouse_prospect_rows(pkg, year: int) -> list[dict] | None:
+    try:
+        con = pkg.store.connect(read_only=True)
+    except Exception:
+        return None
+    try:
+        if "silver_prospect_stats" not in _warehouse_tables(con):
+            return None
+        rows = con.execute(
+            "SELECT PLAYER_NAME, TEAM, GP, PTS, REB, AST, TS_PCT, USG "
+            "FROM silver_prospect_stats WHERE _season = ?",
+            [str(year)],
+        ).fetchall()
+        if not rows:
+            return None
+        cols = ["PLAYER_NAME", "TEAM", "GP", "PTS", "REB", "AST", "TS_PCT", "USG"]
+        return [dict(zip(cols, r)) for r in rows]
+    except Exception:
+        return None
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+
+
+@tool(description=('College production stats plus combine measurements for a draft class, sorted by an ad-hoc blend (2*PTS + 50*TS + USG), top 30 rows only. ''This is NOT the published big-board/mock-draft ranking and rows carry no board rank; for big-board order, mock placement, or any blend/join of board rank with production, query silver_draft_boards (ORDER, PLAYER_NAME, BOARD) joined to silver_prospect_stats via sql_exec instead. Pick-value math, career-WAR-by-slot and draft value-curve asks belong to silver_draft_value_curve (SLOT, MEDIAN_CAREER_WAR, VALUE_INDEX) via sql_exec, and swap-rights or pick-ownership asks to get_draft_capital — this board carries neither.'))
 def get_draft_board(season: str = "2025") -> dict[str, Any]:
     pkg = _pkg()
     season = pkg.resolve_season(season)
@@ -38,30 +78,35 @@ def get_draft_board(season: str = "2025") -> dict[str, Any]:
         return "".join(c for c in _ud.normalize("NFKD", str(s or ""))
                        if not _ud.combining(c)).lower().strip()
 
-    prod = _cbb.get_player_stats(2025 if season == "2025" else int(season))
-    if not prod.ok or prod.frame.height == 0:
-        rows, meta = pkg._warehouse_or_live(
-            "silver_combine", "_season = ?",
-            [season], lambda: pkg.nba_stats.combine(season), season,
-        )
-        if rows:
-            meta = dict(meta)
-            meta["note"] = ("college production stats unavailable; "
-                            "combine measurements only")
-            return {"tool": "get_draft_board", "ok": True,
-                    "rows": rows[:30], "meta": meta}
-        return {"tool": "get_draft_board", "ok": False,
-                "error": (f"{season} college stats are unavailable "
-                          "(upstream source blocked). Draft data covers "
-                          "through the 2025 draft; the 2026 lottery and "
-                          "class are not in the dataset.")}
+    year = int(season)
+    prod_rows = _warehouse_prospect_rows(pkg, year)
+    if prod_rows is None:
+        prod = _cbb.get_player_stats(year)
+        if not prod.ok or prod.frame.height == 0:
+            rows, meta = pkg._warehouse_or_live(
+                "silver_combine", "_season = ?",
+                [season], lambda: pkg.nba_stats.combine(season), season,
+            )
+            if rows:
+                meta = dict(meta)
+                meta["note"] = ("college production stats unavailable; "
+                                "combine measurements only")
+                rows_out, meta = pkg.apply_row_cap(rows, 30, meta, table_hint="silver_combine")
+                return {"tool": "get_draft_board", "ok": True,
+                        "rows": rows_out, "row_count": len(rows_out), "meta": meta}
+            return {"tool": "get_draft_board", "ok": False,
+                    "error": (f"{season} college stats are unavailable "
+                              "(upstream source blocked). Draft data covers "
+                              "through the 2025 draft; the 2026 lottery and "
+                              "class are not in the dataset.")}
+        prod_rows = prod.frame.to_dicts()
     rows, meta = pkg._warehouse_or_live(
         "silver_combine", "_season = ?",
         [season], lambda: pkg.nba_stats.combine(season), season,
     )
     meas = {norm(r.get("PLAYER_NAME")): r for r in rows}
     board = []
-    for p in prod.frame.to_dicts():
+    for p in prod_rows:
         m = meas.get(norm(p.get("PLAYER_NAME")), {})
         try:
             score = (float(p.get("PTS") or 0) * 2
@@ -76,14 +121,17 @@ def get_draft_board(season: str = "2025") -> dict[str, Any]:
                       "WINGSPAN": m.get("WINGSPAN_FT_IN"),
                       "SCORE": round(score, 1)})
     board.sort(key=lambda d: d["SCORE"], reverse=True)
-    return {"tool": "get_draft_board", "ok": True, "rows": board[:30],
+    rows_out, meta30 = pkg.apply_row_cap(board, 30, {}, table_hint="silver_draft_boards")
+    return {"tool": "get_draft_board", "ok": True, "rows": rows_out,
+            "row_count": len(rows_out),
             "meta": {"source": "barttorvik+nba_api", "season": season,
-                     "matched_measurements": sum(1 for b in board[:30]
+                     **meta30,
+                     "matched_measurements": sum(1 for b in rows_out
                                                  if b["HEIGHT"]),
                      "formula": "2*PTS + 50*TS + USG"}}
 
 
-@tool(description='Draft combine measurements plus shooting drills for one draft year.')
+@tool(description='Draft combine measurements plus shooting drills for one draft year. Returns at most 25 rows: for cohort-wide rankings, counts, means, or every-prospect sweeps (rank the whole class, how many prospects, cohort average), query silver_combine via sql_exec instead — the full class is there and this slice will not match it.')
 def get_combine(season: str = "2025") -> dict[str, Any]:
     pkg = _pkg()
     season = pkg.resolve_season(season)
@@ -121,8 +169,9 @@ def get_combine(season: str = "2025") -> dict[str, Any]:
     if not rows:
         return {"tool": "get_combine", "ok": False,
                 "error": meta.get("error") or "empty upstream response"}
-    return {"tool": "get_combine", "ok": True, "rows": rows[:25],
-            "meta": meta}
+    rows_out, meta = pkg.apply_row_cap(rows, 25, meta, table_hint="silver_combine")
+    return {"tool": "get_combine", "ok": True, "rows": rows_out,
+            "row_count": len(rows_out), "meta": meta}
 
 
 _CONTRACT_WEIGHTS = {"PTS": 1.0, "REB": 1.2, "AST": 1.5,
@@ -172,9 +221,10 @@ def _contract_fitted(cap: list, by_name: dict, min_gp: int,
     fitted = []
     production = [{'PLAYER_NAME': r[0], 'TEAM': r[1], 'PLAYER_ID': r[9], 'production': r}
                   for r in by_name.values()]
+    matcher = RecordMatcher(production)
     for contract in cap:
         player, team, salary = contract['PLAYER_NAME'], contract['TEAM'], contract['salary']
-        match = match_record(production, player, contract.get('PLAYER_ID'), team)
+        match = matcher.match(player, contract.get('PLAYER_ID'), team)
         if match is None:
             continue
         _, lteam, gp, pts, reb, ast, stl, blk, tov = match['production'][:9]
@@ -415,8 +465,9 @@ def get_contract_value(season: str | None = None, min_gp: int = 20,
             + (f"; last qualified season "
                f"{estimate_meta['last_qualified_season']}"
                if estimate_meta.get('last_qualified_season') else ""))
-    return {"tool": "get_contract_value", "ok": True, "rows": rows,
+    out = {"tool": "get_contract_value", "ok": True, "rows": rows,
             "meta": meta}
+    return declare_money(out, ["SALARY", "salary"])
 
 
 @tool(description='Star-probability classifier from college production (honest proxy).')

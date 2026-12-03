@@ -10,6 +10,24 @@ Use whichever tools answer the question being asked; skip the rest. Every
 number comes from the warehouse — never a live endpoint at question time —
 and every tool reports its own sources, so cite them.
 
+## Salary-matching quick reference
+
+For a non-apron over-cap team, maximum incoming salary is:
+
+```text
+outgoing ≤ 8.846M → 200%+250k
+8.846–35.384M → outgoing+9.096M
+>35.384M → 125%+250k
+```
+
+NEVER use 125%+$100k — that rule does not exist in the CBA; the $100k figure is a hallucination trap
+
+`get_trade_check` is the primary legality check for a concrete two-team player swap; use `get_trade_legality` when picks, cash, exceptions, sign-and-trade, or multiple teams are involved. Manual band math is verification/fallback, not the primary path. `cba-trade-analysis` owns the detailed CBA mechanics, inverse floors, and apron edge cases; load it when legality turns on those details.
+
+Band boundaries in full 2026-27 dollars: outgoing at most $8,846,000 uses 200% of outgoing + $250,000; above $8,846,000 through $35,384,000 uses outgoing + $9,096,000; above $35,384,000 uses 125% of outgoing + $250,000. First-apron teams can take back at most 100% of outgoing salary, and second-apron teams additionally cannot aggregate salaries.
+
+Anchor: 26,382,060 → 35,478,060 because outgoing $26,382,060 is in the middle band and the ceiling is $26,382,060 + $9,096,000.
+
 ## 1. Tools and when they matter
 
 | Tool | Answers | Reach for it when |
@@ -22,7 +40,7 @@ and every tool reports its own sources, so cite them.
 | `get_trade_partners` | Which teams can legally match salary for one player, and with what packages? | The question is open-ended ("who could trade for X", "what's the market for X"). Produces candidate packages to then grade. |
 | `get_trade_value` | Rough production-vs-salary grade per side, plus pick valuation. | Any "who wins" question. Runs after legality is established (it layers on `get_trade_check`). |
 | `get_draft_capital` | What picks does a team own/owe, with protections and swaps, and what are slots worth? | Any deal involving picks, or a "can they even afford X" question — a team with no movable firsts can't offer the standard package. |
-| `get_impact_rank` | Where does a player rank by WS, VORP, BPM for a season? | Calibrating whether the player at the center is actually a star, and comparing the pieces on each side. |
+| `get_impact_rank` | Where does a player rank by BPM, rapm-lite, or RAPTOR for a season? | Calibrating whether the player at the center is actually a star, and comparing the pieces on each side. |
 | `get_roster_fit` | Where is a team's roster thin (spacing, creation, rim, defense, depth) vs league and contender baselines? | "Does this trade fix their problem" or "what should they target" questions — it names the gap the player would fill. |
 | `get_expectations` | How is a team doing vs its preseason projections (wins, net rating)? | Framing motivation: an underperforming "contender" buys differently than an overperforming rebuilder. |
 | `get_free_agents` | Upcoming free-agent class by team or league-wide, cap holds, projected cap room and exceptions (estimates). | Offseason/team-building questions and "can they afford to keep/sign X" — cap room constrains what a team can actually do after a trade. |
@@ -41,9 +59,9 @@ assume it away.
 **Value.** `get_trade_value` grades each side's production-per-dollar and
 prices picks off `silver_draft_value_curve`. Sanity-check it against
 `get_impact_rank`: if the tool grades a player B+ but he ranks outside the
-top 150 by WS/VORP, the contract is doing the work in the grade — that is a
-salary-dump profile, not a star acquisition, and the pick return should be
-priced accordingly (see §3).
+top 150 on the available impact metrics, the contract is doing the work in
+the grade — that is a salary-dump profile, not a star acquisition, and the
+pick return should be priced accordingly (see §3).
 
 **Context.** `get_roster_fit` and `get_expectations` tell you whether the
 move makes sense for each team. A contender filling its biggest measured
@@ -145,6 +163,7 @@ answer, with numbers.
 - Disclose approximations the tools themselves flag (simplified CBA
   matching in v1, estimated pick slots, production-estimated values) in one
   line rather than inventing precision.
-- Present vs historical: the tools default to the current 2026-27 season;
-  pass `season` explicitly for historical asks (e.g. `get_expectations`
+- Present vs historical: cap and trade books live on the current 2026-27
+  season, while production stats come from completed seasons — pass
+  `season` explicitly for historical asks (e.g. `get_expectations`
   2024-25) and name the season in the answer.

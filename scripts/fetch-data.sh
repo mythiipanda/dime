@@ -9,9 +9,15 @@ mkdir -p backend/data
 base="https://huggingface.co/datasets/${DATASET}/resolve/${REVISION}"
 hf_curl() {
   if [ -n "${HF_TOKEN:-}" ]; then
-    curl -fL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" "$@"
+    curl -fL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" "$@" || {
+      echo "fetch-data: download failed (401/403). Beta access is invite-only — use the Hugging Face read token issued with your invite. If yours is missing or expired, request a new one from the project maintainer." >&2
+      exit 1
+    }
   else
-    curl -fL --retry 3 "$@"
+    curl -fL --retry 3 "$@" || {
+      echo "fetch-data: download failed. ${DATASET} is private and beta access is invite-only — export HF_TOKEN with the read token issued with your invite (see README Quickstart)." >&2
+      exit 1
+    }
   fi
 }
 hf_curl -o "$TMP/warehouse.duckdb.sha256" "${base}/warehouse.duckdb.sha256"
@@ -35,6 +41,16 @@ if [ "$actual" != "$expected" ]; then
     exit 1
   fi
   mv "$TMP/warehouse.duckdb" backend/data/warehouse.duckdb
+fi
+runtime="backend/data/warehouse-runtime.duckdb"
+runtime_actual=""
+if [ -f "$runtime" ]; then
+  runtime_actual="$(sha256sum "$runtime" | awk '{print $1}')"
+fi
+if [ "$runtime_actual" != "$expected" ]; then
+  cp backend/data/warehouse.duckdb "$TMP/warehouse-runtime.duckdb"
+  mv "$TMP/warehouse-runtime.duckdb" "$runtime"
+  echo "fetch-data: warehouse-runtime.duckdb synced to canonical ($expected)"
 fi
 ls -la backend/data/warehouse.duckdb
 echo "fetch-data: warehouse ready at backend/data/warehouse.duckdb ($expected)"

@@ -25,10 +25,12 @@ permissions:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       backend: ${{ steps.f.outputs.backend }}
       frontend: ${{ steps.f.outputs.frontend }}
       analyst: ${{ steps.f.outputs.analyst }}
+      container: ${{ steps.f.outputs.container }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -47,10 +49,29 @@ jobs:
               - 'backend/analyst/**'
               - '.github/workflows/build-backend.yml'
               - '.github/actions/**'
+            container:
+              - 'backend/Dockerfile'
+              - 'backend/.dockerignore'
+              - 'backend/analyst/package.json'
+              - 'backend/analyst/package-lock.json'
+              - 'backend/analyst/tsconfig.json'
+              - 'backend/analyst/gen-manifest.mjs'
+              - 'backend/analyst/*.py'
+              - 'backend/analyst/*.ts'
+              - 'backend/analyst/tools/**'
+              - 'backend/analyst/skills/**'
+              - 'backend/analyst/http-assets/**'
+              - '.github/workflows/build-backend.yml'
+              - '.github/actions/**'
   test:
     if: github.event_name != 'pull_request' || needs.changes.outputs.backend == 'true'
     needs: [changes]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -69,20 +90,37 @@ jobs:
       - uses: ./.github/actions/fetch-warehouse
         with:
           hf_token: ${{ secrets.HF_TOKEN }}
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
       - name: Install backend dependencies
-        run: pip install -r backend/requirements.txt pytest pytest-xdist
+        run: uv pip install --system -r backend/requirements.txt pytest pytest-xdist hypothesis -q
       - name: Run backend test suite
-        run: python -m pytest backend/tests -q -m "not canonical_warehouse" -n 4
+        run: |
+          files=$(for f in backend/tests/test_*.py; do
+            h=$(printf '%s' "$f" | cksum | awk '{print $1}')
+            if [ $((h % 3)) -eq ${{ matrix.shard }} ]; then printf '%s ' "$f"; fi
+          done)
+          echo "shard ${{ matrix.shard }}: $(echo $files | wc -w) files"
+          python -m pytest $files -q -m "not canonical_warehouse" -n 4
   frontend:
     if: github.event_name != 'pull_request' || needs.changes.outputs.frontend == 'true'
     needs: [changes]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
+      - name: Cache bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
+          restore-keys: ${{ runner.os }}-bun-
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
         working-directory: frontend
@@ -96,6 +134,7 @@ jobs:
     if: github.event_name != 'pull_request' || needs.changes.outputs.analyst == 'true'
     needs: [changes]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -107,15 +146,36 @@ jobs:
         with:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
+      - name: Cache bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
+          restore-keys: ${{ runner.os }}-bun-
       - name: Install backend and analyst dependencies
-        run: pip install -r backend/requirements.txt & (cd backend/analyst && bun install --frozen-lockfile) & wait
+        run: uv pip install --system -r backend/requirements.txt -q & (cd backend/analyst && bun install --frozen-lockfile) & wait
       - name: Run the analyst suites
         run: npm test
         working-directory: backend/analyst
+  container-smoke:
+    if: github.event_name == 'pull_request' && needs.changes.outputs.container == 'true'
+    needs: [changes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the analyst packaging stage without publishing
+        run: docker build --target analyst-deps --progress=plain -t dime-backend-analyst-smoke:${{ github.sha }} .
+        working-directory: backend
   build:
     if: github.event_name != 'pull_request'
     needs: [changes, test, frontend, analyst]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-warehouse

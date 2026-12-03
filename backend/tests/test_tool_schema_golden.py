@@ -91,3 +91,19 @@ def test_golden_catalogue_names_match_typescript_list():
 
 def test_snapshot_is_byte_deterministic():
     assert _serialize(_snapshot()) == _serialize(_snapshot())
+
+
+def test_manifest_carries_no_tool_descriptions():
+    manifest = json.loads(
+        TS_SOURCE.with_name("tools").joinpath("manifest.json").read_text(encoding="utf-8"))
+    offenders = [t["name"] for t in manifest["tools"] if "description" in t]
+    assert not offenders, (
+        "tool descriptions live in the python decorators only — the manifest "
+        f"override silently shadowed them; strip description keys from: {offenders}")
+
+
+def test_catalogue_descriptions_come_from_decorators():
+    from analyst import python_tools
+    catalogue = python_tools.catalogue()
+    empty = [name for name, tool in catalogue.items() if not (tool.description or "").strip()]
+    assert not empty, f"tools missing decorator descriptions: {empty}"

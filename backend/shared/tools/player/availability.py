@@ -2,6 +2,7 @@ import sys
 from typing import Any
 
 from langchain_core.tools import tool
+from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -11,22 +12,6 @@ def _pkg():
 def _season_year(pkg, season: str) -> int:
     from ..zone import season_year
     return season_year(season)
-
-
-def _minutes_to_float(value: Any) -> float:
-    if isinstance(value, (int, float)):
-        return float(value)
-    text = str(value or "").strip()
-    if ":" in text:
-        mm, _, ss = text.partition(":")
-        try:
-            return float(mm) + float(ss) / 60.0
-        except ValueError:
-            return 0.0
-    try:
-        return float(text)
-    except ValueError:
-        return 0.0
 
 
 _TEAM_GAMES_CTE = """
@@ -77,6 +62,62 @@ def _split_rows(con, pid: int, tricode: str, year: int) -> list[dict[str, Any]]:
     out = []
     for split, games, wins, losses, margin in rows:
         out.append({
+            "split": split,
+            "games": int(games),
+            "wins": int(wins),
+            "losses": int(losses),
+            "win_pct": round(wins / games, 3) if games else None,
+            "avg_margin": margin,
+        })
+    return out
+
+
+def _split_rows_batch(con, pairs: list[tuple[int, str]], year: int) -> dict[tuple[int, str], list[dict[str, Any]]]:
+    if not pairs:
+        return {}
+    season_slug = f"{year - 1}-{str(year)[-2:]}"
+    values = ", ".join(["(?, ?)"] * len(pairs))
+    params: list[Any] = []
+    for pid, tricode in pairs:
+        params.extend([pid, tricode])
+    rows = con.execute(
+        f"""
+        WITH qualifying(player_id, tricode) AS (
+            SELECT * FROM (VALUES {values})
+        ),
+        played AS (
+            SELECT DISTINCT b.PLAYER_ID, b.GAME_ID
+            FROM silver_boxscores b
+            JOIN qualifying q ON q.player_id = b.PLAYER_ID
+            WHERE b._season = ?
+        ),
+        team_games AS (
+            SELECT q.player_id, g.game_id, g.wl, g.pts - o.pts AS margin
+            FROM qualifying q
+            JOIN silver_hist_gamelogs g
+              ON g.season = ?
+             AND g.season_type = 'regular-season'
+             AND g.team_abbreviation = q.tricode
+            JOIN silver_hist_gamelogs o
+              ON o.game_id = g.game_id AND o.team_abbreviation <> g.team_abbreviation
+        )
+        SELECT t.player_id,
+               CASE WHEN p.GAME_ID IS NULL THEN 'missed' ELSE 'played' END AS split,
+               COUNT(*) AS games,
+               SUM(CASE WHEN t.wl = 'W' THEN 1 ELSE 0 END) AS wins,
+               SUM(CASE WHEN t.wl = 'L' THEN 1 ELSE 0 END) AS losses,
+               ROUND(AVG(t.margin), 1) AS avg_margin
+        FROM team_games t LEFT JOIN played p
+          ON p.PLAYER_ID = t.player_id AND p.GAME_ID = t.game_id
+        GROUP BY 1, 2 ORDER BY 1, 2 DESC
+        """,
+        params + [season_slug, year],
+    ).fetchall()
+    out: dict[tuple[int, str], list[dict[str, Any]]] = {}
+    tricode_by_pid = {pid: tricode for pid, tricode in pairs}
+    for pid, split, games, wins, losses, margin in rows:
+        key = (int(pid), tricode_by_pid.get(int(pid), ""))
+        out.setdefault(key, []).append({
             "split": split,
             "games": int(games),
             "wins": int(wins),
@@ -169,9 +210,10 @@ def _ranking_rows(con, year: int, min_minutes: float, min_missed: int, limit: in
         "FROM silver_boxscores WHERE _season = ?",
         [season_slug],
     ).fetchall()}
+    split_rows = _split_rows_batch(con, [(pid, e["tricode"]) for pid, e in qualifying], year)
     rows: list[dict[str, Any]] = []
     for pid, e in qualifying:
-        split = _split_rows(con, pid, e["tricode"], year)
+        split = split_rows.get((pid, e["tricode"]), [])
         played = next((s for s in split if s["split"] == "played"), None)
         missed = next((s for s in split if s["split"] == "missed"), None)
         if not played or not missed:
@@ -197,7 +239,9 @@ def _ranking_rows(con, year: int, min_minutes: float, min_missed: int, limit: in
     "player's own per-game scoring/FGA/plus-minus by the teammate's presence; or leave "
     "player empty for a league-wide ranking of high-minute one-team players by win-rate "
     "drop when sitting (min_minutes/min_missed qualifiers). Warehouse coverage: "
-    "2015-16 onward, regular season."
+    "2015-16 onward, regular season. Possession-level net rating with the player "
+    "on vs off the floor is a different question — use get_on_off (one player) "
+    "or get_on_off_leaders (boards and pairs)."
 )
 def get_availability_impact(player: str = "", season: str | None = None,
                             teammate: str = "", min_minutes: float = 28.0,
@@ -223,7 +267,7 @@ def get_availability_impact(player: str = "", season: str | None = None,
         return {"tool": "get_availability_impact", "ok": False,
                 "error": f"warehouse unavailable: {exc}"[:240]}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         missing = [t for t in ("silver_boxscores", "silver_hist_gamelogs") if t not in tables]
         if missing:
             return {"tool": "get_availability_impact", "ok": False,

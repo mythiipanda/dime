@@ -20,6 +20,7 @@ export default function PinButton({ artifact }: { artifact: DimeArtifact }) {
       saveBoard(pinArtifact(board, artifact));
       setPinned(board.title);
       setFailed(false);
+      setBoards(listBoards());
     } catch {
       setFailed(true);
     }
@@ -40,15 +41,15 @@ export default function PinButton({ artifact }: { artifact: DimeArtifact }) {
     <PopoverContent align="end" aria-label="Pin artifact to a board" className="w-72 bg-surface text-ink">
       <PopoverTitle>Pin to board</PopoverTitle>
       <PopoverDescription>The artifact is stored with its provenance on a local board.</PopoverDescription>
-      {pinned ? <p role="status" className="mt-3 flex items-center gap-2 text-xs text-ink-2"><Check size={13} aria-hidden="true" />Pinned to {pinned}.</p> : null}
-      {failed ? <p role="alert" className="mt-3 text-xs text-red">This board is full or could not be saved.</p> : null}
+      {pinned ? <p role="status" className="mt-3 flex items-center gap-2 text-meta text-ink-2"><Check size={13} aria-hidden="true" />Pinned to {pinned}.</p> : null}
+      {failed ? <p role="alert" className="mt-3 text-meta text-red">This board is full or could not be saved.</p> : null}
       <div className="mt-3 max-h-48 space-y-1 overflow-auto">
-        {boards.length ? boards.map(board => <button key={board.id} type="button" onClick={() => pinTo(board)} className="w-full rounded-md px-2 py-2 text-left text-xs hover:bg-inset">
-          <span className="block truncate font-medium text-ink">{board.title}</span>
-          <span className="block text-[11px] text-ink-3">{board.season} · {board.pins?.length ?? 0} pinned</span>
-        </button>) : <p className="px-2 py-2 text-xs text-ink-3">No boards yet. Name one below to create it.</p>}
+        {boards.length ? boards.map(board => <button key={board.id} type="button" onClick={() => pinTo(board)} className="w-full rounded-md px-2 py-2 text-left text-meta hover:bg-inset">
+          <span className="block truncate font-bold text-ink">{board.title}</span>
+          <span className="block text-meta text-ink-3">{board.season} · {board.pins?.length ?? 0} pinned</span>
+        </button>) : <p className="px-2 py-2 text-meta text-ink-3">No boards yet. Name one below to create it.</p>}
       </div>
-      <div className="mt-3 flex gap-2 border-t border-line pt-3">
+      <div className="mt-3 flex gap-2 pt-3">
         <TextField aria-label="New board name" placeholder="New board name" value={title} maxLength={160} onChange={event => setTitle(event.target.value)} onKeyDown={event => { if (event.key === "Enter") createBoard(); }} />
         <Button size="sm" onClick={createBoard} disabled={!title.trim()}>Create</Button>
       </div>

@@ -6,6 +6,7 @@ from ...lineup_variants import DEFAULT_FILTER
 
 from .._core import IN_SEASON_MONTHS as _IN_SEASON_MONTHS, TTL_LEADERS, TTL_SCOREBOARD_PAST
 from ._helpers import _pkg
+from ._helpers import _warehouse_tables
 
 _DAY = 24 * 3600
 
@@ -23,6 +24,8 @@ FRESHNESS_RULES: dict[str, tuple[str, float | None]] = {
     "silver_leaders_blk": ("daily in season", 36 * 3600),
     "silver_leaders_dreb": ("daily in season", 36 * 3600),
     "silver_leaders_fg_pct": ("daily in season", 36 * 3600),
+    "silver_leaders_fta": ("daily in season", 36 * 3600),
+    "silver_leaders_ft_pct": ("daily in season", 36 * 3600),
     "silver_player_gamelogs": ("daily in season", 36 * 3600),
     "silver_player_season": ("static seed (bbref per-game)", None),
     "silver_zone_splits": ("static seed (bbref shooting)", None),
@@ -47,11 +50,20 @@ FRESHNESS_RULES: dict[str, tuple[str, float | None]] = {
     "silver_on_off": ("daily in season", 36 * 3600),
     "silver_lineups": ("daily in season", 36 * 3600),
     "silver_wowy": ("daily in season", 36 * 3600),
+    "silver_wowy_derived": ("daily in season", 36 * 3600),
+    "silver_on_off_derived": ("daily in season", 36 * 3600),
+    "silver_games_missed": ("daily in season", 36 * 3600),
     "silver_rosters": ("daily in season", 36 * 3600),
     "silver_salaries": ("weekly", 7 * _DAY),
     "silver_cap_players": ("weekly", 7 * _DAY),
     "silver_cap_room": ("weekly", 7 * _DAY),
     "silver_contracts": ("weekly", 7 * _DAY),
+    "silver_contract_overrides": ("static", None),
+    "silver_rookie_extensions": ("static seed (transactions + bbref salary streams)", None),
+    "silver_player_dimension": ("static", None),
+    "silver_coaches_history": ("weekly", 7 * _DAY),
+    "silver_officials": ("weekly", 7 * _DAY),
+    "silver_playtypes": ("weekly", 7 * _DAY),
     "silver_free_agents": ("weekly", 7 * _DAY),
     "silver_prospect_stats": ("weekly", 7 * _DAY),
     "silver_transactions": ("daily in season", 36 * 3600),
@@ -61,6 +73,8 @@ FRESHNESS_RULES: dict[str, tuple[str, float | None]] = {
     "silver_bbref_awards": ("seasonal", 400 * _DAY),
     "silver_playoff_gamelogs": ("seasonal", 400 * _DAY),
     "silver_draft_boards": ("seasonal", 400 * _DAY),
+    "silver_cap_history": ("static", None),
+    "silver_hist_salaries": ("static", None),
     "silver_hist_gamelogs": ("static", None),
     "silver_hist_draft": ("static", None),
     "silver_hist_hustle": ("static", None),
@@ -76,7 +90,12 @@ FRESHNESS_RULES: dict[str, tuple[str, float | None]] = {
     "silver_rapm_prior": ("static", None),
     "silver_impact": ("static", None),
     "silver_hist_pbp": ("static", None),
+    "silver_bbref_awards": ("static", None),
     "silver_bbref_gamelogs_2024_25": ("static", None),
+    "silver_playtypes": ("seasonal", 400 * _DAY),
+    "silver_player_dimension": ("seasonal", 400 * _DAY),
+    "silver_coaches_history": ("seasonal", 400 * _DAY),
+    "silver_officials": ("seasonal", 400 * _DAY),
 }
 
 
@@ -141,9 +160,8 @@ def _freshness_row(table: str, rows: int, last_fetch: object,
 def _warehouse_table_meta() -> list[tuple[str, int, str | None]]:
     con = _pkg().store.connect(read_only=True)
     try:
-        tables = sorted(
-            r[0] for r in con.execute("SHOW TABLES").fetchall()
-            if r[0].startswith("silver_"))
+        tables = sorted(t for t in _warehouse_tables(con)
+            if t.startswith("silver_"))
         if not tables:
             return []
         has_ts = {}

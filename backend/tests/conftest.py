@@ -1,4 +1,10 @@
+import os
+
 import pytest
+
+os.environ.setdefault("DIME_CONNECT_RETRIES", "2")
+os.environ.setdefault("DIME_CONNECT_BACKOFF_S", "0.02")
+os.environ.setdefault("DIME_LIVE_BACKOFF_S", "0.02")
 
 
 def pytest_configure(config):
@@ -6,6 +12,15 @@ def pytest_configure(config):
         "markers",
         "canonical_warehouse: pinned to the canonical warehouse build, "
         "not the published release pack that CI fetches")
+
+
+@pytest.fixture(autouse=True)
+def _fresh_season_cache():
+    from shared.tools import _core
+
+    _core.last_completed_season_cache_clear()
+    yield
+    _core.last_completed_season_cache_clear()
 
 
 @pytest.fixture(autouse=True)

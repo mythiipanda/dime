@@ -32,9 +32,9 @@ class SeasonReport(TypedDict):
 
 def _start_year(season: str) -> int:
     year, _, tail = str(season).partition("-")
-    if len(year) != 4 or not year.isdigit():
+    if len(year) != 4 or not (year.isascii() and year.isdigit()):
         raise ValueError(f"season must read YYYY-YY, got {season!r}")
-    if len(tail) != 2 or not tail.isdigit() or int(tail) != (int(year) + 1) % 100:
+    if len(tail) != 2 or not (tail.isascii() and tail.isdigit()) or int(tail) != (int(year) + 1) % 100:
         raise ValueError(f"season must span consecutive years, got {season!r}")
     return int(year)
 
@@ -96,10 +96,14 @@ def main(argv: list[str] | None = None) -> int:
         description="Backfill LeagueDashPlayerStats Advanced into "
                     f"{TABLE}. Seasons already in the table are skipped.")
     ap.add_argument("--first", default=FIRST_SEASON)
-    ap.add_argument("--last", default=LAST_SEASON)
+    ap.add_argument("--last", default=None)
     ap.add_argument("--delay", type=float, default=DELAY_S,
                     help="seconds between upstream calls")
     ns = ap.parse_args(argv)
+    if not ns.last:
+        from datetime import date
+        from shared.tools._core import completed_season_for_date
+        ns.last = completed_season_for_date(date.today()) or LAST_SEASON
 
     seasons = season_slugs(ns.first, ns.last)
     try:

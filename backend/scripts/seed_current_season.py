@@ -16,8 +16,7 @@ SDV = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download
 SRC_TGL = "sportsdataverse:nba_stats_team_game_logs"
 SRC_PGL = "sportsdataverse:nba_stats_player_game_logs"
 SRC_PSS = "sportsdataverse:nba_stats_player_season_stats"
-SRC_STANDINGS = "nba_api"
-LEADER_CATS = ["PTS", "REB", "AST", "STL", "BLK", "DREB"]
+LEADER_CATS = ["PTS", "REB", "AST", "STL", "BLK", "DREB", "FG_PCT", "FTA", "FT_PCT"]
 SRC_SHOTS = "sportsdataverse:nba_stats_shots"
 HISTORY_DIR = Path(__file__).resolve().parent.parent / "data" / "history"
 ONOFF_MIN_MINUTES = 300
@@ -54,8 +53,8 @@ WHERE season = ? AND season_type = 'regular-season'
 
 def end_year(season: str) -> int:
     year, _, tail = str(season).partition("-")
-    if len(year) != 4 or not year.isdigit() or len(tail) != 2 \
-            or not tail.isdigit() or int(tail) != (int(year) + 1) % 100:
+    if len(year) != 4 or not (year.isascii() and year.isdigit()) or len(tail) != 2 \
+            or not (tail.isascii() and tail.isdigit()) or int(tail) != (int(year) + 1) % 100:
         raise ValueError(f"season must read YYYY-YY, got {season!r}")
     return int(year) + 1
 
@@ -152,6 +151,46 @@ def build_team_games(season: str, dry_run: bool) -> int:
     return n
 
 
+def _true_shooting_pct() -> pl.Expr:
+    pts = pl.col("pts").cast(pl.Float64).sum()
+    fga = pl.col("fga").cast(pl.Float64).sum()
+    fta = pl.col("fta").cast(pl.Float64).sum()
+    denominator = 2 * (fga + 0.44 * fta)
+    value = pts / denominator
+    valid = (denominator > 0) & value.is_finite()
+    return (pl.when(valid).then(value).otherwise(None)
+            .round(3).cast(pl.Float64).alias("TS_PCT"))
+
+
+def _ensure_player_season_ts_pct_numeric() -> None:
+    con = store.connect(read_only=False)
+    try:
+        with store.write_guard():
+            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            if "silver_player_season" not in tables:
+                return
+            rows = con.execute(
+                "PRAGMA table_info(silver_player_season)").fetchall()
+            types = {str(r[1]).upper(): str(r[2]).upper() for r in rows}
+            dtype = types.get("TS_PCT")
+            if dtype in (None, "DOUBLE"):
+                return
+            if dtype != "VARCHAR":
+                raise TypeError(
+                    "silver_player_season.TS_PCT must be VARCHAR or DOUBLE "
+                    f"before repair, got {dtype}")
+            con.execute(
+                'ALTER TABLE silver_player_season ALTER COLUMN "TS_PCT" '
+                'TYPE DOUBLE USING CASE '
+                'WHEN "TS_PCT" IS NULL THEN NULL '
+                'WHEN lower(trim("TS_PCT")) IN '
+                "('nan', '-nan', '+nan', 'inf', '+inf', '-inf', "
+                "'infinity', '+infinity', '-infinity') THEN NULL "
+                'ELSE CAST("TS_PCT" AS DOUBLE) END')
+    finally:
+        con.close()
+
+
 def load_player_season(season: str, dry_run: bool) -> int:
     y = end_year(season)
     pss = pl.read_parquet(f"{SDV}/nba_stats_player_season_stats/"
@@ -178,6 +217,7 @@ def load_player_season(season: str, dry_run: bool) -> int:
             .alias("FG3_PCT"),
         (pl.col("ftm").sum() / pl.col("fta").sum()).round(3)
             .alias("FT_PCT"),
+        _true_shooting_pct(),
     ])
     out = pl.DataFrame({
         "PLAYER_ID": agg["player_id"],
@@ -189,10 +229,22 @@ def load_player_season(season: str, dry_run: bool) -> int:
         "MPG": agg["MPG"], "PPG": agg["PPG"], "RPG": agg["RPG"],
         "APG": agg["APG"], "SPG": agg["SPG"], "BPG": agg["BPG"],
         "FG_PCT": agg["FG_PCT"], "FG3_PCT": agg["FG3_PCT"],
-        "FT_PCT": agg["FT_PCT"],
+        "FT_PCT": agg["FT_PCT"], "TS_PCT": agg["TS_PCT"],
     }).sort("PPG", descending=True)
+    if not dry_run:
+        _ensure_player_season_ts_pct_numeric()
     return save("silver_player_season", out, SRC_PSS, season,
                 "league", dry_run)
+
+
+def with_team_tricode(frame: "pl.DataFrame") -> "pl.DataFrame":
+    from shared.tools._core import _STATIC_TEAMS
+    tricode_by_id = {team_id: abbr for abbr, _full, team_id in _STATIC_TEAMS}
+    return frame.with_columns(
+        pl.col("TeamID").map_elements(
+            lambda tid: tricode_by_id.get(int(tid)), return_dtype=pl.String
+        ).alias("team_tricode")
+    )
 
 
 def load_standings(season: str, dry_run: bool) -> int:
@@ -201,6 +253,7 @@ def load_standings(season: str, dry_run: bool) -> int:
     if not res.ok or res.frame.height == 0:
         print("standings fetch failed:", res.error)
         return 0
+    res.frame = with_team_tricode(res.frame)
     if dry_run:
         print(f"silver_standings: {res.frame.height} rows (dry-run)")
         return 0
@@ -241,31 +294,51 @@ def load_hist_shots(season: str, dry_run: bool) -> int:
     df = pl.read_csv(dest)
     if "season" not in df.columns:
         df = df.with_columns(pl.lit(y).alias("season"))
+    from scripts.seed_sportsdataverse import with_zone_labels
+    df = with_zone_labels(df)
+    from scripts.hist_shot_geometry import patch_zero_distances
+    df = patch_zero_distances(df)
     return save("silver_hist_shots", df, SRC_SHOTS, season,
                 f"season:{season}", dry_run)
 
 
-def load_lineups(season: str, dry_run: bool) -> int:
+def load_lineups(season: str, dry_run: bool, workers: int = 2) -> int:
+    from concurrent.futures import ThreadPoolExecutor
     from shared.sources import nba_stats
     try:
         from nba_api.stats.static import teams as _teams
         all_teams = [(t["id"], t["abbreviation"]) for t in _teams.get_teams()]
     except Exception:
         all_teams = []
-    total = 0
-    for tid, abbrev in all_teams:
-        res = nba_stats.lineups(tid, season)
-        if not res.ok or res.frame.height == 0:
-            print(f"lineups {abbrev}: fetch failed")
+
+    def fetch_team(tid, abbrev):
+        frames = []
+        for measure, kw in (("base", {}), ("advanced", {"measure_type_detailed": "Advanced"})):
             time.sleep(LIVE_SLEEP_S)
-            continue
-        if dry_run:
-            print(f"silver_lineups {abbrev}: {res.frame.height} rows (dry-run)")
-            continue
-        n = store.save_frame("silver_lineups", res, entity=f"team:{tid}")
-        print(f"silver_lineups {abbrev}: {n} rows")
-        total += n
-        time.sleep(LIVE_SLEEP_S)
+            try:
+                res = nba_stats.lineups(tid, season, **kw)
+            except Exception:
+                print(f"lineups {abbrev} {measure}: fetch failed")
+                continue
+            if not res.ok or res.frame.height == 0:
+                print(f"lineups {abbrev} {measure}: fetch failed")
+                continue
+            frames.append(res.frame.with_columns(pl.lit(measure).alias("MEASURE")))
+        return tid, abbrev, frames
+
+    total = 0
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        for tid, abbrev, frames in pool.map(lambda t: fetch_team(*t), all_teams):
+            if not frames:
+                continue
+            frame = pl.concat(frames, how="diagonal_relaxed")
+            if dry_run:
+                print(f"silver_lineups {abbrev}: {frame.height} rows (dry-run)")
+                continue
+            res = FetchResult(frame=frame, meta=FetchMeta(source=nba_stats.SOURCE, season=season))
+            n = store.save_frame("silver_lineups", res, entity=f"team:{tid}")
+            print(f"silver_lineups {abbrev}: {n} rows")
+            total += n
     return total
 
 
@@ -284,25 +357,30 @@ def load_on_off(season: str, dry_run: bool) -> int:
     finally:
         con.close()
     print(f"on/off pool: {len(players)} rotation players")
-    total = seeded = 0
-    for pid, name, tid in players:
-        if not tid:
-            continue
+
+    def fetch_player(pid, tid):
+        time.sleep(LIVE_SLEEP_S)
         try:
             res = pbpstats.on_off(int(pid), int(tid), season)
             ok = res is not None and res.ok and res.frame.height > 0
         except Exception:
             ok = False
-        if not ok:
-            print(f"on/off {name}: fetch failed")
-            time.sleep(LIVE_SLEEP_S)
-            continue
-        seeded += 1
-        if dry_run:
-            continue
-        total += store.save_frame("silver_on_off", res,
-                                  entity=f"player:{pid}")
-        time.sleep(LIVE_SLEEP_S)
+        return pid, res if ok else None
+
+    from concurrent.futures import ThreadPoolExecutor
+    total = seeded = 0
+    todo = [(int(pid), int(tid)) for pid, name, tid in players if tid]
+    names = {int(pid): name for pid, name, tid in players}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for pid, res in pool.map(lambda t: fetch_player(*t), todo):
+            if res is None:
+                print(f"on/off {names.get(pid, pid)}: fetch failed")
+                continue
+            seeded += 1
+            if dry_run:
+                continue
+            total += store.save_frame("silver_on_off", res,
+                                      entity=f"player:{pid}")
     print(f"silver_on_off: {total} rows across {seeded} players")
     return total
 

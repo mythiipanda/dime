@@ -159,19 +159,22 @@ def test_sql_exec_zero_rows_and_long_sql_and_recovery_hint(warehouse, monkeypatc
 
 def test_sql_exec_refusal_hints_steer_to_warehouse_schema(warehouse):
     res_describe = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": "DESCRIBE silver_standings"}))
-    assert res_describe["ok"] is False
-    assert "SELECT or WITH" in res_describe["recovery_hint"]
-    assert "warehouse_schema" in res_describe["recovery_hint"]
+    assert res_describe["ok"] is True
+    assert any(r.get("column_name") == "TEAM" for r in res_describe["rows"])
 
     res_show = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": "SHOW TABLES"}))
-    assert res_show["ok"] is False
-    assert "warehouse_schema" in res_show["recovery_hint"]
+    assert res_show["ok"] is True
+    assert any(str(r.get("table_name", "")).startswith("silver_") for r in res_show["rows"])
 
     res_info = asyncio.run(sql_exec_mod.sql_exec.ainvoke(
         {"sql": "SELECT table_name FROM information_schema.tables"}))
-    assert res_info["ok"] is False
-    assert "information_schema" in res_info["recovery_hint"]
-    assert "warehouse_schema" in res_info["recovery_hint"]
+    assert res_info["ok"] is True
+    assert any(str(r.get("table_name", "")).startswith("silver_") for r in res_info["rows"])
+
+    res_info_cols = asyncio.run(sql_exec_mod.sql_exec.ainvoke(
+        {"sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_name='silver_standings'"}))
+    assert res_info_cols["ok"] is True
+    assert any(r.get("column_name") == "TEAM" for r in res_info_cols["rows"])
 
     res_catalog_fn = asyncio.run(sql_exec_mod.sql_exec.ainvoke(
         {"sql": "SELECT * FROM warehouse_schema()"}))
@@ -249,3 +252,42 @@ def test_sql_exec_binder_hint_names_column_and_candidates(warehouse):
         {"sql": "SELECT sum(TEAM) FROM silver_standings"}))
     assert res_func["ok"] is False
     assert "CAST" in res_func["recovery_hint"]
+
+def test_run_python_persistent_namespace_roundtrip(tmp_path, monkeypatch):
+    monkeypatch.setenv("DIME_THREAD_WORKSPACE", str(tmp_path))
+    monkeypatch.setenv("DIME_PY_PERSIST_NS", "1")
+    from shared.tools.shared import run_python
+    first = run_python.invoke({"code": "x = 41\nprint('set')"})
+    assert first.get("ok") is True
+    second = run_python.invoke({"code": "out = x + 1"})
+    assert second.get("ok") is True
+    rows = second.get("rows") or {}
+    assert rows.get("out") == 42
+    assert "x" in str(rows.get("namespace") or "")
+
+
+def test_run_python_namespace_off_by_default(tmp_path, monkeypatch):
+    monkeypatch.setenv("DIME_THREAD_WORKSPACE", str(tmp_path))
+    monkeypatch.delenv("DIME_PY_PERSIST_NS", raising=False)
+    from shared.tools.shared import run_python
+    first = run_python.invoke({"code": "y = 5"})
+    assert first.get("ok") is True
+    assert not (tmp_path / ".dime_py_ns.pkl").exists()
+
+
+def test_sql_exec_capped_result_carries_truncation_note(warehouse):
+    con = duckdb.connect(str(warehouse))
+    try:
+        con.execute(
+            "INSERT INTO silver_standings "
+            "SELECT 'T' || i::TEXT, i, '2025-26' FROM range(3, 260) AS t(i)")
+    finally:
+        con.close()
+    res = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": "SELECT TEAM, WINS FROM silver_standings"}))
+    meta = res["meta"]
+    assert meta["capped"] is True
+    assert meta["total_rows"] == 260
+    assert "truncated to 200 of 260 rows" in meta["truncation_note"]
+    assert "LIMIT ... OFFSET" in meta["truncation_note"]
+    res_small = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": "SELECT TEAM, WINS FROM silver_standings WHERE WINS < 70"}))
+    assert "truncation_note" not in res_small["meta"]

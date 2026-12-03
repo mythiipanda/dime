@@ -1,16 +1,17 @@
 
+import math
 from functools import lru_cache
 from typing import Any
 import polars as pl
 
 from .. import store
+from ..store.schema import _connection_db_path as _conn_db_path, tables as _cached_tables
 from ..sources.base import FetchResult
 
 HIST_SEASON_START = "2009-10"
 
 COVERAGE_START = HIST_SEASON_START
 
-COVERAGE_END: str | None = None
 
 _LAST_SEASON_KEY: tuple | None = None
 _LAST_SEASON_VALUE: str | None = None
@@ -19,7 +20,7 @@ def last_completed_season() -> str | None:
     global _LAST_SEASON_KEY, _LAST_SEASON_VALUE
     try:
         stat = store.DB_PATH.stat()
-        key = (stat.st_mtime_ns, stat.st_size)
+        key = (str(store.DB_PATH.resolve()), stat.st_mtime_ns, stat.st_size)
     except OSError:
         return None
     if _LAST_SEASON_KEY == key:
@@ -41,6 +42,30 @@ def last_completed_season_cache_clear() -> None:
     global _LAST_SEASON_KEY, _LAST_SEASON_VALUE
     _LAST_SEASON_KEY = None
     _LAST_SEASON_VALUE = None
+
+_DATA_SEASON_KEY: tuple | None = None
+_DATA_SEASON_VALUE: str | None = None
+
+def warehouse_max_season() -> str | None:
+    global _DATA_SEASON_KEY, _DATA_SEASON_VALUE
+    try:
+        stat = store.DB_PATH.stat()
+        key = (str(store.DB_PATH.resolve()), stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return None
+    if _DATA_SEASON_KEY == key:
+        return _DATA_SEASON_VALUE
+    try:
+        seasons = store.completed_seasons_across_tables()
+    except Exception:
+        return None
+    valid = [s for s in seasons if _canonical_parts(s) is not None]
+    if not valid:
+        return None
+    value = valid[-1]
+    _DATA_SEASON_KEY = key
+    _DATA_SEASON_VALUE = value
+    return value
 
 def completed_season_for_date(day: object) -> str | None:
     try:
@@ -69,6 +94,16 @@ def current_season(today: object = None) -> str | None:
     return f"{start}-{(start + 1) % 100:02d}"
 
 
+def current_class_year(today: object = None) -> str | None:
+    season = current_season(today)
+    if not season:
+        return None
+    try:
+        return str(int(str(season)[:4]) + 1)
+    except (TypeError, ValueError):
+        return None
+
+
 def calendar_last_completed_season(today: object = None) -> str | None:
     if today is None:
         import datetime as _dt
@@ -83,20 +118,14 @@ def resolve_season(season: object | None = None,
         slug = _canonical_parts(text) or _bare_year_slug(text)
         return slug if slug is not None else text
     if table:
-        try:
-            from shared.coverage import parse_season_start
-            from shared.coverage import table_seasons
-            covered = sorted(
-                found for found in table_seasons(table)
-                if parse_season_start(found) is not None)
-            if covered:
-                return covered[-1]
-        except Exception:
-            pass
+        from shared.coverage import table_max_season
+        covered = table_max_season(table)
+        if covered is not None:
+            return covered
     return last_completed_season()
 
 def coverage_end() -> str:
-    return last_completed_season() or COVERAGE_START
+    return warehouse_max_season() or last_completed_season() or COVERAGE_START
 
 class InvalidSeasonError(Exception):
 
@@ -104,7 +133,7 @@ class InvalidSeasonError(Exception):
                  coverage_end: str | None = None,
                  nearest: str | None = None) -> None:
         if coverage_end is None:
-            coverage_end = last_completed_season() or coverage_start
+            coverage_end = warehouse_max_season() or last_completed_season() or coverage_start
         self.requested = "" if requested is None else str(requested)
         self.coverage_start = coverage_start
         self.coverage_end = coverage_end
@@ -116,7 +145,7 @@ def season_error_message(requested: object, nearest: str | None = None,
                          coverage_start: str = COVERAGE_START,
                          coverage_end: str | None = None) -> str:
     if coverage_end is None:
-        coverage_end = last_completed_season() or coverage_start
+        coverage_end = warehouse_max_season() or last_completed_season() or coverage_start
     raw = "" if requested is None else str(requested).strip()
     shown = raw or "that"
     if nearest is None:
@@ -142,11 +171,15 @@ def _bare_year_slug(text: str) -> str | None:
     return None
 
 def clamp_season(season: object, coverage_start: str = COVERAGE_START,
-                 coverage_end: str | None = None) -> str:
+                 coverage_end: str | None = None,
+                 table: str | None = None) -> str:
     if coverage_end is None:
-        coverage_end = last_completed_season() or coverage_start
+        coverage_end = warehouse_max_season() or last_completed_season() or coverage_start
+        from shared.coverage import extend_coverage_end
+        coverage_end = extend_coverage_end(coverage_end, table)
     if season is None:
-        derived = last_completed_season()
+        from shared.coverage import table_max_season
+        derived = table_max_season(table) or last_completed_season()
         if derived is None:
             raise InvalidSeasonError(
                 season, coverage_start=coverage_start,
@@ -273,7 +306,9 @@ def sample_tier(minutes: object) -> tuple[str, int]:
         mins = float(minutes or 0)
     except (TypeError, ValueError):
         return "small", 0
-    est = int(round(mins * 2))
+    if not math.isfinite(mins):
+        return "small", 0
+    est = int(round(max(-1e9, min(mins, 1e9)) * 2))
     if mins >= 100:
         return "large", est
     if mins >= 50:
@@ -312,21 +347,78 @@ NICKNAMES = {
 def _norm_name(s: object) -> str:
     import unicodedata as _ud
 
-    return "".join(
+    return " ".join("".join(
         c for c in _ud.normalize("NFKD", str(s or "").lower())
-        if not _ud.combining(c)).strip()
+        if c.isalnum() or c == " ").split())
 
 _PLAYER_ROWS: list[dict] = []
 _PLAYER_NORMS: list[str] = []
+
+def _warehouse_player_rows(known_ids: set[int]) -> list[dict]:
+    rows: list[dict] = []
+    try:
+        con = store.read_connect()
+    except Exception:
+        return rows
+    try:
+        path = _conn_db_path(con)
+        tables = (_cached_tables(path) if path is not None
+                  else {r[0] for r in con.execute("SHOW TABLES").fetchall()})
+        salary_sources = [t for t in ("silver_salaries", "silver_contracts")
+                          if t in tables]
+        active_ids: set[int] = set()
+        for table in salary_sources:
+            columns = {r[1] for r in con.execute(
+                f"PRAGMA table_info({table})").fetchall()}
+            if "PLAYER_ID" not in columns or "PLAYER_NAME" not in columns:
+                continue
+            for pid, name in con.execute(
+                    f"SELECT DISTINCT PLAYER_ID, PLAYER_NAME FROM {table}"
+                    " WHERE PLAYER_ID IS NOT NULL").fetchall():
+                active_ids.add(int(pid))
+                if int(pid) not in known_ids:
+                    rows.append({"id": int(pid), "full_name": str(name or ""),
+                                 "_active": True})
+        try:
+            from ..contracts import warehouse_player_ids
+
+            for rec in warehouse_player_ids(con):
+                pid = rec.get("PLAYER_ID")
+                if pid is None or int(pid) in known_ids:
+                    continue
+                if any(int(r["id"]) == int(pid) for r in rows):
+                    continue
+                rows.append({"id": int(pid),
+                             "full_name": str(rec.get("PLAYER_NAME") or ""),
+                             "_active": int(pid) in active_ids})
+        except Exception:
+            pass
+    except Exception:
+        return rows
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+    return rows
 
 def _build_player_index() -> None:
     try:
         from nba_api.stats.static import players as _players_mod
 
-        rows = _players_mod.get_players()
+        rows = list(_players_mod.get_players())
     except Exception:
         return
     try:
+        known_ids = {int(r["id"]) for r in rows if r.get("id") is not None}
+        for extra in _warehouse_player_rows(known_ids):
+            active = bool(extra.pop("_active", False))
+            full = extra.get("full_name", "")
+            parts = full.split()
+            extra["first_name"] = parts[0] if parts else ""
+            extra["last_name"] = " ".join(parts[1:]) if len(parts) > 1 else ""
+            extra["is_active"] = active
+            rows.append(extra)
         norms = [_norm_name(r.get("full_name", "")) for r in rows]
     except Exception:
         return
@@ -511,6 +603,11 @@ class PlayerNameResolutionUnavailable(ValueError):
 
 def coerce_player_id(value: object) -> int:
     raw = str(value).strip()
+    import re as _re
+
+    prefix_id = _re.fullmatch(r"[A-Za-z]{3}:(\d+)", raw)
+    if prefix_id:
+        return int(prefix_id.group(1))
     try:
         return int(raw)
     except (TypeError, ValueError):
@@ -749,6 +846,18 @@ REGULAR_SEASON_GAME_PREFIX = "002"
 PLAYOFF_GAME_PREFIX = "004"
 
 
+def canonical_gamelog_sql(column: str = "Game_ID") -> str:
+    prefix = column.rsplit(".", 1)[0] + "." if "." in column else ""
+    canon = f"substring({column}, 1, 3) = '{REGULAR_SEASON_GAME_PREFIX}'"
+    return (f"({canon} OR ({prefix}Player_ID, {prefix}GAME_DATE) NOT IN ("
+            f"SELECT Player_ID, GAME_DATE FROM silver_player_gamelogs "
+            f"WHERE substring(Game_ID, 1, 3) = '{REGULAR_SEASON_GAME_PREFIX}' "
+            "AND Player_ID IS NOT NULL AND GAME_DATE IS NOT NULL))")
+
+
+def player_gamelog_where() -> str:
+    return "_season = ? AND Player_ID = ? AND " + canonical_gamelog_sql()
+
 def is_scope_game(game_id: object, scope: str) -> bool:
     text = str(game_id or "").strip()
     if not text.isdigit():
@@ -806,7 +915,9 @@ def league_games_played_baseline(season: str) -> int | None:
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            path = _conn_db_path(con)
+            tables = (_cached_tables(path) if path is not None
+                      else {r[0] for r in con.execute("SHOW TABLES").fetchall()})
             row = None
             if "silver_hist_gamelogs" in tables:
                 row = con.execute(
@@ -855,6 +966,13 @@ def season_to_date_meta(season: str | None,
     if prior_full_season:
         out["prior_full_season"] = prior_full_season
     return out
+
+
+def warehouse_identity_meta() -> dict[str, str]:
+    try:
+        return store.warehouse_identity()
+    except Exception:
+        return {}
 
 
 def _bound_warehouse_read(table, where, params):
@@ -936,8 +1054,11 @@ def _live_result(table: str, where: str, params: list[object], limit: int,
     frame = None
     identity = None
     if not static:
-        store.save_frame(table, live, entity)
-        frame, identity = _bound_warehouse_read(table, where, params)
+        try:
+            store.save_frame(table, live, entity)
+            frame, identity = _bound_warehouse_read(table, where, params)
+        except Exception:
+            frame, identity = None, None
     if frame is not None and frame.height > 0:
         return frame.head(limit).to_dicts(), {
             "rows": frame.height, "cached": False,
@@ -953,6 +1074,16 @@ def _warehouse_or_live(table: str, where: str, params: list[object], fetch: Any,
     if not season:
         return [], {"source": "warehouse",
                     "error": "warehouse has no season with data"}
+    try:
+        start_year = int(str(season)[:4])
+    except (TypeError, ValueError):
+        start_year = 0
+    from datetime import date
+    if start_year and start_year > date.today().year:
+        return [], {"source": "warehouse",
+                    "error": (f"{season} has not started — no games exist for it, "
+                              "so neither the warehouse nor any live feed can "
+                              "carry rows for it")}
     frame = None
     identity = None
     if not live_first:
@@ -969,3 +1100,18 @@ def _warehouse_or_live(table: str, where: str, params: list[object], fetch: Any,
                             entity)
     meta = _frame_meta(frame, identity, {"rows": frame.height, "cached": True})
     return frame.head(limit).to_dicts(), meta
+
+
+def apply_row_cap(rows, cap, meta, *, table_hint=None):
+    total = len(rows)
+    meta = dict(meta or {})
+    meta["total_rows"] = total
+    if total <= cap:
+        meta["capped"] = False
+        return list(rows), meta
+    meta["capped"] = True
+    hint = f"; for the full set query {table_hint} via sql_exec" if table_hint else ""
+    meta["truncation_note"] = (f"showing {cap} of {total} rows{hint} — "
+                             "counts, means and cohort-wide rankings must come "
+                             "from the full set, not this sample")
+    return list(rows)[:cap], meta

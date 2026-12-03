@@ -34,9 +34,9 @@ def norm(name: str) -> str:
 
 def _start_year(season: str) -> int:
     year, _, tail = str(season).partition("-")
-    if len(year) != 4 or not year.isdigit():
+    if len(year) != 4 or not (year.isascii() and year.isdigit()):
         raise ValueError(f"season must read YYYY-YY, got {season!r}")
-    if len(tail) != 2 or not tail.isdigit() or int(tail) != (int(year) + 1) % 100:
+    if len(tail) != 2 or not (tail.isascii() and tail.isdigit()) or int(tail) != (int(year) + 1) % 100:
         raise ValueError(f"season must span consecutive years, got {season!r}")
     return int(year)
 
@@ -203,7 +203,7 @@ def seed_season(season: str, nm: dict | None = None,
 
 def run(seasons: list[str], nm: dict | None = None,
         fetch_page=None) -> dict:
-    done = loaded_seasons()
+    done = loaded_seasons() & loaded_seasons(ZONES_TABLE)
     skipped: list[str] = []
     loaded: dict[str, int] = {}
     for season in seasons:
@@ -244,12 +244,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=f"Scrape basketball-reference league pages into {TABLE}. "
                     "Seasons already in the table are skipped.")
-    ap.add_argument("--seasons", default="2025-26")
+    ap.add_argument("--seasons", default=None)
     ap.add_argument("--scratch-db", default="")
     ap.add_argument("--dry-run", action="store_true")
     ns = ap.parse_args(argv)
     try:
-        seasons = [s.strip() for s in str(ns.seasons).split(",") if s.strip()]
+        if ns.seasons:
+            raw = str(ns.seasons)
+        else:
+            from shared.tools._core import current_season
+            raw = current_season() or "2026-27"
+        seasons = [s.strip() for s in raw.split(",") if s.strip()]
         for season in seasons:
             _start_year(season)
     except ValueError as exc:

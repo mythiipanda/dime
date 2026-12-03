@@ -69,7 +69,7 @@ def test_main_reuses_same_worktree_host(monkeypatch, capsys):
     monkeypatch.setattr(dab_run, "verify_runtime_warehouse", lambda: ([], 10))
     monkeypatch.setattr(dab_run, "warehouse_metadata", lambda: {})
     monkeypatch.setattr(dab_run, "generate_manifest", lambda env, path: True)
-    monkeypatch.setattr(dab_run, "load_env", lambda path: {})
+    monkeypatch.setattr(dab_run, "load_env", lambda path: {"AMD_API_KEY": "test-key"})
     monkeypatch.setattr(
         dab_run,
         "boot_host",
@@ -85,46 +85,29 @@ def test_main_reuses_same_worktree_host(monkeypatch, capsys):
     assert "reusing it" in capsys.readouterr().out
 
 
-def test_main_remaps_foreign_host(monkeypatch, capsys):
-    owners = {8062: 555, 8063: 4242}
-    seen_ports = []
+def test_main_refuses_foreign_held_port(monkeypatch, capsys):
+    owners = {8062: 555}
+    eval_ran = []
 
     monkeypatch.setattr(dab_run, "listener_pid", lambda port: "555")
     monkeypatch.setattr(dab_run, "port_owner_pid", lambda port: owners.get(port))
     monkeypatch.setattr(dab_run, "host_matches_worktree", lambda pid: False)
     monkeypatch.setattr(dab_run, "proc_cwd", lambda pid: Path("/foreign"))
-    monkeypatch.setattr(dab_run, "free_port", lambda start: 8063)
     monkeypatch.setattr(dab_run, "verify_runtime_warehouse", lambda: ([], 10))
     monkeypatch.setattr(dab_run, "warehouse_metadata", lambda: {})
     monkeypatch.setattr(dab_run, "generate_manifest", lambda env, path: True)
-    monkeypatch.setattr(dab_run, "load_env", lambda path: {})
-
-    class FakeHost:
-        pid = 4242
-
-        def poll(self):
-            return None
-
-    monkeypatch.setattr(dab_run, "boot_host", lambda env, log: FakeHost())
-
-    def fake_health(port, host, log):
-        seen_ports.append(port)
-        return {"amd": True}
-
-    monkeypatch.setattr(dab_run, "wait_health", fake_health)
-    monkeypatch.setattr(dab_run, "pid_is_descendant", lambda pid, anc: False)
+    monkeypatch.setattr(dab_run, "load_env", lambda path: {"AMD_API_KEY": "test-key"})
 
     def fake_eval(cmd, env):
-        assert "http://127.0.0.1:8063" in cmd
+        eval_ran.append(cmd)
         return 0
 
     monkeypatch.setattr(dab_run, "run_eval", fake_eval)
-    monkeypatch.setattr(dab_run, "report_results", lambda args: True)
-    monkeypatch.setattr(dab_run, "terminate_host", lambda host, keep: None)
 
     rc = dab_run.main(["--model", "amd:X", "--port", "8062", "--out-name", "t"])
-    assert rc == 0
-    assert seen_ports == [8063]
+    assert rc == 1
+    assert not eval_ran
+    assert "refusing to drift ports" in capsys.readouterr().err
 
 
 def test_main_refuses_foreign_owner_after_health(monkeypatch, capsys):
@@ -132,7 +115,7 @@ def test_main_refuses_foreign_owner_after_health(monkeypatch, capsys):
     monkeypatch.setattr(dab_run, "verify_runtime_warehouse", lambda: ([], 10))
     monkeypatch.setattr(dab_run, "warehouse_metadata", lambda: {})
     monkeypatch.setattr(dab_run, "generate_manifest", lambda env, path: True)
-    monkeypatch.setattr(dab_run, "load_env", lambda path: {})
+    monkeypatch.setattr(dab_run, "load_env", lambda path: {"AMD_API_KEY": "test-key"})
 
     class FakeHost:
         pid = 4242
@@ -155,3 +138,41 @@ def test_main_refuses_foreign_owner_after_health(monkeypatch, capsys):
     rc = dab_run.main(["--model", "amd:X", "--port", "8062", "--out-name", "t"])
     assert rc == 1
     assert "refusing to evaluate" in capsys.readouterr().err
+
+
+def test_preflight_refuses_bare_provider_name():
+    errors = dab_run.preflight_model_form("kilo", {})
+    assert errors and "no provider prefix" in errors[0]
+
+
+def test_preflight_refuses_missing_provider_key(monkeypatch):
+    monkeypatch.delenv("NVIDIA_NIM_API_KEY", raising=False)
+    errors = dab_run.preflight_model_form("nvidia:nvidia/x", {})
+    assert errors and "NVIDIA_NIM_API_KEY" in errors[0]
+
+
+def test_preflight_passes_keyless_kilo():
+    assert dab_run.preflight_model_form("kilo:nvidia/nemotron-3.5-lightning:free", {}) == []
+
+
+def test_apply_lane_gate_env_scales_with_workers():
+    env: dict[str, str] = {}
+    dab_run.apply_lane_gate_env(env, "nvidia", 4)
+    assert env["NIM_LANE_GATE_MAX_IN_FLIGHT"] == "8"
+    env = {}
+    dab_run.apply_lane_gate_env(env, "nvidia", 1)
+    assert env["NIM_LANE_GATE_MAX_IN_FLIGHT"] == "2"
+
+
+def test_apply_lane_gate_env_respects_existing_setting():
+    env = {"NIM_LANE_GATE_MAX_IN_FLIGHT": "3"}
+    dab_run.apply_lane_gate_env(env, "nvidia", 4)
+    assert env["NIM_LANE_GATE_MAX_IN_FLIGHT"] == "3"
+
+
+def test_apply_lane_gate_env_noop_for_other_providers():
+    env: dict[str, str] = {}
+    dab_run.apply_lane_gate_env(env, "amd", 4)
+    assert "NIM_LANE_GATE_MAX_IN_FLIGHT" not in env
+    dab_run.apply_lane_gate_env(env, "", 4)
+    assert "NIM_LANE_GATE_MAX_IN_FLIGHT" not in env

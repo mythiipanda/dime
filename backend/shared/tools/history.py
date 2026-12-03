@@ -5,6 +5,8 @@ from typing import Any, Union
 from langchain_core.tools import tool
 
 from .. import store
+from ..contracts import player_name_key_sql as _player_name_key_sql
+from .league._helpers import _warehouse_tables
 
 MIN_YEAR, MAX_YEAR = 2015, 2026
 MIN_GP = 20
@@ -89,16 +91,57 @@ def _clamp_limit(value: object) -> int:
     except (TypeError, ValueError):
         return 10
 
-def normalize_mode(mode: object) -> str:
-    return MODE_ALIASES.get(str(mode or "").strip().lower(), "leaders")
+def normalize_mode(mode: object) -> str | None:
+    text = str(mode or "").strip().lower()
+    if not text:
+        return "leaders"
+    return MODE_ALIASES.get(text)
 
-RAPTOR_JOIN = ("LEFT JOIN silver_raptor_player r ON LOWER(r.PLAYER_NAME) = "
-               "LOWER(h.player_name) AND r.SEASON = h.season")
+RAPTOR_JOIN = ("LEFT JOIN silver_raptor_player r ON "
+               f"{_player_name_key_sql('r.PLAYER_NAME')} = "
+               f"{_player_name_key_sql('h.player_name')} "
+               "AND r.SEASON = h.season")
+
+RAPTOR_JOIN_KEYED = ("LEFT JOIN silver_raptor_player r ON "
+                     "r.PLAYER_KEY = h.PLAYER_KEY AND r.SEASON = h.season")
+
+_RAPTOR_JOIN_CACHE: dict[tuple, str] = {}
+
+
+def _raptor_join() -> str:
+    try:
+        stat = store.DB_PATH.stat()
+        key = (str(store.DB_PATH.resolve()), stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return RAPTOR_JOIN
+    cached = _RAPTOR_JOIN_CACHE.get(key)
+    if cached is not None:
+        return cached
+    join = RAPTOR_JOIN
+    try:
+        con = store.connect(read_only=True)
+        try:
+            tables = _warehouse_tables(con)
+            if {"silver_raptor_player", "silver_hist_player_seasons"} <= tables:
+                rcols = {str(r[1]) for r in con.execute(
+                    "PRAGMA table_info(silver_raptor_player)").fetchall()}
+                hcols = {str(r[1]) for r in con.execute(
+                    "PRAGMA table_info(silver_hist_player_seasons)").fetchall()}
+                if "PLAYER_KEY" in rcols and "PLAYER_KEY" in hcols:
+                    join = RAPTOR_JOIN_KEYED
+        finally:
+            con.close()
+    except Exception:
+        join = _raptor_join()
+    if len(_RAPTOR_JOIN_CACHE) > 8:
+        _RAPTOR_JOIN_CACHE.clear()
+    _RAPTOR_JOIN_CACHE[key] = join
+    return join
 
 def _tables() -> set[str]:
     con = store.connect(read_only=True)
     try:
-        return {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        return _warehouse_tables(con)
     finally:
         con.close()
 
@@ -146,7 +189,7 @@ def _query(spec: dict[str, Any], where: str, params: list,
         raptor_col = ", r.RAPTOR_TOTAL AS raptor" if raptor else ""
         select = (f"h.player_name, h.team_abbreviation, h.season, h.gp, "
                   f"h.{col} AS value{raptor_col}")
-        join = RAPTOR_JOIN if raptor else ""
+        join = _raptor_join() if raptor else ""
         order = f"h.{col}"
         extra = f"AND h.{col} IS NOT NULL"
         if spec.get("denominator"):
@@ -181,10 +224,12 @@ def _query_current(spec: dict[str, Any], limit: int) -> list[dict[str, Any]]:
         total = CURRENT_TOTALS[col]
         rows = store._read_df(
             f"""SELECT PLAYER AS player_name, TEAM AS team_abbreviation,
-            2026 AS season, GP AS gp,
+            (SELECT CAST(SUBSTR(MAX(_season), 1, 4) AS INT) + 1
+             FROM silver_leaders_pts) AS season, GP AS gp,
             CAST({total} AS DOUBLE) / NULLIF(CAST(GP AS DOUBLE), 0) AS value
             FROM silver_leaders_pts
-            WHERE _season = '2025-26' AND GP >= {MIN_GP}
+            WHERE _season = (SELECT MAX(_season) FROM silver_leaders_pts)
+            AND GP >= {MIN_GP}
             AND {total} IS NOT NULL
             ORDER BY value DESC LIMIT {limit}""",
             [],
@@ -195,10 +240,12 @@ def _query_current(spec: dict[str, Any], limit: int) -> list[dict[str, Any]]:
         denom = {"fg_pct": "FGA", "fg3_pct": "FG3A", "ft_pct": "FTA"}[col]
         rows = store._read_df(
             f"""SELECT PLAYER AS player_name, TEAM AS team_abbreviation,
-            2026 AS season, GP AS gp,
+            (SELECT CAST(SUBSTR(MAX(_season), 1, 4) AS INT) + 1
+             FROM silver_leaders_pts) AS season, GP AS gp,
             CAST({rate} AS DOUBLE) AS value
             FROM silver_leaders_pts
-            WHERE _season = '2025-26' AND GP >= {MIN_GP}
+            WHERE _season = (SELECT MAX(_season) FROM silver_leaders_pts)
+            AND GP >= {MIN_GP}
             AND {rate} IS NOT NULL AND {denom} >= 2
             ORDER BY value DESC LIMIT {limit}""",
             [],
@@ -258,6 +305,12 @@ def get_historical_leaders(category: str = "pts",
     if limit_ok and limit != raw_limit:
         warnings.append(f"limit {raw_limit} clamped to {limit}")
     mode = normalize_mode(mode)
+    if mode is None:
+        return {"tool": "get_historical_leaders", "ok": False, "rows": {},
+                "error": (f"unknown mode '{mode}'; valid modes: "
+                          "leaders (per-season leaders) or best "
+                          "(single-season campaigns)"),
+                "supported": ["leaders", "best"]}
     try:
         tables = _tables()
     except Exception:
@@ -306,7 +359,7 @@ def get_historical_leaders(category: str = "pts",
         "estimated": True,
         "values": "per-game season averages; RAPTOR from five-year-old model, not current form",
         "raptor_available": raptor,
-        "coverage": "2014-15 through 2024-25 from warehouse history; 2025-26 from current leaders",
+        "coverage": "warehouse history plus the latest season present in current leaders",
     }
     if warnings:
         meta["warning"] = "; ".join(warnings)

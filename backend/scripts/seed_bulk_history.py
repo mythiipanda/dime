@@ -1,4 +1,6 @@
 import argparse
+import datetime
+from concurrent.futures import ThreadPoolExecutor
 import os
 import sys
 from pathlib import Path
@@ -23,12 +25,17 @@ PLAYER_ADV_COLS = ["player_id", "ts_pct", "efg_pct", "usg_pct", "off_rating",
                    "def_rating", "net_rating", "pie", "pace"]
 PLAYER_JOIN_KEY = ["player_id", "team_abbreviation"]
 
+def completed_end_year(today: datetime.date | None = None) -> int:
+    now = today or datetime.date.today()
+    return now.year if now.month >= 6 else now.year - 1
+
+
 DATASETS = {
     "hist_gamelogs": {
         "table": "silver_hist_gamelogs",
         "source": SOURCE_GAMES,
         "entity": "season:{season}",
-        "years": range(1997, 2010),
+        "years": range(1997, completed_end_year() + 1),
         "file": "nba_stats_team_game_logs/team_game_logs_{year}.parquet",
         "min_rows": 1400,
         "transform": "hist_gamelogs",
@@ -37,7 +44,7 @@ DATASETS = {
         "table": "silver_hist_player_seasons",
         "source": SOURCE_PLAYER_SEASONS,
         "entity": "league",
-        "years": range(1997, 2015),
+        "years": range(1997, completed_end_year() + 1),
         "file": "nba_stats_player_season_stats/player_season_stats_{year}.parquet",
         "min_rows": 300,
         "transform": "player_seasons",
@@ -46,7 +53,7 @@ DATASETS = {
         "table": "silver_hist_team_seasons",
         "source": SOURCE_TEAM_SEASONS,
         "entity": "league",
-        "years": range(1997, 2027),
+        "years": range(1997, completed_end_year() + 1),
         "file": "nba_stats_team_season_stats/team_season_stats_{year}.parquet",
         "min_rows": 300,
         "transform": "team_seasons",
@@ -118,27 +125,31 @@ def run_dataset(name: str, spec: dict, years: list[int], force: bool,
     written = 0
     skipped = 0
     failures: list[str] = []
-    for year in years:
+    newest = max(years) if years else 0
+
+    def run_year(year: int) -> tuple[int, int, list[str]]:
         season = label(year)
         entity = spec["entity"].format(season=season)
         if not force and unit_done(table, season, entity):
-            skipped += 1
-            continue
+            return 0, 1, []
         try:
             frame = transform(spec["transform"], read_frame(spec, year))
         except Exception as exc:
-            failures.append(f"{name} {season}: fetch/transform failed ({exc})")
-            continue
+            if year == newest:
+                print(f"{name} {season}: newest-year upstream not yet available, skipping ({exc})")
+                return 0, 1, []
+            return 0, 0, [f"{name} {season}: fetch/transform failed ({exc})"]
         if frame.height < spec["min_rows"]:
-            failures.append(
+            if year == newest:
+                print(f"{name} {season}: newest-year upstream partial ({frame.height} rows), skipping")
+                return 0, 1, []
+            return 0, 0, [
                 f"{name} {season}: only {frame.height} rows, "
                 f"expected at least {spec['min_rows']}"
-            )
-            continue
+            ]
         if dry_run:
             print(f"{name} {season}: dry-run {frame.height} rows -> {table}")
-            written += frame.height
-            continue
+            return frame.height, 0, []
         n = store.write_unit(
             table,
             frame,
@@ -148,8 +159,22 @@ def run_dataset(name: str, spec: dict, years: list[int], force: bool,
             "_season = ? AND _entity = ?",
             [season, entity],
         )
-        written += n
         print(f"{name} {season}: {n} rows -> {table}")
+        return n, 0, []
+
+    workers = int(os.environ.get("DIME_BULK_HISTORY_WORKERS", "4"))
+    if workers > 1 and len(years) > 1:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for w, s, f in pool.map(run_year, years):
+                written += w
+                skipped += s
+                failures.extend(f)
+    else:
+        for year in years:
+            w, s, f = run_year(year)
+            written += w
+            skipped += s
+            failures.extend(f)
     return written, skipped, failures
 
 

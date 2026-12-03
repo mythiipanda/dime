@@ -9,29 +9,33 @@ import polars as pl
 
 from shared import store
 from shared.sources.base import FetchMeta, FetchResult
+from shared.sources.cba_article_vii import cba_cap_lines, cba_exception_amounts
 from shared.sources.salaries import get_contracts
 
 FA_SEASON = "2026-27"
 CAP_SEASON = "2027-28"
 FA_YEAR = 2027
 
-CAP_2026_27 = {"cap": 165_000_000, "tax": 201_048_000,
-               "apron1": 209_661_000, "apron2": 222_372_000}
+CAP_2026_27 = cba_cap_lines(FA_SEASON)
 CAP_GROWTH = 1.10
-EXCEPTIONS_2026_27 = {"ntmle": 14_100_000, "room": 8_800_000,
-                      "bae": 5_700_000}
-MIN_SALARY = 1_272_870
-ROSTER_SPOTS = 15
+_EXCEPTIONS = cba_exception_amounts(FA_SEASON)
+EXCEPTIONS_2026_27 = {
+    "ntmle": _EXCEPTIONS["ntmle"], "tmle": _EXCEPTIONS["tmle"],
+    "room": _EXCEPTIONS["room_exception"], "bae": _EXCEPTIONS["bae"],
+}
+ROOKIE_MINIMUM_2026_27 = 1_357_763
+MIN_SALARY = round(ROOKIE_MINIMUM_2026_27 * CAP_GROWTH)
+ROSTER_SPOTS = 12
 
 FA_COLS = ["PLAYER_NAME", "TEAM", "BREF_SLUG", "FA_YEAR", "FA_TYPE",
            "PRIOR_SALARY", "CAP_HOLD_EST"]
 ROOM_COLS = ["TEAM", "CAP_SEASON", "COMMITTED_SALARY",
              "PENDING_OPTION_SALARY", "FA_HOLDS_EST",
-             "INCOMPLETE_ROSTER_CHARGES", "PROJECTED_ROOM",
-             "MAX_ROOM",
+             "INCOMPLETE_ROSTER_CHARGES", "ROSTER_CHARGE_MINIMUM",
+             "PROJECTED_ROOM", "MAX_ROOM",
              "PROJECTED_CAP", "PROJECTED_TAX", "PROJECTED_APRON1",
              "PROJECTED_APRON2", "NTMLE_EST", "BAE_EST", "ROOM_EST",
-             "PLAYERS_UNDER_CONTRACT", "PENDING_OPTIONS",
+             "TMLE_EST", "PLAYERS_UNDER_CONTRACT", "PENDING_OPTIONS",
              "ESTIMATED"]
 
 _OPTION_TO_FA = {"player": "player_option", "team": "team_option",
@@ -77,8 +81,9 @@ def _contract_flags() -> dict[str, dict]:
                     " FROM silver_contracts WHERE _season = ?",
                     [FA_SEASON]).fetchall():
                 flags[str(name).lower()] = {"qo": bool(qo), "tw": bool(tw)}
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"WARNING: contract flags lookup failed ({type(exc).__name__}: "
+              f"{str(exc)[:120]}) — QO/two-way flags empty this run", flush=True)
     return flags
 
 
@@ -93,12 +98,10 @@ def build_frames(frame: pl.DataFrame, fa_season_key: str,
         team = str(row.get("TEAM") or "")
         entry = room.setdefault(team, {
             "committed": 0, "option_salary": 0, "holds": 0,
-            "under_contract": 0, "options": 0, "spots_used": 0})
+            "under_contract": 0, "options": 0, "hold_count": 0})
         prior = _salary(row, fa_season_key)
         nxt = _salary(row, cap_season_key)
         opt = _option(row, cap_season_key)
-        if prior is not None or nxt is not None:
-            entry["spots_used"] += 1
         if nxt is not None:
             if opt:
                 entry["option_salary"] += nxt
@@ -122,10 +125,13 @@ def build_frames(frame: pl.DataFrame, fa_season_key: str,
                 "FA_TYPE": fa_type, "PRIOR_SALARY": prior,
                 "CAP_HOLD_EST": hold})
             entry["holds"] += hold
+            if hold > 0:
+                entry["hold_count"] += 1
     room_rows = []
     cap = int(CAP_2026_27["cap"] * CAP_GROWTH)
     for team, e in sorted(room.items()):
-        open_exercised = max(0, ROSTER_SPOTS - e["under_contract"])
+        open_exercised = max(0, ROSTER_SPOTS - e["under_contract"]
+                             - e["hold_count"])
         open_declined = max(0, ROSTER_SPOTS
                           - (e["under_contract"] - e["options"]))
         roster_charges = open_exercised * MIN_SALARY
@@ -136,6 +142,7 @@ def build_frames(frame: pl.DataFrame, fa_season_key: str,
             "PENDING_OPTION_SALARY": e["option_salary"],
             "FA_HOLDS_EST": e["holds"],
             "INCOMPLETE_ROSTER_CHARGES": roster_charges,
+            "ROSTER_CHARGE_MINIMUM": MIN_SALARY,
             "PROJECTED_ROOM": cap - e["committed"] - e["option_salary"]
             - roster_charges,
             "MAX_ROOM": cap - e["committed"] - declined_charges,
@@ -146,6 +153,7 @@ def build_frames(frame: pl.DataFrame, fa_season_key: str,
             "NTMLE_EST": int(EXCEPTIONS_2026_27["ntmle"] * CAP_GROWTH),
             "BAE_EST": int(EXCEPTIONS_2026_27["bae"] * CAP_GROWTH),
             "ROOM_EST": int(EXCEPTIONS_2026_27["room"] * CAP_GROWTH),
+            "TMLE_EST": int(EXCEPTIONS_2026_27["tmle"] * CAP_GROWTH),
             "PLAYERS_UNDER_CONTRACT": e["under_contract"],
             "PENDING_OPTIONS": e["options"], "ESTIMATED": True})
     return (pl.DataFrame(fa_rows) if fa_rows
@@ -183,7 +191,55 @@ def load(dry_run: bool) -> int:
     print(f"silver_free_agents: {n_fa} rows "
           f"(fa_season {fa_key}, cap_season {cap_key})")
     print(f"silver_cap_room: {n_room} rows")
+    n_fa = _enrich_derived_holds(n_fa)
     return n_fa + n_room
+
+
+def _enrich_derived_holds(n_fa: int) -> int:
+    from shared.tools.league.cap_hold_derivation import derive_cap_holds
+    try:
+        with store.connect(read_only=True) as con:
+            derived = derive_cap_holds(con, FA_YEAR)
+    except Exception as exc:
+        print(f"cap-hold derivation skipped: {str(exc)[:120]}")
+        return n_fa
+    rows = derived.get("rows") or []
+    if not rows:
+        print("cap-hold derivation produced no rows")
+        return n_fa
+    by_key = {(str(r.get("PLAYER_NAME") or ""), str(r.get("TEAM") or "")): r
+              for r in rows}
+    try:
+        with store.connect(read_only=True) as con:
+            cols = [r[1] for r in con.execute(
+                "PRAGMA table_info(silver_free_agents)").fetchall()]
+            data_cols = [c for c in cols if not c.startswith("_")]
+            sel = ", ".join(chr(34) + c + chr(34) for c in data_cols)
+            current = [dict(zip(data_cols, r)) for r in con.execute(
+                f"SELECT {sel} FROM silver_free_agents").fetchall()]
+    except Exception as exc:
+        print(f"cap-hold enrichment read failed: {str(exc)[:120]}")
+        return n_fa
+    enriched = 0
+    for row in current:
+        hit = by_key.get((str(row.get("PLAYER_NAME") or ""), str(row.get("TEAM") or "")))
+        if hit is not None and hit.get("cap_hold") is not None:
+            row["CAP_HOLD"] = int(hit["cap_hold"])
+            row["CAP_HOLD_EXACTNESS"] = str(hit.get("hold_exactness") or "unknown")
+            row["CAP_HOLD_RULE"] = str(hit.get("hold_rule") or "")
+            enriched += 1
+        else:
+            row["CAP_HOLD"] = None
+            row["CAP_HOLD_EXACTNESS"] = None
+            row["CAP_HOLD_RULE"] = None
+    frame = pl.DataFrame(current)
+    res = FetchResult(frame=frame,
+                      meta=FetchMeta(source="derived:bref_contracts",
+                                     season=FA_SEASON))
+    n = store.save_frame("silver_free_agents", res, entity="league")
+    print(f"silver_free_agents: {enriched} derived cap holds written "
+          f"({derived.get('meta', {}).get('derivation_status', '')})")
+    return n
 
 
 def main(argv: list[str] | None = None) -> int:

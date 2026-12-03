@@ -1,6 +1,8 @@
+import io
 import sys
 from pathlib import Path
 
+import duckdb
 import polars as pl
 import pytest
 
@@ -116,6 +118,25 @@ PSS = pl.DataFrame({
 })
 
 
+def _add_legacy_ts_rows(db: Path,
+                        rows: list[tuple[int, str, str | None]]) -> None:
+    con = duckdb.connect(str(db))
+    try:
+        con.execute(
+            'ALTER TABLE silver_player_season ADD COLUMN "TS_PCT" VARCHAR')
+        con.execute(
+            'ALTER TABLE silver_player_season ADD COLUMN "_prov_TS_PCT" VARCHAR')
+        con.executemany(
+            'INSERT INTO silver_player_season ("PLAYER_ID", "PLAYER", '
+            '"TEAM", "TS_PCT", "_prov_TS_PCT", _source, _season, '
+            '_fetched_at, _entity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [(pid, name, "BOS", value, f"prov:{pid}", "fixture",
+              "2025-26", "2026-01-01", "league")
+             for pid, name, value in rows])
+    finally:
+        con.close()
+
+
 @pytest.fixture
 def scratch(tmp_path, monkeypatch):
     db = _make_db(tmp_path)
@@ -200,7 +221,119 @@ def test_load_player_season(scratch):
     assert row == ("Test Player", 2, 32.0, 24.0, 0.45, 27.0)
 
 
-def test_main_dry_run(scratch, capsys):
+def test_load_player_season_populates_ts_pct(scratch):
+    n = seed.load_player_season("2026-27", dry_run=False)
+    assert n == 1
+    con = store.connect()
+    row = con.execute(
+        "SELECT \"TS_PCT\" FROM silver_player_season").fetchone()
+    con.close()
+    assert row is not None and row[0] is not None
+    assert abs(row[0] - 0.535) < 0.002
+
+
+def test_load_player_season_repairs_legacy_varchar_ts_pct(scratch):
+    _add_legacy_ts_rows(scratch, [
+        (900, "Legacy Number", "0.616"),
+        (901, "Legacy Null", None),
+        (902, "Legacy Nan", "-nan"),
+    ])
+
+    n = seed.load_player_season("2026-27", dry_run=False)
+
+    assert n == 1
+    con = store.connect()
+    rows = con.execute(
+        "SELECT \"PLAYER_ID\", \"TS_PCT\", typeof(\"TS_PCT\"), _source, "
+        "_season, \"_prov_TS_PCT\" FROM silver_player_season "
+        "ORDER BY \"PLAYER_ID\"").fetchall()
+    con.close()
+    by_id = {r[0]: r for r in rows}
+    assert [r[2] for r in rows] == ["DOUBLE"] * 4
+    assert by_id[1][1] == pytest.approx(0.535)
+    assert by_id[900][1] == pytest.approx(0.616)
+    assert by_id[901][1] is None
+    assert by_id[902][1] is None
+    assert by_id[1][3:5] == (seed.SRC_PSS, "2026-27")
+    assert by_id[900][3:] == ("fixture", "2025-26", "prov:900")
+    assert by_id[902][5] == "prov:902"
+
+
+def test_load_player_season_rejects_nonnumeric_legacy_ts_pct(scratch):
+    _add_legacy_ts_rows(scratch, [(900, "Legacy Bad", "not-a-number")])
+
+    with pytest.raises(duckdb.ConversionException, match="Could not convert"):
+        seed.load_player_season("2026-27", dry_run=False)
+
+    con = store.connect()
+    rows = con.execute(
+        "SELECT \"TS_PCT\", typeof(\"TS_PCT\"), COUNT(*) FILTER "
+        "(_season = '2026-27') FROM silver_player_season "
+        "GROUP BY \"TS_PCT\"").fetchall()
+    con.close()
+    assert rows == [("not-a-number", "VARCHAR", 0)]
+
+
+def test_load_player_season_dry_run_preserves_legacy_ts_pct_schema(scratch):
+    _add_legacy_ts_rows(scratch, [(900, "Legacy Number", "0.616")])
+
+    n = seed.load_player_season("2026-27", dry_run=True)
+
+    assert n == 0
+    con = store.connect()
+    row = con.execute(
+        "SELECT \"TS_PCT\", typeof(\"TS_PCT\") FROM silver_player_season"
+    ).fetchone()
+    con.close()
+    assert row == ("0.616", "VARCHAR")
+
+
+def test_load_player_season_zero_attempt_ts_pct_is_null(scratch, monkeypatch):
+    zero = PGL.with_columns([
+        pl.lit(0.0).alias("pts"),
+        pl.lit(0.0).alias("fga"),
+        pl.lit(0.0).alias("fta"),
+    ])
+    frames = {
+        "team_game_logs": TGL,
+        "player_game_logs": zero,
+        "player_season_stats": PSS,
+    }
+
+    def fake_read(url):
+        for key, frame in frames.items():
+            if key in url:
+                return frame
+        raise AssertionError(url)
+
+    monkeypatch.setattr(seed.pl, "read_parquet", fake_read)
+    n = seed.load_player_season("2026-27", dry_run=False)
+
+    assert n == 1
+    con = store.connect()
+    row = con.execute(
+        "SELECT \"TS_PCT\", typeof(\"TS_PCT\") FROM silver_player_season"
+    ).fetchone()
+    con.close()
+    assert row == (None, "DOUBLE")
+
+
+def test_load_hist_shots_dry_run_offline(monkeypatch, tmp_path, capsys):
+    payload = (b"player_id,shot_made,shot_value,x_legacy,y_legacy,shot_distance\n"
+               b"1,1,3,223,2,0\n2,0,2,0,5,1\n")
+    monkeypatch.setattr(seed, "HISTORY_DIR", tmp_path)
+    monkeypatch.setattr(seed.urllib.request, "urlopen",
+                        lambda *args, **kwargs: io.BytesIO(payload))
+
+    n = seed.load_hist_shots("2026-27", dry_run=True)
+
+    assert n == 0
+    assert (tmp_path / "shots_2027.csv").read_bytes() == payload
+    assert "silver_hist_shots: 2 rows (dry-run)" in capsys.readouterr().out
+
+
+def test_main_dry_run(scratch, monkeypatch, capsys):
+    monkeypatch.setattr(seed, "load_hist_shots", lambda season, dry_run: 0)
     rc = seed.main(["--scratch-db", str(scratch), "--season", "2026-27",
                     "--dry-run", "--skip-live"])
     assert rc == 0
@@ -210,3 +343,91 @@ def test_main_dry_run(scratch, capsys):
     assert con.execute("SELECT COUNT(*) FROM silver_hist_gamelogs"
                        ).fetchone()[0] == 0
     con.close()
+
+
+def test_load_on_off_parallel_writes_each_player_once(monkeypatch, scratch):
+    import sys
+    from pathlib import Path as _P
+    sys.path.insert(0, str(_P(__file__).resolve().parent.parent / "scripts"))
+    import seed_current_season as scs
+    import polars as pl
+    from shared.sources.base import FetchMeta, FetchResult
+
+    players = [(1001 + i, f"Player{i}", 2000 + i) for i in range(6)]
+    monkeypatch.setattr(scs.time, "sleep", lambda s: None)
+
+    class FakeCon:
+        def execute(self, q, params=None):
+            class R:
+                def fetchall(self):
+                    if "SHOW TABLES" in q:
+                        return [("silver_leaders_pts",)]
+                    return players
+            return R()
+        def close(self):
+            pass
+
+    monkeypatch.setattr(scs.store, "connect", lambda read_only=True: FakeCon())
+
+    saved = []
+
+    def fake_save(table, res, entity=None):
+        saved.append((table, entity, res.frame.height))
+        return res.frame.height
+
+    monkeypatch.setattr(scs.store, "save_frame", fake_save)
+
+    def fake_on_off(pid, tid, season):
+        frame = pl.DataFrame({"player_id": [pid], "net": [1.5]})
+        return FetchResult(frame=frame, meta=FetchMeta(source="t", season=season))
+
+    import shared.sources.pbpstats as pbp
+    monkeypatch.setattr(pbp, "on_off", fake_on_off)
+    scs.pbpstats = pbp
+
+    total = scs.load_on_off("2026-27", False)
+    assert len(saved) == 6
+    assert {e for _, e, _ in saved} == {f"player:{1001+i}" for i in range(6)}
+    assert total == 6
+
+
+def test_load_on_off_parallel_skips_failures(monkeypatch, scratch):
+    import sys
+    from pathlib import Path as _P
+    sys.path.insert(0, str(_P(__file__).resolve().parent.parent / "scripts"))
+    import seed_current_season as scs
+    import polars as pl
+    from shared.sources.base import FetchMeta, FetchResult
+
+    players = [(1001, "A", 2001), (1002, "B", 2002), (1003, "C", 2003)]
+    monkeypatch.setattr(scs.time, "sleep", lambda s: None)
+
+    class FakeCon:
+        def execute(self, q, params=None):
+            class R:
+                def fetchall(self):
+                    if "SHOW TABLES" in q:
+                        return [("silver_leaders_pts",)]
+                    return players
+            return R()
+        def close(self):
+            pass
+
+    monkeypatch.setattr(scs.store, "connect", lambda read_only=True: FakeCon())
+    saved = []
+    monkeypatch.setattr(scs.store, "save_frame",
+                        lambda table, res, entity=None: saved.append(entity) or 1)
+
+    def fake_on_off(pid, tid, season):
+        if pid == 1002:
+            raise RuntimeError("boom")
+        frame = pl.DataFrame({"player_id": [pid]})
+        return FetchResult(frame=frame, meta=FetchMeta(source="t", season=season))
+
+    import shared.sources.pbpstats as pbp
+    monkeypatch.setattr(pbp, "on_off", fake_on_off)
+    scs.pbpstats = pbp
+
+    total = scs.load_on_off("2026-27", False)
+    assert sorted(saved) == ["player:1001", "player:1003"]
+    assert total == 2

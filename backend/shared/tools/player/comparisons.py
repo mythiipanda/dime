@@ -6,6 +6,8 @@ from typing import Any
 
 from langchain_core.tools import tool
 
+from ...contracts import player_name_key_sql as _player_name_key_sql
+
 
 def _pkg():
     return sys.modules[__package__]
@@ -306,8 +308,8 @@ async def _compare_one(who: str, season: str) -> dict[str, Any]:
     def _gamelogs() -> list:
         try:
             return pkg._read_df(
-                "SELECT * FROM silver_player_gamelogs WHERE _season = ? AND _entity = ?",
-                [season, f"player:{pid}"],
+                "SELECT * FROM silver_player_gamelogs WHERE " + pkg.player_gamelog_where(),
+                [season, pid],
             )
         except Exception:
             return []
@@ -508,7 +510,9 @@ def _metric_player_stats(pid: int, name: str, season: str) -> dict[str, Any]:
     try:
         r = pkg._read_df(
             "SELECT RAPTOR_OFFENSE, RAPTOR_DEFENSE, RAPTOR_TOTAL, WAR_TOTAL, _season "
-            "FROM silver_raptor_player WHERE LOWER(PLAYER_NAME) = LOWER(?) ORDER BY _season DESC LIMIT 1",
+            "FROM silver_raptor_player WHERE "
+            f"{_player_name_key_sql('PLAYER_NAME')} = {_player_name_key_sql('?')} "
+            "ORDER BY _season DESC LIMIT 1",
             [name],
         )
         if r:

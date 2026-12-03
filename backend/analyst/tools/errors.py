@@ -109,12 +109,15 @@ def _recovery_guidance(tool_name: str, error_text: str) -> tuple[str, list[str]]
 def enrich_error(tool_name: str, res: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(res, dict) or res.get("ok"):
         return res
+    if res.get("ok") is not False and not res.get("error"):
+        return res
     name = str(res.get("tool") or tool_name)
     res.setdefault("tool", name)
     error_text = str(res.get("error") or f"{name} failed")
     res.setdefault("error", error_text)
     hint, actions = _recovery_guidance(name, error_text)
     res.setdefault("summary", _error_summary(name, error_text))
-    res.setdefault("recovery_hint", hint)
-    res.setdefault("next_actions", actions)
+    if "arg_miss" not in res:
+        res.setdefault("recovery_hint", hint)
+        res.setdefault("next_actions", actions)
     return res

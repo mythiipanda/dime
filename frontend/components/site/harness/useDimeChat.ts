@@ -7,6 +7,9 @@ import { getModels } from "@/lib/api";
 import { cacheChatRun, loadChatRuns } from "@/lib/chat-persistence";
 import { modelDisplayName } from "@/lib/modelNames";
 import { streamDimeChat } from "@/lib/dime-stream";
+import { serializeViewContext, splitViewContext } from "@/lib/view-context";
+import { clearChatDraft, loadChatDraft, saveChatDraft } from "@/lib/chat-drafts";
+import { isAtBottom, scrolledUp } from "@/lib/scroll";
 import {
   assistantMessageFromSnapshot,
   REFERENCE_TAB,
@@ -18,18 +21,13 @@ import {
 
 const VIEW_LABELS: { id: "chat" | ViewKey; label: string }[] = [
   { id: "chat", label: "Chat" },
-  { id: "tonight", label: "Tonight" },
-  { id: "explore", label: "Explore" },
   { id: "matchups", label: "Matchups" },
-  { id: "lineups", label: "Lineups" },
   { id: "trades", label: "Trades" },
   { id: "awards", label: "Awards" },
-  { id: "props", label: "Props" },
-  { id: "saved", label: "Saved" },
   { id: "warehouse", label: "Warehouse" },
 ];
 
-export function useDimeChat(options?: { thread: string; replay?: string | null; onRunDone?: (question: string) => void; onSubmit?: () => void }) {
+export function useDimeChat(options?: { thread: string; replay?: string | null; skipHistory?: boolean; onRunDone?: (question: string) => void; onSubmit?: () => void }) {
   const [tabs, setTabs] = useState<Tab[]>([{ id: REFERENCE_TAB, label: "New analysis" }]);
   const [activeTab, setActiveTab] = useState(REFERENCE_TAB);
   const [messagesByTab, setMessagesByTab] = useState<Record<string, ChatMsg[]>>({});
@@ -38,7 +36,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const [activeView, setActiveView] = useState<"chat" | ViewKey>("chat");
   const thread = options?.thread;
   const messages = messagesByTab[thread ?? activeTab] ?? [];
-  const [historyLoading, setHistoryLoading] = useState(!!thread);
+  const [historyLoading, setHistoryLoading] = useState(!!thread && !options?.skipHistory);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [modelsError, setModelsError] = useState(false);
   const [modelsLoading, setModelsLoading] = useState(true);
@@ -46,7 +44,11 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const [modelsAttempt, setModelsAttempt] = useState(0);
   const showReference = activeTab === REFERENCE_TAB && messages.length === 0;
   const [live, setLive] = useState<LiveRun | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState(() => loadChatDraft(options?.thread ?? "") ?? "");
+  const setDraft = (text: string) => {
+    setDraftState(text);
+    saveChatDraft(options?.thread ?? "", text);
+  };
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobileNavShown, setMobileNavShown] = useState(false);
@@ -55,10 +57,16 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const liveId = useRef(0);
+  const liveQuestion = useRef("");
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!thread) return;
+    if (options?.skipHistory) {
+      setHistoryLoading(false);
+      setHistoryError(null);
+      return;
+    }
     let cancelled = false;
     setHistoryLoading(true);
     setHistoryError(null);
@@ -69,7 +77,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     }).catch(() => { if (!cancelled) setHistoryError("Could not load this conversation."); })
       .finally(() => { if (!cancelled) setHistoryLoading(false); });
     return () => { cancelled = true; };
-  }, [thread]);
+  }, [thread, options?.skipHistory]);
 
   const addTab = () => {
     const id = `t${Date.now()}`;
@@ -97,19 +105,15 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     setMessagesByTab((m) => ({ ...m, [tabId]: [...(m[tabId] ?? []), message] }));
   };
 
-  const submit = (raw?: string) => {
-    const q = (raw ?? draft).trim();
-    if (!q || live || historyLoading || (!options?.replay && !modelOptions.some(item => item.id === model && item.available !== false))) return;
-    options?.onSubmit?.();
-    const tabId = thread ?? activeTab;
+  const runSubmission = (q: string, context: import("@/lib/view-context").ViewContext | undefined, tabId: string) => {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     liveId.current += 1;
     const id = liveId.current;
     const startedAt = Date.now();
-    appendMessage(tabId, { role: "user", text: q });
-    setDraft("");
+    liveQuestion.current = q;
+    const turnText = context ? serializeViewContext(context, q) : q;
     setLive({
       id,
       startedAt,
@@ -132,7 +136,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           setLive((cur) => (cur && cur.id === id ? null : cur));
           appendMessage(tabId, assistantMessageFromSnapshot(snap, ""));
           if (thread && !options?.replay) {
-            cacheChatRun(thread, q, snap);
+            cacheChatRun(thread, turnText, snap);
             options?.onRunDone?.(q);
           }
         },
@@ -140,14 +144,45 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           if (liveId.current !== id) return;
           setLive((cur) => (cur && cur.id === id ? null : cur));
           appendMessage(tabId, assistantMessageFromSnapshot(snap, message));
-          if (thread && !options?.replay) { cacheChatRun(thread, q, snap); options?.onRunDone?.(q); }
+          if (thread && !options?.replay) { cacheChatRun(thread, turnText, snap); options?.onRunDone?.(q); }
         },
       },
-      { signal: ctrl.signal, model, thread, replay: options?.replay },
+      { signal: ctrl.signal, model, thread, replay: options?.replay, turn: messages.filter(m => m.role === "assistant").length, ...(context ? { context } : {}) },
     );
   };
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  const canSubmit = () => !live && !historyLoading && (options?.replay || modelOptions.some(item => item.id === model && item.available !== false));
+
+  const submit = (raw?: string, context?: import("@/lib/view-context").ViewContext) => {
+    const q = (raw ?? draft).trim();
+    if (!q || !canSubmit()) return;
+    options?.onSubmit?.();
+    const tabId = thread ?? activeTab;
+    const turnText = context ? serializeViewContext(context, q) : q;
+    setFollowing(true);
+    appendMessage(tabId, { role: "user", text: turnText });
+    setDraftState("");
+    clearChatDraft(options?.thread ?? "");
+    runSubmission(q, context, tabId);
+  };
+
+  const retry = (index: number) => {
+    const tabId = thread ?? activeTab;
+    const msgs = messagesByTab[tabId] ?? [];
+    const failedMsg = msgs[index];
+    if (!failedMsg || failedMsg.role !== "assistant" || !failedMsg.failure || !canSubmit()) return;
+    let userText: string | null = null;
+    for (let i = index - 1; i >= 0; i -= 1) {
+      if (msgs[i].role === "user") { userText = msgs[i].text; break; }
+    }
+    if (!userText) return;
+    const { context, text } = splitViewContext(userText);
+    setMessagesByTab((m) => ({ ...m, [tabId]: (m[tabId] ?? []).filter((_, i) => i !== index) }));
+    runSubmission(text, context ?? undefined, tabId);
+  };
+
+  const replayRef = useRef(!!options?.replay);
+  useEffect(() => () => { if (!replayRef.current) abortRef.current?.abort(); }, []);
 
   useEffect(() => {
     let active = true;
@@ -219,11 +254,34 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     return () => window.removeEventListener("keydown", onKey);
   }, [mobileNavOpen]);
 
-  useEffect(() => {
+  const followingRef = useRef(true);
+  const [following, setFollowingState] = useState(true);
+  const lastScrollTop = useRef(0);
+  const setFollowing = (value: boolean) => {
+    followingRef.current = value;
+    setFollowingState(value);
+  };
+  const jumpToLatest = () => {
     const el = scrollRef.current;
     if (!el) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" });
+    setFollowing(true);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduced ? "auto" : "smooth" });
+  };
+
+  const onConversationScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (scrolledUp(lastScrollTop.current, el.scrollTop)) setFollowing(false);
+    if (isAtBottom(el)) setFollowing(true);
+    lastScrollTop.current = el.scrollTop;
+  };
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !followingRef.current) return;
+    const running = live != null && !live.done;
+    if (typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight, behavior: running ? "auto" : (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth") });
   }, [messages, live]);
 
   const paletteEntries: PaletteEntry[] = useMemo(
@@ -271,7 +329,14 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     stop: () => {
       abortRef.current?.abort();
       liveId.current += 1;
-      if (live) appendMessage(thread ?? activeTab, assistantMessageFromSnapshot({ ...live, done: true }, "", true));
+      if (live) {
+        const snap = { ...live, done: true, halted: true };
+        appendMessage(thread ?? activeTab, assistantMessageFromSnapshot(snap, "", true));
+        if (thread && !options?.replay) {
+          cacheChatRun(thread, liveQuestion.current, snap);
+          options?.onRunDone?.(liveQuestion.current);
+        }
+      }
       setLive(null);
     },
     tabs,
@@ -298,10 +363,15 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     closeMobileNav,
     inputRef,
     scrollRef,
+    onConversationScroll,
+    following,
+    jumpToLatest,
     menuBtnRef,
     sheetRef,
     addTab,
     closeTab,
     submit,
+    retry,
+    canSubmit: canSubmit(),
   };
 }

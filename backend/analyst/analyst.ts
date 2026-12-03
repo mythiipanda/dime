@@ -3,8 +3,10 @@ import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { Type, type Static } from "typebox";
+import { viewContextSchema, withViewContext, type ViewContext } from "./view-context.js";
 import { Value } from "typebox/value";
 import { createPiExecution, type AnalystEvent } from "./pi-execution.js";
+import { ObjectStore } from "./object-store.js";
 import { ProductStore, type Identity } from "./product-store.js";
 import { providerPolicy } from "./providers.js";
 import type { SourceRecord } from "./python-tools.js";
@@ -13,13 +15,37 @@ import type { AnswerSubmission } from "./submit-tool.js";
 const MAX_TURN_CHARS = 64000;
 const MAX_HISTORY_ITEMS = 24;
 
+const CONTROL_PLANE_TOOLS = new Set([
+    "cap_warehouse_steer",
+    "composition_directive",
+    "data_pull_synth_steer",
+    "dupe_storm_steer",
+    "empty_completion_retry",
+    "fanout_block",
+    "figures_checkpoint",
+    "give_up_correction_steer",
+    "named_tool_sql_fallback",
+    "named_tool_sql_steer",
+    "nondelivery_interception",
+    "pool_fanout_steer",
+    "provider_retry",
+    "repeated_tool_steer",
+    "retry_budget_steer",
+    "retry_hard_ceiling",
+    "silence_watchdog",
+    "submit_answer_audit",
+    "tool_not_found_correction",
+    "turn_end_steer",
+    "warehouse_direct_bridge",
+    "zero_evidence_reprompt",
+]);
+
 const optionalText = (max: number) => Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: max, pattern: "\\S" }), Type.Null()]));
 export const analystRequestSchema = Type.Object({
     q: Type.String({ minLength: 1, maxLength: MAX_TURN_CHARS, pattern: "\\S" }), model: optionalText(256),
-    thread: optionalText(80), client: optionalText(80), diagnostics: Type.Optional(Type.Boolean()),
+    thread: optionalText(80), client: optionalText(80), diagnostics: Type.Optional(Type.Boolean()), context: Type.Optional(Type.Union([viewContextSchema, Type.Null()])),
     history: Type.Optional(Type.Array(Type.Object({ role: Type.Union([Type.Literal("user"), Type.Literal("assistant")]), content: Type.String({ minLength: 1, maxLength: MAX_TURN_CHARS, pattern: "\\S" }) }, { additionalProperties: false }), { maxItems: MAX_HISTORY_ITEMS }))
 }, { additionalProperties: false });
-export type AnalystRequest = Static<typeof analystRequestSchema>;
 export type ProductEvent = {
     type: "ping";
     data: {
@@ -31,11 +57,17 @@ export type ProductEvent = {
         text: string;
     };
 } | {
+    type: "status";
+    data: {
+        text: string;
+    };
+} | {
     type: "tool_call";
     data: {
         node: "tools";
         name: string;
         data: { args?: unknown };
+        internal?: boolean;
     };
 } | {
     type: "tool_result";
@@ -43,6 +75,7 @@ export type ProductEvent = {
         node: "tools";
         name: string;
         status: "ok" | "fail";
+        internal?: boolean;
         rows?: number;
         error?: string;
         result?: string;
@@ -87,6 +120,19 @@ export type ProductEvent = {
         };
     };
 } | {
+    type: "usage";
+    data: {
+        input: number;
+        output: number;
+        messages: number;
+        generationMs: number;
+        inputChars?: number;
+        outputChars?: number;
+        estInputTokens?: number;
+        estOutputTokens?: number;
+        usageSource?: string;
+    };
+} | {
     type: "graph_end";
     data: Record<string, never>;
 };
@@ -94,7 +140,8 @@ export type ProductEvent = {
 export const backendRoot = fileURLToPath(new URL("../../", import.meta.url));
 export function runTimeoutMs(env: NodeJS.ProcessEnv) {
     const n = Number(env.DIME_V2_RUN_TIMEOUT_S);
-    return Number.isFinite(n) && n > 0 ? Math.round(n * 1000) : 360000;
+    const ms = Math.round(n * 1000);
+    return Number.isFinite(ms) && ms >= 1000 ? ms : 360000;
 }
 export function productPaths(env: NodeJS.ProcessEnv) {
     const data = join(backendRoot, "data");
@@ -102,7 +149,7 @@ export function productPaths(env: NodeJS.ProcessEnv) {
 }
 
 export function dataEnvironment(env: NodeJS.ProcessEnv, cwd: string, workspaceDir?: string) {
-    const allowed = ["SystemRoot", "WINDIR", "PATH", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "PYTHONPATH", "DIME_STATE_DB"];
+    const allowed = ["SystemRoot", "WINDIR", "PATH", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "PYTHONPATH", "DIME_STATE_DB", "DIME_PY_PERSIST_NS", "DIME_PY_NS_CAP_MB"];
     const clean: Record<string, string> = {};
     for (const name of allowed)
         if (env[name])
@@ -140,6 +187,36 @@ type RunState = {
     fresh: SourceRecord[];
 };
 
+export function modelWaitHeartbeatMs(env: Record<string, string | undefined> = process.env) {
+    const n = Number(env.DIME_MODEL_WAIT_HEARTBEAT_MS ?? 10000);
+    return Number.isFinite(n) && n > 0 ? n : 10000;
+}
+
+export async function* withModelWaitHeartbeat<T>(inner: AsyncIterable<T>, intervalMs: number, beat: (elapsedMs: number) => T): AsyncGenerator<T> {
+    const iter = inner[Symbol.asyncIterator]();
+    const started = Date.now();
+    let pending = iter.next();
+    try {
+        for (;;) {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const timeout = new Promise<"beat">(resolve => { timer = setTimeout(() => resolve("beat"), intervalMs); });
+            const result = await Promise.race([pending, timeout]);
+            clearTimeout(timer);
+            if (result === "beat") {
+                yield beat(Date.now() - started);
+                continue;
+            }
+            if (result.done)
+                return;
+            yield result.value;
+            pending = iter.next();
+        }
+    }
+    finally {
+        await iter.return?.();
+    }
+}
+
 function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent | undefined {
     switch (event.type) {
         case "source":
@@ -165,11 +242,15 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
         case "token":
             state.streamed = true;
             return { type: "token", data: { text: event.text } };
+        case "status":
+            return { type: "status", data: { text: event.text } };
         case "failure":
             state.failed = true;
             return { type: "failure", data: { kind: event.kind, message: event.message } };
+        case "usage":
+            return { type: "usage", data: { input: event.input, output: event.output, messages: event.messages, generationMs: event.generationMs, inputChars: event.inputChars, outputChars: event.outputChars, estInputTokens: event.estInputTokens, estOutputTokens: event.estOutputTokens, usageSource: event.usageSource } };
         case "tool_call":
-            return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args } } };
+            return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args }, ...(CONTROL_PLANE_TOOLS.has(event.name) ? { internal: true } : {}) } };
         case "tool_result":
             return {
                 type: "tool_result",
@@ -177,6 +258,7 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
                     node: "tools",
                     name: event.name,
                     status: event.status,
+                    ...(CONTROL_PLANE_TOOLS.has(event.name) ? { internal: true } : {}),
                     ...(event.rows === undefined ? {} : { rows: event.rows }),
                     ...(event.status === "fail" ? { error: event.error || "Tool failed" } : {}),
                     ...(event.result === undefined ? {} : {
@@ -251,12 +333,16 @@ function resolveAnalystModel(resolveModel: ReturnType<typeof providerPolicy>["re
 
 export function createAnalyst(options: AnalystOptions) {
     const paths = productPaths(options.env), store = options.store ?? new ProductStore(paths.conversations, paths.sources);
+    const objects = new ObjectStore(options.env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"));
     const policy = providerPolicy(options.env), execution = options.execution ?? createPiExecution();
     return {
         store,
         async *stream(input: unknown, signal?: AbortSignal, run = newRunId(), streamOptions: { runTimeoutMs?: number } = {}): AsyncGenerator<ProductEvent> {
             if (!Value.Check(analystRequestSchema, input) || (input.thread && !input.client))
                 throw new Error("Invalid analyst request");
+            if (input.context && JSON.stringify(input.context.entities).length > 8192)
+                throw new Error("Invalid analyst request");
+            const turnText = withViewContext(input as { q: string; context?: ViewContext | null });
             const model = resolveAnalystModel(options.resolveModel ?? policy.resolve, input.model ?? undefined);
             if (!model) {
                 yield { type: "failure", data: { kind: "configuration", message: "Dime model configuration is unavailable." } };
@@ -271,20 +357,35 @@ export function createAnalyst(options: AnalystOptions) {
                 const workspace = await prepareRunWorkspace(paths, identity);
                 directory = workspace.directory;
                 if (identity)
-                    await options.saveChat(identity.thread, "human", input.q.slice(0, MAX_TURN_CHARS), identity.owner.slice(0, 80));
+                    await options.saveChat(identity.thread, "human", turnText.slice(0, MAX_TURN_CHARS), identity.owner.slice(0, 80));
                 const bridgeEnv = dataEnvironment(options.env, directory, workspace.workspaceDir);
-                for await (const event of execution.stream({ q: input.q, history, model, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv } }, signal)) {
+                for await (const event of withModelWaitHeartbeat(execution.stream({ q: turnText, history, model, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
+                        try {
+                            const resolved = store.readSources(compileIdentity, runId);
+                            const submission = (resolved as { submission?: unknown }).submission;
+                            return submission && Array.isArray((submission as Record<string, unknown>).artifacts) ? (submission as Record<string, unknown>).artifacts as unknown[] : null;
+                        }
+                        catch {
+                            return null;
+                        }
+                    } } } : {}) }, signal), modelWaitHeartbeatMs(), (elapsed) => ({ type: "status" as const, text: `Waiting on the model — no response for ${Math.round(elapsed / 1000)}s yet, still working.` }))) {
                     const mapped = mapExecutionEvent(event, state);
                     if (mapped)
                         yield mapped;
                 }
-                if (signal?.aborted)
+                if (signal?.aborted) {
+                    if (state.records.length || state.answer || state.submission)
+                        await persistCompletedRun(options, store, identity, turnText, run, state).catch(() => undefined);
                     return;
-                await persistCompletedRun(options, store, identity, input.q, run, state);
+                }
+                await persistCompletedRun(options, store, identity, turnText, run, state);
             }
             catch {
-                if (signal?.aborted)
+                if (signal?.aborted) {
+                    if (state.records.length || state.answer || state.submission)
+                        await persistCompletedRun(options, store, identity, turnText, run, state).catch(() => undefined);
                     return;
+                }
                 state.failed = true;
                 yield { type: "failure", data: { kind: "transport", message: "Dime could not finish this run." } };
             }

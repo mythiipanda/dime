@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   validateAnswerSubmission,
   createSubmitAnswerTool,
+  resolveSalvagedArtifacts,
 } from "./dist/submit-tool.js";
 import { ProductStore } from "./dist/product-store.js";
 import { Type } from "typebox";
@@ -18,12 +19,12 @@ import { createAnalyst } from "./dist/analyst.js";
 import { priorSourceTool } from "./dist/pi-context.js";
 import { sourceResult } from "./dist/python-tools.js";
 
-function makeSourceRecord(ref, { rows = [], isError = false, error } = {}) {
-  const result = error !== undefined ? { rows, error } : { rows };
+function makeSourceRecord(ref, { rows = [], isError = false, error, tool = "sql_exec", meta } = {}) {
+  const result = error !== undefined ? { rows, error } : meta !== undefined ? { rows, meta } : { rows };
   return {
     ref,
     callId: "call-" + ref,
-    tool: "sql_exec",
+    tool,
     response: {
       content: [{ type: "text", text: JSON.stringify(result) }],
       structuredContent: result,
@@ -399,7 +400,7 @@ test("Pi session fixture validates current and prior refs, rejects invalid selec
   });
 
   try {
-    assert.deepEqual(session.getActiveToolNames(), ["codemode"]);
+    assert.deepEqual(session.getActiveToolNames(), ["codemode", "submit_answer", "load_skill"]);
     assert.deepEqual(new Set(session.getCallableToolNames()), new Set(["submit_answer", "read_source", "load_skill"]));
 
     await session.prompt("Run synthetic submission fixture");
@@ -724,9 +725,11 @@ test("createPiExecution steers a substantial unsubmitted answer through submit_a
   submitOnSteer = false;
   execRequests = 0;
   events = await run();
-  assert.equal(execRequests, 2);
+  assert.equal(execRequests, 3);
   const steers = events.filter((e) => e.type === "tool_call" && e.name === "turn_end_steer");
   assert.equal(steers.length, 1, "steer fires exactly once");
+  const giveUps = events.filter((e) => e.type === "tool_call" && e.name === "give_up_correction_steer");
+  assert.equal(giveUps.length, 1, "give-up correction fires exactly once");
   const plain = events.find((e) => e.type === "answer");
   assert.equal(plain.submission, undefined);
   assert.equal(plain.text, longText);
@@ -763,6 +766,7 @@ test("createPiExecution reprompts once when a sourceless data ask ends in plain 
 
   let execRequests = 0;
   let mode = "reprompt";
+  const seenContexts = [];
   runtime.registerProvider("fixture", {
     api: "openai-completions",
     apiKey: "synthetic",
@@ -780,6 +784,7 @@ test("createPiExecution reprompts once when a sourceless data ask ends in plain 
     ],
     streamSimple(model, context) {
       execRequests++;
+      seenContexts.push(JSON.stringify(context));
       let msg;
       if (execRequests === 1) {
         msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: longText }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
@@ -824,6 +829,15 @@ test("createPiExecution reprompts once when a sourceless data ask ends in plain 
   let events = await run();
   const reprompts = events.filter((e) => e.type === "tool_call" && e.name === "zero_evidence_reprompt");
   assert.equal(reprompts.length, 1, "forced reprompt fires exactly once");
+  const repromptContext = seenContexts.find((c) => c.includes("This is a data question and no data tool has been called"));
+  assert.ok(repromptContext, "reprompt text reaches the model context");
+  
+  assert.ok(repromptContext.includes("duckdb_tables"), "reprompt carries the concrete copy-pasteable probe call");
+  assert.ok(repromptContext.includes("nothing has failed"), "reprompt corrects the false-failure belief");
+  const zeIdx = events.findIndex((e) => e.type === "tool_call" && e.name === "zero_evidence_reprompt");
+  const steerIdx = events.findIndex((e) => e.type === "tool_call" && e.name === "turn_end_steer");
+  if (steerIdx !== -1)
+    assert.ok(zeIdx < steerIdx, "zero-evidence reprompt fires before turn_end_steer on data asks with no evidence");
   const answer = events.find((e) => e.type === "answer");
   assert.equal(answer.text, canonical);
 
@@ -836,6 +850,94 @@ test("createPiExecution reprompts once when a sourceless data ask ends in plain 
   const landed = events.find((e) => e.type === "answer");
   assert.deepEqual(landed.submission?.omitted, ["zero data tool calls and no evidence sources before submitting a data-grounded answer"]);
   assert.equal(landed.text, longText);
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("createPiExecution rejects a zero-evidence submit_answer on a data ask", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-zero-evidence-submit-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  const canonical = "Top guards by ts% in 2024-25: Giannis leads restricted-area frequency at 41.2%.";
+  const bridgeResults = new Map();
+  const fakeSqlExec = {
+    name: "sql_exec",
+    label: "SQL",
+    description: "Run SQL",
+    parameters: { type: "object", properties: {} },
+    async execute(callId) {
+      const record = makeSourceRecord("fake-ev-1", { rows: [{ player: "Giannis", ts_pct: 41.2 }] });
+      bridgeResults.set(record.ref, record);
+      return sourceResult(record);
+    },
+  };
+
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      let msg;
+      if (execRequests === 1) {
+        const code = `await tools.submit_answer({ blocks: [{ text: "The answer has been submitted via tools.submit_answer." }], omitted: ["who leads"] }); return { done: true };`;
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "call-sub", name: "codemode", arguments: { code } }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      } else if (execRequests === 2) {
+        const code = `await tools.sql_exec({ sql: "select player, ts_pct from silver_leaders where season='2024-25' and pos='guard' order by ts_pct desc limit 10", intent: "rank top guards by ts% in 2024-25" }); await tools.submit_answer({ blocks: [{ text: ${JSON.stringify(canonical)}, anchors: [{ ref: "fake-ev-1", row: 0, columns: ["ts_pct"] }] }] }); return { done: true };`;
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "call-sub2", name: "codemode", arguments: { code } }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      } else {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      }
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: msg.stopReason === "toolUse" ? "toolUse" : "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = { tools: [fakeSqlExec], results: bridgeResults, pid: 12345, close: async () => {} };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Rank the top guards by ts% in 2024-25",
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const audits = events.filter((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail");
+  assert.ok(audits.some((e) => String(e.error).includes("no_evidence_on_data_ask")), "audit rejects a zero-evidence submit");
+  const answer = events.find((e) => e.type === "answer");
+  assert.equal(answer.text, canonical, "resubmission after a data call lands");
 
   await rm(cwd, { recursive: true, force: true });
 });
@@ -938,6 +1040,7 @@ test("validateAnswerSubmission permits omitted anchors and normalizes shot_chart
         zones: [
           { x: 0, y: 2, att: 180, pct: 0.68 },
           { x: 22, y: 1, att: 90, pct: 0.425 },
+          { x: -20, y: 6, att: 4, pct: 0 },
         ],
       },
     ],
@@ -945,6 +1048,7 @@ test("validateAnswerSubmission permits omitted anchors and normalizes shot_chart
   assert.deepEqual(validated.blocks[0].anchors, []);
   assert.equal(validated.artifacts[0].zones[0].pct, 68);
   assert.equal(validated.artifacts[0].zones[1].pct, 42.5);
+  assert.equal(validated.artifacts[0].zones[2].pct, 0);
 });
 
 test("validateAnswerSubmission accepts valid typed artifacts for every known kind", () => {
@@ -1011,7 +1115,7 @@ test("validateAnswerSubmission accepts valid typed artifacts for every known kin
       yMid: 57.5,
       points: [
         { label: "Player One", x: 29.5, y: 66.8, highlight: true },
-        { label: "League average", x: 20, y: 57.5 },
+        { label: "League average", x: 20, y: 57.5, labelFew: true },
       ],
     },
   ];
@@ -1026,13 +1130,34 @@ test("validateAnswerSubmission accepts valid typed artifacts for every known kin
   assert.deepEqual(validated.artifacts[5], artifacts[5]);
 });
 
+test("percentile chart artifacts carry aligned exact values and honest gaps", () => {
+  const artifact = {
+    kind: "chart",
+    title: "Creation first profile",
+    variant: "percentile",
+    unit: "Percentile",
+    xLabels: ["Scoring", "Playmaking", "Rebounding"],
+    xLabel: "Percentile vs wings",
+    series: [{
+      name: "Player One",
+      values: [86, 74, null],
+      valueLabels: ["24.6 pts", "7.2 ast", null],
+      tone: "accent",
+    }],
+    marks: [{ value: 50, label: "Wing median" }],
+    footnote: "n=68 qualified wings · rebounding unavailable",
+  };
+  const validated = validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts: [artifact] }, () => undefined);
+  assert.deepEqual(validated.artifacts[0], artifact);
+});
+
 test("validateAnswerSubmission rejects malformed typed artifacts with actionable errors", () => {
   const cases = [
     [{ kind: "table", title: "Bad", rows: [] }, /Invalid table artifact at artifacts\[0\].*\/rows: must not have fewer than 1 items/i],
     [{ kind: "table", title: "Bad", columns: [], rows: [{}] }, /Invalid table artifact.*\/columns: must not have fewer than 1 items/i],
     [{ kind: "table", title: "Bad", columns: [{ key: "player", label: "Player" }], rows: [{ other: "x" }] }, /missing column 'player'/],
     [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [[1, 2]] }, /expected 1 cell\(s\)/],
-    [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [[{}]] }, /string, number or null/],
+    [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [[{}]] }, /string, (finite )?number or null/],
     [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [{ ppg: 30 }], subtitle: "x" }, /must not have additional properties|additional propert/i],
     [{ kind: "compare", title: "Bad", aName: "A", bName: "B", rows: [] }, /Invalid compare artifact/],
     [{ kind: "compare", title: "Bad", aName: "A", bName: "B", rows: [{ label: "PPG", a: "30", b: 27 }] }, /\/rows\/0\/a: must be number/i],
@@ -1040,12 +1165,17 @@ test("validateAnswerSubmission rejects malformed typed artifacts with actionable
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [] }] }, /\/series\/0\/values: must not have fewer than 1 items/i],
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [null] }] }, /every series value is null/],
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [1], tone: "neon" }] }, /\/series\/0\/tone/i],
+    [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [1, 2], valueLabels: ["1 pt"] }] }, /valueLabels must align one-to-one/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [72] }] }, /require valueLabels/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [72], valueLabels: ["24 pts"] }, { name: "B", values: [60], valueLabels: ["20 pts"] }] }, /exactly one series/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [104], valueLabels: ["24 pts"] }] }, /within 0 to 100/i],
     [{ kind: "shot_chart", title: "Bad", zones: [] }, /Invalid shot_chart artifact.*\/zones: must not have fewer than 1 items/i],
     [{ kind: "shot_chart", title: "Bad", zones: [{ x: 0, y: 0, att: 10 }] }, /\/zones\/0: must have required properties pct/i],
     [{ kind: "shot_chart", title: "Bad", zones: [{ x: 0, y: 0, att: -3, pct: 50 }] }, /\/zones\/0\/att: must be >= 0/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [] }, /Invalid scatter artifact.*\/points: must not have fewer than 1 items/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [{ label: "A", y: 60 }] }, /\/points\/0: must have required properties x/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", xMid: "20", points: [{ label: "A", x: 1, y: 2 }] }, /\/xMid: must be number/i],
+    [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [{ label: "A", x: 1, y: 2, labelFew: "yes" }] }, /\/points\/0\/labelFew: must be boolean/i],
   ];
   for (const [artifact, pattern] of cases) {
     assert.throws(
@@ -1070,7 +1200,7 @@ test("validateAnswerSubmission rejects malformed typed artifacts with actionable
   );
 });
 
-test("shot_chart zones carry optional label, makes and league-delta fields", () => {
+test("shot_chart zones carry region metadata and canonicalize delta_pp", () => {
   const validated = validateAnswerSubmission({
     blocks: [{ text: "Shot diet" }],
     artifacts: [
@@ -1078,16 +1208,19 @@ test("shot_chart zones carry optional label, makes and league-delta fields", () 
         kind: "shot_chart",
         title: "Zone efficiency vs league",
         zones: [
-          { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta: 8.1, label: "rim-C" },
-          { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: -3.4, label: "long_mid-L" },
+          { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta_pp: 8.1, league_pct: 60.3, zone: "rim", label: "rim-C" },
+          { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: -3.4, league_pct: 49.9, zone: "long_mid", label: "long_mid-L" },
         ],
       },
     ],
   }, () => undefined);
   const zone = validated.artifacts[0].zones[0];
   assert.equal(zone.label, "rim-C");
+  assert.equal(zone.zone, "rim");
   assert.equal(zone.makes, 260);
   assert.equal(zone.delta, 8.1);
+  assert.equal(zone.delta_pp, undefined);
+  assert.equal(zone.league_pct, 60.3);
   assert.equal(zone.pct, 68.4);
 });
 
@@ -1117,6 +1250,75 @@ test("player cards resolve identity, exact values and declared units from one so
   assert.equal(card.provenance.season, "fixture-season");
   assert.equal(card.provenance.sql, "SELECT player, team, pts FROM fixture WHERE player = ?");
   assert.deepEqual(input, original);
+});
+
+test("player card provenance resolves warehouse, live and undeclared metadata honestly", () => {
+  const validate = source => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [playerCardInput()] }, () => source).artifacts[0].provenance;
+  const warehouse = playerCardSource();
+  warehouse.response.structuredContent.meta = {
+    season: "2026-27", source: "warehouse", dataset: "warehouse",
+    warehouse_id: "fixture-warehouse", as_of: "2026-06-18",
+    sql: "SELECT player, team, pts FROM fixture WHERE player = ?"
+  };
+  assert.deepEqual(validate(warehouse), {
+    capability: "sql_exec", origin: "warehouse", live_sources: [],
+    warehouse_id: "fixture-warehouse", dataset: "warehouse",
+    season: "2026-27", as_of: "2026-06-18",
+    sql: "SELECT player, team, pts FROM fixture WHERE player = ?"
+  });
+
+  const live = playerCardSource();
+  live.response.structuredContent.meta = {
+    season: "2026-27", source: "nba_api_plydsh", fetched_at: "2026-06-18T12:00:00Z", cached: false,
+    sql: "SELECT player, team, pts FROM fixture WHERE player = ?"
+  };
+  assert.deepEqual(validate(live), {
+    capability: "sql_exec", origin: "live", live_sources: ["nba_api"],
+    dataset: "nba_api_plydsh", season: "2026-27", as_of: "2026-06-18T12:00:00Z",
+    sql: "SELECT player, team, pts FROM fixture WHERE player = ?"
+  });
+  live.response.structuredContent.meta.source = "espn+nba_api+warehouse";
+  assert.deepEqual(validate(live).live_sources, ["nba_api", "espn"]);
+
+  const undeclared = playerCardSource();
+  assert.equal(validate(undeclared).origin, "undeclared");
+  assert.deepEqual(validate(undeclared).live_sources, []);
+  assert.equal(validate(undeclared).warehouse_id, undefined);
+});
+
+test("player card provenance pins fallback outcomes and composite lineage gaps", () => {
+  const validate = source => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [playerCardInput()] }, () => source).artifacts[0].provenance;
+
+  const served = playerCardSource();
+  served.response.structuredContent.meta = {
+    season: "2026-27", source: "nba_api_plydsh", warehouse_id: "fixture-warehouse",
+    cached: false, fetched_at: "2026-06-18T12:00:00Z",
+    live_fallback: { outcome: "served", live_source: "nba_api" },
+  };
+  const servedProvenance = validate(served);
+  assert.equal(servedProvenance.origin, "live");
+  assert.equal(servedProvenance.warehouse_id, undefined);
+  assert.deepEqual(servedProvenance.live_sources, ["nba_api"]);
+
+  const stale = playerCardSource();
+  stale.response.structuredContent.meta = {
+    season: "2026-27", source: "nba_api_plydsh", warehouse_id: "fixture-warehouse",
+    cached: true, stale: true,
+    live_fallback: { outcome: "stale", live_source: "nba_api" },
+  };
+  const staleProvenance = validate(stale);
+  assert.equal(staleProvenance.origin, "warehouse");
+  assert.equal(staleProvenance.warehouse_id, "fixture-warehouse");
+  assert.deepEqual(staleProvenance.live_sources, []);
+
+  const composite = playerCardSource();
+  composite.response.structuredContent.meta = {
+    season: "2026-27", source: "nba_api+warehouse", warehouse_id: "fixture-warehouse",
+  };
+  const compositeProvenance = validate(composite);
+  assert.equal(compositeProvenance.origin, "undeclared");
+  assert.equal(compositeProvenance.warehouse_id, undefined);
+  assert.deepEqual(compositeProvenance.live_sources, []);
 });
 
 test("player cards reject forged values, units, row joins and invalid selectors", () => {
@@ -1208,14 +1410,22 @@ function teamCardInput(overrides = {}) {
 function teamCardSource() {
   const source = makeSourceRecord("team-src", { rows: [{ team_name: "Example City Club", wins: 42, losses: 22, net_rating: 4.1 }] });
   source.response.structuredContent.declared_column_semantics = { net_rating: { unit: "points/100 possessions" } };
-  source.response.structuredContent.meta = { season: "2026-27" };
+  source.response.structuredContent.meta = {
+    season: "2026-27", source: "warehouse", dataset: "warehouse",
+    warehouse_id: "fixture-team-warehouse", as_of: "2026-06-18",
+    sql: "SELECT team_name, wins, losses, net_rating FROM fixture_team"
+  };
   return source;
 }
 
 test("team cards resolve identity, metrics and sections with per-section provenance", () => {
   const header = teamCardSource();
   const cap = makeSourceRecord("cap-src", { rows: [{ total_salary: 187000000, apron_room: -12000000, cap_status: "Above first apron" }] });
-  cap.response.structuredContent.meta = { season: "2026-27", source: "bref_cap" };
+  cap.response.structuredContent.units = {
+    total_salary: "usd_dollars",
+    apron_room: "usd_dollars",
+  };
+  cap.response.structuredContent.meta = { season: "2026-27", source: "orojas119/nba-salary-cap (estimated)", warehouse_id: "configured-runtime" };
   const fourFactors = makeSourceRecord("4f-src", { rows: [{ efg_pct: 0.56, rank_efg: 4, tov_pct: 0.128 }] });
   fourFactors.response.structuredContent.meta = { season: "2026-27", source: "nba_four_factors" };
   const picks = makeSourceRecord("picks-src", { rows: [{ pick_summary: "Own 2027-2032" }] });
@@ -1238,12 +1448,19 @@ test("team cards resolve identity, metrics and sections with per-section provena
   assert.equal(card.teamName, "Example City Club");
   assert.equal(card.sourceRef, "team-src");
   assert.deepEqual(card.metrics[2], { column: "net_rating", label: "Net Rtg", value: 4.1, unit: "points/100 possessions" });
-  assert.equal(card.provenance.season, "2026-27");
+  assert.deepEqual(card.provenance, {
+    capability: "sql_exec", origin: "warehouse", live_sources: [],
+    warehouse_id: "fixture-team-warehouse", dataset: "warehouse",
+    season: "2026-27", as_of: "2026-06-18",
+    sql: "SELECT team_name, wins, losses, net_rating FROM fixture_team"
+  });
   assert.equal(card.sections.length, 3);
   const [capSection, fourFactorSection, pickSection] = card.sections;
-  assert.deepEqual(capSection.metrics, [{ column: "total_salary", label: "Payroll", value: 187000000 }, { column: "apron_room", label: "Apron room", value: -12000000 }]);
+  assert.deepEqual(capSection.metrics, [{ column: "total_salary", label: "Payroll", value: 187000000, unit: "usd_dollars" }, { column: "apron_room", label: "Apron room", value: -12000000, unit: "usd_dollars" }]);
   assert.deepEqual(capSection.fields, [{ column: "cap_status", label: "Cap status", value: "Above first apron" }]);
-  assert.equal(capSection.provenance.dataset, "bref_cap");
+  assert.equal(capSection.provenance.origin, "warehouse");
+  assert.equal(capSection.provenance.warehouse_id, "configured-runtime");
+  assert.equal(capSection.provenance.dataset, "orojas119/nba-salary-cap (estimated)");
   assert.equal(fourFactorSection.metrics[1].value, 4);
   assert.equal(fourFactorSection.provenance.dataset, "nba_four_factors");
   assert.equal(pickSection.fields[0].value, "Own 2027-2032");
@@ -1452,4 +1669,1414 @@ test("memo artifacts reject anchors to unknown refs, bad rows and missing column
   assert.throws(() => validate(memo([{ ref: "cap-source", row: 5, columns: ["team"] }])), /out of bounds/);
   assert.throws(() => validate(memo([{ ref: "cap-source", row: 0, columns: ["salary"] }])), /does not exist/);
   assert.throws(() => validate(memo([{ ref: "cap-source", row: 0 }])), /Invalid memo section anchor/);
+});
+test("validateAnswerSubmission promotes a markdown table in blocks into a table artifact", () => {
+  const text = [
+    "Top-10 picks by pre-draft organization type:",
+    "",
+    "| Org Type | Top-10 Picks | Share |",
+    "| --- | ---: | ---: |",
+    "| College | 232 | 95.3% |",
+    "| Other club | 34 | 14.0% |",
+    "| High school | 13 | 5.3% |",
+    "",
+    "College dominates the pipeline.",
+  ].join("\n");
+  const validated = validateAnswerSubmission({ blocks: [{ text }] }, () => undefined);
+  assert.equal(validated.artifacts.length, 1);
+  const table = validated.artifacts[0];
+  assert.equal(table.kind, "table");
+  assert.equal(table.title, "Top-10 picks by pre-draft organization type:");
+  assert.deepEqual(table.columns.map(c => c.key), ["org_type", "top_10_picks", "share"]);
+  assert.equal(table.columns[1].numeric, true);
+  assert.deepEqual(table.rows[0], { org_type: "College", top_10_picks: 232, share: 95.3 });
+  assert.equal(table.rows.length, 3);
+});
+
+test("validateAnswerSubmission does not promote markdown tables when a table artifact already exists", () => {
+  const text = "| A | B |\n| --- | --- |\n| 1 | 2 |";
+  const artifacts = [{ kind: "table", title: "Given", columns: [{ key: "x", label: "X" }], rows: [{ x: 5 }] }];
+  const validated = validateAnswerSubmission({ blocks: [{ text }], artifacts }, () => undefined);
+  assert.equal(validated.artifacts.length, 1);
+  assert.equal(validated.artifacts[0].title, "Given");
+});
+
+test("validateAnswerSubmission leaves blocks without tables artifact-free", () => {
+  const validated = validateAnswerSubmission({ blocks: [{ text: "No table here, just prose." }] }, () => undefined);
+  assert.equal(validated.artifacts, undefined);
+});
+
+test("validateAnswerSubmission promotes multiple markdown tables up to the cap", () => {
+  const text = [
+    "| Team | Wins |",
+    "| --- | ---: |",
+    "| OKC | 50 |",
+    "",
+    "Some words between the tables.",
+    "",
+    "| Player | PPG |",
+    "| --- | ---: |",
+    "| SGA | 31.2 |",
+  ].join("\n");
+  const validated = validateAnswerSubmission({ blocks: [{ text }] }, () => undefined);
+  assert.equal(validated.artifacts.length, 2);
+  assert.equal(validated.artifacts[0].columns[0].key, "team");
+  assert.equal(validated.artifacts[1].columns[0].key, "player");
+});
+
+test("createPiExecution formats missing_in_artifacts feedback with the figure named", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-exec-miafmt-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const currentRecord = makeSourceRecord("src-cur", { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] });
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      if (execRequests === 1) {
+        const code = `
+          await tools.query_tool({ q: "x" });
+          await tools.submit_answer({
+            blocks: [{ text: "Giannis posted 41.2% true shooting across 359 attempts this season, a heavy workload.", anchors: [] }],
+            artifacts: [{ kind: "table", title: "TS leaders", columns: [{ key: "player", label: "Player" }, { key: "ts", label: "TS%", numeric: true }], rows: [{ player: "Giannis", ts: 41.2 }] }]
+          });
+          return { done: true };
+        `;
+        const msg = {
+          role: "assistant", api: model.api, provider: model.provider, model: model.id,
+          content: [{ type: "toolCall", id: "call-1", name: "codemode", arguments: { code } }],
+          stopReason: "toolUse", timestamp: Date.now(),
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        };
+        const stream = createAssistantMessageEventStream();
+        stream.push({ type: "done", reason: "toolUse", message: msg });
+        stream.end();
+        return stream;
+      }
+      const msg = {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "text", text: "Done." }],
+        stopReason: "stop", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = {
+    tools: [
+      {
+        name: "query_tool",
+        label: "Query Tool",
+        description: "Run query",
+        parameters: Type.Object({ q: Type.String() }),
+        async execute() {
+          return {
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] }) }],
+            structuredContent: { ref: "src-cur", tool: "query_tool", isError: false, result: { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] } },
+          };
+        },
+      },
+    ],
+    results: new Map([["src-cur", currentRecord]]),
+    pid: 12345,
+    close: async () => {},
+  };
+
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "How did Giannis shoot?",
+    history: [],
+    model: "fixture:fixture",
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const auditFail = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail");
+  assert.ok(auditFail, "expected an audit rejection");
+  assert.ok(String(auditFail.error).includes("missing_in_artifacts"), "missing_in_artifacts fired");
+  assert.ok(String(auditFail.error).includes("359"), "the missing figure itself is named in the feedback");
+  assert.ok(String(auditFail.error).includes("artifact payload"), "feedback explains the figure must move into an artifact row");
+  assert.ok(!String(auditFail.error).includes("**"), "markdown debris is stripped from the feedback");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("createPiExecution late-budget leniency accepts a gapped submission instead of bouncing with no recovery room", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-exec-leniency-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const currentRecord = makeSourceRecord("src-cur", { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] });
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      if (execRequests === 1) {
+        const code = `
+          await tools.query_tool({ q: "x" });
+          await tools.submit_answer({
+            blocks: [{ text: "Giannis posted 41.2% true shooting across 359 attempts this season, a heavy workload.", anchors: [] }],
+            artifacts: [{ kind: "table", title: "TS leaders", columns: [{ key: "player", label: "Player" }, { key: "ts", label: "TS%", numeric: true }], rows: [{ player: "Giannis", ts: 41.2 }] }]
+          });
+          return { done: true };
+        `;
+        const msg = {
+          role: "assistant", api: model.api, provider: model.provider, model: model.id,
+          content: [{ type: "toolCall", id: "call-1", name: "codemode", arguments: { code } }],
+          stopReason: "toolUse", timestamp: Date.now(),
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        };
+        const stream = createAssistantMessageEventStream();
+        stream.push({ type: "done", reason: "toolUse", message: msg });
+        stream.end();
+        return stream;
+      }
+      const msg = {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "text", text: "Done." }],
+        stopReason: "stop", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = {
+    tools: [
+      {
+        name: "query_tool",
+        label: "Query Tool",
+        description: "Run query",
+        parameters: Type.Object({ q: Type.String() }),
+        async execute() {
+          return {
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] }) }],
+            structuredContent: { ref: "src-cur", tool: "query_tool", isError: false, result: { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] } },
+          };
+        },
+      },
+    ],
+    results: new Map([["src-cur", currentRecord]]),
+    pid: 12345,
+    close: async () => {},
+  };
+
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "How did Giannis shoot?",
+    history: [],
+    model: "fixture:fixture",
+    cwd,
+    agentDir,
+    runTimeoutMs: 1,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const rejection = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail" && String(e.error || "").includes("missing_in_artifacts"));
+  assert.ok(!rejection, "late-budget submission must not bounce on gap rejections");
+  const leniency = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "ok" && String(e.result || "").includes("late-budget leniency"));
+  assert.ok(leniency, "leniency event emitted for observability");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("createPiExecution salvages a rejected submission over a thin meta-echo ending", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-exec-salvage-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const currentRecord = makeSourceRecord("src-current", { rows: [{ pts: 33.9, player: "Luka" }] });
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  const realContent = "Luka Doncic led all scorers with 33.9 points per game in a dominant season, well clear of the field.";
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      if (execRequests === 1) {
+        const code = `
+          await tools.query_tool({ q: "points" });
+          await tools.submit_answer({
+            blocks: [
+              { text: ${JSON.stringify(realContent)} + " He also scored 99.9 in the finale.", anchors: [] }
+            ]
+          });
+          return { done: true };
+        `;
+        const msg = {
+          role: "assistant",
+          api: model.api,
+          provider: model.provider,
+          model: model.id,
+          content: [{ type: "toolCall", id: "call-1", name: "codemode", arguments: { code } }],
+          stopReason: "toolUse",
+          timestamp: Date.now(),
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        };
+        const stream = createAssistantMessageEventStream();
+        stream.push({ type: "done", reason: "toolUse", message: msg });
+        stream.end();
+        return stream;
+      }
+      const echo = execRequests === 2 ? "Submitted." : "Submitted.";
+      const msg = {
+        role: "assistant",
+        api: model.api,
+        provider: model.provider,
+        model: model.id,
+        content: [{ type: "text", text: echo }],
+        stopReason: "stop",
+        timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = {
+    tools: [
+      {
+        name: "query_tool",
+        label: "Query Tool",
+        description: "Run query",
+        parameters: Type.Object({ q: Type.String() }),
+        async execute() {
+          return {
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ pts: 33.9, player: "Luka" }] }) }],
+            structuredContent: { ref: "src-current", tool: "query_tool", isError: false, result: { rows: [{ pts: 33.9, player: "Luka" }] } },
+          };
+        },
+      },
+    ],
+    results: new Map([["src-current", currentRecord]]),
+    pid: 12345,
+    close: async () => {},
+  };
+
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Who led scoring?",
+    history: [],
+    model: "fixture:fixture",
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const answerEvent = events.find((e) => e.type === "answer");
+  assert.ok(answerEvent);
+  assert.equal(answerEvent.text, realContent + " He also scored 99.9 in the finale.");
+  assert.ok(answerEvent.submission, "salvaged submission should be attached");
+  const auditRejection = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail");
+  assert.ok(auditRejection, "the submission must actually have been rejected for this test to exercise the salvage path");
+  assert.ok(execRequests >= 2, "model should have continued after the rejection");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("createPiExecution salvages final narration when a normal-end run never submits", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-exec-narrsalv-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const currentRecord = makeSourceRecord("src-current", { rows: [{ gp: 75, ppg: 18.43 }] });
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  const narration = "Reconciling the stints: Detroit 28 games at 10.79 points per game, Brooklyn 23 games at 18.43 points per game, Golden State 24 games at 10.58 points per game, for a confirmed total of 75 games matching the season summary row exactly.";
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      const isFirst = execRequests === 1;
+      const content = isFirst
+        ? [{ type: "toolCall", id: "call-1", name: "codemode", arguments: { code: "await tools.query_tool({ q: 'gp' }); return { done: true };" } }]
+        : [{ type: "text", text: narration }];
+      const msg = {
+        role: "assistant",
+        api: model.api,
+        provider: model.provider,
+        model: model.id,
+        content,
+        stopReason: isFirst ? "toolUse" : "stop",
+        timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: isFirst ? "toolUse" : "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = {
+    tools: [
+      {
+        name: "query_tool",
+        label: "Query Tool",
+        description: "Run query",
+        parameters: Type.Object({ q: Type.String() }),
+        async execute() {
+          return {
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ gp: 75, ppg: 18.43 }] }) }],
+            structuredContent: { ref: "src-current", tool: "query_tool", isError: false, result: { rows: [{ gp: 75, ppg: 18.43 }] } },
+          };
+        },
+      },
+    ],
+    results: new Map([["src-current", currentRecord]]),
+    pid: 12345,
+    close: async () => {},
+  };
+
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Reconcile the stints.",
+    history: [],
+    model: "fixture:fixture",
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const answerEvent = events.find((e) => e.type === "answer");
+  assert.ok(answerEvent, "narration should be salvaged into an accepted answer on normal end");
+  assert.equal(answerEvent.text, narration);
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("createPiExecution corrects a tool-not-found error with bare registered names", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-notfound-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  const canonical = "Giannis leads at 41.2%.";
+  const bridgeResults = new Map();
+  const fakeSqlExec = {
+    name: "sql_exec",
+    label: "sql_exec",
+    description: "fake",
+    parameters: Type.Object({ sql: Type.String(), intent: Type.Optional(Type.String()) }),
+    execute: async () => {
+      const record = makeSourceRecord("nf-ev-1", { rows: [{ player: "Giannis", ts_pct: 41.2 }] });
+      bridgeResults.set(record.ref, record);
+      return sourceResult(record);
+    },
+  };
+
+  let execRequests = 0;
+  const seenContexts = [];
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      seenContexts.push(JSON.stringify(context));
+      let msg;
+      if (execRequests === 1) {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "call-bogus", name: "tools.submit_answer", arguments: { blocks: [{ text: "x" }] } }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      } else if (execRequests === 2) {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "call-sql", name: "sql_exec", arguments: { sql: "select 1", intent: "probe" } }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      } else if (execRequests === 3) {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "call-sub", name: "submit_answer", arguments: { blocks: [{ text: canonical, anchors: [{ ref: "nf-ev-1", row: 0, columns: ["ts_pct"] }] }], artifacts: [{ kind: "table", title: "Leaders", columns: [{ key: "ts_pct", label: "TS%", numeric: true }], rows: [{ player: "Giannis", ts_pct: 41.2 }] }] } }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      } else {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      }
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: msg.stopReason === "toolUse" ? "toolUse" : "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = { tools: [fakeSqlExec], results: bridgeResults, pid: 12345, close: async () => {} };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  let runError = null;
+  try {
+    for await (const event of pi.stream({
+      q: "Rank the top guards by ts% in 2024-25",
+      history: [],
+      model: "fixture:fixture",
+      sources: [],
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd, env: {} },
+    })) {
+      events.push(event);
+    }
+  } catch (err) {
+    runError = err;
+  }
+
+  const corrections = events.filter((e) => e.type === "tool_call" && e.name === "tool_not_found_correction");
+  const correctionContext = seenContexts.find((c) => c.includes("nothing is missing"));
+  assert.equal(runError, null, "run completes after the malformed call");
+  assert.ok(corrections.length >= 1, "not-found correction fires at least once, per-occurrence");
+  assert.ok(correctionContext, "correction text reaches the model context");
+  assert.ok(correctionContext.includes("invocation form was wrong"), "correction frames the error as invocation form, not missing tools");
+  assert.ok(correctionContext.includes("tools.submit_answer"), "correction names the malformed invocation");
+  assert.ok(correctionContext.includes("no tools.xxx invocation form"), "correction blocks the tools. prefixed form");
+  assert.ok(correctionContext.includes("sql_exec"), "correction names the bare registered tools");
+  assert.ok(correctionContext.includes("submit_answer"), "correction lists bare registered direct tool names");
+  assert.ok(!correctionContext.includes("Available right now: tools."), "correction lists only bare names");
+  assert.equal(execRequests >= 4, true, "model recovers to bare sql_exec and submit_answer calls after the correction");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+function makeNondeliveryFixture(script) {
+  return async (cwd, agentDir) => {
+    const runtime = await ModelRuntime.create({
+      authPath: join(agentDir, "auth.json"),
+      modelsPath: null,
+      allowModelNetwork: false,
+      refreshOnCreate: false,
+    });
+    let execRequests = 0;
+    runtime.registerProvider("fixture", {
+      api: "openai-completions",
+      apiKey: "synthetic",
+      baseUrl: "http://invalid.test",
+      models: [
+        {
+          id: "fixture",
+          name: "Fixture",
+          input: ["text"],
+          reasoning: false,
+          contextWindow: 100000,
+          maxTokens: 4000,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        },
+      ],
+      streamSimple(model) {
+        execRequests++;
+        const step = script[Math.min(execRequests - 1, script.length - 1)];
+        const msg = {
+          role: "assistant",
+          api: model.api,
+          provider: model.provider,
+          model: model.id,
+          content: step.content,
+          stopReason: step.stopReason,
+          timestamp: Date.now(),
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        };
+        const stream = createAssistantMessageEventStream();
+        stream.push({ type: "done", reason: step.stopReason === "toolUse" ? "toolUse" : "stop", message: msg });
+        stream.end();
+        return stream;
+      },
+    });
+    const mockBridge = { tools: [], results: new Map(), pid: 12345, close: async () => {} };
+    const pi = createPiExecution({
+      resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+      connectTools: async () => mockBridge,
+    });
+    return { pi, runtime };
+  };
+}
+
+const narrationChunk = "Kentucky leads with three first-round picks in the studied window, followed by Duke with two, while North Carolina at seventeen total selections anchors the second tier and Kansas at thirteen plus Arizona and UCLA at eleven each form the third tier of programs.";
+const shortCloser = "The analysis is complete.";
+
+test("nondelivery interception fires on multi-message narration with a short closer", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-nondeliv-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const script = [
+    { stopReason: "toolUse", content: [{ type: "text", text: narrationChunk }, { type: "toolCall", id: "c1", name: "codemode", arguments: { code: "return { x: 1 };" } }] },
+    { stopReason: "stop", content: [{ type: "text", text: " " + narrationChunk }] },
+    { stopReason: "stop", content: [{ type: "text", text: shortCloser }] },
+    { stopReason: "toolUse", content: [{ type: "toolCall", id: "c2", name: "codemode", arguments: { code: 'await tools.submit_answer({ blocks: [{ text: "Kentucky leads with three first-round picks.", anchors: [] }] }); return { done: true };' } }] },
+    { stopReason: "stop", content: [{ type: "text", text: "Submitted." }] },
+  ];
+  const fixture = makeNondeliveryFixture(script);
+  const { pi } = await fixture(cwd, agentDir);
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Which programs produced the most first-round picks?",
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+  const interceptions = events.filter((e) => e.type === "tool_call" && e.name === "nondelivery_interception");
+  assert.ok(interceptions.length >= 1, "interception fires on spread narration with short closer");
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("nondelivery interception does not fire on clarifying-question endings", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-nondeliv-q-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const script = [
+    { stopReason: "toolUse", content: [{ type: "text", text: narrationChunk }, { type: "toolCall", id: "c1", name: "codemode", arguments: { code: "return { x: 1 };" } }] },
+    { stopReason: "stop", content: [{ type: "text", text: "Which season window did you want for this analysis?" }] },
+    { stopReason: "stop", content: [{ type: "text", text: "standing by" }] },
+  ];
+  const fixture = makeNondeliveryFixture(script);
+  const { pi } = await fixture(cwd, agentDir);
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Which programs produced the most first-round picks?",
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+  const interceptions = events.filter((e) => e.type === "tool_call" && e.name === "nondelivery_interception");
+  assert.equal(interceptions.length, 0, "no interception when the ending is a user-directed question");
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("nondelivery interception skips to salvage when under 45s remain", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-nondeliv-budget-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const script = [
+    { stopReason: "toolUse", content: [{ type: "text", text: narrationChunk }, { type: "toolCall", id: "c1", name: "codemode", arguments: { code: "return { x: 1 };" } }] },
+    { stopReason: "stop", content: [{ type: "text", text: " " + narrationChunk }] },
+    { stopReason: "stop", content: [{ type: "text", text: shortCloser }] },
+    { stopReason: "stop", content: [{ type: "text", text: shortCloser }] },
+  ];
+  const fixture = makeNondeliveryFixture(script);
+  const { pi } = await fixture(cwd, agentDir);
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Which programs produced the most first-round picks?",
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+    runTimeoutMs: 40000,
+  })) {
+    events.push(event);
+  }
+  const interceptions = events.filter((e) => e.type === "tool_call" && e.name === "nondelivery_interception");
+  assert.equal(interceptions.length, 0, "no interception when under 45s of budget remain");
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("nondelivery interception counter is independent of turn_end_steer and give-up shots", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-nondeliv-counters-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const script = [
+    { stopReason: "toolUse", content: [{ type: "text", text: narrationChunk }, { type: "toolCall", id: "c1", name: "codemode", arguments: { code: "return { x: 1 };" } }] },
+    { stopReason: "stop", content: [{ type: "text", text: narrationChunk }] },
+    { stopReason: "stop", content: [{ type: "text", text: narrationChunk }] },
+    { stopReason: "stop", content: [{ type: "text", text: narrationChunk }] },
+    { stopReason: "stop", content: [{ type: "text", text: narrationChunk }] },
+    { stopReason: "stop", content: [{ type: "text", text: narrationChunk }] },
+  ];
+  const fixture = makeNondeliveryFixture(script);
+  const { pi } = await fixture(cwd, agentDir);
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Which programs produced the most first-round picks?",
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+  const interceptions = events.filter((e) => e.type === "tool_call" && e.name === "nondelivery_interception");
+  assert.equal(interceptions.length, 2, "interception caps at exactly 2 per run");
+  const steers = events.filter((e) => e.type === "tool_call" && e.name === "turn_end_steer");
+  assert.equal(steers.length, 1, "turn_end_steer still fires its own shot after interceptions");
+  const giveUps = events.filter((e) => e.type === "tool_call" && e.name === "give_up_correction_steer");
+  assert.equal(giveUps.length, 1, "give_up_correction_steer still fires its own shot after interceptions");
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("artifact sources: single-tool selector attaches capability provenance", () => {
+  const sources = new Map([
+    ["src-1", makeSourceRecord("src-1", { rows: [{ player: "Luka", pts: 33.9 }], meta: { source: "silver_player_stats", season: "2025-26" } })],
+  ]);
+  const submission = {
+    blocks: [{ text: "Luka leads scoring." }],
+    artifacts: [{
+      kind: "table",
+      title: "Scoring leaders",
+      columns: [{ key: "player", label: "Player" }, { key: "pts", label: "PTS" }],
+      rows: [["Luka", 33.9]],
+      sources: [{ ref: "src-1", rows: [0], columns: ["player", "pts"] }],
+    }],
+  };
+  const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
+  const artifact = validated.artifacts[0];
+  assert.equal(artifact.provenance.capability, "sql_exec");
+  assert.equal(artifact.provenance.dataset, "silver_player_stats");
+  assert.equal(artifact.provenance.season, "2025-26");
+  assert.deepEqual(artifact.sources, [{ ref: "src-1", rows: [0], columns: ["player", "pts"] }]);
+});
+
+test("artifact sources: multi-tool merge combines capability labels and keeps uniform fields", () => {
+  const sources = new Map([
+    ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }], tool: "sql_exec", meta: { season: "2025-26" } })],
+    ["src-2", makeSourceRecord("src-2", { rows: [{ b: 2 }], tool: "get_standings", meta: { season: "2025-26" } })],
+  ]);
+  const submission = {
+    blocks: [{ text: "Combined." }],
+    artifacts: [{
+      kind: "table",
+      title: "Combined",
+      columns: [{ key: "a", label: "A" }],
+      rows: [[1]],
+      sources: [{ ref: "src-1" }, { ref: "src-2" }],
+    }],
+  };
+  const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
+  const artifact = validated.artifacts[0];
+  assert.equal(artifact.provenance.capability, "sql_exec + get_standings");
+  assert.equal(artifact.provenance.season, "2025-26");
+  assert.equal(artifact.provenance.evidence.length, 2);
+  assert.equal(artifact.provenance.evidence[0].label, "Source 1");
+  assert.equal(artifact.provenance.evidence[1].provenance.capability, "get_standings");
+});
+
+test("artifact sources: divergent seasons disclose multiplicity with per-source evidence", () => {
+  const sources = new Map([
+    ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }], meta: { season: "2025-26" } })],
+    ["src-2", makeSourceRecord("src-2", { rows: [{ b: 2 }], meta: { season: "2024-25" } })],
+  ]);
+  const submission = {
+    blocks: [{ text: "Two eras." }],
+    artifacts: [{
+      kind: "table",
+      title: "Eras",
+      columns: [{ key: "a", label: "A" }],
+      rows: [[1]],
+      sources: [{ ref: "src-1" }, { ref: "src-2" }],
+    }],
+  };
+  const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
+  assert.equal(validated.artifacts[0].provenance.season, "multiple seasons");
+  assert.equal(validated.artifacts[0].provenance.capability, "sql_exec");
+  assert.deepEqual(validated.artifacts[0].provenance.evidence.map(entry => entry.provenance.season), ["2025-26", "2024-25"]);
+});
+
+test("artifact sources: unknown ref rejected", () => {
+  const sources = new Map();
+  const submission = {
+    blocks: [{ text: "x" }],
+    artifacts: [{
+      kind: "table",
+      title: "t",
+      columns: [{ key: "a", label: "A" }],
+      rows: [[1]],
+      sources: [{ ref: "missing" }],
+    }],
+  };
+  assert.throws(
+    () => validateAnswerSubmission(submission, ref => sources.get(ref)),
+    /Unknown artifact source ref: missing/
+  );
+});
+
+test("artifact sources: out-of-bounds row and missing column rejected", () => {
+  const sources = new Map([
+    ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }] })],
+  ]);
+  const base = {
+    kind: "table",
+    title: "t",
+    columns: [{ key: "a", label: "A" }],
+    rows: [[1]],
+  };
+  assert.throws(
+    () => validateAnswerSubmission({ blocks: [{ text: "x" }], artifacts: [{ ...base, sources: [{ ref: "src-1", rows: [5] }] }] }, ref => sources.get(ref)),
+    /out of bounds/
+  );
+  assert.throws(
+    () => validateAnswerSubmission({ blocks: [{ text: "x" }], artifacts: [{ ...base, sources: [{ ref: "src-1", rows: [0], columns: ["nope"] }] }] }, ref => sources.get(ref)),
+    /does not exist on row 0/
+  );
+  assert.throws(
+    () => validateAnswerSubmission({ blocks: [{ text: "x" }], artifacts: [{ ...base, sources: [{ ref: "src-1", columns: ["nope"] }] }] }, ref => sources.get(ref)),
+    /does not exist on row 0/
+  );
+});
+
+test("artifact sources: ref-level selector without rows validates", () => {
+  const sources = new Map([
+    ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }] })],
+  ]);
+  const submission = {
+    blocks: [{ text: "x" }],
+    artifacts: [{
+      kind: "compare",
+      title: "t",
+      aName: "A",
+      bName: "B",
+      rows: [{ label: "pts", a: 1, b: 2 }],
+      sources: [{ ref: "src-1" }],
+    }],
+  };
+  const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
+  assert.equal(validated.artifacts[0].provenance.capability, "sql_exec");
+});
+
+test("artifact sources: malformed selector shape rejected at wire level for typed kinds", () => {
+  const sources = new Map([
+    ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }] })],
+  ]);
+  const submission = {
+    blocks: [{ text: "x" }],
+    artifacts: [{
+      kind: "table",
+      title: "t",
+      columns: [{ key: "a", label: "A" }],
+      rows: [[1]],
+      sources: [{ ref: "src-1", rows: "not-an-array" }],
+    }],
+  };
+  assert.throws(
+    () => validateAnswerSubmission(submission, ref => sources.get(ref)),
+    /Invalid table artifact/
+  );
+});
+
+test("artifact sources: malformed selector shape rejected semantically for memo", () => {
+  const sources = new Map([
+    ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }] })],
+  ]);
+  const submission = {
+    blocks: [{ text: "x" }],
+    artifacts: [{
+      kind: "memo",
+      title: "m",
+      sections: [{ heading: "h", body: "b" }],
+      sources: [{ rows: [0] }],
+    }],
+  };
+  assert.throws(
+    () => validateAnswerSubmission(submission, ref => sources.get(ref)),
+    /Invalid artifact sources/
+  );
+});
+
+test("artifact sources: memo carries merged provenance", () => {
+  const sources = new Map([
+    ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }], meta: { source: "silver_x" } })],
+  ]);
+  const submission = {
+    blocks: [{ text: "x" }],
+    artifacts: [{
+      kind: "memo",
+      title: "m",
+      sections: [{ heading: "h", body: "b" }],
+      sources: [{ ref: "src-1" }],
+    }],
+  };
+  const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
+  assert.equal(validated.artifacts[0].provenance.capability, "sql_exec");
+  assert.equal(validated.artifacts[0].provenance.dataset, "silver_x");
+});
+
+test("artifact sources: single record keeps sql in provenance", () => {
+  const sources = new Map([
+    ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }], meta: { sql: "select 1" } })],
+  ]);
+  const submission = {
+    blocks: [{ text: "x" }],
+    artifacts: [{
+      kind: "table",
+      title: "t",
+      columns: [{ key: "a", label: "A" }],
+      rows: [[1]],
+      sources: [{ ref: "src-1" }],
+    }],
+  };
+  const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
+  assert.equal(validated.artifacts[0].provenance.sql, "select 1");
+});
+
+test("artifacts without sources carry no provenance", () => {
+  const sources = new Map();
+  const submission = {
+    blocks: [{ text: "x" }],
+    artifacts: [{
+      kind: "table",
+      title: "t",
+      columns: [{ key: "a", label: "A" }],
+      rows: [[1]],
+    }],
+  };
+  const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
+  assert.equal(validated.artifacts[0].provenance, undefined);
+});
+
+test("validateAnswerSubmission strips leaked function-call markup from block text", () => {
+  const sources = new Map([
+    ["src-1", makeSourceRecord("src-1", { rows: [{ player: "Luka Doncic", pts: 33.9 }] })],
+  ]);
+  const leaked = {
+    blocks: [
+      {
+        text: 'Luka Doncic led the league in scoring at 33.9 points per game.\n<function_calls>\n<invoke name="submit_answer">\n<parameter name="blocks">[{"text":"..."}]</parameter>\n</invoke>\n</function_calls>',
+        anchors: [{ ref: "src-1", row: 0, columns: ["player", "pts"] }],
+      },
+      {
+        text: '<invoke name="submit_answer"><parameter name="x">1</parameter></invoke>\nDallas played fast.',
+      },
+    ],
+  };
+  const validated = validateAnswerSubmission(leaked, ref => sources.get(ref));
+  assert.equal(validated.blocks.length, 2);
+  assert.equal(validated.blocks[0].text, "Luka Doncic led the league in scoring at 33.9 points per game.");
+  assert.equal(validated.blocks[1].text, "Dallas played fast.");
+  for (const block of validated.blocks) {
+    assert.ok(!block.text.includes("function_calls"), "no tool-call envelope survives");
+    assert.ok(!block.text.includes("<invoke"), "no invoke markup survives");
+  }
+  assert.equal(validated.blocks[0].anchors[0].ref, "src-1", "anchors survive the strip");
+});
+
+test("validateAnswerSubmission keeps legitimate prose mentioning tools intact", () => {
+  const submission = {
+    blocks: [{ text: "The submission salvaged from the final narration covers the partial answer." }],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  assert.equal(validated.blocks[0].text, submission.blocks[0].text, "ordinary prose is never touched");
+});
+
+function tradeCheckSource(overrides = {}) {
+  const legal = overrides.legal ?? true;
+  const issues = overrides.issues ?? [];
+  const checks = overrides.checks ?? [{ rule: "salary matching", note: "both sides within band" }];
+  const rows = [
+    { side: "team_a", team: "DAL", outgoing: 19813044, players: ["P.J. Washington"], payroll: 183593937, allowed_incoming: 28909044, match_rule: "standard TPE matching: 100% of outgoing salary plus applicable cushion", hard_cap: "", over_apron1: false, over_apron2: false, tpe_creation: { amount: 313044, condition: "would generate only if this construction is executed as a non-simultaneous trade" }, legal, issues },
+    { side: "team_b", team: "TOR", outgoing: 19500000, players: ["Jakob Poeltl"], payroll: 201188888, allowed_incoming: 28596000, match_rule: "outgoing salary plus $9.096M (below the first apron)", hard_cap: "first apron", over_apron1: false, over_apron2: false, legal, issues }
+  ];
+  const source = makeSourceRecord("trade-src", { rows, tool: "get_trade_check", meta: { season: "2026-27", source: "fixture-cap" } });
+  source.response.structuredContent.legal = legal;
+  source.response.structuredContent.issues = issues;
+  source.response.structuredContent.checks = checks;
+  return source;
+}
+
+function tradeCheckDictSource() {
+  const rows = {
+    team_a: { team: "DAL", out: 19813044, players: ["P.J. Washington"], payroll: 183593937, allowed_in: 28909044, match_rule: "standard TPE matching", hard_cap: "", tpe_creation: { amount: 313044, condition: "non-simultaneous" } },
+    team_b: { team: "TOR", out: 19500000, players: ["Jakob Poeltl"], payroll: 201188888, allowed_in: 28596000, match_rule: "outgoing plus $9.096M", hard_cap: "first apron" },
+    legal: true, issues: [], checks: [{ rule: "salary matching", note: "fits" }]
+  };
+  return makeSourceRecord("trade-dict-src", { rows, tool: "get_trade_check", meta: { season: "2026-27", source: "fixture-cap" } });
+}
+
+function tradeLegalitySource() {
+  const rows = [
+    { team: "DAL", payroll_before: 183593937, payroll_after: 179322417, outgoing: 34270627, incoming: 30000000, players_out: ["Daniel Gafford", "Santi Aldama"], players_in: ["Jalen Johnson"], picks_out: [{ year: 2028, round: 1, protection: "top-3" }, { year: 2029, round: 2, swap: true }], allowed_incoming: 43522627, match_rule: "outgoing plus $9.096M", matching_ok: true, aggregates: true, hard_cap: "second apron", tpe_creation: { amount: 4270627, condition: "non-simultaneous only" } },
+    { team: "ATL", payroll_before: 150000000, payroll_after: 154270627, outgoing: 30000000, incoming: 34270627, players_out: ["Jalen Johnson"], players_in: ["Daniel Gafford", "Santi Aldama"], allowed_incoming: 40000000, match_rule: "cap room", matching_ok: true, hard_cap: "first apron" }
+  ];
+  const source = makeSourceRecord("legality-src", { rows, tool: "get_trade_legality", meta: { season: "2026-27" } });
+  source.response.structuredContent.legal = true;
+  source.response.structuredContent.issues = [];
+  source.response.structuredContent.checks = [{ rule: "salary matching", note: "fits" }];
+  return source;
+}
+
+test("trade_verdict resolves the evaluator verdict, never model-written outcomes", () => {
+  const source = tradeCheckSource();
+  const input = { kind: "trade_verdict", title: "Washington-for-Poeltl works", ref: "trade-src" };
+  const original = structuredClone(input);
+  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [input] }, ref => ref === source.ref ? source : undefined);
+  const verdict = result.artifacts[0];
+  assert.equal(verdict.kind, "trade_verdict");
+  assert.equal(verdict.legal, true);
+  assert.equal(verdict.evaluationTool, "get_trade_check");
+  assert.equal(verdict.teams.length, 2);
+  const [dal, tor] = verdict.teams;
+  assert.equal(dal.team, "DAL");
+  assert.deepEqual(dal.playersOut, ["P.J. Washington"]);
+  assert.deepEqual(dal.playersIn, ["Jakob Poeltl"]);
+  assert.equal(dal.outgoing, 19813044);
+  assert.equal(dal.incoming, 19500000);
+  assert.equal(dal.tpeCreation.amount, 313044);
+  assert.equal(tor.team, "TOR");
+  assert.equal(tor.hardCap, "first apron");
+  assert.equal(verdict.checks[0].rule, "salary matching");
+  assert.equal(verdict.provenance.season, "2026-27");
+  assert.equal(verdict.sourceRef, "trade-src");
+  assert.deepEqual(input, original);
+});
+
+test("trade_verdict still resolves the legacy dict-shaped rows", () => {
+  const source = tradeCheckDictSource();
+  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: "Legacy", ref: "trade-dict-src" }] }, () => source);
+  const verdict = result.artifacts[0];
+  assert.equal(verdict.legal, true);
+  assert.equal(verdict.teams.length, 2);
+  assert.equal(verdict.teams[0].team, "DAL");
+  assert.deepEqual(verdict.teams[0].playersOut, ["P.J. Washington"]);
+  assert.equal(verdict.teams[0].outgoing, 19813044);
+  assert.equal(verdict.teams[0].tpeCreation.amount, 313044);
+});
+
+test("trade_verdict resolves the multi-team get_trade_legality shape", () => {
+  const source = tradeLegalitySource();
+  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: "Aggregation works", ref: "legality-src" }] }, () => source);
+  const verdict = result.artifacts[0];
+  assert.equal(verdict.legal, true);
+  assert.equal(verdict.teams.length, 2);
+  assert.equal(verdict.teams[0].payrollAfter, 179322417);
+  assert.equal(verdict.teams[0].aggregates, true);
+  assert.equal(verdict.teams[0].tpeCreation.amount, 4270627);
+  assert.deepEqual(verdict.teams[0].picksOut, [{ year: 2028, round: 1, protection: "top-3" }, { year: 2029, round: 2, swap: true }]);
+  assert.equal(verdict.teams[1].picksOut, undefined);
+  assert.equal(verdict.teams[1].hardCap, "first apron");
+});
+
+test("trade_verdict rejects illegal verdicts structure intact, not silently legal", () => {
+  const source = tradeCheckSource({ legal: false, issues: ["CHA takes back too much"] });
+  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: " Booker-for-Allen fails ", ref: "trade-src" }] }, () => source);
+  const verdict = result.artifacts[0];
+  assert.equal(verdict.legal, false);
+  assert.deepEqual(verdict.issues, ["CHA takes back too much"]);
+});
+
+test("trade_verdict gate: rejects unknown refs, non-evaluation tools, forged outcomes and malformed sources", () => {
+  const source = tradeCheckSource();
+  const input = { kind: "trade_verdict", title: "x", ref: "trade-src" };
+  assert.throws(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [input] }, () => undefined), /not part of this run/);
+  const wrongTool = makeSourceRecord("sql-src", { rows: [{ legal: true }], tool: "sql_exec" });
+  assert.throws(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: "x", ref: "sql-src" }] }, () => wrongTool), /not a trade evaluation/);
+  for (const forged of [
+    { ...input, legal: true },
+    { ...input, teams: [] },
+    { ...input, issues: ["invented"] },
+    { ...input, outcome: "legal" },
+    { kind: "trade_verdict", ref: "trade-src" },
+    { kind: "trade_verdict", title: "x" },
+  ]) assert.throws(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [forged] }, () => source));
+  const missingStructure = makeSourceRecord("bare-src", { rows: [{ a: 1 }], tool: "get_trade_check" });
+  assert.throws(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: "x", ref: "bare-src" }] }, () => missingStructure), /verdict structure/);
+  const errored = tradeCheckSource();
+  errored.response.isError = true;
+  assert.throws(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [input] }, () => errored), /errored/);
+});
+
+test("resolveSalvagedArtifacts resolves ref-only verdicts against run sources", () => {
+  const source = tradeCheckSource();
+  const sourceMap = new Map([[source.ref, source]]);
+  const raw = [
+    { kind: "trade_verdict", title: "Washington-for-Poeltl works", ref: "trade-src" },
+    { kind: "table", title: "Numbers", columns: [{ key: "a", label: "A" }], rows: [["x"]] }
+  ];
+  const { artifacts, dropped } = resolveSalvagedArtifacts(raw, ref => sourceMap.get(ref), [...sourceMap.keys()]);
+  assert.equal(dropped, 0);
+  assert.equal(artifacts.length, 2);
+  const verdict = artifacts[0];
+  assert.equal(verdict.kind, "trade_verdict");
+  assert.equal(verdict.legal, true);
+  assert.equal(verdict.teams.length, 2);
+  assert.equal(verdict.teams[0].team, "DAL");
+  assert.deepEqual(verdict.teams[0].playersOut, ["P.J. Washington"]);
+  assert.equal(artifacts[1].kind, "table", "self-contained artifacts survive untouched");
+});
+
+function capScenarioSource(overrides = {}) {
+  const summary = {
+    team: "MEM", season: "2031-32",
+    payroll_before: 140089456, payroll_after: 152089456, delta: 12000000,
+    team_salary_before: 140089456, team_salary_after: 152089456, team_salary_unit: "usd_dollars",
+    cap_holds_before: 0, cap_holds_after: 0, roster_charges_before: 0, roster_charges_after: 0,
+    cap_room: 85763787, cap_room_before: 97763787, committed_payroll_cap_room: 85763787,
+    tax_room: 136902789, room_apron1: 149284175, room_apron2: 167554181,
+    over_tax: false, over_apron1: false, over_apron2: false, hard_cap: "",
+    roster_before: 16, roster_after: 17,
+    ...(overrides.summary ?? {})
+  };
+  const rows = [
+    { step: 0, kind: "payroll", detail: "MEM committed payroll", delta: 0, payroll: 140089456 },
+    { step: 1, kind: "signing", detail: "sign Nikola Vucevic", delta: 12000000, payroll: 152089456 },
+    { step: 2, kind: "post_move", detail: "post-move payroll", delta: 0, payroll: 152089456 }
+  ];
+  const source = makeSourceRecord("cap-src", { rows, tool: "get_cap_scenario", meta: { season: "2031-32", source: "fixture-cap" } });
+  source.response.structuredContent.summary = summary;
+  source.response.structuredContent.issues = overrides.issues ?? ["roster would be 17 players - must trim to 15"];
+  source.response.structuredContent.restrictions = [
+    { threshold: "second apron", status: "trigger", rule: "aggregating salaries, sending cash, or using a sign-and-trade generated exception in a deal hard-caps the team at the second apron" },
+    { threshold: "first apron", status: "trigger", rule: "acquiring a sign-and-traded player hard-caps the team at the first apron" }
+  ];
+  return source;
+}
+
+test("cap_summary resolves the evaluator cap position, never model-written numbers", () => {
+  const source = capScenarioSource();
+  const input = { kind: "cap_summary", title: "Vucevic signing fits with room to spare", ref: "cap-src" };
+  const original = structuredClone(input);
+  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [input] }, ref => ref === source.ref ? source : undefined);
+  const card = result.artifacts[0];
+  assert.equal(card.kind, "cap_summary");
+  assert.equal(card.team, "MEM");
+  assert.equal(card.season, "2031-32");
+  assert.equal(card.payrollBefore, 140089456);
+  assert.equal(card.payrollAfter, 152089456);
+  assert.equal(card.delta, 12000000);
+  assert.equal(card.capRoom, 85763787);
+  assert.equal(card.capRoomBefore, 97763787);
+  assert.equal(card.roomApron1, 149284175);
+  assert.equal(card.roomApron2, 167554181);
+  assert.equal(card.taxRoom, 136902789);
+  assert.equal(card.rosterBefore, 16);
+  assert.equal(card.rosterAfter, 17);
+  assert.equal(card.overTax, undefined);
+  assert.equal(card.hardCap, undefined);
+  assert.deepEqual(card.issues, ["roster would be 17 players - must trim to 15"]);
+  assert.equal(card.steps.length, 3);
+  assert.equal(card.steps[1].detail, "sign Nikola Vucevic");
+  assert.equal(card.steps[1].delta, 12000000);
+  assert.equal(card.restrictions.length, 2);
+  assert.equal(card.evaluationTool, "get_cap_scenario");
+  assert.equal(card.sourceRef, "cap-src");
+  assert.equal(card.provenance.season, "2031-32");
+  assert.deepEqual(input, original);
+});
+
+test("cap_summary surfaces apron flags and hard-cap when the evaluator sets them", () => {
+  const source = capScenarioSource({ summary: { over_apron1: true, over_tax: true, hard_cap: "first apron" } });
+  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "cap_summary", title: "Tight", ref: "cap-src" }] }, () => source);
+  const card = result.artifacts[0];
+  assert.equal(card.overApron1, true);
+  assert.equal(card.overTax, true);
+  assert.equal(card.hardCap, "first apron");
+  assert.equal(card.overApron2, undefined);
+});
+
+test("cap_summary gate: rejects unknown refs, non-evaluation tools, forged numbers and malformed sources", () => {
+  const source = capScenarioSource();
+  const input = { kind: "cap_summary", title: "x", ref: "cap-src" };
+  assert.throws(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [input] }, () => undefined), /not part of this run/);
+  const wrongTool = makeSourceRecord("sql-src", { rows: [{ payroll: 1 }], tool: "sql_exec" });
+  assert.throws(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "cap_summary", title: "x", ref: "sql-src" }] }, () => wrongTool), /not a cap scenario evaluation/);
+  for (const forged of [
+    { ...input, payrollAfter: 1 },
+    { ...input, capRoom: 2 },
+    { ...input, overApron1: true },
+    { ...input, issues: ["invented"] },
+    { kind: "cap_summary", ref: "cap-src" },
+    { kind: "cap_summary", title: "x" },
+  ]) assert.throws(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [forged] }, () => source));
+  const bare = makeSourceRecord("bare-cap-src", { rows: [{ a: 1 }], tool: "get_cap_scenario" });
+  assert.throws(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "cap_summary", title: "x", ref: "bare-cap-src" }] }, () => bare), /summary structure/);
+  const errored = capScenarioSource();
+  errored.response.isError = true;
+  assert.throws(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [input] }, () => errored), /errored/);
+});
+
+test("resolveSalvagedArtifacts drops unresolvable ref artifacts instead of emitting raw refs", () => {
+  const sourceMap = new Map();
+  const raw = [
+    { kind: "trade_verdict", title: "x", ref: "missing-src" },
+    { kind: "player_card", title: "y", ref: "missing-src", row: 0, nameColumn: "player", metrics: [{ column: "pts", label: "PTS" }] },
+    { kind: "table", title: "Numbers", columns: [{ key: "a", label: "A" }], rows: [["x"]] }
+  ];
+  const { artifacts, dropped } = resolveSalvagedArtifacts(raw, ref => sourceMap.get(ref), []);
+  assert.equal(dropped, 2);
+  assert.equal(artifacts.length, 1);
+  assert.equal(artifacts[0].kind, "table");
+  assert.ok(!artifacts.some(a => a.kind === "trade_verdict"), "no raw ref-only verdict survives salvage");
+});
+
+test("extractNarratedSubmissionPayload recovers a narrated submit_answer call", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  const narrated = '**submit_answer call**\n\n```json\n{\n  "blocks": [\n    {\n      "text": "Apron audit for 2027-28: two teams sit over the projected first apron."\n    }\n  ],\n  "artifacts": [],\n  "omitted": ["league-wide cap room chart"]\n}\n```';
+  const payload = extractNarratedSubmissionPayload(narrated);
+  assert.ok(payload, "fenced narrated payload recovered");
+  assert.equal(payload.blocks.length, 1);
+  assert.equal(payload.omitted.length, 1);
+});
+
+test("extractNarratedSubmissionPayload recovers a bare-json narration with trailing prose", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  const narrated = '{\n  "blocks": [\n    {\n      "text": "Cap room audit answer text."\n    }\n  ]\n}\n\nThat is my submission.';
+  const payload = extractNarratedSubmissionPayload(narrated);
+  assert.ok(payload, "bare json payload with trailing prose recovered");
+  assert.equal(payload.blocks[0].text, "Cap room audit answer text.");
+});
+
+test("extractNarratedSubmissionPayload recovers an object-missing lineup payload shape", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  const narrated = '[{"text":"The Lakers most-used lineup is their closing five."}], "artifacts":[{"kind":"table","title":"Lakers lineup ratings","columns":[{"key":"lineup","label":"Lineup"},{"key":"net","label":"Net rating","numeric":true}],"rows":[{"lineup":"Five","net":25.0}]}]';
+  const payload = extractNarratedSubmissionPayload(narrated);
+  assert.ok(payload, "malformed object wrapper recovered");
+  assert.equal(payload.blocks[0].text, "The Lakers most-used lineup is their closing five.");
+  assert.equal(payload.artifacts.length, 1);
+});
+
+test("extractNarratedSubmissionPayload returns undefined for plain prose or malformed json", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  assert.equal(extractNarratedSubmissionPayload("The answer is purely narrative prose with no json at all."), undefined);
+  assert.equal(extractNarratedSubmissionPayload('{ "blocks": [ { "text": "unterminated'), undefined);
+  assert.equal(extractNarratedSubmissionPayload('{"notblocks": []}'), undefined);
+});
+
+test("byte-identical resubmission short-circuits with a slim rejection", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "analyst-idem-submit-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  const bridgeResults = new Map();
+  const fakeSqlExec = {
+    name: "sql_exec",
+    label: "SQL",
+    description: "Run SQL",
+    parameters: { type: "object", properties: {} },
+    async execute(callId) {
+      const record = makeSourceRecord("fake-ev-1", { rows: [{ player: "Giannis", ts_pct: 41.2 }] });
+      bridgeResults.set(record.ref, record);
+      return sourceResult(record);
+    },
+  };
+
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      let msg;
+      const code = execRequests === 1
+        ? `await tools.sql_exec({ sql: "select 1", intent: "probe" }); await tools.submit_answer({ blocks: [{ text: "Giannis leads at 99.9 percent, a figure supported by nothing." }], omitted: [] }); return { done: true };`
+        : `await tools.submit_answer({ blocks: [{ text: "Giannis leads at 99.9 percent, a figure supported by nothing." }], omitted: [] }); return { done: true };`;
+      if (execRequests <= 4) {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "c" + execRequests, name: "codemode", arguments: { code } }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      } else {
+        msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      }
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: msg.stopReason === "toolUse" ? "toolUse" : "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = { tools: [fakeSqlExec], results: bridgeResults, pid: 12345, close: async () => {} };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "Rank the top guards by ts% in 2024-25",
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const failures = events.filter((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail");
+  assert.ok(failures.length >= 2, `expected at least 2 audit rejections, saw ${failures.length}`);
+  assert.equal(String(failures[0].error).includes("identical_resubmission"), false,
+    "the first rejection runs the full audit with the gap list");
+  assert.ok(failures.slice(1).every((e) => String(e.error).includes("identical_resubmission")),
+    "every byte-identical resubmission after the first rejection must short-circuit slim instead of re-injecting the full gap payload");
+  assert.ok(!failures.slice(1).some((e) => String(e.error).includes("unsupported_claims")),
+    "the slim path must not re-inject the full gaps payload already in context");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("validateAnswerSubmission coerces string blocks into text blocks", () => {
+  const submission = {
+    blocks: [
+      "First analysis paragraph with the answer.",
+      { text: "Second block already shaped.", anchors: [] },
+    ],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  assert.equal(validated.blocks.length, 2);
+  assert.equal(validated.blocks[0].text, "First analysis paragraph with the answer.");
+  assert.equal(validated.blocks[1].text, "Second block already shaped.");
+});
+
+test("submit_answer tool accepts string blocks through the input schema", async () => {
+  let accepted = null;
+  const tool = createSubmitAnswerTool(() => [], submission => { accepted = submission; });
+  const result = await tool.execute("call-1", { blocks: ["The whole answer in one string block."] });
+  assert.match(result.content[0].text, /Answer submitted with 1 block/);
+  assert.equal(accepted.blocks[0].text, "The whole answer in one string block.");
 });

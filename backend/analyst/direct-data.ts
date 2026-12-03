@@ -5,7 +5,10 @@ export type DirectOperations = {
     product_board_metrics: Record<string, never>;
     product_board_fill: { payload: Record<string, unknown> };
     product_board_seed: { payload: Record<string, unknown> };
-    product_table_detail: { table: string; season: string };
+    product_comparison_board_evaluate: { payload: Record<string, unknown> };
+    product_lineup_search: { query: string; season: string; team: string; limit: number };
+    product_table_detail: { table: string; season: string; offset: number; limit: number };
+    product_warehouse_catalog: Record<string, never>;
     product_home: Record<string, never>;
     product_save_chat: {
         thread: string;
@@ -45,6 +48,8 @@ export type DirectOperations = {
     product_freshness: Record<string, never>;
     product_rerun: {
         sql: string;
+        offset?: number;
+        limit?: number;
     };
     product_resolve: {
         query: string;
@@ -55,12 +60,14 @@ export type DirectOperations = {
         team_b: string;
         players_b: string;
         season: string;
+        evaluation_date: string;
     };
     product_trade_partners: {
         player: string;
         season: string;
         teams: string;
         max_packages: number;
+        evaluation_date: string;
     };
     product_trade_assets: {
         team: string;
@@ -74,6 +81,10 @@ export type DirectOperations = {
         team: string;
         season: string;
     };
+    product_prospect_compare: {
+        prospect_names: string;
+        draft_year: string;
+    };
     product_debate: {
         a: string;
         b: string;
@@ -81,6 +92,51 @@ export type DirectOperations = {
     };
     product_today: {
         season: string;
+    };
+    product_matchups: {
+        season: string;
+    };
+    product_awards: {
+        season: string;
+    };
+    product_cap_sheet: {
+        team: string;
+        season: string;
+    };
+    product_league_cap_explorer: {
+        season: string;
+    };
+    product_cap_scenario_eval: {
+        payload: Record<string, unknown>;
+    };
+    product_cap_projection: {
+        payload: Record<string, unknown>;
+    };
+    product_scout_dossier: {
+        team: string;
+        opponent: string;
+        season: string;
+    };
+    product_trade_legs: {
+        legs: string;
+        season: string;
+        tpes: string;
+        evaluation_date: string;
+    };
+    product_history_career: {
+        player: string;
+    };
+    product_history_era_comps: {
+        player_id: number;
+        season: string;
+        k: number;
+        start_season: string;
+        end_season: string;
+        player: string;
+    };
+    product_history_leaders: {
+        season: string;
+        category: string;
     };
     product_briefing: {
         season: string;
@@ -104,6 +160,13 @@ export type DirectOperations = {
     product_compare: {
         players: string;
         season: string;
+    };
+    product_shot_chart: {
+        player: string;
+        team: string;
+        season: string;
+        playoffs: boolean;
+        opponent: string;
     };
 };
 export async function connectDirectData(options: PythonToolsOptions) {

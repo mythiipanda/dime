@@ -11,7 +11,9 @@ from shared import store
 from shared.sources.base import FetchMeta, FetchResult
 from shared.sources.draft_picks import future_picks
 
-CURVE_SEASON = "2026-27"
+def curve_season() -> str:
+    from shared.tools._core import current_season
+    return current_season() or "2026-27"
 CURVE_DRAFT_RANGE = (1997, 2015)
 
 def _norm_name(s: object) -> str:
@@ -31,12 +33,26 @@ def _value_curve(con) -> pl.DataFrame:
         "from silver_raptor_player group by player_name").fetchall()
     career = {_norm_name(name): (float(mp or 0.0), float(war or 0.0))
               for name, mp, war in careers}
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    played: set[str] = set()
+    if "silver_hist_player_seasons" in present:
+        played = {_norm_name(r[0]) for r in con.execute(
+            "select distinct player_name from silver_hist_player_seasons"
+        ).fetchall()}
     by_slot: dict[int, list[tuple[float, float]]] = {}
+    excluded = 0
     for slot, rnd, name in picks:
         if slot is None:
             continue
-        mp, war = career.get(_norm_name(name), (0.0, 0.0))
+        key = _norm_name(name)
+        if key not in career and key in played:
+            excluded += 1
+            continue
+        mp, war = career.get(key, (0.0, 0.0))
         by_slot.setdefault(int(slot), []).append((mp, war))
+    if excluded:
+        print(f"value curve: excluded {excluded} picks missing from raptor "
+              "coverage despite NBA minutes (not genuine zeros)")
     if not by_slot:
         raise SystemExit("no draft rows in sample range")
     def med(vals: list[float]) -> float:
@@ -97,10 +113,10 @@ def main() -> None:
         meta=FetchMeta(
             source=("derived:silver_hist_draft+silver_raptor_player "
                     f"{CURVE_DRAFT_RANGE[0]}-{CURVE_DRAFT_RANGE[1]}"),
-            season=CURVE_SEASON))
+            season=curve_season()))
     m = store.save_frame("silver_draft_value_curve", curve, entity='',
                          replace_season=True)
-    print(f"silver_draft_value_curve: {m} rows saved (season {CURVE_SEASON})")
+    print(f"silver_draft_value_curve: {m} rows saved (season {curve_season()})")
 
 if __name__ == "__main__":
     main()

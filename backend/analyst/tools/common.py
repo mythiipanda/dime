@@ -7,10 +7,69 @@ import sys
 import threading
 from typing import Any, Callable
 
-import numpy as np
+class _LazyNumpy:
+    def __getattr__(self, name):
+        import numpy
+        return getattr(numpy, name)
+
+
+np = _LazyNumpy()
 
 from .errors import enrich_error
-from .schemas import LIVE_CALL_TIMEOUT_S, NETWORK_TOOL_SOURCES, WAREHOUSE_ALTERNATIVES
+from .schemas import LIVE_CALL_TIMEOUT_S, NETWORK_TOOL_SOURCES, PARAM_KINDS, WAREHOUSE_ALTERNATIVES
+
+
+def _normalize_or_result(name: str, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    from shared.tools.argnorm import ArgMiss, arg_miss_result, normalize_call_args
+    try:
+        return normalize_call_args(name, args, PARAM_KINDS), None
+    except ArgMiss as miss:
+        return args, enrich_error(name, arg_miss_result(name, miss))
+    except Exception:
+        return args, None
+
+
+def _schema_fields(tool: Any) -> set[str] | None:
+    schema = getattr(tool, "args_schema", None)
+    if schema is None:
+        return None
+    fields = getattr(schema, "model_fields", None)
+    if fields is None:
+        fields = getattr(schema, "__fields__", None)
+    if fields is None:
+        return None
+    return set(fields)
+
+
+def _unknown_input_result(tool: Any, name: str,
+                          args: dict[str, Any]) -> dict[str, Any] | None:
+    allowed = _schema_fields(tool)
+    if allowed is None or not isinstance(args, dict):
+        return None
+    unknown = sorted(
+        key for key in args
+        if key not in allowed
+        and not ("players" in allowed and isinstance(key, str)
+                 and key.startswith("player") and key[6:].isdigit()))
+    if not unknown:
+        return None
+    import difflib
+    valid = sorted(allowed)
+    suggestions = {
+        key: difflib.get_close_matches(key, valid, n=2, cutoff=0.55)
+        for key in unknown
+    }
+    suggestions = {key: hits for key, hits in suggestions.items() if hits}
+    hint = f"valid keys for {name}: {', '.join(valid)}"
+    if suggestions:
+        hint += " — did you mean " + "; ".join(
+            f"{bad} -> {' or '.join(good)}" for bad, good in sorted(suggestions.items()))
+    return enrich_error(name, {
+        "tool": name, "ok": False, "rows": [], "columns": [],
+        "error": f"unknown input key(s) for {name}: {', '.join(unknown)} — {hint}",
+        "valid_keys": valid,
+        "key_suggestions": suggestions,
+        "reason": "unknown_input_keys"})
 
 
 def _config_module() -> Any:
@@ -114,13 +173,39 @@ def _apply_future(future: asyncio.Future[Any], value: Any, error: Exception | No
         future.set_exception(error)
 
 
+
+def disclose_scoped_season(result: Any, normed: dict[str, Any]) -> Any:
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        return result
+    meta = result.get("meta")
+    if isinstance(meta, dict) and isinstance(meta.get("season"), str) and meta["season"].strip():
+        return result
+    from shared.tools.argnorm import canonical_season, _FIELD_KINDS
+    values = set()
+    for field, kind in _FIELD_KINDS.items():
+        if kind != "season" or field not in normed:
+            continue
+        canon = canonical_season(normed[field])
+        if canon:
+            values.add(canon)
+    if len(values) != 1:
+        return result
+    if not isinstance(meta, dict):
+        meta = {}
+        result["meta"] = meta
+    meta["season"] = sorted(values)[0]
+    return result
+
+
 async def _bounded_live_call(orig: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
     loop = asyncio.get_running_loop()
     future: asyncio.Future[Any] = loop.create_future()
 
     def _worker() -> None:
         try:
-            value = orig.invoke(args)
+            unknown = _unknown_input_result(orig, name, args)
+            normed, miss = _normalize_or_result(name, args)
+            value = unknown or (miss if miss is not None else orig.invoke(normed))
             err = None
         except Exception as error:
             value = None
@@ -143,13 +228,19 @@ async def _bounded_live_call(orig: Any, name: str, args: dict[str, Any]) -> dict
     raw = future.result()
     if not isinstance(raw, dict):
         return enrich_error(name, {"tool": name, "ok": False, "error": str(raw)})
-    return raw
+    return disclose_scoped_season(raw, args)
 
 
 async def _execute_tool_bounded(tools: dict[str, Any], name: str,
                                 arguments: dict[str, Any]) -> dict[str, Any]:
     def _invoke() -> Any:
-        return asyncio.run(tools[name].ainvoke(arguments))
+        unknown = _unknown_input_result(tools[name], name, arguments)
+        if unknown is not None:
+            return unknown
+        normed, miss = _normalize_or_result(name, arguments)
+        if miss is not None:
+            return miss
+        return disclose_scoped_season(asyncio.run(tools[name].ainvoke(normed)), normed)
 
     if name not in _get_network_sources():
         result = await asyncio.to_thread(_invoke)
@@ -164,10 +255,16 @@ async def _execute_tool_bounded(tools: dict[str, Any], name: str,
 
 def call_sync(orig: Any, name: str, args: dict[str, Any], include_exc_type: bool = True) -> dict[str, Any]:
     try:
-        res = orig.invoke(args)
+        unknown = _unknown_input_result(orig, name, args)
+        if unknown is not None:
+            return unknown
+        normed, miss = _normalize_or_result(name, args)
+        if miss is not None:
+            return miss
+        res = orig.invoke(normed)
         if not isinstance(res, dict):
             return {"tool": name, "ok": False, "error": str(res)}
-        return res
+        return disclose_scoped_season(res, normed)
     except Exception as exc:
         msg = f"{type(exc).__name__}: {exc}" if include_exc_type else str(exc)
         return {"tool": name, "ok": False, "error": msg}
@@ -179,14 +276,20 @@ def call_async_in_sync(orig: Any, name: str, args: dict[str, Any]) -> dict[str, 
             loop = asyncio.get_running_loop()
         except RuntimeError:
             loop = None
+        unknown = _unknown_input_result(orig, name, args)
+        if unknown is not None:
+            return unknown
+        normed, miss = _normalize_or_result(name, args)
+        if miss is not None:
+            return miss
         if loop is not None and loop.is_running():
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                res = pool.submit(asyncio.run, orig.ainvoke(args)).result()
+                res = pool.submit(asyncio.run, orig.ainvoke(normed)).result()
         else:
-            res = asyncio.run(orig.ainvoke(args))
+            res = asyncio.run(orig.ainvoke(normed))
         if not isinstance(res, dict):
             return {"tool": name, "ok": False, "error": str(res)}
-        return res
+        return disclose_scoped_season(res, normed)
     except Exception as exc:
         return {"tool": name, "ok": False, "error": str(exc)}
 
@@ -297,6 +400,8 @@ def finish_strict_rows(res: dict[str, Any], name: str, default_cols: list[str],
             "columns": error_cols if error_cols is not None else default_cols,
             "error": str(err or failure_msg),
         }
+        if res.get("recovery_hint"):
+            out["recovery_hint"] = res["recovery_hint"]
         return sanitize_for_wire(enrich_error(name, out))
     rows = build_rows(res)
     res["rows"] = rows

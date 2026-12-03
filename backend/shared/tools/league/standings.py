@@ -1,11 +1,12 @@
 import ast
+import time as _time
 from datetime import datetime as _dt
 import json
 from typing import Any
 
 from langchain_core.tools import tool
 
-from .._core import coerce_player_id, coerce_team_id, team_error_message
+from .._core import canonical_gamelog_sql, coerce_player_id, coerce_team_id, team_error_message
 from ..gamelog import playoff_inactive_note as _pin
 from ..splits import _resolve_name as _rn
 from ._helpers import _owned_connection, _pkg, _warehouse_tables
@@ -70,18 +71,40 @@ def _injury_team_rows(rows: list[dict[str, Any]],
             if full.lower() in str(r.get("display_name", "")).lower()]
 
 
-@tool(description="Injury report, optional team abbreviation or player filter.\n\nWith a player name, also joins playoff inactive listings so\n'is X injured?' surfaces 'inactive for the entire playoff run'\ninstead of a bare 'active' (F45).")
-def get_injuries(team: str = "", player: str = "",
-                 season: str | None = None) -> dict[str, Any]:
+import os as _os
+
+_INJURIES_TTL_S = float(_os.environ.get("DIME_INJURIES_CACHE_TTL_S", "900"))
+_injuries_cache: dict[tuple, tuple[float, list, dict]] = {}
+
+
+def _injuries_load(season: str) -> tuple[list, dict]:
     pkg = _pkg()
-    season = pkg.resolve_season(season)
     from ...sources import espn
 
+    key = (season, pkg._freshness_key() if hasattr(pkg, "_freshness_key") else None)
+    now = _time.time()
+    hit = _injuries_cache.get(key)
+    if hit is not None and now - hit[0] < _INJURIES_TTL_S:
+        return hit[1], dict(hit[2])
     rows, meta = pkg._warehouse_or_live(
         "silver_injuries", "_season = ?",
         [season], lambda: espn.injuries(season), season,
     )
     rows = _injury_rows(rows)
+    _injuries_cache[key] = (now, rows, dict(meta))
+    if len(_injuries_cache) > 16:
+        oldest = min(_injuries_cache, key=lambda k: _injuries_cache[k][0])
+        _injuries_cache.pop(oldest, None)
+    return rows, meta
+
+
+@tool(description="Injury report, optional team abbreviation or player filter.\n\nWith a player name, also joins playoff inactive listings so\n'is X injured?' surfaces 'inactive for the entire playoff run'\ninstead of a bare 'active' (F45).")
+def get_injuries(team: str = "", player: str = "",
+                 season: str | None = None) -> dict[str, Any]:
+    pkg = _pkg()
+    season = pkg.resolve_season(season)
+
+    rows, meta = _injuries_load(season)
 
     note = _injury_playoff_note(player, season) if player else None
     if player:
@@ -216,7 +239,7 @@ def _standings_pct(w: int, loss: int) -> float:
 
 
 def _standings_deep_query(con, season: str) -> list[tuple]:
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_standings" in tables:
         rows = con.execute(
             f"SELECT {_STANDINGS_DEEP_COLUMNS} "
@@ -317,8 +340,7 @@ def get_standings_deep(season: str | None = None, top: int = 5) -> dict[str, Any
 
     con = pkg.store.connect(read_only=True)
     try:
-        if "silver_standings" not in {
-                r[0] for r in con.execute("SHOW TABLES").fetchall()}:
+        if "silver_standings" not in _warehouse_tables(con):
             return {"tool": "get_standings_deep", "ok": False,
                     "error": "standings empty"}
         rows = _standings_deep_query(con, season)
@@ -385,8 +407,9 @@ def _finder_history_rows(con, season: str, team_abbrev: str) -> list | None:
 
 def _finder_player_pts(con, season: str, pid: int) -> list:
     return con.execute(
-        """SELECT PTS FROM silver_player_gamelogs
-        WHERE _season = ? AND Player_ID = ?""", [season, pid]).fetchall()
+        "SELECT PTS FROM silver_player_gamelogs"
+        " WHERE _season = ? AND Player_ID = ? AND " + canonical_gamelog_sql(),
+        [season, pid]).fetchall()
 
 
 def _finder_streak_rows(rows: list) -> dict[str, Any]:
@@ -436,8 +459,9 @@ def _finder_player_game_rows(season: str, pid: int):
         if "silver_player_gamelogs" not in _warehouse_tables(con):
             return "player gamelogs empty", None
         return None, con.execute(
-            """SELECT GAME_DATE, PTS FROM silver_player_gamelogs
-            WHERE _season = ? AND Player_ID = ?""", [season, pid]).fetchall()
+            "SELECT GAME_DATE, PTS FROM silver_player_gamelogs"
+            " WHERE _season = ? AND Player_ID = ? AND " + canonical_gamelog_sql(),
+            [season, pid]).fetchall()
 
 
 def _finder_streak_key(clock: object):
@@ -543,7 +567,7 @@ def get_team_trajectory(
                 "error": f"invalid season count: {seasons!r}"}
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_standings" not in tables:
             return {"tool": "get_team_trajectory", "ok": False,
                     "error": "historical standings are unavailable"}

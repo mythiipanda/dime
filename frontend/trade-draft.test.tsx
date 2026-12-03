@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
+
+function freshDom() {
+  const dom = new JSDOM("", { url: "http://localhost/" });
+  Object.assign(globalThis, { window: dom.window, localStorage: dom.window.localStorage });
+}
+
+const legs = [
+  { from: "DAL", to: "NYK", players: ["Player One", "Player Two"] },
+  { from: "NYK", to: "DAL", players: ["Player Three"] },
+];
+
+test("construction key is order-independent across legs and players", async () => {
+  freshDom();
+  const { constructionKey } = await import("./lib/trade-draft");
+  const shuffled = [
+    { from: "NYK", to: "DAL", players: ["Player Three"] },
+    { from: "DAL", to: "NYK", players: ["Player Two", "Player One"] },
+  ];
+  assert.equal(constructionKey(legs, "2026-27"), constructionKey(shuffled, "2026-27"), "reordering changes nothing — a trade is a relation");
+  assert.notEqual(constructionKey(legs, "2026-27"), constructionKey(legs, "2027-28"), "season is part of identity");
+  const different = [legs[0], { from: "NYK", to: "DAL", players: ["Player Four"] }];
+  assert.notEqual(constructionKey(legs, "2026-27"), constructionKey(different, "2026-27"), "different contents are a different construction");
+});
+
+test("construction key accepts the comma-string player form identically", async () => {
+  freshDom();
+  const { constructionKey } = await import("./lib/trade-draft");
+  const stringForm = [
+    { from: "DAL", to: "NYK", players: "Player Two, Player One" },
+    { from: "NYK", to: "DAL", players: "Player Three" },
+  ];
+  assert.equal(constructionKey(legs, "2026-27"), constructionKey(stringForm, "2026-27"), "string and array forms are the same construction");
+});
+
+test("sync mints a draft keyed by construction with the evaluation basis; load restores it", async () => {
+  freshDom();
+  const calls: { method: string; url: string; body?: unknown }[] = [];
+  const previousFetch = globalThis.fetch;
+  const stored = { payload: null as unknown };
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    calls.push({ method: String(init?.method ?? "GET"), url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (url.includes("/api/warehouse/basis")) return Response.json({ ok: true, warehouse_revision: "2026-11-28T16:00:00.000Z" });
+    if (init?.method === "POST") {
+      stored.payload = JSON.parse(String(init.body)).payload;
+      return Response.json({ object_id: "obj-trade-1", read_token: "rt", owner_token: "ot" }, { status: 201 });
+    }
+    if ((init?.method ?? "GET") === "GET") return Response.json({ object_id: "obj-trade-1", payload: stored.payload, archived: false, read_token: "rt" });
+    return Response.json({ ok: true });
+  };
+  try {
+    const { syncTradeDraft, loadTradeDraft } = await import("./lib/trade-draft");
+    const synced = await syncTradeDraft(legs, "2026-27");
+    assert.equal(synced, true);
+    const mintBody = calls.find(call => call.method === "POST" && call.url.includes("/api/objects"))?.body as { payload?: { basis?: { warehouse_revision?: string }; legs?: unknown[] } };
+    assert.equal(mintBody?.payload?.basis?.warehouse_revision, "2026-11-28T16:00:00.000Z", "the mint stamps the evaluation basis");
+    assert.ok(Array.isArray(mintBody?.payload?.legs), "payload carries legs");
+    const restored = await loadTradeDraft(legs, "2026-27");
+    assert.ok(restored, "the draft reloads by construction identity");
+    assert.equal(restored?.legs.length, 2);
+    const reordered = await loadTradeDraft([legs[1], legs[0]], "2026-27");
+    assert.ok(reordered, "reordered legs find the same draft — edit-then-undo returns to the same object");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("edits update the same object in place — one live document per construction", async () => {
+  freshDom();
+  const { constructionKey } = await import("./lib/trade-draft");
+  window.localStorage.setItem(`dime_trade_draft:${constructionKey(legs, "2026-27")}`, "obj-trade-1");
+  window.localStorage.setItem("dime_object_token:obj-trade-1", "ot");
+  const methods: string[] = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    methods.push(String(init?.method ?? "GET") + ":" + String(input).slice(-20));
+    return Response.json({ ok: true });
+  };
+  try {
+    const { syncTradeDraft } = await import("./lib/trade-draft");
+    await syncTradeDraft(legs, "2026-27");
+    const writes = methods.filter(entry => !entry.startsWith("GET"));
+    assert.deepEqual(writes.map(entry => entry.split(":")[0]), ["PATCH"], "update in place, never a duplicate object");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});

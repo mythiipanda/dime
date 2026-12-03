@@ -5,7 +5,7 @@ import unicodedata as _ud
 
 from langchain_core.tools import tool
 
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 
 @tool(description='Current rookie class leaderboard (first-year NBA players only).\n\nRookies are defined structurally: a player in the current-season\nstats table with NO row in any prior season (hist or warehouse).\nNever an age proxy, never historical seasons (F46: a "rookies 20+\nppg" query answered from 2023-24 listed Edwards/LaMelo/Wemby; the\nright answer was the current draft class, e.g. Cooper Flagg).\nstat is a per-game column: ppg, rpg, apg, spg, bpg, mpg.')
@@ -34,7 +34,7 @@ def get_rookie_leaders(stat: str = "ppg", min_value: float = 0,
         try:
             cur_rows = con.execute(
                 sql, [season, int(min_gp), float(min_value)]
-            ).fetchdf().to_dict("records")
+            ).fetch_arrow_table().to_pylist()
             hist_names = {r[0] for r in con.execute(
                 "SELECT DISTINCT player_name FROM "
                 "silver_hist_player_seasons").fetchall()}
@@ -77,20 +77,69 @@ def get_rookie_leaders(stat: str = "ppg", min_value: float = 0,
     }
 
 
-@tool(description="League-wide five-man lineup net-rating leaderboard.\n\nNet rating is PLUS_MINUS per 48 minutes from the warehouse lineup\ntable. A minimum-minutes floor (default 100) is ALWAYS applied and\nstated: a +3 in 4 minutes is a 300.0 'net rating' on a junk slice\nand never tops the board (F50).")
+_LINEUP_SORT = {
+    "net": ("a.NET_RATING", True),
+    "best": ("a.NET_RATING", True),
+    "best_net": ("a.NET_RATING", True),
+    "worst": ("a.NET_RATING", False),
+    "worst_net": ("a.NET_RATING", False),
+    "minutes": ("b.MIN", True),
+    "most_minutes": ("b.MIN", True),
+    "defense": ("a.DEF_RATING", False),
+    "defensive": ("a.DEF_RATING", False),
+    "best_defense": ("a.DEF_RATING", False),
+    "best_defensive": ("a.DEF_RATING", False),
+    "def": ("a.DEF_RATING", False),
+    "def_rating": ("a.DEF_RATING", False),
+    "best_def_rating": ("a.DEF_RATING", False),
+    "worst_defense": ("a.DEF_RATING", True),
+    "worst_def_rating": ("a.DEF_RATING", True),
+    "offense": ("a.OFF_RATING", True),
+    "offensive": ("a.OFF_RATING", True),
+    "best_offense": ("a.OFF_RATING", True),
+    "best_offensive": ("a.OFF_RATING", True),
+    "off": ("a.OFF_RATING", True),
+    "off_rating": ("a.OFF_RATING", True),
+    "best_off_rating": ("a.OFF_RATING", True),
+    "worst_offense": ("a.OFF_RATING", False),
+    "worst_off_rating": ("a.OFF_RATING", False),
+    "pace": ("a.PACE", True),
+    "fastest": ("a.PACE", True),
+    "slowest": ("a.PACE", False),
+}
+
+
+@tool(description="League-wide five-man lineup leaderboard.\n\nOFF_RATING, DEF_RATING, NET_RATING and PACE are the official\nper-100-possessions ratings joined from the lineup table's advanced\nmeasure; MIN, GP and PLUS_MINUS are raw totals from its base measure.\nsort picks the ranking axis: 'net' best net rating first (default),\n'worst' worst net rating first, 'minutes' most minutes first — use\n'worst' for bottom/worst-offender asks and 'minutes' for most-used\nunit rankings.\nA minimum-minutes floor (default 100) is ALWAYS applied and\nstated: a +3 in 4 minutes is a junk slice and never tops the\nboard (F50).\nPLAYOFF asks: pass playoffs=true AND season set to the season the\nplayoffs concluded — the 2025 playoffs are season '2024-25', the\n2024 playoffs are '2023-24'. Playoff units log far fewer minutes,\nso lower min_minutes to the asked floor (playoff boards typically\nuse 25-60). Without playoffs=true you get regular-season lineups\neven when the ask says playoffs.\nFor a player on-versus-off split (not units) use get_on_off or\nget_on_off_leaders.")
 def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
-                       season: str | None = None, playoffs: bool = False) -> dict[str, Any]:
+                       season: str | None = None, playoffs: bool = False,
+                       sort: str = "net") -> dict[str, Any]:
     pkg = _pkg()
     season = pkg.resolve_season(season)
     min_minutes = max(25, min(float(min_minutes), 5000))
+    sort_key = str(sort or "net").lower()
+    if sort_key not in _LINEUP_SORT:
+        return {"tool": "get_lineup_leaders", "ok": False,
+                "error": (f"unknown sort '{sort}': valid sorts are "
+                          + ", ".join(sorted(_LINEUP_SORT))
+                          + " — the sort picks the ranking axis and a wrong "
+                          "board is worse than no board, so nothing is "
+                          "returned rather than a silent default")}
+    sort_col, sort_desc = _LINEUP_SORT[sort_key]
+    order = f"{sort_col} {'DESC' if sort_desc else 'ASC'} NULLS LAST"
 
-    sql = """
-        SELECT TEAM_ABBREVIATION, GROUP_NAME, GP,
-               ROUND(MIN, 1) AS MIN, PLUS_MINUS,
-               ROUND(PLUS_MINUS / NULLIF(MIN, 0) * 48, 1) AS NET48
-        FROM silver_lineups
-        WHERE _season = ? AND MIN >= ?
-        ORDER BY PLUS_MINUS / NULLIF(MIN, 0) DESC NULLS LAST
+    sql = f"""
+        SELECT b.TEAM_ABBREVIATION, b.GROUP_NAME, b.GP,
+               ROUND(b.MIN, 1) AS MIN, b.PLUS_MINUS,
+               COALESCE(b.OFF_RATING, a.OFF_RATING) AS OFF_RATING,
+               COALESCE(b.DEF_RATING, a.DEF_RATING) AS DEF_RATING,
+               COALESCE(b.NET_RATING, a.NET_RATING) AS NET_RATING,
+               COALESCE(b.PACE, a.PACE) AS PACE
+        FROM silver_lineups b
+        LEFT JOIN silver_lineups a
+          ON a.GROUP_ID = b.GROUP_ID AND a._season = b._season
+         AND a.MEASURE = 'advanced'
+        WHERE b._season = ? AND b.MEASURE = 'base' AND b.MIN >= ?
+        ORDER BY {order}
         LIMIT ?
     """
     try:
@@ -98,25 +147,32 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
         try:
             raw = con.execute(
                 sql, [season, float(min_minutes), int(limit) * 2]
-            ).fetchdf().to_dict("records")
+            ).fetch_arrow_table().to_pylist()
             hist = False
             if not raw or playoffs:
                 raw = con.execute(
-                    """
-                    SELECT team_abbreviation AS TEAM_ABBREVIATION,
-                           group_name AS GROUP_NAME, gp AS GP,
-                           ROUND(min, 1) AS MIN, plus_minus AS PLUS_MINUS,
-                           ROUND(plus_minus / NULLIF(min, 0) * 48, 1)
-                               AS NET48
-                    FROM silver_hist_lineups
-                    WHERE _season = ? AND min >= ?
-                      AND season_type = ?
-                      AND measure_type = 'base' AND per_mode = 'totals'
-                    ORDER BY plus_minus / NULLIF(min, 0) DESC NULLS LAST
+                    f"""
+                    SELECT b.team_abbreviation AS TEAM_ABBREVIATION,
+                           b.group_name AS GROUP_NAME, b.gp AS GP,
+                           ROUND(b.min, 1) AS MIN, b.plus_minus AS PLUS_MINUS,
+                           a.off_rating AS OFF_RATING,
+                           a.def_rating AS DEF_RATING,
+                           a.net_rating AS NET_RATING,
+                           a.pace AS PACE
+                    FROM silver_hist_lineups b
+                    JOIN silver_hist_lineups a
+                      ON a.group_id = b.group_id AND a._season = b._season
+                     AND a.season_type = b.season_type
+                     AND a.per_mode = b.per_mode
+                     AND a.measure_type = 'advanced'
+                    WHERE b._season = ? AND b.min >= ?
+                      AND b.season_type = ?
+                      AND b.measure_type = 'base' AND b.per_mode = 'totals'
+                    ORDER BY {order}
                     LIMIT ?
                     """,
                     [season, float(min_minutes), 'playoffs' if playoffs else 'regular-season', int(limit) * 2],
-                ).fetchdf().to_dict("records")
+                ).fetch_arrow_table().to_pylist()
                 hist = bool(raw)
         finally:
             con.close()
@@ -135,17 +191,26 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
             break
     meta = {
         "season": season,
-        "formula": "NET48 = PLUS_MINUS per 48 minutes",
+        "formula": ("NET_RATING/OFF_RATING/DEF_RATING/PACE are official "
+                    "per-100-possessions ratings; MIN, GP, PLUS_MINUS are "
+                    "raw totals"),
+        "sort": f"{sort if str(sort or '').lower() in _LINEUP_SORT else 'net'}",
         "floor": f"MIN >= {int(min_minutes)} (stated volume floor; "
                  "small-sample units are excluded, F50)"}
     if hist:
         meta["coverage"] = "historical_lineups"
     if not rows:
+        hint = ""
+        if playoffs:
+            hint = (f" For playoff asks season must be the season the "
+                    f"playoffs concluded: the 2025 playoffs are season "
+                    f"'2024-25' — retry with season='2024-25' if you "
+                    f"passed a different season.")
         return {"tool": "get_lineup_leaders", "ok": False,
                 "error": (f"No lineup data on file for {season} at "
                           f"that minutes floor; lineups cover 2009-10 "
                           f"through the current season. Try a lower "
-                          f"minutes floor for short seasons.")}
+                          f"minutes floor for short seasons." + hint)}
     return {"tool": "get_lineup_leaders", "ok": True, "rows": rows,
             "meta": meta}
 
@@ -173,7 +238,11 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
     season = str(pkg.resolve_season(season) or "").strip() or pkg.resolve_season(None)
     today = datetime.now(timezone.utc).date().isoformat()
-    con = pkg.store.connect(read_only=True)
+    try:
+        con = pkg.store.connect(read_only=False)
+    except Exception as exc:
+        return {"tool": "snapshot_leaderboard", "ok": False,
+                "error": f"warehouse not writable in this runtime: {exc}"}
     try:
         with pkg.store.write_guard():
             _ensure_leaderboard_snapshots(con)
@@ -202,7 +271,8 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
             )
             for player, team, pts, rank in leaders:
                 con.execute(
-                    "INSERT INTO leaderboard_snapshots VALUES (?,?,?,?,?,?)",
+                    "INSERT INTO leaderboard_snapshots (snapshot_date, "
+                    "player, team, pts, rank, season) VALUES (?,?,?,?,?,?)",
                     [today, player, team, pts, rank, season],
                 )
             captured = len(leaders)
@@ -224,7 +294,7 @@ def get_leaderboard_deltas(season: str | None = None, days: int = 7) -> dict[str
         days = 7
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "leaderboard_snapshots" not in tables:
             return {"tool": "get_leaderboard_deltas", "ok": False,
                     "error": "not enough snapshots \u2014 run snapshot_leaderboard daily"}

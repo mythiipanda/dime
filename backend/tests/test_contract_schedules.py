@@ -28,9 +28,9 @@ HTML = '''<table id="contracts"><thead><tr>
 
 
 @pytest.mark.parametrize('column', ['SALARY_1999_00', 'SALARY_2025_26', 'SALARY_2031_32'])
-def test_single_season_salary_column_fallback(column):
+def test_single_season_salary_column_resolution(column):
     assert resolve_salary_column({'PLAYER_NAME', column}, None) == column
-    assert resolve_salary_column({'PLAYER_NAME', column}, '2026-27') == column
+    assert resolve_salary_column({'PLAYER_NAME', column}, '2026-27') == ''
 
 
 def test_salary_column_precedence_and_ambiguity():
@@ -38,7 +38,9 @@ def test_salary_column_precedence_and_ambiguity():
     assert resolve_salary_column(columns, None) == ''
     assert resolve_salary_column(columns, '2026-27') == ''
     assert resolve_salary_column(columns, '2024-25') == 'SALARY_2024_25'
-    assert resolve_salary_column(columns | {'SALARY'}, '2024-25') == 'SALARY'
+    assert resolve_salary_column(columns | {'SALARY'}, '2024-25') == 'SALARY_2024_25'
+    assert resolve_salary_column({'PLAYER_NAME', 'SALARY'}, '2024-25') == ''
+    assert resolve_salary_column({'PLAYER_NAME', 'SALARY'}, None) == 'SALARY'
     assert resolve_salary_column({'PLAYER_NAME', 'SALARY_notes'}, None) == ''
 
 
@@ -118,18 +120,24 @@ def warehouse(tmp_path, monkeypatch):
 
 
 def _new_warehouse(path):
+    from cap_line_fixtures import seed_cap_history
+
     con = duckdb.connect(str(path))
     con.execute('CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR, TEAM VARCHAR, PLAYER_ID BIGINT, SALARY BIGINT, BREF_SLUG VARCHAR, GUARANTEED BIGINT, SALARY_2026_27 BIGINT, SALARY_2027_28 BIGINT, OPTION_2026_27 VARCHAR, OPTION_2027_28 VARCHAR, _season VARCHAR)')
     con.execute("INSERT INTO silver_salaries VALUES ('Different Salary Name', 'BOS', 1, 100, 'example01', 90, 100, 110, NULL, 'player', '2026-27'), ('Fallback Example Jr.', 'NYK', NULL, 200, 'fallback01', 200, 200, NULL, NULL, NULL, '2026-27')")
     con.execute('CREATE TABLE silver_leaders_pts (PLAYER VARCHAR, TEAM VARCHAR, PLAYER_ID BIGINT, GP INTEGER, PTS INTEGER, REB INTEGER, AST INTEGER, STL INTEGER, BLK INTEGER, TOV INTEGER, FG3M INTEGER, FG3_PCT DOUBLE, _season VARCHAR)')
     con.execute("INSERT INTO silver_leaders_pts VALUES ('Different Stats Name', 'BOS', 1, 40, 800, 100, 100, 20, 10, 20, 10, .4, '2025-26'), ('Fallback Example', 'NYK', 2, 40, 1200, 100, 100, 20, 10, 20, 10, .4, '2025-26')")
+    seed_cap_history(con)
     con.close()
 
 
 def test_cap_legacy_snapshot_compat_and_explicitly_unavailable(warehouse):
+    from cap_line_fixtures import seed_cap_history
+
     con = duckdb.connect(str(warehouse))
     con.execute('CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR, TEAM VARCHAR, SALARY_2025_26 BIGINT, _season VARCHAR)')
     con.execute("INSERT INTO silver_salaries VALUES ('Legacy Example', 'BOS', 100, '2026-27')")
+    seed_cap_history(con)
     con.close()
     result = league.get_cap_ledger.invoke({'team': 'BOS'})
     assert result['ok']
@@ -170,13 +178,26 @@ def test_stale_trade_fallback_uses_snapshot_not_furthest_salary(warehouse):
         con.close()
 
 
+def test_requested_contract_year_beats_stale_bare_salary(warehouse):
+    con = duckdb.connect(str(warehouse))
+    try:
+        con.execute('CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR, TEAM VARCHAR, SALARY BIGINT, SALARY_2027_28 BIGINT, _season VARCHAR)')
+        con.execute("INSERT INTO silver_salaries VALUES ('Exact Year Example', 'BOS', 999, 175, '2026-27')")
+        exact = salary_records(con, salary_season='2027-28')
+        assert exact[0]['salary'] == 175
+        unavailable = salary_records(con, salary_season='2028-29')
+        assert unavailable == []
+    finally:
+        con.close()
+
+
 def test_payroll_empty_primary_uses_normalized_vendor_salary(warehouse):
     con = duckdb.connect(str(warehouse))
     try:
         con.execute('CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR, TEAM VARCHAR, SALARY_2025_26 BIGINT)')
         con.execute('CREATE TABLE silver_cap_players (player VARCHAR, team VARCHAR, salary BIGINT)')
         con.execute("INSERT INTO silver_cap_players VALUES ('Vendor Example', 'BOS', 125)")
-        total, players = league._payroll('BOS', con)
+        total, players, _dead = league._payroll('BOS', con)
         assert total == 125
         assert players[0]['salary'] == 125
     finally:
@@ -187,6 +208,8 @@ def test_cap_new_schedule_and_wrapper(warehouse):
     _new_warehouse(warehouse)
     result = league.get_cap_ledger.invoke({'team': 'BOS'})
     assert result['ok']
+    assert result['units']['payroll'] == 'usd_dollars'
+    assert result['units']['room_under_apron2'] == 'usd_dollars'
     player = result['rows']['players'][0]
     assert player['player_id'] == 1
     assert player['years_remaining'] == 2
@@ -195,6 +218,8 @@ def test_cap_new_schedule_and_wrapper(warehouse):
     from analyst.tools import cba
     wrapped = cba.register()['get_cap_ledger'].invoke({'team': 'BOS'})
     assert wrapped['rows'][0]['players'][0]['future_salaries'] == {'2027-28': 110}
+    assert wrapped['units']['payroll'] == 'usd_dollars'
+    assert wrapped['units']['room_under_apron2'] == 'usd_dollars'
 
 
 def test_cap_table_all_teams_ranked(warehouse):
@@ -209,6 +234,11 @@ def test_cap_table_all_teams_ranked(warehouse):
     assert by_team['NYK']['payroll'] == 200
     assert by_team['NYK']['over_tax'] is False
     assert by_team['NYK']['room_under_apron2'] == result['meta']['apron2'] - 200
+    assert result['units'] == {
+        'payroll': 'usd_dollars',
+        'cap_room': 'usd_dollars',
+        'room_under_apron2': 'usd_dollars',
+    }
     for key in ('cap', 'tax', 'apron1', 'apron2'):
         assert key in result['meta']
     assert 'source' in result['meta'] and 'salary_date' in result['meta']
@@ -217,6 +247,8 @@ def test_cap_table_all_teams_ranked(warehouse):
     assert wrapped['ok']
     assert len(wrapped['rows']) == 30
     assert list(wrapped['columns']) == list(wrapped['rows'][0].keys())
+    assert wrapped['units']['payroll'] == 'usd_dollars'
+    assert wrapped['units']['cap_room'] == 'usd_dollars'
 
 
 def test_contract_value_id_join_and_name_fallback(warehouse):
@@ -354,7 +386,7 @@ def test_vendor_salary_fills_null_primary_without_losing_schedule(warehouse):
     _new_warehouse(warehouse)
     con = duckdb.connect(str(warehouse))
     try:
-        con.execute('UPDATE silver_salaries SET SALARY = NULL WHERE PLAYER_ID = 1')
+        con.execute('UPDATE silver_salaries SET SALARY = NULL, SALARY_2026_27 = NULL WHERE PLAYER_ID = 1')
         con.execute('CREATE TABLE silver_cap_players (player VARCHAR, team VARCHAR, salary BIGINT)')
         con.execute("INSERT INTO silver_cap_players VALUES ('Different Salary Name', 'BOS', 125)")
         records = salary_records(con, '2026-27', include_fallback=True)
@@ -381,7 +413,7 @@ def test_primary_salary_obligations_are_not_deduplicated_by_id(warehouse):
     try:
         con.execute("INSERT INTO silver_salaries SELECT PLAYER_NAME, 'NYK', PLAYER_ID, 50, BREF_SLUG, GUARANTEED, 50, SALARY_2027_28, OPTION_2026_27, OPTION_2027_28, _season FROM silver_salaries WHERE PLAYER_ID = 1")
         assert len(salary_records(con)) == 3
-        total, players = league._payroll('NYK', con)
+        total, players, _dead = league._payroll('NYK', con)
         assert total == 250
         assert len(players) == 2
     finally:
@@ -396,3 +428,43 @@ def test_seed_rejects_canonical_database(monkeypatch):
     monkeypatch.setattr('sys.argv', [str(path), '--scratch-db', str(store.CANONICAL_DB_PATH)])
     with pytest.raises(SystemExit):
         module.main()
+
+
+def test_match_record_merges_name_variant_on_team_salary_token():
+    from shared.contracts import match_record
+    records = [{'PLAYER_NAME': 'Santi Aldama', 'TEAM': 'DAL', 'salary': 17007043}]
+    hit = match_record(records, 'Santiago Aldama', None, 'DAL', salary=17007043)
+    assert hit is records[0]
+
+
+def test_match_record_word_order_variant():
+    from shared.contracts import match_record
+    records = [{'PLAYER_NAME': 'Hansen Yang', 'TEAM': 'POR', 'salary': 4643520}]
+    assert match_record(records, 'Yang Hansen', None, 'POR', salary=4643520) is records[0]
+
+
+def test_match_record_no_merge_without_shared_token():
+    from shared.contracts import match_record
+    records = [{'PLAYER_NAME': 'Evan Mobley', 'TEAM': 'CLE', 'salary': 50105628}]
+    assert match_record(records, 'Donovan Mitchell', None, 'CLE', salary=50105628) is None
+
+
+def test_match_record_no_merge_on_salary_mismatch():
+    from shared.contracts import match_record
+    records = [{'PLAYER_NAME': 'Santi Aldama', 'TEAM': 'DAL', 'salary': 17007043}]
+    assert match_record(records, 'Santiago Aldama', None, 'DAL', salary=18485916) is None
+
+
+def test_match_record_no_merge_across_teams():
+    from shared.contracts import match_record
+    records = [{'PLAYER_NAME': 'Santi Aldama', 'TEAM': 'MEM', 'salary': 17007043}]
+    assert match_record(records, 'Santiago Aldama', None, 'DAL', salary=17007043) is None
+
+
+def test_match_record_ambiguous_variant_hits_stay_separate():
+    from shared.contracts import match_record
+    records = [
+        {'PLAYER_NAME': 'Santi Aldama', 'TEAM': 'DAL', 'salary': 17007043},
+        {'PLAYER_NAME': 'Santi Aldama Jr', 'TEAM': 'DAL', 'salary': 17007043},
+    ]
+    assert match_record(records, 'Santiago Aldama', None, 'DAL', salary=17007043) is None

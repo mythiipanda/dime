@@ -2,11 +2,13 @@ from typing import Any
 
 from langchain_core.tools import tool
 
-from ._helpers import _owned_connection
+from ...contracts import canonical_team_abbr
+from ._helpers import _owned_connection, declare_money
 from .cba_cap import CAP, _payroll_source, _salary_date, _resolve_team_abbr
 from .draft_contracts import _contract_norm
 from .._core import team_error_message
 from .value_contracts import _cap_band, _prod_rows, _PROD_WEIGHTS, _value_score
+from ._helpers import _warehouse_tables
 
 _MIN_GP = 25
 _MIN_MPG = 12.0
@@ -28,8 +30,7 @@ def _table_cols(con, table: str) -> set[str]:
 
 
 def _position_map(con) -> tuple[dict[str, str], str | None]:
-    if "silver_boxscores" not in {r[0] for r in con.execute(
-            "SHOW TABLES").fetchall()}:
+    if "silver_boxscores" not in _warehouse_tables(con):
         return {}, "silver_boxscores missing"
     cols = _table_cols(con, "silver_boxscores")
     need = {"firstName", "familyName", "position", "_season"}
@@ -132,7 +133,7 @@ def get_trade_targets(need: str = "", team: str = "", position: str = "",
                       min_mpg: float = _MIN_MPG, limit: int = _LIMIT,
                       season: str | None = None) -> dict[str, Any]:
     raw_team = str(team or "").strip()
-    acquirer = (_resolve_team_abbr(raw_team) or "").upper() \
+    acquirer = (_resolve_team_abbr(canonical_team_abbr(raw_team)) or "").upper() \
         if raw_team else ""
     if raw_team and not acquirer:
         return {"tool": "get_trade_targets", "ok": False,
@@ -185,7 +186,7 @@ def get_trade_targets(need: str = "", team: str = "", position: str = "",
     rows: list[dict] = []
     for c in cap:
         name = str(c.get("PLAYER_NAME") or "")
-        player_team = str(c.get("TEAM") or "").upper()
+        player_team = canonical_team_abbr(c.get("TEAM"))
         salary = int(c.get("salary") or 0)
         if acquirer and player_team == acquirer:
             skipped["acquirer"] += 1
@@ -236,7 +237,7 @@ def get_trade_targets(need: str = "", team: str = "", position: str = "",
                if h_g and h.get("deflections") is not None else None,
                "contested_shots_pg": round(float(h["contested_shots"]) / h_g, 2)
                if h_g and h.get("contested_shots") is not None else None}
-        prod_team = str(p.get("TEAM") or "").upper()
+        prod_team = canonical_team_abbr(p.get("TEAM"))
         if prod_team and prod_team != player_team:
             row["production_team"] = prod_team
         rows.append(row)
@@ -275,7 +276,7 @@ def get_trade_targets(need: str = "", team: str = "", position: str = "",
                  "production season may lag - production_team marks "
                  "moved players"},
     ]
-    return {"tool": "get_trade_targets", "ok": True,
+    out = {"tool": "get_trade_targets", "ok": True,
             "rows": rows,
             "need": str(need or ""),
             "acquiring_team": acquirer or None,
@@ -296,6 +297,7 @@ def get_trade_targets(need: str = "", team: str = "", position: str = "",
                      "cohort + production ranking inputs. Fit and "
                      "acquisition cost beyond salary share are the "
                      "analyst's call."}}
+    return declare_money(out, ["salary"])
 
 
 _COLUMNS = ["player", "team", "position", "age", "salary", "cap_share",

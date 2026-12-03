@@ -1,11 +1,12 @@
 import polars as pl
 
 from .base import FetchMeta, FetchResult
+from .cba_article_vii import CBA_ARTICLE_VII_SEASONS, cba_cap_lines
 
 SOURCE = "nba-cba:public-cap-figures"
 SEASON = "league"
 
-ROWS = [
+BASE_ROWS = [
     (1985, 3.600, None),
     (1986, 4.233, None),
     (1987, 4.945, None),
@@ -45,15 +46,29 @@ ROWS = [
     (2021, 109.140, 132.627),
     (2022, 112.414, 136.606),
     (2023, 123.655, 150.267),
-    (2024, 136.021, 165.294),
-    (2025, 140.588, 170.814),
-    (2026, 154.647, 187.895),
+]
+
+
+def label(end_year: int) -> str:
+    return f"{end_year - 1}-{str(end_year)[2:]}"
+
+
+def _end_year(season: str) -> int:
+    return int(str(season)[:4]) + 1
+
+
+def _millions(season: str, key: str) -> float:
+    return cba_cap_lines(season)[key] / 1_000_000
+
+
+ROWS = BASE_ROWS + [
+    (_end_year(season), _millions(season, "cap"), _millions(season, "tax"))
+    for season in CBA_ARTICLE_VII_SEASONS
 ]
 
 APRON = {
-    2024: (172.346, 182.794),
-    2025: (178.132, 188.931),
-    2026: (195.945, 207.824),
+    _end_year(season): (_millions(season, "apron1"), _millions(season, "apron2"))
+    for season in CBA_ARTICLE_VII_SEASONS
 }
 
 ERA = {
@@ -61,7 +76,7 @@ ERA = {
     (1999, 2006): "1999-cba",
     (2006, 2012): "2005-cba",
     (2012, 2024): "2011-cba",
-    (2024, 2027): "2023-cba",
+    (2024, 2031): "2023-cba",
 }
 
 MAX_TIERS = (0.25, 0.30, 0.35)
@@ -73,10 +88,6 @@ def _era(end_year: int) -> str:
         if lo <= end_year < hi:
             return name
     return "unknown"
-
-
-def label(end_year: int) -> str:
-    return f"{end_year - 1}-{str(end_year)[2:]}"
 
 
 def history() -> FetchResult:

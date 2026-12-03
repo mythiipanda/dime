@@ -81,9 +81,18 @@ async function fixture(name, code, tools) {
   });
   const session = await createAnalystSession({ cwd, agentDir, model: runtime.getModel("fixture", "fixture"), modelRuntime: runtime, tools,
     settings: { retry: { enabled: false }, compaction: { enabled: false } } });
-  assert.deepEqual(session.getActiveToolNames(), ["codemode"]);
+  assert.deepEqual(session.getActiveToolNames(), ["codemode", ...["submit_answer", "verify_answer_numbers", "run_status", "load_skill", "sql_exec", "run_python", "warehouse_schema"].filter(n => tools.some(t => t.name === n) || n === "load_skill")]);
   assert.deepEqual(new Set(session.getCallableToolNames()), new Set([...tools.map(t => t.name), "load_skill"]));
   assert(!session.systemPrompt.includes("PROFILE_CONTEXT_MUST_NOT_LOAD"));
+  assert(session.systemPrompt.includes("that table is the authoritative source"));
+  assert(session.systemPrompt.includes("never answer warehouse-held data"));
+  assert(session.systemPrompt.includes("never derive a per-game ranking by dividing"));
+  assert(session.systemPrompt.includes("do not spend turns on schema-discovery probes"));
+  assert(session.systemPrompt.includes("Mid-run assistant text is discarded output"));
+  assert(session.systemPrompt.includes("the running answer lives in the store.blocks draft"));
+  assert(session.systemPrompt.includes("never a per-season or per-team fanout"));
+  assert(session.systemPrompt.includes("silver_hist_player_seasons"));
+  assert(session.systemPrompt.includes("resolve references such as 'these teams', 'both players', or 'the top two' from prior results before querying"));
   return { session, requests };
 }
 
@@ -244,6 +253,7 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_trade_legality",
       "get_trade_value",
       "get_draft_capital",
+      "get_pick_value",
       "get_trade_partners",
       "get_trade_targets",
       "get_value_contracts",
@@ -271,6 +281,7 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_season_series",
       "get_team_game_log",
       "get_zone_deltas",
+      "get_shot_zone_leaders",
       "search_shots",
       "get_shot_chart",
       "get_stint_timeline",
@@ -324,7 +335,7 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       if (!invalid.isError || invalid.result.ok !== false) throw new Error("Missing domain failure");
       const recovered = await tools.sql_exec(args[1]);
       if (recovered.isError || !recovered.result.rows.length) throw new Error("Same-script recovery failed");
-      const schema = await tools.warehouse_schema({});
+      const schema = await tools.warehouse_schema({tables: ["silver_hist_player_seasons", "silver_leaders_pts", "silver_lineups"]});
       if (typeof schema !== "object" || !schema.result.tables) throw new Error("Expected native schema.result.tables");
       return {schema: {ref: schema.ref, tables: Object.fromEntries(Object.entries(schema.result.tables)
         .filter(([name]) => name === "silver_hist_player_seasons"))}, invalid, recovered: {ref: recovered.ref, units: recovered.result.declared_column_semantics}, calls: calls.map(record => {
@@ -391,14 +402,14 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
   const pid = bridge.pid;
   try {
     const toolMap = new Map(bridge.tools.map(t => [t.name, t]));
-    assert.equal(bridge.tools.length, 118);
+    assert.equal(bridge.tools.length, 120);
     assert.equal(bridge.tools.length, ANALYST_TOOL_NAMES.length);
     assert.deepEqual(new Set(bridge.tools.map(t => t.name)), new Set(ANALYST_TOOL_NAMES));
 
     // 1. get_rapm
     const rapmTool = toolMap.get("get_rapm");
     assert(rapmTool);
-    const rapmRes = await rapmTool.execute("call-rapm", { player: "NonexistentPlayer", season: "2024-25" }, undefined);
+    const rapmRes = await rapmTool.execute("call-rapm", { player: "Jayson Tatum", season: "2024-25" }, undefined);
     assert(rapmRes.structuredContent);
     assert(Array.isArray(rapmRes.structuredContent.result.rows));
     assert(Array.isArray(rapmRes.structuredContent.result.columns));
@@ -1225,7 +1236,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
     const anchorArgs = {
       sql_exec: { sql: "SELECT PTS, _source FROM silver_hist_player_seasons ORDER BY PTS" },
       warehouse_schema: {},
-      get_rapm: { player: "NonexistentPlayer", season: "2024-25" },
+      get_rapm: { player: "Jayson Tatum", season: "2024-25" },
       get_impact_rank: { player: "Jaylen Brown", season: "2025-26" },
       get_game_prediction: { a: "BOS", b: "MIA", n_sims: 100 },
       get_wpa_leaders: { season: 2025, limit: 5 },
@@ -1274,6 +1285,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_trade_partners: { player: "Jaylen Brown", season: "2026-27" },
       get_trade_targets: { need: "defensive wing", position: "wing", max_salary: 20000000, team: "MEM" },
       get_draft_capital: { team: "BOS" },
+      get_pick_value: { side_a: "5,18", side_b: "3" },
       get_situational_splits: { entity: "LeBron James" },
       get_playoff_sim: { season: "2023-24", sims: 100 },
       get_playoff_team_ratings: { season: "2023-24", limit: 5 },
@@ -1299,6 +1311,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_season_series: { team_a: "BOS", team_b: "MIA" },
       get_team_game_log: { team: "BOS", limit: 10 },
       get_zone_deltas: { player: "LeBron James", season: 2025 },
+      get_shot_zone_leaders: { zone: "rim", season: "2024-25", min_attempts: 150, limit: 3 },
       search_shots: { player: "LeBron James", limit: 5 },
       get_shot_chart: { player: "LeBron James" },
       get_phase_shot_splits: { player: "LeBron James" },
@@ -1528,7 +1541,7 @@ test("createAnalystSession discovers bundled skills regardless of cwd and expose
     assert(session.systemPrompt.includes("cba-trade-analysis"));
     assert(session.systemPrompt.includes("warehouse-reconciliation"));
     assert(session.systemPrompt.includes("lineups-and-rotations"));
-    assert(session.systemPrompt.includes('tools.load_skill({ name: "statistical-modeling" })'));
+    assert(session.systemPrompt.includes("every load_skill call below is a plain direct tool call"));
     assert(session.systemPrompt.includes("historical-grain-and-time"));
     const toolTexts = session.messages.filter(m => m.role === "toolResult").flatMap(m => m.content).map(c => c.text ?? "").join("\n");
     assert(toolTexts.includes('"cbaOk":true'));

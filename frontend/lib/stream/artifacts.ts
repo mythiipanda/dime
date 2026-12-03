@@ -8,6 +8,10 @@ import type {
   DimeProvenance,
   MemoAnchor,
   MemoArtifactPayload,
+  ReportLinkArtifactPayload,
+  TradeVerdictArtifactPayload,
+  CapSummaryArtifactPayload,
+  TradeVerdictTeamPayload,
   MemoSectionPayload,
   PlayerCardArtifactPayload,
   PlayerCardSectionPayload,
@@ -52,8 +56,21 @@ function parseChartSeries(raw: unknown): ChartSeriesPayload[] {
     const tone = parseChartTone(record.tone);
     const values = (Array.isArray(record.values) ? record.values : [])
       .map(value => finiteNumber(value) ?? null);
+    const valueLabels = Array.isArray(record.valueLabels)
+      ? record.valueLabels.map(value => {
+          if (value === null) return null;
+          if (typeof value === "string" && value) return value;
+          const number = finiteNumber(value);
+          return number !== undefined ? number : null;
+        })
+      : undefined;
     if (name && values.some(value => value !== null)) {
-      series.push({ name, values, ...(tone ? { tone } : {}) });
+      series.push({
+        name,
+        values,
+        ...(valueLabels && valueLabels.length === values.length ? { valueLabels } : {}),
+        ...(tone ? { tone } : {}),
+      });
     }
   }
   return series;
@@ -92,7 +109,18 @@ function resolveChart(
         : null;
     })
     .filter((a): a is { index: number; text: string } => a !== null);
-  const variant = entry.variant === "bar" ? "bar" : entry.variant === "line" ? "line" : undefined;
+  const variant = entry.variant === "bar" ? "bar" : entry.variant === "line" ? "line" : entry.variant === "percentile" ? "percentile" : undefined;
+  if (variant === "percentile") {
+    const profile = series[0];
+    if (
+      series.length !== 1 ||
+      !xLabels?.length ||
+      xLabels.length !== profile.values.length ||
+      !profile.valueLabels ||
+      profile.values.some(value => value !== null && (value < 0 || value > 100)) ||
+      marks.some(mark => mark.value < 0 || mark.value > 100)
+    ) return null;
+  }
   return {
     kind: "chart",
     title,
@@ -114,7 +142,7 @@ function resolveChart(
 
 function parseShotZone(
   line: unknown,
-): { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number } | null {
+): { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number } | null {
   if (typeof line !== "object" || line === null) return null;
   const z = line as Record<string, unknown>;
   const x = finiteNumber(z.x);
@@ -124,11 +152,14 @@ function parseShotZone(
   if (x === undefined || y === undefined || att === undefined || pct === undefined) {
     return null;
   }
-  const parsed: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number } = { x, y, att, pct };
+  const parsed: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number } = { x, y, att, pct };
   if (typeof z.label === "string" && z.label) parsed.label = z.label;
+  if (typeof z.zone === "string" && z.zone) parsed.zone = z.zone;
+  const leaguePct = finiteNumber(z.league_pct);
+  if (leaguePct !== undefined) parsed.league_pct = leaguePct;
   const makes = finiteNumber(z.makes);
   if (makes !== undefined) parsed.makes = makes;
-  const delta = finiteNumber(z.delta);
+  const delta = finiteNumber(z.delta) ?? finiteNumber(z.delta_pp);
   if (delta !== undefined) parsed.delta = delta;
   return parsed;
 }
@@ -138,7 +169,7 @@ function resolveShotChart(
   title: string,
   provenance: DimeProvenance | undefined,
 ): ShotChartArtifactPayload {
-  const zones: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number }[] = [];
+  const zones: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number }[] = [];
   for (const line of Array.isArray(entry.zones) ? entry.zones : []) {
     const parsed = parseShotZone(line);
     if (parsed) zones.push(parsed);
@@ -156,8 +187,8 @@ function resolveShotChart(
 
 function parseTableColumns(
   raw: unknown,
-): { key: string; label: string; numeric?: boolean }[] {
-  const columns: { key: string; label: string; numeric?: boolean }[] = [];
+): { key: string; label: string; numeric?: boolean; sparkline?: boolean }[] {
+  const columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[] = [];
   for (const col of Array.isArray(raw) ? raw : []) {
     if (typeof col !== "object" || col === null) continue;
     const c = col as Record<string, unknown>;
@@ -165,26 +196,32 @@ function parseTableColumns(
     if (!key) continue;
     const label = typeof c.label === "string" ? c.label : key;
     const numeric = typeof c.numeric === "boolean" ? c.numeric : undefined;
-    columns.push({ key, label, ...(numeric !== undefined ? { numeric } : {}) });
+    const sparkline = typeof c.sparkline === "boolean" ? c.sparkline : undefined;
+    columns.push({ key, label, ...(numeric !== undefined ? { numeric } : {}), ...(sparkline !== undefined ? { sparkline } : {}) });
   }
   return columns;
 }
 
-function tableCell(val: unknown): string | number {
+function tableCell(val: unknown, sparkline?: boolean): string | number | number[] {
+  if (sparkline && Array.isArray(val)) {
+    const points = val.map((item) => finiteNumber(item)).filter((item): item is number => item !== undefined);
+    if (points.length >= 2) return points;
+    return "";
+  }
   return finiteNumber(val) !== undefined ? (val as number) : String(val ?? "");
 }
 
 function parseTableRows(
   raw: unknown,
-  columns: { key: string; label: string; numeric?: boolean }[],
-): (string | number)[][] {
-  const rows: (string | number)[][] = [];
+  columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[],
+): (string | number | number[])[][] {
+  const rows: (string | number | number[])[][] = [];
   for (const row of Array.isArray(raw) ? raw : []) {
     if (Array.isArray(row)) {
-      rows.push(row.map(tableCell));
+      rows.push(row.map((cell, i) => tableCell(cell, columns[i]?.sparkline)));
     } else if (typeof row === "object" && row !== null) {
       const r = row as Record<string, unknown>;
-      rows.push(columns.map((col) => tableCell(r[col.key])));
+      rows.push(columns.map((col) => tableCell(r[col.key], col.sparkline)));
     }
   }
   return rows;
@@ -244,7 +281,7 @@ function resolveCompare(
 
 function parseScatterPoint(
   line: unknown,
-): { label: string; x: number; y: number; highlight?: boolean } | null {
+): { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean } | null {
   if (typeof line !== "object" || line === null) return null;
   const p = line as Record<string, unknown>;
   const label = typeof p.label === "string" ? p.label : "";
@@ -252,7 +289,14 @@ function parseScatterPoint(
   const y = finiteNumber(p.y);
   if (!label || x === undefined || y === undefined) return null;
   const highlight = typeof p.highlight === "boolean" ? p.highlight : undefined;
-  return { label, x, y, ...(highlight !== undefined ? { highlight } : {}) };
+  const labelFew = typeof p.labelFew === "boolean" ? p.labelFew : undefined;
+  return {
+    label,
+    x,
+    y,
+    ...(highlight !== undefined ? { highlight } : {}),
+    ...(labelFew !== undefined ? { labelFew } : {}),
+  };
 }
 
 function resolveScatter(
@@ -266,7 +310,7 @@ function resolveScatter(
   const yMid = finiteNumber(entry.yMid);
   const footnote =
     typeof entry.footnote === "string" && entry.footnote ? entry.footnote : undefined;
-  const points: { label: string; x: number; y: number; highlight?: boolean }[] = [];
+  const points: { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean }[] = [];
   for (const line of Array.isArray(entry.points) ? entry.points : []) {
     const parsed = parseScatterPoint(line);
     if (parsed) points.push(parsed);
@@ -336,7 +380,7 @@ function parseCardSections(raw: unknown): PlayerCardSectionPayload[] | undefined
       }
     }
     if (typeof section.provenance === "object" && section.provenance !== null)
-      resolved.provenance = section.provenance as DimeProvenance;
+      resolved.provenance = parseProvenance(section.provenance);
     sections.push(resolved);
   }
   return sections;
@@ -425,7 +469,189 @@ function resolveMemo(
   };
 }
 
+
+function parseVerdictTeam(raw: unknown): TradeVerdictTeamPayload | null {
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as Record<string, unknown>;
+  if (typeof entry.team !== "string" || !entry.team) return null;
+  if (!Array.isArray(entry.playersOut) || !Array.isArray(entry.playersIn)) return null;
+  const playersOut = entry.playersOut.filter((p): p is string => typeof p === "string");
+  const playersIn = entry.playersIn.filter((p): p is string => typeof p === "string");
+  if (playersOut.length !== entry.playersOut.length || playersIn.length !== entry.playersIn.length) return null;
+  const team: TradeVerdictTeamPayload = { team: entry.team, playersOut, playersIn };
+  const numericKeys = ["outgoing", "incoming", "payrollBefore", "payrollAfter", "allowedIncoming"] as const;
+  for (const key of numericKeys) {
+    if (entry[key] === undefined) continue;
+    const value = finiteNumber(entry[key]);
+    if (value === undefined) return null;
+    team[key] = value;
+  }
+  if (typeof entry.matchRule === "string" && entry.matchRule) team.matchRule = entry.matchRule;
+  if (typeof entry.hardCap === "string" && entry.hardCap) team.hardCap = entry.hardCap;
+  for (const flag of ["overApron1", "overApron2", "matchingFailed", "aggregates"] as const) {
+    if (entry[flag] === true) team[flag] = true;
+  }
+  if (entry.tpeCreation && typeof entry.tpeCreation === "object") {
+    const tpe = entry.tpeCreation as Record<string, unknown>;
+    const amount = finiteNumber(tpe.amount);
+    if (amount !== undefined) {
+      team.tpeCreation = { amount, ...(typeof tpe.condition === "string" && tpe.condition ? { condition: tpe.condition } : {}) };
+    }
+  }
+  for (const key of ["picksOut", "picksIn"] as const) {
+    if (entry[key] === undefined) continue;
+    if (!Array.isArray(entry[key])) return null;
+    const picks: { year: number; round: number; swap?: boolean; protection?: string }[] = [];
+    for (const rawPick of entry[key] as unknown[]) {
+      if (!rawPick || typeof rawPick !== "object") return null;
+      const pick = rawPick as Record<string, unknown>;
+      const year = finiteNumber(pick.year);
+      const round = finiteNumber(pick.round);
+      if (year === undefined || round === undefined) return null;
+      picks.push({ year, round, ...(pick.swap === true ? { swap: true } : {}), ...(typeof pick.protection === "string" && pick.protection ? { protection: pick.protection } : {}) });
+    }
+    if (picks.length) team[key] = picks;
+  }
+  return team;
+}
+
+
+function resolveConstruction(entry: Record<string, unknown>): Record<string, unknown> | undefined {
+  const raw = entry.construction;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  return raw as Record<string, unknown>;
+}
+
+function tradeConstructionOf(entry: Record<string, unknown>): import("@/lib/workbench-navigation").TradeConstructionSeed | undefined {
+  const raw = resolveConstruction(entry);
+  if (!raw || !Array.isArray(raw.legs) || raw.legs.length === 0 || typeof raw.season !== "string" || !raw.season) return undefined;
+  const legs: import("@/lib/workbench-navigation").TradeConstructionSeed["legs"] = [];
+  for (const rawLeg of raw.legs) {
+    if (!rawLeg || typeof rawLeg !== "object") return undefined;
+    const leg = rawLeg as Record<string, unknown>;
+    if (typeof leg.from !== "string" || !leg.from || typeof leg.to !== "string" || !leg.to) return undefined;
+    const out: { from: string; to: string; players?: string | string[]; picks?: Record<string, unknown>[] } = { from: leg.from, to: leg.to };
+    if (typeof leg.players === "string" && leg.players) out.players = leg.players;
+    else if (Array.isArray(leg.players) && leg.players.every(p => typeof p === "string")) out.players = leg.players as string[];
+    if (Array.isArray(leg.picks)) out.picks = leg.picks.filter(p => p && typeof p === "object") as Record<string, unknown>[];
+    legs.push(out);
+  }
+  return { legs, season: raw.season };
+}
+
+function capConstructionOf(entry: Record<string, unknown>): import("@/lib/workbench-navigation").CapScenarioSeed | undefined {
+  const raw = resolveConstruction(entry);
+  if (!raw || typeof raw.team !== "string" || !raw.team || typeof raw.season !== "string" || !raw.season) return undefined;
+  if (!Array.isArray(raw.moves)) return undefined;
+  const moves = raw.moves.filter(move => move && typeof move === "object" && !Array.isArray(move)) as Record<string, unknown>[];
+  return { team: raw.team, season: raw.season, moves, ...(typeof raw.waiver_date === "string" && raw.waiver_date ? { waiver_date: raw.waiver_date } : {}) };
+}
+
+function resolveTradeVerdict(entry: Record<string, unknown>, title: string, provenance: DimeProvenance | undefined): TradeVerdictArtifactPayload | null {
+  if (typeof entry.legal !== "boolean") return null;
+  if (typeof entry.sourceRef !== "string" || !entry.sourceRef) return null;
+  if (!Array.isArray(entry.teams) || entry.teams.length === 0) return null;
+  const teams: TradeVerdictTeamPayload[] = [];
+  for (const rawTeam of entry.teams) {
+    const team = parseVerdictTeam(rawTeam);
+    if (!team) return null;
+    teams.push(team);
+  }
+  const issues = Array.isArray(entry.issues)
+    ? entry.issues.filter((issue): issue is string => typeof issue === "string" && issue !== "")
+    : [];
+  const checks: { rule: string; note?: string }[] = [];
+  if (Array.isArray(entry.checks)) {
+    for (const rawCheck of entry.checks) {
+      if (!rawCheck || typeof rawCheck !== "object") continue;
+      const check = rawCheck as Record<string, unknown>;
+      if (typeof check.rule !== "string" || !check.rule) continue;
+      checks.push({ rule: check.rule, ...(typeof check.note === "string" && check.note ? { note: check.note } : {}) });
+    }
+  }
+  return {
+    kind: "trade_verdict", title, legal: entry.legal, teams,
+    ...(issues.length ? { issues } : {}),
+    ...(checks.length ? { checks } : {}),
+    ...(typeof entry.evaluationTool === "string" && entry.evaluationTool ? { evaluationTool: entry.evaluationTool } : {}),
+    sourceRef: entry.sourceRef,
+    source: provenanceSource(provenance), provenance,
+    ...(tradeConstructionOf(entry) ? { construction: tradeConstructionOf(entry) } : {}),
+  };
+}
+
+function resolveCapSummary(entry: Record<string, unknown>, title: string, provenance: DimeProvenance | undefined): CapSummaryArtifactPayload | null {
+  if (typeof entry.team !== "string" || !entry.team) return null;
+  if (typeof entry.sourceRef !== "string" || !entry.sourceRef) return null;
+  const payrollBefore = finiteNumber(entry.payrollBefore);
+  const payrollAfter = finiteNumber(entry.payrollAfter);
+  if (payrollBefore === undefined || payrollAfter === undefined) return null;
+  const out: CapSummaryArtifactPayload = {
+    kind: "cap_summary", title, team: entry.team, payrollBefore, payrollAfter,
+    sourceRef: entry.sourceRef,
+    source: provenanceSource(provenance), provenance,
+  };
+  for (const key of ["delta", "capRoom", "capRoomBefore", "taxRoom", "roomApron1", "roomApron2", "teamSalaryBefore", "teamSalaryAfter", "capHoldsAfter", "rosterChargesAfter", "rosterBefore", "rosterAfter"] as const) {
+    if (entry[key] === undefined) continue;
+    const value = finiteNumber(entry[key]);
+    if (value === undefined) return null;
+    out[key] = value;
+  }
+  if (typeof entry.season === "string" && entry.season) out.season = entry.season;
+  const construction = capConstructionOf(entry);
+  if (construction) out.construction = construction;
+  if (typeof entry.hardCap === "string" && entry.hardCap) out.hardCap = entry.hardCap;
+  if (typeof entry.evaluationTool === "string" && entry.evaluationTool) out.evaluationTool = entry.evaluationTool;
+  for (const flag of ["overTax", "overApron1", "overApron2"] as const) {
+    if (entry[flag] === true) out[flag] = true;
+  }
+  if (Array.isArray(entry.issues)) {
+    const issues = entry.issues.filter((issue): issue is string => typeof issue === "string" && issue !== "");
+    if (issues.length) out.issues = issues;
+  }
+  if (Array.isArray(entry.steps)) {
+    const steps: { kind: string; detail: string; delta?: number; payroll?: number }[] = [];
+    for (const rawStep of entry.steps) {
+      if (!rawStep || typeof rawStep !== "object") return null;
+      const step = rawStep as Record<string, unknown>;
+      if (typeof step.detail !== "string" || !step.detail) return null;
+      const kind = typeof step.kind === "string" && step.kind ? step.kind : "step";
+      const parsed: { kind: string; detail: string; delta?: number; payroll?: number } = { kind, detail: step.detail };
+      for (const key of ["delta", "payroll"] as const) {
+        if (step[key] === undefined) continue;
+        const value = finiteNumber(step[key]);
+        if (value === undefined) return null;
+        parsed[key] = value;
+      }
+      steps.push(parsed);
+    }
+    if (steps.length) out.steps = steps;
+  }
+  if (Array.isArray(entry.restrictions)) {
+    const restrictions: { threshold: string; rule: string }[] = [];
+    for (const rawRestriction of entry.restrictions) {
+      if (!rawRestriction || typeof rawRestriction !== "object") return null;
+      const restriction = rawRestriction as Record<string, unknown>;
+      if (typeof restriction.threshold !== "string" || !restriction.threshold) return null;
+      if (typeof restriction.rule !== "string" || !restriction.rule) return null;
+      restrictions.push({ threshold: restriction.threshold, rule: restriction.rule });
+    }
+    if (restrictions.length) out.restrictions = restrictions;
+  }
+  return out;
+}
+
+function resolveReportLink(
+  entry: Record<string, unknown>,
+  title: string,
+): ReportLinkArtifactPayload | null {
+  const objectId = typeof entry.object_id === "string" && entry.object_id ? entry.object_id : "";
+  if (!objectId) return null;
+  return { kind: "report_link", title, object_id: objectId };
+}
+
 const ARTIFACT_RESOLVERS: Record<string, ArtifactResolver> = {
+  report_link: resolveReportLink,
   chart: resolveChart,
   shot_chart: resolveShotChart,
   table: resolveTable,
@@ -433,7 +659,9 @@ const ARTIFACT_RESOLVERS: Record<string, ArtifactResolver> = {
   scatter: resolveScatter,
   player_card: resolvePlayerCard,
   team_card: resolveTeamCard,
-  memo: resolveMemo,};
+  memo: resolveMemo,
+  trade_verdict: resolveTradeVerdict,
+  cap_summary: resolveCapSummary,};
 
 export function memoToMarkdown(artifact: MemoArtifactPayload): string {
   const lines: string[] = [`# ${artifact.title}`];

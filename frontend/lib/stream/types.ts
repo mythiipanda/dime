@@ -83,8 +83,8 @@ export interface TableArtifactPayload {
   title: string;
   source?: string;
   provenance?: DimeProvenance;
-  columns: { key: string; label: string; numeric?: boolean }[];
-  rows: (string | number)[][];
+  columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[];
+  rows: (string | number | null | number[])[][];
   footnote?: string;
 }
 
@@ -103,7 +103,9 @@ export type ChartTone = "ink" | "muted" | "accent" | "good" | "warn";
 export interface ChartSeriesPayload {
   name: string;
   values: (number | null)[];
+  valueLabels?: (string | number | null)[];
   tone?: ChartTone;
+  unit?: string;
 }
 
 export interface ChartMark {
@@ -120,7 +122,7 @@ export interface ChartArtifactPayload {
   kind: "chart";
   title: string;
   subtitle?: string;
-  variant?: "line" | "bar";
+  variant?: "line" | "bar" | "percentile";
   source?: string;
   provenance?: DimeProvenance;
   series: ChartSeriesPayload[];
@@ -139,7 +141,7 @@ export interface ShotChartArtifactPayload {
   title: string;
   source?: string;
   provenance?: DimeProvenance;
-  zones: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number }[];
+  zones: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number }[];
   footnote?: string;
 }
 
@@ -150,7 +152,7 @@ export interface ScatterArtifactPayload {
   provenance?: DimeProvenance;
   xLabel: string;
   yLabel: string;
-  points: { label: string; x: number; y: number; highlight?: boolean }[];
+  points: { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean }[];
   xMid?: number;
   yMid?: number;
   footnote?: string;
@@ -187,6 +189,14 @@ export interface MemoArtifactPayload {
   sections?: MemoSectionPayload[];
   footnote?: string;
 }
+
+export interface ReportLinkArtifactPayload {
+  kind: "report_link";
+  title: string;
+  object_id: string;
+  source?: string;
+  provenance?: DimeProvenance;
+}
 export interface PlayerCardArtifactPayload {
   kind: "player_card";
   title: string;
@@ -215,6 +225,74 @@ export interface TeamCardArtifactPayload {
   sections?: PlayerCardSectionPayload[];
 }
 
+
+export interface TradeVerdictTeamPayload {
+  team: string;
+  playersOut: string[];
+  playersIn: string[];
+  outgoing?: number;
+  incoming?: number;
+  payrollBefore?: number;
+  payrollAfter?: number;
+  allowedIncoming?: number;
+  matchRule?: string;
+  hardCap?: string;
+  overApron1?: boolean;
+  overApron2?: boolean;
+  matchingFailed?: boolean;
+  aggregates?: boolean;
+  tpeCreation?: { amount: number; condition?: string };
+  picksOut?: { year: number; round: number; swap?: boolean; protection?: string }[];
+  picksIn?: { year: number; round: number; swap?: boolean; protection?: string }[];
+}
+
+export interface TradeVerdictArtifactPayload {
+  kind: "trade_verdict";
+  construction?: import("@/lib/workbench-navigation").TradeConstructionSeed;
+  title: string;
+  source?: string;
+  provenance?: DimeProvenance;
+  legal: boolean;
+  issues?: string[];
+  teams: TradeVerdictTeamPayload[];
+  checks?: { rule: string; note?: string }[];
+  evaluationTool?: string;
+  sourceRef: string;
+}
+
+export interface CapSummaryArtifactPayload {
+  kind: "cap_summary";
+  construction?: import("@/lib/workbench-navigation").CapScenarioSeed;
+  title: string;
+  source?: string;
+  provenance?: DimeProvenance;
+  team: string;
+  season?: string;
+  payrollBefore: number;
+  payrollAfter: number;
+  delta?: number;
+  capRoom?: number;
+  capRoomBefore?: number;
+  taxRoom?: number;
+  roomApron1?: number;
+  roomApron2?: number;
+  teamSalaryBefore?: number;
+  teamSalaryAfter?: number;
+  capHoldsAfter?: number;
+  rosterChargesAfter?: number;
+  rosterBefore?: number;
+  rosterAfter?: number;
+  overTax?: boolean;
+  overApron1?: boolean;
+  overApron2?: boolean;
+  hardCap?: string;
+  issues?: string[];
+  steps?: { kind: string; detail: string; delta?: number; payroll?: number }[];
+  restrictions?: { threshold: string; rule: string }[];
+  evaluationTool?: string;
+  sourceRef: string;
+}
+
 export type DimeArtifact =
   | TableArtifactPayload
   | CompareArtifactPayload
@@ -223,7 +301,10 @@ export type DimeArtifact =
   | ScatterArtifactPayload
   | PlayerCardArtifactPayload
   | TeamCardArtifactPayload
-  | MemoArtifactPayload;
+  | MemoArtifactPayload
+  | ReportLinkArtifactPayload
+  | TradeVerdictArtifactPayload
+  | CapSummaryArtifactPayload;
 
 export interface ArtifactEvent {
   type: "artifact";
@@ -281,6 +362,7 @@ export interface StreamSnapshot {
   carry: VerificationCarry | null;
   failed: StreamFailure | null;
   done: boolean;
+  halted?: boolean;
 }
 
 export interface DimeStreamCallbacks {

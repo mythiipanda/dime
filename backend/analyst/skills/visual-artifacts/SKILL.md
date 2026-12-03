@@ -1,7 +1,6 @@
 ---
 name: visual-artifacts
-description: Select grounded generative answer components from Dime's bounded catalog (player_card, team_card, scatter, shot_chart, compare, table, chart).
-description: Select grounded generative answer components from Dime's bounded catalog (player_card, scatter, shot_chart, compare, table, chart, memo).---
+description: Select grounded generative answer components from Dime's bounded catalog (player_card, team_card, scatter, shot_chart, compare, table, chart, memo) — and emit inline JSON chart specs when an ask names a structured payload or a "kind" like line/bar.
 
 # Dime Visual Artifacts & Multimodal Output Guide
 
@@ -13,26 +12,72 @@ Dime empowers analysts to generate rich, interactive visual artifacts directly r
 |---|---|---|
 | **One Player at a Glance** | `player_card` | Select identity and up to six metrics from a single actual source row. The host supplies values and declared units; no invented statistics, team names or portraits. |
 | **One Team at a Glance** | `team_card` | Team name plus up to six headline metrics from one row; optional sections each resolve their own source row for roster, payroll vs cap/aprons, four factors, lineups, injuries or picks, with per-section provenance. |
-| **Two Continuous Variables** (e.g., TS% vs USG%, ORAPM vs DRAPM) | `scatter` | Quadrant divisions via `xMid` & `yMid`, point labels, `highlight` flag for focal players, CSV export. |
+| **Two Continuous Variables** (e.g., TS% vs USG%, ORAPM vs DRAPM) | `scatter` | Quadrant divisions via `xMid` & `yMid`, readable point labels, `highlight`/`labelFew` flags for focal players, collision-aware density behavior, CSV copy. |
 | **Court Location & Shooting Profiles** | `shot_chart` | Court zones with attempt counts (`att`) and shooting percentages (`pct`). |
 | **Head-to-Head Showdowns** (2 players or 2 teams) | `compare` | Visual bars comparing normalized metrics between entity `a` and entity `b`. |
-| **Rankings, Rosters, Ledgers, Multi-Metric Lists** | `table` | Sortable columns with typed numeric formatting, source citation headers, CSV export. |
-| **Time-Series, Trajectories, Multi-Game Trends** | `chart` | Line/bar series over ordered games, months, or seasons with `unit`, `xLabels`, and semantic `tone`. `variant:"bar"` renders a ranked leaderboard; `marks`, `annotations`, `labelValues`, `xLabel`/`yLabel`, `subtitle` cover threshold lines, callouts and axis labels. |
+| **Rankings, Rosters, Ledgers, Multi-Metric Lists** | `table` | Sortable columns with typed numeric formatting, source footnotes, CSV copy. |
+| **Time-Series, Trajectories, Multi-Game Trends, Percentile Profiles** | `chart` | Line/bar series over ordered games, months, or seasons with `unit`, `xLabels`, and semantic `tone`. `variant:"bar"` renders a ranked leaderboard; `variant:"percentile"` renders one player's horizontal percentile ladder with exact raw values. `marks`, `annotations`, `labelValues`, `xLabel`/`yLabel`, `subtitle` cover threshold lines, callouts and axis labels. |
+| **Trade Legality Verdicts** (does-this-deal-work, matching math, apron consequences) | `trade_verdict` | Ref-only emission: `title` + the evaluation result's `ref`; the host resolves verdict, salary math, issues and TPE from the evaluator — never model-written. |
+| **Cap Scenario Positions** (can-they-afford, signing/trade cap impact, room-under-apron asks) | `cap_summary` | Ref-only emission: `title` + the scenario result's `ref`; the host resolves payroll movement, cap room, apron distances, roster counts and issues from the evaluator — never model-written. |
 | **Executive Briefings, GM/Owner Deliverables, Multi-Section Reports** | `memo` | Titled document with headed `sections`, per-section citation `anchors`, and markdown export. |
+
+---
+
+## 1b. Inline JSON specs when the ask names one
+
+When the task explicitly asks for a structured JSON chart payload (for example a spec with `"kind": "line"`), embed the spec as a JSON code block directly in the answer text — do not substitute a catalog artifact. Catalog artifacts use their own `kind` values (`chart`, not `line`), so they do not satisfy a spec-shaped ask. Multi-series trend example:
+
+```json
+{
+  "kind": "line",
+  "title": "Nuggets net rating peaked in 2023-24",
+  "xLabels": ["2015-16", "2016-17", "2017-18"],
+  "series": [
+    { "name": "offensive rating", "values": [105.1, 106.2, 107.3] },
+    { "name": "defensive rating", "values": [108.4, 107.5, 106.6] },
+    { "name": "net rating", "values": [-3.3, -1.3, 0.7] }
+  ],
+  "xLabel": "Season",
+  "yLabel": "Rating per game"
+}
+```
+
+Values come from the queried rows only — one entry per xLabel per series, no gaps.
+
+Ranked-list bar example (top-N asks with `"kind": "bar"`):
+
+```json
+{
+  "kind": "bar",
+  "title": "SGA leads 2024-25 scoring at 32.7 PPG",
+  "xLabels": ["Gilgeous-Alexander", "Antetokounmpo", "Jokic"],
+  "series": [
+    { "name": "points per game", "values": [32.7, 30.4, 29.6] }
+  ],
+  "xLabel": "Player",
+  "yLabel": "PPG",
+  "marks": [{ "value": 27.6, "label": "top-10 mean" }]
+}
+```
+
+The inline spec and catalog artifacts coexist — you may emit BOTH: the inline spec satisfies the explicit spec contract, catalog artifacts (`chart`, `table`) drive the rendered UI. The submission audit reads inline `"kind"` keys in answer blocks, so a correct inline spec is never flagged as missing artifacts. When the ask names `"kind": "line"` or `"kind": "bar"` verbatim, copy that exact kind string — `chart` does not satisfy it.
 
 ---
 
 ## 2. Artifact Schema Specifications
 
-`submit_answer` validates these schemas and rejects a malformed known artifact with
-field-level errors; fix the artifact and resubmit. Kinds outside this catalog pass
-through but are not rendered.
+`submit_answer` checks artifacts before accepting them. Typed table, compare, chart,
+scatter and shot_chart payloads that reach schema validation are rejected with
+field-level errors when malformed; player_card and team_card are validated when
+source-resolved, and memo sections/anchors are checked. Kinds outside this catalog
+or without usable data are dropped and reported as warnings. Fix the artifact and
+resubmit.
 
 ### `player_card`
 
 Use for a compact player overview, not a ranking or a replacement for the prose.
 Query a row with a player name and numeric statistics first. Select fields; never
-copy values into this artifact. All fields refer to the same `ref` and `row` so
+copy values into this artifact. Header fields refer to the same `ref` and `row` so
 identity cannot accidentally be joined to a different player's statistics.
 The host rejects missing/error sources, missing columns, nonnumeric metrics and
 model-supplied values or units. Null stays missing; zero stays zero. Units come
@@ -61,8 +106,10 @@ Optional `sections` extends the card into a multi-source snapshot — each secti
 selects from its own `ref`/`row`, so contract, season line, impact, zones and
 injury status can each cite a different queried source. Identity stays on the
 header row only; a section never carries a name column. Per section the host
-resolves values, declared units and provenance (capability, dataset, season)
-from that source's result. `metrics` selects numbers (finite or null);
+resolves values, declared units and provenance from that source's result:
+capability, origin (`live`, `warehouse` or `undeclared`), `warehouse_id` for
+warehouse-origin rows, live-source identities for live-origin rows, dataset,
+season, as-of and SQL when declared. `metrics` selects numbers (finite or null);
 `fields` selects text (e.g. status, contract type). Up to 6 sections, each with
 1-6 metrics and/or fields; a section with neither is rejected.
 
@@ -102,6 +149,9 @@ card across sources — roster size, payroll vs cap and aprons, four factors and
 rank, top lineup, injuries, future picks — each citing its own `ref`/`row` with
 per-section provenance. One `ref`/`row` selects one source row, so multi-row
 sections like a roster or pick list belong in `table`, not `fields`.
+For the canonical `get_team_four_factors` source, the row exposes uppercase
+top-level keys; use `EFG_PCT`, `TOV_PCT`, `ORB_PCT` and `FT_RATE` exactly as
+returned.
 
 ```typescript
 {
@@ -119,10 +169,10 @@ sections like a roster or pick list belong in `table`, not `fields`.
       metrics: [{ column: "total_salary", label: "Payroll" },
                 { column: "first_apron_room", label: "Apron room" }] },
     { label: "Four factors", ref: "ref-4f", row: 0,
-      metrics: [{ column: "efg_pct", label: "eFG%" },
-                { column: "tov_pct", label: "TOV%" },
-                { column: "orb_pct", label: "ORB%" },
-                { column: "ftr", label: "FTr" }] },
+      metrics: [{ column: "EFG_PCT", label: "eFG%" },
+                { column: "TOV_PCT", label: "TOV%" },
+                { column: "ORB_PCT", label: "ORB%" },
+                { column: "FT_RATE", label: "FTr" }] },
     { label: "Injuries", ref: "ref-inj", row: 0,
       fields: [{ column: "injury_summary", label: "Out/DTD" }] },
     { label: "Draft capital", ref: "ref-picks", row: 0,
@@ -143,11 +193,20 @@ sections like a roster or pick list belong in `table`, not `fields`.
   points: [
     { label: "Nikola Jokic", x: 29.5, y: 66.8, highlight: true },
     { label: "Shai Gilgeous-Alexander", x: 32.1, y: 64.2, highlight: true },
-    { label: "League Average", x: 20.0, y: 57.5 }
+    { label: "Anthony Edwards", x: 27.9, y: 58.4, labelFew: true },
+    { label: "League Average", x: 20.0, y: 57.5, labelFew: true }
   ],
-  footnote: "Source: silver_boxscores. Highlight indicates All-NBA first team candidates."
+  footnote: "Source: silver_hist_player_seasons. Highlight indicates All-NBA first team candidates. n=42 qualified players."
 }
 ```
+
+Use `highlight` for the players or teams the take names. Use `labelFew` on the small
+set of comparison points a reader needs for orientation, usually 4 to 10 total
+labels, never every dense point. The renderer labels every point only in sparse
+scatter plots, then labels highlighted/labelFew/extreme points as space allows
+and states when labels are withheld; hover and the chart-data table carry the
+full set. Do not thin the underlying points just to make labels fit unless the
+question itself calls for a filtered cohort.
 
 ### `compare`
 ```typescript
@@ -169,20 +228,29 @@ sections like a roster or pick list belong in `table`, not `fields`.
 ```typescript
 {
   kind: "table",
-  title: "Top 5 Defensive RAPM Leaders (2025-26)",
+  title: "Top 5 RAPM Leaders (2025-26)",
   columns: [
     { key: "rank", label: "Rank", numeric: true },
     { key: "player", label: "Player" },
     { key: "team", label: "Team" },
-    { key: "drapm", label: "DRAPM", numeric: true },
+    { key: "rapm", label: "RAPM", numeric: true },
     { key: "possessions", label: "Possessions", numeric: true }
   ],
   rows: [
-    { rank: 1, player: "Victor Wembanyama", team: "SAS", drapm: 4.82, possessions: 3450 },
-    { rank: 2, player: "Rudy Gobert", team: "MIN", drapm: 3.91, possessions: 3820 }
+    { rank: 1, player: "Victor Wembanyama", team: "SAS", rapm: 4.82, possessions: 3450 },
+    { rank: 2, player: "Rudy Gobert", team: "MIN", rapm: 3.91, possessions: 3820 }
   ],
   footnote: "Source: silver_rapm. n=5 leaders shown of 12 qualified."
 }
+```
+
+A column declared with `sparkline: true` carries per-row trend arrays — 2 to 64
+finite numbers in chronological order — rendered as an inline 64x16 sparkline with
+the latest value beside it. Use it for rolling form or trend columns (last-N game
+results, week-over-week ratings) alongside the scalar columns. The array goes in
+the row cell position of that column; scalar cells keep their normal types.
+```typescript
+{ key: "form", label: "Recent form", sparkline: true }
 ```
 
 ### `chart`
@@ -228,21 +296,50 @@ For a leaderboard bar chart, pass one series and pre-sorted `xLabels`:
   marks: [{ value: 54.45, label: "Max-slot threshold" }],
   annotations: [{ index: 4, text: "ORL is the last team that clears a full max" }],
   labelValues: true,
-  footnote: "Source: silver_team_payroll · 7 teams shown of 30"
+  footnote: "Source: silver_cap_room · 7 teams shown of 30"
+}
+```
+
+For a player's percentile profile, use `variant: "percentile"` with exactly one
+series. `xLabels` name the metrics, `values` are percentile ranks from 0 to 100,
+and aligned `valueLabels` carry the exact raw metric beside each bar. Use a
+short unit-bearing label such as `"24.6 pts"` or `"61.2% TS"`; use `null` in
+both arrays when a metric is unavailable. Missing observations stay open as
+gaps and are never interpolated or treated as zero. Include a league-average
+or median reference in `marks` when the cohort supports it.
+
+```typescript
+{
+  kind: "chart",
+  title: "Wagner's scoring profile is creation-first",
+  subtitle: "Percentile vs starting wings · 2025-26",
+  variant: "percentile",
+  unit: "Percentile",
+  xLabels: ["Scoring", "Playmaking", "Efficiency", "Rebounding", "Defense"],
+  xLabel: "Percentile vs starting wings",
+  series: [{
+    name: "Franz Wagner",
+    values: [86, 74, 62, null, 31],
+    valueLabels: ["24.6 pts", "7.2 ast", "61.2% TS", null, "+0.8 impact"],
+    tone: "accent"
+  }],
+  marks: [{ value: 50, label: "Starting wing median" }],
+  footnote: "Source: silver_hist_player_seasons · n=68 qualified wings · rebounding unavailable"
 }
 ```
 
 ### `shot_chart`
 Call `get_shot_chart` (player or team, season, playoffs, opponent) to fill `zones`
-from `silver_shots`; pass its `x`/`y`/`att`/`pct` through and forward `makes`
-and `delta` (its `delta_pp`) when present. `makes` renders a `makes/att`
-caption; `delta` colors each region vs the league average.
+from `silver_shots`; pass its `x`/`y`/`att`/`pct` through and forward `makes`,
+`zone`, `league_pct` and `delta_pp` when present. `delta_pp` is normalized to
+`delta` at the submit boundary; the chart colors each region versus the league
+average and exposes exact makes, FG%, league FG% and point deltas in its data table.
 ```typescript
 {
   kind: "shot_chart",
   title: "Shai Gilgeous-Alexander Shot Diet vs League (2025-26)",
   zones: [
-    { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta: 8.1, label: "rim-C" },
+    { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta_pp: 8.1, league_pct: 60.3, zone: "rim", label: "rim-C" },
     { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: 3.4, label: "long_mid-L" },
     { x: 22, y: 5, att: 40, makes: 16, pct: 39.5, delta: -1.2, label: "corner_3-R" },
     { x: 0, y: 25, att: 210, makes: 79, pct: 37.8, delta: 1.6, label: "atb_3-C" }
@@ -250,6 +347,60 @@ caption; `delta` colors each region vs the league average.
   footnote: "Source: silver_shots via get_shot_chart. Dot size is attempts; color is FG% vs league."
 }
 ```
+
+
+### `trade_verdict`
+
+Use after any trade-legality evaluation — the verdict IS the answer to a
+does-this-deal-work ask, and it belongs in an artifact, not just prose. The
+contract is the sharpest in the catalog: you supply exactly `title` and `ref`,
+where `ref` is the source reference of THIS run's `get_trade_check` or
+`get_trade_legality` result. The host resolves the verdict, per-team salary
+math, apron status, hard-cap consequences, TPE creation, issues and checks
+from the evaluator's actual output — never write outcomes, salaries, issues or
+a `legal` field yourself; the schema rejects them. If no evaluation ran, the
+artifact cannot exist: do not emit one from memory, from sql_exec salary rows,
+or as a paraphrase of an earlier run — the submission is rejected and you must
+run the evaluation first.
+
+```typescript
+{
+  kind: "trade_verdict",
+  title: "Washington-for-Poeltl works — and barely costs Dallas anything",
+  ref: "ref-of-the-trade-check-result"
+}
+```
+
+The title is your one authored element — make it the take, not the mechanics.
+Multi-team packages evaluated through `get_trade_legality` resolve the same
+way, including picks. An illegal verdict is a good artifact: the issues are
+the why, and showing them is the point.
+
+### `cap_summary`
+
+Use after any `get_cap_scenario` evaluation — the cap position IS the answer
+to a can-they-afford-it ask, and it belongs in an artifact, not just prose.
+The contract matches `trade_verdict`: you supply exactly `title` and `ref`,
+where `ref` is the source reference of THIS run's `get_cap_scenario` result.
+The host resolves payroll before/after, cap room, tax room, room under each
+apron, roster counts, apron flags, hard-cap status, issues, scenario steps
+and triggered restrictions from the evaluator's actual output — never write
+payrolls, room figures, apron distances or flags yourself; the schema rejects
+them. If no scenario evaluation ran, the artifact cannot exist: do not emit
+one from memory, from cap-ledger rows, or as a paraphrase of an earlier run —
+the submission is rejected and you must run the evaluation first.
+
+```typescript
+{
+  kind: "cap_summary",
+  title: "Vucevic at $12M leaves Memphis $85.8M in room — but 17 deep",
+  ref: "ref-of-the-cap-scenario-result"
+}
+```
+
+The title is your one authored element — make it the take, not the mechanics.
+A scenario that breaks rules is a good artifact: the issues are the why, and
+showing them is the point.
 
 ### `memo`
 ```typescript
@@ -276,30 +427,6 @@ rows exactly like block anchors and are validated the same way; cite the rows a
 section's claims rest on. `subtitle` and `footnote` are optional. A memo renders
 as a document card that downloads as Markdown or PDF; keep it to one memo per answer.
 
-### `memo`
-```typescript
-{
-  kind: "memo",
-  title: "2026-27 Cap & Roster Strategy — Orlando Magic",
-  subtitle: "Owner briefing",
-  sections: [
-    {
-      heading: "Cap position",
-      body: "Orlando sits $3.2M under the first apron with a locked multi-year core...",
-      anchors: [{ ref: "actual-ref-from-query", row: 0, columns: ["team", "payroll"] }]
-    },
-    { heading: "Trade options", body: "The flexible path is aggregating mid-tier salary..." }
-  ],
-  footnote: "Sources: silver_salaries, silver_rapm."
-}
-```
-
-Use `memo` when the deliverable is a document — an executive memo, owner
-briefing, scenario playbook or strategy report — not a single visual. Each
-`sections[].body` is markdown-style prose. `anchors` on a section cite source
-rows exactly like block anchors and are validated the same way; cite the rows a
-section's claims rest on. `subtitle` and `footnote` are optional. A memo renders
-as a document card with a download affordance; keep it to one memo per answer.
 ---
 
 ## 3. Evidence Grounding & Source Anchors
@@ -308,9 +435,9 @@ Every quantitative claim and artifact must be anchored in queried evidence withi
 
 ```typescript
 {
-  text: "Victor Wembanyama leads the NBA in Defensive RAPM (+4.82) over 3,450 defensive possessions...",
+  text: "Victor Wembanyama leads the NBA in RAPM (+4.82) over 3,450 possessions...",
   anchors: [
-    { ref: "ref_rapm_query", row: 0, columns: ["player_name", "drapm", "possessions"] }
+    { ref: "ref_rapm_query", row: 0, columns: ["name", "rapm", "possessions"] }
   ],
 }
 ```
@@ -331,7 +458,7 @@ the series it is derived from, does not count as delivered inside the artifact.
   `"n=11 eligible · 14625.2 min · mean AST/36 3.62 · mean TOV/36 1.93"`), and/or
   include summary and denominator rows (e.g. `Months: 7`, `Season games: 82`,
   first/last rows) alongside the detail rows. `title` is the wrong home — a
-  number that only lives in the title is not part of the payload.
+  number that only lives in the title does not count as artifact data.
 - `chart`: put scope counts and endpoint values in `footnote` — it renders and
   stays inside the payload (e.g.
   `"7 months · 82 games · eFG 0.464 → 0.502 · TOV/g 16.5 → 13.0"`).
@@ -340,8 +467,8 @@ the series it is derived from, does not count as delivered inside the artifact.
 - `compare`: headline values go in their own `rows` entries.
 - `memo`: each section's `body` states its own figures; `footnote` carries scope.
 
-Before submitting, re-check each artifact dict: could a reader (or an audit)
-recover every reported headline number from that payload alone? If not, add the
+Before submitting, re-check each artifact dict: could a reader recover every
+reported headline number from that payload alone? If not, add the
 missing rows or the footnote line rather than hoping the prose covers it.
 
 ## 5. Analyst Chart Craft — What Separates a Take From a Plot
@@ -367,7 +494,12 @@ twitter-analyst-grade visuals do; apply them to every visual artifact.
   PPP-vs-volume or efficiency-vs-usage takes.
 - **Density discipline**: leader charts show ~8-15 rows, not 60. Aggregate or
   filter to the sample the take needs, and state the qualifying threshold in
-  `footnote` (the field exists; use it).
+  `footnote` (the field exists; use it). In scatter plots, keep every relevant
+  point but label only the focal and orienting points; dense clouds are honest
+  when the renderer says some labels are withheld.
+- **Missingness stays visible**: use `null` for absent observations. A gap or
+  dashed missing marker tells the truth; zero, interpolation and silent omission
+  all invent data.
 - **Identity anchors**: highlight the specific entity the take is about in a
   different visual weight — a labeled outlier, a highlighted bar — so the
   reader can find the subject instantly.
