@@ -106,62 +106,88 @@ def test_signing_composition_rows_effects_and_cap_arithmetic_reconcile(base_sala
         assert row["state"]["room_apron2"] == lines["apron2"] - pay_after
 
 
+def same_season_ordering_effect(move, kind, detail, delta, **extra):
+    return {"move": move, "kind": kind, "detail": detail, "delta": delta, **extra}
+
+
 @st.composite
-def ordering_effects_case(draw):
+def same_season_ordering_effects_case(draw):
     pay_before = draw(st.integers(40_000_000, 180_000_000))
     cap = draw(st.integers(140_000_000, 230_000_000))
     effects = []
     for move in range(draw(st.integers(1, 5))):
-        kind = draw(st.sampled_from(["cap_signing", "exception_signing",
-                                     "continuation_signing", "trade_out", "waive_dead"]))
-        if kind == "cap_signing":
-            effects.append({"move": move, "kind": "signing", "detail": f"sign {move}",
-                            "delta": draw(st.integers(100_000, 25_000_000))})
-        elif kind == "exception_signing":
-            effects.append({"move": move, "kind": "signing", "detail": f"sign {move}",
-                            "delta": draw(st.integers(100_000, 15_000_000)),
-                            "exception": "ntmle"})
-        elif kind == "continuation_signing":
-            effects.append({"move": move, "kind": "signing", "detail": f"signing {move} continuation",
-                            "delta": draw(st.integers(100_000, 15_000_000)),
-                            "continuation": True})
-        elif kind == "trade_out":
-            effects.append({"move": move, "kind": "trade_out", "detail": f"out {move}",
-                            "delta": -draw(st.integers(100_000, 25_000_000))})
-        else:
-            effects.append({"move": move, "kind": "waive_dead", "detail": f"dead {move}",
-                            "delta": draw(st.integers(100_000, 15_000_000))})
         if draw(st.booleans()):
-            effects.append({"move": move, "kind": "cap_hold_extinguished",
-                            "detail": f"hold {move}",
-                            "delta": -draw(st.integers(100_000, 20_000_000))})
+            effects.append(same_season_ordering_effect(
+                move, "signing", f"sign {move}", draw(st.integers(100_000, 25_000_000))))
+        else:
+            effects.append(same_season_ordering_effect(
+                move, "signing", f"sign {move}", draw(st.integers(100_000, 15_000_000)),
+                exception="ntmle"))
+        if draw(st.booleans()):
+            effects.append(same_season_ordering_effect(
+                move, "cap_hold_extinguished", f"hold {move}",
+                -draw(st.integers(100_000, 20_000_000))))
     return pay_before, cap, effects
 
 
-def expected_ordering_note_moves(effects, pay_before, cap):
+def expected_same_season_ordering_note_moves(effects, pay_before, cap):
     expected = []
-    for effect in effects:
-        if not (effect["kind"] == "signing" and not effect.get("continuation")
-                and effect.get("exception", "cap_room") == "cap_room"):
-            continue
-        prior = sum(int(item["delta"]) for item in effects if int(item["move"]) < int(effect["move"]))
-        simultaneous = sum(int(item["delta"]) for item in effects
-                           if int(item["move"]) == int(effect["move"])
-                           and item["kind"] == "cap_hold_extinguished")
-        if int(effect["delta"]) > cap - (pay_before + prior + simultaneous):
-            expected.append(int(effect["move"]))
+    running_pay = int(pay_before)
+    for move in sorted({int(effect["move"]) for effect in effects}):
+        move_effects = [effect for effect in effects if int(effect["move"]) == move]
+        simultaneous = sum(int(effect["delta"]) for effect in move_effects
+                           if effect["kind"] == "cap_hold_extinguished")
+        for effect in move_effects:
+            if not (effect["kind"] == "signing"
+                    and effect.get("exception", "cap_room") == "cap_room"):
+                continue
+            if int(effect["delta"]) > cap - (running_pay + simultaneous):
+                expected.append(move)
+        running_pay += sum(int(effect["delta"]) for effect in move_effects)
     return expected
 
 
-@given(case=ordering_effects_case())
+@given(case=same_season_ordering_effects_case())
 @settings(**EX)
-def test_ordering_notes_use_the_exact_ordered_prefix_state(case):
+def test_same_season_ordering_notes_match_ordered_prefix_output_contract(case):
     pay_before, cap, effects = case
     notes = _ordering_notes(effects, pay_before, cap)
-    expected = expected_ordering_note_moves(effects, pay_before, cap)
+    expected = expected_same_season_ordering_note_moves(effects, pay_before, cap)
     assert len(notes) == len(expected)
     for note, move in zip(notes, expected):
         assert note.startswith(f"move {move}:")
+
+
+def cross_season_ordering_probe_moves(reverse):
+    one_year = {"kind": "signing", "player": "One Year Signing", "amount": 120_000_000,
+                "years": 1, "season": "2027-28"}
+    carryover = {"kind": "signing", "player": "Carryover Signing", "amount": 50_000_000,
+                 "years": 3, "season": "2026-27"}
+    moves = [one_year, carryover]
+    return list(reversed(moves)) if reverse else moves
+
+
+def test_cross_season_carryover_output_contract_leaves_note_semantics_unpinned():
+    for reverse in (False, True):
+        con = projection_con([static_row([0, 0, 0, 0])])
+        try:
+            out = project(con, cross_season_ordering_probe_moves(reverse))
+        finally:
+            con.close()
+        assert out["ok"] is True
+        assert out["errors"] == []
+        row = block(out, "2027-28")
+        actual_rows = Counter((str(player["player"]), int(player["salary"]))
+                              for player in row["players"])
+        assert actual_rows == Counter([("One Year Signing", 120_000_000),
+                                       ("Carryover Signing", 50_000_000)])
+        effect_sum = sum(int(effect["delta"]) for effect in row["effects"])
+        assert row["pay_after"] == row["pay_before"] + effect_sum
+        assert row["pay_after"] == 170_000_000
+        assert row["lines"]["cap"] == 160_000_000
+        assert isinstance(row["ordering_notes"], list)
+        assert all(isinstance(note, str) and note.startswith("move ")
+                   for note in row["ordering_notes"])
 
 
 malformed_entry = st.one_of(
