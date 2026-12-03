@@ -155,10 +155,10 @@ export const boardPayloadSchema = Type.Object({
     pins: Type.Optional(Type.Array(boardPinSchema, { maxItems: 20 })),
     rows: Type.Array(Type.Object({
         player_id: Type.Integer({ minimum: 1 })
-    }, { additionalProperties: false }), { minItems: 1, maxItems: 50 }),
+    }, { additionalProperties: false }), { maxItems: 50 }),
     columns: Type.Array(Type.Object({
         metric_id: Type.String({ minLength: 1, maxLength: 64 })
-    }, { additionalProperties: false }), { minItems: 1, maxItems: 30 }),
+    }, { additionalProperties: false }), { maxItems: 30 }),
     template_id: Type.Optional(Type.String({ maxLength: 64 }))
 }, { additionalProperties: false });
 
