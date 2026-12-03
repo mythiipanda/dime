@@ -37,8 +37,8 @@
       "sha256": "83f72e00224f5e1985ea9ba77882c9926554b0fd8e9d6ce45f263af48f048e81"
     },
     "backend/analyst/skills/prose-craft/SKILL.md": {
-      "bytes": 4389,
-      "sha256": "4f6bfae39b41a3423780109b501a2f44822e9dbd0347aabd346a22f66dbaa8d8"
+      "sha256": "a05d1d130f1b89127db00f6abb500f2843aa1d139b36a30f7b86114f69cdefa6",
+      "bytes": 6459
     },
     "backend/analyst/skills/shot-diet-and-spatial/SKILL.md": {
       "bytes": 5408,
