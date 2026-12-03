@@ -34,10 +34,9 @@ not retroactively:
   AI-slop risk, design-system alignment, responsive/accessibility, unresolved
   decisions) against the diff or plan; unresolved findings block opening, not
   just merge. Zero-finding passes are reported, never skipped.
-- `impeccable` (vendored in `.devin/skills/impeccable/`, upstream
-  pbakaus/impeccable) — the polish pass AFTER build correctness is green.
-  Read its SKILL.md and the `polish`/`harden`/`audit` references before the
-  pass; its craft-floor reference applies to every UI edit.
+- `impeccable` (upstream pbakaus/impeccable) — the polish pass AFTER build
+  correctness is green. Read its SKILL.md and the `polish`/`harden`/`audit`
+  references before the pass; its craft-floor reference applies to every UI edit.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
