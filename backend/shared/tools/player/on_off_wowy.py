@@ -6,6 +6,8 @@ from langchain_core.tools import tool
 from ...lineup_variants import SeasonType, validate_variants
 from ..league._helpers import _warehouse_tables
 
+_ON_OFF_PROFILE_ROW_LIMIT = 1000
+
 
 def _pkg():
     return sys.modules[__package__]
@@ -100,6 +102,7 @@ def get_on_off(player_id: str | int, team_id: str | int, season: str | None = No
         season,
         entity=f"player:{player_id}",
         ttl_s=pkg.TTL_PBPSTATS,
+        limit=_ON_OFF_PROFILE_ROW_LIMIT,
     )
     if not rows:
         hist = pkg._hist_on_off_rows(int(player_id), int(team_id), str(season))
