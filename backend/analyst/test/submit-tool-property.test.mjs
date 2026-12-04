@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stripToolCallMarkup, coerceSubmissionInput, artifactRejectionReason } from "../dist/submit-tool.js";
+import { stripToolCallMarkup, coerceSubmissionInput, artifactRejectionReason, stripMarkdownTables, validateAnswerSubmission } from "../dist/submit-tool.js";
 
 function rng(seed) {
     let s = seed >>> 0;
@@ -186,4 +186,38 @@ test("prop: merged provenance carries origin, warehouse id and never invents mix
         assert.equal(sub.artifacts[0].provenance.warehouse_id, "wh", `seed ${seed}`);
         assert.notEqual(sub.artifacts[0].provenance.origin, "mixed", `seed ${seed}: false mixed`);
     }
+});
+
+
+test("stripMarkdownTables removes a markdown table but keeps surrounding prose", () => {
+    const text = "Lead sentence.\n\n| Rank | Player | PPG |\n| --- | --- | --- |\n| 1 | Luka | 35.8 |\n| 2 | Shai | 31.9 |\n\nClosing sentence.";
+    const out = stripMarkdownTables(text);
+    assert.ok(!out.includes("| Rank |"), "table rows stripped");
+    assert.ok(out.includes("Lead sentence."), "lead prose kept");
+    assert.ok(out.includes("Closing sentence."), "closing prose kept");
+});
+
+test("stripMarkdownTables is a no-op on prose without tables", () => {
+    const text = "Plain analysis with a pipe | character inline but no table structure.\n\nSecond paragraph.";
+    assert.equal(stripMarkdownTables(text), text);
+});
+
+test("validateAnswerSubmission strips markdown tables from prose when the model supplies a table artifact", () => {
+    const submission = validateAnswerSubmission({
+        blocks: [{ text: "Scoring leaders analysis.\n\n| Rank | Player | PPG |\n| --- | --- | --- |\n| 1 | Luka | 35.8 |\n\nLuka leads.", anchors: [] }],
+        artifacts: [{ kind: "table", title: "Scoring leaders", columns: [{ key: "player", label: "Player" }, { key: "ppg", label: "PPG", numeric: true }], rows: [{ player: "Luka", ppg: 35.8 }] }]
+    }, () => undefined);
+    assert.equal(submission.blocks.length, 1);
+    assert.ok(!submission.blocks[0].text.includes("| Rank |"), "markdown table stripped from prose");
+    assert.ok(submission.blocks[0].text.includes("Scoring leaders analysis."), "prose kept");
+    assert.ok(submission.blocks[0].text.includes("Luka leads."), "trailing prose kept");
+    assert.equal(submission.artifacts.length, 1);
+});
+
+test("validateAnswerSubmission keeps markdown tables in prose when no table artifact is supplied", () => {
+    const submission = validateAnswerSubmission({
+        blocks: [{ text: "Leaders.\n\n| Rank | Player | PPG |\n| --- | --- | --- |\n| 1 | Luka | 35.8 |", anchors: [] }]
+    }, () => undefined);
+    assert.ok(submission.blocks[0].text.includes("| Rank |"), "markdown table survives — it is the only rendering");
+    assert.ok(submission.artifacts.some(a => a.kind === "table"), "promotion still mints the artifact");
 });
