@@ -110,7 +110,8 @@ def _completed_season_totals(stat_category, season, order="DESC"):
         return None
     rows = [
         {"RANK": index, "PLAYER_ID": row[0], "PLAYER": row[1], "TEAM": row[2],
-         "GP": row[3], stat_category: row[4], "PLAYER_NAME": row[1]}
+         "GP": row[3], stat_category: row[4], "PLAYER_NAME": row[1],
+         "SEASON": season}
         for index, row in enumerate(raw, 1)
     ]
     meta = {
@@ -212,7 +213,7 @@ def _qualified_rate_board(
     rows = [
         {"RANK": index, "PLAYER": row[0], "TEAM": row[1],
          "GP": row[2], "MIN": row[3],
-         stat_category: float(row[4])}
+         stat_category: float(row[4]), "SEASON": season}
         for index, row in enumerate(raw, 1)
     ]
     noun = {"PPG": "points", "RPG": "rebounds", "APG": "assists",
@@ -524,7 +525,7 @@ def get_young_player_usage(max_age: int = 22, min_minutes: int = 1000,
         con.close()
     rows = [{"RANK": i, "PLAYER": r[0], "TEAM": r[1], "AGE": r[2],
              "GP": r[3], "MPG": r[4], "MINUTES": round(r[3] * r[4]),
-             "USG_PCT": round(float(r[5]) * 100, 1)}
+             "USG_PCT": round(float(r[5]) * 100, 1), "SEASON": season}
             for i, r in enumerate(raw, 1)]
     meta: dict[str, Any] = {
         "source": "warehouse:silver_advanced", "season": season,
@@ -608,6 +609,7 @@ def get_team_leaders(stat_category: str = "AST",
             stat: int(total),
             "GP": int(gp),
             "PER_GAME": per_game,
+            "SEASON": season,
         })
     leader = rows[0] if rows else None
     leader_line = (f"{leader['TEAM']} lead with {leader[stat]} total "
