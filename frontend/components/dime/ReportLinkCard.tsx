@@ -10,12 +10,13 @@ export function ReportLinkCard({ artifact }: { artifact: ReportLinkArtifactPaylo
       <FileText width={15} height={15} className="shrink-0 text-ink-3" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="break-words text-ui font-bold text-ink">{artifact.title}</p>
+        <p className="text-meta text-ink-3">Report draft. Edit, pin and share its sections</p>
       </div>
       <Link
         href={`/compose?id=${encodeURIComponent(artifact.object_id)}`}
         className="inline-flex shrink-0 items-center gap-1 text-meta text-ink-3 transition-colors hover:text-ink"
       >
-        Open in composer
+        Open report
         <ArrowUpRight width={12} height={12} aria-hidden="true" />
       </Link>
     </div>
