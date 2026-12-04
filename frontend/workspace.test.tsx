@@ -325,13 +325,13 @@ const draftFixture = {
       { name: "Trae Young", team: "ATL", fa_type: "ufa", prior_salary: 45999600, cap_hold: 59799480 },
       { name: "Jalen Williams", team: "OKC", fa_type: "rfa", prior_salary: 6580000, cap_hold: 8554000 },
     ], provenance: { table: "silver_free_agents", as_of: "2026-09-10T05:00:00Z" } },
-    cap_room: { ok: true, rows: [
-      { team: "NYK", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, roster_charges: 6000000, projected_room: -32000000 },
-      { team: "DET", committed: 80000000, option_salary: 0, fa_holds: 9000000, roster_charges: 12000000, projected_room: 75000000 },
+    cap_room: { ok: true, cap_season: "2028-29", rows: [
+      { team: "NYK", cap_season: "2028-29", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, roster_charges: 6000000, projected_room: -32000000 },
+      { team: "DET", cap_season: "2028-29", committed: 80000000, option_salary: 0, fa_holds: 9000000, roster_charges: 12000000, projected_room: 75000000 },
     ], provenance: { table: "silver_cap_room", as_of: "2026-09-10T05:10:00Z" } },
-    fit: { ok: true, team: "NYK",
+    fit: { ok: true, team: "NYK", cap_season: "2028-29",
       gaps: [{ factor: "ball_security", label: "Ball security", value: 0.139, rank: 22, of: 30 }, { factor: "shooting", label: "Shooting", value: 0.557, rank: 18, of: 30 }],
-      cap: { committed: 178000000, option_salary: 12000000, fa_holds: 30000000, projected_room: -32000000 },
+      cap: { cap_season: "2028-29", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, projected_room: -32000000 },
       targets: [{ name: "Trae Young", team: "ATL", fa_type: "ufa", prior_salary: 45999600, cap_hold: 59799480, ppg: 25.4, rpg: 2.9, apg: 11.2, spg: 1.1, bpg: 0.1, fg3_pct: 0.354, gp: 76 }],
       errors: [],
       provenance: { table: "silver_team_ratings + silver_cap_room + silver_free_agents + silver_player_season", as_of: "2026-09-08T16:57:36Z" } },
@@ -358,11 +358,60 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /Trae Young/);
     assert.match(host.textContent!, /\$46\.0M/);
     assert.match(host.textContent!, /\$75\.0M/);
+    assert.match(host.textContent!, /2028-29 cap room/);
+    assert.match(host.textContent!, /projected room for 2028-29/);
+    assert.doesNotMatch(host.textContent!, /2027 cap room/);
     assert.match(host.textContent!, /Ball security · #22 of 30/);
     assert.match(host.textContent!, /silver_draft_boards/);
     assert.match(host.textContent!, /silver_free_agents/);
     assert.match(host.textContent!, /silver_cap_room/);
     assert.match(host.textContent!, /silver_team_ratings/);
+  });
+});
+
+test("Draft markdown report uses the exact projected cap season", async () => {
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(draftFixture), async (host, dom) => {
+    const blobs: Blob[] = [];
+    const originalCreateObjectURL = Object.getOwnPropertyDescriptor(globalThis.URL, "createObjectURL");
+    const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(globalThis.URL, "revokeObjectURL");
+    const originalAnchorClick = dom.window.HTMLAnchorElement.prototype.click;
+    Object.defineProperty(globalThis.URL, "createObjectURL", { configurable: true, value: (blob: Blob) => { blobs.push(blob); return "blob:draft-report"; } });
+    Object.defineProperty(globalThis.URL, "revokeObjectURL", { configurable: true, value: () => undefined });
+    Object.defineProperty(dom.window.HTMLAnchorElement.prototype, "click", { configurable: true, value: () => undefined });
+    try {
+      const button = [...host.querySelectorAll("button")].find(item => item.textContent === "Report (.md)")!;
+      await act(async () => { button.click(); });
+      assert.equal(blobs.length, 1);
+      const markdown = await blobs[0].text();
+      assert.match(markdown, /## 2028-29 cap room/);
+      assert.match(markdown, /Projected room for 2028-29/);
+      assert.doesNotMatch(markdown, /2027 cap room/);
+    } finally {
+      if (originalCreateObjectURL) Object.defineProperty(globalThis.URL, "createObjectURL", originalCreateObjectURL);
+      if (originalRevokeObjectURL) Object.defineProperty(globalThis.URL, "revokeObjectURL", originalRevokeObjectURL);
+      Object.defineProperty(dom.window.HTMLAnchorElement.prototype, "click", { configurable: true, value: originalAnchorClick });
+    }
+  });
+});
+
+test("Draft cap-room pin uses the exact projected cap season", async () => {
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(draftFixture), async (host, dom) => {
+    const capSection = [...host.querySelectorAll("section")].find(section => section.textContent?.includes("2028-29 cap room"))!;
+    const pinButton = capSection.querySelector<HTMLButtonElement>("button[aria-label='Pin to board']")!;
+    await act(async () => { pinButton.click(); });
+    const input = dom.window.document.querySelector<HTMLInputElement>("input[aria-label='New board name']");
+    assert.ok(input, "pin popover exposes the new-board field");
+    const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(input, "Season board");
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    const create = [...dom.window.document.querySelectorAll("button")].find(item => item.textContent === "Create")!;
+    await act(async () => { create.click(); });
+    const raw = dom.window.localStorage.getItem("dime_boards_v1");
+    assert.ok(raw, "pin is stored locally");
+    const stored = JSON.parse(raw) as { boards?: { pins?: { artifact: { title: string } }[] }[] };
+    assert.equal(stored.boards?.[0]?.pins?.at(-1)?.artifact.title, "2028-29 cap room");
   });
 });
 
