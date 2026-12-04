@@ -1606,6 +1606,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let answerEmitted = false;
             let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
             let compiledNotebookDelivered = false;
+            let compiledNotebookLink: { object_id: string; title: string; owner_token: string } | undefined;
             const deliverableCoveredByCompile = (clause: string): boolean => {
                 if (/\bnotebook\b|\brerun\b|\breproducib/i.test(clause) && compiledNotebookDelivered)
                     return true;
@@ -1615,13 +1616,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             };
             const withCompiledLink = <S extends AnswerSubmission>(submission: S): S => {
                 const out = stripMachineryNarration(submission).submission;
-                if (!compiledReportLink)
-                    return out;
-                const link = compiledReportLink;
                 const artifacts = [...(out.artifacts ?? [])];
-                if (artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
+                if (compiledReportLink && !artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
+                    artifacts.push({ kind: "report_link", title: compiledReportLink.title, object_id: compiledReportLink.object_id } as (typeof artifacts)[number]);
+                if (compiledNotebookLink && !artifacts.some(artifact => objectValue(artifact)?.kind === "notebook_link"))
+                    artifacts.push({ kind: "notebook_link", title: compiledNotebookLink.title, object_id: compiledNotebookLink.object_id } as (typeof artifacts)[number]);
+                if (artifacts.length === (out.artifacts ?? []).length)
                     return out;
-                return { ...out, artifacts: [...artifacts, { kind: "report_link", title: link.title, object_id: link.object_id }] as AnswerSubmission["artifacts"] };
+                return { ...out, artifacts };
             };
             const emitAcceptedAnswer = () => {
                 if (answerEmitted || !acceptedSubmission)
@@ -1951,6 +1953,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 start.q,
                                 (compiled) => {
                                     compiledNotebookDelivered = true;
+                                    compiledNotebookLink = compiled;
                                     emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
                                 }
                             ), tracker)] : []),
