@@ -80,6 +80,7 @@ export type ProductEvent = {
         internal?: boolean;
         rows?: number;
         error?: string;
+        guard?: string;
         result?: string;
         result_sha256?: string;
         result_bytes?: number;
@@ -274,6 +275,7 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
                     ...(CONTROL_PLANE_TOOLS.has(event.name) ? { internal: true } : {}),
                     ...(event.rows === undefined ? {} : { rows: event.rows }),
                     ...(event.status === "fail" ? { error: event.error || "Tool failed" } : {}),
+                    ...(event.guard ? { guard: event.guard } : {}),
                     ...(event.result === undefined ? {} : {
                         result: event.result,
                         result_sha256: event.result_sha256,
