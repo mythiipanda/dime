@@ -22,6 +22,7 @@ export type DirectOperations = {
         answer: string;
         owner: string;
         run_id: string;
+        duration_ms?: number;
     };
     product_threads: {
         owner: string;
