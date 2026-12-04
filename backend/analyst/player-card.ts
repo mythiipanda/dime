@@ -113,6 +113,24 @@ function compositeProducer(value: string | undefined) {
     return producerCount > 1 || (producerCount > 0 && normalized.includes("warehouse"));
 }
 
+function certifiedUniformSeason(data: Record<string, unknown>) {
+    const meta = objectValue(data.meta);
+    const scope = objectValue(meta?.scope);
+    const uniform = objectValue(scope?.uniform_season);
+    const label = uniform?.season_label;
+    if (!uniform || uniform.basis !== "enforced_sql_filter" || typeof label !== "string")
+        return undefined;
+    const encoding = uniform.encoding;
+    if (typeof uniform.table !== "string" || typeof uniform.column !== "string" || typeof encoding !== "string")
+        return undefined;
+    if (!["canonical_label", "end_year_numeric", "nba_season_id_start_year"].includes(encoding))
+        return undefined;
+    if (uniform.operator !== "eq" && uniform.operator !== "in_single")
+        return undefined;
+    const match = /^(\d{4})-(\d{2})$/.exec(label);
+    return match && Number(match[2]) === (Number(match[1]) + 1) % 100 ? label : undefined;
+}
+
 export function resolveProvenance(record: SourceRecord, data: Record<string, unknown>) {
     const meta = objectValue(data?.meta);
     const source = provenanceText(meta?.source);
@@ -132,12 +150,13 @@ export function resolveProvenance(record: SourceRecord, data: Record<string, unk
     const producer = firstProvenanceText(fallback?.live_source, source);
     const asOf = firstProvenanceText(meta?.as_of, meta?.data_through, meta?.salary_date, meta?.fetched_at, meta?.last_fetch);
     const sql = firstProvenanceText(record.args?.sql, data?.sql, meta?.sql);
+    const season = typeof meta?.season === "string" ? meta.season : certifiedUniformSeason(data);
     return {
         capability: record.tool, origin,
         live_sources: origin === "live" ? contractLiveSources(meta, producer) : [],
         ...(origin === "warehouse" && warehouseId ? { warehouse_id: warehouseId } : {}),
         ...(source ? { dataset: source } : {}),
-        ...(typeof meta?.season === "string" ? { season: meta.season } : {}),
+        ...(season ? { season } : {}),
         ...(asOf ? { as_of: asOf } : {}),
         ...(sql ? { sql } : {})
     };

@@ -86,3 +86,55 @@ test("oversized scope strings stay bounded in evidence cards", () => {
     assert.ok(card.query.scope.where.length <= 160);
     assert.equal(card.query.scope.where_truncated, true);
 });
+
+test("certified uniform season propagates without raw row leakage", () => {
+    const uniform = {
+        season_label: "2025-26",
+        basis: "enforced_sql_filter",
+        table: "silver_hist_player_seasons",
+        column: "season",
+        encoding: "end_year_numeric",
+        operator: "eq"
+    };
+    const card = sourceEvidenceCard(recordWith({
+        ok: true,
+        rows: [{ player_id: 42, PTS: 30.1, PLAYER: "Raw Row Person" }],
+        columns: ["player_id", "PTS", "PLAYER"],
+        row_count: 1,
+        meta: {
+            tables: ["silver_hist_player_seasons"],
+            scope: {
+                status: "ok",
+                basis: "executed_sql_syntax",
+                where: "season = 2026",
+                uniform_season: uniform
+            }
+        }
+    }));
+    assert.deepEqual(card.query.scope.uniform_season, uniform);
+    assert.equal(card.rows, undefined);
+    assert.equal(JSON.stringify(card).includes("Raw Row Person"), false);
+});
+
+test("unproven or malformed uniform season payloads are not promoted", () => {
+    for (const uniform of [
+        { season_label: "2025-26" },
+        { season_label: "2025-26", basis: "model_intent" },
+        { season_label: "not-a-season", basis: "enforced_sql_filter" }
+    ]) {
+        const card = sourceEvidenceCard(recordWith({
+            ok: true,
+            rows: [],
+            columns: [],
+            row_count: 0,
+            meta: {
+                scope: {
+                    status: "ok",
+                    basis: "executed_sql_syntax",
+                    uniform_season: uniform
+                }
+            }
+        }));
+        assert.equal(card.query.scope.uniform_season, undefined);
+    }
+});
