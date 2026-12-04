@@ -610,6 +610,46 @@ def test_unknown_encoded_season_column_points_at_season_label_on_same_table():
     assert "`_season` on the same table carries the season" in sem["note"]
 
 
+def test_cap_room_schema_annotation_separates_projection_and_derivation_seasons():
+    from shared.tools.season_semantics import (
+        DERIVATION_INPUT_SEASON, PROJECTED_CAP_SEASON, _annotation)
+
+    projected = _annotation("silver_cap_room", "CAP_SEASON")
+    provenance = _annotation("silver_cap_room", "_season")
+
+    assert projected is not None
+    assert projected["encoding"] == PROJECTED_CAP_SEASON
+    assert projected["row_grain"] == "one team-projected-cap-season planning row"
+    assert "semantic projection season" in projected["note"]
+    assert "not current-season payroll or cap-position truth" in projected["note"]
+    assert "seed_free_agents.py" in projected["source"]
+    assert provenance is not None
+    assert provenance["encoding"] == DERIVATION_INPUT_SEASON
+    assert "derivation/input provenance season" in provenance["note"]
+    assert "CAP_SEASON carries the semantic projection season" in provenance["note"]
+    assert "FetchMeta(season=FA_SEASON)" in provenance["source"]
+
+
+def test_cap_room_result_resolves_cap_season_without_provenance_contradiction():
+    semantics = annotate(
+        "SELECT CAP_SEASON, _season FROM silver_cap_room",
+        [{"CAP_SEASON": "2027-28", "_season": "2026-27"}],
+        ["CAP_SEASON", "_season"], "silver_cap_room",
+        ["CAP_SEASON", "_season"])
+
+    columns = {item["column"]: item for item in semantics["season_columns"]}
+    assert columns["CAP_SEASON"]["encoding"] == "projected_cap_season"
+    assert columns["_season"]["encoding"] == "derivation_input_season"
+    assert semantics["resolved_labels"] == [{
+        "table": "silver_cap_room",
+        "column": "CAP_SEASON",
+        "encoding": "projected_cap_season",
+        "observed": "2027-28",
+        "season_label": "2027-28",
+    }]
+    assert semantics["contradictions"] == []
+
+
 def test_join_output_in_single_table_unit_propagates():
     from shared.tools.season_semantics import annotate_result
     result = annotate_result({

@@ -11,7 +11,8 @@ Use this playbook for free-agent fits, cap-room computations, contract value com
 
 | Table | Answers | Use it when |
 |---|---|---|
-| `silver_cap_room` | Per-team projected room, committed salary, FA holds, roster charges, and the projected cap/tax/apron1/apron2 lines for a `CAP_SEASON`. | "How much room does X have" — always report `PROJECTED_ROOM` alongside `PROJECTED_APRON1`/`PROJECTED_APRON2`; room above an apron is not usable the same way. |
+| `silver_salaries` | Player salary ledger with exact `SALARY_YYYY_YY` contract-year columns. | Current-season payroll/cap-position scans (aggregate the exact season column and compare with exact `silver_cap_history` lines), salary lookups, and trade matching. |
+| `silver_cap_room` | Per-team projected free-agency planning room, committed salary, FA holds, roster charges, and projected cap/tax/apron1/apron2 lines for the semantic projection `CAP_SEASON` (currently 2027-28); `_season` is derivation/input provenance and may differ. | Projected room for a named forward cap season — always report `PROJECTED_ROOM` alongside `PROJECTED_APRON1`/`PROJECTED_APRON2`; room above an apron is not usable the same way. Direct reads select/report `CAP_SEASON` and frame the answer as projected planning; current-season payroll/cap position uses `silver_salaries` + exact `silver_cap_history` and the cap-sheet/salary-ledger tools. |
 | `silver_cap_players` | Per-player salary by team: contract type, options (`player_option`, `team_option`), guaranteed flag. | Team payroll books and option-year treatment. |
 | `silver_contracts` | Player contract rows with option flags, qualifying offers, two-way flags. | Individual contract terms; join to cap room for team-level effects. |
 | `silver_free_agents` | The FA pool for a `FA_YEAR`: type (`ufa`, `rfa`, `player_option`, `team_option`, `early_termination`, `two_way`), prior salary, cap-hold estimate. | "Who is available this summer" and what each hold does to room. |
@@ -27,7 +28,7 @@ Use this playbook for free-agent fits, cap-room computations, contract value com
 
 ### League-wide scans are one query
 
-Any all-30-team sweep, league-wide scan, payroll-tier count, or cross-team ranking is ONE `sql_exec` over `silver_cap_room` or `silver_salaries` (as appropriate), never 30 per-team tool calls. Use `silver_cap_room` for committed-salary, projected-room, cap/tax/apron scans; use `silver_salaries` only when the ask is explicitly salary-ledger payroll, aggregated from the correct season-tagged salary column. Per-team cap tools are for single-team depth after the scan, not for assembling the league table.
+Any all-30-team sweep, league-wide scan, payroll-tier count, or cross-team ranking is ONE `sql_exec` over the table matching its season semantics, never 30 per-team tool calls. Use `silver_cap_room` for projected committed-salary, projected-room, or projected cap/tax/apron audits at a selected `CAP_SEASON`; use `silver_salaries` plus exact `silver_cap_history` lines for current-season payroll/cap-position scans, aggregated from the exact `SALARY_YYYY_YY` column. `get_cap_table` assembles that salary-ledger scan directly when no custom cut is needed. Per-team cap tools are for single-team depth after the scan, not for assembling the league table.
 
 ```sql
 SELECT CAP_SEASON, payroll_tier, COUNT(*) AS teams
@@ -42,17 +43,17 @@ FROM (
                ELSE 'at or below cap line'
            END AS payroll_tier
     FROM silver_cap_room
-    WHERE CAP_SEASON = (SELECT MAX(CAP_SEASON) FROM silver_cap_room)
+    WHERE CAP_SEASON = '2027-28'
 ) AS team_tiers
 GROUP BY CAP_SEASON, payroll_tier
 ORDER BY CAP_SEASON, teams DESC, payroll_tier;
 ```
 
-Pin the `CAP_SEASON` filter to the asked cap season; the subquery form is only for an unqualified current-scan ask. When the answer needs team rows rather than tier counts, select the team rows from the same one filtered query and order them there.
+Pin the `CAP_SEASON` filter to the asked projection season and report it in the answer. An unqualified current-season payroll or cap-position scan is a different query: aggregate the exact `SALARY_YYYY_YY` column in `silver_salaries` by team and compare those totals with exact `silver_cap_history` lines, or use `get_cap_table` when the salary-ledger shape fits. When the answer needs projected team rows rather than tier counts, select the team rows from the same one filtered query and order them there.
 
 ## 1. Cap Room Is an Estimate, Not a Number
 
-- A team's usable room is `PROJECTED_ROOM` from `silver_cap_room` minus the cap holds the scenario keeps and any signing you add; `PROJECTED_ROOM` is already net of incomplete-roster charges. Report the components, not just the headline room.
+- A team's usable projected room is `PROJECTED_ROOM` from `silver_cap_room` for the selected `CAP_SEASON` minus the cap holds the scenario keeps and any signing you add; `PROJECTED_ROOM` is already net of incomplete-roster charges. Report the components, not just the headline room.
 - Cap holds block room until renounced: a team "keeping" a free agent can't count the hold toward new signings. State whether the scenario assumes holds kept or renounced.
 - Cap-hold field contract: `cap_hold` is the effective planning estimate used in arithmetic and `cap_hold_est` is its compatibility alias; both are null when the hold is unknown, never zero-filled. `legacy_cap_hold_est` and raw `CAP_HOLD_EST` are the unvalidated warehouse seed estimate retained for comparison. When derivation inputs are unavailable, the effective estimate may be a clearly labeled legacy-seed fallback rather than a calculator-derived value.
 - `get_fa_plan` scenario rows disclose unknown-hold arithmetic. When `unknown_holds_retained_count` is positive, `projected_room` is null because exact room cannot be computed; `projected_room_upper_bound` is only a ceiling that excludes those unknown amounts, never an exact zero-cost assumption. `cap_holds_retained` and `cap_holds_renounced` are exact only when their semantics say `exact`; `known_amounts_partial_sum` means unknown-dollar amounts are excluded and the corresponding unknown count is emitted. Renounced unknown holds do not affect exact room after renunciation, but their unknown amounts still make the renounced-dollar total partial.
@@ -67,7 +68,7 @@ Pin the `CAP_SEASON` filter to the asked cap season; the subquery form is only f
 ## 3. Free-Agent Fit Workflow
 
 1. Establish the pool: `silver_free_agents` for the `FA_YEAR` — filter by exact `FA_TYPE` code before ranking.
-2. Establish the budget: `silver_cap_room` for the cap season — room vs exceptions-only.
+2. Establish the projected budget: `silver_cap_room` for the target `CAP_SEASON` — projected room vs exceptions-only.
 3. Match need to profile: pull the player's production (`get_player_ratings`/`get_impact_rank`/`get_raptor_history`/`get_rapm`) and role indicators (usage, on-ball share) — a "fit" claim needs both the money math and the basketball case.
 4. State the contract shape implied: max-tier (25/30/35% of cap by service), mid-level band, or minimum — and sanity-check `PRIOR_SALARY` + `CAP_HOLD_EST` as the market anchor.
 
@@ -79,7 +80,7 @@ Pin the `CAP_SEASON` filter to the asked cap season; the subquery form is only f
 
 ## 5. Max-Contract Tier Math
 
-The three max-salary tiers are percentages of the salary cap for the contract's first season, set by the player's years of service: 0-6 years -> 25% of cap, 7-9 years -> 30%, 10+ years -> 35%. To compute a max figure: use the target season's cap line from the cap history table via get_salary_history only when that exact season exists in cap history (coverage ends at 2025-26). For a later target season, use the authoritative current/projected source for that exact season: for 2026-27, the official constants backing the cap tools (`CAP` in `backend/shared/tools/league/cba_cap.py`, exposed as `meta.cap` by `get_cap_table`); for a projected `CAP_SEASON` such as 2027-28, the league-wide `PROJECTED_CAP` carried on `silver_cap_room` rows marked `ESTIMATED`. When neither source covers the target season, declare it unavailable rather than substituting another cap year. Multiply the resolved exact-season cap by the tier percentage and report the dollar amount with the cap season pinned. A "max-contract math" ask wants all three tier amounts computed from the same cap number, each labeled with its service band — never compute only the tier the question's example player falls in.
+The three max-salary tiers are percentages of the salary cap for the contract's first season, set by the player's years of service: 0-6 years -> 25% of cap, 7-9 years -> 30%, 10+ years -> 35%. To compute a max figure: use the target season's cap line from the cap history table via get_salary_history only when that exact season exists in cap history (including the exact current-season 2026-27 row). For a projected `CAP_SEASON` such as 2027-28, use the league-wide `PROJECTED_CAP` carried on `silver_cap_room` rows marked `ESTIMATED`. When neither source covers the target season, declare it unavailable rather than substituting another cap year. Multiply the resolved exact-season cap by the tier percentage and report the dollar amount with the cap season pinned. A "max-contract math" ask wants all three tier amounts computed from the same cap number, each labeled with its service band — never compute only the tier the question's example player falls in.
 
 ## 6. What the Warehouse Can't Answer
 

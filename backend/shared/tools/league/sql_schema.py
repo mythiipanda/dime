@@ -177,9 +177,15 @@ def _season_span(seasons: list[str]) -> str:
 def _table_seasons(table: str, columns: dict[str, Any]) -> list[str]:
     names = {str(name).lower() for name in columns}
     upper = {str(name).upper() for name in columns}
-    if "_season" not in names:
-        return []
-    if "game_id" in upper:
+    if str(table or "").lower() == "silver_cap_room":
+        if "cap_season" not in names:
+            return []
+        season_column = "CAP_SEASON"
+    else:
+        if "_season" not in names:
+            return []
+        season_column = "_season"
+    if season_column == "_season" and "game_id" in upper:
         try:
             return list(_pkg().store.seasons_with_data(table))
         except Exception:
@@ -187,7 +193,7 @@ def _table_seasons(table: str, columns: dict[str, Any]) -> list[str]:
     con = _pkg().store.connect(read_only=True)
     try:
         rows = con.execute(
-            f"SELECT DISTINCT _season FROM {table} ORDER BY _season"
+            f"SELECT DISTINCT {season_column} FROM {table} ORDER BY {season_column}"
         ).fetchall()
     except Exception:
         return []

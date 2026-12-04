@@ -9,8 +9,12 @@ const runtimeSource = readFileSync(join(__dirname, "runtime.ts"), "utf8");
 const warehouseGuide = readFileSync(join(__dirname, "skills", "warehouse-guide", "SKILL.md"), "utf8");
 const routingDetail = readFileSync(join(__dirname, "skills", "tool-routing-detail", "SKILL.md"), "utf8");
 
-test("canonical tool map steers cap audits to silver_cap_room, not named cap tools", () => {
-  assert.match(runtimeSource, /sql_exec over silver_cap_room/);
+test("canonical tool map scopes silver_cap_room to projected audits and current payroll to the salary ledger", () => {
+  assert.match(runtimeSource, /projected cap-room scans/);
+  assert.match(runtimeSource, /sql_exec over silver_cap_room with CAP_SEASON selected and reported/);
+  assert.match(runtimeSource, /current-season cap\/payroll position -> get_cap_ledger \/ get_cap_table/);
+  assert.match(runtimeSource, /silver_salaries against exact silver_cap_history lines/);
+  assert.match(routingDetail, /named projected CAP_SEASON/);
   assert.match(routingDetail, /do not answer from get_cap_table or get_cap_ledger output even when they return rows/);
   assert.match(routingDetail, /COMMITTED_SALARY plus the projected cap\/tax\/apron lines/);
 });

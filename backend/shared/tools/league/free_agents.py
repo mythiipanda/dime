@@ -81,8 +81,8 @@ def _enrich_cap_room(cap_room: list[dict], hold_rows: list[dict]) -> None:
     "ask: 'top 2027 free agents', 'which teams can offer a max slot?', "
     "'who are the Nets' free agents?' It returns the FA list plus each "
     "team's projected room/tax/apron lines in one call - do not assemble "
-    "this from get_cap_ledger, which only shows one team's current "
-    "committed salary. For one team's keep-vs-renounce decision tree use "
+    "this from get_cap_ledger, which only shows one team's current-season "
+    "payroll/cap position. For one team's keep-vs-renounce decision tree use "
     "get_fa_plan; for hypothetical signing amounts use get_cap_scenario."))
 def get_free_agents(team: str = "", fa_year: str = "") -> dict[str, Any]:
     _pkg()

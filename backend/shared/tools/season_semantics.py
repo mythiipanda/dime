@@ -7,6 +7,8 @@ from typing import Any, Mapping
 CANONICAL_LABEL = "canonical_label"
 END_YEAR_NUMERIC = "end_year_numeric"
 NBA_SEASON_ID = "nba_season_id_start_year"
+PROJECTED_CAP_SEASON = "projected_cap_season"
+DERIVATION_INPUT_SEASON = "derivation_input_season"
 SEASON_PHASE = "season_phase"
 UNKNOWN = "unknown"
 
@@ -40,6 +42,24 @@ _ENCODINGS: dict[str, dict[str, str]] = {
         "source": "scripts/seed_2023_24_playoffs.py SEASON_ID='22023' with "
                   "SEASON='2023-24'; scripts/seed_bbref_gamelogs.py SEASON_ID='22025'",
     },
+    PROJECTED_CAP_SEASON: {
+        "unit": "season_label",
+        "format": "YYYY-YY",
+        "anchor": "start_year",
+        "note": "semantic projection season for silver_cap_room free-agency planning rows; "
+                "not current-season payroll or cap-position truth",
+        "source": "backend/scripts/seed_free_agents.py CAP_SEASON is the projection label; "
+                  "shared/store.py save_frame writes FetchMeta.season to _season",
+    },
+    DERIVATION_INPUT_SEASON: {
+        "unit": "season_label",
+        "format": "YYYY-YY",
+        "anchor": "start_year",
+        "note": "derivation/input provenance season, not the semantic row season; "
+                "on silver_cap_room, CAP_SEASON carries the semantic projection season",
+        "source": "backend/scripts/seed_free_agents.py FetchMeta(season=FA_SEASON) is the "
+                  "derivation input; shared/store.py save_frame writes it to _season",
+    },
     SEASON_PHASE: {
         "unit": "season_phase",
         "format": "category",
@@ -59,6 +79,10 @@ _ENCODINGS: dict[str, dict[str, str]] = {
 }
 
 _TABLE_COLUMNS: dict[str, dict[str, str]] = {
+    "silver_cap_room": {
+        "cap_season": PROJECTED_CAP_SEASON,
+        "_season": DERIVATION_INPUT_SEASON,
+    },
     "silver_hist_standings": {
         "season": END_YEAR_NUMERIC,
         "season_id": NBA_SEASON_ID,
@@ -123,7 +147,7 @@ _GRAIN: dict[str, str] = {
     "silver_salaries": "one player-season contract row",
     "silver_contracts": "one player contract row",
     "silver_cap_players": "one player-season cap row",
-    "silver_cap_room": "one team-season cap row",
+    "silver_cap_room": "one team-projected-cap-season planning row",
     "silver_free_agents": "one player-season free-agent row",
     "silver_rosters": "one roster row",
     "silver_player_season": "one current player row",
@@ -152,11 +176,11 @@ _GRAIN: dict[str, str] = {
 
 def _column_encoding(table: str, column: str) -> str | None:
     name = str(column or "").lower()
-    if name == "_season":
-        return CANONICAL_LABEL
     mapped = _TABLE_COLUMNS.get(str(table or "").lower(), {})
     if name in mapped:
         return mapped[name]
+    if name == "_season":
+        return CANONICAL_LABEL
     if name in {"season", "season_id"}:
         return UNKNOWN
     return None
@@ -203,7 +227,7 @@ def decode_season_value(encoding: str, value: object) -> str | None:
     text = str(value).strip()
     if not text:
         return None
-    if encoding == CANONICAL_LABEL:
+    if encoding in {CANONICAL_LABEL, PROJECTED_CAP_SEASON}:
         match = _LABEL_RE.match(text)
         if match is None:
             return None

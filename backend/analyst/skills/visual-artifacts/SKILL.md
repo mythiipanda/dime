@@ -291,12 +291,12 @@ For a leaderboard bar chart, pass one series and pre-sorted `xLabels`:
   variant: "bar",
   unit: "$M",
   xLabels: ["DET", "CHI", "IND", "OKC", "ORL", "SAS", "ATL"],
-  xLabel: "Practical cap space ($M)",
-  series: [{ name: "2026 practical space", values: [74.2, 63.1, 58.7, 55.9, 54.6, 48.2, 41.5], tone: "accent" }],
+  xLabel: "Projected practical cap space ($M)",
+  series: [{ name: "2027-28 projected practical space", values: [74.2, 63.1, 58.7, 55.9, 54.6, 48.2, 41.5], tone: "accent" }],
   marks: [{ value: 54.45, label: "Max-slot threshold" }],
   annotations: [{ index: 4, text: "ORL is the last team that clears a full max" }],
   labelValues: true,
-  footnote: "Source: silver_cap_room · 7 teams shown of 30"
+  footnote: "Source: silver_cap_room · CAP_SEASON 2027-28 · projected planning · 7 teams shown of 30"
 }
 ```
 

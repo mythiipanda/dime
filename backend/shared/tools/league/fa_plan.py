@@ -184,10 +184,10 @@ def _fa_plan_row(f: dict[str, Any], cap: int) -> dict[str, Any]:
     "'what is Boston's cap room if they renounce X?', 'walk me the Knicks' "
     "2027 offseason.' It returns the answer-shaped scenario table directly, "
     "so do not rebuild hold/room arithmetic from get_cap_ledger or "
-    "get_cap_table - those show current committed salary only and cannot "
-    "answer keep-vs-renounce questions. Pair with get_free_agents for the "
-    "league-wide class and get_cap_scenario for explicit hypothetical "
-    "signing amounts."))
+    "get_cap_table - those show only current-season payroll/cap position "
+    "and cannot answer keep-vs-renounce questions. Pair with "
+    "get_free_agents for the league-wide class and get_cap_scenario "
+    "for explicit hypothetical signing amounts."))
 def get_fa_plan(team: str = "", fa_year: str = "") -> dict[str, Any]:
     _pkg()
     raw_team = str(team or "").strip()
