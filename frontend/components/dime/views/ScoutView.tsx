@@ -408,7 +408,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
-          <h1 className="font-head text-title font-bold tracking-tight text-ink">{shownOpponent} opponent prep</h1>
+          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{shownOpponent} opponent prep</h1>
           <p className="mt-2 max-w-2xl text-ui leading-6 text-ink-2">For {shownTeam}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · latest source fetch ${compactDate(freshness)}` : ""}</p>
         </div>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">

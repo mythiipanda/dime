@@ -110,7 +110,7 @@ export function BoardClient() {
           <input
             value={title}
             onChange={(event) => { setTitle(event.target.value); dirty.current = true; }}
-            className="mt-1 w-full bg-transparent text-title font-bold text-ink outline-none"
+            className="mt-1 w-full bg-transparent font-head text-[19px] font-semibold tracking-[-0.015em] text-ink outline-none"
             aria-label="Board title"
           />
         </div>
@@ -250,7 +250,7 @@ function CreateBoard({ onCreated }: { onCreated: (objectId: string, title: strin
 
   return (
     <main className="mx-auto max-w-[560px] px-5 py-10">
-      <h1 className="text-title font-bold text-ink">New board</h1>
+      <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">New board</h1>
       <p className="mt-2 text-ui leading-[1.6] text-ink-2">A ranked board is yours: order is rank, tiers carry your labels, notes carry the why. It versions itself as you edit and shares as a pinned capture.</p>
       <div className="mt-6 space-y-4">
         <label className="block text-ui text-ink-2">
