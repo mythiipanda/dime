@@ -21,6 +21,8 @@ CONTRACT_TYPES = {
     "corrected_value": "BIGINT", "citation": "VARCHAR", "proof": "VARCHAR",
     "override_date": "VARCHAR", "override_version": "INTEGER",
     "applied_status": "VARCHAR", "PLAYER_KEY": "VARCHAR",
+    "_season": "VARCHAR", "_source": "VARCHAR", "_fetched_at": "VARCHAR",
+    "_entity": "VARCHAR",
 }
 ROOKIE_TYPES = {
     "player_name": "VARCHAR", "txn_date": "VARCHAR", "team": "VARCHAR",

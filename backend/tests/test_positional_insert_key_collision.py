@@ -12,7 +12,7 @@ def test_contract_overrides_rerun_with_player_key_column(tmp_path):
     con = duckdb.connect(str(wh))
     con.execute("CREATE TABLE silver_contracts (PLAYER_NAME VARCHAR, TEAM VARCHAR, _season VARCHAR, SALARY BIGINT)")
     con.execute("INSERT INTO silver_contracts VALUES ('Julian Champagnie', 'SAS', '2026-27', 15350000)")
-    con.execute("CREATE TABLE silver_contract_overrides (player VARCHAR, team VARCHAR, season VARCHAR, kind VARCHAR, upstream_value BIGINT, corrected_value BIGINT, citation VARCHAR, proof VARCHAR, override_date VARCHAR, override_version INTEGER, applied_status VARCHAR, PLAYER_KEY VARCHAR)")
+    con.execute("CREATE TABLE silver_contract_overrides (player VARCHAR, team VARCHAR, season VARCHAR, kind VARCHAR, upstream_value BIGINT, corrected_value BIGINT, citation VARCHAR, proof VARCHAR, override_date VARCHAR, override_version INTEGER, applied_status VARCHAR, PLAYER_KEY VARCHAR, _season VARCHAR, _source VARCHAR, _fetched_at VARCHAR, _entity VARCHAR)")
     con.close()
     con = duckdb.connect(str(wh))
     outcome = co.apply_overrides(con)

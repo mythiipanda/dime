@@ -84,7 +84,12 @@ def main() -> None:
         if not records:
             raise SystemExit("silver_on_off is empty; nothing to derive")
         frame = pl.DataFrame(records, infer_schema_length=None)
-        con.execute(f"CREATE OR REPLACE TABLE {TABLE} AS SELECT * FROM frame")
+        con.execute(
+            f"CREATE OR REPLACE TABLE {TABLE} AS SELECT *, "
+            f"'derived:on_off' AS _source, "
+            f"CAST(current_timestamp AS VARCHAR) AS _fetched_at, "
+            f"'player:' || CAST(player_id AS VARCHAR) AS _entity "
+            f"FROM frame")
         rows = con.execute(f"SELECT count(*) FROM {TABLE}").fetchone()[0]
         seasons = con.execute(
             f"SELECT min(_season), max(_season) FROM {TABLE}").fetchone()

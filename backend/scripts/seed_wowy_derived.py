@@ -91,7 +91,12 @@ def build(con):
 def main() -> None:
     con = store.connect(read_only=False)
     try:
-        con.execute(f"CREATE OR REPLACE TABLE {TABLE} AS {SELECT_SQL}")
+        con.execute(
+            f"CREATE OR REPLACE TABLE {TABLE} AS SELECT *, "
+            f"'derived:wowy' AS _source, "
+            f"CAST(current_timestamp AS VARCHAR) AS _fetched_at, "
+            f"'player:' || CAST(player_id AS VARCHAR) AS _entity "
+            f"FROM ({SELECT_SQL})")
         rows = con.execute(f"SELECT count(*) FROM {TABLE}").fetchone()[0]
         seasons = con.execute(
             f"SELECT min(_season), max(_season) FROM {TABLE}").fetchone()
