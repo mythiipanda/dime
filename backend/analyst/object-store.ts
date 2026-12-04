@@ -388,6 +388,17 @@ export class ObjectStore {
         }
         return token;
     }
+    rotateOwner(object: StoredObject) {
+        const token = randomBytes(32).toString("hex");
+        const db = this.connect();
+        try {
+            db.prepare("UPDATE objects SET owner_token_hash=? WHERE object_id=?").run(tokenHash(object.object_id, token), object.object_id);
+        }
+        finally {
+            db.close();
+        }
+        return token;
+    }
     getByReadToken(token: string): StoredObject | undefined {
         const db = this.connect();
         try {
