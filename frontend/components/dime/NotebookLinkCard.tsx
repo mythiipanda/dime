@@ -14,6 +14,11 @@ export function NotebookLinkCard({ artifact }: { artifact: NotebookLinkArtifactP
       </div>
       <Link
         href={`/notebooks?nb=${encodeURIComponent(artifact.object_id)}`}
+        onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          window.dispatchEvent(new CustomEvent("dime:navigate", { detail: { nb: artifact.object_id } }));
+        }}
         className="inline-flex shrink-0 items-center gap-1 text-meta text-ink-3 transition-colors hover:text-ink"
       >
         Open notebook

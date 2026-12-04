@@ -94,6 +94,7 @@ export function DimeShell() {
   const [palette, setPalette] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const navigateRef = useRef<(nextTab: ShellTab) => void>(() => {});
+  const openNotebookRef = useRef<(id: string | null) => void>(() => {});
   const mainRef = useRef<HTMLElement | null>(null);
   const [locationKey, setLocationKey] = useState("");
   const [dark, setDark] = useState(true);
@@ -147,7 +148,8 @@ export function DimeShell() {
     };
     window.addEventListener("keydown", key);
     const external = (event: Event) => {
-      const detail = (event as CustomEvent<{ tab?: string }>).detail;
+      const detail = (event as CustomEvent<{ tab?: string; nb?: string }>).detail;
+      if (detail?.nb) { openNotebookRef.current(detail.nb); return; }
       if (detail?.tab) navigateRef.current(parseShellTab(detail.tab));
     };
     const workbench = (event: Event) => {
@@ -215,7 +217,7 @@ export function DimeShell() {
     if (id) url.searchParams.set("board", id); else url.searchParams.delete("board");
     window.history.replaceState({}, "", url);
   };
-  const openNotebook = (id: string | null) => {
+  openNotebookRef.current = (id: string | null) => {
     navigate("notebooks"); setNotebookId(id);
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("nb", id); else url.searchParams.delete("nb");
@@ -293,7 +295,7 @@ export function DimeShell() {
         {tab === "chat" && thread && <ChatView key={`${thread}-${replay ?? "live"}`} thread={thread} replay={replay} skipHistory={freshThreads.current.has(thread)} onRunDone={onRunDone} onRunStart={onRunStart} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} onNavigate={navigate} />}
         {tab === "workflows" && <WorkflowsPanel onRun={runWorkflow} />}
         {tab === "boards" && <BoardsPanel boardId={boardId} onOpen={openBoard} onAsk={askBoard} />}
-        {tab === "notebooks" && <NotebooksPanel notebookId={notebookId} onOpen={openNotebook} />}
+        {tab === "notebooks" && <NotebooksPanel notebookId={notebookId} onOpen={(id) => openNotebookRef.current(id)} />}
         {tab === "today" && <HomeView onAsk={() => navigate("workflows")} onMorningAsk={askBoard} />}
         {tab === "briefs" && <LibraryView onThread={pick} onBoard={openBoard} />}
         {tab === "data" && <DataView />}
@@ -310,6 +312,6 @@ export function DimeShell() {
         {tab === "awards" && <div className="tools-view"><AwardsView onAsk={askBoard} /></div>}
       </div>
     </main>
-    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} boards={paletteBoards} onOpenBoard={id => { openBoard(id); }} notebooks={paletteNotebooks} onOpenNotebook={id => { openNotebook(id); }} />
+    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} boards={paletteBoards} onOpenBoard={id => { openBoard(id); }} notebooks={paletteNotebooks} onOpenNotebook={id => { openNotebookRef.current(id); }} />
   </div>;
 }
