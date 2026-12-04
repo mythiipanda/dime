@@ -198,6 +198,14 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 
 @media (max-width: 760px) {
+  .user-turn { font-size: 15.5px; line-height: 21px; letter-spacing: -0.01em; }
+  .answer-markdown { font-size: 13px; line-height: 18.5px; }
+  .assistant-turn .answer-markdown.answer-verdict > p:first-of-type, .assistant-turn .answer-markdown.answer-verdict > div > p:first-of-type { font-size: 13px; line-height: 18.5px; margin-bottom: 8px; }
+  .artifact-shell-flat header { padding: 8px 10px 6px; border-bottom: 1px solid var(--line-soft); }
+  .artifact-shell-flat h3 { font-size: 12px; font-weight: 500; letter-spacing: 0; }
+  .artifact-shell-flat table { font-size: 11.5px; }
+  .artifact-shell-flat th { padding: 5px 10px 3px; font-size: 10px; }
+  .artifact-shell-flat td { padding: 4px 10px; }
   .tool-chip-name, .tool-chip-args { white-space: normal; }
   .workflow-page { padding: 28px 20px; }
   .dime-sidebar .sidebar-row { min-height: 44px; }
