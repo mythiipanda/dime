@@ -64,3 +64,16 @@ test("formatCrossThreadDigest renders compact lines within budget", () => {
 test("formatCrossThreadDigest returns undefined for empty input", () => {
     assert.equal(formatCrossThreadDigest([]), undefined);
 });
+
+test("priorSubmissions accepts salvage submissions carrying host_notes", () => {
+    const store = makeStore();
+    const run = "run-" + "9".repeat(32);
+    store.append(me, "cap space question", "partial salvaged answer", run);
+    store.saveSources(run, [], [], {
+        blocks: [{ text: "partial salvaged answer" }],
+        host_notes: ["submission composed from the run's narration — the run ended before submit_answer completed"]
+    });
+    const out = store.priorSubmissions(me);
+    assert.equal(out.length, 1);
+    assert.equal(out[0].run_id, run);
+});
