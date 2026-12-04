@@ -13,11 +13,74 @@ def _pkg():
     return sys.modules[__package__]
 
 
-def _lineup_minutes(row: dict[str, Any]) -> float | None:
-    minutes = _pkg()._num(row.get("MIN"))
-    if minutes is None or not math.isfinite(minutes):
+_LINEUP_COUNTING_FIELDS = ("MIN", "PLUS_MINUS", "GP", "W", "L", "PTS")
+
+
+def _lineup_finite_number(row: dict[str, Any], key: str) -> float | None:
+    value = _pkg()._num(row.get(key))
+    if value is None or not math.isfinite(value):
         return None
-    return minutes
+    return value
+
+
+def _lineup_minutes(row: dict[str, Any]) -> float | None:
+    return _lineup_finite_number(row, "MIN")
+
+
+def _lineup_measure_rank(row: dict[str, Any]) -> int:
+    measure = ""
+    for key in ("MEASURE", "MEASURE_TYPE", "measure_type"):
+        value = row.get(key)
+        if value is not None:
+            measure = str(value).strip().lower()
+            break
+    if measure == "advanced":
+        return 0
+    if measure in ("", "base", "merged"):
+        return 2
+    return 1
+
+
+def _lineup_row_fingerprint(row: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    return tuple(sorted((str(key), repr(value)) for key, value in row.items()))
+
+
+def _canonical_lineup_row_key(row: dict[str, Any]) -> tuple:
+    minutes = _lineup_minutes(row)
+    plus_minus = _lineup_finite_number(row, "PLUS_MINUS")
+    counting_fields = sum(
+        _lineup_finite_number(row, key) is not None
+        for key in _LINEUP_COUNTING_FIELDS
+    )
+    return (
+        _lineup_measure_rank(row),
+        counting_fields,
+        minutes is not None,
+        minutes if minutes is not None else -math.inf,
+        plus_minus is not None,
+        plus_minus if plus_minus is not None else -math.inf,
+        _lineup_row_fingerprint(row),
+    )
+
+
+def _lineup_unit_key(row: dict[str, Any], index: int) -> tuple[str, str]:
+    group_id = str(row.get("GROUP_ID") or "").strip()
+    if group_id:
+        return ("group_id", group_id)
+    group_name = str(row.get("GROUP_NAME") or "").strip()
+    if group_name:
+        return ("group_name", group_name)
+    return ("row", str(index))
+
+
+def _canonical_lineup_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    canonical: dict[tuple[str, str], dict[str, Any]] = {}
+    for index, row in enumerate(rows):
+        key = _lineup_unit_key(row, index)
+        previous = canonical.get(key)
+        if previous is None or _canonical_lineup_row_key(row) > _canonical_lineup_row_key(previous):
+            canonical[key] = row
+    return [canonical[key] for key in sorted(canonical)]
 
 
 def _lineup_minutes_key(row: dict[str, Any]) -> tuple[bool, float, str, str]:
@@ -34,7 +97,7 @@ def _top_lineup_by_minutes(lineups: list[dict[str, Any]] | None) -> dict[str, An
     rows = [row for row in lineups or [] if isinstance(row, dict)]
     if not rows:
         return {}
-    return min(rows, key=_lineup_minutes_key)
+    return min(_canonical_lineup_rows(rows), key=_lineup_minutes_key)
 
 
 @tool(description='One-call dossier: record, roster, top lineup only, leaders context. For the full qualifying-unit set use get_lineups or get_lineup_stats.')

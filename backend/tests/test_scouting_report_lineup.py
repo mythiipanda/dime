@@ -77,3 +77,61 @@ def test_scouting_report_lineup_missing_minutes_rank_below_numeric(monkeypatch):
 
     assert out["rows"]["top_lineup"]["GROUP_NAME"] == "measured minutes"
     assert out["rows"]["top_lineup"]["MIN"] == 12.5
+
+
+def test_scouting_report_duplicate_advanced_first_uses_canonical_base(monkeypatch):
+    gid = "1-2-3-4-5"
+    base = _lineup_row(0, 220.0, gid=gid, name="canonical unit")
+    base["MEASURE"] = "base"
+    advanced = _lineup_row(1, 220.0, gid=gid, name="canonical unit")
+    advanced.update({"MEASURE": "advanced", "PLUS_MINUS": None, "NET_RATING": 8.2})
+
+    for rows in ([advanced, base], [base, advanced]):
+        _install_warehouse(monkeypatch, rows)
+        out = team_mod.get_scouting_report.invoke({"team_id": "BOS", "season": SEASON})
+
+        assert out["rows"]["top_lineup"]["MIN"] == 220.0
+        assert out["rows"]["top_lineup"]["PLUS_MINUS"] == 3.5
+
+
+def test_scouting_report_noncanonical_advanced_minutes_do_not_win(monkeypatch):
+    gid = "1-2-3-4-5"
+    base = _lineup_row(0, 220.0, gid=gid, name="canonical unit")
+    base["MEASURE"] = "base"
+    advanced = _lineup_row(1, 220.4, gid=gid, name="canonical unit")
+    for row in (base, advanced):
+        row.update({"GP": 30, "W": 18, "L": 12, "PTS": 500.0})
+    advanced.update({"MEASURE": "advanced", "PLUS_MINUS": 7.5, "NET_RATING": 8.2})
+    _install_warehouse(monkeypatch, [advanced, base])
+
+    out = team_mod.get_scouting_report.invoke({"team_id": "BOS", "season": SEASON})
+
+    assert out["rows"]["top_lineup"]["MIN"] == 220.0
+    assert out["rows"]["top_lineup"]["PLUS_MINUS"] == 3.5
+
+
+def test_scouting_report_duplicate_rows_without_group_id_use_group_name(monkeypatch):
+    base = _lineup_row(0, 180.0, name="fallback canonical unit")
+    base.update({"GROUP_ID": None, "MEASURE": "base"})
+    advanced = _lineup_row(1, 180.5, name="fallback canonical unit")
+    advanced.update({"GROUP_ID": None, "MEASURE": "advanced", "PLUS_MINUS": None})
+    _install_warehouse(monkeypatch, [advanced, base])
+
+    out = team_mod.get_scouting_report.invoke({"team_id": "BOS", "season": SEASON})
+
+    assert out["rows"]["top_lineup"]["MIN"] == 180.0
+    assert out["rows"]["top_lineup"]["PLUS_MINUS"] == 3.5
+
+
+def test_scouting_report_advanced_only_lineup_cohort_still_selects_minutes_leader(monkeypatch):
+    lower = _lineup_row(0, 110.0, gid="9-8-7-6-5", name="advanced lower")
+    lower.update({"MEASURE": "advanced", "PLUS_MINUS": None, "NET_RATING": 2.0})
+    leader = _lineup_row(1, 140.0, gid="1-2-3-4-5", name="advanced leader")
+    leader.update({"MEASURE": "advanced", "PLUS_MINUS": None, "NET_RATING": 5.0})
+    _install_warehouse(monkeypatch, [lower, leader])
+
+    out = team_mod.get_scouting_report.invoke({"team_id": "BOS", "season": SEASON})
+
+    assert out["rows"]["top_lineup"]["GROUP_NAME"] == "advanced leader"
+    assert out["rows"]["top_lineup"]["MIN"] == 140.0
+    assert out["rows"]["top_lineup"]["PLUS_MINUS"] is None
