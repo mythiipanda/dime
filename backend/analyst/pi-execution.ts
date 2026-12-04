@@ -9,6 +9,7 @@ import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
+import { createCompileNotebookTool } from "./compile-notebook-tool.js";
 import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
@@ -1915,6 +1916,15 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                         title: typeof objectValue(artifact)?.title === "string" ? String(objectValue(artifact)?.title).slice(0, 80) : "analysis artifact"
                                     }))
                                 )
+                            ), tracker)] : []),
+                            ...(compileContext ? [countToolCall(createCompileNotebookTool(
+                                () => compileContext.identity,
+                                compileContext.objects,
+                                () => [...(start.sources ?? []), ...connected.results.values()],
+                                start.q,
+                                (compiled) => {
+                                    emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
+                                }
                             ), tracker)] : []),
                         ],
                         onSkillLoad: (skillName) => {

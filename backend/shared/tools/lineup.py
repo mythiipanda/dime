@@ -218,18 +218,17 @@ def _fetch_lineup_inputs(
     )
     return rows, meta, _safe_aggs(team_id, season)
 
-@tool(description='Per-unit five-man lineup ratings with possession floors for one team. Names, abbrevs, or ids. For all qualifying units sorted by minutes use get_lineups; for the league-wide board use get_lineup_leaders.\n\nUnits under min_possessions (default 100) are hidden; blowout-heavy\nunits are flagged. Ratings are per 100 possessions, warehouse-first.\nThe best lineup (highest NET_RATING among units meeting the floor) is\nreturned in the top-level best_net_unit field and flagged per-row as\nis_best_net_unit, so it is never the most-used unit by default.\nFor a player on-versus-off split (not unit ratings) use get_on_off or\nget_on_off_leaders.')
-def get_lineup_stats(
+def _lineup_stats_with_eligible_units(
     team: str | int, season: str | None = None, min_possessions: int = 100,
     include_small: bool = False, limit: int = 10,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     season = resolve_season(season)
     try:
         season = clamp_season(season)
         team_id = coerce_team_id(team)
     except (InvalidSeasonError, ValueError) as exc:
         return {"tool": "get_lineup_stats", "ok": False,
-                "error": str(exc)[:240]}
+                "error": str(exc)[:240]}, []
     current = season == resolve_season(None)
     if current:
         rows, meta, agg = _fetch_lineup_inputs(team_id, season)
@@ -254,7 +253,7 @@ def get_lineup_stats(
                 "meta": {**meta, "data_note": (
                     f"no lineup data for team {team_id} in season {season} "
                     "in the warehouse or upstream; nothing estimated, "
-                    "nothing fabricated")}}
+                    "nothing fabricated")}}, []
     rows_in = len(rows)
     rows = _dedupe_lineup_rows(rows)
     meta = {**meta, "rows_before_dedupe": rows_in,
@@ -303,13 +302,12 @@ def get_lineup_stats(
     any_estimated = any(estimated_by_unit)
     all_estimated = bool(estimated_by_unit) and all(estimated_by_unit)
     units.sort(key=lambda u: u["poss"], reverse=True)
-    visible, hidden, warning = _apply_sample_floor(units, min_possessions,
-                                                  include_small)
-    best = _best_net_unit(visible, min_possessions)
-    for u in visible:
+    eligible, hidden, warning = _apply_sample_floor(units, min_possessions,
+                                                   include_small)
+    best = _best_net_unit(eligible, min_possessions)
+    for u in eligible:
         u["is_best_net_unit"] = u is best
 
-    visible = visible[: min(limit, MAX_ROWS)]
     if hist:
         minute_note = ("minutes are clock minutes from the warehouse "
                        "lineup table")
@@ -342,8 +340,21 @@ def get_lineup_stats(
                           "full-game totals include garbage time unless "
                           "filtered by the blowout flag"),
                 "data_note": data_note + (f"; {warning}" if warning else "")}
-    return {"tool": "get_lineup_stats", "ok": True, "rows": visible,
-            "best_net_unit": best, "meta": meta_out}
+    return {"tool": "get_lineup_stats", "ok": True,
+            "rows": eligible[: min(limit, MAX_ROWS)],
+            "best_net_unit": best, "meta": meta_out}, eligible
+
+
+@tool(description='Per-unit five-man lineup ratings with possession floors for one team. Names, abbrevs, or ids. For all qualifying units sorted by minutes use get_lineups; for the league-wide board use get_lineup_leaders.\n\nUnits under min_possessions (default 100) are hidden; blowout-heavy\nunits are flagged. Ratings are per 100 possessions, warehouse-first.\nThe best lineup (highest NET_RATING among units meeting the floor) is\nreturned in the top-level best_net_unit field and flagged per-row as\nis_best_net_unit, so it is never the most-used unit by default.\nFor a player on-versus-off split (not unit ratings) use get_on_off or\nget_on_off_leaders.')
+def get_lineup_stats(
+    team: str | int, season: str | None = None, min_possessions: int = 100,
+    include_small: bool = False, limit: int = 10,
+) -> dict[str, Any]:
+    payload, _eligible_units = _lineup_stats_with_eligible_units(
+        team=team, season=season, min_possessions=min_possessions,
+        include_small=include_small, limit=limit,
+    )
+    return payload
 
 
 def _lineup_onoff_sql(n_pids: int) -> str:

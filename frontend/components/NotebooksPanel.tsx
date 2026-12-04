@@ -8,6 +8,7 @@ import { createStoredNotebook, deleteStoredNotebook, forkStoredNotebook, listSto
 import type { DimeArtifact } from "@/lib/dime-stream";
 import ArtifactTable from "./dime/ArtifactTable";
 import ArtifactChart from "./dime/ArtifactChart";
+import { AnswerMarkdown } from "./ds/AnswerMarkdown";
 import { Button } from "./ds/Button";
 
 const PAGE_SIZE = 25;
@@ -409,7 +410,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
         {notebook.cells.length === 0 && (
           <div className="border-y border-line px-4 py-12 text-center">
             <h2 className="font-head text-ui font-bold text-ink">Start with SQL or a question</h2>
-            <p className="mx-auto mt-2 max-w-md text-meta text-ink-2">SQL cells run read-only queries against the warehouse. Ask cells can use the cells above them as context.</p>
+            <p className="mx-auto mt-2 max-w-md text-meta text-ink-2">SQL cells run read-only queries against the warehouse. Ask cells can use the cells above them as context. Note cells carry narrative.</p>
           </div>
         )}
         {notebook.cells.map((cell, index) => {
@@ -434,12 +435,12 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
               </div>
               <div className="grid min-w-0 gap-4">
                 {(() => {
-                  const hasOutput = (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
+                  const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
                   const editorBlock = cell.kind === "sql" ? (
                   <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} onCancel={() => cancelSql(cell.id)} />
                 ) : (
                   <textarea
-                    aria-label="Question cell source"
+                    aria-label={cell.kind === "markdown" ? "Note cell source" : "Question cell source"}
                     value={cell.source}
                     rows={3}
                     disabled={isRunning}
@@ -448,18 +449,21 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                   />
                 );
                   return hasOutput ? (
-                    <details className="notebook-source">
-                      <summary className="w-fit cursor-pointer select-none rounded-[var(--radius-chip)] px-2 py-1 text-meta font-bold text-ink-3 transition-colors hover:text-ink">Show source</summary>
-                      <div className="mt-2">{editorBlock}</div>
-                    </details>
+                    <>
+                      {cell.kind === "markdown" && <div className="max-w-[72ch] text-body leading-7 text-ink"><AnswerMarkdown>{cell.source}</AnswerMarkdown></div>}
+                      <details className="notebook-source">
+                        <summary className="w-fit cursor-pointer select-none rounded-[var(--radius-chip)] px-2 py-1 text-meta font-bold text-ink-3 transition-colors hover:text-ink">{cell.kind === "markdown" ? "Edit note" : "Show source"}</summary>
+                        <div className="mt-2">{editorBlock}</div>
+                      </details>
+                    </>
                   ) : editorBlock;
                 })()}
                 <div className="flex flex-wrap items-center gap-2">
-                  {isRunning ? (
+                  {cell.kind !== "markdown" && (isRunning ? (
                     cell.kind === "sql" ? <Button variant="secondary" size="sm" onClick={() => cancelSql(cell.id)}><Square size={13} aria-hidden="true" />Cancel</Button> : <Button variant="secondary" size="sm" disabled>Running</Button>
                   ) : (
                     <Button variant="primary" size="sm" onClick={() => void (cell.kind === "sql" ? runSql(cell.id, 0) : runAsk(cell.id))}><Play size={13} aria-hidden="true" />Run</Button>
-                  )}
+                  ))}
                   {artifact && onPinArtifact && <Button variant="quiet" size="sm" onClick={() => onPinArtifact(artifact)}><Pin size={13} aria-hidden="true" />Pin artifact</Button>}
                   {cell.ran_at && <span className="text-meta text-ink-3">Ran {new Date(cell.ran_at).toLocaleString()}{result?.ms !== undefined ? ` · ${result.ms}ms` : ""}</span>}
                 </div>
@@ -499,6 +503,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       <div className="mt-2 flex flex-wrap gap-2 border-t border-line pt-4">
         <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "sql").notebook)}><Plus size={14} aria-hidden="true" />SQL cell</Button>
         <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "ask").notebook)}><Plus size={14} aria-hidden="true" />Ask cell</Button>
+        <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "markdown").notebook)}><Plus size={14} aria-hidden="true" />Note cell</Button>
         {notebook.cells.length > 0 && onPinArtifact && <Button variant="quiet" size="sm" onClick={() => onPinArtifact(notebookArtifact(notebook))}><Pin size={14} aria-hidden="true" />Pin notebook artifact</Button>}
       </div>
     </div>
