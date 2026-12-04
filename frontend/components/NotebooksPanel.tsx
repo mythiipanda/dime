@@ -390,11 +390,24 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       <header className="ds-page-header">
         <div className="min-w-0 flex-1">
           <button type="button" className="mb-3 text-meta font-normal text-ink-2 underline underline-offset-4 hover:text-ink" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}>Back to notebooks</button>
-          <input
+          <textarea
             aria-label="Notebook title"
             value={notebook.title}
-            onChange={event => mutate(current => ({ ...current, title: event.target.value.slice(0, 160) }))}
-            className="w-full max-w-xl border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
+            rows={1}
+            ref={el => {
+              if (!el) return;
+              el.style.height = "0px";
+              el.style.height = `${el.scrollHeight}px`;
+            }}
+            onChange={event => {
+              mutate(current => ({ ...current, title: event.target.value.replace(/\n+/g, " ").slice(0, 160) }));
+              const el = event.target;
+              requestAnimationFrame(() => {
+                el.style.height = "0px";
+                el.style.height = `${el.scrollHeight}px`;
+              });
+            }}
+            className="w-full max-w-xl resize-none overflow-hidden border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
           />
           <p className="mt-2 text-meta text-ink-3">{saving ? "Saving…" : `Saved ${new Date(notebook.updated_at).toLocaleString()}`} · {schema.length ? `${schema.length} warehouse tables available for completion` : schemaError ? "Completion unavailable" : "Loading schema"}</p>
         </div>
@@ -435,7 +448,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 <Button variant="quiet" size="icon" aria-label="Delete cell" onClick={() => mutate(current => removeCell(current, cell.id))}><Trash2 size={14} aria-hidden="true" /></Button>
                 </div>
               </div>
-              <div className="grid min-w-0 gap-4">
+              <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
                 {(() => {
                   const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
                   const editorBlock = cell.kind === "sql" ? (
