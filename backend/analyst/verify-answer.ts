@@ -23,6 +23,7 @@ export type NumericAudit = {
     unsupported_claims: string[];
     unevidenced_asks: string[];
     missing_entities: string[];
+    season_misalignments: string[];
 };
 
 const SEASON_RE = /\b(?:19|20)\d{2}\s*[-/–—]\s*\d{2,4}\b/g;
@@ -751,7 +752,7 @@ function collectEvidenceText(sources: readonly SourceRecord[]): string {
     return parts.join(" ").toLowerCase();
 }
 
-function askClauses(question: string): string[] {
+export function askClauses(question: string): string[] {
     return question
         .split(/[?;!\n]+|(?<=\.)\s+(?=[A-Z])/)
         .map(clause => clause.trim())
@@ -980,6 +981,112 @@ export function autoMirrorArtifacts(
     return { mirrored, flagged, artifacts: artifacts as AnswerSubmission["artifacts"] };
 }
 
+const CURRENT_SEASON = "2026-27";
+const CURRENT_SEASON_REF_RE = /\b(?:this|current)(?:\s+nba)?\s+season\b|\bseason\s+of\s+2026-27\b|\b2026-27\b/i;
+const SEASON_KEY_RE = /^(?:_?season|season_year|cap_season)$/i;
+
+function normalizeSeasonValue(value: unknown): string | undefined {
+    if (typeof value === "string" && /^(?:19|20)\d{2}-\d{2}$/.test(value))
+        return value;
+    if (typeof value === "number" && Number.isInteger(value) && value >= 1990 && value <= 2099)
+        return `${value}-${String((value + 1) % 100).padStart(2, "0")}`;
+    return undefined;
+}
+
+function collectSeasonValues(value: unknown, out: string[], depth = 0): void {
+    if (depth > 6 || value === null || value === undefined)
+        return;
+    if (Array.isArray(value)) {
+        for (const item of value.slice(0, 200))
+            collectSeasonValues(item, out, depth + 1);
+        return;
+    }
+    if (typeof value === "object") {
+        const record = value as Record<string, unknown>;
+        for (const [key, item] of Object.entries(record)) {
+            if (SEASON_KEY_RE.test(key)) {
+                const season = normalizeSeasonValue(item);
+                if (season)
+                    out.push(season);
+            } else if (typeof item === "object" && item !== null) {
+                collectSeasonValues(item, out, depth + 1);
+            }
+        }
+    }
+}
+
+const QUERY_SEASON_FILTER_RE = /(?:_?season|season_year|cap_season)\s*(?:=|in\s*\()\s*'?(19\d\d|20\d\d)(?:-\d\d)?'?/gi;
+const QUESTION_YEAR_RE = /\b(19\d\d|20\d\d)\b/g;
+
+function collectQuerySeasonFilters(text: string, out: string[]) {
+    for (const match of text.matchAll(QUERY_SEASON_FILTER_RE)) {
+        const raw = match[1];
+        const season = raw.includes("-") ? normalizeSeasonValue(raw) : normalizeSeasonValue(parseInt(raw, 10));
+        if (season)
+            out.push(season);
+    }
+}
+
+const NONCURRENT_SCOPE_RE = /\blast\s+(season|year)\b|\bprevious\s+season\b|\bprior\s+season\b|\blast\s+postseason\b|\brookie\b|\b(?:19|20)\d\d\s*-\s*\d\d\b/i;
+
+function questionScopeIsCurrent(question: string): boolean {
+    if (CURRENT_SEASON_REF_RE.test(question))
+        return true;
+    if (NONCURRENT_SCOPE_RE.test(question))
+        return false;
+    const currentStart = parseInt(CURRENT_SEASON.slice(0, 4), 10);
+    for (const match of question.matchAll(QUESTION_YEAR_RE)) {
+        const year = parseInt(match[1], 10);
+        if (year !== currentStart && year !== currentStart + 1)
+            return false;
+    }
+    return true;
+}
+
+export function auditSeasonAlignment(question: string | undefined, sources: readonly SourceRecord[], evidenceText?: string): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const seasons: string[] = [];
+    for (const record of sources) {
+        if (record.tool === "web_search" || record.tool === "web_fetch")
+            continue;
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            collectSeasonValues(result.structuredContent.result, seasons);
+        } catch {
+        }
+        if (seasons.length > 400)
+            break;
+    }
+    if (seasons.some(season => season === CURRENT_SEASON))
+        return [];
+    const querySeasons: string[] = [];
+    if (evidenceText)
+        collectQuerySeasonFilters(evidenceText, querySeasons);
+    if (querySeasons.some(season => season === CURRENT_SEASON))
+        return [];
+    let contradictingRows = [...new Set(seasons)];
+    let contradictingFilters = [...new Set(querySeasons)];
+    if (!CURRENT_SEASON_REF_RE.test(question)) {
+        const floor = parseInt(CURRENT_SEASON.slice(0, 4), 10) - 1;
+        const nearScope = (season: string) => parseInt(season.slice(0, 4), 10) >= floor;
+        contradictingRows = contradictingRows.filter(nearScope);
+        contradictingFilters = contradictingFilters.filter(nearScope);
+        if (seasons.some(season => !nearScope(season)) || querySeasons.some(season => !nearScope(season)))
+            return [];
+    }
+    if (contradictingRows.length === 0 && contradictingFilters.length === 0)
+        return [];
+    const parts: string[] = [];
+    if (contradictingRows.length > 0)
+        parts.push(`every season-carrying evidence row is non-current (${contradictingRows.sort().slice(0, 5).join(", ")})`);
+    if (contradictingFilters.length > 0)
+        parts.push(`every season filter in the run's queries targets a non-current season (${contradictingFilters.sort().slice(0, 5).join(", ")})`);
+    return [`${parts.join(" and ")} but the ask is about the current season (${CURRENT_SEASON}) — the rows are faithful copies of the WRONG season's data; re-query the current-season source (silver_player_season or the named tools, never the hist tables for this-season reads) or, if the evidence is genuinely right, state the season scope explicitly in prose`];
+}
+
 export function auditAnswerNumbers(
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     sources: readonly SourceRecord[],
@@ -1123,7 +1230,8 @@ export function auditAnswerNumbers(
         const kinds = new Set(((input.artifacts ?? []) as Record<string, unknown>[]).map(artifact => String(artifact.kind ?? "").toLowerCase()));
         return kinds.has("table") ? [] : ["table"];
     })();
-    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities };
+    const season_misalignments = auditSeasonAlignment(question, numericEvidenceSources, extraEvidenceText);
+    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
 }
 
 export function unauditedGapDisclosures(

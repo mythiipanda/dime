@@ -9,7 +9,8 @@ import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
-import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { createCompileNotebookTool } from "./compile-notebook-tool.js";
+import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
@@ -303,7 +304,7 @@ export function createRunLifecycle() {
 
 export function analystEventFrom(event: AgentSessionEvent): AnalystEvent | undefined {
     if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta")
-        return { type: "token", text: event.assistantMessageEvent.delta };
+        return undefined;
     if (event.type === "auto_retry_start")
         return { type: "tool_call", name: "provider_retry" };
     if (event.type === "auto_retry_end")
@@ -578,6 +579,7 @@ export const analystContextSchema = Type.Object({
     q: Type.String({ minLength: 1 }), history: Type.Array(turnSchema, { maxItems: 24 }), model: Type.Unknown(), runTimeoutMs: Type.Optional(Type.Number({ minimum: 1 })),
     sources: Type.Optional(Type.Array(sourceRecordSchema)),
     submissions: Type.Optional(Type.Array(Type.Object({ run_id: Type.String(), submission: submitAnswerSchema }, { additionalProperties: false }), { maxItems: 8 })),
+    memoryDigest: Type.Optional(Type.String({ maxLength: 4000 })),
     cwd: Type.String(), agentDir: Type.String(),
     bridge: Type.Object({ python: Type.String(), cwd: Type.String(), env: Type.Record(Type.String(), Type.String()), persistentWorkspace: Type.Optional(Type.Boolean()) }),
 });
@@ -1605,15 +1607,25 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let lastRejectedSubmission: AnswerSubmission | undefined;
             let answerEmitted = false;
             let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
+            let compiledNotebookDelivered = false;
+            let compiledNotebookLink: { object_id: string; title: string; owner_token: string } | undefined;
+            const deliverableCoveredByCompile = (clause: string): boolean => {
+                if (/\bnotebook\b|\brerun\b|\breproducib/i.test(clause) && compiledNotebookDelivered)
+                    return true;
+                if (/\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause) && compiledReportLink)
+                    return true;
+                return false;
+            };
             const withCompiledLink = <S extends AnswerSubmission>(submission: S): S => {
                 const out = stripMachineryNarration(submission).submission;
-                if (!compiledReportLink)
-                    return out;
-                const link = compiledReportLink;
                 const artifacts = [...(out.artifacts ?? [])];
-                if (artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
+                if (compiledReportLink && !artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
+                    artifacts.push({ kind: "report_link", title: compiledReportLink.title, object_id: compiledReportLink.object_id } as (typeof artifacts)[number]);
+                if (compiledNotebookLink && !artifacts.some(artifact => objectValue(artifact)?.kind === "notebook_link"))
+                    artifacts.push({ kind: "notebook_link", title: compiledNotebookLink.title, object_id: compiledNotebookLink.object_id } as (typeof artifacts)[number]);
+                if (artifacts.length === (out.artifacts ?? []).length)
                     return out;
-                return { ...out, artifacts: [...artifacts, { kind: "report_link", title: link.title, object_id: link.object_id }] as AnswerSubmission["artifacts"] };
+                return { ...out, artifacts };
             };
             const emitAcceptedAnswer = () => {
                 if (answerEmitted || !acceptedSubmission)
@@ -1808,8 +1820,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     return `${claim.raw} — this figure is stated in the prose but appears in no artifact payload; copy it into an artifact row (stated near: "${short}")`;
                                 })
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-                            const uncoveredAsks = audit.uncovered_asks
-                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const deliverableClauseRe = /\bnotebook\b|\brerun\b|\breproducib|\bwrite.?up\b|\bmemo\b|\bbriefing\b|\ba\s+(?:\w+\s+)?report\b|\bdeliverable\b/i;
+                            const undeliveredCompileAsks = compileContext ? askClauses(start.q ?? "")
+                                .filter(clause => deliverableClauseRe.test(clause))
+                                .filter(clause => !deliverableCoveredByCompile(clause))
+                                .filter(clause => !audit.uncovered_asks.includes(clause)) : [];
+                            const uncoveredAsks = (compileContext ? [...audit.uncovered_asks, ...undeliveredCompileAsks] : audit.uncovered_asks.filter(flag => !deliverableClauseRe.test(flag)))
+                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted))
+                                .filter(flag => !deliverableCoveredByCompile(flag));
                             const noArtifacts = audit.no_artifacts_on_artifact_ask
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const proseTables = (audit.prose_table_without_artifact ?? [])
@@ -1824,6 +1842,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const missingEntities = audit.missing_entities
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const seasonMisalignments = (audit.season_misalignments ?? [])
+                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const surrenderFlags = auditSurrenderClaims(
                                 submission,
                                 [...(start.sources ?? []), ...connected.results.values()]
@@ -1832,7 +1852,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 && (start.sources?.length ?? 0) === 0
                                 && connected.results.size === 0
                                 && isDataAsk(start.q);
-                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0)
+                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0 && seasonMisalignments.length === 0)
                                 return null;
                             const budgetFraction = start.runTimeoutMs ? (Date.now() - startedAt) / start.runTimeoutMs : 0;
                             if (!zeroEvidenceOnSubmit && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION) {
@@ -1845,8 +1865,16 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             const gaps: Record<string, unknown> = {};
                             if (missingArtifacts.length > 0)
                                 gaps.missing_in_artifacts = missingArtifacts;
-                            if (uncoveredAsks.length > 0)
+                            if (uncoveredAsks.length > 0) {
                                 gaps.uncovered_asks = uncoveredAsks;
+                                const deliverableHints: string[] = [];
+                                if (uncoveredAsks.some(clause => /\bnotebook\b|\brerun\b|\breproducib/i.test(clause)))
+                                    deliverableHints.push("a notebook ask is only covered by actually calling compile_notebook — sql cells must reuse the exact queries that produced the evidence this run, markdown cells carry the narrative; prose that merely describes a notebook never delivers one");
+                                if (uncoveredAsks.some(clause => /\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause)))
+                                    deliverableHints.push("a report or writeup ask is only covered by actually calling compile_report alongside submit_answer — prose describing a report never delivers one");
+                                if (deliverableHints.length > 0)
+                                    gaps.deliverable_tools = deliverableHints;
+                            }
                             if (noArtifacts.length > 0)
                                 gaps.no_artifacts_on_artifact_ask = noArtifacts;
                             if (proseTables.length > 0)
@@ -1866,6 +1894,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.unevidenced_asks = unevidencedAsks;
                             if (missingEntities.length > 0)
                                 gaps.missing_entities = missingEntities;
+                            if (seasonMisalignments.length > 0)
+                                gaps.season_misalignments = seasonMisalignments;
                             if (surrenderFlags.length > 0)
                                 gaps.surrender_with_evidence = surrenderFlags;
                             if (zeroEvidenceOnSubmit)
@@ -1923,6 +1953,17 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                         title: typeof objectValue(artifact)?.title === "string" ? String(objectValue(artifact)?.title).slice(0, 80) : "analysis artifact"
                                     }))
                                 )
+                            ), tracker)] : []),
+                            ...(compileContext ? [countToolCall(createCompileNotebookTool(
+                                () => compileContext.identity,
+                                compileContext.objects,
+                                () => [...(start.sources ?? []), ...connected.results.values()],
+                                start.q,
+                                (compiled) => {
+                                    compiledNotebookDelivered = true;
+                                    compiledNotebookLink = compiled;
+                                    emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
+                                }
                             ), tracker)] : []),
                         ],
                         onSkillLoad: (skillName) => {
@@ -2013,7 +2054,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok", result: `corrected malformed tool name: ${notFound[1]}` });
                                     session?.agent.steer({
                                         role: "user",
-                                        content: `Correction: nothing is missing — the error you saw means only the invocation form was wrong, not that any tool is unavailable. submit_answer is a direct tool you invoke as a tool_call in your response — never JavaScript, never inside codemode — and there is no tools.xxx invocation form for it. The failing call used a malformed name (${notFound[1]}). The same holds for sql_exec and verify_answer_numbers: invoke them as direct tool_calls by bare name. The warehouse tools are different — they are never direct tool_calls: they run only inside a codemode script, called as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing right now.`,
+                                        content: `Correction: nothing is missing — the error you saw means only the invocation form was wrong, not that any tool is unavailable. submit_answer is a direct tool you invoke as a tool_call in your response — never JavaScript, never inside codemode — and there is no tools.xxx invocation form for it. The failing call used a malformed name (${notFound[1]}). The same holds for sql_exec, verify_answer_numbers, compile_notebook and compile_report: invoke them as direct tool_calls by bare name, never inside a codemode script and never as tools.compile_notebook — inside codemode those names do not exist. The warehouse tools are different — they are never direct tool_calls: they run only inside a codemode script, called as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing right now.`,
                                         timestamp: Date.now()
                                     });
                                     break;
@@ -2043,6 +2084,15 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         };
                         session.sessionManager.appendMessage(submissionsContext);
                         session.agent.state.messages.push(submissionsContext);
+                    }
+                    if (typeof start.memoryDigest === "string" && start.memoryDigest.trim()) {
+                        const memoryContext: Message = {
+                            role: "user",
+                            content: "Memory of the user's recent analyses in OTHER threads (reference-only continuity, most recent first). This is memory, not evidence: use it for continuity (resolving what they've explored, avoiding re-derivation, connecting threads) but every figure in your answer still requires fresh tool evidence this run — never cite memory as a number's source. If the current ask builds on one of these threads, say so in one short clause and move on:\n" + start.memoryDigest,
+                            timestamp: Date.now()
+                        };
+                        session.sessionManager.appendMessage(memoryContext);
+                        session.agent.state.messages.push(memoryContext);
                     }
                     const workspaceFiles = listWorkspaceArtifacts(start.bridge.cwd);
                     if (workspaceFiles.length > 0) {

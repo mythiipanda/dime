@@ -130,7 +130,7 @@ export function SharedScenarioView({
   return (
     <SharedFrame fork={{ readToken: token, kind: "cap_scenario", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
           {object.payload.team} · {object.payload.season} · shared {sharedDate(object.updated_at)}
         </p>
@@ -350,7 +350,7 @@ export function SharedTradeView({
   return (
     <SharedFrame label="shared trade construction" fork={{ readToken: token, kind: "trade_scenario", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
           {legs.map((leg) => leg.from).join(" · ")} · {object.payload.season} · shared {sharedDate(object.updated_at)}
         </p>
@@ -502,7 +502,7 @@ export function SharedThreadView({
   return (
     <SharedFrame label="shared analysis thread">
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
           {ordered.length} {ordered.length === 1 ? "analysis" : "analyses"} · shared {sharedDate(object.updated_at)}
         </p>
@@ -571,7 +571,7 @@ export function SharedArtifactView({
   return (
     <SharedFrame label="shared artifact">
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
           {capturedAt ? `captured ${sharedDate(capturedAt)}` : `shared ${sharedDate(object.updated_at)}`}
         </p>
@@ -716,7 +716,7 @@ export function SharedReportView({
   return (
     <SharedFrame label="shared report" fork={{ readToken: token, kind: "report", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
           {object.payload.season ? `${object.payload.season} · ` : ""}shared {sharedDate(object.updated_at)}
         </p>

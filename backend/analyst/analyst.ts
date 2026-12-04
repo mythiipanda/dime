@@ -7,7 +7,7 @@ import { viewContextSchema, withViewContext, type ViewContext } from "./view-con
 import { Value } from "typebox/value";
 import { createPiExecution, type AnalystEvent } from "./pi-execution.js";
 import { ObjectStore } from "./object-store.js";
-import { ProductStore, type Identity } from "./product-store.js";
+import { ProductStore, formatCrossThreadDigest, type Identity } from "./product-store.js";
 import { providerPolicy } from "./providers.js";
 import type { SourceRecord } from "./python-tools.js";
 import type { AnswerSubmission } from "./submit-tool.js";
@@ -427,7 +427,7 @@ export function createAnalyst(options: AnalystOptions) {
                 if (identity)
                     await options.saveChat(identity.thread, "human", turnText.slice(0, MAX_TURN_CHARS), identity.owner.slice(0, 80));
                 const bridgeEnv = dataEnvironment(options.env, directory, workspace.workspaceDir);
-                for await (const event of withModelWaitHeartbeat(execution.stream({ q: turnText, history, model, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv, persistentWorkspace: Boolean(identity) }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
+                for await (const event of withModelWaitHeartbeat(execution.stream({ q: turnText, history, model, memoryDigest: identity && history.length === 0 ? formatCrossThreadDigest(store.crossThreadDigest(identity)) : undefined, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv, persistentWorkspace: Boolean(identity) }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
                         try {
                             const resolved = store.readSources(compileIdentity, runId);
                             const submission = (resolved as { submission?: unknown }).submission;

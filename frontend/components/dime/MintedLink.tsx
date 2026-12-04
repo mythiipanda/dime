@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export function MintedLink({ link, copied, onCopy, note }: { link: string; copied: boolean; onCopy: (link: string) => void; note: ReactNode }) {
+export function MintedLink({ link, copied, onCopy, note, onRotate, rotating }: { link: string; copied: boolean; onCopy: (link: string) => void; note: ReactNode; onRotate?: () => void; rotating?: boolean }) {
   return (
     <div className="w-full rounded-[7px] border border-line bg-field p-2">
       <p className="text-meta leading-[1.45] text-ink-2">{note}</p>
@@ -18,6 +18,16 @@ export function MintedLink({ link, copied, onCopy, note }: { link: string; copie
         >
           {copied ? "Copied" : "Copy link"}
         </button>
+        {onRotate && (
+          <button
+            className="h-7 shrink-0 rounded-[7px] border border-line px-2.5 text-meta text-ink-2 transition-colors hover:text-ink disabled:opacity-50"
+            disabled={rotating}
+            title="Retire this link and mint a new one"
+            onClick={onRotate}
+          >
+            {rotating ? "Rotating…" : "Rotate"}
+          </button>
+        )}
       </div>
     </div>
   );

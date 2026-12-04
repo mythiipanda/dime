@@ -5,7 +5,7 @@ import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X, ArrowRight } fro
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
-import { shareLink as objectShareLink } from "../lib/objects-client";
+import { shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
 import { capDraftObjectFor } from "../lib/cap-draft";
@@ -167,7 +167,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     } catch {}
     window.location.href = `/compose?id=${encodeURIComponent(minted.object_id)}${skipped > 0 ? `&skipped=${skipped}` : ""}`;
   }
-  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; omittedPins: number } | { phase: "error" }>({ phase: "idle" });
+  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; omittedPins: number; objectId: string; rotating?: boolean; rotated?: boolean } | { phase: "error" }>({ phase: "idle" });
   useEffect(() => { startBoardSync(); }, []);
   useEffect(() => { setShare({ phase: "idle" }); }, [boardId]);
   function mintBoardShare() {
@@ -177,9 +177,20 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     boardShareToken(current)
       .then((result) => {
         if (!result) throw new Error("share failed");
-        setShare({ phase: "minted", link: objectShareLink(result.readToken), copied: false, omittedPins: result.omittedPins });
+        setShare({ phase: "minted", link: objectShareLink(result.readToken), copied: false, omittedPins: result.omittedPins, objectId: result.objectId });
       })
       .catch(() => setShare({ phase: "error" }));
+  }
+  function rotateBoardShare() {
+    if (share.phase !== "minted" || share.rotating) return;
+    const objectId = share.objectId;
+    setShare({ ...share, rotating: true });
+    rotateObjectShare(objectId)
+      .then((token) => {
+        if (!token) throw new Error("rotate failed");
+        setShare((current) => current.phase === "minted" ? { ...current, link: objectShareLink(token), copied: false, rotating: false, rotated: true } : current);
+      })
+      .catch(() => setShare((current) => current.phase === "minted" ? { ...current, rotating: false } : current));
   }
   function copyBoardShareLink(link: string) {
     copyToClipboard(link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current));
@@ -188,12 +199,12 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const comparisonObjectId = boardId ? comparisonObjectIdFromSegment(boardId) : null;
   if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
   if (!boardId) return <div className="workspace-page">
-    <header className="ds-page-header"><div className="min-w-0"><h1 className="ds-page-title font-head">Boards</h1><p className="ds-page-description">Warehouse-backed player boards. Every value keeps its source close.</p></div><Button variant="primary" onClick={() => create(boardTemplates[4])}><Plus size={14} />New board</Button></header>
+    <header className="ds-page-header"><div className="min-w-0"><h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Boards</h1><p className="ds-page-description">Warehouse-backed player boards. Every value keeps its source close.</p></div><Button variant="primary" onClick={() => create(boardTemplates[4])}><Plus size={14} />New board</Button></header>
     <section aria-labelledby="board-templates-heading" className="mb-2">
-      <div className="mb-1"><h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Start with a template</h2></div>
-      <div className="mt-3 border-t border-line">{boardTemplates.map(template => <button key={template.id} type="button" onClick={() => create(template)} className="group grid w-full gap-1 border-b border-line py-4 text-left transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4">
-        <span className="min-w-0"><span className="block font-head text-ui font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span><span className="mt-1 block max-w-2xl text-meta leading-5 text-ink-2">{template.summary}</span><span className="mt-1 block text-meta tabular-nums text-ink-3">{template.seed ? `${template.seed.n} players · ${template.columns.length} metrics` : "A blank board"}</span></span>
-        <span className="flex items-center gap-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 group-hover:text-accent-ink md:justify-self-end">Use template<ArrowRight size={13} aria-hidden="true" /></span>
+      <div className="mb-1"><h2 id="board-templates-heading" className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Start with a template</h2></div>
+      <div className="mt-3 border-t border-line-soft">{boardTemplates.map(template => <button key={template.id} type="button" onClick={() => create(template)} className="group grid w-full gap-1 border-b border-line-soft px-1 py-2.5 text-left transition-colors duration-150 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4">
+        <span className="min-w-0"><span className="block text-[13.5px] font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span><span className="mt-0.5 block max-w-2xl text-[11.5px] leading-5 text-ink-2">{template.summary}</span><span className="mt-0.5 block text-[11.5px] tabular-nums text-ink-3">{template.seed ? `${template.seed.n} players · ${template.columns.length} metrics` : "A blank board"}</span></span>
+        <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink md:justify-self-end">Use template<ArrowRight size={13} aria-hidden="true" /></span>
       </button>)}</div>
     </section>
     <ComparisonBoardsIndex onOpen={onOpen} />
@@ -204,9 +215,9 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
   return <div className="workspace-page">
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><p className="text-meta text-ink-3">{boardsArePersistent() ? "Synced" : "Storage unavailable. Session only."}</p></div>
-    <header className="ds-page-header">
-      <div className="min-w-0 flex-1">
-        <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="ds-page-title font-head w-full max-w-3xl border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
+    <header className="ds-page-header max-sm:flex-col max-sm:items-start">
+      <div className="min-w-0 flex-1 max-sm:w-full">
+        <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="font-head w-full max-w-3xl border-0 bg-transparent p-0 text-[19px] font-semibold tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
         <p className="ds-page-description">{board.rows.length} players · {board.columns.length} metrics · every filled value links to evidence</p>
       </div>
       <div className="flex items-center gap-3"><span className="text-meta text-ink-3">Season</span><SegmentedControl label="Board season" options={[...new Set([board.season, "2025-26", "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
@@ -217,14 +228,16 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         {" "}compiled from this board&apos;s pins.
       </p>
     )}
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-y border-line py-3"><div className="flex flex-wrap gap-2"><AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} /><MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} /></div><div className="flex flex-wrap gap-x-1 gap-y-2">{((board.rows.length > 0 && board.columns.length > 0) || (board.pins ?? []).some(pin => !!pin.ref)) && share.phase !== "minted" && <Button size="sm" variant="quiet" loading={share.phase === "minting"} onClick={mintBoardShare}><Share2 size={13} />Share</Button>}<Button size="sm" variant="quiet" loading={busy || seeding} onClick={refresh}><RefreshCw size={13} />Refresh</Button><Button size="sm" variant="quiet" onClick={exportCsv}><Download size={13} />Export CSV</Button><Button size="sm" variant="quiet" onClick={() => void compileReport()}>Compile report</Button><Button size="sm" variant="quiet" loading={exporting} onClick={() => void exportReport(false)}>Report (.md)</Button><Button size="sm" variant="quiet" loading={exporting} onClick={() => void exportReport(true)}>Report (PDF)</Button><Button size="sm" variant="quiet" onClick={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</Button></div></div>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-3"><div className="flex flex-wrap gap-2"><AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} /><MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} /></div><div className="flex flex-wrap gap-x-1 gap-y-2">{((board.rows.length > 0 && board.columns.length > 0) || (board.pins ?? []).some(pin => !!pin.ref)) && share.phase !== "minted" && <Button size="sm" variant="quiet" loading={share.phase === "minting"} onClick={mintBoardShare}><Share2 size={13} />Share</Button>}<Button size="sm" variant="quiet" loading={busy || seeding} onClick={refresh}><RefreshCw size={13} />Refresh</Button><Button size="sm" variant="quiet" onClick={exportCsv}><Download size={13} />Export CSV</Button><Button size="sm" variant="quiet" onClick={() => void compileReport()}>Compile report</Button><Button size="sm" variant="quiet" loading={exporting} onClick={() => void exportReport(false)}>Report (.md)</Button><Button size="sm" variant="quiet" loading={exporting} onClick={() => void exportReport(true)}>Report (PDF)</Button><Button size="sm" variant="quiet" onClick={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</Button></div></div>
     {share.phase === "minted" && (
       <div className="mb-5 max-w-xl">
         <MintedLink
           link={share.link}
           copied={share.copied}
           onCopy={copyBoardShareLink}
-          note={`Share link created. Recipients see this board re-evaluated from the warehouse when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included — only artifacts pinned from a chat answer can be shared.` : ""}`}
+          onRotate={rotateBoardShare}
+          rotating={share.rotating}
+          note={`Share link created. Recipients see this board re-evaluated from the warehouse when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included — only artifacts pinned from a chat answer can be shared.` : ""}${share.rotated ? " The previous link was retired — only this link works now." : ""}`}
         />
       </div>
     )}
