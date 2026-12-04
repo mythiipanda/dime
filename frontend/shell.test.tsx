@@ -140,11 +140,15 @@ test("PromptBar has a real ellipsis, clean model labels and disabled unavailable
     await act(async () => root.render(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "nvidia:bolt", label: "Nemotron Bolt", available: true }, { id: "gemini:flash", label: "Gemini Flash", available: false }]} model="nvidia:bolt" onModelChange={() => {}} onRetry={() => {}} />));
     await act(async () => [...host.querySelectorAll("button")].find(button => (button.getAttribute("aria-label") || "").includes("choose model"))!.click());
     const rows = [...document.querySelectorAll("[role=option]")];
-    assert.equal(rows.length, 2);
-    assert.match(rows[1].textContent!, /Gemini Flash/);
-    assert.match(rows[1].textContent!, /gemini · unavailable/);
-    assert.equal(rows[1].getAttribute("aria-disabled"), "true");
+    assert.equal(rows.length, 1);
+    assert.match(rows[0].textContent!, /Nemotron Bolt/);
     assert.equal(rows[0].getAttribute("aria-disabled"), null);
+    const disclosure = [...document.querySelectorAll("button")].find(button => /Show 1 unavailable provider/.test(button.textContent || ""));
+    assert.ok(disclosure, "unavailable providers collapse behind a disclosure");
+    await act(async () => disclosure!.click());
+    const unavailableCopy = document.body.textContent || "";
+    assert.match(unavailableCopy, /Gemini Flash/);
+    assert.match(unavailableCopy, /gemini · unavailable/);
   } finally { await act(async () => root.unmount()); dom.window.close(); }
 });
 
