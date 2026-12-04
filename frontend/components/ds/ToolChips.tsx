@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { CheckCircle2, ChevronDown, CircleAlert, LoaderCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, CircleAlert, CircleMinus, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ToolState } from "@/lib/dime-stream";
 
@@ -37,15 +37,27 @@ function stripSqlPrefix(line: string): string {
   return line.replace(/^\w+[:=]\s*/, "");
 }
 
-function labelForStatus(status: ToolState["status"]): string {
+const GUARD_LABELS: Record<string, string> = {
+  repeat: "Deduped",
+  gate: "Deduped",
+  fanout: "Blocked",
+  breaker: "Skipped",
+  ceiling: "Paused",
+  ceiling_stop: "Stopped",
+  repeat_stop: "Stopped",
+};
+
+function labelForStatus(status: ToolState["status"], guard?: string): string {
   if (status === "running") return "Running";
   if (status === "ok") return "Done";
+  if (guard && GUARD_LABELS[guard]) return GUARD_LABELS[guard];
   return "Error";
 }
 
-function StatusIcon({ status }: { status: ToolState["status"] }) {
+function StatusIcon({ status, guard }: { status: ToolState["status"]; guard?: string }) {
   if (status === "running") return <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />;
   if (status === "ok") return <CheckCircle2 aria-hidden="true" className="size-3.5" />;
+  if (guard) return <CircleMinus aria-hidden="true" className="size-3.5" />;
   return <CircleAlert aria-hidden="true" className="size-3.5" />;
 }
 
@@ -58,7 +70,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
   }, [busy]);
   if (!busy && tools.length === 0) return null;
   const running = tools.filter(tool => tool.status === "running").length;
-  const errors = tools.filter(tool => tool.status === "fail").length;
+  const errors = tools.filter(tool => tool.status === "fail" && !tool.guard).length;
   const active = tools.find(tool => tool.status === "running");
   const activeArgs = active?.args?.length ? `, ${active.args[0]}` : "";
   const summary = active
@@ -98,8 +110,8 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
                 </li>
               ))}
               {tools.map(tool => (
-                <li key={tool.key} className="tool-chip-row" data-status={tool.status}>
-                  <span className="tool-chip-icon"><StatusIcon status={tool.status} /></span>
+                <li key={tool.key} className="tool-chip-row" data-status={tool.status === "fail" && tool.guard ? "guard" : tool.status}>
+                  <span className="tool-chip-icon"><StatusIcon status={tool.status} guard={tool.guard} /></span>
                   <span className="tool-chip-copy">
                     <span className="tool-chip-name">{tool.label ?? tool.name}</span>
                     {(tool.args?.length || tool.rows != null || tool.ms != null || tool.error) && <span className="tool-chip-args">{[...(tool.args ?? []).filter(line => !isCodeLine(tool.name, line)), tool.rows != null ? `${tool.rows} ${tool.rows === 1 ? "row" : "rows"}` : null, tool.ms != null ? `${tool.ms} ms` : null, tool.error].filter(Boolean).join(" · ")}</span>}
@@ -107,7 +119,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
                       <code key={`${tool.key}-sql-${sqlIndex}`} className="tool-chip-sql">{stripSqlPrefix(line)}</code>
                     ))}
                   </span>
-                  <span className="tool-chip-status">{labelForStatus(tool.status)}</span>
+                  <span className="tool-chip-status">{labelForStatus(tool.status, tool.guard)}</span>
                 </li>
               ))}
             </ol>

@@ -149,6 +149,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .tool-chip-row[data-status=running] .tool-chip-icon { color: var(--accent-ink); }
 .tool-chip-row[data-status=ok] .tool-chip-icon { color: var(--green); }
 .tool-chip-row[data-status=fail] .tool-chip-icon, .tool-chip-row[data-status=fail] .tool-chip-status { color: var(--red); }
+.tool-chip-row[data-status=guard] .tool-chip-icon, .tool-chip-row[data-status=guard] .tool-chip-status { color: var(--ink-3); }
 .tool-chip-icon { display: inline-flex; width: 18px; flex-shrink: 0; justify-content: center; color: var(--ink-3); }
 .tool-chip-copy { min-width: 0; flex: 1; }
 .tool-chip-name { display: block; overflow: hidden; color: var(--ink); font-size: var(--type-meta); font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }

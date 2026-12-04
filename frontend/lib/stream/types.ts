@@ -23,6 +23,7 @@ export interface ToolActivityEvent {
   ms?: number;
   args?: string[];
   error?: string;
+  guard?: string;
 }
 
 export type ProvenanceOrigin =
@@ -355,6 +356,7 @@ export interface ToolState {
   ms?: number;
   args?: string[];
   error?: string;
+  guard?: string;
 }
 
 export interface StreamFailure {

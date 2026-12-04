@@ -16,6 +16,15 @@ function DoneMark() {
   );
 }
 
+function GuardMark() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12h8" />
+    </svg>
+  );
+}
+
 function ErrorMark() {
   return (
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--red)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
@@ -78,14 +87,14 @@ export function EvidenceTrace({ busy, thinking, tools }: {
               const meta = toolMeta(tool);
               return (
                 <div key={tool.key} className="flex min-h-7 w-full items-center gap-2 rounded-[6px] px-1.5 py-0.5">
-                  {tool.status === "running" ? <RunningMark /> : tool.status === "fail" ? <ErrorMark /> : <DoneMark />}
+                  {tool.status === "running" ? <RunningMark /> : tool.status === "fail" ? (tool.guard ? <GuardMark /> : <ErrorMark />) : <DoneMark />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-ui font-bold text-ink">{tool.label}</span>
                     {tool.args?.length ? <span className="block truncate text-meta leading-tight text-ink-3">{tool.args.join(" · ")}</span> : null}
                   </span>
                   {meta && <span className="shrink-0 text-meta tabular-nums text-ink-3">{meta}</span>}
                   {tool.status === "fail" && tool.error && (
-                    <span className="min-w-0 truncate text-meta text-red">{tool.error}</span>
+                    <span className={tool.guard ? "min-w-0 truncate text-meta text-ink-3" : "min-w-0 truncate text-meta text-red"}>{tool.error}</span>
                   )}
                 </div>
               );

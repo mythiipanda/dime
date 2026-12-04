@@ -78,6 +78,7 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
         rows: asNumber(d.rows),
         ms: asNumber(d.ms),
         error: status === "fail" ? asString(d.error) || "Tool failed" : undefined,
+        guard: asString(d.guard) || undefined,
       },
     ];
   },
@@ -235,6 +236,7 @@ export class DimeStream {
         ms: event.ms ?? next[idx].ms,
         args: event.args ?? next[idx].args,
         error: event.error ?? next[idx].error,
+        guard: event.guard ?? next[idx].guard,
       };
       this.snap.tools = next;
       return;
@@ -251,6 +253,7 @@ export class DimeStream {
         ms: event.ms,
         args: event.args,
         error: event.error,
+        guard: event.guard,
       },
     ].slice(-MAX_TOOLS);
   }
