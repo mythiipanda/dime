@@ -43,7 +43,7 @@ An empty result is never evidence of absence by itself. When a query returns zer
 | Table | Can answer | Cannot answer |
 |---|---|---|
 | `silver_draft_boards` | Stored board orders (ESPN, etc.) with measurements per prospect; `_season` is the draft class year ('2027'), not a YYYY-YY season label. | "Consensus" beyond the boards actually ingested. |
-| `silver_prospect_stats` | Recent-class counting stats (PTS/REB/AST/TS/USG); `_season` is the class year ('2027'), not a YYYY-YY season label. | Full historical college data; defense/film traits. |
+| `silver_prospect_stats` | Recent-class counting stats; `_season` is the class year ('2027'), not a YYYY-YY season label. The table's ENTIRE column set is PLAYER_NAME, TEAM, GP, PTS, REB, AST, TS_PCT, USG — there are no fg_pct/three_p_pct/ft_pct/min/stl/blk columns and no school or draft_class aliases: write the query against exactly these uppercase names on the first attempt. | Full historical college data; defense/film traits. |
 | `silver_combine` | ~72-column anthropometrics, one row per measured prospect per `_season` — which here is the combine class year ('2025'), not a YYYY-YY season label. Key columns: PLAYER_NAME, POSITION, HEIGHT_WO_SHOES, HEIGHT_W_SHOES, WINGSPAN, STANDING_REACH, BODY_FAT_PCT, HAND_LENGTH, HAND_WIDTH. | Shooting drills context; position-group percentiles need computing in SQL. |
 | `silver_future_picks` | Traded picks: owner, protection, conditional status, summary text. | Pick odds before standings resolve; swap-conveyance needs scenario logic. |
 | `silver_draft_value_curve` | Expected value by slot for trade math. | Class-depth adjustment — pair with `silver_hist_draft` outcomes. |

@@ -16,7 +16,7 @@ Use this playbook for big boards, prospect comps, draft-capital valuation, pick-
 | `get_prospect` / `get_combine` | One prospect's profile or anthropometric combine numbers. | Wingspan-to-height and no-shoe height vs position norms. |
 | `get_draft_capital` / `get_trade_value` | A team's pick inventory or pick equity within a player trade. | Pick-plus-player trade-value questions. |
 | `silver_draft_value_curve` (via `sql_exec`) | Expected value by pick slot from committed data: `SLOT`, `VALUE_INDEX` (plus `MEDIAN_CAREER_WAR`, `HIT_RATE`). | Weighting pick trades: value(pick_n) - value(pick_m) from the curve, not vibes. |
-| `silver_prospect_stats` | College counting lines (GP, PTS, REB, AST, TS_PCT, USG). | Stats-based prospect reads; thin coverage — verify a player exists before ranking him. |
+| `silver_prospect_stats` | College counting lines (GP, PTS, REB, AST, TS_PCT, USG). Its `_season` is the DRAFT CLASS YEAR as a bare 4-digit string ('2026' = the 2026 draft class), never the NBA 'YYYY-YY' format the rest of the warehouse uses — filtering `_season = '2025-26'` returns zero rows. | Stats-based prospect reads; thin coverage — verify a player exists before ranking him. |
 | `silver_hist_draft` | Historical draft rows (pick, player, team). | Comp-by-draft-position claims. |
 | `silver_combine` | Combine anthropometrics and spot-shooting table (~72 cols: heights with/without shoes, wingspan, hand size, shooting drills). | Positional measurement comps; note TEMP_PLAYER_ID vs PLAYER_ID joins. |
 | `silver_future_picks` | Every traded future pick: owner, protection, conditional, summary. | Pick-swap and protection-resolution questions (§3). |
