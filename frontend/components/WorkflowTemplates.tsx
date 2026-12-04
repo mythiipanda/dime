@@ -125,7 +125,7 @@ export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
 
   return <section aria-labelledby="saved-workflow-templates" className="mb-8">
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-      <h2 id="saved-workflow-templates" className="text-ui font-bold text-ink">Saved templates</h2>
+      <h2 id="saved-workflow-templates" className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Saved templates</h2>
       {state.phase === "ready" && state.templates.length > 0 ? <span className="text-meta text-ink-3">{state.templates.length} {state.templates.length === 1 ? "template" : "templates"}</span> : null}
     </div>
     {state.phase === "loading" ? <p role="status" className="text-ui text-ink-2">Loading saved templates…</p> : null}
@@ -136,8 +136,8 @@ export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
         const busy = busyId === template.object_id;
         const isRenaming = renaming?.object_id === template.object_id;
         const isConfirming = confirming === template.object_id;
-        return <li key={template.object_id} className="rounded-xl bg-surface p-5 shadow-hairline">
-          <h3 className="text-ui font-bold text-ink">{template.title}</h3>
+        return <li key={template.object_id} className="rounded-[9px] border border-line-soft bg-surface p-4">
+          <h3 className="text-[13.5px] font-medium text-ink">{template.title}</h3>
           {isRenaming ? <form className="mt-4 grid gap-3" onSubmit={saveRename}>
             <label className="grid gap-2 text-meta font-bold text-ink" htmlFor={`rename-template-${template.object_id}`}>Template name</label>
             <TextField id={`rename-template-${template.object_id}`} value={renameValue} maxLength={160} onChange={event => setRenameValue(event.target.value)} autoFocus />

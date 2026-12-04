@@ -173,7 +173,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .tools-view { display: flex; flex-direction: column; height: 100%; }
 .tools-view > * { flex: 1; min-height: 0; min-width: 0; width: 100%; }
 .workflow-page { max-width: 1020px; margin: 0 auto; padding: 48px 40px 64px; }
-.workflow-card { text-align: left; display: flex; flex-direction: column; min-height: 164px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-hairline); }
+.workflow-card { text-align: left; display: flex; flex-direction: column; min-height: 164px; padding: 12px 14px; border-radius: 9px; border: 1px solid var(--line-soft); background: var(--surface); transition: border-color 150ms ease; } .workflow-card:hover { border-color: var(--line-strong); }
 .workflow-field { display: grid; gap: 8px; font-size: var(--type-meta); color: var(--ink); }
 .workflow-field option { background: var(--surface); }
 
