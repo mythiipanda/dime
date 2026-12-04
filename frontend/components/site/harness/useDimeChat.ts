@@ -27,7 +27,7 @@ const VIEW_LABELS: { id: "chat" | ViewKey; label: string }[] = [
   { id: "warehouse", label: "Warehouse" },
 ];
 
-export function useDimeChat(options?: { thread: string; replay?: string | null; skipHistory?: boolean; onRunDone?: (question: string) => void; onSubmit?: () => void }) {
+export function useDimeChat(options?: { thread: string; replay?: string | null; skipHistory?: boolean; onRunDone?: (question: string) => void; onSubmit?: (question: string) => void }) {
   const [tabs, setTabs] = useState<Tab[]>([{ id: REFERENCE_TAB, label: "New analysis" }]);
   const [activeTab, setActiveTab] = useState(REFERENCE_TAB);
   const [messagesByTab, setMessagesByTab] = useState<Record<string, ChatMsg[]>>({});
@@ -175,7 +175,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
       }
       return;
     }
-    options?.onSubmit?.();
+    options?.onSubmit?.(q);
     const tabId = thread ?? activeTab;
     const turnText = context ? serializeViewContext(context, q) : q;
     setFollowing(true);
