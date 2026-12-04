@@ -340,7 +340,7 @@ export async function postChatStream(
       } else if (cause === "ceiling") {
         handlers.onError("This run is taking longer than the live window, but it continues on the server - reload this thread in a few minutes to see the completed answer.");
       } else if ((e as Error)?.name !== "AbortError") {
-        handlers.onError("Connection to the backend dropped. Try again.");
+        handlers.onError("The live connection dropped before the run completed.");
       }
       return;
     }
@@ -369,7 +369,7 @@ export async function postChatStream(
   }
   if (!terminal) {
     handlers.onError(
-      "Connection to the backend ended before the run completed. Try again.",
+      "The live connection ended before the run completed.",
     );
     return;
   }

@@ -60,6 +60,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const liveQuestion = useRef("");
   const abortRef = useRef<AbortController | null>(null);
 
+  const [historyRefresh, setHistoryRefresh] = useState(0);
+  const historyLoaded = useRef<string | null>(null);
   useEffect(() => {
     if (!thread) return;
     if (options?.skipHistory) {
@@ -68,7 +70,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
       return;
     }
     let cancelled = false;
-    setHistoryLoading(true);
+    if (historyLoaded.current !== thread) setHistoryLoading(true);
     setHistoryError(null);
     const applyRuns = (runs: { question: string; snapshot: import("@/lib/dime-stream").StreamSnapshot; inFlight?: boolean }[]) =>
       setMessagesByTab(current => ({ ...current, [thread]: runs.flatMap(({ question, snapshot, inFlight }): ChatMsg[] => [
@@ -82,9 +84,9 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
       if (stillRunning) poll = setTimeout(() => { void load(); }, 15000);
     });
     void load().catch(() => { if (!cancelled) setHistoryError("Could not load this conversation."); })
-      .finally(() => { if (!cancelled) setHistoryLoading(false); });
+      .finally(() => { if (!cancelled) { historyLoaded.current = thread; setHistoryLoading(false); } });
     return () => { cancelled = true; if (poll) clearTimeout(poll); };
-  }, [thread, options?.skipHistory]);
+  }, [thread, options?.skipHistory, historyRefresh]);
 
   const addTab = () => {
     const id = `t${Date.now()}`;
@@ -152,8 +154,11 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           if (liveId.current !== id) return;
           setLive((cur) => (cur && cur.id === id ? null : cur));
           snap.durationMs = Date.now() - startedAt;
-          appendMessage(tabId, assistantMessageFromSnapshot(snap, message, snap.halted === true));
+          const recoverable = snap.failed?.kind === "interrupted" && thread && !options?.replay;
+          const msg = assistantMessageFromSnapshot(snap, message, snap.halted === true);
+          appendMessage(tabId, recoverable ? { ...msg, failure: null, inFlight: true } : msg);
           if (thread && !options?.replay) { cacheChatRun(thread, turnText, snap); options?.onRunDone?.(q); }
+          if (recoverable) setHistoryRefresh(value => value + 1);
         },
       },
       { signal: ctrl.signal, model, thread, replay: options?.replay, turn: messages.filter(m => m.role === "assistant").length, ...(context ? { context } : {}) },
