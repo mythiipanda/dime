@@ -3278,6 +3278,11 @@ def main(argv: list[str] | None = None) -> int:
         if si["padded"]:
             print(f"  shot game-id normalization: {si['padded']} zero-padded to canonical, "
                   f"{si['unpadded_remaining']} remaining")
+        from normalize_scoreboard_season_tags import normalize as normalize_sb_seasons
+        sb = normalize_sb_seasons(str(warehouse))
+        if sb["retagged"]:
+            print(f"  scoreboard season-tag normalization: {sb['retagged']} retagged from game_id, "
+                  f"{sb['mismatch_remaining']} remaining")
         from normalize_schedule_team_vocab import normalize as normalize_sched_vocab
         sv = normalize_sched_vocab(str(warehouse))
         if sv["remapped"] or sv["twins_dropped"]:
