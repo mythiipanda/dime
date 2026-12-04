@@ -458,7 +458,7 @@ def get_team_four_factors(team: str = "", season: str | None = None) -> dict[str
             "meta": meta}
 
 
-_HUSTLE_COHORT_LIMIT = 1000
+_HUSTLE_COHORT_LIMIT = 2500
 _HUSTLE_OUTPUT_CAP = 25
 
 
@@ -467,16 +467,33 @@ def get_hustle(scope: str = "player", season: str | None = None) -> dict[str, An
     pkg = _pkg()
     season = pkg.resolve_season(season)
     scope = clamp_scope(scope)
+    table = f"silver_hustle_{scope}"
     rows, meta = pkg._warehouse_or_live(
-        f"silver_hustle_{scope}", "_season = ?",
+        table, "_season = ?",
         [season], lambda: pkg.nba_stats.hustle(scope, season), season,
         limit=_HUSTLE_COHORT_LIMIT,
     )
     if not rows:
-        return {"tool": "get_hustle", "ok": False,
+        return {"tool": "get_hustle", "ok": False, "rows": [], "meta": meta,
                 "error": meta.get("error") or "empty upstream response"}
+    try:
+        cohort_rows = int(meta.get("rows"))
+    except (TypeError, ValueError):
+        cohort_rows = len(rows)
+    cohort_rows = max(cohort_rows, len(rows))
+    if cohort_rows > len(rows):
+        error_meta = dict(meta)
+        error_meta["retrieval_limit"] = _HUSTLE_COHORT_LIMIT
+        error_meta["retrieval_truncated"] = True
+        return {"tool": "get_hustle", "ok": False, "rows": [],
+                "meta": error_meta,
+                "error": (f"{table} has {cohort_rows} rows for {season}, "
+                          f"above the supported {_HUSTLE_COHORT_LIMIT}-row "
+                          "retrieval bound; refusing to display a partial "
+                          f"unordered cohort. Query {table} via sql_exec "
+                          "instead.")}
     rows_out, meta = pkg.apply_row_cap(
-        rows, _HUSTLE_OUTPUT_CAP, meta, table_hint=f"silver_hustle_{scope}")
+        rows, _HUSTLE_OUTPUT_CAP, meta, table_hint=table)
     return {"tool": "get_hustle", "ok": True, "rows": rows_out, "meta": meta}
 
 
