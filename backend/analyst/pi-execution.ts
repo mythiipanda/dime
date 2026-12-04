@@ -10,7 +10,7 @@ import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
-import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
@@ -1605,6 +1605,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let lastRejectedSubmission: AnswerSubmission | undefined;
             let answerEmitted = false;
             let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
+            let compiledNotebookDelivered = false;
+            const deliverableCoveredByCompile = (clause: string): boolean => {
+                if (/\bnotebook\b|\brerun\b|\breproducib/i.test(clause) && compiledNotebookDelivered)
+                    return true;
+                if (/\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause) && compiledReportLink)
+                    return true;
+                return false;
+            };
             const withCompiledLink = <S extends AnswerSubmission>(submission: S): S => {
                 const out = stripMachineryNarration(submission).submission;
                 if (!compiledReportLink)
@@ -1802,8 +1810,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     return `${claim.raw} — this figure is stated in the prose but appears in no artifact payload; copy it into an artifact row (stated near: "${short}")`;
                                 })
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-                            const uncoveredAsks = audit.uncovered_asks
-                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const deliverableClauseRe = /\bnotebook\b|\brerun\b|\breproducib|\bwrite.?up\b|\bmemo\b|\bbriefing\b|\ba\s+(?:\w+\s+)?report\b|\bdeliverable\b/i;
+                            const undeliveredCompileAsks = askClauses(start.q ?? "")
+                                .filter(clause => deliverableClauseRe.test(clause))
+                                .filter(clause => !deliverableCoveredByCompile(clause))
+                                .filter(clause => !audit.uncovered_asks.includes(clause));
+                            const uncoveredAsks = [...audit.uncovered_asks, ...undeliveredCompileAsks]
+                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted))
+                                .filter(flag => !deliverableCoveredByCompile(flag));
                             const noArtifacts = audit.no_artifacts_on_artifact_ask
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const proseTables = (audit.prose_table_without_artifact ?? [])
@@ -1841,8 +1855,16 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             const gaps: Record<string, unknown> = {};
                             if (missingArtifacts.length > 0)
                                 gaps.missing_in_artifacts = missingArtifacts;
-                            if (uncoveredAsks.length > 0)
+                            if (uncoveredAsks.length > 0) {
                                 gaps.uncovered_asks = uncoveredAsks;
+                                const deliverableHints: string[] = [];
+                                if (uncoveredAsks.some(clause => /\bnotebook\b|\brerun\b|\breproducib/i.test(clause)))
+                                    deliverableHints.push("a notebook ask is only covered by actually calling compile_notebook — sql cells must reuse the exact queries that produced the evidence this run, markdown cells carry the narrative; prose that merely describes a notebook never delivers one");
+                                if (uncoveredAsks.some(clause => /\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause)))
+                                    deliverableHints.push("a report or writeup ask is only covered by actually calling compile_report alongside submit_answer — prose describing a report never delivers one");
+                                if (deliverableHints.length > 0)
+                                    gaps.deliverable_tools = deliverableHints;
+                            }
                             if (noArtifacts.length > 0)
                                 gaps.no_artifacts_on_artifact_ask = noArtifacts;
                             if (proseTables.length > 0)
@@ -1928,6 +1950,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 () => [...(start.sources ?? []), ...connected.results.values()],
                                 start.q,
                                 (compiled) => {
+                                    compiledNotebookDelivered = true;
                                     emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
                                 }
                             ), tracker)] : []),

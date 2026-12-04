@@ -752,7 +752,7 @@ function collectEvidenceText(sources: readonly SourceRecord[]): string {
     return parts.join(" ").toLowerCase();
 }
 
-function askClauses(question: string): string[] {
+export function askClauses(question: string): string[] {
     return question
         .split(/[?;!\n]+|(?<=\.)\s+(?=[A-Z])/)
         .map(clause => clause.trim())
