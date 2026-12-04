@@ -309,7 +309,10 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
           <div className="composer-dock">{composer}<p className="mt-2 text-center text-meta text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
         </div>
         {hoistLarge && <aside className="artifact-rail" aria-label="Artifacts">
-          <div className="flex justify-end"><button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={() => setRailDismissedAt(railArtifacts.length)}><X size={14} aria-hidden="true" /></button></div>
+          <div className="rail-head">
+            <span className="rail-title">Artifacts</span>
+            <span className="flex items-center gap-1"><span className="rail-count">{railArtifacts.length > 0 ? railArtifacts.length : ""}</span><button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={() => setRailDismissedAt(railArtifacts.length)}><X size={14} aria-hidden="true" /></button></span>
+          </div>
           {chat.messages.map((message, index) => message.role === "assistant" && message.artifacts.some(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind)) ? (
             <StreamArtifacts key={index} artifacts={message.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
           ) : null)}
