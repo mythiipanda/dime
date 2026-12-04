@@ -16,11 +16,15 @@ const turnSchema = Type.Object({
     reasoning: Type.Optional(Type.String({ minLength: 1, maxLength: MAX_TURN_CHARS, pattern: "\\S" }))
 });
 const referenceSchema = Type.Object({ sequence: Type.Integer(), turn: Type.String(), run_id: Type.Union([Type.String(), Type.Null()]), turn_id: Type.Union([Type.String(), Type.Null()]) });
+const storedSubmissionSchema = Type.Object({
+    ...submitAnswerSchema.properties,
+    host_notes: Type.Optional(Type.Array(Type.String()))
+}, { additionalProperties: false });
 const artifactSchema = Type.Object({
     run_id: Type.String(),
     sources: Type.Array(sourceRecordSchema),
     source_refs: Type.Optional(Type.Array(Type.String())),
-    submission: Type.Optional(submitAnswerSchema)
+    submission: Type.Optional(storedSubmissionSchema)
 });
 export type Turn = Static<typeof turnSchema>;
 export type Identity = {
