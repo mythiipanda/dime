@@ -171,3 +171,21 @@ export async function forkObject(input: { read_token?: string; object_id?: strin
 export function shareLink(readToken: string): string {
   return `${window.location.origin}/s/${readToken}`;
 }
+
+export async function rotateObjectShare(objectId: string): Promise<string | null> {
+  const token = ownerTokenFor(objectId);
+  if (!token) return null;
+  try {
+    const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}/rotate-share`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dime-owner": getClientId(), "x-owner-token": token },
+      body: "{}",
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || typeof body?.read_token !== "string") return null;
+    retainReadToken(objectId, body.read_token);
+    return body.read_token;
+  } catch {
+    return null;
+  }
+}
