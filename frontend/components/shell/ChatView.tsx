@@ -9,7 +9,7 @@ import { CitationChip } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { StreamingText } from "../ds/StreamingText";
 import { AnswerVerification, OmittedNote, StoppedNote } from "../site/harness/AnswerView";
-import { StreamArtifacts } from "../site/harness/ArtifactsView";
+import { StreamArtifacts, ArtifactShimmer } from "../site/harness/ArtifactsView";
 import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
@@ -97,9 +97,9 @@ export function PiAnswer({ text, carry, prefix, animating = false }: { text: str
   const sources = new Map((carry?.sources ?? []).map(source => [source.ref, source]));
   if (!text && !carry?.submission?.blocks.length) return null;
   const drawer = <SourcesDrawer sources={carry?.sources ?? []} />;
-  if (!carry?.submission?.blocks.length) return <><AnswerMarkdown animating={animating}>{text}</AnswerMarkdown>{drawer}</>;
+  if (!carry?.submission?.blocks.length) return <><AnswerMarkdown animating={animating} className="answer-verdict">{text}</AnswerMarkdown>{drawer}</>;
   return <>{carry.submission.blocks.map((block, index) => <div key={index} className="my-3">
-    <AnswerMarkdown animating={animating}>{block.text}</AnswerMarkdown>
+    <AnswerMarkdown animating={animating} className={index === 0 ? "answer-verdict" : undefined}>{block.text}</AnswerMarkdown>
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
       return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
@@ -145,8 +145,23 @@ function CopyAnswerButton({ text }: { text: string }) {
   );
 }
 
+function formatTurnMeta(durationMs?: number, tools?: number, artifacts?: number): string | null {
+  const segments: string[] = [];
+  if (durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0) {
+    const totalSeconds = Math.round(durationMs / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    segments.push(minutes > 0 ? `${minutes} min ${seconds} s` : `${seconds} s`);
+  }
+  if (tools) segments.push(`${tools} tool call${tools === 1 ? "" : "s"}`);
+  if (artifacts) segments.push(`${artifacts} artifact${artifacts === 1 ? "" : "s"}`);
+  return segments.length ? segments.join(" · ") : null;
+}
+
 export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean }) {
+  const turnMeta = formatTurnMeta(message.durationMs, message.tools?.length, message.artifacts.length);
   return <article className="assistant-turn">
+    {turnMeta && <div className="turn-meta">{turnMeta}</div>}
     <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
     {message.failure && <FailureNotice failure={message.failure} partial={!!(message.text.trim() || message.artifacts.length)} onRetry={onRetry} />}
     <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
@@ -231,7 +246,8 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
   const railArtifacts = streamArtifacts.filter(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind));
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const railDismissed = railDismissedAt >= railArtifacts.length && railArtifacts.length > 0;
-  const hoistLarge = wide && railArtifacts.length > 0 && !railDismissed;
+  const liveWorking = !!chat.live && !chat.live.done;
+  const hoistLarge = wide && (railArtifacts.length > 0 || liveWorking) && !railDismissed;
   useEffect(() => {
     if (!hoistLarge) return;
     const close = (event: KeyboardEvent) => {
@@ -308,11 +324,15 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
           <div className="composer-dock">{composer}<p className="mt-2 text-center text-meta text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
         </div>
         {hoistLarge && <aside className="artifact-rail" aria-label="Artifacts">
-          <div className="flex justify-end"><button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={() => setRailDismissedAt(railArtifacts.length)}><X size={14} aria-hidden="true" /></button></div>
+          <div className="rail-head">
+            <span className="rail-title">Artifacts</span>
+            <span className="flex items-center gap-1"><span className="rail-count">{railArtifacts.length > 0 ? railArtifacts.length : ""}</span><button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={() => setRailDismissedAt(railArtifacts.length)}><X size={14} aria-hidden="true" /></button></span>
+          </div>
           {chat.messages.map((message, index) => message.role === "assistant" && message.artifacts.some(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind)) ? (
             <StreamArtifacts key={index} artifacts={message.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
           ) : null)}
           {chat.live && <StreamArtifacts artifacts={chat.live.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} shareContext={chat.live.carry?.runId ? { run_id: chat.live.carry.runId, thread } : undefined} />}
+          {liveWorking && <div className="mt-4"><ArtifactShimmer /></div>}
         </aside>}
       </div>
     </>}
