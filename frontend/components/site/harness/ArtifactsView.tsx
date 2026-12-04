@@ -19,6 +19,7 @@ import ArtifactTable from "@/components/dime/ArtifactTable";
 import ArtifactMemo from "@/components/dime/ArtifactMemo";
 import ArtifactPlayerCard from "@/components/dime/ArtifactPlayerCard";
 import { ReportLinkCard } from "@/components/dime/ReportLinkCard";
+import { NotebookLinkCard } from "@/components/dime/NotebookLinkCard";
 import ArtifactTeamCard from "@/components/dime/ArtifactTeamCard";
 import OpenInViewButton from "@/components/dime/OpenInViewButton";
 import { WorkbenchOpenButton } from "@/components/dime/WorkbenchOpenButton";
@@ -408,7 +409,9 @@ export function StreamArtifacts({ artifacts, shareContext, excludeKinds, include
       {visible.map(({ artifact, index }) => (
         artifact.kind === "report_link"
           ? <ReportLinkCard key={index} artifact={artifact} />
-          : <ShareableArtifact
+          : artifact.kind === "notebook_link"
+            ? <NotebookLinkCard key={index} artifact={artifact} />
+            : <ShareableArtifact
               key={index}
               artifact={artifact}
               shareContext={shareContext ? { ...shareContext, index } : undefined}

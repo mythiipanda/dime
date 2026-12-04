@@ -19,6 +19,7 @@ export type {
   ProvenanceEvidence,
   ProvenanceOrigin,
   ReportLinkArtifactPayload,
+  NotebookLinkArtifactPayload,
   PlayerCardArtifactPayload,
   PlayerCardSectionPayload,
   TeamCardArtifactPayload,
