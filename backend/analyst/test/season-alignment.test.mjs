@@ -112,3 +112,60 @@ test("a current-season query filter anywhere clears the flag", () => {
     const flags = auditSeasonAlignment("What is Miami's payroll this season?", [rowless], "select * from silver_player_season where _season = '2026-27' limit 5");
     assert.equal(flags.length, 0);
 });
+
+function ppgRecord(season, pts) {
+    return {
+        ref: "r1", callId: "c1", tool: "sql_exec", args: {},
+        response: { content: [], structuredContent: { result: { rows: [{ PLAYER: "X", _season: season, PPG: pts }] } }, isError: false }
+    };
+}
+
+test("claim-level: figure matching only wrong-season rows fires even when other current rows exist in the run", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "X leads the league at 33.5 points per game.", anchors: [] }], artifacts: [] },
+        [ppgRecord("2025-26", 33.5), ppgRecord("2026-27", 35.8)],
+        "Who leads the league in scoring?"
+    );
+    assert.equal(audit.season_misalignments.length >= 1, true, "masking hole closed");
+    assert.match(audit.season_misalignments.join(" "), /33\.5/);
+});
+
+test("claim-level: figure matching a current-season row stays silent", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "X leads the league at 35.8 points per game.", anchors: [] }], artifacts: [] },
+        [ppgRecord("2026-27", 35.8)],
+        "Who leads the league in scoring?"
+    );
+    assert.equal(audit.season_misalignments.length, 0);
+});
+
+test("claim-level: figure in a seasonless row never fires — unknown never rejects", () => {
+    const rowless = {
+        ref: "r1", callId: "c1", tool: "sql_exec", args: {},
+        response: { content: [], structuredContent: { result: { rows: [{ PLAYER: "X", PPG: 33.5 }] } }, isError: false }
+    };
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "X leads at 33.5 per game.", anchors: [] }], artifacts: [] },
+        [rowless],
+        "Who leads the league in scoring?"
+    );
+    assert.equal(audit.season_misalignments.length, 0);
+});
+
+test("claim-level: historically framed comparison figures are not flagged", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "X averages 35.8, up from 33.5 last season.", anchors: [] }], artifacts: [] },
+        [ppgRecord("2025-26", 33.5), ppgRecord("2026-27", 35.8)],
+        "Who leads the league in scoring this season?"
+    );
+    assert.equal(audit.season_misalignments.filter(flag => flag.includes("33.5")).length, 0, "last-season-framed figure is honest historical context");
+});
+
+test("claim-level: deep-history matches on seasonless asks stay silent", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "Kareem averaged 31.7 points.", anchors: [] }], artifacts: [] },
+        [ppgRecord("1971-72", 31.7)],
+        "How does Wembanyama compare to rookie Kareem?"
+    );
+    assert.equal(audit.season_misalignments.length, 0);
+});

@@ -1087,6 +1087,95 @@ export function auditSeasonAlignment(question: string | undefined, sources: read
     return [`${parts.join(" and ")} but the ask is about the current season (${CURRENT_SEASON}) — the rows are faithful copies of the WRONG season's data; re-query the current-season source (silver_player_season or the named tools, never the hist tables for this-season reads) or, if the evidence is genuinely right, state the season scope explicitly in prose`];
 }
 
+function collectEvidenceRows(value: unknown, out: Record<string, unknown>[], depth = 0): void {
+    if (depth > 6 || value === null || value === undefined || out.length > 1500)
+        return;
+    if (Array.isArray(value)) {
+        for (const item of value.slice(0, 400)) {
+            if (item && typeof item === "object" && !Array.isArray(item))
+                out.push(item as Record<string, unknown>);
+            else
+                collectEvidenceRows(item, out, depth + 1);
+        }
+        return;
+    }
+    if (typeof value === "object")
+        for (const item of Object.values(value as Record<string, unknown>))
+            if (typeof item === "object" && item !== null)
+                collectEvidenceRows(item, out, depth + 1);
+}
+
+export function auditClaimSeasonAlignment(question: string | undefined, claims: readonly NumericClaim[], sources: readonly SourceRecord[]): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const rows: { seasons: string[]; values: number[] }[] = [];
+    for (const record of sources) {
+        if (record.tool === "web_search" || record.tool === "web_fetch")
+            continue;
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            const rawRows: Record<string, unknown>[] = [];
+            collectEvidenceRows(result.structuredContent.result, rawRows);
+            for (const row of rawRows) {
+                if (Object.keys(row).length < 2)
+                    continue;
+                const seasons: string[] = [];
+                const values: number[] = [];
+                for (const [key, item] of Object.entries(row)) {
+                    if (SEASON_KEY_RE.test(key)) {
+                        const season = normalizeSeasonValue(item);
+                        if (season)
+                            seasons.push(season);
+                    }
+                    else if (typeof item === "number" && Number.isFinite(item))
+                        values.push(item);
+                }
+                if (values.length > 0)
+                    rows.push({ seasons, values });
+                if (rows.length > 1500)
+                    break;
+            }
+        }
+        catch {
+        }
+        if (rows.length > 1500)
+            break;
+    }
+    if (rows.length === 0)
+        return [];
+    const scopeExplicit = CURRENT_SEASON_REF_RE.test(question);
+    const floor = parseInt(CURRENT_SEASON.slice(0, 4), 10) - 1;
+    const nearScope = (season: string) => parseInt(season.slice(0, 4), 10) >= floor;
+    const flagged = new Map<string, string>();
+    for (const claim of claims) {
+        if (NONCURRENT_SCOPE_RE.test(claim.context))
+            continue;
+        if (!/%|\$/.test(claim.raw) && claim.values.every(value => Number.isInteger(value) && Math.abs(value) < 100))
+            continue;
+        for (const value of claim.values) {
+            if (!Number.isFinite(value) || value === 0)
+                continue;
+            const matching = rows.filter(row => row.values.some(other => numbersCloseScaled(value, other)));
+            if (matching.length === 0)
+                continue;
+            if (matching.some(row => row.seasons.length === 0 || row.seasons.includes(CURRENT_SEASON)))
+                continue;
+            const seasons = [...new Set(matching.flatMap(row => row.seasons))];
+            const relevant = scopeExplicit ? seasons : seasons.filter(nearScope);
+            if (relevant.length === 0)
+                continue;
+            if (!flagged.has(claim.raw))
+                flagged.set(claim.raw, relevant.sort().slice(0, 3).join(", "));
+        }
+        if (flagged.size >= 4)
+            break;
+    }
+    return [...flagged.entries()].map(([raw, seasons]) =>
+        `figure ${raw} matches only non-current-season evidence rows (${seasons}) but the ask is current-season — the figure is faithful to the WRONG season's rows; re-query the current-season source or state the season scope explicitly in prose (near "${raw.slice(0, 60)}")`);
+}
+
 export function auditAnswerNumbers(
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     sources: readonly SourceRecord[],
@@ -1230,7 +1319,8 @@ export function auditAnswerNumbers(
         const kinds = new Set(((input.artifacts ?? []) as Record<string, unknown>[]).map(artifact => String(artifact.kind ?? "").toLowerCase()));
         return kinds.has("table") ? [] : ["table"];
     })();
-    const season_misalignments = auditSeasonAlignment(question, numericEvidenceSources, extraEvidenceText);
+    const season_misalignments = auditSeasonAlignment(question, numericEvidenceSources, extraEvidenceText)
+        .concat(auditClaimSeasonAlignment(question, claims, numericEvidenceSources));
     return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
 }
 
