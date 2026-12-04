@@ -3272,6 +3272,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  gamelog game-id normalization: {gid['matched']} canonicalized, "
                   f"{gid['unmatched']} unmatched kept, "
                   f"{gid['remnant_removed']} remnant rows ledgered")
+        from normalize_schedule_team_vocab import normalize as normalize_sched_vocab
+        sv = normalize_sched_vocab(str(warehouse))
+        if sv["remapped"] or sv["twins_dropped"]:
+            print(f"  schedule team-vocab normalization: {sv['remapped']} remapped, "
+                  f"{sv['twins_dropped']} canonical twins dropped, "
+                  f"{sv['stale_remaining']} stale remaining")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         reg_problems = check_table_registration(warehouse)
         contract_problems = (check_provenance_column_contract(warehouse) +
