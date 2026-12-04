@@ -1874,9 +1874,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.uncovered_asks = uncoveredAsks;
                                 const deliverableHints: string[] = [];
                                 if (uncoveredAsks.some(clause => /\bnotebook\b|\brerun\b|\breproducib/i.test(clause)))
-                                    deliverableHints.push("a notebook ask is only covered by actually calling compile_notebook — sql cells must reuse the exact queries that produced the evidence this run, markdown cells carry the narrative; prose that merely describes a notebook never delivers one");
+                                    deliverableHints.push("a notebook ask is only covered by actually calling compile_notebook — prose that merely describes a notebook never delivers one. Invoke it as a direct tool call exactly in this shape, copying your real narrative and real queries into it: compile_notebook({title: \"<one-line takeaway>\", cells: [{kind: \"markdown\", source: \"<your analysis narrative with the figures>\"}, {kind: \"sql\", source: \"<paste the exact sql_exec query that produced those figures>\"}, {kind: \"markdown\", source: \"<closing read>\"}]}) — sql cells must reuse the exact queries that already ran successfully this run");
                                 if (uncoveredAsks.some(clause => /\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause)))
-                                    deliverableHints.push("a report or writeup ask is only covered by actually calling compile_report alongside submit_answer — prose describing a report never delivers one");
+                                    deliverableHints.push("a report or writeup ask is only covered by actually calling compile_report alongside submit_answer — prose describing a report never delivers one. Invoke compile_report as a direct tool call with the same evidence-grounded narrative you submit; it accepts the report title and sections in the shape its schema declares");
                                 if (deliverableHints.length > 0)
                                     gaps.deliverable_tools = deliverableHints;
                             }
