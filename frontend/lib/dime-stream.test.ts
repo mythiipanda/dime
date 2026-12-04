@@ -126,6 +126,21 @@ test("final_answer sets the authoritative text", () => {
   assert.equal(snap.text, "verified final answer");
 });
 
+test("guard-tagged tool results carry the guard kind onto the chip state", () => {
+  const stream = streamed([
+    ["tool_call", { name: "sql_exec", event_id: "g:1" }],
+    ["tool_result", { name: "sql_exec", event_id: "g:1", status: "fail", error: "This exact call already ran — reusing its result.", guard: "repeat" }],
+  ]);
+  const tool = stream.snapshot().tools[0];
+  assert.equal(tool.status, "fail");
+  assert.equal(tool.guard, "repeat");
+  const plain = streamed([
+    ["tool_call", { name: "sql_exec", event_id: "g:2" }],
+    ["tool_result", { name: "sql_exec", event_id: "g:2", status: "fail", error: "warehouse timeout" }],
+  ]);
+  assert.equal(plain.snapshot().tools[0].guard, undefined);
+});
+
 test("tool_call then tool_result updates one running chip", () => {
   const stream = streamed([
     ["tool_call", { name: "sql_exec", event_id: "a:1" }],
