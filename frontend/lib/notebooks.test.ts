@@ -75,6 +75,22 @@ test("sqlCellChart picks numeric columns with a label column", () => {
   assert.equal(sqlCellChart({ columns: ["A"], rows: [["x"]] }), null);
 });
 
+test("sqlCellChart drops magnitude-incompatible numeric columns", () => {
+  const mixed = {
+    columns: ["PLAYER", "PPG", "USG", "GP"],
+    rows: [["Shai", 31.4, 0.32, 21], ["Jokic", 29.0, 0.28, 20]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  const chart = sqlCellChart(mixed)!;
+  assert.deepEqual(chart.series.map(series => series.name), ["PPG", "GP"]);
+  const farApart = {
+    columns: ["PLAYER", "PPG", "USG"],
+    rows: [["Shai", 31.4, 0.32], ["Jokic", 29.0, 0.28]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  assert.deepEqual(sqlCellChart(farApart)!.series.map(series => series.name), ["PPG"]);
+});
+
 test("cellArtifact maps cells to pinnable artifacts with provenance", () => {
   const notebook = nb();
   const table = cellArtifact(notebook, sqlCell, 0) as TableArtifactPayload;
