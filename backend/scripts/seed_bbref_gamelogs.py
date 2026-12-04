@@ -285,6 +285,12 @@ def save_inactive(rows: list, nba_id: int) -> int:
             "SEASON_ID VARCHAR, Player_ID BIGINT, GAME_DATE VARCHAR,"
             " MATCHUP VARCHAR, REASON VARCHAR, _season VARCHAR,"
             " _entity VARCHAR, _source VARCHAR, _fetched_at VARCHAR)")
+        present = {r[0] for r in con.execute(
+            'DESCRIBE "silver_playoff_inactive"').fetchall()}
+        for col in ("_season", "_entity", "_source", "_fetched_at"):
+            if col not in present:
+                con.execute(
+                    f'ALTER TABLE "silver_playoff_inactive" ADD COLUMN "{col}" VARCHAR')
         con.execute(
             "DELETE FROM silver_playoff_inactive"
             " WHERE _season = ? AND _entity = ?",

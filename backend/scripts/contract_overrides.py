@@ -64,6 +64,10 @@ def apply_overrides(con) -> dict:
         "proof VARCHAR, override_date VARCHAR, override_version INTEGER, "
         "applied_status VARCHAR, _season VARCHAR, _source VARCHAR, "
         "_fetched_at VARCHAR, _entity VARCHAR)")
+    present = {r[0] for r in con.execute(f'DESCRIBE "{TABLE}"').fetchall()}
+    for col in ("_season", "_source", "_fetched_at", "_entity"):
+        if col not in present:
+            con.execute(f'ALTER TABLE "{TABLE}" ADD COLUMN "{col}" VARCHAR')
     con.execute(f"DELETE FROM {TABLE}")
     results = []
     for row in OVERRIDES:
