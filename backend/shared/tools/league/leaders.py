@@ -189,8 +189,7 @@ def _qualified_rate_board(
              "MPG": row[3] if per_game
                   else (row[3] / row[2] if row[2] else 0),
              "TOTAL_MINUTES": row[3] * row[2] if per_game else row[3],
-             "TS_PCT": round(float(row[4]) * 100, 1),
-             "SEASON": season}
+             "TS_PCT": round(float(row[4]) * 100, 1)}
             for index, row in enumerate(raw, 1)
         ]
         return rows, qualification, (
@@ -345,9 +344,6 @@ def _leaders_table_board(stat_category: str, season: str, order: str):
         table, where,
         [season], lambda: pkg.nba_stats.leaders(stat_category, season), season,
     )
-    for row in rows:
-        if isinstance(row, dict):
-            row.setdefault("SEASON", season)
     meta["stat_category"] = stat_category
     meta.setdefault("season", season)
     if rows:
@@ -390,7 +386,7 @@ def _leaders_fg3_rows(season: str, order: str, min_attempts: int) -> list:
     return [
         {"RANK": i, "PLAYER": r[0], "TEAM": r[1], "GP": r[2],
          "MPG": r[3], "FG3M": r[4], "FG3A": r[5],
-         "FG3_PCT": r[6], "SEASON": season}
+         "FG3_PCT": r[6]}
         for i, r in enumerate(raw, 1)
     ]
 
@@ -428,7 +424,7 @@ def _leaders_fg3_board(season: str, order: str, direction: str,
 
 
 def _leaders_pin_columns(stat_category: str) -> list[str]:
-    pin = ["RANK", "PLAYER", "TEAM", stat_category, "SEASON"]
+    pin = ["RANK", "PLAYER", "TEAM", stat_category]
     if stat_category == "FG3_PCT":
         pin.extend(["FG3M", "FG3A"])
     pin.extend(["GP", "MIN", "MPG", "TOTAL_MINUTES"])
@@ -685,7 +681,6 @@ def get_team_compare(stat_category: str = "PTS", top: int = 3,
             "W": w,
             "L": loss,
             "RECORD": f"{w}-{loss}" if w is not None else "",
-            "SEASON": season,
         })
     if not rows:
         return {"tool": "get_team_compare", "ok": False,

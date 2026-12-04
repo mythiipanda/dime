@@ -51,15 +51,22 @@ def test_description_names_per_game_rate_categories():
     assert "TOTALS" in d
 
 
-def test_rate_final_rows_keep_season(rate_warehouse):
+def test_rate_final_rows_keep_public_contract(rate_warehouse):
     result = get_leaders.invoke({"stat_category": "SPG", "season": SEASON})
     assert result["ok"] is True
     assert result["rows"]
-    assert {row.get("SEASON") for row in result["rows"]} == {SEASON}
+    assert all(set(row) == {
+        "RANK", "PLAYER", "TEAM", "SPG", "GP", "MIN", "PLAYER_NAME",
+    } for row in result["rows"])
+    assert result["meta"]["season"] == SEASON
 
 
-def test_fg3_final_rows_keep_season(rate_warehouse):
+def test_fg3_final_rows_keep_public_contract(rate_warehouse):
     result = get_leaders.invoke({"stat_category": "FG3_PCT", "season": SEASON})
     assert result["ok"] is True
     assert result["rows"]
-    assert {row.get("SEASON") for row in result["rows"]} == {SEASON}
+    assert all(set(row) == {
+        "RANK", "PLAYER", "TEAM", "FG3_PCT", "FG3M", "FG3A",
+        "FG3M_PER_GAME", "FG3A_PER_GAME", "GP", "MPG", "PLAYER_NAME",
+    } for row in result["rows"])
+    assert result["meta"]["season"] == SEASON
