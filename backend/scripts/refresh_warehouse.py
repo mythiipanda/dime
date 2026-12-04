@@ -3278,6 +3278,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  schedule team-vocab normalization: {sv['remapped']} remapped, "
                   f"{sv['twins_dropped']} canonical twins dropped, "
                   f"{sv['stale_remaining']} stale remaining")
+        from normalize_hist_shots_game_ids import normalize as normalize_hist_shots_ids
+        hs = normalize_hist_shots_ids(str(warehouse))
+        if hs["remapped"] or hs["collisions_dropped"]:
+            print(f"  hist-shots game-id normalization: {hs['remapped']} canonicalized, "
+                  f"{hs['collisions_dropped']} canonical twins dropped, "
+                  f"{hs['noncanonical_remaining']} noncanonical remaining")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         reg_problems = check_table_registration(warehouse)
         contract_problems = (check_provenance_column_contract(warehouse) +
