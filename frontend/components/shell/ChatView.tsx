@@ -260,7 +260,11 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const railDismissed = railDismissedAt >= railArtifacts.length && railArtifacts.length > 0;
   const liveWorking = !!chat.live && !chat.live.done;
-  const hoistLarge = wide && (railArtifacts.length > 0 || liveWorking) && !railDismissed;
+  const [stickyOpen, setStickyOpen] = useState(false);
+  useEffect(() => {
+    if (railArtifacts.length > 0) setStickyOpen(true);
+  }, [railArtifacts.length]);
+  const hoistLarge = wide && (railArtifacts.length > 0 || stickyOpen) && !railDismissed;
   useEffect(() => {
     if (!hoistLarge) return;
     const close = (event: KeyboardEvent) => {
