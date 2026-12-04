@@ -79,7 +79,7 @@ export async function openProduct(env: NodeJS.ProcessEnv, resolveModel?: Resolve
         const detail = error instanceof Error ? error.message : String(error);
         throw new Error(`Python bridge failed to start (interpreter: ${python}, warehouse: ${warehouse}) — check that the warehouse file exists and the interpreter has the backend requirements installed: ${detail}`);
     }
-    const analyst = createAnalyst({ env, python, resolveModel, saveChat: async (thread, role, content, owner) => { await data.call("product_save_chat", { thread, role, content, owner }); }, saveRun: async (thread, question, answer, owner, run_id) => { await data.call("product_save_run", { thread, question, answer, owner, run_id }); } });
+    const analyst = createAnalyst({ env, python, resolveModel, saveChat: async (thread, role, content, owner) => { await data.call("product_save_chat", { thread, role, content, owner }); }, saveRun: async (thread, question, answer, owner, run_id, durationMs) => { await data.call("product_save_run", { thread, question, answer, owner, run_id, duration_ms: durationMs ?? 0 }); } });
     return { data, analyst };
 }
 export async function main(args: string[], env = process.env, resolveModel?: ResolveModel) {

@@ -134,7 +134,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
         onDone: (snap) => {
           if (liveId.current !== id) return;
           setLive((cur) => (cur && cur.id === id ? null : cur));
-          appendMessage(tabId, assistantMessageFromSnapshot(snap, ""));
+          snap.durationMs = Date.now() - startedAt;
+          appendMessage(tabId, assistantMessageFromSnapshot(snap, "", snap.halted === true));
           if (thread && !options?.replay) {
             cacheChatRun(thread, turnText, snap);
             options?.onRunDone?.(q);
@@ -143,7 +144,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
         onError: (snap, message) => {
           if (liveId.current !== id) return;
           setLive((cur) => (cur && cur.id === id ? null : cur));
-          appendMessage(tabId, assistantMessageFromSnapshot(snap, message));
+          snap.durationMs = Date.now() - startedAt;
+          appendMessage(tabId, assistantMessageFromSnapshot(snap, message, snap.halted === true));
           if (thread && !options?.replay) { cacheChatRun(thread, turnText, snap); options?.onRunDone?.(q); }
         },
       },

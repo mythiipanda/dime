@@ -190,6 +190,7 @@ type RunState = {
     submission?: AnswerSubmission;
     records: SourceRecord[];
     fresh: SourceRecord[];
+    startedAt: number;
 };
 
 export function modelWaitHeartbeatMs(env: Record<string, string | undefined> = process.env) {
@@ -320,7 +321,7 @@ type AnalystOptions = {
     store?: ProductStore;
     execution?: ReturnType<typeof createPiExecution>;
     saveChat: (thread: string, role: string, content: string, owner: string) => Promise<void>;
-    saveRun: (thread: string, q: string, answer: string, owner: string, run: string) => Promise<void>;
+    saveRun: (thread: string, q: string, answer: string, owner: string, run: string, durationMs?: number) => Promise<void>;
 };
 
 async function persistCompletedRun(
@@ -335,7 +336,7 @@ async function persistCompletedRun(
         store.saveSources(run, state.fresh, state.records, state.submission);
     if (!state.failed && state.answer && identity) {
         await options.saveChat(identity.thread, "ai", state.answer, identity.owner.slice(0, 80));
-        await options.saveRun(identity.thread, question.slice(0, MAX_TURN_CHARS), state.answer, identity.owner.slice(0, 80), run);
+        await options.saveRun(identity.thread, question.slice(0, MAX_TURN_CHARS), state.answer, identity.owner.slice(0, 80), run, Date.now() - state.startedAt);
         store.append(identity, question, state.answer, run, state.reasoning);
     }
 }
@@ -392,7 +393,7 @@ export function createAnalyst(options: AnalystOptions) {
             }
             const identity = input.thread && input.client ? { owner: input.client, thread: input.thread } : undefined;
             let directory: string | undefined;
-            const state: RunState = { failed: false, streamed: false, records: identity ? store.priorSources(identity) : [], fresh: [] };
+            const state: RunState = { failed: false, streamed: false, records: identity ? store.priorSources(identity) : [], fresh: [], startedAt: Date.now() };
             try {
                 const history = identity ? store.read(identity) : input.history ?? [];
                 const workspace = await prepareRunWorkspace(paths, identity);

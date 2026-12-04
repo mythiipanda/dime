@@ -47,6 +47,8 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
     stream.handle("final_answer", { text: run.answer, tables: run.tables, suggestions: run.suggestions, carry });
     stream.handle("suggestions", { items: run.suggestions });
     stream.finish();
-    return { question: run.question, snapshot: stream.snapshot() };
+    const snap = stream.snapshot();
+    if (typeof run.duration_ms === "number" && run.duration_ms > 0) snap.durationMs = run.duration_ms;
+    return { question: run.question, snapshot: snap };
   })));
 }

@@ -363,6 +363,7 @@ export interface StreamSnapshot {
   failed: StreamFailure | null;
   done: boolean;
   halted?: boolean;
+  durationMs?: number;
 }
 
 export interface DimeStreamCallbacks {
