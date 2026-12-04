@@ -449,6 +449,19 @@ export function createProductServer(options: {
     route("GET", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         json(res, ownedObject(authorizedObject(req, params[0])));
     });
+    route("POST", /^\/api\/objects\/([^/]+)\/regrant$/, async ({ req, res, params }) => {
+        objectWriteRate(req);
+        const owner = namespacedOwner(objectOwner(req));
+        const id = params[0];
+        if (!objectIdShape.test(id))
+            throw new HttpError(422, [validationDetail("object_id_format", ["params", "object_id"], "Invalid object id", id)]);
+        const value = objects.get(id);
+        if (!value)
+            throw new HttpError(404, "object not found");
+        if (value.owner !== owner)
+            throw new HttpError(403, "object owner mismatch");
+        json(res, { object_id: id, owner_token: objects.rotateOwner(value) });
+    });
     route("PATCH", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         objectWriteRate(req);
         const value = authorizedObject(req, params[0]);
