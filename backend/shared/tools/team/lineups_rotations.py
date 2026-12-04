@@ -308,16 +308,19 @@ def get_lineups(team_id: str | int, season: str | None = None, season_type: Seas
         team_id = pkg.coerce_team_id(team_id)
     except (pkg.InvalidSeasonError, ValueError) as exc:
         return {"tool": "get_lineups", "ok": False, "error": str(exc)[:240]}
+    from ..lineup import _ALL_ROWS, _dedupe_lineup_rows
+
     rows, meta = pkg._warehouse_or_live(
         "silver_lineups", "_season = ? AND _entity = ?",
         [season, f"team:{team_id}"],
         lambda: pkg.nba_stats.lineups(team_id, season), season,
-        entity=f"team:{team_id}", ttl_s=pkg.TTL_PBPSTATS,
+        entity=f"team:{team_id}", ttl_s=pkg.TTL_PBPSTATS, limit=_ALL_ROWS,
     )
+    rows = _dedupe_lineup_rows(rows)
     if not rows or (season_type, measure_type, per_mode) != ('regular-season', 'base', 'totals') or pkg._lineup_ratings_missing(rows):
         hist_rows = pkg._hist_lineup_rows(team_id, season, season_type, measure_type, per_mode)
         if hist_rows:
-            rows = hist_rows
+            rows = _dedupe_lineup_rows(hist_rows)
             meta = {**meta, "source": "warehouse",
                     "coverage": "historical_lineups"}
     rating_meta = {}
@@ -330,7 +333,10 @@ def get_lineups(team_id: str | int, season: str | None = None, season_type: Seas
         r["EST_POSS"] = est
         if tier == "small":
             r["SAMPLE"] = "small: under ~100 possessions"
-    rows = sorted(rows, key=lambda r: float(r.get("MIN") or 0), reverse=True)
+    rows = sorted(rows, key=lambda r: (
+        -float(r.get("MIN") or 0),
+        str(r.get("GROUP_ID") or r.get("GROUP_NAME") or ""),
+    ))
     comp = None
     if season_type == 'regular-season':
         try:
