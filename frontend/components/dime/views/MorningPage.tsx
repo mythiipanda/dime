@@ -45,9 +45,9 @@ const table = (title: string, rows: (string | number)[][], provenance?: Provenan
 
 function Card({ title, cite, artifact, children }: { title: string; cite?: Provenance; artifact: DimeArtifact; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col rounded-xl bg-surface p-5">
+    <section className="flex flex-col border-t border-line-soft pt-4">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className=" text-meta tracking-wider text-ink-3">{title}</h3>
+        <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{title}</h3>
         <PinButton artifact={artifact} />
       </div>
       <div className="min-h-12 flex-1">{children}</div>
@@ -182,7 +182,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
     <section className="mb-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-body font-bold">Morning page</h2>
+          <h2 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Morning page</h2>
           <p className="mt-0.5 text-meta text-ink-3">One team's overnight read: last result, next opponent, health, standings and the cap sheet.{data?.season ? ` · ${data.season}` : ""}</p>
           {staleness(blocks?.last_result.game?.date) && (
             <p className="mt-0.5 text-meta text-orange">{staleness(blocks?.last_result.game?.date)}</p>
@@ -227,15 +227,15 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
       {loading && <p role="status" className="py-8 text-ui text-ink-3">Loading the morning page…</p>}
       {error && !loading && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p></div>}
       {!loading && !error && blocks && (
-        <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-stretch gap-x-8 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
           <Card title="Last result" cite={blocks.last_result.provenance} artifact={table(`${team} last result`, lastRows(), blocks.last_result.provenance)}>
             {blocks.last_result.game
-              ? <><p className="text-body font-bold"><span className={blocks.last_result.game.result === "W" ? "text-green" : "text-red"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-meta text-ink-3">{blocks.last_result.game.date}</p></>
+              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink"><span className={blocks.last_result.game.result === "W" ? "text-green" : "text-red"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-meta text-ink-3">{blocks.last_result.game.date}</p></>
               : <BlockError block={blocks.last_result} empty="No completed game found for this team." />}
           </Card>
           <Card title="Next opponent" cite={blocks.next_game.provenance} artifact={table(`${team} next opponent`, nextRows(), blocks.next_game.provenance)}>
             {blocks.next_game.game
-              ? <><p className="text-body font-bold leading-snug">{blocks.next_game.game.name}</p><p className="mt-1 text-meta text-ink-3">{String(blocks.next_game.game.date).slice(0, 16).replace("T", " ")} · {blocks.next_game.game.season_type}</p>
+              ? <><p className="font-head text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">{blocks.next_game.game.name}</p><p className="mt-1 text-meta text-ink-3">{String(blocks.next_game.game.date).slice(0, 16).replace("T", " ")} · {blocks.next_game.game.season_type}</p>
                   {blocks.opponent.row && <p className="mt-2 text-meta text-ink-2">{blocks.opponent.name || blocks.next_game.game.opponent}: {blocks.opponent.row.wins}-{blocks.opponent.row.losses}, {blocks.opponent.row.conference} #{blocks.opponent.row.playoff_rank}, last 10 {blocks.opponent.row.l10}</p>}
                   {blocks.opponent.error && <p className="mt-2 text-meta text-ink-3">Opponent form unavailable: {blocks.opponent.error}</p>}</>
               : <BlockError block={blocks.next_game} empty="No scheduled game found after the last result." />}
@@ -256,7 +256,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           </Card>
           <Card title="Standings vs expectation" cite={blocks.standings.provenance} artifact={table(`${team} standings`, standingsRows(), blocks.standings.provenance)}>
             {blocks.standings.row
-              ? <><p className="text-body font-bold">{blocks.standings.row.wins}-{blocks.standings.row.losses} <span className="text-meta font-normal text-ink-3">{blocks.standings.row.conference} #{blocks.standings.row.playoff_rank} · L10 {blocks.standings.row.l10}</span></p>
+              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink">{blocks.standings.row.wins}-{blocks.standings.row.losses} <span className="text-meta font-normal text-ink-3">{blocks.standings.row.conference} #{blocks.standings.row.playoff_rank} · L10 {blocks.standings.row.l10}</span></p>
                   {blocks.standings.pace_wins != null && blocks.standings.projection
                     ? <p className="mt-1.5 text-meta text-ink-2">{blocks.standings.pace_wins} wins pace vs {blocks.standings.projection.projected_wins} projected{blocks.standings.projection.make_playoffs_pct != null ? ` · ${pct(blocks.standings.projection.make_playoffs_pct)} playoff odds` : ""}</p>
                     : <p className="mt-1.5 text-meta text-ink-3">No preseason projection seeded for a pace-vs-expectation read.</p>}</>
@@ -264,7 +264,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           </Card>
           <Card title="Cap sheet" cite={blocks.cap.provenance} artifact={table(`${team} cap sheet`, capRows(), blocks.cap.provenance)}>
             {blocks.cap.row
-              ? <><p className="text-body font-bold">{money(blocks.cap.row.payroll)} <span className="text-meta font-normal text-ink-3">payroll</span></p>
+              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink">{money(blocks.cap.row.payroll)} <span className="text-meta font-normal text-ink-3">payroll</span></p>
                   <p className="mt-1.5 text-meta text-ink-2">{money(blocks.cap.row.room_under_apron2)} under apron 2{blocks.cap.row.over_tax ? " · over the tax line" : ""}</p></>
               : <BlockError block={blocks.cap} empty="Cap ledger unavailable." />}
           </Card>
