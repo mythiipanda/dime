@@ -1599,7 +1599,7 @@ test("streamDimeChat passes the authoritative snapshot to onError on an EOF with
   }
 });
 
-test("streamDimeChat keeps a true connection failure when no typed failure arrived", async () => {
+test("streamDimeChat marks a non-terminal stream end as an interrupted failure", async () => {
   const { streamDimeChat } = await import("./dime-stream");
   const encoder = new TextEncoder();
   const chunks = [
@@ -1639,7 +1639,7 @@ test("streamDimeChat keeps a true connection failure when no typed failure arriv
         );
       },
     );
-    assert.equal(result.snap.failed?.kind, "connection");
+    assert.equal(result.snap.failed?.kind, "interrupted");
     assert.equal(result.snap.text, "partial answer");
   } finally {
     delete (globalThis as Record<string, unknown>).fetch;
