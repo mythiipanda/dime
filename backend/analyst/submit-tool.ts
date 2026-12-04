@@ -4,6 +4,7 @@ import { defineTool } from "@earendil-works/pi-coding-agent";
 import { objectValue, sourceResult, sourceRecordSchema, type SourceRecord } from "./python-tools.js";
 import { resolvePlayerCard, resolveProvenance } from "./player-card.js";
 import { artifactSourceSelectorSchema, validateAnswerArtifact } from "./artifact-schemas.js";
+import { orderScoringLeaderboardArtifact } from "./artifact-ordering.js";
 import { resolveTeamCard } from "./team-card.js";
 import { resolveTradeVerdict } from "./trade-verdict.js";
 import { resolveCapSummary } from "./cap-summary.js";
@@ -593,6 +594,7 @@ export function validateAnswerSubmission(
         })
         : blocks;
     const finalBlocks = strippedBlocks.length > 0 ? strippedBlocks : blocks;
+    const artifactOrderingContext = finalBlocks[0]?.text ?? "";
     const blockAnchorRefs = finalBlocks.flatMap(block => (block.anchors ?? []).map(anchor => String(objectValue(anchor)?.ref ?? "")).filter(ref => ref.length > 0));
     const submitted = input.artifacts ? structuredClone(input.artifacts) : [];
     if (!submitted.some(artifact => objectValue(artifact)?.kind === "table"))
@@ -622,7 +624,9 @@ export function validateAnswerSubmission(
             }
             return [attachArtifactProvenance(artifact, getSource, availableRefs, blockAnchorRefs)];
         }
-        return [attachArtifactProvenance(validateAnswerArtifact(artifact, index), getSource, availableRefs, blockAnchorRefs)];
+        const validated = validateAnswerArtifact(artifact, index);
+        const ordered = kind === "table" ? orderScoringLeaderboardArtifact(validated, artifactOrderingContext) : validated;
+        return [attachArtifactProvenance(ordered, getSource, availableRefs, blockAnchorRefs)];
     }) : undefined;
     const omitted = input.omitted?.map(item => String(item));
     const followups = input.followups?.map(item => String(item)).filter(item => item.trim() !== "");
