@@ -80,12 +80,18 @@ def main() -> None:
         try:
             con.execute(
                 "CREATE TABLE IF NOT EXISTS silver_four_factors_team AS "
-                "SELECT * FROM frame LIMIT 0")
+                "SELECT *, 'derived:four_factors_team' AS _source, "
+                "CAST(current_timestamp AS VARCHAR) AS _fetched_at, "
+                "'team:' || CAST(\"Team_ID\" AS VARCHAR) AS _entity "
+                "FROM frame LIMIT 0")
             con.execute(
                 "DELETE FROM silver_four_factors_team WHERE _season = ?",
                 [season])
             con.execute("INSERT INTO silver_four_factors_team "
-                        "SELECT * FROM frame")
+                        "SELECT *, 'derived:four_factors_team' AS _source, "
+                        "CAST(current_timestamp AS VARCHAR) AS _fetched_at, "
+                        "'team:' || CAST(\"Team_ID\" AS VARCHAR) AS _entity "
+                        "FROM frame")
             (n,) = con.execute(
                 "SELECT COUNT(*) FROM silver_four_factors_team "
                 "WHERE _season = ?", [season]).fetchone()

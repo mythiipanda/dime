@@ -284,15 +284,18 @@ def save_inactive(rows: list, nba_id: int) -> int:
             "CREATE TABLE IF NOT EXISTS silver_playoff_inactive ("
             "SEASON_ID VARCHAR, Player_ID BIGINT, GAME_DATE VARCHAR,"
             " MATCHUP VARCHAR, REASON VARCHAR, _season VARCHAR,"
-            " _entity VARCHAR)")
+            " _entity VARCHAR, _source VARCHAR, _fetched_at VARCHAR)")
         con.execute(
             "DELETE FROM silver_playoff_inactive"
             " WHERE _season = ? AND _entity = ?",
             [SEASON, f"player:{nba_id}"])
+        import datetime as _dt
+        fetched = _dt.datetime.now(_dt.timezone.utc).isoformat()
         con.executemany(
-            "INSERT INTO silver_playoff_inactive VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO silver_playoff_inactive VALUES (?,?,?,?,?,?,?,?,?)",
             [(r["SEASON_ID"], r["Player_ID"], r["GAME_DATE"],
-              r["MATCHUP"], r["REASON"], SEASON, f"player:{nba_id}")
+              r["MATCHUP"], r["REASON"], SEASON, f"player:{nba_id}",
+              "basketball-reference", fetched)
              for r in rows])
     finally:
         con.close()
