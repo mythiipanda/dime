@@ -756,7 +756,7 @@ test("surrender audit stays silent on sufficiency hedges", async () => {
 test("impossible games-played: 64 GP in seasonless rows fires on a current-scoped ask", async () => {
     const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
     const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 64 }] });
-    const flags = auditImpossibleGamesPlayed("Who are the top scorers this season?", [record]);
+    const flags = auditImpossibleGamesPlayed("Who are the top scorers this season?", [record], new Date(Date.UTC(2026, 10, 20)));
     assert.equal(flags.length, 1);
     assert.match(flags[0], /64/);
 });
@@ -764,25 +764,25 @@ test("impossible games-played: 64 GP in seasonless rows fires on a current-scope
 test("impossible games-played: low GP stays silent", async () => {
     const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
     const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 18 }] });
-    assert.deepEqual(auditImpossibleGamesPlayed("Who are the top scorers this season?", [record]), []);
+    assert.deepEqual(auditImpossibleGamesPlayed("Who are the top scorers this season?", [record], new Date(Date.UTC(2026, 10, 20))), []);
 });
 
 test("impossible games-played: rows labeled non-current season never fire — cross-check owns those", async () => {
     const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
     const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 64, season: "2025-26" }] });
-    assert.deepEqual(auditImpossibleGamesPlayed("Who are the top scorers this season?", [record]), []);
+    assert.deepEqual(auditImpossibleGamesPlayed("Who are the top scorers this season?", [record], new Date(Date.UTC(2026, 10, 20))), []);
 });
 
 test("impossible games-played: historical-framed asks never fire", async () => {
     const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
     const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 64 }] });
-    assert.deepEqual(auditImpossibleGamesPlayed("Who were the top scorers in 2023-24?", [record]), []);
+    assert.deepEqual(auditImpossibleGamesPlayed("Who were the top scorers in 2023-24?", [record], new Date(Date.UTC(2026, 10, 20))), []);
 });
 
 test("impossible games-played: rows labeled current season with high gp still fire — labels can lie", async () => {
     const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
     const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 70, season: "2026-27" }] });
-    assert.equal(auditImpossibleGamesPlayed("top scorers?", [record]).length, 1);
+    assert.equal(auditImpossibleGamesPlayed("top scorers?", [record], new Date(Date.UTC(2026, 10, 20))).length, 1);
 });
 
 test("directional inversion: verbatim gp2-0941 inverted claim flags", async () => {

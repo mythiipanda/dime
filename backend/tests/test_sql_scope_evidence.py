@@ -20,7 +20,75 @@ def test_simple_where_and_limit_extracted():
     assert scope["limit"] == 25
     assert "having" not in scope
     assert "nested_scope" not in scope
+    assert scope["season_constraints"] == [{
+        "clause": "where",
+        "operator": "eq",
+        "table": "silver_player_season",
+        "column": "season",
+        "literal": 2024,
+    }]
     assert scope["note"] == NOTE
+
+
+def test_single_element_in_extracts_season_constraint():
+    scope = scope_evidence_meta(
+        "SELECT player_id, PTS FROM silver_hist_player_seasons "
+        "WHERE season IN (2026) AND gp > 10")
+    assert scope["season_constraints"] == [{
+        "clause": "where",
+        "operator": "in_single",
+        "table": "silver_hist_player_seasons",
+        "column": "season",
+        "literal": 2026,
+    }]
+
+
+def test_qualified_alias_resolves_season_constraint_table():
+    scope = scope_evidence_meta(
+        "SELECT h.player_id FROM silver_hist_player_seasons h "
+        "WHERE h.season = 2026")
+    assert scope["season_constraints"][0]["table"] == "silver_hist_player_seasons"
+    assert scope["season_constraints"][0]["column"] == "season"
+
+
+def test_contradictory_simple_filters_remain_structured():
+    scope = scope_evidence_meta(
+        "SELECT player_id FROM silver_hist_player_seasons "
+        "WHERE season = 2026 AND season = 2027")
+    assert [item["literal"] for item in scope["season_constraints"]] == [2026, 2027]
+
+
+def test_multi_value_in_is_not_a_uniform_constraint():
+    scope = scope_evidence_meta(
+        "SELECT player_id FROM silver_hist_player_seasons "
+        "WHERE season IN (2026, 2027)")
+    assert "season_constraints" not in scope
+    assert "multi_value_in" in scope["season_constraint_reasons"]
+
+
+def test_or_predicate_blocks_uniform_constraint_extraction():
+    scope = scope_evidence_meta(
+        "SELECT player_id FROM silver_hist_player_seasons "
+        "WHERE season = 2026 OR player_id = 42")
+    assert "season_constraints" not in scope
+    assert "or_predicate" in scope["season_constraint_reasons"]
+
+
+def test_nested_scope_blocks_uniform_constraint_extraction():
+    scope = scope_evidence_meta(
+        "WITH eligible AS (SELECT player_id, season FROM silver_hist_player_seasons) "
+        "SELECT player_id FROM eligible WHERE season = 2026")
+    assert "season_constraints" not in scope
+    assert "nested_scope" in scope["season_constraint_reasons"]
+
+
+def test_join_scope_blocks_uniform_constraint_extraction():
+    scope = scope_evidence_meta(
+        "SELECT h.player_id FROM silver_hist_player_seasons h "
+        "JOIN silver_hist_player_seasons x ON x.player_id = h.player_id "
+        "WHERE h.season = 2026")
+    assert "season_constraints" not in scope
+    assert "join_scope" in scope["season_constraint_reasons"]
 
 
 def test_having_is_separate_from_where():
@@ -161,3 +229,91 @@ def test_sql_exec_meta_scope_uses_final_executed_sql(monkeypatch):
     assert result["meta"]["scope"]["where"] == "season = 2024"
     assert "2023-24" in result["sql"]
     assert result["meta"]["total_rows"] == 1
+
+
+def _fake_sql_exec(monkeypatch, sql, schema_columns):
+    import importlib
+    sql_exec_module = importlib.import_module("shared.tools.sql_exec")
+
+    async def fake_rerun(query):
+        return {
+            "tool": "rerun_sql",
+            "ok": True,
+            "columns": ["player_id", "PTS"],
+            "rows": [{"player_id": 42, "PTS": 30.1}],
+            "tables": ["silver_hist_player_seasons"],
+            "sql": query,
+            "capped": False,
+            "total_rows": 1,
+            "ms": 1,
+        }
+
+    monkeypatch.setattr(sql_exec_module, "rerun_sql", fake_rerun)
+    monkeypatch.setattr(sql_exec_module, "_get_warehouse_schema", lambda: (set(), {
+        "silver_hist_player_seasons": schema_columns
+    }))
+    return asyncio.run(sql_exec_module.sql_exec.ainvoke({"sql": sql}))
+
+
+def test_sql_exec_certifies_end_year_uniform_scope_without_changing_rows(monkeypatch):
+    result = _fake_sql_exec(
+        monkeypatch,
+        "SELECT player_id, PTS FROM silver_hist_player_seasons WHERE season = 2026",
+        {
+            "season": {"type": "BIGINT"},
+            "player_id": {"type": "BIGINT"},
+            "PTS": {"type": "DOUBLE"},
+        })
+    assert result["ok"] is True
+    assert result["columns"] == ["player_id", "PTS"]
+    assert result["rows"] == [{"player_id": 42, "PTS": 30.1}]
+    assert result["meta"]["scope"]["uniform_season"] == {
+        "season_label": "2025-26",
+        "basis": "enforced_sql_filter",
+        "table": "silver_hist_player_seasons",
+        "column": "season",
+        "encoding": "end_year_numeric",
+        "operator": "eq",
+    }
+
+
+def test_sql_exec_certifies_single_element_in_scope(monkeypatch):
+    result = _fake_sql_exec(
+        monkeypatch,
+        "SELECT player_id, PTS FROM silver_hist_player_seasons WHERE season IN (2026)",
+        {
+            "season": {"type": "BIGINT"},
+            "player_id": {"type": "BIGINT"},
+            "PTS": {"type": "DOUBLE"},
+        })
+    assert result["meta"]["scope"]["uniform_season"]["season_label"] == "2025-26"
+    assert result["meta"]["scope"]["uniform_season"]["operator"] == "in_single"
+
+
+def test_sql_exec_does_not_certify_contradictory_or_multi_season_scope(monkeypatch):
+    schema = {
+        "season": {"type": "BIGINT"},
+        "player_id": {"type": "BIGINT"},
+        "PTS": {"type": "DOUBLE"},
+    }
+    for sql in (
+        "SELECT player_id, PTS FROM silver_hist_player_seasons",
+        "SELECT player_id, PTS FROM silver_hist_player_seasons WHERE season = 2026 AND season = 2027",
+        "SELECT player_id, PTS FROM silver_hist_player_seasons WHERE season IN (2026, 2027)",
+        "SELECT player_id, PTS FROM silver_hist_player_seasons WHERE season = 2026 OR player_id = 42",
+        "WITH eligible AS (SELECT player_id, PTS, season FROM silver_hist_player_seasons) SELECT player_id, PTS FROM eligible WHERE season = 2026",
+    ):
+        result = _fake_sql_exec(monkeypatch, sql, schema)
+        assert "uniform_season" not in result["meta"]["scope"]
+
+
+def test_sql_exec_does_not_certify_unknown_season_encoding(monkeypatch):
+    result = _fake_sql_exec(
+        monkeypatch,
+        "SELECT player_id, PTS FROM silver_hist_player_seasons WHERE season_year = 2026",
+        {
+            "season_year": {"type": "BIGINT"},
+            "player_id": {"type": "BIGINT"},
+            "PTS": {"type": "DOUBLE"},
+        })
+    assert "uniform_season" not in result["meta"]["scope"]

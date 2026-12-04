@@ -20,6 +20,61 @@ function dictRecord(seasonValues, key = "_season") {
     };
 }
 
+function certifiedUniformRecord(seasonLabel, rows = [{ PLAYER: "X", PPG: 33.5 }]) {
+    return {
+        ref: `uniform-${seasonLabel}`, callId: "c1", tool: "sql_exec",
+        args: {},
+        response: { content: [], structuredContent: {
+            rows,
+            meta: {
+                tables: ["silver_hist_player_seasons"],
+                scope: {
+                    status: "ok",
+                    basis: "executed_sql_syntax",
+                    uniform_season: {
+                        season_label: seasonLabel,
+                        basis: "enforced_sql_filter",
+                        table: "silver_hist_player_seasons",
+                        column: "season",
+                        encoding: "end_year_numeric",
+                        operator: "eq"
+                    }
+                }
+            }
+        }, isError: false }
+    };
+}
+
+function histSeasonRecord(endYear, { ppg = 33.5, extra = {} } = {}) {
+    const row = { PLAYER: "X", season: endYear, PPG: ppg, ...extra };
+    return {
+        ref: `hist-${endYear}`, callId: "c1", tool: "sql_exec",
+        args: {},
+        response: { content: [], structuredContent: {
+            rows: [row],
+            season_semantics: {
+                tables: ["silver_hist_player_seasons"],
+                query_attribution: { mode: "supported", lineage_proven: true },
+                season_columns: [{
+                    table: "silver_hist_player_seasons",
+                    column: "season",
+                    attribution_supported: true,
+                    encoding: "end_year_numeric"
+                }],
+                resolved_labels: [{
+                    table: "silver_hist_player_seasons",
+                    column: "season",
+                    encoding: "end_year_numeric",
+                    observed: endYear,
+                    season_label: `${endYear - 1}-${String(endYear % 100).padStart(2, "0")}`
+                }],
+                ambiguities: [],
+                contradictions: []
+            }
+        }, isError: false }
+    };
+}
+
 test("fires when this-season asks are answered entirely from wrong-season rows", () => {
     const flags = auditSeasonAlignment("Who leads the league in scoring this season?", [dictRecord(["2025-26", "2025-26", "2024-25"])]);
     assert.equal(flags.length, 1);
@@ -49,11 +104,9 @@ test("catches the explicit 2026-27 phrasing too", () => {
     assert.equal(flags.length, 1);
 });
 
-test("integer SEASON_YEAR columns normalize to season strings", () => {
-    const flags = auditSeasonAlignment("Who leads scoring this season?", [dictRecord([2025], "SEASON_YEAR")]);
-    assert.equal(flags.length, 1);
-    const ok = auditSeasonAlignment("Who leads scoring this season?", [dictRecord([2026], "SEASON_YEAR")]);
-    assert.equal(ok.length, 0);
+test("integer SEASON_YEAR columns without source-backed encoding stay unknown", () => {
+    assert.equal(auditSeasonAlignment("Who leads scoring this season?", [dictRecord([2025], "SEASON_YEAR")]).length, 0);
+    assert.equal(auditSeasonAlignment("Who leads scoring this season?", [dictRecord([2026], "SEASON_YEAR")]).length, 0);
 });
 
 test("draft class-year strings are not treated as seasons", () => {
@@ -94,22 +147,12 @@ test("silent when the question explicitly references last season", () => {
     assert.equal(flags.length, 0);
 });
 
-test("query-filter contradiction fires even when rows carry no season columns", () => {
+test("cap-room text filters stay unknown ahead of the cap-semantics lane", () => {
     const rowless = {
         ref: "r1", callId: "c1", tool: "sql_exec", args: {},
-        response: { content: [], structuredContent: { result: { rows: [{ TEAM: "MIA", COMMITTED: 103247282 }] } }, isError: false }
+        response: { content: [], structuredContent: { result: { rows: [{ TEAM: "MIA", COMMITTED: 103247282, cap_season: "2027-28" }] } }, isError: false }
     };
     const flags = auditSeasonAlignment("What is Miami's payroll this season?", [rowless], "select TEAM, sum(SALARY) as COMMITTED from silver_cap_room where cap_season = '2027-28' group by TEAM");
-    assert.equal(flags.length, 1);
-    assert.match(flags[0], /non-current season/);
-});
-
-test("a current-season query filter anywhere clears the flag", () => {
-    const rowless = {
-        ref: "r1", callId: "c1", tool: "sql_exec", args: {},
-        response: { content: [], structuredContent: { result: { rows: [{ TEAM: "MIA", COMMITTED: 103247282 }] } }, isError: false }
-    };
-    const flags = auditSeasonAlignment("What is Miami's payroll this season?", [rowless], "select * from silver_player_season where _season = '2026-27' limit 5");
     assert.equal(flags.length, 0);
 });
 
@@ -168,4 +211,49 @@ test("claim-level: deep-history matches on seasonless asks stay silent", () => {
         "How does Wembanyama compare to rookie Kareem?"
     );
     assert.equal(audit.season_misalignments.length, 0);
+});
+
+test("claim-level: certified noncurrent uniform season rejects seasonless rows", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "X leads at 33.5 points per game.", anchors: [] }], artifacts: [] },
+        [certifiedUniformRecord("2025-26")],
+        "Who leads the league in scoring?"
+    );
+    assert.equal(audit.season_misalignments.length >= 1, true);
+    assert.match(audit.season_misalignments.join(" "), /33\.5/);
+});
+
+test("claim-level: certified current uniform season stays silent", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "X leads at 33.5 points per game.", anchors: [] }], artifacts: [] },
+        [certifiedUniformRecord("2026-27")],
+        "Who leads the league in scoring?"
+    );
+    assert.equal(audit.season_misalignments.length, 0);
+});
+
+test("claim-level: current evidence elsewhere does not mask a certified wrong-season match", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "X leads at 33.5 points per game.", anchors: [] }], artifacts: [] },
+        [certifiedUniformRecord("2025-26"), ppgRecord("2026-27", 35.8)],
+        "Who leads the league in scoring?"
+    );
+    assert.equal(audit.season_misalignments.length >= 1, true);
+    assert.match(audit.season_misalignments.join(" "), /33\.5/);
+});
+
+test("run-level: projected end-year 2026 decodes to 2025-26 and rejects", () => {
+    const flags = auditSeasonAlignment("Who leads scoring this season?", [histSeasonRecord(2026)]);
+    assert.equal(flags.length, 1);
+});
+
+test("run-level: projected end-year 2027 decodes to current 2026-27", () => {
+    const flags = auditSeasonAlignment("Who leads scoring this season?", [histSeasonRecord(2027)]);
+    assert.equal(flags.length, 0);
+});
+
+test("conflicting direct season labels are ambiguous rather than current evidence", () => {
+    const conflicted = histSeasonRecord(2026, { extra: { _season: "2026-27" } });
+    const flags = auditSeasonAlignment("Who leads scoring this season?", [conflicted, ppgRecord("2025-26", 31.2)]);
+    assert.equal(flags.length, 1);
 });

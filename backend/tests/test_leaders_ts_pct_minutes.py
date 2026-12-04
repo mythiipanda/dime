@@ -111,6 +111,12 @@ def test_display_derives_from_total_minutes_contract(warehouse):
     assert full["TS_PCT"] == pytest.approx(70.0)
 
 
+def test_ts_pct_final_rows_keep_season(warehouse):
+    result = _call()
+    assert result["rows"]
+    assert {row.get("SEASON") for row in result["rows"]} == {SEASON}
+
+
 def test_narration_evidences_total_minutes_floor(warehouse):
     result = _call()
     assert result["ok"] is True

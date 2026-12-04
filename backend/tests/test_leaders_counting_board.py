@@ -85,6 +85,7 @@ def test_current_counting_board_desc_orders_before_cap_and_reports_truthfully(
     assert meta["row_cap"] == 25
     assert meta["capped"] is True
     assert "showing 25 of 32 rows" in meta["truncation_note"]
+    assert {row.get("SEASON") for row in result["rows"]} == {counting_board}
 
 
 def test_current_counting_board_asc_orders_before_cap_and_reports_truthfully(
