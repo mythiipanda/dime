@@ -104,3 +104,30 @@ test("artifacts-array echo lines are stripped", () => {
     assert.match(out, /Verified counts below/);
     assertClean(out, "artifacts-echo");
 });
+
+test("first-person submit-intent fragment is stripped, leaving the answer-shaped remainder", () => {
+    const input = "I need to submit with the best information I have gathered so far.\n\nThe top unit by net rating is Dennis Schroder, Grayson Allen, Naz Reid, Ryan Kalkbrenner, and Sion James at +29.9.";
+    const out = stripMachineryNarrationText(input);
+    assert.equal(/I need to submit/.test(out), false);
+    assert.match(out, /top unit by net rating/);
+});
+
+test("let-me-submit and wrap-up intent sentences are stripped", () => {
+    const input = "Let me submit the final answer now. The Nets can create $48.1M in cap space. I will wrap up with the ledger attached.";
+    const out = stripMachineryNarrationText(input);
+    assert.match(out, /\$48\.1M/);
+    assert.equal(/let me submit/i.test(out), false);
+    assert.equal(/wrap up/i.test(out), false);
+});
+
+test("a pure narration fragment strips to empty — the answer is withheld, not emitted", () => {
+    const input = "I need to submit with the best information I have gathered.";
+    const out = stripMachineryNarrationText(input);
+    assert.equal(out.trim(), "");
+});
+
+test("ordinary analysis with no submission intent survives untouched", () => {
+    const input = "The Celtics generate 1.21 points per possession with Porzingis on the floor, a +6.2 differential.";
+    const out = stripMachineryNarrationText(input);
+    assert.equal(out, input);
+});
