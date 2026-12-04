@@ -9,6 +9,8 @@ Use this guide when a coverage gap, usage error, or schema question arises: find
 
 A requested metric or dataset may not exist in the warehouse at all (for example a proprietary tracking metric the warehouse never ingested). The correct answer then is the verdict itself: state that the metric does not exist in the warehouse, and back the verdict with the verification evidence — the tables and columns you checked via `warehouse_schema`/`sql_exec`, and the closest related tables that do exist. That verdict, with its evidence, is a complete honest answer. Never substitute proxies (nearest boxscore stats, invented composites) and never narrate the submission instead of writing the verdict.
 
+An empty result is never evidence of absence by itself. When a query returns zero rows for data this guide says the table holds, treat the query as wrong before the table as empty: check the season string encoding (`_season` is `'2025-26'` on most tables, a class year `'2027'` on draft/prospect/combine tables), the column spelling (uppercase API-shaped vs snake_case), and the exact name or abbreviation you filtered on (`warehouse_schema` + a small unfiltered sample settles all three in one step). Only after the corrected query still returns empty does absence become a verdict — and then it is stated with the evidence, per above. Concluding the table lacks rows from a single filtered miss is the most common way a confident-wrong answer happens.
+
 ## Canonical spelling and grain
 
 - `_season` is the season string (`'2025-26'`) on most `silver_*` tables; `silver_hist_*` uses `_season` too but some legacy columns use a start-year int. Confirm on the table itself via `warehouse_schema`.
