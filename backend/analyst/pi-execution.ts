@@ -7,7 +7,7 @@ import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
 import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
-import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
+import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
@@ -610,6 +610,9 @@ export type AnalystEvent = {
     text: string;
     submission?: AnswerSubmission;
     reasoning?: string;
+} | {
+    type: "suggestions";
+    items: string[];
 } | {
     type: "custom_data";
     tables?: Array<Record<string, unknown>>;
@@ -1749,6 +1752,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             acceptedSubmission = submission;
                             if (submission.artifacts && submission.artifacts.length > 0)
                                 emit({ type: "custom_data", artifacts: submission.artifacts });
+                            if (submission.followups && submission.followups.length > 0)
+                                emit({ type: "suggestions", items: submission.followups });
                         },
                         (submission) => {
                             compositionGate.recordSubmitAttempt();
@@ -1767,19 +1772,24 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 start.q,
                                 toolArgsText.join(" ")
                             );
-                            if (audit.missing_in_artifacts.length > 0 && (submission.artifacts ?? []).length > 0) {
-                                const mirrorSources = [...(start.sources ?? []), ...connected.results.values()];
-                                const mirror = autoMirrorArtifacts(submission, audit.missing_in_artifacts, collectVerbatimRowNumbers(mirrorSources));
-                                if (mirror.mirrored > 0) {
-                                    submission.artifacts = mirror.artifacts;
+                            if (audit.missing_in_artifacts.length > 0) {
+                                if ((submission.artifacts ?? []).length === 0) {
+                                    emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: 0, flagged: 0, gate: "no_artifacts_in_submission" } });
+                                    emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
+                                } else {
+                                    const mirrorSources = [...(start.sources ?? []), ...connected.results.values()];
+                                    const mirror = autoMirrorArtifacts(submission, audit.missing_in_artifacts, collectVerbatimRowNumbers(mirrorSources));
                                     emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: mirror.mirrored, flagged: mirror.flagged } });
                                     emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
-                                    audit = auditAnswerNumbers(
-                                        submission,
-                                        mirrorSources,
-                                        start.q,
-                                        toolArgsText.join(" ")
-                                    );
+                                    if (mirror.mirrored > 0) {
+                                        submission.artifacts = mirror.artifacts;
+                                        audit = auditAnswerNumbers(
+                                            submission,
+                                            mirrorSources,
+                                            start.q,
+                                            toolArgsText.join(" ")
+                                        );
+                                    }
                                 }
                             }
                             const omitted = submission.omitted ?? [];
@@ -2258,8 +2268,12 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             answerEmitted = true;
                         }
                     } else {
+                        const strippedFallback = stripMachineryNarrationText(text);
+                        if (!strippedFallback.trim())
+                            throw new Error("Model returned no answer");
                         if (!text.trim())
                             throw new Error("Model returned no answer");
+                        text = strippedFallback;
                         const zeroEvidence = dataToolCalls === 0
                             && (start.sources?.length ?? 0) === 0
                             && connected.results.size === 0

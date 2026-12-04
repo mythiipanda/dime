@@ -26,7 +26,8 @@ const answerBlockSchema = Type.Object({
 export const submitAnswerSchema = Type.Object({
     blocks: Type.Array(answerBlockSchema, { minItems: 1 }),
     artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
-    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
+    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+    followups: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 4 }))
 }, { additionalProperties: false });
 
 export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?: string[] };
@@ -34,7 +35,8 @@ export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?
 const submitAnswerInputSchema = Type.Object({
     blocks: Type.Array(Type.Union([answerBlockSchema, Type.String({ minLength: 1 })]), { minItems: 1 }),
     artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
-    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
+    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+    followups: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 4 }))
 }, { additionalProperties: false });
 
 function validateAnchor(
@@ -420,10 +422,12 @@ const META_NARRATION_TRIGGERS = [
     /\bsubmit_answer\b/g,
     /`(?:omitted|artifacts|blocks)`/g,
     /(?:^|\s)(?:no|all)\s+(?:remaining\s+)?sub-questions?\s+(?:remain|are)\s+uncovered/gi,
+    /\bi(?:\s+(?:need|want|have|must|should|will|am|can)\s+to|\s+will|'ll|(?:\s+am)?\s+going\s+to)?\s+(?:now\s+)?(?:submit|finalize|finalise|wrap\s+up)\b/gi,
+    /\blet\s+me\s+(?:now\s+)?(?:submit|finalize|finalise|wrap\s+up)\b/gi,
 ];
 
 export function stripMachineryNarrationText(text: string): string {
-    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`)/i.test(text))
+    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`|\bsubmit\b|\bfinalize\b|\bwrap\s+up\b)/i.test(text))
         return text;
     const cuts: Array<[number, number]> = scaffoldRanges(text);
     for (const trigger of META_NARRATION_TRIGGERS) {
@@ -587,10 +591,12 @@ export function validateAnswerSubmission(
         return [attachArtifactProvenance(validateAnswerArtifact(artifact, index), getSource, availableRefs, blockAnchorRefs)];
     }) : undefined;
     const omitted = input.omitted?.map(item => String(item));
+    const followups = input.followups?.map(item => String(item)).filter(item => item.trim() !== "");
     return {
         blocks,
         ...(artifacts !== undefined ? { artifacts } : {}),
-        ...(omitted !== undefined ? { omitted } : {})
+        ...(omitted !== undefined ? { omitted } : {}),
+        ...(followups !== undefined && followups.length > 0 ? { followups } : {})
     };
 }
 

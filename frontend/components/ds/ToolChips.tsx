@@ -22,6 +22,21 @@ function useElapsedSeconds(startedAt: number | undefined, busy: boolean): number
   return Math.max(0, Math.floor((now - startedAt) / 1000));
 }
 
+function isSqlLine(line: string): boolean {
+  const text = line.replace(/^\w+[:=]\s*/, "").trim().toLowerCase();
+  return (text.startsWith("select") || text.startsWith("with")) && text.includes("from");
+}
+
+function isCodeLine(toolName: string, line: string): boolean {
+  if (isSqlLine(line)) return true;
+  if (!/python|codemode/i.test(toolName)) return false;
+  return /^code[:=]\s*/i.test(line) || /^python[:=]\s*/i.test(line);
+}
+
+function stripSqlPrefix(line: string): string {
+  return line.replace(/^\w+[:=]\s*/, "");
+}
+
 function labelForStatus(status: ToolState["status"]): string {
   if (status === "running") return "Running";
   if (status === "ok") return "Done";
@@ -38,6 +53,9 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
   const [expanded, setExpanded] = useState(busy);
   const elapsed = useElapsedSeconds(startedAt, busy);
   const panelId = useId();
+  useEffect(() => {
+    if (busy) setExpanded(true);
+  }, [busy]);
   if (!busy && tools.length === 0) return null;
   const running = tools.filter(tool => tool.status === "running").length;
   const errors = tools.filter(tool => tool.status === "fail").length;
@@ -84,7 +102,10 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
                   <span className="tool-chip-icon"><StatusIcon status={tool.status} /></span>
                   <span className="tool-chip-copy">
                     <span className="tool-chip-name">{tool.label ?? tool.name}</span>
-                    {(tool.args?.length || tool.rows != null || tool.ms != null || tool.error) && <span className="tool-chip-args">{[...(tool.args ?? []), tool.rows != null ? `${tool.rows} rows` : null, tool.ms != null ? `${tool.ms} ms` : null, tool.error].filter(Boolean).join(" · ")}</span>}
+                    {(tool.args?.length || tool.rows != null || tool.ms != null || tool.error) && <span className="tool-chip-args">{[...(tool.args ?? []).filter(line => !isCodeLine(tool.name, line)), tool.rows != null ? `${tool.rows} rows` : null, tool.ms != null ? `${tool.ms} ms` : null, tool.error].filter(Boolean).join(" · ")}</span>}
+                    {(tool.args ?? []).filter(line => isCodeLine(tool.name, line)).map((line, sqlIndex) => (
+                      <code key={`${tool.key}-sql-${sqlIndex}`} className="tool-chip-sql">{stripSqlPrefix(line)}</code>
+                    ))}
                   </span>
                   <span className="tool-chip-status">{labelForStatus(tool.status)}</span>
                 </li>

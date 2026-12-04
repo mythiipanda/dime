@@ -544,6 +544,7 @@ export interface RunInfo {
   tables: unknown[];
   suggestions: string[];
   created_at: string;
+  duration_ms?: number;
 }
 
 export async function getRuns(thread: string): Promise<RunInfo[]> {

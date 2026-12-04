@@ -108,6 +108,11 @@ export type ProductEvent = {
         unverified_numbers?: Array<number | string>;
     };
 } | {
+    type: "suggestions";
+    data: {
+        items: string[];
+    };
+} | {
     type: "final_answer";
     data: {
         text: string;
@@ -141,7 +146,7 @@ export const backendRoot = fileURLToPath(new URL("../../", import.meta.url));
 export function runTimeoutMs(env: NodeJS.ProcessEnv) {
     const n = Number(env.DIME_V2_RUN_TIMEOUT_S);
     const ms = Math.round(n * 1000);
-    return Number.isFinite(ms) && ms >= 1000 ? ms : 360000;
+    return Number.isFinite(ms) && ms >= 1000 ? ms : 540000;
 }
 export function productPaths(env: NodeJS.ProcessEnv) {
     const data = join(backendRoot, "data");
@@ -185,6 +190,7 @@ type RunState = {
     submission?: AnswerSubmission;
     records: SourceRecord[];
     fresh: SourceRecord[];
+    startedAt: number;
 };
 
 export function modelWaitHeartbeatMs(env: Record<string, string | undefined> = process.env) {
@@ -237,6 +243,8 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
                     ...(event.unverified_numbers ? { unverified_numbers: event.unverified_numbers } : {})
                 }
             };
+        case "suggestions":
+            return { type: "suggestions", data: { items: event.items } };
         case "closed":
             return undefined;
         case "token":
@@ -289,12 +297,15 @@ export function declaredActivityArguments(rawArgs: unknown): { name: string; val
             match = pattern.exec(sqlEntry[1]);
         }
         if (tables.length) declared.push({ name: "tables", value: tables.join(", ") });
+        declared.push({ name: "sql", value: sqlEntry[1].length > 2000 ? `${sqlEntry[1].slice(0, 1999)}…` : sqlEntry[1] });
     } else {
         for (const [key, value] of entries) {
             if (declared.length >= 3) break;
             if (typeof value === "string" && value.trim()) {
                 const trimmed = value.trim();
-                declared.push({ name: key, value: trimmed.length > 48 ? `${trimmed.slice(0, 47)}…` : trimmed });
+                const codeLike = key === "code" || key === "python";
+                const cap = codeLike ? 2000 : 48;
+                declared.push({ name: key, value: trimmed.length > cap ? `${trimmed.slice(0, cap - 1)}…` : trimmed });
             } else if (typeof value === "number" && Number.isFinite(value)) {
                 declared.push({ name: key, value: String(value) });
             }
@@ -310,7 +321,7 @@ type AnalystOptions = {
     store?: ProductStore;
     execution?: ReturnType<typeof createPiExecution>;
     saveChat: (thread: string, role: string, content: string, owner: string) => Promise<void>;
-    saveRun: (thread: string, q: string, answer: string, owner: string, run: string) => Promise<void>;
+    saveRun: (thread: string, q: string, answer: string, owner: string, run: string, durationMs?: number) => Promise<void>;
 };
 
 async function persistCompletedRun(
@@ -325,7 +336,7 @@ async function persistCompletedRun(
         store.saveSources(run, state.fresh, state.records, state.submission);
     if (!state.failed && state.answer && identity) {
         await options.saveChat(identity.thread, "ai", state.answer, identity.owner.slice(0, 80));
-        await options.saveRun(identity.thread, question.slice(0, MAX_TURN_CHARS), state.answer, identity.owner.slice(0, 80), run);
+        await options.saveRun(identity.thread, question.slice(0, MAX_TURN_CHARS), state.answer, identity.owner.slice(0, 80), run, Date.now() - state.startedAt);
         store.append(identity, question, state.answer, run, state.reasoning);
     }
 }
@@ -382,7 +393,7 @@ export function createAnalyst(options: AnalystOptions) {
             }
             const identity = input.thread && input.client ? { owner: input.client, thread: input.thread } : undefined;
             let directory: string | undefined;
-            const state: RunState = { failed: false, streamed: false, records: identity ? store.priorSources(identity) : [], fresh: [] };
+            const state: RunState = { failed: false, streamed: false, records: identity ? store.priorSources(identity) : [], fresh: [], startedAt: Date.now() };
             try {
                 const history = identity ? store.read(identity) : input.history ?? [];
                 const workspace = await prepareRunWorkspace(paths, identity);

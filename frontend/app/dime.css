@@ -29,17 +29,17 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .chat-empty { width: min(1080px, calc(100% - 48px)); margin: clamp(44px, 11vh, 120px) auto 48px; }
 .chat-empty-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.75fr); gap: clamp(32px, 6vw, 80px); align-items: start; }
 .chat-empty-main { min-width: 0; }
-.chat-empty h1 { max-width: 24ch; font-size: var(--type-title); font-weight: 700; letter-spacing: -.035em; line-height: 1.2; text-wrap: balance; }
-.chat-empty-intro { max-width: 58ch; margin-top: 14px; color: var(--ink-2); font-size: var(--type-body); line-height: 1.7; }
+.chat-empty h1 { max-width: 24ch; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 30px; text-wrap: balance; margin-bottom: 6px; }
+.chat-empty-intro { max-width: 58ch; margin-top: 14px; color: var(--ink-2); font-size: 13px; line-height: 18.5px; }
 .chat-empty-main .composer-stack { margin-top: 28px; }
 .chat-prompts { margin-top: 32px; }
-.chat-prompts h2, .chat-orientation h2 { color: var(--ink); font-size: var(--type-ui); font-weight: 700; line-height: 1.5; }
+.chat-prompts h2, .chat-orientation h2 { color: var(--ink-3); font-size: 10px; font-weight: 600; letter-spacing: 0.07em; line-height: 1.5; text-transform: uppercase; }
 .chat-prompt-list { margin-top: 10px; border-bottom: 1px solid var(--line); }
-.chat-prompt { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; min-height: 44px; padding: 12px 0; border-top: 1px solid var(--line); color: var(--ink-2); text-align: left; transition: color 150ms, border-color 150ms; }
-.chat-prompt:hover:not(:disabled) { color: var(--ink); border-color: var(--line-strong); }
+.chat-prompt { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; min-height: 44px; padding: 10px 2px; border-top: 1px solid var(--line-soft); color: var(--ink); text-align: left; transition: color 150ms, border-color 150ms; }
+.chat-prompt:hover:not(:disabled) { color: var(--accent-ink); border-color: var(--line-soft); }
 .chat-prompt:disabled { opacity: 0.55; }
 .chat-prompt-text { display: block; color: inherit; font-size: var(--type-ui); line-height: 1.5; overflow-wrap: anywhere; }
-.chat-prompt-detail { display: block; margin-top: 2px; color: var(--ink-3); font-size: var(--type-meta); line-height: 1.45; }
+.chat-prompt-detail { display: block; margin-top: 2px; color: var(--ink-3); font-size: 11px; line-height: 1.45; }
 .chat-prompt-action { flex-shrink: 0; color: var(--ink-3); font-size: var(--type-meta); transition: color 150ms; }
 .chat-prompt:hover:not(:disabled) .chat-prompt-action, .chat-prompt:focus-visible .chat-prompt-action { color: var(--accent-ink); }
 .chat-orientation { min-width: 0; padding-top: 2px; }
@@ -81,7 +81,11 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .composer-context { margin: 0 auto 6px; max-width: 760px; padding: 0 4px; font-size: var(--type-meta); color: var(--ink-3); }
 .composer-context span { display: inline-block; padding: 3px 8px; border-radius: 6px; background: var(--inset); }
 .composer-context span::before { content: "context attached · "; font-weight: 700; color: var(--ink-2); }
-.user-turn { margin: 0 0 28px auto; width: fit-content; max-width: 86%; padding: 10px 16px; border-radius: 12px; background: var(--surface); font-size: var(--type-ui); white-space: pre-wrap; line-height: 1.65; }
+.user-turn { margin: 0 0 6px; width: auto; max-width: none; padding: 0; font-family: var(--font-head); font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.015em; white-space: pre-wrap; text-wrap: balance; }
+.assistant-turn + .user-turn, .user-turn + .user-turn { margin-top: 34px; }
+.assistant-turn .answer-markdown.answer-verdict > p:first-of-type, .assistant-turn .answer-markdown.answer-verdict > div > p:first-of-type { font-size: 15px; line-height: 22px; margin-bottom: 14px; }
+.assistant-turn .answer-markdown.answer-verdict > p:first-of-type strong, .assistant-turn .answer-markdown.answer-verdict > div > p:first-of-type strong { font-weight: 650; letter-spacing: -0.005em; }
+.turn-meta { font-size: 11px; color: var(--ink-3); margin-bottom: 20px; font-variant-numeric: tabular-nums; }
 .assistant-turn { margin-bottom: 32px; font-size: var(--type-ui); line-height: 1.75; }
 .assistant-turn h2 { font-size: var(--type-body); letter-spacing: -.025em; font-weight: 700; margin: 20px 0 10px; }
 .assistant-turn h3 { font-size: var(--type-body); font-weight: 700; margin: 16px 0 8px; }
@@ -96,11 +100,22 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .conversation-shell { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .chat-split { display: flex; flex: 1; min-height: 0; }
 .chat-main { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; }
-.artifact-rail { width: min(460px, 36vw); flex-shrink: 0; overflow-y: auto; border-left: 1px solid var(--line); background: var(--canvas); padding: 20px 16px 32px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.artifact-rail { width: min(380px, 34vw); flex-shrink: 0; overflow-y: auto; border-left: 1px solid var(--line); background: var(--canvas); padding: 14px 14px 32px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.rail-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.rail-title { font-size: 12px; color: var(--ink-3); }
+.rail-count { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.artifact-shell-flat table { font-size: 12.5px; }
+.artifact-shell-flat th { font-size: 11px; font-weight: 500; color: var(--ink-3); }
+.artifact-shell-flat td { border-bottom: 1px solid var(--line-soft); }
+.artifact-rail .artifact-shell-flat header { padding: 8px 10px 6px; border-bottom: 1px solid var(--line-soft); }
+.artifact-rail .artifact-shell-flat h3 { font-size: 12px; font-weight: 500; letter-spacing: 0; }
+.artifact-rail .artifact-shell-flat table { font-size: 11.5px; }
+.artifact-rail .artifact-shell-flat th { padding: 5px 8px 4px 10px; font-size: 10.5px; }
+.artifact-rail .artifact-shell-flat td { padding: 4px 8px 4px 10px; }
 
 .jump-latest { position: absolute; bottom: 18px; left: 50%; z-index: 5; display: inline-flex; min-height: 32px; align-items: center; gap: 6px; padding: 0 10px; border-radius: 8px; background: var(--ink); color: var(--page); font-size: var(--type-meta); font-weight: 700; transform: translateX(-50%); transition: opacity 150ms var(--ease-out-strong); }
 .jump-latest:hover { opacity: 0.88; }
-.answer-markdown { --sidebar: var(--canvas); min-width: 0; color: var(--ink); font-size: var(--type-body); line-height: 1.75; overflow-wrap: anywhere; }
+.answer-markdown { --sidebar: var(--canvas); min-width: 0; color: var(--ink); font-size: 13.5px; line-height: 20.5px; overflow-wrap: anywhere; }
 .answer-markdown > :first-child, .answer-markdown > div > :first-child { margin-top: 0; }
 .answer-markdown > :last-child, .answer-markdown > div > :last-child { margin-bottom: 0; }
 .answer-markdown h1, .answer-markdown h2, .answer-markdown h3 { color: var(--ink); font-family: var(--font-head); font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; }
@@ -138,6 +153,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .tool-chip-copy { min-width: 0; flex: 1; }
 .tool-chip-name { display: block; overflow: hidden; color: var(--ink); font-size: var(--type-meta); font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .tool-chip-args { display: block; overflow: hidden; margin-top: 1px; color: var(--ink-2); font-size: var(--type-meta); line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.tool-chip-sql { display: block; overflow-x: auto; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); color: var(--ink-2); font-family: ui-monospace, monospace; font-size: 10.5px; line-height: 1.45; white-space: pre; }
 .tool-chip-status { flex-shrink: 0; color: var(--ink-2); font-size: var(--type-meta); }
 
 .composer-dock { flex-shrink: 0; padding: 12px max(24px, calc((100% - 760px) / 2)) 18px; background: var(--page); margin-top: auto; }
@@ -182,12 +198,20 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 
 @media (max-width: 760px) {
+  .user-turn { font-size: 15.5px; line-height: 21px; letter-spacing: -0.01em; }
+  .answer-markdown { font-size: 13px; line-height: 18.5px; }
+  .assistant-turn .answer-markdown.answer-verdict > p:first-of-type, .assistant-turn .answer-markdown.answer-verdict > div > p:first-of-type { font-size: 13px; line-height: 18.5px; margin-bottom: 8px; }
+  .artifact-shell-flat header { padding: 8px 10px 6px; border-bottom: 1px solid var(--line-soft); }
+  .artifact-shell-flat h3 { font-size: 12px; font-weight: 500; letter-spacing: 0; }
+  .artifact-shell-flat table { font-size: 11.5px; }
+  .artifact-shell-flat th { padding: 5px 10px 3px; font-size: 10px; }
+  .artifact-shell-flat td { padding: 4px 10px; }
   .tool-chip-name, .tool-chip-args { white-space: normal; }
   .workflow-page { padding: 28px 20px; }
   .dime-sidebar .sidebar-row { min-height: 44px; }
   .conversation { width: calc(100% - 32px); }
   .chat-empty { width: calc(100% - 40px); margin-top: clamp(24px, 6vh, 48px); }
-  .chat-empty h1 { max-width: 17ch; font-size: var(--type-title); }
+  .chat-empty h1 { max-width: 17ch; }
   .chat-empty-title-break { display: none; }
   .chat-empty-intro { font-size: var(--type-ui); }
   .chat-prompt { gap: 12px; }

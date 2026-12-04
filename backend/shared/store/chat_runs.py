@@ -155,6 +155,7 @@ def save_run(
     suggestions: list[str],
     owner: str = "",
     run_id: str = "",
+    duration_ms: int = 0,
 ) -> None:
     pkg = _pkg()
     con = pkg.state_connect()
@@ -171,8 +172,10 @@ def save_run(
                 con.execute("ALTER TABLE runs ADD COLUMN owner VARCHAR DEFAULT ''")
             if "run_id" not in cols:
                 con.execute("ALTER TABLE runs ADD COLUMN run_id VARCHAR DEFAULT ''")
+            if "duration_ms" not in cols:
+                con.execute("ALTER TABLE runs ADD COLUMN duration_ms INTEGER DEFAULT 0")
             con.execute(
-                "INSERT INTO runs VALUES (?,?,?,?,?,?,?,?)",
+                "INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?)",
                 [
                     thread,
                     question[:2000],
@@ -182,6 +185,7 @@ def save_run(
                     datetime.now(timezone.utc).isoformat(),
                     owner[:80],
                     run_id[:80],
+                    int(duration_ms or 0),
                 ],
             )
     finally:
@@ -198,9 +202,11 @@ def list_runs(thread: str, owner: str = "") -> list[dict]:
         if "owner" not in cols:
             return []
         has_run_id = "run_id" in cols
+        has_duration = "duration_ms" in cols
         rows = con.execute(
             f"""SELECT question, answer, tables, suggestions, created_at
             {", run_id" if has_run_id else ""}
+            {", duration_ms" if has_duration else ""}
             FROM runs WHERE thread = ? AND owner = ?
             ORDER BY created_at DESC""",
             [thread, owner[:80]],
@@ -224,6 +230,10 @@ def list_runs(thread: str, owner: str = "") -> list[dict]:
             }
             if has_run_id and r[5]:
                 row["id"] = r[5]
+            if has_duration:
+                dur = r[6] if has_run_id else r[5]
+                if dur:
+                    row["duration_ms"] = int(dur)
             out.append(row)
         return out
     finally:
