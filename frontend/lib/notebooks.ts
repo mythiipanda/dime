@@ -191,7 +191,20 @@ export function askCellPrompt(notebook: Notebook, cell: NotebookCell): string {
 export function sqlCellChart(result: NotebookCellResult): { series: ChartSeriesPayload[]; xLabels: string[] } | null {
   const columns = result.columns ?? [], rows = result.rows ?? [];
   if (!columns.length || !rows.length) return null;
-  const numeric = columns.map((name, i) => ({ name, i, numeric: rows.some(row => typeof row[i] === "number") })).filter(col => col.numeric).slice(0, 4);
+  const meanAbs = (index: number) => {
+    const values = rows.map(row => row[index]).filter(value => typeof value === "number") as number[];
+    return values.length ? values.reduce((sum, value) => sum + Math.abs(value), 0) / values.length : 0;
+  };
+  const allNumeric = columns.map((name, i) => ({ name, i, numeric: rows.some(row => typeof row[i] === "number") })).filter(col => col.numeric);
+  if (!allNumeric.length) return null;
+  const reference = meanAbs(allNumeric[0].i);
+  const numeric = allNumeric.filter((col, index) => {
+    if (index === 0) return true;
+    const magnitude = meanAbs(col.i);
+    if (!reference || !magnitude) return !reference && !magnitude;
+    const ratio = magnitude / reference;
+    return ratio >= 0.1 && ratio <= 10;
+  }).slice(0, 4);
   if (!numeric.length) return null;
   const labelIndex = columns.findIndex((name, i) => !numeric.some(col => col.i === i) && rows.some(row => typeof row[i] === "string"));
   const xLabels = rows.slice(0, 40).map((row, i) => labelIndex >= 0 && typeof row[labelIndex] === "string" ? String(row[labelIndex]) : `Row ${i + 1}`);
