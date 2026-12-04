@@ -579,6 +579,7 @@ export const analystContextSchema = Type.Object({
     q: Type.String({ minLength: 1 }), history: Type.Array(turnSchema, { maxItems: 24 }), model: Type.Unknown(), runTimeoutMs: Type.Optional(Type.Number({ minimum: 1 })),
     sources: Type.Optional(Type.Array(sourceRecordSchema)),
     submissions: Type.Optional(Type.Array(Type.Object({ run_id: Type.String(), submission: submitAnswerSchema }, { additionalProperties: false }), { maxItems: 8 })),
+    memoryDigest: Type.Optional(Type.String({ maxLength: 4000 })),
     cwd: Type.String(), agentDir: Type.String(),
     bridge: Type.Object({ python: Type.String(), cwd: Type.String(), env: Type.Record(Type.String(), Type.String()) }),
 });
@@ -2049,6 +2050,15 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         };
                         session.sessionManager.appendMessage(submissionsContext);
                         session.agent.state.messages.push(submissionsContext);
+                    }
+                    if (typeof start.memoryDigest === "string" && start.memoryDigest.trim()) {
+                        const memoryContext: Message = {
+                            role: "user",
+                            content: "Memory of the user's recent analyses in OTHER threads (reference-only continuity, most recent first). This is memory, not evidence: use it for continuity (resolving what they've explored, avoiding re-derivation, connecting threads) but every figure in your answer still requires fresh tool evidence this run — never cite memory as a number's source. If the current ask builds on one of these threads, say so in one short clause and move on:\n" + start.memoryDigest,
+                            timestamp: Date.now()
+                        };
+                        session.sessionManager.appendMessage(memoryContext);
+                        session.agent.state.messages.push(memoryContext);
                     }
                     const workspaceFiles = listWorkspaceArtifacts(start.bridge.cwd);
                     if (workspaceFiles.length > 0) {
