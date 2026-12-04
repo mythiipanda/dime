@@ -131,7 +131,7 @@ const notebookResultSchema = Type.Object({
 }, { additionalProperties: false });
 const notebookCellSchema = Type.Object({
     id: Type.String({ minLength: 1, maxLength: 80 }),
-    kind: Type.Union([Type.Literal("sql"), Type.Literal("ask")]),
+    kind: Type.Union([Type.Literal("sql"), Type.Literal("ask"), Type.Literal("markdown")]),
     source: Type.String({ maxLength: 8000 }),
     result: Type.Optional(notebookResultSchema),
     error: Type.Optional(Type.String({ maxLength: 2000 })),
