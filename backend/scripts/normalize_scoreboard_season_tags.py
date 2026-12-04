@@ -26,15 +26,30 @@ def normalize(db_path: str, dry_run: bool = False) -> dict:
             f'SELECT COUNT(*) FROM "{TABLE}" WHERE {MISMATCH_SQL}').fetchone()[0]
         if bad == 0:
             return {"retagged": 0, "mismatch_remaining": 0}
+        correct_tag = (
+            "CAST(2000 + CAST(substring(game_id, 4, 2) AS INTEGER) AS VARCHAR)"
+            " || '-' || lpad(CAST((CAST(substring(game_id, 4, 2) AS INTEGER) + 1) % 100 AS VARCHAR), 2, '0')")
+        colliding = con.execute(
+            f'SELECT COUNT(*) FROM "{TABLE}" a'
+            f' JOIN "{TABLE}" b ON b.game_id = a.game_id'
+            f' AND b._season = {correct_tag.replace("game_id", "a.game_id")}'
+            f" WHERE {MISMATCH_SQL.replace('game_id', 'a.game_id').replace('_season', 'a._season')}").fetchone()[0]
         if not dry_run:
+            if colliding:
+                con.execute(
+                    f'DELETE FROM "{TABLE}" WHERE rowid IN ('
+                    f'SELECT a.rowid FROM "{TABLE}" a'
+                    f' JOIN "{TABLE}" b ON b.game_id = a.game_id'
+                    f' AND b._season = {correct_tag.replace("game_id", "a.game_id")}'
+                    f" WHERE {MISMATCH_SQL.replace('game_id', 'a.game_id').replace('_season', 'a._season')})")
             con.execute(
                 f'UPDATE "{TABLE}" SET _season = '
-                "CAST(2000 + CAST(substring(game_id, 4, 2) AS INTEGER) AS VARCHAR)"
-                " || '-' || lpad(CAST((CAST(substring(game_id, 4, 2) AS INTEGER) + 1) % 100 AS VARCHAR), 2, '0')"
+                + correct_tag +
                 f" WHERE {MISMATCH_SQL}")
         remaining = con.execute(
             f'SELECT COUNT(*) FROM "{TABLE}" WHERE {MISMATCH_SQL}').fetchone()[0] if not dry_run else bad
-        return {"retagged": int(bad) if not dry_run else 0,
+        return {"retagged": int(bad - colliding) if not dry_run else 0,
+                "duplicates_dropped": int(colliding) if not dry_run else 0,
                 "mismatch_remaining": int(remaining)}
     finally:
         con.close()
