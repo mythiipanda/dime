@@ -163,6 +163,7 @@ const TOOL_LABELS: Record<string, ToolNarration> = {
   submit_answer: { running: "Submitting answer", done: "Submitted answer" },
   run_status: { running: "Checking run status", done: "Checked run status" },
   compile_report: { running: "Compiling report", done: "Compiled report" },
+  compile_notebook: { running: "Compiling notebook", done: "Compiled notebook" },
   codemode: { running: "Running analysis code", done: "Ran analysis code" },
   tool: { running: "Running a tool", done: "Ran a tool" },
 };
