@@ -265,7 +265,7 @@ export default function PlannerView() {
     <div className="mx-auto max-w-5xl px-6 py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-title font-bold tracking-tight text-ink">Cap planner</h1>
+          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner</h1>
           <p className="mt-1 text-ui text-ink-3">Multi-year projection of the working scenario. Every number derives server-side from warehouse contract schedules.</p>
         </div>
         <select aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)} className="rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-ui text-ink">
