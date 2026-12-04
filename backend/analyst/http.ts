@@ -895,7 +895,13 @@ export function createProductServer(options: {
         requireProjects();
         const run = newRunId(), controller = new AbortController();
         const abort = () => controller.abort();
-        res.on("close", abort);
+        let detached = false;
+        res.on("close", () => {
+            if (input.thread && input.client)
+                detached = true;
+            else
+                abort();
+        });
         const timeoutMs = runTimeoutMs(env);
         const timer = setTimeout(abort, timeoutMs);
         let heartbeat: ReturnType<typeof setTimeout> | undefined;
@@ -906,8 +912,10 @@ export function createProductServer(options: {
         try {
             try {
                 for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
-                    res.write(encodeEvent(event));
-                    resetHeartbeat();
+                    if (!detached) {
+                        res.write(encodeEvent(event));
+                        resetHeartbeat();
+                    }
                 }
             }
             catch (streamError) {
@@ -928,7 +936,6 @@ export function createProductServer(options: {
         finally {
             clearTimeout(timer);
             clearTimeout(heartbeat);
-            res.off("close", abort);
             res.end();
         }
     };
