@@ -78,3 +78,37 @@ test("positional-only rows carry no season evidence and never fire", () => {
     const flags = auditSeasonAlignment("Who leads scoring this season?", [positional]);
     assert.equal(flags.length, 0, "column-name positional extraction is a v2 refinement — unknown never rejects");
 });
+
+test("fires on seasonless current-stats asks answered from adjacent-prior rows", () => {
+    const flags = auditSeasonAlignment("Who leads the league in scoring?", [dictRecord(["2025-26"])]);
+    assert.equal(flags.length, 1);
+});
+
+test("silent on seasonless asks backed by deeply historical rows — ambiguous scope never rejects", () => {
+    const flags = auditSeasonAlignment("How does Wembanyama compare to rookie LeBron?", [dictRecord(["2003-04"])]);
+    assert.equal(flags.length, 0);
+});
+
+test("silent when the question explicitly references last season", () => {
+    const flags = auditSeasonAlignment("Who won MVP last season?", [dictRecord(["2025-26"])]);
+    assert.equal(flags.length, 0);
+});
+
+test("query-filter contradiction fires even when rows carry no season columns", () => {
+    const rowless = {
+        ref: "r1", callId: "c1", tool: "sql_exec", args: {},
+        response: { content: [], structuredContent: { result: { rows: [{ TEAM: "MIA", COMMITTED: 103247282 }] } }, isError: false }
+    };
+    const flags = auditSeasonAlignment("What is Miami's payroll this season?", [rowless], "select TEAM, sum(SALARY) as COMMITTED from silver_cap_room where cap_season = '2027-28' group by TEAM");
+    assert.equal(flags.length, 1);
+    assert.match(flags[0], /non-current season/);
+});
+
+test("a current-season query filter anywhere clears the flag", () => {
+    const rowless = {
+        ref: "r1", callId: "c1", tool: "sql_exec", args: {},
+        response: { content: [], structuredContent: { result: { rows: [{ TEAM: "MIA", COMMITTED: 103247282 }] } }, isError: false }
+    };
+    const flags = auditSeasonAlignment("What is Miami's payroll this season?", [rowless], "select * from silver_player_season where _season = '2026-27' limit 5");
+    assert.equal(flags.length, 0);
+});
