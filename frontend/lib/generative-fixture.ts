@@ -96,6 +96,7 @@ export const generativeFixtures: DimeArtifact[] = [
   tradeVerdictFixture,
   capSummaryFixture,
   { kind: "report_link", title: "Illustrative compiled report", object_id: "fixture-report-object" },
+  { kind: "notebook_link", title: "Illustrative reproducible notebook", object_id: "fixture-notebook-object" },
 ];
 
 export const generativeEvents: [string, unknown][] = [
@@ -168,6 +169,7 @@ const generativeTurn4Events: [string, unknown][] = [
     tradeVerdictFixture,
     capSummaryFixture,
     { kind: "report_link", title: "Illustrative compiled report", object_id: "fixture-report-object" },
+  { kind: "notebook_link", title: "Illustrative reproducible notebook", object_id: "fixture-notebook-object" },
   ] }],
   ["final_answer", { text: "## Workbench handoff fixture\n\nFictional trade evaluation with an embedded construction. No provider or warehouse call was made.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
   ["graph_end", {}],
