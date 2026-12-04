@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { loadReport, syncReport, type ReportPayload, type ReportSection } from "@/lib/report-client";
 import { composeReady } from "@/lib/report-compose";
-import { pinShare, shareLink, readTokenFor, fetchOwnedObject } from "@/lib/objects-client";
+import { pinShare, shareLink, readTokenFor, fetchOwnedObject, rotateObjectShare } from "@/lib/objects-client";
 import { copyToClipboard } from "@/components/dime/MintedLink";
 import { ComposerSections } from "@/components/dime/ComposerSections";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 
 type LoadState =
@@ -20,7 +21,7 @@ export function ComposerClient() {
   const skipped = Number(params.get("skipped") ?? "0") || 0;
   const [state, setState] = useState<LoadState>({ phase: "loading" });
   const [title, setTitle] = useState("");
-  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean } | { phase: "error" }>({ phase: "idle" });
+  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; rotating?: boolean } | { phase: "error" }>({ phase: "idle" });
   const [syncNote, setSyncNote] = useState("");
   const [stalePins, setStalePins] = useState<Record<number, boolean>>({});
   const [pinTitles, setPinTitles] = useState<Record<number, string>>({});
@@ -81,6 +82,20 @@ export function ComposerClient() {
     dirty.current = true;
     setShare((current) => current.phase === "minted" ? { phase: "idle" } : current);
     setState({ phase: "ready", title, payload: next });
+  }
+
+  async function rotateReportLink() {
+    if (share.phase !== "minted" || share.rotating) return;
+    setShare({ ...share, rotating: true });
+    const pinned = await pinShare(objectId);
+    const token = pinned ? await rotateObjectShare(objectId) : null;
+    if (!token) {
+      setShare({ phase: "error" });
+      return;
+    }
+    const link = shareLink(token);
+    void copyToClipboard(link, () => {});
+    setShare({ phase: "minted", link, copied: true });
   }
 
   async function shareReport() {
@@ -177,6 +192,9 @@ export function ComposerClient() {
             <input readOnly className="w-[300px] max-w-full rounded-[7px] border border-line-soft bg-transparent px-2 py-1 text-meta text-ink-2" value={share.link} onFocus={(event) => event.target.select()} />
             <Button variant="quiet" size="sm" onClick={() => copyToClipboard(share.link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current))}>
               {share.copied ? "Copied" : "Copy"}
+            </Button>
+            <Button variant="quiet" size="sm" title="Retire this link and mint a new one" disabled={Boolean(share.rotating)} onClick={() => void rotateReportLink()}>
+              <RefreshCw size={13} aria-hidden="true" />{share.rotating ? "Rotating…" : "Rotate"}
             </Button>
           </span>
         )}
