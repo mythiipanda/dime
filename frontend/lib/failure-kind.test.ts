@@ -18,12 +18,13 @@ test("5xx status maps to provider_error, other statuses to startup", () => {
 
 test("connection failures stay connection kind", () => {
   assert.equal(failureKindFromMessage("Could not reach the Dime backend. Check your connection and try again."), "connection");
-  assert.equal(failureKindFromMessage("Connection to the backend dropped. Try again."), "connection");
+  assert.equal(failureKindFromMessage("The live connection dropped before the run completed."), "interrupted");
+  assert.equal(failureKindFromMessage("The live connection ended before the run completed."), "interrupted");
   assert.equal(failureKindFromMessage("No response from the server for 90s. The backend may be down - try again in a moment."), "connection");
 });
 
 test("every classified kind has dedicated failure copy", () => {
-  for (const kind of ["rate_limited", "timeout", "provider_error", "startup", "connection"]) {
+  for (const kind of ["rate_limited", "timeout", "provider_error", "startup", "connection", "interrupted"]) {
     const copy = failureCopy(kind);
     assert.ok(copy.title.length > 0);
     assert.notEqual(copy.title, "The analysis failed", `kind ${kind} should not fall through to the generic card`);

@@ -56,8 +56,8 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
 const IN_FLIGHT_WINDOW_MS = 12 * 60 * 1000;
 
 export function runIsInFlight(run: { created_at: string; answer: string; snapshot?: StreamSnapshot }): boolean {
-  if (!run.snapshot || run.answer?.trim()) return false;
-  if (run.snapshot.failed?.kind !== "connection") return false;
+  if (!run.snapshot) return false;
+  if (run.snapshot.failed?.kind !== "interrupted") return false;
   const age = Date.now() - new Date(run.created_at).getTime();
   return age >= 0 && age < IN_FLIGHT_WINDOW_MS;
 }

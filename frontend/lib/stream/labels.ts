@@ -239,6 +239,10 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
     title: "Couldn't reach Dime",
     body: "The connection to the backend dropped. Check your connection and try again.",
   },
+  interrupted: {
+    title: "The connection dropped",
+    body: "Dime lost the live connection and the answer did not arrive in time. Try again.",
+  },
   startup: {
     title: "Couldn't start the analysis",
     body: "Dime couldn't start the analysis. Try again in a moment.",
@@ -246,6 +250,7 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
 };
 
 export function failureKindFromMessage(message: string): string {
+  if (/^the live connection (dropped|ended)/i.test(message)) return "interrupted";
   if (/^too many requests/i.test(message)) return "rate_limited";
   if (/taking longer than the live window/i.test(message)) return "timeout";
   if (/^chat failed with status 5/i.test(message)) return "provider_error";
