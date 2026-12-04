@@ -23,6 +23,7 @@ export type NumericAudit = {
     unsupported_claims: string[];
     unevidenced_asks: string[];
     missing_entities: string[];
+    season_misalignments: string[];
 };
 
 const SEASON_RE = /\b(?:19|20)\d{2}\s*[-/–—]\s*\d{2,4}\b/g;
@@ -980,6 +981,66 @@ export function autoMirrorArtifacts(
     return { mirrored, flagged, artifacts: artifacts as AnswerSubmission["artifacts"] };
 }
 
+const CURRENT_SEASON = "2026-27";
+const CURRENT_SEASON_REF_RE = /\b(?:this|current)(?:\s+nba)?\s+season\b|\bseason\s+of\s+2026-27\b|\b2026-27\b/i;
+const SEASON_KEY_RE = /^(?:_?season|season_year|cap_season)$/i;
+
+function normalizeSeasonValue(value: unknown): string | undefined {
+    if (typeof value === "string" && /^(?:19|20)\d{2}-\d{2}$/.test(value))
+        return value;
+    if (typeof value === "number" && Number.isInteger(value) && value >= 1990 && value <= 2099)
+        return `${value}-${String((value + 1) % 100).padStart(2, "0")}`;
+    return undefined;
+}
+
+function collectSeasonValues(value: unknown, out: string[], depth = 0): void {
+    if (depth > 6 || value === null || value === undefined)
+        return;
+    if (Array.isArray(value)) {
+        for (const item of value.slice(0, 200))
+            collectSeasonValues(item, out, depth + 1);
+        return;
+    }
+    if (typeof value === "object") {
+        const record = value as Record<string, unknown>;
+        for (const [key, item] of Object.entries(record)) {
+            if (SEASON_KEY_RE.test(key)) {
+                const season = normalizeSeasonValue(item);
+                if (season)
+                    out.push(season);
+            } else if (typeof item === "object" && item !== null) {
+                collectSeasonValues(item, out, depth + 1);
+            }
+        }
+    }
+}
+
+export function auditSeasonAlignment(question: string | undefined, sources: readonly SourceRecord[]): string[] {
+    if (!question || !CURRENT_SEASON_REF_RE.test(question))
+        return [];
+    const seasons: string[] = [];
+    for (const record of sources) {
+        if (record.tool === "web_search" || record.tool === "web_fetch")
+            continue;
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            collectSeasonValues(result.structuredContent.result, seasons);
+        } catch {
+        }
+        if (seasons.length > 400)
+            break;
+    }
+    if (seasons.length === 0)
+        return [];
+    const current = seasons.filter(season => season === CURRENT_SEASON).length;
+    if (current > 0)
+        return [];
+    const contradicting = [...new Set(seasons)].sort();
+    return [`every evidence row carries a non-current season (${contradicting.slice(0, 5).join(", ")}${contradicting.length > 5 ? ", …" : ""}) but the ask is about the current season (${CURRENT_SEASON}) — the rows are faithful copies of the WRONG season's data; re-query the current-season source (silver_player_season or the named tools, never the hist tables for this-season reads) or, if the evidence is genuinely right, state the season scope explicitly in prose`];
+}
+
 export function auditAnswerNumbers(
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     sources: readonly SourceRecord[],
@@ -1123,7 +1184,8 @@ export function auditAnswerNumbers(
         const kinds = new Set(((input.artifacts ?? []) as Record<string, unknown>[]).map(artifact => String(artifact.kind ?? "").toLowerCase()));
         return kinds.has("table") ? [] : ["table"];
     })();
-    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities };
+    const season_misalignments = auditSeasonAlignment(question, numericEvidenceSources);
+    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
 }
 
 export function unauditedGapDisclosures(
