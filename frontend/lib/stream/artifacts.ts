@@ -9,6 +9,7 @@ import type {
   MemoAnchor,
   MemoArtifactPayload,
   ReportLinkArtifactPayload,
+  NotebookLinkArtifactPayload,
   TradeVerdictArtifactPayload,
   CapSummaryArtifactPayload,
   TradeVerdictTeamPayload,
@@ -650,8 +651,18 @@ function resolveReportLink(
   return { kind: "report_link", title, object_id: objectId };
 }
 
+function resolveNotebookLink(
+  entry: Record<string, unknown>,
+  title: string,
+): NotebookLinkArtifactPayload | null {
+  const objectId = typeof entry.object_id === "string" && entry.object_id ? entry.object_id : "";
+  if (!objectId) return null;
+  return { kind: "notebook_link", title, object_id: objectId };
+}
+
 const ARTIFACT_RESOLVERS: Record<string, ArtifactResolver> = {
   report_link: resolveReportLink,
+  notebook_link: resolveNotebookLink,
   chart: resolveChart,
   shot_chart: resolveShotChart,
   table: resolveTable,
