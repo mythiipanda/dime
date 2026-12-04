@@ -182,7 +182,21 @@ class WriteConflictError(TimeoutError):
         )
 
 
+_con_path_cache: dict = {}
+try:
+    import weakref as _weakref
+    _con_path_cache = _weakref.WeakKeyDictionary()
+except Exception:
+    pass
+
+
 def _connection_db_path(con) -> Path | None:
+    try:
+        cached = _con_path_cache.get(con)
+    except TypeError:
+        cached = None
+    if cached is not None:
+        return cached
     try:
         rows = con.execute("PRAGMA database_list").fetchall()
     except Exception:
@@ -191,7 +205,12 @@ def _connection_db_path(con) -> Path | None:
         for row in rows:
             file = row[2] if len(row) > 2 else None
             if file:
-                return Path(str(file))
+                result = Path(str(file))
+                try:
+                    _con_path_cache[con] = result
+                except TypeError:
+                    pass
+                return result
         return None
     except Exception:
         return None
@@ -243,9 +262,24 @@ _SEASON_TABLES = (
 _PRESEASON_GAME_ID_PREFIX = "001"
 
 
+_seasons_cache: dict = {}
+_seasons_lock = threading.Lock()
+
+
 def seasons_with_data(table: str = _PLAYED_GAME_TABLE) -> list[str]:
     con = _pkg().read_connect()
     try:
+        try:
+            path = _connection_db_path(con)
+            freshness = os.path.getmtime(path) if path is not None else None
+        except OSError:
+            freshness = None
+        key = (str(path), table) if path is not None else None
+        if key is not None and freshness is not None:
+            with _seasons_lock:
+                entry = _seasons_cache.get(key)
+                if entry is not None and entry[0] == freshness:
+                    return list(entry[1])
         rows = con.execute(
             f"SELECT DISTINCT _season FROM {table} "
             f"WHERE GAME_ID NOT LIKE '{_PRESEASON_GAME_ID_PREFIX}%' "
@@ -253,7 +287,13 @@ def seasons_with_data(table: str = _PLAYED_GAME_TABLE) -> list[str]:
         ).fetchall()
     finally:
         con.close()
-    return [r[0] for r in rows if r and r[0]]
+    out = [r[0] for r in rows if r and r[0]]
+    if key is not None and freshness is not None:
+        with _seasons_lock:
+            if len(_seasons_cache) > 128:
+                _seasons_cache.clear()
+            _seasons_cache[key] = (freshness, list(out))
+    return out
 
 
 def completed_seasons_across_tables() -> list[str]:

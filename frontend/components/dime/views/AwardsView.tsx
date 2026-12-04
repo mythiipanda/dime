@@ -62,40 +62,40 @@ function Board({ board }: { board: AwardBoard }) {
   }
   return (
     <div>
-      <div className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-hairline">
-        <div className="flex items-center gap-3 px-4 py-1.5">
+      <div>
+        <div className="flex items-center gap-3 border-b border-line px-1 pb-2 pt-1">
           <span className="w-5 shrink-0" />
-          <span className="min-w-0 flex-1 font-mono text-[9.5px] uppercase tracking-wide text-ink-3">player</span>
-          <span className="shrink-0 font-mono text-[9.5px] uppercase tracking-wide text-ink-3">score</span>
+          <span className="min-w-0 flex-1 text-meta font-bold text-ink-3">Player</span>
+          <span className="shrink-0 text-meta font-bold text-ink-3">Score</span>
         </div>
-        {board.candidates.map((c) => (
-          <div key={c.player} className={`px-4 py-3 ${c.rank === 1 ? "bg-field/40" : ""}`}>
+        {board.candidates.map((c, index) => (
+          <div key={c.player} className={`border-b border-line px-1 py-3 last:border-b-0 ${c.rank === 1 ? "bg-field/40" : ""}`}>
             <div className="flex items-center gap-3">
-              <span className={`w-5 shrink-0 font-mono text-[12px] tabular-nums ${c.rank === 1 ? "font-semibold text-accent" : "text-ink-3"}`}>{c.rank}</span>
-              <span className={`min-w-0 flex-1 truncate text-[13px] text-ink ${c.rank === 1 ? "font-semibold" : "font-medium"}`} title={`${c.player} · ${c.team}`}>
+              <span className={`w-5 shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-accent-ink" : "text-ink-3"}`}>{c.rank}</span>
+              <span className={`min-w-0 flex-1 leading-snug text-ui text-ink ${c.rank === 1 ? "font-bold" : ""}`} title={`${c.player} · ${c.team}`}>
                 {c.player}
-                <span className="ml-2 font-mono text-[11px] font-normal text-ink-3">{c.team}</span>
+                <span className="ml-2 text-meta font-normal text-ink-3">{c.team}</span>
               </span>
-              <span className={`shrink-0 font-mono text-[12px] tabular-nums ${c.rank === 1 ? "font-semibold text-ink" : "text-ink-2"}`} title="projection score (z-weighted composite)">
+              <span className={`shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-ink" : "text-ink-2"}`} title="projection score (z-weighted composite)">
                 {c.score.toFixed(2)}
                 {c.rank > 1 && board.candidates[0] && (
-                  <span className="ml-1 text-[10px] text-ink-3" title="gap to the projection leader">
+                  <span className="ml-1 text-meta text-ink-3" title="gap to the projection leader">
                     −{(board.candidates[0].score - c.score).toFixed(2)}
                   </span>
                 )}
               </span>
             </div>
-            <div className="mt-0.5 truncate pl-8 font-mono text-[11.5px] tabular-nums text-ink-3" title={driverLine(c.drivers)}>
+            <div className="mt-0.5 truncate pl-8 text-meta tabular-nums text-ink-3" title={driverLine(c.drivers)}>
               {driverLine(c.drivers)}
             </div>
-            <div className="mt-1 pl-8 text-[12px] leading-[1.5] text-ink-3">
+            <div className="mt-1 pl-8 text-meta leading-[1.5] text-ink-3">
               {c.case_for}
             </div>
           </div>
         ))}
       </div>
-      <p className="mt-2 px-1 text-[11px] text-ink-2">
-        Warehouse z-score projection over the qualified pool. Score is the weighted composite, not betting odds.
+      <p className="mt-2 px-1 text-meta text-ink-2">
+        Warehouse z-score projection over the qualified pool. In-progress seasons scale games and minutes thresholds to the current sample. Score is the weighted composite, not betting odds.
         {board.caveat ? ` ${board.caveat}.` : ""}
       </p>
     </div>
@@ -106,10 +106,13 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
   const [data, setData] = useState<AwardsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState("MVP");
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     fetch(`${BACKEND}${apiPath("/awards")}`)
       .then((response) => {
         if (!response.ok) throw new Error(`awards request failed (${response.status})`);
@@ -137,7 +140,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const AWARD_ORDER = ["MVP", "DPOY", "ROY", "MIP", "6MOY"];
   const boards = [...(data?.awards ?? [])].sort((a, b) => {
@@ -149,11 +152,11 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-11 shrink-0 items-center border-b border-line px-4">
-        <span className="text-[13px] font-semibold text-ink">
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-y-1 px-4 py-1">
+        <span className="text-ui font-bold text-ink">
           Awards
           {data?.season && (
-            <span className="ml-2 rounded-full border border-line px-2 py-0.5 align-middle font-mono text-[10.5px] font-normal uppercase tracking-wide text-ink-3">
+            <span className="ml-2 whitespace-nowrap rounded-md border border-line px-2 py-0.5 align-middle text-meta font-normal tracking-wide text-ink-3">
               {data.season}
             </span>
           )}
@@ -163,6 +166,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
             <Button
               size="sm"
               variant="secondary"
+              className="whitespace-nowrap"
               onClick={() => onAsk(
                 active.candidates.length > 0
                   ? `Break down the ${data?.season ?? ""} ${active.award} race: who leads, who is closing, and what the case against the favorite is.`
@@ -186,9 +190,9 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
       {loading && (
         <div className="px-4 pt-4">
-  <div className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-hairline" aria-label="loading award projections">
+  <div role="status" aria-label="Loading award projections">
             {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="px-4 py-3">
+              <div key={i} className="border-b border-line px-1 py-3 last:border-b-0">
                 <div className="flex items-center gap-3">
                   <Skeleton className="h-3.5 w-5" />
                   <Skeleton className="h-3.5 w-44" />
@@ -206,20 +210,29 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
         <div className="px-4 pt-4">
           <div role="alert" className="rounded-card border border-line bg-surface px-5 py-8 text-center shadow-hairline">
             <DataState tone="error" label={error} detail="No substitute data is shown." />
+            <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button>
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && boards.length === 0 && (
+        <div className="px-4 pt-4">
+          <div className="rounded-card border border-line bg-surface px-5 py-8 text-center shadow-hairline">
+            <DataState tone="absent" label="No award boards returned" detail="The backend completed the request but provided no award races for this season. Try again after the next warehouse refresh." />
           </div>
         </div>
       )}
 
       {!loading && !error && boards.length > 0 && (
         <>
-          <div className="flex shrink-0 items-center gap-1 overflow-x-auto px-4 pt-3">
+          <div role="region" aria-label="Award race selector" tabIndex={0} className="flex shrink-0 items-center gap-1 overflow-x-auto px-4 pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
             {boards.map((b) => (
               <button
                 key={b.award}
                 type="button"
                 onClick={() => setTab(b.award)}
                 aria-pressed={tab === b.award}
-                className={`h-7 shrink-0 select-none rounded-[7px] px-2.5 text-[12.5px] font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96] ${
+                className={`h-7 shrink-0 select-none rounded-[7px] px-2.5 text-ui font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.96] ${
                   tab === b.award ? "bg-hover text-ink" : "text-ink-3 hover:text-ink-2"
                 }`}
               >
@@ -228,9 +241,9 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
             ))}
           </div>
 
-          <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8">
+          <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
             {active && (
-              <div key={active.award} style={{ animation: "fade-up 180ms var(--ease-out-strong) both" }}>
+              <div key={active.award}>
                 <Board board={active} />
               </div>
             )}

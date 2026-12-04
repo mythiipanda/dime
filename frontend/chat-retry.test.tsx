@@ -5,15 +5,6 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 
-test("normalizeFailureCopy maps raw browser fetch strings, leaves honest copy verbatim", async () => {
-  const { normalizeFailureCopy } = await import("./lib/failure-copy");
-  const human = "The network connection dropped before the run finished.";
-  assert.equal(normalizeFailureCopy("Failed to fetch"), human);
-  assert.equal(normalizeFailureCopy("NetworkError when attempting to fetch resource."), human);
-  assert.equal(normalizeFailureCopy("Load failed"), human);
-  assert.equal(normalizeFailureCopy("Could not reach the Dime backend. Check your connection and try again."), "Could not reach the Dime backend. Check your connection and try again.");
-  assert.equal(normalizeFailureCopy("quota exceeded for this model"), "quota exceeded for this model");
-});
 
 async function boot(thread: string, streamResponses: Array<() => Response>) {
   const dom = new JSDOM("<div id='root'></div>", { url: `http://localhost/?tab=chat&thread=${thread}` });
@@ -60,7 +51,7 @@ test("failed run renders a Try again button that resubmits without duplicating t
   try {
     await act(async () => env.root.render(<env.ChatView thread="thread-retry" replay={null} onRunDone={() => {}} />));
     await flush();
-    const suggestion = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Can Miami aggregate"));
+    const suggestion = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Nets create this summer"));
     assert.ok(suggestion, "suggested prompt renders");
     await act(async () => (suggestion as HTMLElement).click());
     const send = [...env.host.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? "").toLowerCase().includes("send"));

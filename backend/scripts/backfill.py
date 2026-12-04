@@ -353,28 +353,68 @@ def backfill_lineups(season: str, sleep_s: float, ctr: Counters) -> None:
         return
     from nba_api.stats.endpoints import LeagueDashLineups
 
+    team_ids = [1610612737, 1610612738, 1610612739, 1610612740, 1610612741,
+                1610612742, 1610612743, 1610612744, 1610612745, 1610612746,
+                1610612747, 1610612748, 1610612749, 1610612750, 1610612751,
+                1610612752, 1610612753, 1610612754, 1610612755, 1610612756,
+                1610612757, 1610612758, 1610612759, 1610612760, 1610612761,
+                1610612762, 1610612763, 1610612764, 1610612765, 1610612766]
     frames = []
     for measure, kw in (("base", {}),
                         ("advanced", {"measure_type_detailed_defense":
                                       "Advanced"})):
-        def _run(kw=kw):
-            ep = LeagueDashLineups(season=season, timeout=30, **kw)
-            df = ep.get_data_frames()[0]
-            try:
-                return pl.from_pandas(df)
-            except Exception:
-                return pl.DataFrame()
+        league_frame = None
 
-        res, err = fetch_with_backoff(f"lineups {season} {measure}", _run,
-                                      sleep_s)
-        time.sleep(sleep_s)
-        ctr.bump(fetches=1)
-        if res is None:
-            ctr.bump(failed=f"{season} lineups {measure}: {err}")
+        def _fetch(kw, team_id):
+            extra = {"team_id_nullable": str(team_id)} if team_id else {}
+
+            def _run():
+                ep = LeagueDashLineups(season=season, timeout=30, **kw, **extra)
+                df = ep.get_data_frames()[0]
+                try:
+                    return pl.from_pandas(df)
+                except Exception:
+                    return pl.DataFrame()
+
+            res, err = fetch_with_backoff(
+                f"lineups {season} {measure} team{team_id}", _run, sleep_s)
+            time.sleep(sleep_s)
+            ctr.bump(fetches=1)
+            if res is None:
+                ctr.bump(failed=f"{season} lineups {measure} team{team_id}: {err}")
+            return None if res is None else res.frame
+
+        league_frame = _fetch(kw, 0)
+        league_rows = league_frame.height if league_frame is not None else 0
+        combined = league_frame
+        if league_rows >= 2000:
+            measure_frames = []
+            for team_id in team_ids:
+                frame = _fetch(kw, team_id)
+                if frame is not None and frame.height:
+                    measure_frames.append(frame)
+            split_total = sum(f.height for f in measure_frames)
+            if split_total > league_rows:
+                print(f"[{season}] lineups {measure}: league-wide fetch truncated "
+                      f"at {league_rows} rows; per-team split recovered {split_total}",
+                      flush=True)
+                combined = pl.concat(measure_frames, how="diagonal")
+        if combined is None or combined.height == 0:
+            ctr.bump(failed=f"{season} lineups {measure}: no rows")
             return
-        frames.append(res.frame.with_columns(
+        frames.append(combined.with_columns(
             pl.lit(measure).alias("MEASURE")))
-    frame = pl.concat(frames, how="diagonal")
+    keyed = [f for f in frames if "GROUP_ID" in f.columns]
+    if len(keyed) == 2:
+        base, advanced = keyed[0], keyed[1]
+        keys = [c for c in ("GROUP_ID", "TEAM_ID", "GROUP_NAME", "GROUP_SET")
+                if c in base.columns and c in advanced.columns]
+        drop = [c for c in advanced.columns
+                if c in base.columns and c not in keys and c != "MEASURE"]
+        frame = base.join(advanced.drop(drop + ["MEASURE"]), on=keys, how="left")
+        frame = frame.with_columns(pl.lit("base").alias("MEASURE"))
+    else:
+        frame = pl.concat(frames, how="diagonal")
     frame = _canon(frame)
 
     store.write_unit(LINEUP_TABLE, frame, season, "nba_api", entity,

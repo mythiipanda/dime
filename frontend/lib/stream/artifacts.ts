@@ -56,8 +56,21 @@ function parseChartSeries(raw: unknown): ChartSeriesPayload[] {
     const tone = parseChartTone(record.tone);
     const values = (Array.isArray(record.values) ? record.values : [])
       .map(value => finiteNumber(value) ?? null);
+    const valueLabels = Array.isArray(record.valueLabels)
+      ? record.valueLabels.map(value => {
+          if (value === null) return null;
+          if (typeof value === "string" && value) return value;
+          const number = finiteNumber(value);
+          return number !== undefined ? number : null;
+        })
+      : undefined;
     if (name && values.some(value => value !== null)) {
-      series.push({ name, values, ...(tone ? { tone } : {}) });
+      series.push({
+        name,
+        values,
+        ...(valueLabels && valueLabels.length === values.length ? { valueLabels } : {}),
+        ...(tone ? { tone } : {}),
+      });
     }
   }
   return series;
@@ -96,7 +109,18 @@ function resolveChart(
         : null;
     })
     .filter((a): a is { index: number; text: string } => a !== null);
-  const variant = entry.variant === "bar" ? "bar" : entry.variant === "line" ? "line" : undefined;
+  const variant = entry.variant === "bar" ? "bar" : entry.variant === "line" ? "line" : entry.variant === "percentile" ? "percentile" : undefined;
+  if (variant === "percentile") {
+    const profile = series[0];
+    if (
+      series.length !== 1 ||
+      !xLabels?.length ||
+      xLabels.length !== profile.values.length ||
+      !profile.valueLabels ||
+      profile.values.some(value => value !== null && (value < 0 || value > 100)) ||
+      marks.some(mark => mark.value < 0 || mark.value > 100)
+    ) return null;
+  }
   return {
     kind: "chart",
     title,
@@ -118,7 +142,7 @@ function resolveChart(
 
 function parseShotZone(
   line: unknown,
-): { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number } | null {
+): { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number } | null {
   if (typeof line !== "object" || line === null) return null;
   const z = line as Record<string, unknown>;
   const x = finiteNumber(z.x);
@@ -128,11 +152,14 @@ function parseShotZone(
   if (x === undefined || y === undefined || att === undefined || pct === undefined) {
     return null;
   }
-  const parsed: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number } = { x, y, att, pct };
+  const parsed: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number } = { x, y, att, pct };
   if (typeof z.label === "string" && z.label) parsed.label = z.label;
+  if (typeof z.zone === "string" && z.zone) parsed.zone = z.zone;
+  const leaguePct = finiteNumber(z.league_pct);
+  if (leaguePct !== undefined) parsed.league_pct = leaguePct;
   const makes = finiteNumber(z.makes);
   if (makes !== undefined) parsed.makes = makes;
-  const delta = finiteNumber(z.delta);
+  const delta = finiteNumber(z.delta) ?? finiteNumber(z.delta_pp);
   if (delta !== undefined) parsed.delta = delta;
   return parsed;
 }
@@ -142,7 +169,7 @@ function resolveShotChart(
   title: string,
   provenance: DimeProvenance | undefined,
 ): ShotChartArtifactPayload {
-  const zones: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number }[] = [];
+  const zones: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number }[] = [];
   for (const line of Array.isArray(entry.zones) ? entry.zones : []) {
     const parsed = parseShotZone(line);
     if (parsed) zones.push(parsed);
@@ -160,8 +187,8 @@ function resolveShotChart(
 
 function parseTableColumns(
   raw: unknown,
-): { key: string; label: string; numeric?: boolean }[] {
-  const columns: { key: string; label: string; numeric?: boolean }[] = [];
+): { key: string; label: string; numeric?: boolean; sparkline?: boolean }[] {
+  const columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[] = [];
   for (const col of Array.isArray(raw) ? raw : []) {
     if (typeof col !== "object" || col === null) continue;
     const c = col as Record<string, unknown>;
@@ -169,26 +196,32 @@ function parseTableColumns(
     if (!key) continue;
     const label = typeof c.label === "string" ? c.label : key;
     const numeric = typeof c.numeric === "boolean" ? c.numeric : undefined;
-    columns.push({ key, label, ...(numeric !== undefined ? { numeric } : {}) });
+    const sparkline = typeof c.sparkline === "boolean" ? c.sparkline : undefined;
+    columns.push({ key, label, ...(numeric !== undefined ? { numeric } : {}), ...(sparkline !== undefined ? { sparkline } : {}) });
   }
   return columns;
 }
 
-function tableCell(val: unknown): string | number {
+function tableCell(val: unknown, sparkline?: boolean): string | number | number[] {
+  if (sparkline && Array.isArray(val)) {
+    const points = val.map((item) => finiteNumber(item)).filter((item): item is number => item !== undefined);
+    if (points.length >= 2) return points;
+    return "";
+  }
   return finiteNumber(val) !== undefined ? (val as number) : String(val ?? "");
 }
 
 function parseTableRows(
   raw: unknown,
-  columns: { key: string; label: string; numeric?: boolean }[],
-): (string | number)[][] {
-  const rows: (string | number)[][] = [];
+  columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[],
+): (string | number | number[])[][] {
+  const rows: (string | number | number[])[][] = [];
   for (const row of Array.isArray(raw) ? raw : []) {
     if (Array.isArray(row)) {
-      rows.push(row.map(tableCell));
+      rows.push(row.map((cell, i) => tableCell(cell, columns[i]?.sparkline)));
     } else if (typeof row === "object" && row !== null) {
       const r = row as Record<string, unknown>;
-      rows.push(columns.map((col) => tableCell(r[col.key])));
+      rows.push(columns.map((col) => tableCell(r[col.key], col.sparkline)));
     }
   }
   return rows;
@@ -248,7 +281,7 @@ function resolveCompare(
 
 function parseScatterPoint(
   line: unknown,
-): { label: string; x: number; y: number; highlight?: boolean } | null {
+): { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean } | null {
   if (typeof line !== "object" || line === null) return null;
   const p = line as Record<string, unknown>;
   const label = typeof p.label === "string" ? p.label : "";
@@ -256,7 +289,14 @@ function parseScatterPoint(
   const y = finiteNumber(p.y);
   if (!label || x === undefined || y === undefined) return null;
   const highlight = typeof p.highlight === "boolean" ? p.highlight : undefined;
-  return { label, x, y, ...(highlight !== undefined ? { highlight } : {}) };
+  const labelFew = typeof p.labelFew === "boolean" ? p.labelFew : undefined;
+  return {
+    label,
+    x,
+    y,
+    ...(highlight !== undefined ? { highlight } : {}),
+    ...(labelFew !== undefined ? { labelFew } : {}),
+  };
 }
 
 function resolveScatter(
@@ -270,7 +310,7 @@ function resolveScatter(
   const yMid = finiteNumber(entry.yMid);
   const footnote =
     typeof entry.footnote === "string" && entry.footnote ? entry.footnote : undefined;
-  const points: { label: string; x: number; y: number; highlight?: boolean }[] = [];
+  const points: { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean }[] = [];
   for (const line of Array.isArray(entry.points) ? entry.points : []) {
     const parsed = parseScatterPoint(line);
     if (parsed) points.push(parsed);

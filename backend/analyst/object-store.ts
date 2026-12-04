@@ -1,22 +1,26 @@
 import { randomBytes, randomUUID, createHash, timingSafeEqual } from "node:crypto";
 import { namespacedOwner } from "./product-store.js";
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { constants, copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Type, type Static } from "typebox";
+import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 import { openProductDatabase } from "./product-store.js";
-import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
-export { capScenarioMoveSchema, capScenarioPayloadSchema, signingExceptionStateSchema, tradeScenarioPayloadSchema, type ObjectKind } from "./object-payloads.js";
+import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, comparisonBoardPayloadSchema, matchupDossierPayloadSchema, notebookPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, workflowTemplatePayloadSchema, type ObjectKind } from "./object-payloads.js";
+export { capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-payloads.js";
 
 
-const payloadValidators: Record<ObjectKind, typeof capScenarioPayloadSchema | typeof tradeScenarioPayloadSchema | typeof threadGrantPayloadSchema | typeof artifactRefPayloadSchema | typeof boardPayloadSchema | typeof reportPayloadSchema | typeof rankedBoardPayloadSchema> = {
+const payloadValidators: Record<ObjectKind, TSchema> = {
     cap_scenario: capScenarioPayloadSchema,
     trade_scenario: tradeScenarioPayloadSchema,
     thread_grant: threadGrantPayloadSchema,
     board: boardPayloadSchema,
     artifact_ref: artifactRefPayloadSchema,
     report: reportPayloadSchema,
-    ranked_board: rankedBoardPayloadSchema
+    ranked_board: rankedBoardPayloadSchema,
+    workflow_template: workflowTemplatePayloadSchema,
+    notebook: notebookPayloadSchema,
+    comparison_board: comparisonBoardPayloadSchema,
+    matchup_dossier: matchupDossierPayloadSchema
 };
 
 export function validateObjectPayload(kind: string, payload: unknown): string | null {
@@ -25,8 +29,19 @@ export function validateObjectPayload(kind: string, payload: unknown): string | 
     const schema = payloadValidators[kind as ObjectKind];
     if (!Value.Check(schema, payload))
         return "invalid payload for kind";
-    if (JSON.stringify(payload).length > 32768)
-        return "payload too large";
+    if (kind === "comparison_board" && payload && typeof payload === "object") {
+        const board = payload as { entity_type?: unknown; entities?: unknown };
+        if (Array.isArray(board.entities) && board.entities.some(entity => !!entity && typeof entity === "object" && (entity as { kind?: unknown }).kind !== board.entity_type))
+            return "invalid payload for kind";
+    }
+    if (kind === "matchup_dossier" && payload && typeof payload === "object") {
+        const dossier = payload as { team_a?: unknown; team_b?: unknown };
+        if (dossier.team_a === dossier.team_b)
+            return "invalid payload for kind";
+    }
+    const byteLimit = kind === "notebook" ? 262144 : 32768;
+    if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > byteLimit)
+        return `payload exceeds ${byteLimit} bytes`;
     return null;
 }
 
@@ -45,7 +60,8 @@ const rowSchema = Type.Object({
     parent_id: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     root_id: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     forked_from_version: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
-    shared_version_seq: Type.Optional(Type.Union([Type.Integer(), Type.Null()]))
+    shared_version_seq: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+    pinned: Type.Optional(Type.Union([Type.Integer(), Type.Null()]))
 });
 
 const versionRowSchema = Type.Object({
@@ -83,7 +99,8 @@ export class ObjectStore {
             ["parent_id", "ALTER TABLE objects ADD COLUMN parent_id TEXT"],
             ["root_id", "ALTER TABLE objects ADD COLUMN root_id TEXT"],
             ["forked_from_version", "ALTER TABLE objects ADD COLUMN forked_from_version INTEGER"],
-            ["shared_version_seq", "ALTER TABLE objects ADD COLUMN shared_version_seq INTEGER"]
+            ["shared_version_seq", "ALTER TABLE objects ADD COLUMN shared_version_seq INTEGER"],
+            ["pinned", "ALTER TABLE objects ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"]
         ] as const) {
             if (!columns.has(column))
                 db.exec(ddl);
@@ -212,13 +229,21 @@ export class ObjectStore {
         const actual = Buffer.from(tokenHash(object.object_id, token));
         return expected.length === actual.length && timingSafeEqual(expected, actual);
     }
-    list(owner: string, kind?: string): Omit<StoredObject, "payload" | "owner_token_hash" | "read_token">[] {
+    list(owner: string, kind?: string, includeArchived = false, options: { search?: string; sort?: string; order?: string; limit?: number; offset?: number } = {}): Omit<StoredObject, "payload" | "owner_token_hash" | "read_token">[] {
         const db = this.connect();
         try {
             const namespaced = namespacedOwner(owner);
-            const rows = kind
-                ? db.prepare("SELECT * FROM objects WHERE owner=? AND kind=? ORDER BY updated_at DESC").all(namespaced, kind)
-                : db.prepare("SELECT * FROM objects WHERE owner=? ORDER BY updated_at DESC").all(namespaced);
+            const sortColumn = { updated_at: "updated_at", created_at: "created_at", title: "title" }[options.sort ?? "updated_at"] ?? "updated_at";
+            const direction = options.order === "asc" ? "ASC" : "DESC";
+            const limit = Math.min(Math.max(options.limit ?? 200, 1), 500);
+            const offset = Math.max(options.offset ?? 0, 0);
+            const conditions = ["owner=?"];
+            const bindings: (string | number)[] = [namespaced];
+            if (kind) { conditions.push("kind=?"); bindings.push(kind); }
+            if (!includeArchived) conditions.push("archived=0");
+            if (options.search) { conditions.push("instr(lower(title), lower(?)) > 0"); bindings.push(options.search.slice(0, 256)); }
+            const collate = sortColumn === "title" ? " COLLATE NOCASE" : "";
+            const rows = db.prepare(`SELECT * FROM objects WHERE ${conditions.join(" AND ")} ORDER BY COALESCE(pinned,0) DESC, ${sortColumn}${collate} ${direction}, object_id ASC LIMIT ? OFFSET ?`).all(...bindings, limit, offset);
             return rows.map(row => {
                 const value = materialize(this.row(db, row));
                 const { payload: _payload, owner_token_hash: _hash, read_token: _read, ...metadata } = value;
@@ -229,7 +254,7 @@ export class ObjectStore {
             db.close();
         }
     }
-    update(object: StoredObject, input: { title?: string; payload?: unknown; archived?: boolean }) {
+    update(object: StoredObject, input: { title?: string; payload?: unknown; archived?: boolean; pinned?: boolean }) {
         if (input.payload !== undefined) {
             const invalid = validateObjectPayload(object.kind, input.payload);
             if (invalid)
@@ -239,6 +264,7 @@ export class ObjectStore {
             title: input.title !== undefined ? input.title.trim().slice(0, 256) : object.title,
             payload: input.payload !== undefined ? JSON.stringify(input.payload) : JSON.stringify(object.payload),
             archived: input.archived !== undefined ? (input.archived ? 1 : 0) : (object.archived ? 1 : 0),
+            pinned: input.pinned !== undefined ? (input.pinned ? 1 : 0) : ((object as { pinned?: number }).pinned ? 1 : 0),
             updated_at: new Date(Math.max(Date.now(), Date.parse(object.updated_at) + 1)).toISOString()
         };
         const db = this.connect();
@@ -246,7 +272,7 @@ export class ObjectStore {
             const payloadChanged = input.payload !== undefined && updated.payload !== JSON.stringify(object.payload);
             if (payloadChanged)
                 this.captureVersion(db, object.object_id, JSON.stringify(object.payload), object.title, "edit");
-            db.prepare("UPDATE objects SET title=?, payload=?, archived=?, updated_at=? WHERE object_id=?").run(updated.title, updated.payload, updated.archived, updated.updated_at, object.object_id);
+            db.prepare("UPDATE objects SET title=?, payload=?, archived=?, pinned=?, updated_at=? WHERE object_id=?").run(updated.title, updated.payload, updated.archived, updated.pinned, updated.updated_at, object.object_id);
         }
         finally {
             db.close();
@@ -383,6 +409,16 @@ export class ObjectStore {
             throw new Error("artifact snapshot too large");
         mkdirSync(this.snapshotDir(), { recursive: true });
         writeFileSync(join(this.snapshotDir(), objectId + ".json"), serialized, { flag: "wx" });
+    }
+    copyArtifactSnapshot(sourceObjectId: string, targetObjectId: string) {
+        if (!/^obj-[a-f0-9]{32}$/.test(sourceObjectId) || !/^obj-[a-f0-9]{32}$/.test(targetObjectId))
+            throw new Error("invalid object id for artifact snapshot");
+        const source = join(this.snapshotDir(), sourceObjectId + ".json");
+        if (!existsSync(source))
+            return false;
+        mkdirSync(this.snapshotDir(), { recursive: true });
+        copyFileSync(source, join(this.snapshotDir(), targetObjectId + ".json"), constants.COPYFILE_EXCL);
+        return true;
     }
     readArtifactSnapshot(objectId: string): { artifact: unknown; evidence: unknown[]; captured_at: string } | undefined {
         if (!/^obj-[a-f0-9]{32}$/.test(objectId))

@@ -1,3 +1,5 @@
+import hashlib
+import os
 import re
 from datetime import date as calendar_date, timedelta
 
@@ -17,53 +19,66 @@ def _player_id_value(player_id: object) -> int | None:
 def _identity_name(name: object) -> str:
     return normalize_name(str(name or "").replace("-", " "))
 
-def _identity_keys(name: object, player_id: object = None) -> list[tuple[str, object]]:
-    keys: list[tuple[str, object]] = []
-    pid = _player_id_value(player_id)
-    if pid is not None:
-        keys.append(("id", pid))
-    normalized = _identity_name(name)
-    if normalized:
-        keys.append(("name", normalized))
-    return keys
-
 def _empty_contract_state() -> dict:
     return {"active_team": "", "active_date": "", "active_season": "", "evidence": "",
             "waives": [], "terminations": [], "standard_team": "", "standard_date": "",
-            "two_way_end": None, "standard_end": None, "standard_signings": [],
+            "owner_team": "", "two_way_end": None, "standard_end": None, "standard_signings": [],
             "resurrections": [], "two_way_formations": [], "contract_events": [],
             "standard_expiry": "", "standard_expired": None}
 
 def _state_entries(index: dict) -> list[dict]:
     return index.setdefault(_STATE_ENTRIES_KEY, [])
 
-def _new_state_entry() -> dict:
-    return {"state": _empty_contract_state(), "ids": set(), "names": set()}
+_STATE_IDS_KEY = ("meta", "state_ids")
+_STATE_NAMES_KEY = ("meta", "state_names")
 
-def _contract_state(index: dict, name: object, player_id: object = None) -> dict:
-    entries = _state_entries(index)
+def _new_state_entry(pos: int) -> dict:
+    return {"state": _empty_contract_state(), "ids": set(), "names": set(),
+            "_pos": pos}
+
+def _candidate_state_entries(entries: list[dict], name: object, player_id: object,
+                             ids_map: dict | None = None,
+                             names_map: dict | None = None) -> list[dict]:
     pid = _player_id_value(player_id)
     normalized = _identity_name(name)
     candidates = []
     if pid is not None:
-        candidates = [entry for entry in entries if pid in entry["ids"]]
+        if ids_map is not None:
+            entry = ids_map.get(pid)
+            candidates = [entry] if entry is not None else []
+        else:
+            candidates = [entry for entry in entries if pid in entry["ids"]]
     if not candidates and normalized:
-        candidates = [entry for entry in entries
+        if names_map is not None:
+            pool = sorted(names_map.get(normalized, []),
+                          key=lambda entry: entry["_pos"])
+        else:
+            pool = entries
+        candidates = [entry for entry in pool
                       if normalized in entry["names"]
                       and (pid is None or not entry["ids"])]
+    return candidates
+
+def _contract_state(index: dict, name: object, player_id: object = None) -> dict:
+    entries = _state_entries(index)
+    ids_map = index.setdefault(_STATE_IDS_KEY, {})
+    names_map = index.setdefault(_STATE_NAMES_KEY, {})
+    candidates = _candidate_state_entries(entries, name, player_id,
+                                          ids_map, names_map)
     if candidates:
         entry = candidates[0]
     else:
-        entry = _new_state_entry()
+        entry = _new_state_entry(len(entries))
         entries.append(entry)
+    pid = _player_id_value(player_id)
+    normalized = _identity_name(name)
     if pid is not None:
         entry["ids"].add(pid)
-    if normalized:
+        ids_map[pid] = entry
+    if normalized and normalized not in entry["names"]:
         entry["names"].add(normalized)
-    state = entry["state"]
-    for key in _identity_keys(name, player_id):
-        index.setdefault(key, state)
-    return state
+        names_map.setdefault(normalized, []).append(entry)
+    return entry["state"]
 
 def _missing_record_state(index: dict) -> dict | None:
     if index.get(_TRANSACTION_COVERAGE_KEY) == "present":
@@ -72,23 +87,12 @@ def _missing_record_state(index: dict) -> dict | None:
 
 def two_way_state_for_record(index: dict, name: object, player_id: object = None) -> dict | None:
     entries = index.get(_STATE_ENTRIES_KEY) or []
-    pid = _player_id_value(player_id)
-    normalized = _identity_name(name)
     if entries:
-        candidates = []
-        if pid is not None:
-            candidates = [entry for entry in entries if pid in entry["ids"]]
-            if not candidates and normalized:
-                candidates = [entry for entry in entries
-                              if normalized in entry["names"] and not entry["ids"]]
-        elif normalized:
-            candidates = [entry for entry in entries if normalized in entry["names"]]
+        candidates = _candidate_state_entries(
+            entries, name, player_id,
+            index.get(_STATE_IDS_KEY) or {}, index.get(_STATE_NAMES_KEY) or {})
         if candidates:
             return candidates[0]["state"]
-        return _missing_record_state(index)
-    for key in _identity_keys(name, player_id):
-        if key in index:
-            return index[key]
     return _missing_record_state(index)
 
 def _transaction_identity_matches(row: dict, name: object, player_id: object) -> bool:
@@ -100,6 +104,70 @@ def _transaction_identity_matches(row: dict, name: object, player_id: object) ->
     salary_name = _identity_name(name)
     return bool(row_name and salary_name and row_name == salary_name)
 
+def _transaction_identity_index(rows: list[dict]) -> tuple[dict, dict]:
+    by_id: dict[int, list[dict]] = {}
+    by_name: dict[str, list[dict]] = {}
+    for row in rows:
+        row_id = _player_id_value(row.get("player_id"))
+        if row_id is not None:
+            by_id.setdefault(row_id, []).append(row)
+        row_name = _identity_name(row.get("player"))
+        if row_name:
+            by_name.setdefault(row_name, []).append(row)
+    return by_id, by_name
+
+def _indexed_identity_match(by_id: dict, by_name: dict, name: object,
+                            player_id: object) -> bool:
+    pid = _player_id_value(player_id)
+    if pid is not None and pid in by_id:
+        return True
+    normalized = _identity_name(name)
+    if not normalized:
+        return False
+    for row in by_name.get(normalized) or []:
+        row_id = _player_id_value(row.get("player_id"))
+        if pid is None or row_id is None or row_id == pid:
+            return True
+    return False
+
+def _identity_scope(records: list[dict]) -> tuple[set[int], set[str], set[str], str]:
+    ids: set[int] = set()
+    names: set[str] = set()
+    names_without_id: set[str] = set()
+    fingerprint_rows = set()
+    for row in records:
+        pid = _player_id_value(row.get("PLAYER_ID", row.get("player_id")))
+        normalized = _identity_name(row.get("PLAYER_NAME", row.get("player")))
+        if pid is not None:
+            ids.add(pid)
+        elif normalized:
+            names_without_id.add(normalized)
+        if normalized:
+            names.add(normalized)
+        fingerprint_rows.add((pid, normalized))
+    raw = "\n".join(f"{pid or ''}|{name}" for pid, name in sorted(
+        fingerprint_rows, key=lambda item: (str(item[0] or ""), item[1])))
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+    return ids, names, names_without_id, digest
+
+
+def _identity_in_scope(name: object, player_id: object,
+                       scope: tuple[set[int], set[str], set[str], str]) -> bool:
+    ids, names, names_without_id, _digest = scope
+    pid = _player_id_value(player_id)
+    normalized = _identity_name(name)
+    if pid is not None:
+        if pid in ids:
+            return True
+        return bool(normalized and normalized in names_without_id)
+    return bool(normalized and normalized in names)
+
+
+def _scoped_rows(rows: list[dict], scope: tuple[set[int], set[str], set[str], str]) -> list[dict]:
+    return [row for row in rows
+            if _identity_in_scope(row.get("player"), row.get("player_id"), scope)]
+
+
 def _transaction_team_abbr(value: object) -> str:
     text = str(value or "").strip().lower()
     resolved = _resolve_team_abbr(text)
@@ -109,7 +177,9 @@ def _transaction_team_abbr(value: object) -> str:
 
 def _seed_contract_two_way_states(index: dict, con: object, season: str | None,
                                   tables: set[str],
-                                  transaction_rows: list[dict] | None = None) -> None:
+                                  transaction_rows: list[dict] | None = None,
+                                  transaction_index: tuple[dict, dict] | None = None,
+                                  identity_scope: tuple[set[int], set[str], set[str], str] | None = None) -> None:
     if "silver_contracts" not in tables:
         return
     try:
@@ -122,16 +192,24 @@ def _seed_contract_two_way_states(index: dict, con: object, season: str | None,
                 for values in con.execute("SELECT * FROM silver_contracts" + where, params).fetchall()]
     except Exception:
         return
+    txn_index = transaction_index
+    if txn_index is None:
+        txn_index = (_transaction_identity_index(transaction_rows)
+                     if transaction_rows else None)
     for row in rows:
         if not row.get("TWO_WAY") or row.get("TERMINATED"):
             continue
-        if transaction_rows and any(
-                _transaction_identity_matches(transaction, row.get("PLAYER_NAME"), row.get("PLAYER_ID"))
-                for transaction in transaction_rows):
+        if identity_scope is not None and not _identity_in_scope(
+                row.get("PLAYER_NAME"), row.get("PLAYER_ID"), identity_scope):
+            continue
+        if txn_index and _indexed_identity_match(
+                txn_index[0], txn_index[1],
+                row.get("PLAYER_NAME"), row.get("PLAYER_ID")):
             continue
         state = _contract_state(index, row.get("PLAYER_NAME"), row.get("PLAYER_ID"))
         if not state["active_team"]:
             state["active_team"] = canonical_team_abbr(row.get("TEAM"))
+            state["owner_team"] = state["active_team"]
             state["active_season"] = str(row.get("_season") or season or "")
             state["evidence"] = "silver_contracts.TWO_WAY"
 
@@ -251,13 +329,42 @@ def _contract_state_transaction(row: dict) -> bool:
     return "two-way contract" in str(row.get("detail") or "").lower()
 
 def _transaction_two_way_rows(rows: list[dict], season: str | None) -> list[dict]:
+    ordered = _trade_before_waive_order(sorted(rows, key=_transaction_sort_key))
+    return _filter_ordered_transaction_rows(ordered, season)
+
+
+def _filter_ordered_transaction_rows(rows: list[dict], season: str | None) -> list[dict]:
     evidence_years = _evidence_league_years(season)
-    if evidence_years is not None:
-        rows = [row for row in rows
-                if league_year_for_date(row.get("txn_date")) in evidence_years
-                or (league_year_for_date(row.get("txn_date")) is None
-                    and _contract_state_transaction(row))]
-    return _trade_before_waive_order(sorted(rows, key=_transaction_sort_key))
+    if evidence_years is None:
+        return rows
+    return [row for row in rows
+            if league_year_for_date(row.get("txn_date")) in evidence_years
+            or (league_year_for_date(row.get("txn_date")) is None
+                and _contract_state_transaction(row))]
+
+
+_TRANSACTION_ROWS_CACHE: dict = {}
+
+
+def _transaction_rows_bundle(con: object, tables: set[str]) -> tuple[list[dict], list[dict], tuple[dict, dict]]:
+    from ...persist_cache import code_salt, warehouse_freshness
+    freshness = warehouse_freshness(con)
+    key = ((id(con), freshness, code_salt(__file__))
+           if freshness is not None else None)
+    if key is not None:
+        cached = _TRANSACTION_ROWS_CACHE.get(key)
+        if cached is not None:
+            return cached[1]
+    rows = _all_transaction_rows(con, tables)
+    if not rows:
+        return rows, [], _transaction_identity_index(rows)
+    ordered = _trade_before_waive_order(sorted(rows, key=_transaction_sort_key))
+    bundle = (rows, ordered, _transaction_identity_index(rows))
+    if key is not None:
+        if len(_TRANSACTION_ROWS_CACHE) > 16:
+            _TRANSACTION_ROWS_CACHE.clear()
+        _TRANSACTION_ROWS_CACHE[key] = (con, bundle)
+    return bundle
 
 def _event_order_value(value: object) -> int | None:
     try:
@@ -318,7 +425,10 @@ def _termination_facts(state: dict, waives: list[dict]) -> list[dict]:
                       "formation_date": str(formation.get("date") or "")})
     return facts
 
-def _latest_standard_end(waives: list[dict]) -> dict | None:
+def _latest_standard_end(waives: list[dict], signings: list[dict]) -> dict | None:
+    latest_signing = max(signings, key=_event_sequence_key) if signings else None
+    if latest_signing:
+        waives = [waive for waive in waives if _event_follows(waive, latest_signing)]
     if not waives:
         return None
     waive = max(waives, key=lambda item: (
@@ -337,7 +447,7 @@ def _finalize_terminations(state: dict) -> None:
     if state.get("standard_team"):
         state["standard_end"] = None
     else:
-        state["standard_end"] = _latest_standard_end(waives)
+        state["standard_end"] = _latest_standard_end(waives, state.get("standard_signings") or [])
 
 def _latest_unclaimed_waive(state: dict, date: str) -> dict | None:
     for waive in reversed(state.get("waives") or []):
@@ -459,6 +569,8 @@ def _apply_waive_transaction(state: dict, team: str, date: str, order: int | Non
         formation_date = str(state.get("standard_date") or "")
     active_elsewhere = (not contract_kind
                         and bool(state.get("active_team") or state.get("standard_team")))
+    if not active_elsewhere:
+        state["owner_team"] = team
     _record_contract_event(state, "waive", team, date, order, contract_kind, detail)
     state["waives"].append({"team": team, "date": date, "contract_kind": contract_kind,
                             "formation_date": formation_date,
@@ -474,6 +586,7 @@ def _apply_waive_transaction(state: dict, team: str, date: str, order: int | Non
         state["standard_expiry"] = ""
 
 def _apply_trade_transaction(state: dict, team: str) -> None:
+    state["owner_team"] = team
     if state.get("active_team"):
         state["active_team"] = team
     if state.get("standard_team"):
@@ -493,6 +606,7 @@ def _apply_waiver_claim_transaction(state: dict, team: str, date: str) -> None:
     if waive is None:
         return
     waive["claimed"] = True
+    state["owner_team"] = team
     if waive.get("contract_kind") == "two_way":
         _resume_claimed_two_way(state, team, date, waive)
     elif waive.get("contract_kind") == "standard":
@@ -502,7 +616,7 @@ def _start_two_way_contract(state: dict, team: str, date: str,
                             evidence: str, order: int | None) -> None:
     _record_two_way_formation(state, team, date, order)
     state.update({"active_team": team, "active_date": date, "evidence": evidence,
-                  "standard_team": "", "standard_date": "", "standard_expiry": "",
+                  "owner_team": team, "standard_team": "", "standard_date": "", "standard_expiry": "",
                   "standard_expired": None, "two_way_end": None})
 
 def _standard_contract_expiry(date: str, detail: str) -> str:
@@ -525,7 +639,8 @@ def _start_standard_contract(state: dict, team: str, date: str, order: int | Non
                              detail: str = "") -> None:
     _record_standard_start(state, team, date, order)
     state.update({"active_team": "", "active_date": "", "standard_team": team,
-                  "standard_date": date, "standard_expiry": _standard_contract_expiry(date, detail),
+                  "owner_team": team, "standard_date": date,
+                  "standard_expiry": _standard_contract_expiry(date, detail),
                   "standard_expired": None, "two_way_end": None})
 
 def _contract_event_kind(txn_type: str, detail: str) -> str:
@@ -594,27 +709,58 @@ def _finalize_standard_expiration(state: dict, season: str | None) -> None:
 _TWO_WAY_STATES_CACHE: dict = {}
 
 
-def two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
-    key = (id(con), str(season or ""))
+def _cached_two_way_states(con: object, season: str | None, tables: set[str],
+                           identity_scope: tuple[set[int], set[str], set[str], str] | None = None) -> dict:
+    from ...persist_cache import code_salt, disk_read, disk_write, warehouse_freshness
+    freshness = warehouse_freshness(con)
+    scope_digest = identity_scope[3] if identity_scope is not None else ""
+    key = (id(con), freshness, str(season or ""), scope_digest)
     cached = _TWO_WAY_STATES_CACHE.get(key)
     if cached is not None:
         return cached[1]
-    index = _compute_two_way_states(con, season, tables)
+    disk_key = None
+    if freshness is not None:
+        disk_key = (freshness, str(season or ""), scope_digest, code_salt(__file__))
+    if disk_key is not None:
+        index, disk_path = disk_read("twcache", disk_key)
+        if index is not None:
+            if len(_TWO_WAY_STATES_CACHE) > 64:
+                _TWO_WAY_STATES_CACHE.clear()
+            _TWO_WAY_STATES_CACHE[key] = (con, index)
+            return index
+    else:
+        disk_path = None
+    index = _compute_two_way_states(con, season, tables, identity_scope)
     if len(_TWO_WAY_STATES_CACHE) > 64:
         _TWO_WAY_STATES_CACHE.clear()
     _TWO_WAY_STATES_CACHE[key] = (con, index)
+    disk_write(disk_path, index)
     return index
 
 
-def _compute_two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
+def two_way_states(con: object, season: str | None, tables: set[str]) -> dict:
+    return _cached_two_way_states(con, season, tables)
+
+
+def two_way_states_for_records(con: object, season: str | None, tables: set[str],
+                               records: list[dict]) -> dict:
+    return _cached_two_way_states(con, season, tables, _identity_scope(records))
+
+
+def _compute_two_way_states(con: object, season: str | None, tables: set[str],
+                            identity_scope: tuple[set[int], set[str], set[str], str] | None = None) -> dict:
     index: dict = {}
-    all_rows = _all_transaction_rows(con, tables)
-    ordered_rows = _transaction_two_way_rows(all_rows, season)
-    index[_TRANSACTION_COVERAGE_KEY] = "present" if ordered_rows else "absent"
-    _seed_contract_two_way_states(index, con, season, tables, all_rows)
-    for order, row in enumerate(ordered_rows):
+    all_rows, ordered_all_rows, transaction_index = _transaction_rows_bundle(con, tables)
+    evidence_rows = _filter_ordered_transaction_rows(ordered_all_rows, season)
+    index[_TRANSACTION_COVERAGE_KEY] = "present" if evidence_rows else "absent"
+    ordered_rows = (_scoped_rows(evidence_rows, identity_scope)
+                    if identity_scope is not None else evidence_rows)
+    _seed_contract_two_way_states(index, con, season, tables, all_rows,
+                                  transaction_index, identity_scope)
+    order_by_row = {id(row): order for order, row in enumerate(evidence_rows)}
+    for row in ordered_rows:
         state = _contract_state(index, row.get("player"), row.get("player_id"))
-        _apply_contract_transaction(state, row, order)
+        _apply_contract_transaction(state, row, order_by_row.get(id(row)))
     for entry in index.get(_STATE_ENTRIES_KEY) or []:
         _finalize_standard_expiration(entry["state"], season)
         _finalize_terminations(entry["state"])
@@ -877,11 +1023,17 @@ def _reconstruction_has_contract_evidence(state: dict | None) -> bool:
                 or state.get("two_way_end") or state.get("standard_end")
                 or state.get("standard_expired") or state.get("contract_events"))
 
-def _standard_team_mismatch(state: dict | None, row_team: str) -> bool:
-    if not state:
-        return False
-    live_team = canonical_team_abbr(state.get("standard_team"))
-    return bool(live_team and canonical_team_abbr(row_team) != live_team)
+def _live_contract_owner_team(state: dict | None, season: str | None) -> str:
+    data = state or {}
+    owner_team = canonical_team_abbr(data.get("owner_team") or data.get("standard_team"))
+    live = (canonical_team_abbr(data.get("standard_team")) == owner_team
+            or (canonical_team_abbr(data.get("active_team")) == owner_team
+                and active_two_way_for_season(state, season) is True))
+    return owner_team if owner_team and live else ""
+
+def _standard_team_mismatch(state: dict | None, row_team: str, season: str | None) -> bool:
+    owner_team = _live_contract_owner_team(state, season)
+    return bool(owner_team and canonical_team_abbr(row_team) != owner_team)
 
 def _two_way_team_mismatch(state: dict | None, row_team: str) -> bool:
     if not state:
@@ -902,15 +1054,8 @@ def _missing_contract_evidence(row: dict, state: dict | None, season: str | None
         return True
     return not _positive_row_salary(row, season)
 
-def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
-                          season: str | None) -> dict:
-    explicit = explicit_two_way_record(row)
-    explicit_dead = explicit_dead_money_record(row)
-    undeclared_unknown = unknown_row_kind_record(row)
-    reconstruct = explicit_row_kind(row) is None and not explicit
-    active_state = active_two_way_for_season(state, season, row_team) if reconstruct else False
-    active = active_state is True
-    unknown = reconstruct and active_state is None
+def _contract_instance_classification(row: dict, state: dict | None, row_team: str,
+                                      ownership_evidence: bool) -> dict:
     termination = terminated_contract_fact(state, row_team)
     resurrection = resurrected_contract_fact(state, row_team)
     superseded = _resurrection_superseded(state, resurrection)
@@ -921,12 +1066,30 @@ def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
         termination_overridden or (termination is None and resurrection is not None))
     resurrected = (resurrection_applies
                    or (explicit_resurrected_record(row) and not superseded))
-    terminated = (reconstruct and termination is not None
+    terminated = (ownership_evidence and termination is not None
                   and not termination_overridden and not prior_instance)
-    no_standard = reconstruct and bool(
+    return {"resurrected": bool(resurrected), "terminated": terminated,
+            "prior_instance": prior_instance}
+
+def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
+                          season: str | None) -> dict:
+    explicit = explicit_two_way_record(row)
+    explicit_dead = explicit_dead_money_record(row)
+    undeclared_unknown = unknown_row_kind_record(row)
+    row_kind = explicit_row_kind(row)
+    reconstruct = row_kind is None and not explicit
+    ownership_evidence = reconstruct or row_kind == "roster"
+    active_state = active_two_way_for_season(state, season, row_team) if reconstruct else False
+    active = active_state is True
+    unknown = reconstruct and active_state is None
+    instance = _contract_instance_classification(row, state, row_team, ownership_evidence)
+    resurrected = instance["resurrected"]
+    terminated = instance["terminated"]
+    prior_instance = instance["prior_instance"]
+    no_standard = bool(
         state and (state.get("two_way_end") or state.get("standard_end"))
         and not state.get("standard_team"))
-    team_mismatch = reconstruct and _standard_team_mismatch(state, row_team)
+    team_mismatch = ownership_evidence and _standard_team_mismatch(state, row_team, season)
     two_way_mismatch = reconstruct and _two_way_team_mismatch(state, row_team)
     expired_standard = reconstruct and _standard_expired_for_row(state, row_team)
     missing_evidence = reconstruct and _missing_contract_evidence(row, state, season)
@@ -938,7 +1101,7 @@ def salary_row_cap_status(row: dict, state: dict | None, row_team: str,
         dead_entry = resurrected_dead_entry(row, state, row_team)
     elif not explicit_dead and prior_instance:
         dead_entry = prior_instance_dead_entry(row, row_team)
-    elif reconstruct:
+    elif reconstruct or terminated:
         dead_entry = inferred_dead_entry(row, state, row_team, season)
     if dead_entry is None and undeclared_unknown and not active:
         dead_entry = unknown_row_kind_dead_entry(row, row_team)

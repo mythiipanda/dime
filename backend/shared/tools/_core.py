@@ -1,16 +1,17 @@
 
+import math
 from functools import lru_cache
 from typing import Any
 import polars as pl
 
 from .. import store
+from ..store.schema import _connection_db_path as _conn_db_path, tables as _cached_tables
 from ..sources.base import FetchResult
 
 HIST_SEASON_START = "2009-10"
 
 COVERAGE_START = HIST_SEASON_START
 
-COVERAGE_END: str | None = None
 
 _LAST_SEASON_KEY: tuple | None = None
 _LAST_SEASON_VALUE: str | None = None
@@ -91,6 +92,16 @@ def current_season(today: object = None) -> str | None:
         return None
     start = year if month >= 7 else year - 1
     return f"{start}-{(start + 1) % 100:02d}"
+
+
+def current_class_year(today: object = None) -> str | None:
+    season = current_season(today)
+    if not season:
+        return None
+    try:
+        return str(int(str(season)[:4]) + 1)
+    except (TypeError, ValueError):
+        return None
 
 
 def calendar_last_completed_season(today: object = None) -> str | None:
@@ -295,7 +306,9 @@ def sample_tier(minutes: object) -> tuple[str, int]:
         mins = float(minutes or 0)
     except (TypeError, ValueError):
         return "small", 0
-    est = int(round(mins * 2))
+    if not math.isfinite(mins):
+        return "small", 0
+    est = int(round(max(-1e9, min(mins, 1e9)) * 2))
     if mins >= 100:
         return "large", est
     if mins >= 50:
@@ -348,7 +361,9 @@ def _warehouse_player_rows(known_ids: set[int]) -> list[dict]:
     except Exception:
         return rows
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        path = _conn_db_path(con)
+        tables = (_cached_tables(path) if path is not None
+                  else {r[0] for r in con.execute("SHOW TABLES").fetchall()})
         salary_sources = [t for t in ("silver_salaries", "silver_contracts")
                           if t in tables]
         active_ids: set[int] = set()
@@ -831,6 +846,18 @@ REGULAR_SEASON_GAME_PREFIX = "002"
 PLAYOFF_GAME_PREFIX = "004"
 
 
+def canonical_gamelog_sql(column: str = "Game_ID") -> str:
+    prefix = column.rsplit(".", 1)[0] + "." if "." in column else ""
+    canon = f"substring({column}, 1, 3) = '{REGULAR_SEASON_GAME_PREFIX}'"
+    return (f"({canon} OR ({prefix}Player_ID, {prefix}GAME_DATE) NOT IN ("
+            f"SELECT Player_ID, GAME_DATE FROM silver_player_gamelogs "
+            f"WHERE substring(Game_ID, 1, 3) = '{REGULAR_SEASON_GAME_PREFIX}' "
+            "AND Player_ID IS NOT NULL AND GAME_DATE IS NOT NULL))")
+
+
+def player_gamelog_where() -> str:
+    return "_season = ? AND Player_ID = ? AND " + canonical_gamelog_sql()
+
 def is_scope_game(game_id: object, scope: str) -> bool:
     text = str(game_id or "").strip()
     if not text.isdigit():
@@ -888,7 +915,9 @@ def league_games_played_baseline(season: str) -> int | None:
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            path = _conn_db_path(con)
+            tables = (_cached_tables(path) if path is not None
+                      else {r[0] for r in con.execute("SHOW TABLES").fetchall()})
             row = None
             if "silver_hist_gamelogs" in tables:
                 row = con.execute(
@@ -1025,8 +1054,11 @@ def _live_result(table: str, where: str, params: list[object], limit: int,
     frame = None
     identity = None
     if not static:
-        store.save_frame(table, live, entity)
-        frame, identity = _bound_warehouse_read(table, where, params)
+        try:
+            store.save_frame(table, live, entity)
+            frame, identity = _bound_warehouse_read(table, where, params)
+        except Exception:
+            frame, identity = None, None
     if frame is not None and frame.height > 0:
         return frame.head(limit).to_dicts(), {
             "rows": frame.height, "cached": False,
@@ -1042,6 +1074,16 @@ def _warehouse_or_live(table: str, where: str, params: list[object], fetch: Any,
     if not season:
         return [], {"source": "warehouse",
                     "error": "warehouse has no season with data"}
+    try:
+        start_year = int(str(season)[:4])
+    except (TypeError, ValueError):
+        start_year = 0
+    from datetime import date
+    if start_year and start_year > date.today().year:
+        return [], {"source": "warehouse",
+                    "error": (f"{season} has not started — no games exist for it, "
+                              "so neither the warehouse nor any live feed can "
+                              "carry rows for it")}
     frame = None
     identity = None
     if not live_first:

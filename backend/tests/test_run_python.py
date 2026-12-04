@@ -137,3 +137,24 @@ def test_run_python_no_trailing_expression_unchanged():
     res = run_python.invoke({"code": "x = 5"})
     assert res["ok"] is True
     assert res["rows"]["out"] is None
+
+
+def test_run_python_binder_hint_prioritizes_failing_table(tmp_path, monkeypatch):
+    db_file = tmp_path / "test_wh.duckdb"
+    con = duckdb.connect(str(db_file))
+    con.execute("CREATE TABLE silver_alpha (a INTEGER)")
+    con.execute("CREATE TABLE silver_target (PLAYER_ID INTEGER, PLAYER VARCHAR)")
+    con.close()
+
+    monkeypatch.setattr(store, "DB_PATH", db_file)
+    code = """
+scan = "select a from silver_alpha"
+query = "select player_name from silver_target"
+con.execute(query).fetchall()
+"""
+    res = run_python.invoke({"code": code})
+    assert res["ok"] is False
+    hint = res["recovery_hint"]
+    assert "Columns of silver_target" in hint
+    assert "silver_target.PLAYER" in hint
+    assert hint.index("Columns of silver_target") < hint.index("Columns of silver_alpha")

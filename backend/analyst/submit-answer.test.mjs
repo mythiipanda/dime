@@ -1040,6 +1040,7 @@ test("validateAnswerSubmission permits omitted anchors and normalizes shot_chart
         zones: [
           { x: 0, y: 2, att: 180, pct: 0.68 },
           { x: 22, y: 1, att: 90, pct: 0.425 },
+          { x: -20, y: 6, att: 4, pct: 0 },
         ],
       },
     ],
@@ -1047,6 +1048,7 @@ test("validateAnswerSubmission permits omitted anchors and normalizes shot_chart
   assert.deepEqual(validated.blocks[0].anchors, []);
   assert.equal(validated.artifacts[0].zones[0].pct, 68);
   assert.equal(validated.artifacts[0].zones[1].pct, 42.5);
+  assert.equal(validated.artifacts[0].zones[2].pct, 0);
 });
 
 test("validateAnswerSubmission accepts valid typed artifacts for every known kind", () => {
@@ -1113,7 +1115,7 @@ test("validateAnswerSubmission accepts valid typed artifacts for every known kin
       yMid: 57.5,
       points: [
         { label: "Player One", x: 29.5, y: 66.8, highlight: true },
-        { label: "League average", x: 20, y: 57.5 },
+        { label: "League average", x: 20, y: 57.5, labelFew: true },
       ],
     },
   ];
@@ -1128,13 +1130,34 @@ test("validateAnswerSubmission accepts valid typed artifacts for every known kin
   assert.deepEqual(validated.artifacts[5], artifacts[5]);
 });
 
+test("percentile chart artifacts carry aligned exact values and honest gaps", () => {
+  const artifact = {
+    kind: "chart",
+    title: "Creation first profile",
+    variant: "percentile",
+    unit: "Percentile",
+    xLabels: ["Scoring", "Playmaking", "Rebounding"],
+    xLabel: "Percentile vs wings",
+    series: [{
+      name: "Player One",
+      values: [86, 74, null],
+      valueLabels: ["24.6 pts", "7.2 ast", null],
+      tone: "accent",
+    }],
+    marks: [{ value: 50, label: "Wing median" }],
+    footnote: "n=68 qualified wings · rebounding unavailable",
+  };
+  const validated = validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts: [artifact] }, () => undefined);
+  assert.deepEqual(validated.artifacts[0], artifact);
+});
+
 test("validateAnswerSubmission rejects malformed typed artifacts with actionable errors", () => {
   const cases = [
     [{ kind: "table", title: "Bad", rows: [] }, /Invalid table artifact at artifacts\[0\].*\/rows: must not have fewer than 1 items/i],
     [{ kind: "table", title: "Bad", columns: [], rows: [{}] }, /Invalid table artifact.*\/columns: must not have fewer than 1 items/i],
     [{ kind: "table", title: "Bad", columns: [{ key: "player", label: "Player" }], rows: [{ other: "x" }] }, /missing column 'player'/],
     [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [[1, 2]] }, /expected 1 cell\(s\)/],
-    [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [[{}]] }, /string, number or null/],
+    [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [[{}]] }, /string, (finite )?number or null/],
     [{ kind: "table", title: "Bad", columns: [{ key: "ppg", label: "PPG" }], rows: [{ ppg: 30 }], subtitle: "x" }, /must not have additional properties|additional propert/i],
     [{ kind: "compare", title: "Bad", aName: "A", bName: "B", rows: [] }, /Invalid compare artifact/],
     [{ kind: "compare", title: "Bad", aName: "A", bName: "B", rows: [{ label: "PPG", a: "30", b: 27 }] }, /\/rows\/0\/a: must be number/i],
@@ -1142,12 +1165,17 @@ test("validateAnswerSubmission rejects malformed typed artifacts with actionable
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [] }] }, /\/series\/0\/values: must not have fewer than 1 items/i],
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [null] }] }, /every series value is null/],
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [1], tone: "neon" }] }, /\/series\/0\/tone/i],
+    [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [1, 2], valueLabels: ["1 pt"] }] }, /valueLabels must align one-to-one/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [72] }] }, /require valueLabels/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [72], valueLabels: ["24 pts"] }, { name: "B", values: [60], valueLabels: ["20 pts"] }] }, /exactly one series/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [104], valueLabels: ["24 pts"] }] }, /within 0 to 100/i],
     [{ kind: "shot_chart", title: "Bad", zones: [] }, /Invalid shot_chart artifact.*\/zones: must not have fewer than 1 items/i],
     [{ kind: "shot_chart", title: "Bad", zones: [{ x: 0, y: 0, att: 10 }] }, /\/zones\/0: must have required properties pct/i],
     [{ kind: "shot_chart", title: "Bad", zones: [{ x: 0, y: 0, att: -3, pct: 50 }] }, /\/zones\/0\/att: must be >= 0/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [] }, /Invalid scatter artifact.*\/points: must not have fewer than 1 items/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [{ label: "A", y: 60 }] }, /\/points\/0: must have required properties x/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", xMid: "20", points: [{ label: "A", x: 1, y: 2 }] }, /\/xMid: must be number/i],
+    [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [{ label: "A", x: 1, y: 2, labelFew: "yes" }] }, /\/points\/0\/labelFew: must be boolean/i],
   ];
   for (const [artifact, pattern] of cases) {
     assert.throws(
@@ -1172,7 +1200,7 @@ test("validateAnswerSubmission rejects malformed typed artifacts with actionable
   );
 });
 
-test("shot_chart zones carry optional label, makes and league-delta fields", () => {
+test("shot_chart zones carry region metadata and canonicalize delta_pp", () => {
   const validated = validateAnswerSubmission({
     blocks: [{ text: "Shot diet" }],
     artifacts: [
@@ -1180,16 +1208,19 @@ test("shot_chart zones carry optional label, makes and league-delta fields", () 
         kind: "shot_chart",
         title: "Zone efficiency vs league",
         zones: [
-          { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta: 8.1, label: "rim-C" },
-          { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: -3.4, label: "long_mid-L" },
+          { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta_pp: 8.1, league_pct: 60.3, zone: "rim", label: "rim-C" },
+          { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: -3.4, league_pct: 49.9, zone: "long_mid", label: "long_mid-L" },
         ],
       },
     ],
   }, () => undefined);
   const zone = validated.artifacts[0].zones[0];
   assert.equal(zone.label, "rim-C");
+  assert.equal(zone.zone, "rim");
   assert.equal(zone.makes, 260);
   assert.equal(zone.delta, 8.1);
+  assert.equal(zone.delta_pp, undefined);
+  assert.equal(zone.league_pct, 60.3);
   assert.equal(zone.pct, 68.4);
 });
 
@@ -1804,6 +1835,116 @@ test("createPiExecution formats missing_in_artifacts feedback with the figure na
   await rm(cwd, { recursive: true, force: true });
 });
 
+test("createPiExecution late-budget leniency accepts a gapped submission instead of bouncing with no recovery room", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-exec-leniency-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const currentRecord = makeSourceRecord("src-cur", { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] });
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      if (execRequests === 1) {
+        const code = `
+          await tools.query_tool({ q: "x" });
+          await tools.submit_answer({
+            blocks: [{ text: "Giannis posted 41.2% true shooting across 359 attempts this season, a heavy workload.", anchors: [] }],
+            artifacts: [{ kind: "table", title: "TS leaders", columns: [{ key: "player", label: "Player" }, { key: "ts", label: "TS%", numeric: true }], rows: [{ player: "Giannis", ts: 41.2 }] }]
+          });
+          return { done: true };
+        `;
+        const msg = {
+          role: "assistant", api: model.api, provider: model.provider, model: model.id,
+          content: [{ type: "toolCall", id: "call-1", name: "codemode", arguments: { code } }],
+          stopReason: "toolUse", timestamp: Date.now(),
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        };
+        const stream = createAssistantMessageEventStream();
+        stream.push({ type: "done", reason: "toolUse", message: msg });
+        stream.end();
+        return stream;
+      }
+      const msg = {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "text", text: "Done." }],
+        stopReason: "stop", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = {
+    tools: [
+      {
+        name: "query_tool",
+        label: "Query Tool",
+        description: "Run query",
+        parameters: Type.Object({ q: Type.String() }),
+        async execute() {
+          return {
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] }) }],
+            structuredContent: { ref: "src-cur", tool: "query_tool", isError: false, result: { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] } },
+          };
+        },
+      },
+    ],
+    results: new Map([["src-cur", currentRecord]]),
+    pid: 12345,
+    close: async () => {},
+  };
+
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "How did Giannis shoot?",
+    history: [],
+    model: "fixture:fixture",
+    cwd,
+    agentDir,
+    runTimeoutMs: 1,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const rejection = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail" && String(e.error || "").includes("missing_in_artifacts"));
+  assert.ok(!rejection, "late-budget submission must not bounce on gap rejections");
+  const leniency = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "ok" && String(e.result || "").includes("late-budget leniency"));
+  assert.ok(leniency, "leniency event emitted for observability");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
 test("createPiExecution salvages a rejected submission over a thin meta-echo ending", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-exec-salvage-"));
   const agentDir = join(cwd, "agent");
@@ -2327,7 +2468,7 @@ test("artifact sources: single-tool selector attaches capability provenance", ()
   assert.deepEqual(artifact.sources, [{ ref: "src-1", rows: [0], columns: ["player", "pts"] }]);
 });
 
-test("artifact sources: multi-tool merge omits capability but keeps uniform fields", () => {
+test("artifact sources: multi-tool merge combines capability labels and keeps uniform fields", () => {
   const sources = new Map([
     ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }], tool: "sql_exec", meta: { season: "2025-26" } })],
     ["src-2", makeSourceRecord("src-2", { rows: [{ b: 2 }], tool: "get_standings", meta: { season: "2025-26" } })],
@@ -2344,11 +2485,14 @@ test("artifact sources: multi-tool merge omits capability but keeps uniform fiel
   };
   const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
   const artifact = validated.artifacts[0];
-  assert.equal(artifact.provenance.capability, undefined);
+  assert.equal(artifact.provenance.capability, "sql_exec + get_standings");
   assert.equal(artifact.provenance.season, "2025-26");
+  assert.equal(artifact.provenance.evidence.length, 2);
+  assert.equal(artifact.provenance.evidence[0].label, "Source 1");
+  assert.equal(artifact.provenance.evidence[1].provenance.capability, "get_standings");
 });
 
-test("artifact sources: divergent seasons drop the merged field", () => {
+test("artifact sources: divergent seasons disclose multiplicity with per-source evidence", () => {
   const sources = new Map([
     ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }], meta: { season: "2025-26" } })],
     ["src-2", makeSourceRecord("src-2", { rows: [{ b: 2 }], meta: { season: "2024-25" } })],
@@ -2364,8 +2508,9 @@ test("artifact sources: divergent seasons drop the merged field", () => {
     }],
   };
   const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
-  assert.equal(validated.artifacts[0].provenance.season, undefined);
+  assert.equal(validated.artifacts[0].provenance.season, "multiple seasons");
   assert.equal(validated.artifacts[0].provenance.capability, "sql_exec");
+  assert.deepEqual(validated.artifacts[0].provenance.evidence.map(entry => entry.provenance.season), ["2025-26", "2024-25"]);
 });
 
 test("artifact sources: unknown ref rejected", () => {
@@ -2807,6 +2952,15 @@ test("extractNarratedSubmissionPayload recovers a bare-json narration with trail
   const payload = extractNarratedSubmissionPayload(narrated);
   assert.ok(payload, "bare json payload with trailing prose recovered");
   assert.equal(payload.blocks[0].text, "Cap room audit answer text.");
+});
+
+test("extractNarratedSubmissionPayload recovers an object-missing lineup payload shape", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  const narrated = '[{"text":"The Lakers most-used lineup is their closing five."}], "artifacts":[{"kind":"table","title":"Lakers lineup ratings","columns":[{"key":"lineup","label":"Lineup"},{"key":"net","label":"Net rating","numeric":true}],"rows":[{"lineup":"Five","net":25.0}]}]';
+  const payload = extractNarratedSubmissionPayload(narrated);
+  assert.ok(payload, "malformed object wrapper recovered");
+  assert.equal(payload.blocks[0].text, "The Lakers most-used lineup is their closing five.");
+  assert.equal(payload.artifacts.length, 1);
 });
 
 test("extractNarratedSubmissionPayload returns undefined for plain prose or malformed json", async () => {

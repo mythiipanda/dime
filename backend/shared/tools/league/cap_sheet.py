@@ -39,7 +39,7 @@ from .cba_two_way import (
     merge_dead_rows,
     salary_row_cap_status,
     two_way_state_for_record,
-    two_way_states,
+    two_way_states_for_records,
 )
 from .cap_hold_derivation import derive_cap_holds, hold_amount
 from .cap_lines import projection_cap_lines
@@ -51,6 +51,7 @@ from .cba_cap import (
     _salary_date,
 )
 from .waivers import WAIVER_BASIS, resolve_waiver_timing, waiver_move
+from ._helpers import _warehouse_tables
 
 _SEASON_LABEL_RE = _re.compile(r"\d{4}-\d{2}")
 
@@ -110,7 +111,7 @@ def _scenario_season(requested: str, moves_in: list[Any]) -> tuple[str, dict[int
 def _player_option_year(con, player: str, team: str, season: str) -> dict[str, Any]:
     if not _valid_season_label(season):
         return {"ok": False, "error": f"option season '{season}' is invalid; use YYYY-YY"}
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_salaries" not in tables:
         return {"ok": False, "error": "silver_salaries not in warehouse"}
     cols = {r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()}
@@ -135,7 +136,7 @@ def _player_option_year(con, player: str, team: str, season: str) -> dict[str, A
             "option": str(option).lower() if option else None}
 
 
-def _option_decline_move(con, team: str, season: str, player: str) -> tuple[dict[str, Any] | None, str | None]:
+def _option_decision_target(con, team: str, season: str, player: str) -> tuple[dict[str, Any] | None, str | None]:
     _total, matched, unknown = _match_trade_players(team, player, con, season)
     if unknown or not matched:
         return None, f"could not match {player} on {team}"
@@ -147,9 +148,24 @@ def _option_decline_move(con, team: str, season: str, player: str) -> tuple[dict
     amount = year.get("salary")
     if not isinstance(amount, int) or amount <= 0:
         return None, f"{matched[0]} has no salary scheduled for {season}"
-    detail = f"decline {matched[0]} {year['option']} option ({season})"
-    return {"kind": "trade_out", "detail": detail, "amount": amount,
-            "player": matched[0]}, None
+    return {"player": matched[0], "option": str(year["option"]),
+            "amount": amount}, None
+
+
+def _option_terminates_contract(option_type: str, exercise: bool) -> bool:
+    if option_type == "early-termination":
+        return bool(exercise)
+    return not exercise
+
+
+def _option_termination_move(target: dict[str, Any], season: str,
+                             exercise: bool) -> dict[str, Any] | None:
+    if not _option_terminates_contract(str(target["option"]), exercise):
+        return None
+    action = "exercise" if exercise else "decline"
+    detail = f"{action} {target['player']} {target['option']} option ({season})"
+    return {"kind": "trade_out", "detail": detail,
+            "amount": int(target["amount"]), "player": str(target["player"])}
 
 
 
@@ -162,7 +178,7 @@ def exception_amounts_for_season(con, season: str) -> dict[str, int]:
     mapping = {"ntmle": "NTMLE_EST", "bae": "BAE_EST",
                "room_exception": "ROOM_EST", "tmle": "TMLE_EST"}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_cap_room" not in tables:
             return {}
         cols = {r[1] for r in con.execute("PRAGMA table_info(silver_cap_room)").fetchall()}
@@ -206,7 +222,7 @@ def _cap_room_charge_inputs(con, team: str, season: str) -> dict[str, Any]:
                 "minimum_source": "unavailable", "stored_charges": 0,
                 "available": False}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
     except Exception:
         return fallback
     if "silver_cap_room" not in tables:
@@ -248,7 +264,7 @@ def _season_salary_value(row: dict[str, Any], season: str) -> object:
 
 def _classified_sheet_rows(rows: list[dict[str, Any]], con, season: str,
                            tables: set[str], seasons: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    states = two_way_states(con, season, tables)
+    states = two_way_states_for_records(con, season, tables, rows)
     standard: list[dict[str, Any]] = []
     inferred_dead: list[dict[str, Any]] = []
     unknown: dict[str, set[str]] = {}
@@ -321,7 +337,7 @@ def _dead_money_components(con, team: str, seasons: list[str],
 
 
 def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_salaries" not in tables:
         return {"ok": False, "error": "silver_salaries not in warehouse"}
     try:
@@ -342,8 +358,7 @@ def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
         try:
             type_rows = con.execute(
                 "SELECT player, contract_type FROM silver_cap_players "
-                "WHERE UPPER(team) = UPPER(?) AND _season = (SELECT MAX(_season) FROM silver_cap_players)",
-                [team]).fetchall()
+                "WHERE _season = (SELECT MAX(_season) FROM silver_cap_players)").fetchall()
             types = {str(r[0]).lower(): str(r[1] or "") for r in type_rows}
             for row in rows:
                 hit = types.get(str(row.get("PLAYER_NAME") or "").lower())
@@ -385,7 +400,7 @@ def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
                          }}
     holds_note = ("cap_holds are active expired-contract holds; option-dependent "
                   "potential holds are detailed but excluded until an explicit "
-                  "option decline, and incomplete_roster_charges count positive "
+                  "contract-ending option decision, and incomplete_roster_charges count positive "
                   "active holds as occupied roster spots")
     hold_payloads: dict[str, dict[str, Any]] = {}
     if "silver_cap_room" in tables:
@@ -425,6 +440,41 @@ def cap_sheet_rows(con, team: str, season: str) -> dict[str, Any]:
     for label, entry in totals.items():
         entry["payroll"] = (entry["committed"] + entry["cap_holds"]
                             + entry["incomplete_roster_charges"])
+        availability = entry["component_availability"]
+        coverage: dict[str, dict[str, Any]] = {}
+        for name in ("committed", "roster_payroll", "pending_option"):
+            coverage[name] = {"status": "complete" if availability.get(name) else "incomplete",
+                              "true_zero": False,
+                              "detail": None if availability.get(name) else "row kinds not declared in warehouse"}
+        detail_rows = list(entry.get("dead_money_detail") or [])
+        unknown_dead = [row for row in detail_rows
+                        if row.get("amount_unknown") or row.get("salary") is None]
+        if not availability.get("dead_money"):
+            coverage["dead_money"] = {"status": "incomplete", "true_zero": False,
+                                      "detail": (f"{len(unknown_dead)} dead-money row(s) with unknown amounts"
+                                                 if unknown_dead else "dead-money coverage incomplete")}
+        elif not detail_rows or int(entry.get("dead_money") or 0) == 0:
+            coverage["dead_money"] = {"status": "complete", "true_zero": True,
+                                      "detail": "no dead-money obligations carried"}
+        else:
+            coverage["dead_money"] = {"status": "complete", "true_zero": False, "detail": None}
+        if not availability.get("cap_holds"):
+            coverage["cap_holds"] = {"status": "incomplete", "true_zero": False,
+                                     "detail": "cap-hold derivation unavailable for this season"}
+        elif int(entry.get("cap_holds") or 0) == 0:
+            coverage["cap_holds"] = {"status": "complete", "true_zero": True,
+                                     "detail": "no active cap holds"}
+        else:
+            coverage["cap_holds"] = {"status": "complete", "true_zero": False, "detail": None}
+        if not availability.get("incomplete_roster_charges"):
+            coverage["incomplete_roster_charges"] = {"status": "incomplete", "true_zero": False,
+                                                     "detail": "roster-charge inputs unavailable for this season"}
+        elif int(entry.get("incomplete_roster_charges") or 0) == 0:
+            coverage["incomplete_roster_charges"] = {"status": "complete", "true_zero": True,
+                                                     "detail": "no incomplete-roster charges"}
+        else:
+            coverage["incomplete_roster_charges"] = {"status": "complete", "true_zero": False, "detail": None}
+        entry["component_coverage"] = coverage
     lines_by_season: dict[str, Any] = {}
     for label in totals:
         lres = cap_lines_for_season(con, label)
@@ -484,26 +534,30 @@ def _match_hold(index: dict[str, dict[str, Any]], name: object) -> dict[str, Any
     return index.get(normalize_name(name))
 
 
-def _option_dependency_error(hold: dict[str, Any] | None, declined: set[str],
+def _option_dependency_error(hold: dict[str, Any] | None, activated: set[str],
                              action: str) -> str | None:
     if hold is None:
         return None
     key = normalize_name(hold.get("player"))
     if (hold.get("scenario_dependency") == "option_decision_required"
-            and key not in declined):
-        return (f"{action} {hold.get('player')} requires a prior option decision decline; "
+            and key not in activated):
+        fa_type = str(hold.get("fa_type") or hold.get("FA_TYPE") or "").lower()
+        requirement = ("the early termination option to be exercised"
+                       if fa_type == "early_termination" else
+                       "a prior option decision decline")
+        return (f"{action} {hold.get('player')} requires {requirement}; "
                 "the option salary is still committed")
     return None
 
 
-def _hold_inclusion(rows: list[dict[str, Any]], declined: set[str],
+def _hold_inclusion(rows: list[dict[str, Any]], activated: set[str],
                     extinguished: set[str]) -> tuple[list[dict[str, Any]], int, int]:
     detailed = []
     total = 0
     for row in rows:
         key = normalize_name(row.get("player") or row.get("PLAYER_NAME"))
         active = bool(row.get("active_in_baseline"))
-        include = ((active or key in declined) and key not in extinguished
+        include = ((active or key in activated) and key not in extinguished
                    and row.get("cap_hold") is not None)
         amount = hold_amount(row) if include else 0
         total += amount
@@ -520,9 +574,9 @@ def _charge_players(room_inputs: dict[str, Any], roster_count: int) -> int:
 
 
 def _money_state(sequence: dict[str, Any], committed: int, roster_delta: int,
-                 declined: set[str], extinguished: set[str]) -> dict[str, Any]:
+                 activated: set[str], extinguished: set[str]) -> dict[str, Any]:
     details, holds, hold_count = _hold_inclusion(
-        sequence["hold_rows"], declined, extinguished)
+        sequence["hold_rows"], activated, extinguished)
     players = int(sequence["charge_players_before"]) + int(roster_delta)
     if sequence["charge_inputs"].get("available"):
         charges = _roster_charge(
@@ -538,7 +592,7 @@ def _money_state(sequence: dict[str, Any], committed: int, roster_delta: int,
 def _sequence_money_state(sequence: dict[str, Any]) -> dict[str, Any]:
     return _money_state(sequence, int(sequence["running_payroll"]),
                         int(sequence["roster_delta"]),
-                        sequence["declined_holds"],
+                        sequence["activated_option_holds"],
                         sequence["extinguished_holds"])
 
 
@@ -628,7 +682,7 @@ def _validated_signing_move(raw: dict[str, Any], move_index: int, team: str,
     display = str(raw.get("label") or raw.get("player")
                   or f"${validation['amount'] / 1_000_000:g}M signing")
     move = {"kind": "signing", "detail": f"sign {display}",
-            "amount": validation["amount"], "validation": validation}
+            "amount": validation["team_salary_hit"], "validation": validation}
     if raw.get("player"):
         move["player"] = str(raw.get("player"))
     return move, validation, None
@@ -660,7 +714,7 @@ def _initial_sequence_state(payload: dict[str, Any], pay_before: int,
         "roster_delta": 0,
         "hold_rows": list(hold_rows),
         "hold_index": _hold_index(list(hold_rows)),
-        "declined_holds": set(),
+        "activated_option_holds": set(),
         "extinguished_holds": set(),
         "cap_hold_events": [],
         "charge_inputs": dict(charge_inputs),
@@ -677,7 +731,7 @@ def _initial_sequence_state(payload: dict[str, Any], pay_before: int,
         "signed_players": set(),
         "contracted_players": contracted_players,
         "terminated_players": set(),
-        "declined_options": set(),
+        "option_decisions": {},
         "illegal_move_indices": [],
         "unvalidated_move_indices": [],
         "matching": None,
@@ -827,7 +881,7 @@ def _hold_lifecycle_status(hold: dict[str, Any], sequence: dict[str, Any]) -> st
         event = next((item for item in reversed(sequence["cap_hold_events"])
                       if normalize_name(item.get("player")) == key), {})
         return str(event.get("kind") or "extinguished")
-    if bool(hold.get("active_in_baseline")) or key in sequence["declined_holds"]:
+    if bool(hold.get("active_in_baseline")) or key in sequence["activated_option_holds"]:
         return "active"
     return "inactive"
 
@@ -850,7 +904,7 @@ def _process_signing(raw: dict[str, Any], move_index: int, team: str,
     hold_match = _match_hold(
         sequence["hold_index"], raw.get("player") or raw.get("label"))
     option_error = _option_dependency_error(
-        hold_match, sequence["declined_holds"], "signing")
+        hold_match, sequence["activated_option_holds"], "signing")
     if option_error is not None:
         _add_move_error(sequence, move_index, option_error)
         return
@@ -996,6 +1050,35 @@ def _process_waiver(con, raw: dict[str, Any], move_index: int, team: str,
     sequence["terminated_players"].add(normalize_name(matched[0]))
 
 
+def _ordered_option_decision_error(sequence: dict[str, Any], player: str,
+                                   season: str, decision: str) -> str | None:
+    key = (normalize_name(player), season)
+    prior = sequence["option_decisions"].get(key)
+    if prior is None:
+        return None
+    if prior == decision:
+        return f"{player} option is already {decision} in this scenario"
+    return (f"{player} option decision {decision} contradicts the prior "
+            f"{prior} decision in this scenario")
+
+
+def _activate_option_hold(sequence: dict[str, Any], player: str,
+                          option_type: str) -> None:
+    hold_match = _match_hold(sequence["hold_index"], player)
+    if hold_match is None:
+        return
+    key = normalize_name(hold_match.get("player"))
+    if key in sequence["activated_option_holds"]:
+        return
+    sequence["activated_option_holds"].add(key)
+    event_kind = ("early_termination_exercised" if option_type == "early-termination"
+                  else "option_declined")
+    sequence["cap_hold_events"].append({
+        "kind": event_kind, "player": hold_match.get("player"),
+        "amount": hold_match.get("cap_hold"),
+        "money_unit": "usd_dollars"})
+
+
 def _process_option(con, raw: dict[str, Any], move_index: int, team: str,
                     season: str, rejected_options: dict[int, str],
                     sequence: dict[str, Any]) -> None:
@@ -1009,31 +1092,26 @@ def _process_option(con, raw: dict[str, Any], move_index: int, team: str,
             sequence, move_index,
             f"option decision for {move_season} is outside scenario season {season}; evaluate one season at a time")
         return
-    if exercise:
-        return
-    move, error = _option_decline_move(con, team, season, player)
+    target, error = _option_decision_target(con, team, season, player)
     if error:
         _add_move_error(sequence, move_index, error)
         return
-    option_key = normalize_name(move.get("player"))
-    if option_key in sequence["declined_options"]:
-        _add_move_error(sequence, move_index,
-                        f"{move.get('player')} option is already declined in this scenario")
+    decision = "exercised" if exercise else "declined"
+    decision_error = _ordered_option_decision_error(
+        sequence, str(target["player"]), move_season, decision)
+    if decision_error:
+        _add_move_error(sequence, move_index, decision_error)
         return
-    sequence["declined_options"].add(option_key)
+    sequence["option_decisions"][(normalize_name(target["player"]), move_season)] = decision
+    move = _option_termination_move(target, season, exercise)
+    if move is None:
+        return
+    option_key = normalize_name(move.get("player"))
     sequence["terminated_players"].add(option_key)
     sequence["moves"].append(move)
     sequence["running_payroll"] += _move_delta(move)
     sequence["roster_delta"] -= 1
-    hold_match = _match_hold(sequence["hold_index"], move.get("player"))
-    if hold_match is not None:
-        key = normalize_name(hold_match.get("player"))
-        if key not in sequence["declined_holds"]:
-            sequence["declined_holds"].add(key)
-            sequence["cap_hold_events"].append({
-                "kind": "option_declined", "player": hold_match.get("player"),
-                "amount": hold_match.get("cap_hold"),
-                "money_unit": "usd_dollars"})
+    _activate_option_hold(sequence, str(move.get("player")), str(target["option"]))
 
 
 def _process_renounce(raw: dict[str, Any], move_index: int, team: str,
@@ -1048,7 +1126,7 @@ def _process_renounce(raw: dict[str, Any], move_index: int, team: str,
                         f"no {team} free-agent cap hold found for {player}")
         return
     option_error = _option_dependency_error(
-        hold_match, sequence["declined_holds"], "renouncing")
+        hold_match, sequence["activated_option_holds"], "renouncing")
     if option_error is not None:
         _add_move_error(sequence, move_index, option_error)
         return
@@ -1193,7 +1271,7 @@ def _scenario_result(con, team: str, season: str, requested_season: str,
                      "illegal_move_state_disclosure": "payroll, roster, cap-hold, team-salary, and cap-room state chronologically applies syntactically valid moves even when validation rejects them as illegal, cannot establish their legality, or a trade is prohibited; includes_illegal_moves/illegal_move_indices and includes_unvalidated_moves/unvalidated_move_indices disclose that state contamination, while input errors are rejected before mutation",
                      "sign_and_trade_scope": "a signing followed by trade_out of that player in the same scenario is explicitly rejected as unsupported sign-and-trade sequencing; atomic sign-and-trade, BYC, and coupled hard-cap treatment are outside validation v1",
                      "team_salary_note": "team_salary and cap_room include active cap holds plus dynamic incomplete-roster charges; pay_before/pay_after remain committed payroll proxies used for tax/apron comparisons",
-                     "roster_charge_note": "positive included cap holds count as occupied roster spots; renouncing or signing a hold opens a spot and increases the incomplete-roster charge, while declining an option can activate its disclosed potential hold",
+                     "roster_charge_note": "positive included cap holds count as occupied roster spots; renouncing or signing a hold opens a spot and increases the incomplete-roster charge, while a contract-ending option decision can activate its disclosed potential hold",
                      "roster_charge_minimum_source": sequence["charge_inputs"].get("minimum_source"),
                      **payroll_proxy_meta(),
                      **({"waiver_basis": WAIVER_BASIS,

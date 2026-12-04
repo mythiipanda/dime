@@ -5,7 +5,7 @@ from ...contracts import canonical_team_abbr, dead_money_row_predicate, normaliz
 from ..cap_rules import payroll_proxy_meta
 from ..cap_sheet import season_column
 from .cap_hold_derivation import derive_cap_holds
-from ._helpers import declare_money
+from ._helpers import declare_money, _warehouse_tables
 from .cap_projection_moves import ProjectionMoveProcessor
 from .cap_projection_output import render_projection_blocks
 from .cap_projection_rules import row_protection_schedule
@@ -82,7 +82,7 @@ def _player_schedules(con, salary_season: str,
                       seasons: list[str] | None = None) -> dict[str, dict[str, Any]]:
     schedules: dict[str, dict[str, Any]] = {}
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
     except Exception:
         tables = set()
     states = two_way_states(con, salary_season, tables)
@@ -133,7 +133,7 @@ def _player_schedules(con, salary_season: str,
 
 def _dead_money_rows(con) -> list[dict[str, Any]]:
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_salaries" not in tables:
             return []
         cols = {r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()}
@@ -413,7 +413,12 @@ def _group_moves(moves_in: list[Any], seasons: list[str], base_season: str,
 def _contract_ledger(schedules: dict[str, dict[str, Any]]) -> ContractLedger:
     contracts = ContractLedger()
     for entry in schedules.values():
-        contracts.add_schedule(entry["player"], entry["team"], entry["salary_by_season"])
+        contracts.add_schedule(
+            entry["player"], entry["team"], entry["salary_by_season"],
+            option_years=entry.get("option_years"),
+            guaranteed=entry.get("guaranteed"),
+            protection_schedule=entry.get("protection_schedule"),
+            player_id=(entry.get("source_row") or {}).get("PLAYER_ID"))
     return contracts
 
 
@@ -541,6 +546,7 @@ def project_cap_scenario(con, payload: dict[str, Any]) -> dict[str, Any]:
         "errors": errors, "warnings": warnings,
         "disclosures": disclosures,
         "meta": {"horizon_seasons": seasons, "coverage": coverage,
+                 "requested_seasons": requested, "truncated_seasons": truncated,
                  "projection_basis": "silver_salaries roster and dead-money contract schedules plus silver_cap_room lines",
                  "cap_lines_by_season": {
                      block["season"]: {

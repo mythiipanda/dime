@@ -8,9 +8,10 @@ from typing import Any
 from langchain_core.tools import tool
 
 from .. import store
-from ._core import clamp_season, coerce_player_id, is_scope_game, last_completed_season, resolve_season
+from ._core import canonical_gamelog_sql, clamp_season, coerce_player_id, is_scope_game, last_completed_season, resolve_season
 from .headtohead import _team_abbr
 from .splits import _resolve_name, is_home, opponent_abbr, parse_game_date
+from .league._helpers import _warehouse_tables
 
 MAX_LIMIT = 50
 
@@ -87,7 +88,7 @@ def _load_games(table: str, season: str,
             "BLK", "TOV", "PF", "PTS", "PLUS_MINUS")
     con = store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if table not in tables:
             return []
 
@@ -99,6 +100,8 @@ def _load_games(table: str, season: str,
         if pid is not None:
             where = "Player_ID = ? AND " + where
             params = [pid, season]
+        if table == "silver_player_gamelogs":
+            where += " AND " + canonical_gamelog_sql()
         fetched = con.execute(
             "SELECT Player_ID, " + ", ".join(sel) + f" FROM {table}"
             " WHERE " + where,
@@ -151,7 +154,7 @@ def _playoff_coverage(season: str | None = None) -> str:
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             player_seasons = (sorted(
                 row[0] for row in con.execute(
                     "SELECT DISTINCT _season FROM silver_playoff_gamelogs"
@@ -188,7 +191,7 @@ def playoff_inactive_note(pid: int, season: str, name: str | None = None) -> str
     try:
         con = store.connect(read_only=True)
         try:
-            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            tables = _warehouse_tables(con)
             if "silver_playoff_inactive" not in tables:
                 return None
             rows = con.execute(

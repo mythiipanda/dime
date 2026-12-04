@@ -23,6 +23,7 @@ export type NumericAudit = {
     unsupported_claims: string[];
     unevidenced_asks: string[];
     missing_entities: string[];
+    season_misalignments: string[];
 };
 
 const SEASON_RE = /\b(?:19|20)\d{2}\s*[-/–—]\s*\d{2,4}\b/g;
@@ -131,7 +132,7 @@ function walkEvidence(value: unknown, values: number[]) {
     addEvidenceValue(values, value);
 }
 
-export function collectEvidenceNumbers(sources: readonly SourceRecord[]): number[] {
+function collectEvidenceNumbers(sources: readonly SourceRecord[]): number[] {
     const values: number[] = [];
     const seenRefs = new Set<string>();
     for (const record of sources) {
@@ -323,7 +324,7 @@ const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|apply
 const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
 const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;
 const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?|scatters?|shot_?charts?|memos?|cards?|visualizations?|visualisations?|deliverables?|dashboards?|payloads?|artifacts?|artefacts?|specs?)\b/gi;
-export const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
+const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
 
 const ARTIFACT_KIND_SKELETONS: Record<string, string> = {
     table: '{"kind":"table","title":"<takeaway>","columns":[{"key":"player","label":"Player"},{"key":"value","label":"Net","numeric":true}],"rows":[{"player":"First Last","value":4.8}]}',
@@ -711,7 +712,7 @@ export function isDataAsk(question: string | undefined): boolean {
     return hasDataContext(stripped);
 }
 
-export function auditMetricCoverage(
+function auditMetricCoverage(
     question: string,
     input: Pick<AnswerSubmission, "blocks" | "artifacts">
 ): string[] {
@@ -732,7 +733,7 @@ export function auditMetricCoverage(
     return gaps;
 }
 
-export function collectEvidenceText(sources: readonly SourceRecord[]): string {
+function collectEvidenceText(sources: readonly SourceRecord[]): string {
     const parts: string[] = [];
     const seenRefs = new Set<string>();
     for (const record of sources) {
@@ -751,7 +752,7 @@ export function collectEvidenceText(sources: readonly SourceRecord[]): string {
     return parts.join(" ").toLowerCase();
 }
 
-function askClauses(question: string): string[] {
+export function askClauses(question: string): string[] {
     return question
         .split(/[?;!\n]+|(?<=\.)\s+(?=[A-Z])/)
         .map(clause => clause.trim())
@@ -777,7 +778,7 @@ function evidenceAnchors(clause: string): Set<string> {
     );
 }
 
-export function auditEvidenceCoverage(
+function auditEvidenceCoverage(
     question: string,
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     evidenceText: string
@@ -850,6 +851,194 @@ export function auditAskCoverage(
             uncovered.push(clause);
     }
     return uncovered;
+}
+
+export type MirrorResult = { mirrored: number; flagged: number; artifacts: AnswerSubmission["artifacts"] };
+
+export function collectVerbatimRowNumbers(sources: readonly SourceRecord[]): number[] {
+    const values: number[] = [];
+    const walk = (node: unknown) => {
+        if (node === null || node === undefined)
+            return;
+        if (typeof node === "number") {
+            if (Number.isFinite(node))
+                values.push(node);
+            return;
+        }
+        if (Array.isArray(node)) {
+            for (const item of node)
+                walk(item);
+            return;
+        }
+        if (typeof node === "object") {
+            for (const value of Object.values(node as Record<string, unknown>))
+                walk(value);
+        }
+    };
+    const walkRowsKeys = (node: unknown, depth: number) => {
+        if (depth > 6 || node === null || typeof node !== "object")
+            return;
+        if (Array.isArray(node)) {
+            for (const item of node)
+                walkRowsKeys(item, depth + 1);
+            return;
+        }
+        for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+            if (key === "rows" && Array.isArray(value))
+                walk(value);
+            else
+                walkRowsKeys(value, depth + 1);
+        }
+    };
+    for (const record of sources) {
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            walkRowsKeys(result.structuredContent.result, 0);
+        }
+        catch {
+        }
+    }
+    return values;
+}
+
+const MIRROR_ENTITY_RE = /(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)/g;
+const MIRROR_METRIC_TOKENS: Record<string, string[]> = {
+    pts: ["pts", "points", "ppg"], reb: ["reb", "rebounds", "rpg"], ast: ["ast", "assists", "apg"],
+    stl: ["stl", "steals", "spg"], blk: ["blk", "blocks", "bpg"], ts: ["ts", "true shooting", "ts%"],
+    fg3: ["fg3", "3p", "three"], fga: ["fga", "attempts"], min: ["min", "minutes", "mpg"],
+    salary: ["salary", "$"], gp: ["gp", "games"]
+};
+
+export function autoMirrorArtifacts(
+    input: Pick<AnswerSubmission, "blocks" | "artifacts">,
+    missing: readonly NumericClaim[],
+    verbatim: readonly number[]
+): MirrorResult {
+    const artifacts = (input.artifacts ?? []).map(artifact => ({ ...artifact }) as Record<string, unknown>);
+    let mirrored = 0;
+    let flagged = 0;
+    const verbatimSet = new Set(verbatim.map(value => String(value)));
+    for (const claim of missing) {
+        const exactValues = claim.values.filter(value => verbatimSet.has(String(value)));
+        if (exactValues.length === 0) {
+            flagged += 1;
+            continue;
+        }
+        const claimValue = exactValues[0];
+        const entities = (claim.context.match(MIRROR_ENTITY_RE) ?? []).filter(token => token.length > 5);
+        if (entities.length === 0) {
+            flagged += 1;
+            continue;
+        }
+        let done = false;
+        for (const artifact of artifacts) {
+            if (done)
+                break;
+            if (!Array.isArray(artifact.rows) || !Array.isArray(artifact.columns))
+                continue;
+            const columns = artifact.columns as Record<string, unknown>[];
+            const rows = artifact.rows as Record<string, unknown>[];
+            const labelCols = columns.filter(col => col.numeric !== true).map(col => String(col.key));
+            const numericCols = columns.filter(col => col.numeric === true).map(col => String(col.key));
+            for (const entity of entities) {
+                if (done)
+                    break;
+                const entityLower = entity.toLowerCase();
+                let matchedRow: Record<string, unknown> | undefined;
+                let matchCount = 0;
+                for (const row of rows) {
+                    const labelText = labelCols.map(key => String(row[key] ?? "")).join(" ").toLowerCase();
+                    if (labelText.includes(entityLower)) {
+                        matchedRow = row;
+                        matchCount += 1;
+                    }
+                }
+                if (matchCount !== 1 || !matchedRow)
+                    continue;
+                const contextLower = claim.context.toLowerCase();
+                const candidateCols = numericCols.filter(key => {
+                    const keyLower = key.toLowerCase();
+                    if (contextLower.includes(keyLower))
+                        return true;
+                    const tokens = MIRROR_METRIC_TOKENS[keyLower] ?? [];
+                    return tokens.some(token => contextLower.includes(token));
+                });
+                if (candidateCols.length !== 1)
+                    continue;
+                const col = candidateCols[0];
+                if (matchedRow[col] !== undefined && matchedRow[col] !== null && matchedRow[col] !== "")
+                    continue;
+                matchedRow[col] = claimValue;
+                mirrored += 1;
+                done = true;
+            }
+        }
+        if (!done)
+            flagged += 1;
+    }
+    return { mirrored, flagged, artifacts: artifacts as AnswerSubmission["artifacts"] };
+}
+
+const CURRENT_SEASON = "2026-27";
+const CURRENT_SEASON_REF_RE = /\b(?:this|current)(?:\s+nba)?\s+season\b|\bseason\s+of\s+2026-27\b|\b2026-27\b/i;
+const SEASON_KEY_RE = /^(?:_?season|season_year|cap_season)$/i;
+
+function normalizeSeasonValue(value: unknown): string | undefined {
+    if (typeof value === "string" && /^(?:19|20)\d{2}-\d{2}$/.test(value))
+        return value;
+    if (typeof value === "number" && Number.isInteger(value) && value >= 1990 && value <= 2099)
+        return `${value}-${String((value + 1) % 100).padStart(2, "0")}`;
+    return undefined;
+}
+
+function collectSeasonValues(value: unknown, out: string[], depth = 0): void {
+    if (depth > 6 || value === null || value === undefined)
+        return;
+    if (Array.isArray(value)) {
+        for (const item of value.slice(0, 200))
+            collectSeasonValues(item, out, depth + 1);
+        return;
+    }
+    if (typeof value === "object") {
+        const record = value as Record<string, unknown>;
+        for (const [key, item] of Object.entries(record)) {
+            if (SEASON_KEY_RE.test(key)) {
+                const season = normalizeSeasonValue(item);
+                if (season)
+                    out.push(season);
+            } else if (typeof item === "object" && item !== null) {
+                collectSeasonValues(item, out, depth + 1);
+            }
+        }
+    }
+}
+
+export function auditSeasonAlignment(question: string | undefined, sources: readonly SourceRecord[]): string[] {
+    if (!question || !CURRENT_SEASON_REF_RE.test(question))
+        return [];
+    const seasons: string[] = [];
+    for (const record of sources) {
+        if (record.tool === "web_search" || record.tool === "web_fetch")
+            continue;
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            collectSeasonValues(result.structuredContent.result, seasons);
+        } catch {
+        }
+        if (seasons.length > 400)
+            break;
+    }
+    if (seasons.length === 0)
+        return [];
+    const current = seasons.filter(season => season === CURRENT_SEASON).length;
+    if (current > 0)
+        return [];
+    const contradicting = [...new Set(seasons)].sort();
+    return [`every evidence row carries a non-current season (${contradicting.slice(0, 5).join(", ")}${contradicting.length > 5 ? ", …" : ""}) but the ask is about the current season (${CURRENT_SEASON}) — the rows are faithful copies of the WRONG season's data; re-query the current-season source (silver_player_season or the named tools, never the hist tables for this-season reads) or, if the evidence is genuinely right, state the season scope explicitly in prose`];
 }
 
 export function auditAnswerNumbers(
@@ -995,7 +1184,8 @@ export function auditAnswerNumbers(
         const kinds = new Set(((input.artifacts ?? []) as Record<string, unknown>[]).map(artifact => String(artifact.kind ?? "").toLowerCase()));
         return kinds.has("table") ? [] : ["table"];
     })();
-    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities };
+    const season_misalignments = auditSeasonAlignment(question, numericEvidenceSources);
+    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
 }
 
 export function unauditedGapDisclosures(

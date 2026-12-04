@@ -89,10 +89,26 @@ def roster_row_predicate(column: str) -> str:
     return f"NOT ({dead_money_row_predicate(column)})"
 
 
+_SALARY_COL_RE = re.compile(r'SALARY_\d{4}_\d{2}')
+_SHAPE_CACHE: dict = {}
+
+
+def _row_shape(keys) -> tuple:
+    shape = tuple(keys)
+    hit = _SHAPE_CACHE.get(shape)
+    if hit is not None:
+        return hit
+    cols = tuple(sorted(c for c in shape if _SALARY_COL_RE.fullmatch(c)))
+    if len(_SHAPE_CACHE) > 256:
+        _SHAPE_CACHE.clear()
+    _SHAPE_CACHE[shape] = cols
+    return cols
+
+
 def contract_details(row: dict | None) -> dict:
     row = row or {}
     current = str(row.get('_season') or '')
-    columns = sorted(c for c in row if re.fullmatch(r'SALARY_\d{4}_\d{2}', c))
+    columns = _row_shape(row.keys())
     salaries = {c[7:].replace('_', '-'): row[c] for c in columns
                 if row[c] is not None and c[7:].replace('_', '-') >= current}
     available = 'SALARY' in row and len(columns) > 1 and bool(salaries)
@@ -114,7 +130,8 @@ def contract_details(row: dict | None) -> dict:
 
 def salary_records(con, season: str | None = None, salary_season: str | None = None,
                    include_fallback: bool = False) -> list[dict]:
-    tables = {r[0] for r in con.execute('SHOW TABLES').fetchall()}
+    from .tools.league._helpers import _warehouse_tables
+    tables = _warehouse_tables(con)
     order = ['silver_salaries', 'silver_cap_players', 'silver_contracts']
     want = season or salary_season
     if want and 'silver_contracts' in tables:
@@ -207,9 +224,51 @@ def match_record(records: list[dict], name: str, player_id=None, team: str = '',
     return None
 
 
+class RecordMatcher:
+    def __init__(self, records: list[dict]):
+        self.records = records
+        self._by_pid: dict = {}
+        self._by_name: dict = {}
+        for r in records:
+            pid = r.get('PLAYER_ID')
+            if pid is not None:
+                self._by_pid.setdefault(pid, []).append(r)
+            self._by_name.setdefault(
+                normalize_name(r.get('PLAYER_NAME', r.get('PLAYER'))), []).append(r)
+
+    def match(self, name: str, player_id=None, team: str = '', salary=None) -> dict | None:
+        team_code = canonical_team_abbr(team)
+        if player_id is not None:
+            hits = list(self._by_pid.get(player_id, []))
+            if len(hits) == 1:
+                return hits[0]
+            if hits:
+                team_hits = [r for r in hits if canonical_team_abbr(r.get('TEAM')) == team_code]
+                if len(team_hits) == 1:
+                    return team_hits[0]
+        key = normalize_name(name)
+        hits = [r for r in self._by_name.get(key, [])
+                if player_id is None or r.get('PLAYER_ID') is None or r['PLAYER_ID'] == player_id]
+        if len(hits) == 1:
+            return hits[0]
+        hits = [r for r in hits if canonical_team_abbr(r.get('TEAM')) == team_code]
+        if len(hits) == 1:
+            return hits[0]
+        if salary and team_code:
+            want = name_tokens(name)
+            hits = [r for r in self.records
+                    if r.get('salary') and float(r['salary']) == float(salary)
+                    and canonical_team_abbr(r.get('TEAM')) == team_code
+                    and name_tokens(r.get('PLAYER_NAME', r.get('PLAYER'))) & want]
+            if len(hits) == 1:
+                return hits[0]
+        return None
+
+
 def warehouse_player_ids(con) -> list[dict]:
     records = []
-    tables = {r[0] for r in con.execute('SHOW TABLES').fetchall()}
+    from .tools.league._helpers import _warehouse_tables
+    tables = _warehouse_tables(con)
     for table in ('silver_leaders_pts', 'silver_advanced', 'silver_player_season'):
         if table not in tables:
             continue
@@ -357,7 +416,10 @@ def live_player_supplement(timeout: int = 30) -> list[dict]:
                         'full_name': str(rec['DISPLAY_FIRST_LAST']),
                         'team': str(rec.get('TEAM_ABBREVIATION') or '')})
         return out
-    except Exception:
+    except Exception as exc:
+        print(f"WARNING: live_player_supplement fetch failed ({type(exc).__name__}: {exc}) — "
+              "player-ID resolution proceeds without the live supplement; recently added "
+              "players may resolve as unknown rather than the seed failing", flush=True)
         return []
 
 

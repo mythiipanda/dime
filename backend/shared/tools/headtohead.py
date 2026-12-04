@@ -5,8 +5,9 @@ import datetime as _dt
 from langchain_core.tools import tool
 
 from .. import store
-from ._core import clamp_season, coerce_player_id, coerce_team_id, resolve_season
+from ._core import canonical_gamelog_sql, clamp_season, coerce_player_id, coerce_team_id, resolve_season
 from .splits import _resolve_name, opponent_abbr, parse_game_date
+from .league._helpers import _warehouse_tables
 
 SMALL_SAMPLE_GP = 5
 
@@ -70,7 +71,7 @@ def _load_player_games(pid: int, season: str) -> list[dict[str, Any]]:
             "FG3M", "FG3A", "FTM", "FTA", "REB", "AST", "STL", "BLK",
             "TOV", "PTS", "PLUS_MINUS")
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_player_gamelogs" not in tables:
             return []
         have = {r[1] for r in con.execute(
@@ -81,7 +82,8 @@ def _load_player_games(pid: int, season: str) -> list[dict[str, Any]]:
             raise HeadToHeadSchemaError(", ".join(missing))
         fetched = con.execute(
             "SELECT " + ", ".join(cols) + " FROM silver_player_gamelogs"
-            " WHERE Player_ID = ? AND _season = ?",
+            " WHERE Player_ID = ? AND _season = ? AND "
+            + canonical_gamelog_sql(),
             [pid, season],
         ).fetchall()
     finally:
@@ -158,8 +160,9 @@ def get_head_to_head(player: str, opponent: str,
                         try:
                             _rows = con.execute(
                                 "SELECT MATCHUP FROM silver_player_gamelogs"
-                                " WHERE _season = ? AND _entity = ? LIMIT 40",
-                                [season, f"player:{opp_pid}"]).fetchall()
+                                " WHERE _season = ? AND Player_ID = ? AND "
+                                + canonical_gamelog_sql() + " LIMIT 40",
+                                [season, opp_pid]).fetchall()
                         finally:
                             con.close()
                         c = _Counter(str(r[0] or "").split(" ")[0]

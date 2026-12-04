@@ -1,8 +1,8 @@
 # Frontend guidance
 
 Read the root [AGENTS.md](../AGENTS.md) and [DESIGN.md](../DESIGN.md) first.
-[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) is the import registry; `/design-system` is
-the live reference. Keep all three aligned when changing the shared foundation.
+`/design-system` is the live reference. Keep it and [DESIGN.md](../DESIGN.md)
+aligned when changing the shared foundation.
 
 - Extend `components/ds` and existing `components/ui` adapters, not local clones.
 - Use shadcn/ui's Radix variant, not Base UI. Radix owns field associations, radio keyboard behavior, focus trapping and overlays; buttons and inputs use native semantics.
@@ -34,10 +34,9 @@ not retroactively:
   AI-slop risk, design-system alignment, responsive/accessibility, unresolved
   decisions) against the diff or plan; unresolved findings block opening, not
   just merge. Zero-finding passes are reported, never skipped.
-- `impeccable` (vendored in `.devin/skills/impeccable/`, upstream
-  pbakaus/impeccable) — the polish pass AFTER build correctness is green.
-  Read its SKILL.md and the `polish`/`harden`/`audit` references before the
-  pass; its craft-floor reference applies to every UI edit.
+- `impeccable` (upstream pbakaus/impeccable) — the polish pass AFTER build
+  correctness is green. Read its SKILL.md and the `polish`/`harden`/`audit`
+  references before the pass; its craft-floor reference applies to every UI edit.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

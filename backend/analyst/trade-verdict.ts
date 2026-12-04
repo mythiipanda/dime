@@ -2,27 +2,15 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { objectValue, sourceResult, type SourceRecord } from "./python-tools.js";
 import { field, resolveProvenance } from "./player-card.js";
-import { constructionSeasonEcho, tradeConstructionFromArgs } from "./construction.js";
+import { constructionSeasonEcho, tradeConstructionFromArgs, numOrNull, stringList, textOrNull } from "./construction.js";
 
-export const tradeVerdictSchema = Type.Object({
+const tradeVerdictSchema = Type.Object({
     kind: Type.Literal("trade_verdict"),
     title: field,
     ref: field
 }, { additionalProperties: false });
 
 const EVALUATION_TOOLS = new Set(["get_trade_check", "get_trade_legality"]);
-
-function textOrNull(value: unknown): string | null {
-    return typeof value === "string" && value.trim() ? value : null;
-}
-
-function numOrNull(value: unknown): number | null {
-    return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function stringList(value: unknown): string[] {
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-}
 
 function resolveTpeCreation(value: unknown) {
     const tpe = objectValue(value);

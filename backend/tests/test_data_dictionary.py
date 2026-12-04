@@ -38,10 +38,12 @@ def _make_db(path: Path) -> Path:
         con.execute(
             "CREATE TABLE silver_advanced ("
             "PLAYER_NAME VARCHAR, TEAM_ABBREVIATION VARCHAR, GP INTEGER, "
-            "MIN DOUBLE, TS_PCT DOUBLE, _season VARCHAR)")
+            "MIN DOUBLE, TS_PCT DOUBLE, _season VARCHAR, _source VARCHAR, "
+            "_entity VARCHAR, _fetched_at VARCHAR)")
         con.execute(
             "INSERT INTO silver_advanced VALUES "
-            "('Someone', 'AAA', 16, 32.6, 0.54, '2025-26')")
+            "('Someone', 'AAA', 16, 32.6, 0.54, '2025-26', 'nba_api', "
+            "'season:2025-26', '2026-09-30')")
         con.execute("CREATE TABLE runs (id INTEGER)")
     finally:
         con.close()
@@ -179,6 +181,7 @@ def test_publish_skips_dictionary_when_absent(tmp_path, hf_stub):
 def test_refresh_regenerates_dictionary(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb")
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "declared_tables", lambda: [])
     work = tmp_path / "work"
     rc = rw.main(["--from-local", "--skip-seed", "--skip-publish",
                   "--work-dir", str(work)])

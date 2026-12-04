@@ -5,7 +5,7 @@ from langchain_core.tools import tool
 
 from .._core import apply_row_cap, coerce_team_id, team_error_message
 from ..sim import run_playoff_sim
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 
 def _finals_game_scores(finals: list[dict[str, Any]],
@@ -161,7 +161,7 @@ def _playoff_finals_answer(fin: dict[str, Any], season: str) -> str:
     won = sum(1 for g in games if g.get("winner") == winner)
     lost = (len(games) or 0) - won
     year = season.split("-")[0]
-    year = str(int(year) + 1) if year.isdigit() else season
+    year = str(int(year) + 1) if year.isascii() and year.isdigit() else season
     return (f"The {names.get(winner, winner)} won the {year} NBA Finals, "
             f"beating the {names.get(loser, loser)} {won}-{lost}.")
 
@@ -337,7 +337,7 @@ def get_elo(season: str | None = None) -> dict[str, Any]:
     season = pkg.resolve_season(season)
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_gamelogs" not in tables:
             return {"tool": "get_elo", "ok": False, "error": "history empty"}
         rows = con.execute(
@@ -385,7 +385,7 @@ def get_elo_standings(season: str | None = None, opponent: str | None = None,
     season = pkg.resolve_season(season)
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "silver_hist_gamelogs" not in tables:
             rows = []
         else:

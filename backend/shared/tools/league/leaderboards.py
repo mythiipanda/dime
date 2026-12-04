@@ -5,7 +5,7 @@ import unicodedata as _ud
 
 from langchain_core.tools import tool
 
-from ._helpers import _pkg
+from ._helpers import _pkg, _warehouse_tables
 
 
 @tool(description='Current rookie class leaderboard (first-year NBA players only).\n\nRookies are defined structurally: a player in the current-season\nstats table with NO row in any prior season (hist or warehouse).\nNever an age proxy, never historical seasons (F46: a "rookies 20+\nppg" query answered from 2023-24 listed Edwards/LaMelo/Wemby; the\nright answer was the current draft class, e.g. Cooper Flagg).\nstat is a per-game column: ppg, rpg, apg, spg, bpg, mpg.')
@@ -34,7 +34,7 @@ def get_rookie_leaders(stat: str = "ppg", min_value: float = 0,
         try:
             cur_rows = con.execute(
                 sql, [season, int(min_gp), float(min_value)]
-            ).fetchdf().to_dict("records")
+            ).fetch_arrow_table().to_pylist()
             hist_names = {r[0] for r in con.execute(
                 "SELECT DISTINCT player_name FROM "
                 "silver_hist_player_seasons").fetchall()}
@@ -130,9 +130,12 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
     sql = f"""
         SELECT b.TEAM_ABBREVIATION, b.GROUP_NAME, b.GP,
                ROUND(b.MIN, 1) AS MIN, b.PLUS_MINUS,
-               a.OFF_RATING, a.DEF_RATING, a.NET_RATING, a.PACE
+               COALESCE(b.OFF_RATING, a.OFF_RATING) AS OFF_RATING,
+               COALESCE(b.DEF_RATING, a.DEF_RATING) AS DEF_RATING,
+               COALESCE(b.NET_RATING, a.NET_RATING) AS NET_RATING,
+               COALESCE(b.PACE, a.PACE) AS PACE
         FROM silver_lineups b
-        JOIN silver_lineups a
+        LEFT JOIN silver_lineups a
           ON a.GROUP_ID = b.GROUP_ID AND a._season = b._season
          AND a.MEASURE = 'advanced'
         WHERE b._season = ? AND b.MEASURE = 'base' AND b.MIN >= ?
@@ -144,7 +147,7 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
         try:
             raw = con.execute(
                 sql, [season, float(min_minutes), int(limit) * 2]
-            ).fetchdf().to_dict("records")
+            ).fetch_arrow_table().to_pylist()
             hist = False
             if not raw or playoffs:
                 raw = con.execute(
@@ -169,7 +172,7 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
                     LIMIT ?
                     """,
                     [season, float(min_minutes), 'playoffs' if playoffs else 'regular-season', int(limit) * 2],
-                ).fetchdf().to_dict("records")
+                ).fetch_arrow_table().to_pylist()
                 hist = bool(raw)
         finally:
             con.close()
@@ -235,7 +238,11 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
     season = str(pkg.resolve_season(season) or "").strip() or pkg.resolve_season(None)
     today = datetime.now(timezone.utc).date().isoformat()
-    con = pkg.store.connect(read_only=True)
+    try:
+        con = pkg.store.connect(read_only=False)
+    except Exception as exc:
+        return {"tool": "snapshot_leaderboard", "ok": False,
+                "error": f"warehouse not writable in this runtime: {exc}"}
     try:
         with pkg.store.write_guard():
             _ensure_leaderboard_snapshots(con)
@@ -264,7 +271,8 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
             )
             for player, team, pts, rank in leaders:
                 con.execute(
-                    "INSERT INTO leaderboard_snapshots VALUES (?,?,?,?,?,?)",
+                    "INSERT INTO leaderboard_snapshots (snapshot_date, "
+                    "player, team, pts, rank, season) VALUES (?,?,?,?,?,?)",
                     [today, player, team, pts, rank, season],
                 )
             captured = len(leaders)
@@ -286,7 +294,7 @@ def get_leaderboard_deltas(season: str | None = None, days: int = 7) -> dict[str
         days = 7
     con = pkg.store.connect(read_only=True)
     try:
-        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        tables = _warehouse_tables(con)
         if "leaderboard_snapshots" not in tables:
             return {"tool": "get_leaderboard_deltas", "ok": False,
                     "error": "not enough snapshots \u2014 run snapshot_leaderboard daily"}

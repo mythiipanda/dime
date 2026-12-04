@@ -18,7 +18,15 @@ def test_parse_years_allows_deep_history():
 
 
 def test_parse_years_rejects_out_of_range():
+    from backend.scripts.seed_hist_pbp import completed_end_year
+
     with pytest.raises(SystemExit):
         parse_years("1996")
     with pytest.raises(SystemExit):
-        parse_years("2026")
+        parse_years(str(completed_end_year() + 1))
+
+
+def test_parse_years_allows_completed_season_end_year():
+    from backend.scripts.seed_hist_pbp import completed_end_year
+
+    assert completed_end_year() in parse_years(str(completed_end_year()))

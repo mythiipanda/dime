@@ -1,3 +1,4 @@
+import math
 import sys
 from typing import Any
 
@@ -12,6 +13,8 @@ def _card_stat(p: dict, *keys: str) -> str:
     for k in keys:
         v = p.get(k)
         if v is not None:
+            if isinstance(v, float) and not math.isfinite(v):
+                continue
             return str(v)
     return "\u2014"
 
@@ -25,6 +28,8 @@ def _card_pct(p: dict, *keys: str) -> str:
             f = float(v)
         except (TypeError, ValueError):
             return str(v)
+        if not math.isfinite(f):
+            continue
         if f <= 1.0:
             f *= 100
         return f"{f:.1f}%"

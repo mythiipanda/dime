@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Pin, RefreshCw, X } from "lucide-react";
 import { Button } from "./ds/Button";
-import { StatusPill } from "./ds/StatusPill";
 import { Surface } from "./ds/Panel";
 import { ArtifactBody } from "./site/harness/ArtifactsView";
 import { rerunSql } from "../lib/api";
@@ -38,10 +37,10 @@ function PinCard({ pin, onChange, onRemove }: { pin: BoardPin; onChange: (pin: B
   }
 
   return <Surface className="min-w-0 overflow-hidden">
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
       <div className="min-w-0">
-        <p className="break-words text-[13px] font-medium text-ink">{pin.artifact.title}</p>
-        <p className="mt-1 break-words text-xs text-ink-3">
+        <p className="break-words text-ui font-bold text-ink">{pin.artifact.title}</p>
+        <p className="mt-1 break-words text-meta text-ink-3">
           {kindLabel} · pinned {new Date(pin.pinned_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
           {pin.refreshed_at ? ` · refreshed ${new Date(pin.refreshed_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}
         </p>
@@ -52,7 +51,7 @@ function PinCard({ pin, onChange, onRemove }: { pin: BoardPin; onChange: (pin: B
       </div>
     </div>
     <ArtifactBody artifact={pin.artifact} />
-    {error && <p role="alert" className="px-4 pb-3 text-xs text-red">{error}</p>}
+    {error && <p role="alert" className="px-4 pb-3 text-meta text-red">{error}</p>}
   </Surface>;
 }
 
@@ -61,14 +60,14 @@ export default function BoardPins({ board, onCommit }: { board: Board; onCommit:
   if (!pins.length) return null;
   return <section className="mt-8">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-sm font-medium"><Pin size={14} className="text-ink-3" aria-hidden="true" />Pinned artifacts</h2>
-      <StatusPill dot={false}>{pins.length} pinned</StatusPill>
+      <h2 className="flex items-center gap-2 text-body font-bold"><Pin size={14} className="text-ink-3" aria-hidden="true" />Pinned artifacts</h2>
+      <span className="text-meta text-ink-3">{pins.length} pinned</span>
     </div>
     <div className="grid items-start gap-4 xl:grid-cols-2">
       {pins.map(pin => <PinCard key={pin.id} pin={pin}
         onChange={next => onCommit(updatePin(board, pin.id, next.artifact))}
         onRemove={() => onCommit(unpinArtifact(board, pin.id))} />)}
     </div>
-    <p className="mt-4 text-xs leading-relaxed text-ink-3">Pinned values keep the provenance they were saved with. Re-run replays the saved source query against the current warehouse; unavailable sources keep their pinned values.</p>
+    <p className="mt-4 text-meta leading-relaxed text-ink-3">Pinned values keep the provenance they were saved with. Re-run replays the saved source query against the current warehouse; unavailable sources keep their pinned values.</p>
   </section>;
 }

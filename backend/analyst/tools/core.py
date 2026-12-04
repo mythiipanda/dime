@@ -217,7 +217,19 @@ def register() -> dict[str, Any]:
             res = {"tool": "sql_exec", "ok": False, "error": f"{type(exc).__name__}: {exc}"}
         hint = schema_hint_for_sql_failure(sql, res)
         if hint is not None:
-            res["schema_hint"] = hint
+            table_schema = res.get("table_schema")
+            if isinstance(table_schema, dict) and isinstance(hint.get("referenced_tables"), dict):
+                remaining = {
+                    name: cols
+                    for name, cols in hint["referenced_tables"].items()
+                    if name not in table_schema
+                }
+                if remaining:
+                    hint["referenced_tables"] = remaining
+                else:
+                    hint.pop("referenced_tables", None)
+            if hint:
+                res["schema_hint"] = hint
         empty_hint = schema_hint_for_sql_empty(sql, res)
         if empty_hint is not None:
             res["schema_hint"] = empty_hint

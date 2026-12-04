@@ -27,7 +27,7 @@ const VIEW_LABELS: { id: "chat" | ViewKey; label: string }[] = [
   { id: "warehouse", label: "Warehouse" },
 ];
 
-export function useDimeChat(options?: { thread: string; replay?: string | null; onRunDone?: (question: string) => void; onSubmit?: () => void }) {
+export function useDimeChat(options?: { thread: string; replay?: string | null; skipHistory?: boolean; onRunDone?: (question: string) => void; onSubmit?: () => void }) {
   const [tabs, setTabs] = useState<Tab[]>([{ id: REFERENCE_TAB, label: "New analysis" }]);
   const [activeTab, setActiveTab] = useState(REFERENCE_TAB);
   const [messagesByTab, setMessagesByTab] = useState<Record<string, ChatMsg[]>>({});
@@ -36,7 +36,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const [activeView, setActiveView] = useState<"chat" | ViewKey>("chat");
   const thread = options?.thread;
   const messages = messagesByTab[thread ?? activeTab] ?? [];
-  const [historyLoading, setHistoryLoading] = useState(!!thread);
+  const [historyLoading, setHistoryLoading] = useState(!!thread && !options?.skipHistory);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [modelsError, setModelsError] = useState(false);
   const [modelsLoading, setModelsLoading] = useState(true);
@@ -62,6 +62,11 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   useEffect(() => {
     if (!thread) return;
+    if (options?.skipHistory) {
+      setHistoryLoading(false);
+      setHistoryError(null);
+      return;
+    }
     let cancelled = false;
     setHistoryLoading(true);
     setHistoryError(null);
@@ -72,7 +77,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     }).catch(() => { if (!cancelled) setHistoryError("Could not load this conversation."); })
       .finally(() => { if (!cancelled) setHistoryLoading(false); });
     return () => { cancelled = true; };
-  }, [thread]);
+  }, [thread, options?.skipHistory]);
 
   const addTab = () => {
     const id = `t${Date.now()}`;
@@ -129,7 +134,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
         onDone: (snap) => {
           if (liveId.current !== id) return;
           setLive((cur) => (cur && cur.id === id ? null : cur));
-          appendMessage(tabId, assistantMessageFromSnapshot(snap, ""));
+          snap.durationMs = Date.now() - startedAt;
+          appendMessage(tabId, assistantMessageFromSnapshot(snap, "", snap.halted === true));
           if (thread && !options?.replay) {
             cacheChatRun(thread, turnText, snap);
             options?.onRunDone?.(q);
@@ -138,7 +144,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
         onError: (snap, message) => {
           if (liveId.current !== id) return;
           setLive((cur) => (cur && cur.id === id ? null : cur));
-          appendMessage(tabId, assistantMessageFromSnapshot(snap, message));
+          snap.durationMs = Date.now() - startedAt;
+          appendMessage(tabId, assistantMessageFromSnapshot(snap, message, snap.halted === true));
           if (thread && !options?.replay) { cacheChatRun(thread, turnText, snap); options?.onRunDone?.(q); }
         },
       },
@@ -148,18 +155,36 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   const canSubmit = () => !live && !historyLoading && (options?.replay || modelOptions.some(item => item.id === model && item.available !== false));
 
+  const [pending, setPending] = useState<string | null>(null);
+
   const submit = (raw?: string, context?: import("@/lib/view-context").ViewContext) => {
     const q = (raw ?? draft).trim();
-    if (!q || !canSubmit()) return;
+    if (!q) return;
+    if (!canSubmit()) {
+      if (live && !historyLoading && !pending) {
+        setPending(q);
+        setDraftState("");
+        clearChatDraft(options?.thread ?? "");
+      }
+      return;
+    }
     options?.onSubmit?.();
     const tabId = thread ?? activeTab;
     const turnText = context ? serializeViewContext(context, q) : q;
-    followingRef.current = true;
+    setFollowing(true);
     appendMessage(tabId, { role: "user", text: turnText });
     setDraftState("");
     clearChatDraft(options?.thread ?? "");
     runSubmission(q, context, tabId);
   };
+
+  useEffect(() => {
+    if (!live && pending) {
+      const q = pending;
+      setPending(null);
+      submit(q);
+    }
+  }, [live, pending]);
 
   const retry = (index: number) => {
     const tabId = thread ?? activeTab;
@@ -176,7 +201,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     runSubmission(text, context ?? undefined, tabId);
   };
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  const replayRef = useRef(!!options?.replay);
+  useEffect(() => () => { if (!replayRef.current) abortRef.current?.abort(); }, []);
 
   useEffect(() => {
     let active = true;
@@ -190,9 +216,11 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           res.models.map((m) => ({
             id: m.id,
             engine: m.engine,
-            label: modelDisplayName(m.id),
+            label: m.label ?? modelDisplayName(m.id),
             default: m.default,
             available: m.available,
+            custom: m.custom,
+            probeError: m.probe_error,
           })),
         );
         const available = res.models.filter(m => m.available !== false);
@@ -249,13 +277,25 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   }, [mobileNavOpen]);
 
   const followingRef = useRef(true);
+  const [following, setFollowingState] = useState(true);
   const lastScrollTop = useRef(0);
+  const setFollowing = (value: boolean) => {
+    followingRef.current = value;
+    setFollowingState(value);
+  };
+  const jumpToLatest = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setFollowing(true);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduced ? "auto" : "smooth" });
+  };
 
   const onConversationScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
-    if (scrolledUp(lastScrollTop.current, el.scrollTop)) followingRef.current = false;
-    if (isAtBottom(el)) followingRef.current = true;
+    if (scrolledUp(lastScrollTop.current, el.scrollTop)) setFollowing(false);
+    if (isAtBottom(el)) setFollowing(true);
     lastScrollTop.current = el.scrollTop;
   };
 
@@ -263,7 +303,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     const el = scrollRef.current;
     if (!el || !followingRef.current) return;
     const running = live != null && !live.done;
-    el.scrollTo({ top: el.scrollHeight, behavior: running ? "auto" : (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth") });
+    if (typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight, behavior: running ? "auto" : (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth") });
   }, [messages, live]);
 
   const paletteEntries: PaletteEntry[] = useMemo(
@@ -327,6 +367,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     messages,
     showReference,
     live,
+    pending,
     draft,
     setDraft,
     modelOptions,
@@ -346,11 +387,14 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     inputRef,
     scrollRef,
     onConversationScroll,
+    following,
+    jumpToLatest,
     menuBtnRef,
     sheetRef,
     addTab,
     closeTab,
     submit,
     retry,
+    canSubmit: canSubmit(),
   };
 }

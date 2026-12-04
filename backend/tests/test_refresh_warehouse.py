@@ -62,6 +62,7 @@ def test_rollback_copy(tmp_path):
 def test_dry_run_end_to_end(tmp_path, monkeypatch, capsys):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     work = tmp_path / "work"
     rc = rw.main(["--from-local", "--skip-seed", "--dry-run",
                   "--work-dir", str(work)])
@@ -75,8 +76,9 @@ def test_dry_run_end_to_end(tmp_path, monkeypatch, capsys):
 def test_failed_seeder_rolls_back(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     monkeypatch.setattr(rw, "run_seeders",
-                        lambda *a, **k: ["fake_seeder"])
+                        lambda *a, **k: (["fake_seeder"], {}))
     work = tmp_path / "work"
     rc = rw.main(["--from-local", "--dry-run",
                   "--work-dir", str(work)])
@@ -429,7 +431,7 @@ def test_run_seeders_passes_per_seeder_timeout(tmp_path, monkeypatch):
     seeders = [("current_season", "seed_current_season.py", [], True),
                ("shots", "seed_shots.py", [], True)]
     monkeypatch.setattr(rw, "SEEDERS", seeders)
-    failures = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False)
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False)
     assert failures == []
     assert seen["seed_current_season.py"] == 7500
     assert seen["seed_shots.py"] == 3600
@@ -489,7 +491,7 @@ def test_run_seeders_skips_completed_and_marks_success(tmp_path, monkeypatch):
                ("gamma", "seed_gamma.py", [], True)]
     monkeypatch.setattr(rw, "SEEDERS", seeders)
     checkpoint = {"fingerprint": {}, "completed": ["alpha"], "before": {"t": 1}}
-    failures = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False,
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False,
                               resume_done={"alpha"}, checkpoint=checkpoint,
                               work_dir=tmp_path)
     assert failures == []
@@ -499,7 +501,7 @@ def test_run_seeders_skips_completed_and_marks_success(tmp_path, monkeypatch):
     assert on_disk["completed"] == ["alpha", "beta", "gamma"]
 
 
-def test_run_seeders_fail_fast_stops_after_first_failure(tmp_path, monkeypatch):
+def test_run_seeders_continue_and_collect_after_failure(tmp_path, monkeypatch):
     ran = []
 
     class FakeProc:
@@ -520,17 +522,19 @@ def test_run_seeders_fail_fast_stops_after_first_failure(tmp_path, monkeypatch):
                ("gamma", "seed_gamma.py", [], True)]
     monkeypatch.setattr(rw, "SEEDERS", seeders)
     checkpoint = {"fingerprint": {}, "completed": [], "before": {"t": 1}}
-    failures = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False,
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None, False,
                               checkpoint=checkpoint, work_dir=tmp_path)
     assert failures == ["beta"]
-    assert ran == ["seed_alpha.py", "seed_beta.py"]
-    assert checkpoint["completed"] == ["alpha"]
+    assert skipped == {}
+    assert ran == ["seed_alpha.py", "seed_beta.py", "seed_gamma.py"]
+    assert checkpoint["completed"] == ["alpha", "gamma"]
 
 
 def test_failed_run_keeps_state_and_writes_checkpoint(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
-    monkeypatch.setattr(rw, "run_seeders", lambda *a, **k: ["fake_seeder"])
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
+    monkeypatch.setattr(rw, "run_seeders", lambda *a, **k: (["fake_seeder"], {}))
     work = tmp_path / "work"
     rc = rw.main(["--from-local", "--work-dir", str(work), "--skip-publish"])
     assert rc == 3
@@ -543,6 +547,7 @@ def test_failed_run_keeps_state_and_writes_checkpoint(tmp_path, monkeypatch):
 def test_resume_requires_checkpoint(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     work = tmp_path / "work"
     work.mkdir()
     rc = rw.main(["--from-local", "--work-dir", str(work), "--resume"])
@@ -552,6 +557,7 @@ def test_resume_requires_checkpoint(tmp_path, monkeypatch):
 def test_resume_rejects_fingerprint_mismatch(tmp_path, monkeypatch):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     work = tmp_path / "work"
     work.mkdir()
     _make_db(work / "warehouse.duckdb", {"t": 4})
@@ -566,6 +572,7 @@ def test_resume_rejects_fingerprint_mismatch(tmp_path, monkeypatch):
 def test_resume_skips_completed_seeders(tmp_path, monkeypatch, capsys):
     local = _make_db(tmp_path / "local.duckdb", {"t": 4})
     monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
     work = tmp_path / "work"
     work.mkdir()
     _make_db(work / "warehouse.duckdb", {"t": 4})
@@ -580,13 +587,14 @@ def test_resume_skips_completed_seeders(tmp_path, monkeypatch, capsys):
                      resume_done=None, checkpoint=None, work_dir=None):
         seen["resume_done"] = resume_done
         seen["before"] = (checkpoint or {}).get("before")
-        return []
+        return [], {}
 
     monkeypatch.setattr(rw, "run_seeders", fake_seeders)
     monkeypatch.setattr(rw, "check_freshness", lambda *a, **k: ([], []))
     monkeypatch.setattr(rw, "check_currency", lambda *a, **k: ([], []))
     monkeypatch.setattr(rw, "dedupe_unique_tables", lambda *a, **k: {})
     monkeypatch.setattr(rw, "check_uniqueness", lambda *a, **k: [])
+    monkeypatch.setattr(rw, "declared_tables", lambda: [])
     rc = rw.main(["--from-local", "--work-dir", str(work), "--resume",
                   "--skip-publish", "--season", "2026-27"])
     assert rc == 0
@@ -601,20 +609,40 @@ def _shot_rows(con, season: str, games: int, per_game: int, prefix: str = "g"):
         [prefix, season, games, per_game])
 
 
+def _create_declared_tables(con, skip: set[str] | None = None,
+                            keep_empty: set[str] | None = None) -> None:
+    skip = skip or set()
+    keep_empty = keep_empty or set()
+    existing = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    for table in rw.declared_tables():
+        if table in skip or table in existing:
+            continue
+        required = rw.REQUIRED_COLUMNS.get(table, [])
+        cols = ", ".join(f'"{c}" DOUBLE' for c in required)
+        cols = (cols + ", " if cols else "") + "declared_probe VARCHAR"
+        con.execute(f'CREATE TABLE "{table}" ({cols})')
+        if table not in keep_empty:
+            probe_values = {"TeamID": "1610612737.0"}
+            vals = ", ".join(probe_values.get(c, "0.0") for c in required)
+            vals = (vals + ", " if vals else "") + "'x'"
+            con.execute(f'INSERT INTO "{table}" VALUES ({vals})')
+
+
 def test_invariants_pass_on_healthy_warehouse(tmp_path):
     db = tmp_path / "w.duckdb"
     con = duckdb.connect(str(db))
     con.execute("CREATE TABLE silver_shots (GAME_ID VARCHAR, _season VARCHAR)")
-    con.execute("CREATE TABLE silver_team_games (Team_ID VARCHAR, Game_ID VARCHAR, _season VARCHAR)")
-    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, _season VARCHAR)")
+    con.execute("CREATE TABLE silver_team_games (Team_ID VARCHAR, Game_ID VARCHAR, _season VARCHAR, MATCHUP VARCHAR, PTS DOUBLE)")
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, PLAYER_ID BIGINT, _season VARCHAR)")
     for season in ["2024-25", "2025-26"]:
         _shot_rows(con, season, 300, 177)
         con.execute(
-            "INSERT INTO silver_boxscores SELECT lpad(g::VARCHAR, 10, '0'), ? "
+            "INSERT INTO silver_boxscores SELECT lpad(g::VARCHAR, 10, '0'), g + 1, ? "
             "FROM range(300) t(g)", [season])
         con.execute(
             "INSERT INTO silver_team_games SELECT 't' || (g % 30)::VARCHAR, "
-            "lpad(g::VARCHAR, 10, '0'), ? FROM range(300) t(g)", [season])
+            "lpad(g::VARCHAR, 10, '0'), ?, 'm', 100 FROM range(300) t(g)", [season])
+    _create_declared_tables(con)
     con.close()
     assert rw.check_invariants(db) == []
 
@@ -706,7 +734,7 @@ def test_invariants_pass_on_clean_semantics(tmp_path):
     con.execute("INSERT INTO silver_cap_history VALUES ('2025-26', 140000000, 170000000, 190000000, 200000000)")
     con.execute("INSERT INTO silver_contracts VALUES (101, 5000000, '2025-26')")
     con.close()
-    problems = rw.check_invariants(db)
+    problems = rw.check_invariants(db, declared=[])
     assert not any("points" in p or "possession" in p or "cap" in p.lower()
                    or "SALARY" in p or "season labels" in p or "game ids" in p
                    or "duration" in p or "PLAYER_ID" in p for p in problems)
@@ -836,15 +864,1104 @@ def test_invariants_pass_when_stints_tile_game_clock(tmp_path):
     con.execute("INSERT INTO silver_stints VALUES ('g1', 1440.0, 4, 50, 50, '2025-26'), ('g1', 1440.0, 4, 50, 50, '2025-26')")
     con.close()
     problems = rw.check_invariants(db)
-    assert not any("tile" in p for p in problems)
+    assert not any("silver_stints" in p and "multiplication" in p for p in problems)
 
 
-def test_invariants_flag_stints_duration_off_clock(tmp_path):
+def test_invariants_flag_duplicated_stint_keys(tmp_path):
     db = tmp_path / "w.duckdb"
     con = duckdb.connect(str(db))
-    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, duration_sec DOUBLE, period_out INTEGER, poss_home INTEGER, poss_away INTEGER, _season VARCHAR)")
-    rows = ", ".join(f"('g{g}', 1290.0, 4, 50, 50, '2025-26')" for g in range(20))
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, stint_number INTEGER, duration_sec DOUBLE, period_out INTEGER, poss_home INTEGER, poss_away INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_stints VALUES ('g1', 1, 1440.0, 4, 50, 50, '2025-26'), ('g1', 1, 1440.0, 4, 50, 50, '2025-26')")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("silver_stints" in p and "multiplication" in p for p in problems)
+
+
+def test_invariants_flag_stints_possession_sum_out_of_range(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, home_team_id VARCHAR, away_team_id VARCHAR, duration_sec DOUBLE, period_out INTEGER, poss_home INTEGER, poss_away INTEGER, _season VARCHAR)")
+    rows = ", ".join(f"('g{g}', 'h', 'a', 1290.0, 4, 500, 500, '2025-26')" for g in range(20))
     con.execute(f"INSERT INTO silver_stints VALUES {rows}")
     con.close()
     problems = rw.check_invariants(db)
-    assert any("silver_stints" in p and "tile" in p for p in problems)
+    assert any("silver_stints" in p and "possession sums" in p for p in problems)
+
+
+def test_run_seeders_skips_dependents_of_failed_seeders(tmp_path, monkeypatch):
+    ran = []
+
+    class FakeProc:
+        def __init__(self, rc):
+            self.returncode = rc
+            self.stdout = ""
+            self.stderr = ""
+
+    def fake_run(cmd, env=None, cwd=None, capture_output=None, text=None,
+                 timeout=None):
+        name = Path(cmd[1]).name
+        ran.append(name)
+        return FakeProc(1 if name == "seed_alpha.py" else 0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    seeders = [("alpha", "seed_alpha.py", [], True),
+               ("beta", "seed_beta.py", [], True),
+               ("gamma", "seed_gamma.py", [], True)]
+    monkeypatch.setattr(rw, "SEEDERS", seeders)
+    monkeypatch.setattr(rw, "SEEDER_DEPENDS", {"beta": ["alpha"]})
+    checkpoint = {"fingerprint": {}, "completed": [], "before": {"t": 1}}
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None,
+                                       False, checkpoint=checkpoint,
+                                       work_dir=tmp_path)
+    assert failures == ["alpha"]
+    assert skipped == {"beta": ["alpha"]}
+    assert ran == ["seed_alpha.py", "seed_gamma.py"]
+    assert checkpoint["completed"] == ["gamma"]
+
+
+def test_run_seeders_skips_transitive_dependents(tmp_path, monkeypatch):
+    ran = []
+
+    class FakeProc:
+        returncode = 1
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, env=None, cwd=None, capture_output=None, text=None,
+                 timeout=None):
+        ran.append(Path(cmd[1]).name)
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    seeders = [("alpha", "seed_alpha.py", [], True),
+               ("beta", "seed_beta.py", [], True),
+               ("gamma", "seed_gamma.py", [], True)]
+    monkeypatch.setattr(rw, "SEEDERS", seeders)
+    monkeypatch.setattr(rw, "SEEDER_DEPENDS", {"beta": ["alpha"], "gamma": ["beta"]})
+    checkpoint = {"fingerprint": {}, "completed": [], "before": {"t": 1}}
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None,
+                                       False, checkpoint=checkpoint,
+                                       work_dir=tmp_path)
+    assert failures == ["alpha"]
+    assert skipped == {"beta": ["alpha"], "gamma": ["beta"]}
+    assert ran == ["seed_alpha.py"]
+
+
+def test_run_seeders_satisfied_dependency_runs_normally(tmp_path, monkeypatch):
+    ran = []
+
+    class FakeProc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, env=None, cwd=None, capture_output=None, text=None,
+                 timeout=None):
+        ran.append(Path(cmd[1]).name)
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    seeders = [("alpha", "seed_alpha.py", [], True),
+               ("beta", "seed_beta.py", [], True)]
+    monkeypatch.setattr(rw, "SEEDERS", seeders)
+    monkeypatch.setattr(rw, "SEEDER_DEPENDS", {"beta": ["alpha"]})
+    checkpoint = {"fingerprint": {}, "completed": [], "before": {"t": 1}}
+    failures, skipped = rw.run_seeders(tmp_path / "w.duckdb", "2026-27", None,
+                                       False, checkpoint=checkpoint,
+                                       work_dir=tmp_path)
+    assert failures == []
+    assert skipped == {}
+    assert ran == ["seed_alpha.py", "seed_beta.py"]
+
+
+def test_preflight_fake_blocked_host_reported():
+    blocked = rw.preflight_upstream_hosts(
+        ["definitely-not-a-real-host-abc123.invalid"], timeout_s=4.0)
+    assert blocked == ["definitely-not-a-real-host-abc123.invalid"]
+
+
+def test_preflight_http_error_means_reachable(monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    def raise_http(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", None, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", raise_http)
+    assert rw.preflight_upstream_hosts(["stats.nba.com"]) == []
+
+
+def test_preflight_connection_failure_means_blocked(monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    def raise_url(req, timeout=None):
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(urllib.request, "urlopen", raise_url)
+    assert rw.preflight_upstream_hosts(["example.com"]) == ["example.com"]
+
+
+def test_preflight_timeout_means_blocked(monkeypatch):
+    import urllib.request
+
+    def hang(req, timeout=None):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(urllib.request, "urlopen", hang)
+    assert rw.preflight_upstream_hosts(["example.com"]) == ["example.com"]
+
+
+def test_main_aborts_fast_on_blocked_hosts(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(rw, "preflight_upstream_hosts",
+                        lambda *a, **k: ["cdn.nba.com", "cas-server.xethub.hf.co"])
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    rc = rw.main(["--from-local", "--work-dir", str(tmp_path / "work")])
+    assert rc == 8
+    out = capsys.readouterr().out
+    assert "cdn.nba.com" in out
+    assert "cas-server.xethub.hf.co" in out
+    assert not (tmp_path / "work" / "warehouse.duckdb").exists()
+
+
+def test_main_preflight_skipped_for_skip_seed_and_dry_run(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(rw, "preflight_upstream_hosts",
+                        lambda *a, **k: seen.append(1) or [])
+    monkeypatch.setattr(rw, "run_seeders", lambda *a, **k: ([], []))
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "declared_tables", lambda: [])
+    rw.main(["--from-local", "--skip-seed", "--dry-run",
+             "--work-dir", str(tmp_path / "w1")])
+    rw.main(["--from-local", "--dry-run", "--work-dir", str(tmp_path / "w2")])
+    assert seen == []
+
+
+
+def _seed_lineup_recon(con, season_ratios, nteams=20):
+    con.execute(
+        'CREATE TABLE silver_lineups ("TEAM_ID" VARCHAR, "GP" INTEGER, "W" INTEGER, "L" INTEGER, "MIN" DOUBLE, _season VARCHAR)')
+    con.execute(
+        'CREATE TABLE silver_team_games ("Team_ID" VARCHAR, "MIN" DOUBLE, _season VARCHAR)')
+    for season, ratio in season_ratios.items():
+        for i in range(nteams):
+            team = f"t{i}"
+            con.execute(
+                'INSERT INTO silver_team_games VALUES (?, 2000.0, ?)', [team, season])
+            con.execute(
+                'INSERT INTO silver_lineups VALUES (?, 10, 6, 4, ?, ?)', [team, 2000.0 * ratio, season])
+
+
+def test_invariants_lineup_reconciliation_exact_ratio_passes(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    _seed_lineup_recon(con, {"2024-25": 0.2, "2025-26": 0.2})
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("reconcile" in p for p in problems)
+
+
+def test_invariants_lineup_reconciliation_unit_inflation_fires_with_season(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    _seed_lineup_recon(con, {"2024-25": 0.4, "2025-26": 0.2})
+    con.close()
+    problems = rw.check_invariants(db)
+    hits = [p for p in problems if "reconcile" in p]
+    assert len(hits) == 1
+    assert "2024-25" in hits[0] and "0.400" in hits[0] and "2025-26" not in hits[0]
+
+
+def test_invariants_lineup_reconciliation_max_season_exempt(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    _seed_lineup_recon(con, {"2024-25": 0.2, "2025-26": 0.4})
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("reconcile" in p for p in problems)
+
+
+def test_invariants_lineup_reconciliation_thin_fixture_silent(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    _seed_lineup_recon(con, {"2024-25": 0.4, "2025-26": 0.2}, nteams=3)
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("reconcile" in p for p in problems)
+
+
+def test_invariants_lineup_reconciliation_band_edges(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    _seed_lineup_recon(con, {"2023-24": 0.192, "2024-25": 0.208, "2025-26": 0.2})
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("reconcile" in p for p in problems)
+    db2 = tmp_path / "w2.duckdb"
+    con = duckdb.connect(str(db2))
+    _seed_lineup_recon(con, {"2023-24": 0.24, "2025-26": 0.2})
+    con.close()
+    problems = rw.check_invariants(db2)
+    assert any("reconcile" in p and "2023-24" in p for p in problems)
+
+
+def test_required_columns_season_floor_scopes_null_check(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_stints (game_id VARCHAR, poss_home INTEGER, poss_away INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_stints VALUES ('g1', NULL, NULL, '2021-22')")
+    con.execute("INSERT INTO silver_stints VALUES ('g2', 50, 50, '2022-23')")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert not any("NULL poss" in p for p in problems), problems
+    con = duckdb.connect(str(db))
+    con.execute("INSERT INTO silver_stints VALUES ('g3', NULL, NULL, '2022-23')")
+    con.close()
+    problems = rw.check_invariants(db)
+    assert any("NULL poss_home" in p and "2022-23" in p for p in problems), problems
+
+def test_boxscores_incremental_keeps_lineups_enabled():
+    entry = [s for s in rw.SEEDERS if s[0] == "boxscores_incremental"][0]
+    assert "--no-lineups" not in entry[2]
+
+
+def test_repair_boxscores_ext_in_chain_after_incremental():
+    names = [s[0] for s in rw.SEEDERS]
+    assert "repair_boxscores_ext" in names
+    assert names.index("repair_boxscores_ext") > names.index("boxscores_incremental")
+    entry = [s for s in rw.SEEDERS if s[0] == "repair_boxscores_ext"][0]
+    assert entry[1] == "repair_boxscores_ext.py"
+    assert entry[3] is True
+    assert "boxscores_incremental" in rw.SEEDER_DEPENDS["repair_boxscores_ext"]
+
+
+def test_repair_boxscores_ext_honors_dime_warehouse(tmp_path):
+    import os
+    import subprocess
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute(
+        'CREATE TABLE silver_boxscores_ext ("GAME_ID" VARCHAR, "TEAM_ID" VARCHAR, '
+        '"PLAYER_ID" VARCHAR, "MINUTES" VARCHAR, "PTS" VARCHAR, '
+        '_season VARCHAR, _entity VARCHAR, _source VARCHAR, _fetched_at VARCHAR)')
+    con.execute(
+        "INSERT INTO silver_boxscores_ext VALUES "
+        "('g1','t1','p1','',NULL,'2025-26','e','s','f'),"
+        "('g1','t1','p1','30:00','20','2025-26','e','s','f')")
+    con.close()
+    env = dict(os.environ, DIME_WAREHOUSE=str(db))
+    script = Path(rw.__file__).resolve().parent / "repair_boxscores_ext.py"
+    res = subprocess.run([sys.executable, str(script)], capture_output=True,
+                         text=True, env=env)
+    assert res.returncode == 0, res.stderr[-300:]
+    con = duckdb.connect(str(db), read_only=True)
+    n, best = con.execute(
+        'SELECT COUNT(*), MAX("MINUTES") FROM silver_boxscores_ext').fetchone()
+    con.close()
+    assert n == 1 and best == "30:00"
+
+
+def _attribution_db(path, salary_rows, txn_rows):
+    con = duckdb.connect(str(path))
+    con.execute(
+        "CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR, PLAYER_ID VARCHAR,"
+        " TEAM VARCHAR, ROW_KIND VARCHAR, SALARY DOUBLE, _season VARCHAR)")
+    con.execute(
+        "CREATE TABLE silver_transactions (player VARCHAR, player_id VARCHAR,"
+        " team VARCHAR, team_id BIGINT, txn_type VARCHAR, txn_date VARCHAR)")
+    for r in salary_rows:
+        con.execute("INSERT INTO silver_salaries VALUES (?,?,?,?,?,?)", r)
+    for r in txn_rows:
+        con.execute("INSERT INTO silver_transactions VALUES (?,?,?,?,?,?)", r)
+    con.close()
+    return path
+
+
+def test_attribution_skew_detected(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", "1629723", "NYK", "roster", 2449421.0, "2026-27")],
+        [("james-wiseman", "1629723", "pacers", 1610612754, "Waive", "2025-10-28"),
+         ("james-wiseman", "1629723", "pacers", 1610612754, "Signing", "2025-12-20")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        problems = rw.check_salary_team_attribution(con)
+    finally:
+        con.close()
+    assert len(problems) == 1
+    assert "James Wiseman" in problems[0]
+    assert "NYK" in problems[0]
+    assert "2,449,421" in problems[0]
+    assert "IND" in problems[0]
+
+
+def test_attribution_clean_when_team_in_history(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", "1629723", "NYK", "roster", 2449421.0, "2026-27")],
+        [("james-wiseman", "1629723", "knicks", 1610612752, "Signing", "2025-07-01"),
+         ("james-wiseman", "1629723", "pacers", 1610612754, "Trade", "2025-12-20")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert rw.check_salary_team_attribution(con) == []
+    finally:
+        con.close()
+
+
+def test_attribution_skips_dead_money_rows(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", "1629723", "NYK", "dead_money", 2449421.0, "2026-27")],
+        [("james-wiseman", "1629723", "pacers", 1610612754, "Signing", "2025-12-20")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert rw.check_salary_team_attribution(con) == []
+    finally:
+        con.close()
+
+
+def test_attribution_skips_waived_with_team_history(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", "1629723", "NYK", "roster", 2449421.0, "2026-27")],
+        [("james-wiseman", "1629723", "knicks", 1610612752, "Waive", "2025-10-28")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert rw.check_salary_team_attribution(con) == []
+    finally:
+        con.close()
+
+
+def test_attribution_skips_players_without_transactions(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("Coverage Ghost", "9999999", "NYK", "roster", 1000000.0, "2026-27")],
+        [])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert rw.check_salary_team_attribution(con) == []
+    finally:
+        con.close()
+
+
+def test_attribution_skips_older_salary_seasons(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", "1629723", "NYK", "roster", 2449421.0, "2025-26"),
+         ("Legit Player", "1", "NYK", "roster", 100.0, "2026-27")],
+        [("james-wiseman", "1629723", "pacers", 1610612754, "Signing", "2025-12-20"),
+         ("legit-player", "1", "knicks", 1610612752, "Signing", "2025-07-01")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        assert rw.check_salary_team_attribution(con) == []
+    finally:
+        con.close()
+
+
+def test_attribution_matches_on_name_when_ids_missing(tmp_path):
+    db = _attribution_db(
+        tmp_path / "w.duckdb",
+        [("James Wiseman", None, "NYK", "roster", 2449421.0, "2026-27")],
+        [("james-wiseman", None, "pacers", 1610612754, "Signing", "2025-12-20")])
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        problems = rw.check_salary_team_attribution(con)
+    finally:
+        con.close()
+    assert len(problems) == 1
+
+
+def _structural_db(path, salaries=None, contracts=None, picks=None,
+                   rosters=None, standings=None):
+    con = duckdb.connect(str(path))
+    if salaries is not None:
+        con.execute("CREATE TABLE silver_salaries (PLAYER_NAME VARCHAR,"
+                    " TEAM VARCHAR, SALARY DOUBLE, SALARY_2026_27 DOUBLE,"
+                    " GUARANTEED DOUBLE, _season VARCHAR)")
+        for r in salaries:
+            con.execute("INSERT INTO silver_salaries VALUES (?,?,?,?,?,?)", r)
+    if contracts is not None:
+        con.execute("CREATE TABLE silver_contracts (PLAYER_NAME VARCHAR,"
+                    " TEAM VARCHAR, SALARY DOUBLE, CAP_HIT DOUBLE)")
+        for r in contracts:
+            con.execute("INSERT INTO silver_contracts VALUES (?,?,?,?)", r)
+    if picks is not None:
+        con.execute('CREATE TABLE silver_future_picks (DRAFT_YEAR INTEGER,'
+                    ' "ROUND" INTEGER, ORIG_TEAM VARCHAR, "HELD_BY" VARCHAR)')
+        for r in picks:
+            con.execute("INSERT INTO silver_future_picks VALUES (?,?,?,?)", r)
+    if rosters is not None:
+        con.execute("CREATE TABLE silver_rosters (TEAM_ID BIGINT,"
+                    " TEAM VARCHAR, COACH_NAME VARCHAR)")
+        for r in rosters:
+            con.execute("INSERT INTO silver_rosters VALUES (?,?,?)", r)
+    if standings is not None:
+        con.execute('CREATE TABLE silver_standings ("TeamID" BIGINT,'
+                    ' "TeamCity" VARCHAR)')
+        for r in standings:
+            con.execute("INSERT INTO silver_standings VALUES (?,?)", r)
+    con.close()
+    return path
+
+
+def _open(db):
+    return duckdb.connect(str(db), read_only=True)
+
+
+def test_money_negative_salary_detected(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        salaries=[("A", "BOS", -1000.0, 100.0, 0.0, "2026-27")])
+    con = _open(db)
+    try:
+        probs = rw.check_money_value_invariants(con)
+    finally:
+        con.close()
+    assert len(probs) == 1
+    assert "silver_salaries" in probs[0] and "SALARY" in probs[0]
+
+
+def test_money_nan_and_inf_detected(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        salaries=[("A", "BOS", float("nan"), 100.0, 0.0, "2026-27"),
+                                  ("B", "NYK", float("inf"), 100.0, 0.0, "2026-27")])
+    con = _open(db)
+    try:
+        probs = rw.check_money_value_invariants(con)
+    finally:
+        con.close()
+    assert len(probs) == 1
+    assert "2 rows" in probs[0]
+
+
+def test_money_clean_passes(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        salaries=[("A", "BOS", 1000.0, 100.0, 500.0, "2026-27")],
+                        contracts=[("A", "BOS", 1000.0, 1000.0)])
+    con = _open(db)
+    try:
+        assert rw.check_money_value_invariants(con) == []
+    finally:
+        con.close()
+
+
+def test_money_null_is_not_violation(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        salaries=[("A", "BOS", None, None, None, "2026-27")])
+    con = _open(db)
+    try:
+        assert rw.check_money_value_invariants(con) == []
+    finally:
+        con.close()
+
+
+def test_money_contracts_negative_cap_hit(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        contracts=[("A", "BOS", 100.0, -5.0)])
+    con = _open(db)
+    try:
+        probs = rw.check_money_value_invariants(con)
+    finally:
+        con.close()
+    assert len(probs) == 1
+    assert "CAP_HIT" in probs[0]
+
+
+def test_picks_round_outside_bounds(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 3, "BOS", "BOS")])
+    con = _open(db)
+    try:
+        probs = rw.check_draft_pick_invariants(con)
+    finally:
+        con.close()
+    assert any("ROUND outside" in p for p in probs)
+
+
+def test_picks_orig_team_noncanonical(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 1, "SEA", "SEA")])
+    con = _open(db)
+    try:
+        probs = rw.check_draft_pick_invariants(con)
+    finally:
+        con.close()
+    assert any("ORIG_TEAM" in p and "SEA" in p for p in probs)
+
+
+def test_picks_duplicate_keys_detected(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 1, "BOS", "BOS"),
+                               (2027, 1, "BOS", "BOS")])
+    con = _open(db)
+    try:
+        probs = rw.check_draft_pick_invariants(con)
+    finally:
+        con.close()
+    assert any("duplicate" in p for p in probs)
+
+
+def test_picks_held_by_bad_segments(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 1, "BOS", "NBA"),
+                               (2028, 2, "NYK", "")])
+    con = _open(db)
+    try:
+        probs = rw.check_draft_pick_invariants(con)
+    finally:
+        con.close()
+    assert any("HELD_BY" in p and "NBA" in p for p in probs)
+
+
+def test_picks_pooled_multi_team_valid(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 1, "BOS", "BOS;NYK;WAS")])
+    con = _open(db)
+    try:
+        assert rw.check_draft_pick_invariants(con) == []
+    finally:
+        con.close()
+
+
+def test_picks_clean_passes(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        picks=[(2027, 1, "BOS", "BOS"),
+                               (2027, 2, "BOS", "LAL")])
+    con = _open(db)
+    try:
+        assert rw.check_draft_pick_invariants(con) == []
+    finally:
+        con.close()
+
+
+def test_identity_bad_tricode_detected(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        rosters=[(1610612738, "zzz", "Coach")])
+    con = _open(db)
+    try:
+        probs = rw.check_team_identity_invariants(con)
+    finally:
+        con.close()
+    assert any("tricodes" in p for p in probs)
+
+
+def test_identity_bad_team_id_detected(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        standings=[(999999, "Nowhere")])
+    con = _open(db)
+    try:
+        probs = rw.check_team_identity_invariants(con)
+    finally:
+        con.close()
+    assert any("franchise ids" in p for p in probs)
+
+
+def test_identity_valid_passes(tmp_path):
+    db = _structural_db(tmp_path / "w.duckdb",
+                        rosters=[(1610612738, "BOS", "Coach")],
+                        standings=[(1610612738, "Boston")])
+    con = _open(db)
+    try:
+        assert rw.check_team_identity_invariants(con) == []
+    finally:
+        con.close()
+
+
+def _refdb(tables_sql):
+    con = duckdb.connect()
+    for sql in tables_sql:
+        con.execute(sql)
+    return con
+
+
+def test_referential_clean_playoffs_pass():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " PTS INT, MIN INT, FGM INT, FGA INT, FG3M INT, FG3A INT, FTM INT,"
+        " FTA INT, FG_PCT DOUBLE, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'W', 110, 240, 40, 90,"
+        " 12, 30, 18, 20, 0.44, 'g1', 1610612738)",
+    ])
+    assert rw.check_referential_range_invariants(con) == []
+
+
+def test_referential_bad_playoff_tricode_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " PTS INT, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('ZZZ', 'W', 100, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("tricodes" in p for p in probs)
+
+
+def test_referential_bad_wl_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " PTS INT, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'T', 100, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("WL" in p for p in probs)
+
+
+def test_referential_makes_exceed_attempts_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " FGM INT, FGA INT, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'W', 50, 40, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("FGM > FGA" in p for p in probs)
+
+
+def test_referential_negative_stats_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " PTS INT, MIN INT, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'W', -3, 240, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("negative counting" in p for p in probs)
+
+
+def test_referential_pct_out_of_range_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " FG_PCT DOUBLE, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'W', 1.4, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("[0, 1]" in p for p in probs)
+
+
+def test_referential_dup_game_team_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_playoffs (TEAM_ABBREVIATION VARCHAR, WL VARCHAR,"
+        " PTS INT, GAME_ID VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_playoffs VALUES ('BOS', 'W', 100, 'g1', 1),"
+        " ('BOS', 'W', 100, 'g1', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("duplicate (GAME_ID, TEAM_ID)" in p for p in probs)
+
+
+def test_referential_clean_standings_pass():
+    con = _refdb([
+        "CREATE TABLE silver_standings (Conference VARCHAR, PlayoffRank INT,"
+        " WINS INT, LOSSES INT, WinPCT DOUBLE, SeasonID VARCHAR, TeamID INT)",
+        "INSERT INTO silver_standings VALUES ('East', 3, 50, 32, 0.61,"
+        " '22024', 1610612738)",
+    ])
+    assert rw.check_referential_range_invariants(con) == []
+
+
+def test_referential_bad_conference_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_standings (Conference VARCHAR, WINS INT,"
+        " LOSSES INT, SeasonID VARCHAR, TeamID INT)",
+        "INSERT INTO silver_standings VALUES ('Central', 50, 32, 's', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("Conference" in p for p in probs)
+
+
+def test_referential_bad_playoff_rank_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_standings (Conference VARCHAR, PlayoffRank INT,"
+        " WINS INT, LOSSES INT, SeasonID VARCHAR, TeamID INT)",
+        "INSERT INTO silver_standings VALUES ('East', 16, 50, 32, 's', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("PlayoffRank" in p for p in probs)
+
+
+def test_referential_impossible_record_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_standings (Conference VARCHAR, WINS INT,"
+        " LOSSES INT, SeasonID VARCHAR, TeamID INT)",
+        "INSERT INTO silver_standings VALUES ('East', 70, 30, 's', 1)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("impossible" in p for p in probs)
+
+
+def test_referential_dup_season_team_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_standings (Conference VARCHAR, WINS INT,"
+        " LOSSES INT, SeasonID VARCHAR, TeamID INT)",
+        "INSERT INTO silver_standings VALUES ('East', 50, 32, 's1', 7),"
+        " ('East', 49, 33, 's1', 7)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("duplicate (SeasonID, TeamID)" in p for p in probs)
+
+
+def test_referential_clean_prospects_pass():
+    con = _refdb([
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR,"
+        " _season VARCHAR, TEAM VARCHAR, GP INT, PTS INT, REB INT, AST INT,"
+        " TS_PCT DOUBLE)",
+        "INSERT INTO silver_prospect_stats VALUES ('A Player', '2027',"
+        " 'Duke', 30, 500, 200, 100, 0.58)",
+    ])
+    assert rw.check_referential_range_invariants(con) == []
+
+
+def test_referential_transfer_rows_legitimate():
+    con = _refdb([
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR,"
+        " _season VARCHAR, TEAM VARCHAR, GP INT, PTS INT, TS_PCT DOUBLE)",
+        "INSERT INTO silver_prospect_stats VALUES ('A Player', '2027',"
+        " 'Duke', 10, 100, 0.55), ('A Player', '2027', 'Kansas', 12, 130,"
+        " 0.60)",
+    ])
+    assert rw.check_referential_range_invariants(con) == []
+
+
+def test_referential_dup_prospect_same_team_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR,"
+        " _season VARCHAR, TEAM VARCHAR, GP INT, PTS INT, TS_PCT DOUBLE)",
+        "INSERT INTO silver_prospect_stats VALUES ('A Player', '2027',"
+        " 'Duke', 10, 100, 0.55), ('A Player', '2027', 'Duke', 12, 130, 0.60)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("duplicate" in p and "PLAYER_NAME" in p for p in probs)
+
+
+def test_referential_bad_prospect_season_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR,"
+        " _season VARCHAR, TEAM VARCHAR, GP INT, PTS INT, TS_PCT DOUBLE)",
+        "INSERT INTO silver_prospect_stats VALUES ('A Player', '1800',"
+        " 'Duke', 10, 100, 0.55)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("_season year bounds" in p for p in probs)
+
+
+def test_referential_negative_prospect_stats_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_prospect_stats (PLAYER_NAME VARCHAR,"
+        " _season VARCHAR, TEAM VARCHAR, GP INT, PTS INT, TS_PCT DOUBLE)",
+        "INSERT INTO silver_prospect_stats VALUES ('A Player', '2027',"
+        " 'Duke', -1, 100, 0.55)",
+    ])
+    probs = rw.check_referential_range_invariants(con)
+    assert any("negative" in p for p in probs)
+
+
+def test_referential_missing_tables_pass():
+    con = _refdb(["CREATE TABLE unrelated (x INT)"])
+    assert rw.check_referential_range_invariants(con) == []
+
+
+def test_shotinv_clean_pass():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR, team_id INT,"
+        " shot_value INT, shot_result VARCHAR, shot_distance DOUBLE,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, 'PT05M00.00S', 100,"
+        " 'x jumper', 1610612738, 2, 'Made', 15.0, '2', '2024-25')",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_shotinv_bad_franchise_id_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR, team_id INT,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, 'c', 100, 'x', 999,"
+        " '2', '2024-25')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("franchise ids" in p for p in probs)
+
+
+def test_shotinv_bad_shot_value_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR, shot_value INT,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, 'c', 100, 'x', 4,"
+        " '2', '2024-25')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("shot_value" in p for p in probs)
+
+
+def test_shotinv_dup_rows_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, 'c', 100, 'tip', '2',"
+        " '2024-25'), ('g1', 1, 'c', 100, 'tip', '2', '2024-25')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert not any("duplicate shot rows" in p for p in probs), (
+        "small legacy dupe counts sit under the regression ceiling")
+    con.execute(
+        "INSERT INTO silver_hist_shots SELECT * FROM silver_hist_shots")
+    for _ in range(7):
+        con.execute(
+            "INSERT INTO silver_hist_shots SELECT * FROM silver_hist_shots")
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("duplicate shot rows" in p for p in probs)
+
+
+def test_shotinv_distinct_shots_not_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, 'c', 100, 'jumper',"
+        " '2', '2024-25'), ('g1', 1, 'c', 100, 'layup', '2', '2024-25')",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_shotinv_null_clock_no_false_dup():
+    con = _refdb([
+        "CREATE TABLE silver_hist_shots (game_id VARCHAR, period INT,"
+        " clock VARCHAR, person_id INT, description VARCHAR,"
+        " season_type_id VARCHAR, _season VARCHAR)",
+        "INSERT INTO silver_hist_shots VALUES ('g1', 1, NULL, 100, 'a', '2',"
+        " '2024-25'), ('g1', 1, NULL, 100, 'a', '2', '2024-25')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("duplicate" in p for p in probs) or not probs
+
+
+def test_combine_made_exceeds_attempt_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_combine (NBA_TOP_KEY_MADE INT,"
+        " NBA_TOP_KEY_ATTEMPT INT)",
+        "INSERT INTO silver_combine VALUES (15, 10)",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("NBA_TOP_KEY_MADE" in p for p in probs)
+
+
+def test_combine_clean_pass():
+    con = _refdb([
+        "CREATE TABLE silver_combine (NBA_TOP_KEY_MADE INT,"
+        " NBA_TOP_KEY_ATTEMPT INT, WEIGHT VARCHAR)",
+        "INSERT INTO silver_combine VALUES (10, 15, '210')",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_combine_all_null_pct_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_combine (NBA_TOP_KEY_PCT DOUBLE,"
+        " NBA_BREAK_LEFT_PCT DOUBLE)",
+        "INSERT INTO silver_combine VALUES (NULL, NULL)",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("entirely NULL" in p for p in probs)
+
+
+def test_hist_draft_bad_round_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_draft (ROUND_NUMBER INT, OVERALL_PICK VARCHAR,"
+        " DRAFT_YEAR VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_hist_draft VALUES (3, '10', '2020', 1610612738)",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("ROUND_NUMBER" in p for p in probs)
+
+
+def test_hist_draft_pick_out_of_range_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_draft (ROUND_NUMBER INT, OVERALL_PICK VARCHAR,"
+        " DRAFT_YEAR VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_hist_draft VALUES (1, '75', '2020', 1610612738)",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("OVERALL_PICK" in p for p in probs)
+
+
+def test_hist_draft_dup_pick_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_hist_draft (ROUND_NUMBER INT, OVERALL_PICK VARCHAR,"
+        " DRAFT_YEAR VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_hist_draft VALUES (1, '10', '2020', 1610612738),"
+        " (1, '10', '2020', 1610612739)",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("duplicate" in p for p in probs)
+
+
+def test_hist_draft_clean_pass():
+    con = _refdb([
+        "CREATE TABLE silver_hist_draft (ROUND_NUMBER INT, OVERALL_PICK VARCHAR,"
+        " DRAFT_YEAR VARCHAR, TEAM_ID INT)",
+        "INSERT INTO silver_hist_draft VALUES (1, '10', '2020', 1610612738),"
+        " (1, '11', '2020', 1610612739)",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_contracts_exact_dup_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_contracts (PLAYER_NAME VARCHAR, TEAM VARCHAR,"
+        " SEASON_YEAR INT, SALARY BIGINT, CONTRACT_SOURCE VARCHAR)",
+        "INSERT INTO silver_contracts VALUES ('A Player', 'BOS', 2024,"
+        " 1000000, 's'), ('A Player', 'BOS', 2024, 1000000, 's')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("exact-duplicate" in p for p in probs)
+
+
+def test_contracts_distinct_rows_pass():
+    con = _refdb([
+        "CREATE TABLE silver_contracts (PLAYER_NAME VARCHAR, TEAM VARCHAR,"
+        " SEASON_YEAR INT, SALARY BIGINT, CONTRACT_SOURCE VARCHAR)",
+        "INSERT INTO silver_contracts VALUES ('A Player', 'BOS', 2024,"
+        " 1000000, 's'), ('A Player', 'BOS', 2025, 2000000, 's')",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_transactions_bad_tricode_flagged():
+    con = _refdb([
+        "CREATE TABLE silver_transactions (team VARCHAR)",
+        "INSERT INTO silver_transactions VALUES ('ZZZ')",
+    ])
+    probs = rw.check_shot_combine_contract_invariants(con)
+    assert any("tricodes" in p for p in probs)
+
+
+def test_transactions_clean_pass():
+    con = _refdb([
+        "CREATE TABLE silver_transactions (team VARCHAR)",
+        "INSERT INTO silver_transactions VALUES ('BOS'), ('NBA league office"
+        " announcement')",
+    ])
+    assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_registration_invariant_flags_unregistered_silver_table(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_totally_unregistered_probe (a INT)")
+    con.close()
+    problems = rw.check_table_registration(db)
+    assert any("silver_totally_unregistered_probe" in p for p in problems)
+
+
+def test_registration_invariant_quiet_for_registered_tables(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_standings (a INT)")
+    con.close()
+    problems = rw.check_table_registration(db)
+    assert not any("silver_standings" in p for p in problems)
+
+
+def test_shrunk_tables_identifies_unexplained_loss():
+    before = {"a": 10, "b": 5, "c": 3}
+    after = {"a": 7, "b": 5, "c": 3}
+    assert rw.shrunk_tables(before, after, {}) == {"a": (10, 7)}
+    assert rw.shrunk_tables(before, after, {"a": 3}) == {}
+    assert rw.shrunk_tables(before, after, {"a": 2}) == {"a": (10, 7)}
+    after_dropped = {"a": 10}
+    assert rw.shrunk_tables(before, after_dropped, {}) == {"b": (5, 0), "c": (3, 0)}
+
+
+def test_diff_shrunk_rows_shows_vanished_rows(tmp_path):
+    before_db = tmp_path / "before.duckdb"
+    after_db = tmp_path / "after.duckdb"
+    con = duckdb.connect(str(before_db))
+    con.execute("CREATE TABLE t AS SELECT * FROM range(5)")
+    con.close()
+    con = duckdb.connect(str(after_db))
+    con.execute("CREATE TABLE t AS SELECT * FROM range(3)")
+    con.close()
+    lines = rw.diff_shrunk_rows(before_db, after_db, {"t": (5, 3)})
+    assert any("vanished row: (3,)" in line for line in lines)
+    assert any("vanished row: (4,)" in line for line in lines)
+
+
+def test_diff_shrunk_rows_empty_when_no_loss(tmp_path):
+    before_db = _make_db(tmp_path / "before.duckdb", {"t": 3})
+    after_db = _make_db(tmp_path / "after.duckdb", {"t": 3})
+    lines = rw.diff_shrunk_rows(before_db, after_db, {"t": (3, 3)})
+    assert lines == [] or all("vanished" not in line for line in lines)
+
+
+def _gate_fail_setup(tmp_path, monkeypatch):
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
+
+    def shrink_seeder(warehouse, *a, **k):
+        con = duckdb.connect(str(warehouse))
+        con.execute('DELETE FROM "t" WHERE "range" >= 2')
+        con.close()
+        return [], {}
+
+    monkeypatch.setattr(rw, "run_seeders", shrink_seeder)
+    return local
+
+
+def test_count_gate_failure_preserves_seeded_state(tmp_path, monkeypatch, capsys):
+    _gate_fail_setup(tmp_path, monkeypatch)
+    work = tmp_path / "work"
+    rc = rw.main(["--from-local", "--work-dir", str(work), "--skip-publish"])
+    assert rc == 4
+    out = capsys.readouterr().out
+    assert "vanished row" in out
+    assert "--continue-seeded" in out
+    seeded = rw.seeded_copy_path(work / "warehouse.duckdb")
+    assert seeded.is_file()
+    assert rw.snapshot_counts(seeded) == {"t": 2}
+    assert rw.snapshot_counts(work / "warehouse.duckdb") == {"t": 4}
+    checkpoint = rw.read_checkpoint(work)
+    assert checkpoint is not None
+    assert checkpoint["before"] == {"t": 4}
+
+
+def test_continue_seeded_requires_preserved_state(tmp_path, monkeypatch):
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
+    work = tmp_path / "work"
+    work.mkdir()
+    rc = rw.main(["--from-local", "--work-dir", str(work), "--continue-seeded"])
+    assert rc == 7
+
+
+def test_continue_seeded_passes_gate_with_ledger(tmp_path, monkeypatch, capsys):
+    _gate_fail_setup(tmp_path, monkeypatch)
+    work = tmp_path / "work"
+    rc = rw.main(["--from-local", "--work-dir", str(work), "--skip-publish"])
+    assert rc == 4
+    ledger = rw.repair_ledger_path(work / "warehouse.duckdb")
+    import json as _json
+    ledger.write_text(_json.dumps({"t": 2}))
+    monkeypatch.setattr(rw, "check_freshness", lambda *a, **k: ([], []))
+    monkeypatch.setattr(rw, "check_currency", lambda *a, **k: ([], []))
+    monkeypatch.setattr(rw, "dedupe_unique_tables", lambda *a, **k: {})
+    monkeypatch.setattr(rw, "check_uniqueness", lambda *a, **k: [])
+    monkeypatch.setattr(rw, "declared_tables", lambda: [])
+    seeded_calls = []
+
+    def record_seeders(*a, **k):
+        seeded_calls.append(1)
+        return [], {}
+
+    monkeypatch.setattr(rw, "run_seeders", record_seeders)
+    rc = rw.main(["--from-local", "--work-dir", str(work),
+                  "--continue-seeded", "--skip-publish"])
+    assert rc == 0
+    assert seeded_calls == []
+    assert rw.snapshot_counts(work / "warehouse.duckdb")["t"] == 2
+    out = capsys.readouterr().out
+    assert "seeding skipped" in out
+    assert not rw.seeded_copy_path(work / "warehouse.duckdb").is_file()

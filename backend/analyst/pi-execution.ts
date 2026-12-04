@@ -7,9 +7,10 @@ import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
 import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
-import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
+import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
-import { artifactKindSkeletons, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { createCompileNotebookTool } from "./compile-notebook-tool.js";
+import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
@@ -61,7 +62,7 @@ export function narratesSubmitAnswer(text: string): boolean {
 export function codemodeStoreSnapshot(branch: ReadonlyArray<{ type: string }>): Record<string, unknown> {
     const store = new Map<string, unknown>();
     for (const entry of branch) {
-        if (entry.type !== "custom")
+        if (!entry || typeof entry !== "object" || entry.type !== "custom")
             continue;
         const custom = entry as { customType?: string; data?: unknown };
         if (custom.customType !== CODEMODE_STORE_ENTRY_TYPE)
@@ -113,7 +114,7 @@ export function salvageDraftSubmission(snapshot: Record<string, unknown>): Answe
     if (!best)
         return undefined;
     const artifacts = salvageDraftArtifacts(snapshot);
-    return { blocks: best, omitted: ["submission salvaged from the codemode store draft — the run ended before submit_answer completed"], ...(artifacts ? { artifacts } : {}) };
+    return { blocks: best, host_notes: ["submission salvaged from the codemode store draft — the run ended before submit_answer completed"], ...(artifacts ? { artifacts } : {}) };
 }
 
 function salvageDraftArtifacts(snapshot: Record<string, unknown>): Record<string, unknown>[] | undefined {
@@ -152,7 +153,8 @@ function salvageDraftArtifacts(snapshot: Record<string, unknown>): Record<string
 }
 
 const COMPOSE_MAX_CHARS = 8000;
-const COMPOSE_PROCESS_RE = /^(?:(?:now|next|then|let me|i'll|i will|i am going to|i)\s+)*(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|looking|searching|loading)\b/i;
+const COMPOSE_PROCESS_RE = /^(?:(?:now|next|then|let me|i'll|i will|i am going to|i)\s+)*(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|load|loading|gather|gathering|analyze|analyzing|evaluate|evaluating|inspect|inspecting|search|searching)\b/i;
+const COMPOSE_META_RE = /^(?:this|that)\s+is\s+(?:a|an)\s+[\w\s-]+\b(?:question|request|task)\s*[.!?]?\s*$/i;
 
 function narrationFigureCount(text: string): number {
     return (text.match(/\b\d[\d,]*\.\d+\b|\b\d{2,}(?:\.\d+)?%?\b/g) ?? []).length;
@@ -162,7 +164,7 @@ export function narrationIsProcessOnly(text: string): boolean {
     const sentences = text.split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(sentence => sentence.length > 0);
     if (sentences.length === 0)
         return true;
-    return sentences.every(sentence => COMPOSE_PROCESS_RE.test(sentence));
+    return sentences.every(sentence => COMPOSE_PROCESS_RE.test(sentence) || COMPOSE_META_RE.test(sentence));
 }
 
 export function composeNarrationBlocks(assistantTextsNewestFirst: readonly string[]): string[] {
@@ -219,19 +221,19 @@ export function salvageNarrationSubmission(messages: ReadonlyArray<{ role: strin
                 continue;
             const validated = validate(payload);
             if (validated)
-                return { ...validated, omitted: [...(validated.omitted ?? []), "submission recovered from a narrated submit_answer payload — the model wrote the call as text instead of invoking the tool"] };
+                return { ...validated, host_notes: [...(validated.host_notes ?? []), "submission recovered from a narrated submit_answer payload — the model wrote the call as text instead of invoking the tool"] };
             const obj = objectValue(payload);
             if (obj && Array.isArray(obj.blocks)) {
                 const stripped = { ...obj, blocks: obj.blocks.map(block => ({ text: String(objectValue(block)?.text ?? "") })) };
                 const salvaged = validate(stripped);
                 if (salvaged)
-                    return { ...salvaged, omitted: [...(salvaged.omitted ?? []), "submission recovered from a narrated submit_answer payload with anchors dropped — the model wrote the call as text instead of invoking the tool"] };
+                    return { ...salvaged, host_notes: [...(salvaged.host_notes ?? []), "submission recovered from a narrated submit_answer payload with anchors dropped — the model wrote the call as text instead of invoking the tool"] };
             }
         }
     }
     const composed = composeNarrationBlocks(assistantTexts);
     if (composed.length > 0)
-        return { blocks: composed.map(text => ({ text, anchors: [] as [] })), omitted: ["submission composed from the run's narration — the run ended before submit_answer completed"] };
+        return { blocks: composed.map(text => ({ text, anchors: [] as [] })), host_notes: ["submission composed from the run's narration — the run ended before submit_answer completed"] };
     return undefined;
 }
 
@@ -280,6 +282,24 @@ function persistStoreSnapshot(dir: string, snapshot: Record<string, unknown>): v
     }
     catch {
     }
+}
+
+export function createRunLifecycle() {
+    const counts = { tool_calls: 0, provider_retries: 0, provider_retry_failures: 0 };
+    return {
+        observe(event: AnalystEvent) {
+            if (event.type === "tool_call") {
+                counts.tool_calls += 1;
+                if ((event as { name?: string }).name === "provider_retry")
+                    counts.provider_retries += 1;
+            }
+            if (event.type === "tool_result"
+                && (event as { name?: string }).name === "provider_retry"
+                && (event as { status?: string }).status === "fail")
+                counts.provider_retry_failures += 1;
+        },
+        counts,
+    };
 }
 
 export function analystEventFrom(event: AgentSessionEvent): AnalystEvent | undefined {
@@ -411,15 +431,46 @@ export function normalizeLoopArgs(args: unknown): unknown {
     return normalizeLoopArgValue(null, args);
 }
 
+const SQL_EXEC_CONTEXT_DROP_META = new Set([
+    "sql", "method", "coverage", "warehouse_sha256", "warehouse_id", "source",
+    "dataset", "ms", "timeout_s", "result_type", "model_projection"
+]);
+
+export function slimSqlExecContextText(toolName: string, domain: Record<string, unknown>): string {
+    if (toolName !== "sql_exec")
+        return JSON.stringify(domain);
+    const meta = domain.meta;
+    if (!meta || typeof meta !== "object" || Array.isArray(meta))
+        return JSON.stringify(domain);
+    const slimMeta: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(meta as Record<string, unknown>))
+        if (!SQL_EXEC_CONTEXT_DROP_META.has(key))
+            slimMeta[key] = value;
+    const slim: Record<string, unknown> = { ...domain, meta: slimMeta };
+    delete slim.sql;
+    return JSON.stringify(slim);
+}
+
 export function slimRepeatResult(prior: SourceRecord, notice: string) {
     const full = sourceResult(prior);
     const base = (full.structuredContent && typeof full.structuredContent === "object"
         ? { ...(full.structuredContent as Record<string, unknown>) }
         : { ref: prior.ref, tool: prior.tool }) as Record<string, unknown>;
     base.result = notice;
+    const priorResponse = prior.response && typeof prior.response === "object"
+        ? (prior.response as { content?: unknown }).content
+        : undefined;
+    const priorText = Array.isArray(priorResponse)
+        ? priorResponse.map(block => (block && typeof block === "object" && (block as { type?: string }).type === "text")
+            ? String((block as { text?: string }).text ?? "")
+            : "").join("")
+        : "";
+    const text = priorText && !priorText.startsWith("[compacted tool result")
+        ? `${notice}\n\nreplayed rows from the cached result:\n${priorText}`
+        : notice;
     return {
         ...full,
-        content: [{ type: "text" as const, text: notice }],
+        content: [{ type: "text" as const, text }],
         structuredContent: base as typeof full.structuredContent
     };
 }
@@ -528,6 +579,7 @@ export const analystContextSchema = Type.Object({
     q: Type.String({ minLength: 1 }), history: Type.Array(turnSchema, { maxItems: 24 }), model: Type.Unknown(), runTimeoutMs: Type.Optional(Type.Number({ minimum: 1 })),
     sources: Type.Optional(Type.Array(sourceRecordSchema)),
     submissions: Type.Optional(Type.Array(Type.Object({ run_id: Type.String(), submission: submitAnswerSchema }, { additionalProperties: false }), { maxItems: 8 })),
+    memoryDigest: Type.Optional(Type.String({ maxLength: 4000 })),
     cwd: Type.String(), agentDir: Type.String(),
     bridge: Type.Object({ python: Type.String(), cwd: Type.String(), env: Type.Record(Type.String(), Type.String()) }),
 });
@@ -560,6 +612,9 @@ export type AnalystEvent = {
     text: string;
     submission?: AnswerSubmission;
     reasoning?: string;
+} | {
+    type: "suggestions";
+    items: string[];
 } | {
     type: "custom_data";
     tables?: Array<Record<string, unknown>>;
@@ -847,8 +902,21 @@ function buildCompositionGateRecord(toolName: string, callId: string) {
     return { record, payload };
 }
 
+
+export function userGuardError(kind: "repeat" | "repeat_stop" | "ceiling" | "ceiling_stop" | "gate" | "breaker" | "fanout"): string {
+    switch (kind) {
+        case "repeat": return "This exact call already ran — reusing its result.";
+        case "repeat_stop": return "Run stopped: the analysis kept repeating the same query.";
+        case "ceiling": return "Paused: this run reached its data-pull limit.";
+        case "ceiling_stop": return "Run stopped: too many data pulls without converging.";
+        case "gate": return "Blocked a repeated identical call.";
+        case "breaker": return "This data source kept failing — moving past it.";
+        case "fanout": return "Blocked a fan-out of identical calls.";
+    }
+}
 const LOOP_STOP_AFTER_INJECTIONS = 3;
 const SUBMIT_AUDIT_MAX_REJECTIONS = 3;
+const SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION = 0.8;
 
 export function flagAcknowledgedByOmissions(flag: string, omitted: string[]): boolean {
     const tokens = flag.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3);
@@ -1200,7 +1268,7 @@ function wrapBridgeTools(
                 emit({ type: "tool_result", name: "named_tool_sql_fallback", status: "fail", error: "fallback query failed" });
             }
         }
-        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
         emit({ type: "tool_call", name: "named_tool_sql_steer", args: { tool: tool.name, reason, fallback: Boolean(domain.warehouse_fallback) } });
         emit({ type: "tool_result", name: "named_tool_sql_steer", status: "ok" });
         return true;
@@ -1215,7 +1283,7 @@ function wrapBridgeTools(
                 const { record, payload } = buildCompositionGateRecord(tool.name, callId);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("gate"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             const ceiling = callCeilingLimits();
@@ -1223,7 +1291,7 @@ function wrapBridgeTools(
                 const { record, payload } = buildCallCeilingStopRecord(tool.name, callId, tracker.toolCalls);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling_stop"), ...(traceResults ? tracedResult(payload) : {}) });
                 stopRun(payload.error);
                 return sourceResult(record);
             }
@@ -1231,14 +1299,14 @@ function wrapBridgeTools(
                 const { record, payload } = buildCallCeilingRecord(tool.name, callId, tracker.toolCalls);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             if (tripped.has(tool.name)) {
                 const { record, payload } = buildBreakerRecord(tool.name, callId, failStreaks.get(tool.name) ?? 0, lastErrors.get(tool.name)?.error);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             const key = loopArgsKey(tool.name, args[1]);
@@ -1270,7 +1338,7 @@ function wrapBridgeTools(
                             const { record, payload } = buildLoopStopRecord(tool.name, callId, entry.count);
                             results.set(record.ref, record);
                             emit({ type: "source", record });
-                            emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                            emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat_stop"), ...(traceResults ? tracedResult(payload) : {}) });
                             stopRun(payload.error);
                             return sourceResult(record);
                         }
@@ -1300,7 +1368,7 @@ function wrapBridgeTools(
                         };
                         results.set(record.ref, record);
                         emit({ type: "source", record });
-                        emit({ type: "tool_result", name: tool.name, status: "fail", error, ...(traceResults ? tracedResult(payload) : {}) });
+                        emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat"), ...(traceResults ? tracedResult(payload) : {}) });
                         return sourceResult(record);
                     }
                 }
@@ -1309,14 +1377,14 @@ function wrapBridgeTools(
                     const { record, payload } = buildLoopStopRecord(tool.name, callId, entry.count);
                     results.set(record.ref, record);
                     emit({ type: "source", record });
-                    emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                    emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat_stop"), ...(traceResults ? tracedResult(payload) : {}) });
                     stopRun(payload.error);
                     return sourceResult(record);
                 }
                 const { record, payload } = buildLoopRecord(tool.name, callId, entry.count, args[1], entry.lastRef, entry.lastError);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             const fanout = fanoutGuard.check(tool.name);
@@ -1351,7 +1419,7 @@ function wrapBridgeTools(
                 results.set(record.ref, record);
                 emit({ type: "source", record });
                 emit({ type: "tool_call", name: "fanout_block", args: { tool: tool.name, count: fanout.count } });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error, ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("fanout"), ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             try {
@@ -1368,7 +1436,35 @@ function wrapBridgeTools(
                     domain.budget_remaining_ms = Math.max(0, Math.round(tracker.budgetMs - (Date.now() - tracker.startedAt)));
                 if (tool.name === "sql_exec" && domain && typeof domain.schema_hint === "object" && domain.schema_hint !== null) {
                     if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
+                }
+                if (tool.name === "sql_exec" && domain && typeof domain.table_schema === "object" && domain.table_schema !== null && !Array.isArray(domain.table_schema)) {
+                    const schema = domain.table_schema as Record<string, unknown>;
+                    if (result.structuredContent.isError) {
+                        for (const tbl of Object.keys(schema))
+                            hintedSchemaTables.add(tbl);
+                    } else {
+                        const fresh: Record<string, unknown> = {};
+                        let repeated = 0;
+                        for (const [tbl, def] of Object.entries(schema)) {
+                            if (hintedSchemaTables.has(tbl))
+                                repeated += 1;
+                            else
+                                fresh[tbl] = def;
+                        }
+                        if (repeated > 0) {
+                            for (const tbl of Object.keys(fresh))
+                                hintedSchemaTables.add(tbl);
+                            if (Object.keys(fresh).length > 0)
+                                domain.table_schema = fresh;
+                            else
+                                delete domain.table_schema;
+                            result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        } else {
+                            for (const tbl of Object.keys(schema))
+                                hintedSchemaTables.add(tbl);
+                        }
+                    }
                 }
                 const coverageNote = coverageNoteForResult(tool.name, args, domain);
                 if (coverageNote && domain) {
@@ -1392,7 +1488,7 @@ function wrapBridgeTools(
                         const { record, payload } = buildBreakerRecord(tool.name, callId, streak, typeof error === "string" ? error : undefined);
                         results.set(record.ref, record);
                         emit({ type: "source", record });
-                        emit({ type: "tool_result", name: tool.name, status: "fail", error: payload.error, ...(traceResults ? tracedResult(payload) : {}) });
+                        emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), ...(traceResults ? tracedResult(payload) : {}) });
                         return sourceResult(record);
                     }
                 }
@@ -1405,8 +1501,10 @@ function wrapBridgeTools(
                     lastErrors.set(tool.name, { error: errorText, count });
                     if (count >= 2) {
                         domain.repeated_error = `Same error as ${count - 1} earlier ${tool.name} call(s) in this run`;
-                        domain.recovery_hint = "Treat as a data limitation: note the gap and move to the next sub-question instead of retrying.";
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        const syntaxClass = tool.name === "sql_exec" && /binder error|parser error|catalog error|syntax error/i.test(errorText);
+                        if (!syntaxClass)
+                            domain.recovery_hint = "Treat as a data limitation: note the gap and move to the next sub-question instead of retrying.";
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                     }
                     await namedToolSqlSteer(tool, domain, result, "failed", args[1], args);
                 }
@@ -1427,7 +1525,7 @@ function wrapBridgeTools(
                             emit({ type: "tool_call", name: "data_pull_synth_steer", args: { count: dataPulls } });
                             emit({ type: "tool_result", name: "data_pull_synth_steer", status: "ok" });
                         }
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                     }
                     if (total === 4 && !repeatedToolSteered.has(tool.name) && !SQL_STEER_SKIP_TOOLS.has(tool.name)) {
                         repeatedToolSteered.add(tool.name);
@@ -1435,7 +1533,7 @@ function wrapBridgeTools(
                         domain.repeated_tool_steer = spec
                             ? `${tool.name} has now been called ${total} times in this run. Repeated calls to one tool usually mean the ask wants the whole frame, not one slice — one sql_exec over ${spec.table} returns the full cohort; fetch it once and build the deliverable, or submit what you have, instead of enumerating more calls.`
                             : `${tool.name} has now been called ${total} times in this run. Repeated calls to one tool usually mean the ask wants the whole frame, not one slice — one sql_exec query over the relevant silver table returns it; fetch it once and build the deliverable, or submit what you have, instead of enumerating more calls.`;
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                         emit({ type: "tool_call", name: "repeated_tool_steer", args: { tool: tool.name, count: total } });
                         emit({ type: "tool_result", name: "repeated_tool_steer", status: "ok" });
                     }
@@ -1444,7 +1542,7 @@ function wrapBridgeTools(
                         domain.warehouse_steer = capAsk
                             ? "This is a cap/trade question the warehouse answers directly — never answer it from web results, which reflect the real world rather than this warehouse. Current-season cap tools: get_cap_scenario, get_trade_legality, get_fa_plan, get_draft_capital, get_cap_ledger, get_cap_table, or sql_exec over silver_salaries, silver_cap_room, silver_contracts, silver_future_picks. Cap or salary HISTORY by season (cap growth, what-was-the-cap-in-year asks, pre-2022 salaries): get_salary_history for 1984-85 through 2020-21, or sql_exec over silver_cap_history (season, salary_cap, luxury_tax, apron_1, apron_2 — every season 1985 on, including current). Web search is a fallback only when the warehouse lacks the input (e.g. a live news claim); cite the warehouse figures for the numbers."
                             : "This question's numbers live in the warehouse, and web results reflect the real world rather than this universe — a figure taken from a web page never matches the warehouse tables, and the submission audit does not accept web-sourced numbers as evidence. Use the web only for what the warehouse cannot carry (breaking news, injury timing, rule text); pull every statistic from the warehouse tools — sql_exec over the silver tables the ask names, or the named tools in the routing map — and cite those figures for the numbers.";
-                        result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                        result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                         emit({ type: "tool_call", name: "cap_warehouse_steer", args: { tool: tool.name } });
                         emit({ type: "tool_result", name: "cap_warehouse_steer", status: "ok" });
                     }
@@ -1458,7 +1556,7 @@ function wrapBridgeTools(
                             domain.pool_fanout_hint = sig.entityKind === "teams"
                                 ? `${tool.name} has now been called for ${seen.size} different teams — that is a pool enumeration. For league-wide lineup boards, get_lineup_leaders or one sql_exec over silver_hist_lineups (filter _season/season_type/measure_type/per_mode, apply the minutes floor, ORDER BY the rating) returns the whole cohort in a single call; use it for the remaining teams instead of more per-team calls.`
                                 : `${tool.name} has now been called for ${seen.size} different players — that is a pool enumeration. For leaderboard/pool-cut asks the whole cohort comes back in one call: shot-diet/zone boards (midrange, rim, corner three, above-the-break volume or efficiency) -> get_shot_zone_leaders with the zone, season, position and min_attempts filters; counting-stat boards -> get_leaders; anything else -> one sql_exec (GROUP BY player, HAVING the min-sample filter, ORDER BY the ranking metric). Use the single-call path for the remaining players instead of more per-player calls.`;
-                            result.content = [{ type: "text", text: JSON.stringify(domain) }];
+                            result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
                             emit({ type: "tool_call", name: "pool_fanout_steer", args: sig.entityKind === "teams" ? { tool: tool.name, teams: seen.size } : { tool: tool.name, players: seen.size } });
                             emit({ type: "tool_result", name: "pool_fanout_steer", status: "ok" });
                         }
@@ -1507,14 +1605,23 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let lastRejectedSubmission: AnswerSubmission | undefined;
             let answerEmitted = false;
             let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
+            let compiledNotebookDelivered = false;
+            const deliverableCoveredByCompile = (clause: string): boolean => {
+                if (/\bnotebook\b|\brerun\b|\breproducib/i.test(clause) && compiledNotebookDelivered)
+                    return true;
+                if (/\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause) && compiledReportLink)
+                    return true;
+                return false;
+            };
             const withCompiledLink = <S extends AnswerSubmission>(submission: S): S => {
+                const out = stripMachineryNarration(submission).submission;
                 if (!compiledReportLink)
-                    return submission;
+                    return out;
                 const link = compiledReportLink;
-                const artifacts = [...(submission.artifacts ?? [])];
+                const artifacts = [...(out.artifacts ?? [])];
                 if (artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
-                    return submission;
-                return { ...submission, artifacts: [...artifacts, { kind: "report_link", title: link.title, object_id: link.object_id }] as AnswerSubmission["artifacts"] };
+                    return out;
+                return { ...out, artifacts: [...artifacts, { kind: "report_link", title: link.title, object_id: link.object_id }] as AnswerSubmission["artifacts"] };
             };
             const emitAcceptedAnswer = () => {
                 if (answerEmitted || !acceptedSubmission)
@@ -1648,13 +1755,15 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 if (rejectedArtifacts > acceptedArtifacts && rejectedText > acceptedText) {
                                     submission = {
                                         ...rejected,
-                                        omitted: [...(rejected.omitted ?? []), "restored the richer audit-rejected draft: the accepted submission was strictly smaller in both prose and artifacts"]
+                                        host_notes: [...(rejected.host_notes ?? []), "restored the richer audit-rejected draft: the accepted submission was strictly smaller in both prose and artifacts"]
                                     };
                                 }
                             }
                             acceptedSubmission = submission;
                             if (submission.artifacts && submission.artifacts.length > 0)
                                 emit({ type: "custom_data", artifacts: submission.artifacts });
+                            if (submission.followups && submission.followups.length > 0)
+                                emit({ type: "suggestions", items: submission.followups });
                         },
                         (submission) => {
                             compositionGate.recordSubmitAttempt();
@@ -1667,12 +1776,32 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
                                 return `Not submitted — this submission is byte-identical to the one the honesty audit just rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, drop the unsupported claims, or keep them only with an explicit in-prose caveat plus an entry in omitted, then submit the REVISED answer.`;
                             }
-                            const audit = auditAnswerNumbers(
+                            let audit = auditAnswerNumbers(
                                 submission,
                                 [...(start.sources ?? []), ...connected.results.values()],
                                 start.q,
                                 toolArgsText.join(" ")
                             );
+                            if (audit.missing_in_artifacts.length > 0) {
+                                if ((submission.artifacts ?? []).length === 0) {
+                                    emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: 0, flagged: 0, gate: "no_artifacts_in_submission" } });
+                                    emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
+                                } else {
+                                    const mirrorSources = [...(start.sources ?? []), ...connected.results.values()];
+                                    const mirror = autoMirrorArtifacts(submission, audit.missing_in_artifacts, collectVerbatimRowNumbers(mirrorSources));
+                                    emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: mirror.mirrored, flagged: mirror.flagged } });
+                                    emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
+                                    if (mirror.mirrored > 0) {
+                                        submission.artifacts = mirror.artifacts;
+                                        audit = auditAnswerNumbers(
+                                            submission,
+                                            mirrorSources,
+                                            start.q,
+                                            toolArgsText.join(" ")
+                                        );
+                                    }
+                                }
+                            }
                             const omitted = submission.omitted ?? [];
                             const missingArtifacts = audit.missing_in_artifacts
                                 .map(claim => {
@@ -1681,8 +1810,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     return `${claim.raw} — this figure is stated in the prose but appears in no artifact payload; copy it into an artifact row (stated near: "${short}")`;
                                 })
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-                            const uncoveredAsks = audit.uncovered_asks
-                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const deliverableClauseRe = /\bnotebook\b|\brerun\b|\breproducib|\bwrite.?up\b|\bmemo\b|\bbriefing\b|\ba\s+(?:\w+\s+)?report\b|\bdeliverable\b/i;
+                            const undeliveredCompileAsks = askClauses(start.q ?? "")
+                                .filter(clause => deliverableClauseRe.test(clause))
+                                .filter(clause => !deliverableCoveredByCompile(clause))
+                                .filter(clause => !audit.uncovered_asks.includes(clause));
+                            const uncoveredAsks = [...audit.uncovered_asks, ...undeliveredCompileAsks]
+                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted))
+                                .filter(flag => !deliverableCoveredByCompile(flag));
                             const noArtifacts = audit.no_artifacts_on_artifact_ask
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const proseTables = (audit.prose_table_without_artifact ?? [])
@@ -1697,6 +1832,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const missingEntities = audit.missing_entities
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const seasonMisalignments = (audit.season_misalignments ?? [])
+                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const surrenderFlags = auditSurrenderClaims(
                                 submission,
                                 [...(start.sources ?? []), ...connected.results.values()]
@@ -1705,15 +1842,29 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 && (start.sources?.length ?? 0) === 0
                                 && connected.results.size === 0
                                 && isDataAsk(start.q);
-                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0)
+                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0 && seasonMisalignments.length === 0)
                                 return null;
+                            const budgetFraction = start.runTimeoutMs ? (Date.now() - startedAt) / start.runTimeoutMs : 0;
+                            if (!zeroEvidenceOnSubmit && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION) {
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: `late-budget leniency at ${Math.round(budgetFraction * 100)}% of the run budget — gaps noted but the submission stands, since a rejection here leaves no room to correct and resubmit` });
+                                return null;
+                            }
                             submitAuditRejections += 1;
                             lastAuditRejectionKey = submissionKey;
                             const gaps: Record<string, unknown> = {};
                             if (missingArtifacts.length > 0)
                                 gaps.missing_in_artifacts = missingArtifacts;
-                            if (uncoveredAsks.length > 0)
+                            if (uncoveredAsks.length > 0) {
                                 gaps.uncovered_asks = uncoveredAsks;
+                                const deliverableHints: string[] = [];
+                                if (uncoveredAsks.some(clause => /\bnotebook\b|\brerun\b|\breproducib/i.test(clause)))
+                                    deliverableHints.push("a notebook ask is only covered by actually calling compile_notebook — sql cells must reuse the exact queries that produced the evidence this run, markdown cells carry the narrative; prose that merely describes a notebook never delivers one");
+                                if (uncoveredAsks.some(clause => /\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause)))
+                                    deliverableHints.push("a report or writeup ask is only covered by actually calling compile_report alongside submit_answer — prose describing a report never delivers one");
+                                if (deliverableHints.length > 0)
+                                    gaps.deliverable_tools = deliverableHints;
+                            }
                             if (noArtifacts.length > 0)
                                 gaps.no_artifacts_on_artifact_ask = noArtifacts;
                             if (proseTables.length > 0)
@@ -1733,6 +1884,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.unevidenced_asks = unevidencedAsks;
                             if (missingEntities.length > 0)
                                 gaps.missing_entities = missingEntities;
+                            if (seasonMisalignments.length > 0)
+                                gaps.season_misalignments = seasonMisalignments;
                             if (surrenderFlags.length > 0)
                                 gaps.surrender_with_evidence = surrenderFlags;
                             if (zeroEvidenceOnSubmit)
@@ -1791,10 +1944,20 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     }))
                                 )
                             ), tracker)] : []),
+                            ...(compileContext ? [countToolCall(createCompileNotebookTool(
+                                () => compileContext.identity,
+                                compileContext.objects,
+                                () => [...(start.sources ?? []), ...connected.results.values()],
+                                start.q,
+                                (compiled) => {
+                                    compiledNotebookDelivered = true;
+                                    emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
+                                }
+                            ), tracker)] : []),
                         ],
-                        onSkillLoad: () => {
+                        onSkillLoad: (skillName) => {
                             tracker.toolCalls += 1;
-                            emit({ type: "tool_call", name: "load_skill" });
+                            emit({ type: "tool_call", name: "load_skill", args: { name: skillName } });
                             emit({ type: "tool_result", name: "load_skill", status: "ok" });
                         }
                     });
@@ -1910,6 +2073,15 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         };
                         session.sessionManager.appendMessage(submissionsContext);
                         session.agent.state.messages.push(submissionsContext);
+                    }
+                    if (typeof start.memoryDigest === "string" && start.memoryDigest.trim()) {
+                        const memoryContext: Message = {
+                            role: "user",
+                            content: "Memory of the user's recent analyses in OTHER threads (reference-only continuity, most recent first). This is memory, not evidence: use it for continuity (resolving what they've explored, avoiding re-derivation, connecting threads) but every figure in your answer still requires fresh tool evidence this run — never cite memory as a number's source. If the current ask builds on one of these threads, say so in one short clause and move on:\n" + start.memoryDigest,
+                            timestamp: Date.now()
+                        };
+                        session.sessionManager.appendMessage(memoryContext);
+                        session.agent.state.messages.push(memoryContext);
                     }
                     const workspaceFiles = listWorkspaceArtifacts(start.bridge.cwd);
                     if (workspaceFiles.length > 0) {
@@ -2143,8 +2315,12 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             answerEmitted = true;
                         }
                     } else {
+                        const strippedFallback = stripMachineryNarrationText(text);
+                        if (!strippedFallback.trim())
+                            throw new Error("Model returned no answer");
                         if (!text.trim())
                             throw new Error("Model returned no answer");
+                        text = strippedFallback;
                         const zeroEvidence = dataToolCalls === 0
                             && (start.sources?.length ?? 0) === 0
                             && connected.results.size === 0
@@ -2227,14 +2403,17 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     }
                 }
             }
+            const lifecycle = createRunLifecycle();
             const pending = run().finally(() => { finished = true; wake?.(); });
             try {
                 while ((!finished && !abandoned) || events.length) {
                     const next = events.shift();
                     if (next === ABANDON_SENTINEL)
                         break;
-                    if (next)
+                    if (next) {
+                        lifecycle.observe(next as AnalystEvent);
                         yield next as AnalystEvent;
+                    }
                     else
                         await new Promise<void>(resolve => { wake = resolve; });
                 }
@@ -2244,6 +2423,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 controller.abort();
                 await Promise.race([pending, abandon]);
                 signal?.removeEventListener("abort", onAbort);
+                hostLog("run_end", {
+                    ms: Date.now() - runStartedAt,
+                    outcome: answerEmitted ? "answer" : abandoned ? "abandoned" : "ended",
+                    ...lifecycle.counts,
+                });
             }
         }
     };

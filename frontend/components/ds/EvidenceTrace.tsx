@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ToolState } from "@/lib/dime-stream";
 import { Shimmer } from "./Shimmer";
 
-function Spinner() {
-  return <span className="size-3 shrink-0 rounded-full border-[1.5px] border-line-strong border-t-ink-2" style={{ animation: "spin 700ms linear infinite" }} aria-hidden="true" />;
+function RunningMark() {
+  return <span className="size-2 shrink-0 rounded-sm bg-accent" aria-hidden="true" />;
 }
 
 function DoneMark() {
@@ -42,11 +42,6 @@ export function EvidenceTrace({ busy, thinking, tools }: {
   const statusLabel = busy
     ? (thinking.length ? thinking[thinking.length - 1].label : "Working through the evidence")
     : null;
-  const traceRef = useRef<HTMLDivElement>(null);
-  const [lineHeight, setLineHeight] = useState(0);
-  useEffect(() => {
-    if (traceRef.current) setLineHeight(traceRef.current.offsetHeight);
-  }, [count, expanded, busy]);
 
   if (!busy && count === 0) return null;
 
@@ -60,16 +55,15 @@ export function EvidenceTrace({ busy, thinking, tools }: {
       >
         <span role="status" className="contents">
           {busy ? (
-            <Shimmer className="text-[13px] font-medium whitespace-nowrap">{statusLabel}</Shimmer>
+            <Shimmer className="text-ui font-bold whitespace-nowrap">{statusLabel}</Shimmer>
           ) : (
-            <span className="text-[13px] font-medium whitespace-nowrap text-ink-2" style={{ animation: "fade-in 350ms ease-out both" }}>
+            <span className="text-ui font-bold whitespace-nowrap text-ink-2">
               Evidence · {count} {count === 1 ? "step" : "steps"}
             </span>
           )}
         </span>
         <svg
           width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
-          className="transition-transform duration-300"
           style={{ transform: expanded ? "rotate(180deg)" : "rotate(0)" }}
           aria-hidden="true"
         >
@@ -77,43 +71,28 @@ export function EvidenceTrace({ busy, thinking, tools }: {
         </svg>
       </button>
 
-      <div
-        className="grid transition-[grid-template-rows,opacity] duration-400"
-        style={{
-          gridTemplateRows: expanded ? "1fr" : "0fr",
-          opacity: expanded ? 1 : 0,
-          transitionTimingFunction: "cubic-bezier(0.23, 1, 0.32, 1)",
-        }}
-      >
-        <div className="overflow-hidden">
-          <div className="relative mt-1 ml-[5px] pl-4">
-            <span
-              aria-hidden="true"
-              className="absolute left-[3px] w-px bg-line"
-              style={{ top: -8, height: lineHeight ? lineHeight - 2 : 0, transition: "height 500ms cubic-bezier(0.23,1,0.32,1)" }}
-            />
-            <div ref={traceRef} className="flex flex-col gap-1 py-1">
-              {tools.map((tool, i) => {
-                const meta = toolMeta(tool);
-                return (
-                  <div
-                    key={tool.key}
-                    className="flex min-h-7 w-full items-center gap-2 rounded-[6px] px-1.5 py-0.5"
-                    style={{ animation: `fade-up 320ms cubic-bezier(0.23,1,0.32,1) ${Math.min(i, 8) * 60}ms both` }}
-                  >
-                    {tool.status === "running" ? <Spinner /> : tool.status === "fail" ? <ErrorMark /> : <DoneMark />}
-                    <span className="min-w-0 truncate text-[12.5px] font-medium text-ink">{tool.label}</span>
-                    {meta && <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-ink-3">{meta}</span>}
-                    {tool.status === "fail" && tool.error && (
-                      <span className="min-w-0 truncate text-[11.5px] text-red">{tool.error}</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+      {expanded && (
+        <div className="relative mt-1 ml-[5px] pl-4">
+          <div className="flex flex-col gap-1 py-1">
+            {tools.map((tool) => {
+              const meta = toolMeta(tool);
+              return (
+                <div key={tool.key} className="flex min-h-7 w-full items-center gap-2 rounded-[6px] px-1.5 py-0.5">
+                  {tool.status === "running" ? <RunningMark /> : tool.status === "fail" ? <ErrorMark /> : <DoneMark />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-ui font-bold text-ink">{tool.label}</span>
+                    {tool.args?.length ? <span className="block truncate text-meta leading-tight text-ink-3">{tool.args.join(" · ")}</span> : null}
+                  </span>
+                  {meta && <span className="shrink-0 text-meta tabular-nums text-ink-3">{meta}</span>}
+                  {tool.status === "fail" && tool.error && (
+                    <span className="min-w-0 truncate text-meta text-red">{tool.error}</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

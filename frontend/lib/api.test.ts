@@ -32,6 +32,7 @@ import {
   appendCachedRun,
   getRuns,
   loadCachedRuns,
+  rememberCachedThread,
   type RunInfo,
 } from "./api";
 
@@ -66,9 +67,26 @@ test("thread loading status distinguishes cached failures from successful empty 
   } finally { globalThis.fetch = previous; }
 });
 
-function run(question: string, created_at: string, id?: string): RunInfo {
-  return { id, question, answer: `a:${question}`, tables: [], suggestions: [], created_at };
+function run(question: string, created_at: string, id?: string, answer?: string): RunInfo {
+  return { id, question, answer: answer ?? `a:${question}`, tables: [], suggestions: [], created_at };
 }
+
+test("rememberCachedThread retains locally completed threads for recents fallback", async () => {
+  installLocalStorage();
+  rememberCachedThread("t-local", "Investigate lineup fit");
+  rememberCachedThread("t-local", "Follow up on the cap impact");
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("offline"); };
+  try {
+    const rows = await getThreads();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].id, "t-local");
+    assert.equal(rows[0].title, "Investigate lineup fit");
+    assert.equal(rows[0].turns, 4);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
 
 test("appendCachedRun persists runs oldest-first and dedupes repeats", () => {
   installLocalStorage();
@@ -278,7 +296,7 @@ test("getRuns collapses on id even when content drifted", async () => {
   }
 });
 
-test("getRuns never merges an id'd run with an id-less legacy row", async () => {
+test("getRuns merges a one-sided-id pair when the answers overlap, keeps distinct answers apart", async () => {
   
   
   installLocalStorage();
@@ -289,7 +307,33 @@ test("getRuns never merges an id'd run with an id-less legacy row", async () => 
   });
   try {
     const runs = await getRuns("t-14");
-    assert.deepEqual(runs.map((r) => r.id), ["run-new", undefined]);
+    assert.deepEqual(runs.map((r) => r.id), ["run-new"]);
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+
+  installLocalStorage();
+  appendCachedRun("t-14b", run("q1", "2026-09-27T20:00:12Z", undefined, "a:first answer"));
+  (globalThis as Record<string, unknown>).fetch = async () => ({
+    ok: true,
+    json: async () => ({ runs: [run("q1", "2026-09-27T20:00:03Z", "run-new", "a:different answer entirely")] }),
+  });
+  try {
+    const runs = await getRuns("t-14b");
+    assert.deepEqual(runs.length, 2);
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+
+  installLocalStorage();
+  appendCachedRun("t-14c", run("q1", "2026-09-27T20:00:12Z", undefined, "partial answer text"));
+  (globalThis as Record<string, unknown>).fetch = async () => ({
+    ok: true,
+    json: async () => ({ runs: [run("q1", "2026-09-27T20:00:03Z", "run-new", "partial answer text with the completion")] }),
+  });
+  try {
+    const runs = await getRuns("t-14c");
+    assert.deepEqual(runs.map((r) => r.id), ["run-new"]);
   } finally {
     delete (globalThis as Record<string, unknown>).fetch;
   }

@@ -6,6 +6,7 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import FormChips from "@/components/dime/views/FormChips";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
+import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 
@@ -71,39 +72,45 @@ function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   return rows;
 }
 
+function barWidth(value: number, max: number): number {
+  const magnitude = Math.abs(value);
+  if (magnitude === 0) return 0;
+  return Math.max(4, (magnitude / max) * 100);
+}
+
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   return (
     <div>
-      <div className="divide-y divide-line">
+      <div className="">
         {rows.map((r) => {
           const max = Math.max(Math.abs(r.away), Math.abs(r.home)) || 1;
           const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
           return (
             <div key={r.label} className="py-2.5">
-              <div className="flex items-baseline justify-between text-[12.5px]">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-ui">
                 <span className="text-ink-2">{r.label}</span>
-                <span className="font-mono tabular-nums">
-                  <span className="mr-1 text-[10px] uppercase text-ink-3">{aName}</span>
-                  <span className={aLead ? "font-semibold text-ink" : "text-ink-3"}>{r.fmt(r.away)}</span>
+                <span className=" tabular-nums">
+                  <span className="mr-1 text-meta text-ink-3">{aName}</span>
+                  <span className={aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.away)}</span>
                   <span className="text-ink-3"> · </span>
-                  <span className={!aLead ? "font-semibold text-ink" : "text-ink-3"}>{r.fmt(r.home)}</span>
-                  <span className="ml-1 text-[10px] uppercase text-ink-3">{bName}</span>
+                  <span className={!aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.home)}</span>
+                  <span className="ml-1 text-meta text-ink-3">{bName}</span>
                   {Math.abs(r.away - r.home) > 0 && (
-                    <span className="ml-1.5 text-[10px] font-medium text-accent">Δ {r.fmt(Math.abs(r.away - r.home))}</span>
+                    <span className="ml-1.5 text-meta font-bold text-accent">Δ {r.fmt(Math.abs(r.away - r.home))}</span>
                   )}
                 </span>
               </div>
               <div className="mt-1.5 grid grid-cols-2 gap-1.5" aria-hidden>
-                <div className="h-1 overflow-hidden rounded-full bg-field">
+                <div className="h-1 overflow-hidden rounded-md bg-field">
                   <div
-                    className={`h-full rounded-full ${aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${Math.max(4, (Math.abs(r.away) / max) * 100)}%` }}
+                    className={`h-full rounded-md ${aLead ? "bg-ink" : "bg-ink-3"}`}
+                    style={{ width: `${barWidth(r.away, max)}%` }}
                   />
                 </div>
-                <div className="h-1 overflow-hidden rounded-full bg-field">
+                <div className="h-1 overflow-hidden rounded-md bg-field">
                   <div
-                    className={`h-full rounded-full ${!aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${Math.max(4, (Math.abs(r.home) / max) * 100)}%` }}
+                    className={`h-full rounded-md ${!aLead ? "bg-ink" : "bg-ink-3"}`}
+                    style={{ width: `${barWidth(r.home, max)}%` }}
                   />
                 </div>
               </div>
@@ -124,7 +131,7 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
   const unavailable = sides.filter((s) => s.entries === null);
   if (listed.length === 0)
     return (
-      <div className="mt-3 border-t border-line pt-3 text-[12.5px] text-ink-3">
+      <div className="mt-3 pt-3 text-ui text-ink-3">
         {unavailable.length === sides.length
           ? "Injury report unavailable; no substitute data is shown."
           : "No out or doubtful players listed for either team."}
@@ -133,19 +140,19 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
       </div>
     );
   return (
-    <div className="mt-3 divide-y divide-line border-t border-line">
+    <div className="mt-3">
       {listed.map((s) => (
         <div key={s.team.abbr} className="py-2.5">
-          <div className="text-[11px] font-medium uppercase tracking-wide text-ink-3">{s.team.abbr} injury report</div>
+          <div className="text-meta font-bold tracking-wide text-ink-3">{s.team.abbr} injury report</div>
           <ul className="mt-1 space-y-1">
             {(s.entries ?? []).map((note, i) => (
-              <li key={i} className="text-[13px] leading-[1.55] text-ink-2">{note}</li>
+              <li key={i} className="text-ui leading-[1.55] text-ink-2">{note}</li>
             ))}
           </ul>
         </div>
       ))}
       {unavailable.map((s) => (
-        <div key={s.team.abbr} className="py-2.5 text-[12.5px] text-ink-3">
+        <div key={s.team.abbr} className="py-2.5 text-ui text-ink-3">
           {s.team.abbr} injury report unavailable; no substitute data is shown.
         </div>
       ))}
@@ -173,22 +180,21 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
   return (
     <div
       className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5"
-      style={{ animation: "fade-up 200ms var(--ease-out-strong) both" }}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <div className="text-[14px] font-medium text-ink">
+        <div className="text-body font-bold text-ink">
           {game.away.name}{" "}
-          <span className="font-mono text-[12px] font-normal tabular-nums text-ink-3">{game.away.record}</span>
-          <span className="mx-1.5 text-[12px] font-normal text-ink-3">@</span>
+          <span className=" text-meta font-normal tabular-nums text-ink-3">{game.away.record}</span>
+          <span className="mx-1.5 text-meta font-normal text-ink-3">@</span>
           {game.home.name}{" "}
-          <span className="font-mono text-[12px] font-normal tabular-nums text-ink-3">{game.home.record}</span>
+          <span className=" text-meta font-normal tabular-nums text-ink-3">{game.home.record}</span>
           {game.away_score != null && game.home_score != null && (
-            <span className="ml-2 font-mono text-[13px] tabular-nums text-ink">
-              {game.away_score}–{game.home_score}
+            <span className="ml-2 text-ui tabular-nums text-ink">
+              {game.away_score}-{game.home_score}
             </span>
           )}
         </div>
-        <div className="shrink-0 text-[12px] text-ink-3">
+        <div className="shrink-0 text-meta text-ink-3">
           {game.time}{game.network ? ` · ${game.network}` : ""}
         </div>
       </div>
@@ -201,21 +207,21 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         <DataState tone="absent" label="Team ratings are unavailable for this matchup." className="mt-3" />
       )}
 
-      <div className="mt-1 space-y-2 border-t border-line pt-3">
+      <div className="mt-1 space-y-2 pt-3">
         <div className="flex flex-wrap items-center justify-between gap-y-1">
-          <span className="text-[12px] text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
-          {game.away.form.length > 0 ? <FormChips form={game.away.form} /> : <span className="text-[12px] text-ink-3">–</span>}
+          <span className="text-meta text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
+          {game.away.form.length > 0 ? <FormChips form={game.away.form} /> : <span className="text-meta text-ink-3">-</span>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-y-1">
-          <span className="text-[12px] text-ink-3">{game.home.abbr} last {game.home.form.length || 10}</span>
-          {game.home.form.length > 0 ? <FormChips form={game.home.form} /> : <span className="text-[12px] text-ink-3">–</span>}
+          <span className="text-meta text-ink-3">{game.home.abbr} last {game.home.form.length || 10}</span>
+          {game.home.form.length > 0 ? <FormChips form={game.home.form} /> : <span className="text-meta text-ink-3">-</span>}
         </div>
       </div>
 
       <InjuryNotes game={game} />
 
       {onAsk && (
-        <div className="mt-3 flex justify-end border-t border-line pt-3">
+        <div className="mt-3 flex justify-end pt-3">
           <Button
             size="sm"
             variant="secondary"
@@ -248,10 +254,12 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeId, setActiveId] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
     fetch(`${BACKEND}${apiPath("/matchups")}`)
       .then((response) => {
         if (!response.ok) throw new Error(`matchups request failed (${response.status})`);
@@ -287,7 +295,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const games = useMemo(() => {
     const list = [...(data?.games ?? [])];
@@ -303,48 +311,63 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
     return list;
   }, [data]);
   const active = games.find((m) => m.id === activeId) ?? games[0];
+  const workspaceTeamA = active?.away.abbr ?? "LAL";
+  const workspaceTeamB = active?.home.abbr ?? "BOS";
 
   return (
     <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-[15px] font-semibold text-ink">
+        <h1 className="text-body font-bold text-ink">
           Matchups
           {data?.season && (
-            <span className="ml-2 align-middle font-mono text-[10.5px] font-normal text-ink-3">
+            <span className="ml-2 align-middle text-meta font-normal text-ink-3">
               {data.season}
             </span>
           )}
         </h1>
-        <span className="text-[12px] tabular-nums text-ink-3">
+        <span className="text-meta tabular-nums text-ink-3">
           {loading ? "" : `${games.length} ${games.length === 1 ? "game" : "games"}`}
         </span>
       </div>
 
       {loading && (
-        <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]" aria-label="loading tonight's slate">
-          <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+        <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]" role="status" aria-label="Loading tonight's slate">
+          <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
           </div>
-          <Skeleton className="h-[420px] rounded-[10px]" />
+          <Skeleton className="h-[420px] min-w-0 rounded-[10px]" />
         </div>
       )}
 
       {!loading && error && (
         <div role="alert" className="mt-4 rounded-[10px] border border-line bg-surface p-8 text-center shadow-hairline">
           <DataState tone="error" label={error} detail="No substitute data is shown." />
+          <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt((current) => current + 1)}>Try again</Button>
         </div>
       )}
 
       {!loading && !error && games.length === 0 && (
-        <div className="mt-4 rounded-[10px] bg-surface p-8 text-center text-[13px] text-ink-3 shadow-hairline">
+        <div className="mt-4 rounded-[10px] bg-surface p-8 text-center text-ui text-ink-3 shadow-hairline">
           No games on the current slate.
+        </div>
+      )}
+
+      {!loading && !error && (
+        <div className="mt-4">
+          <MatchupDossierWorkspace
+            key={`${workspaceTeamA}-${workspaceTeamB}-${active?.id ?? "slateless"}`}
+            initialTeamA={workspaceTeamA}
+            initialTeamB={workspaceTeamB}
+            initialSeason="2025-26"
+            onAsk={onAsk}
+          />
         </div>
       )}
 
       {!loading && !error && active && (
         <>
           {data?.date && (
-            <p className="mt-1 text-[12px] text-ink-3">
+            <p className="mt-1 text-meta text-ink-3">
               Slate date {data.date}
               {data?.live && data.fetched_at
                 ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
@@ -353,12 +376,12 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
             </p>
           )}
           {data?.date && !data?.live && slateStaleness(data.date) && (
-            <p className="mt-1 text-[12px] text-orange">
+            <p className="mt-1 text-meta text-orange">
               {slateStaleness(data.date)}
             </p>
           )}
           <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]">
-            <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+            <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
               {games.map((m) => {
                 const selected = m.id === active.id;
                 return (
@@ -372,20 +395,20 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                     }`}
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <div className={`text-[13px] font-medium ${selected ? "text-ink" : "text-ink-2"}`}>
+                      <div className={`text-ui font-bold ${selected ? "text-ink" : "text-ink-2"}`}>
                         {m.away.abbr} <span className="font-normal text-ink-3">@</span> {m.home.abbr}
                       </div>
                       {m.away_score != null && m.home_score != null && (
-                        <span className={`font-mono text-[12.5px] tabular-nums ${slateState(m) === "live" ? "font-semibold text-ink" : "text-ink-2"}`}>
-                          {m.away_score}–{m.home_score}
+                        <span className={` text-ui tabular-nums ${slateState(m) === "live" ? "font-bold text-ink" : "text-ink-2"}`}>
+                          {m.away_score}-{m.home_score}
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] tabular-nums text-ink-3">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta tabular-nums text-ink-3">
                       {slateState(m) === "live" && (
-                        <span className="inline-block size-1.5 rounded-full bg-accent motion-safe:animate-pulse" aria-label="live" />
+                        <span className="inline-block size-1.5 rounded-md bg-accent" aria-label="live" />
                       )}
-                      <span className={slateState(m) === "live" ? "font-medium text-accent" : ""}>
+                      <span className={`whitespace-nowrap ${slateState(m) === "live" ? "font-bold text-accent" : ""}`}>
                         {m.time}
                       </span>
                       {m.network ? ` · ${m.network}` : ""}
@@ -394,12 +417,13 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                 );
               })}
             </div>
-            <div className="xl:sticky xl:top-6">
+            <div className="min-w-0 xl:sticky xl:top-6">
               <MatchupDetail key={active.id} game={active} onAsk={onAsk} />
             </div>
           </div>
         </>
       )}
+
     </div>
   );
 }

@@ -1,6 +1,8 @@
+import math
 import re as _re
 from datetime import date as _date, datetime as _dt
 from typing import Any
+from ._helpers import _warehouse_tables
 
 WAIVER_BASIS = (
     "waiver dead money uses the remaining guaranteed pool in salary-sheet year order; "
@@ -51,7 +53,7 @@ def resolve_waiver_timing(raw: object, season: str) -> tuple[dict[str, Any] | No
 
 
 def player_contract_tail(con, player: str, team: str, season: str) -> dict[str, Any] | None:
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    tables = _warehouse_tables(con)
     if "silver_salaries" not in tables:
         return None
     table_cols = {r[1] for r in con.execute("PRAGMA table_info(silver_salaries)").fetchall()}
@@ -107,8 +109,17 @@ def waiver_dead_money(salary: int | float, guaranteed: int | float | None,
                       years_remaining: int | None, stretch: bool = False,
                       future_years_remaining: int | None = None,
                       waiver_window: str = "pre_sep1") -> dict[str, Any]:
-    salary_amount = max(0, int(round(float(salary or 0))))
-    guaranteed_amount = float(salary_amount if guaranteed is None else max(0.0, float(guaranteed)))
+    try:
+        salary_amount = max(0, int(round(float(salary or 0))))
+    except (OverflowError, ValueError):
+        salary_amount = 0
+    try:
+        guaranteed_raw = float(guaranteed) if guaranteed is not None else None
+    except (TypeError, ValueError):
+        guaranteed_raw = None
+    if guaranteed_raw is not None and not math.isfinite(guaranteed_raw):
+        guaranteed_raw = None
+    guaranteed_amount = float(salary_amount if guaranteed_raw is None else max(0.0, guaranteed_raw))
     post_september = stretch and waiver_window == "post_sep1"
     years = max(1, int(years_remaining or 1))
     if post_september:

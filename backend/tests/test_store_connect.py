@@ -107,3 +107,44 @@ def test_absent_warehouse_fails_fast_without_retry_burn(monkeypatch, tmp_path):
         store.connect(read_only=True)
     assert time_mod.monotonic() - start < 5.0
     assert sleeps == []
+
+
+def test_same_process_config_conflict_fails_fast(monkeypatch, tmp_path):
+    import time
+
+    import duckdb
+
+    path = tmp_path / "conflict.duckdb"
+    monkeypatch.setattr(store, "DB_PATH", path)
+    store.warehouse_tables_cache_clear()
+    store.warehouse_pool_clear()
+    rw = duckdb.connect(str(path))
+    try:
+        rw.execute("CREATE TABLE t (x INTEGER)")
+        start = time.perf_counter()
+        with pytest.raises(Exception):
+            store.connect(read_only=True)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 3.0, (
+            f"permanent same-process configuration conflict burned "
+            f"{elapsed:.1f}s in retries; the error class can never resolve "
+            f"while the mismatched handle lives")
+    finally:
+        rw.close()
+
+
+def test_read_succeeds_once_conflicting_handle_closes(monkeypatch, tmp_path):
+    import duckdb
+
+    path = tmp_path / "recover.duckdb"
+    monkeypatch.setattr(store, "DB_PATH", path)
+    store.warehouse_tables_cache_clear()
+    store.warehouse_pool_clear()
+    rw = duckdb.connect(str(path))
+    rw.execute("CREATE TABLE t (x INTEGER)")
+    rw.close()
+    con = store.connect(read_only=True)
+    try:
+        assert con.execute("SELECT COUNT(*) FROM t").fetchone()[0] == 0
+    finally:
+        con.close()

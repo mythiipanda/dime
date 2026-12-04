@@ -79,12 +79,17 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /\$30\.0M/);
     assert.match(text, /over the cap/);
     assert.match(text, /\$14\.0M room/);
-    assert.match(text, /line math not shown — beyond projection coverage/);
+    assert.match(text, /Line math unavailable beyond projection coverage/);
     assert.match(text, /hard-capped/);
     assert.match(text, /projected/);
-    assert.match(text, /proxy/);
+    assert.match(text, /approximate/);
     assert.match(text, /per-year guarantee allocations unavailable/);
     assert.match(text, /one-year deals/);
+    for (const label of ["Cap planner payroll projection", "Exception usage by season"]) {
+      const region = host.querySelector(`[role="region"][aria-label="${label}"]`);
+      assert.ok(region, `${label} exposes a named scroll region`);
+      assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
+    }
     root.unmount();
   }
   finally {

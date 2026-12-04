@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { Skeleton } from "@/components/ds/Skeleton";
+import { Surface } from "@/components/ds/Panel";
 import { useState } from "react";
 import { Share2 } from "lucide-react";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
@@ -24,6 +26,7 @@ import PinButton from "@/components/dime/PinButton";
 import {
   memoToMarkdown,
   originPhrase,
+  toolLabelFor,
   undeclaredProvenance,
   type ChartSeriesPayload,
   type DimeArtifact,
@@ -37,12 +40,13 @@ function toChartSeries(series: ChartSeriesPayload[]): ChartSeries[] {
     .map((s) => ({
       name: s.name,
       values: s.values,
+      ...(s.valueLabels ? { valueLabels: s.valueLabels } : {}),
       ...(s.tone ? { tone: s.tone } : {}),
     }));
 }
 
 export function ArtifactBody({ artifact }: { artifact: DimeArtifact }) {
-  if (artifact.kind === "memo") return artifact.sections ? <ArtifactMemo artifact={artifact} /> : <div className="p-4"><p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink">{artifact.text}</p></div>;
+  if (artifact.kind === "memo") return artifact.sections ? <ArtifactMemo artifact={artifact} /> : <div className="p-4"><p className="whitespace-pre-wrap text-ui leading-relaxed text-ink">{artifact.text}</p></div>;
   if (artifact.kind === "player_card") return <ArtifactPlayerCard artifact={artifact} />;
   if (artifact.kind === "team_card") return <ArtifactTeamCard artifact={artifact} />;
   if (artifact.kind === "trade_verdict") return <ArtifactTradeVerdict artifact={artifact} />;
@@ -92,6 +96,7 @@ export function ArtifactBody({ artifact }: { artifact: DimeArtifact }) {
     if (!artifact.points.length) return null;
     return (
       <ArtifactScatter
+        title={artifact.title}
         xLabel={artifact.xLabel}
         yLabel={artifact.yLabel}
         points={artifact.points}
@@ -113,12 +118,27 @@ function ProvenanceRow({ label, children }: { label: string; children: ReactNode
   );
 }
 
+function capabilityText(raw: string | undefined): string {
+  if (!raw) return "Not declared by the source";
+  return raw.split(/\s+\+\s+/).map(part => {
+    const label = toolLabelFor(part, "ok");
+    return label === "Ran a tool" ? part.replace(/_/g, " ") : label;
+  }).join(" + ");
+}
+
+function liveSourceText(id: string): string {
+  if (id === "nba_api") return "NBA statistics feed";
+  if (id === "basketball_reference") return "Basketball Reference";
+  if (id === "espn") return "ESPN";
+  return id.replace(/_/g, " ");
+}
+
 function ProvenanceFields({ provenance }: { provenance: DimeProvenance }) {
   const hasSources =
     provenance.liveSources.length > 0 || (provenance.liveSourceIds?.length ?? 0) > 0;
   return (
     <>
-      <ProvenanceRow label="Capability">{provenance.capability ?? "not provided"}</ProvenanceRow>
+      <ProvenanceRow label="Capability">{capabilityText(provenance.capability)}</ProvenanceRow>
       <ProvenanceRow label="Origin">{originPhrase(provenance)}</ProvenanceRow>
       {provenance.warehouseId && (
         <ProvenanceRow label="Warehouse">{provenance.warehouseId}</ProvenanceRow>
@@ -127,10 +147,10 @@ function ProvenanceFields({ provenance }: { provenance: DimeProvenance }) {
         <ProvenanceRow label="Dataset">{provenance.dataset}</ProvenanceRow>
       )}
       {provenance.sql && (
-        <ProvenanceRow label="SQL"><span className="break-all font-mono text-[11px]">{provenance.sql}</span></ProvenanceRow>
+        <ProvenanceRow label="SQL"><span className="break-all text-meta">{provenance.sql}</span></ProvenanceRow>
       )}
-      <ProvenanceRow label="Season">{provenance.season ?? "not provided"}</ProvenanceRow>
-      <ProvenanceRow label="As of">{provenance.asOf ?? "not provided"}</ProvenanceRow>
+      <ProvenanceRow label="Season">{provenance.season ?? "Not declared by the source"}</ProvenanceRow>
+      <ProvenanceRow label="As of">{provenance.asOf ?? "Not declared by the source"}</ProvenanceRow>
       <ProvenanceRow label="Live sources">
         {hasSources ? (
           <span className="flex flex-col gap-0.5">
@@ -147,12 +167,12 @@ function ProvenanceFields({ provenance }: { provenance: DimeProvenance }) {
             ))}
             {(provenance.liveSourceIds ?? []).map((id) => (
               <span key={id} className="break-all text-ink-2">
-                {id}
+                {liveSourceText(id)}
               </span>
             ))}
           </span>
         ) : (
-          "none provided"
+          "None provided"
         )}
       </ProvenanceRow>
     </>
@@ -165,10 +185,10 @@ export function ProvenancePanel({ provenance }: { provenance: DimeProvenance }) 
     : [{ label: "", provenance }];
   return (
     <QuietDetails label={<>Provenance</>}>
-      <dl className="mt-2 flex flex-col gap-2.5 text-[12px] leading-relaxed">
+      <dl className="mt-2 flex flex-col gap-2.5 text-meta leading-relaxed">
         {evidence.map((entry, i) => (
           <div key={i} className="flex flex-col gap-1">
-            {entry.label && <div className="font-medium text-ink-2">{entry.label}</div>}
+            {entry.label && <div className="font-bold text-ink-2">{entry.label}</div>}
             <ProvenanceFields provenance={entry.provenance} />
           </div>
         ))}
@@ -255,6 +275,16 @@ export function artifactToCopyText(artifact: DimeArtifact): string {
     return [header, ...rows].join("\n");
   }
   if (artifact.kind === "chart") {
+    if (artifact.variant === "percentile") {
+      const profile = artifact.series[0];
+      if (!profile) return "Metric,Percentile,Exact value";
+      const rows = profile.values.map((value, index) => [
+        artifact.xLabels?.[index] ?? `Metric ${index + 1}`,
+        value,
+        profile.valueLabels?.[index] ?? "",
+      ].map(escapeCsvCell).join(","));
+      return ["Metric,Percentile,Exact value", ...rows].join("\n");
+    }
     const maxVals = Math.max(0, ...artifact.series.map((s) => s.values.length));
     const valHeaders =
       artifact.xLabels && artifact.xLabels.length >= maxVals
@@ -313,12 +343,13 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
     <div className="flex flex-col gap-2">
       <ArtifactShell
         title={artifact.title}
+        kind={artifact.kind}
         source={artifact.source}
         copyText={artifactToCopyText(artifact)}
         footer={<WorkbenchOpenButton artifact={artifact} />}
         actions={<>
           {workbenchTargetFor(artifact) ? null : <OpenInViewButton artifact={artifact} />}
-          <PinButton artifact={artifact} />
+          <PinButton artifact={artifact} shareContext={shareContext} />
           {shareContext && (
             <button
               className="icon-button"
@@ -340,27 +371,47 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
           link={share.link}
           copied={share.copied}
           onCopy={copyLink}
-          note="Anyone with this link can view this artifact and its pinned evidence; read-only. Numbers are the capture-time snapshot."
+          note="Anyone with this link can view this artifact and its pinned evidence. The link is read-only, and the numbers stay fixed at capture time."
         />
       )}
       {share.phase === "error" && (
-        <p role="status" className="text-[11.5px] text-red">Could not create the share link. Try again.</p>
+        <p role="status" className="text-meta text-red">Could not create the share link. Try again.</p>
       )}
     </div>
   );
 }
 
-export function StreamArtifacts({ artifacts, shareContext }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string } }) {
-  if (artifacts.length === 0) return null;
+export function ArtifactShimmer() {
+  return (
+    <Surface className="artifact-shell-flat relative min-w-0 overflow-hidden" aria-hidden="true">
+      <header className="flex flex-wrap items-start justify-between gap-2 px-4 py-3">
+        <Skeleton className="h-4 w-2/5" />
+      </header>
+      <div className="flex flex-col gap-2.5 px-4 pb-4">
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-11/12" />
+        <Skeleton className="h-3 w-3/5" />
+        <Skeleton className="mt-1 h-28 w-full" />
+      </div>
+    </Surface>
+  );
+}
+
+export function StreamArtifacts({ artifacts, shareContext, excludeKinds, includeKinds }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string }; excludeKinds?: string[]; includeKinds?: string[] }) {
+  const indexed = artifacts.map((artifact, index) => ({ artifact, index }));
+  const visible = indexed.filter(({ artifact }) =>
+    excludeKinds?.length ? !excludeKinds.includes(artifact.kind) : includeKinds?.length ? includeKinds.includes(artifact.kind) : true
+  );
+  if (visible.length === 0) return null;
   return (
     <div className="mt-5 flex flex-col gap-4">
-      {artifacts.map((artifact, i) => (
+      {visible.map(({ artifact, index }) => (
         artifact.kind === "report_link"
-          ? <ReportLinkCard key={i} artifact={artifact} />
+          ? <ReportLinkCard key={index} artifact={artifact} />
           : <ShareableArtifact
-              key={i}
+              key={index}
               artifact={artifact}
-              shareContext={shareContext ? { ...shareContext, index: i } : undefined}
+              shareContext={shareContext ? { ...shareContext, index } : undefined}
             />
       ))}
     </div>

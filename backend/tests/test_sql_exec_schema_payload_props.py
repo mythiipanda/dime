@@ -106,3 +106,102 @@ def test_failure_results_carry_schema_and_hint_when_table_mentioned():
     assert "silver_boxscores" in schema
     hint = result.get("recovery_hint") or ""
     assert "do not probe" in hint
+
+
+@given(data=st.data())
+@settings(**EX)
+def test_columns_named_are_real_catalog_columns(data):
+    from shared.tools.sql_exec import _get_warehouse_schema
+    try:
+        _, columns = _get_warehouse_schema()
+    except Exception:
+        pytest.skip("warehouse schema catalog unavailable")
+    tables = catalog_tables()
+    picked = data.draw(st.lists(st.sampled_from(tables), min_size=1, max_size=3, unique=True))
+    query = "SELECT * FROM " + " JOIN ".join(picked)
+    out = _mentioned_table_schema(query)
+    for name, spec in out.items():
+        real = {c.lower() for c in (columns.get(name) or {})}
+        if not real:
+            continue
+        import re as _re
+        flattened = spec
+        while True:
+            collapsed = _re.sub(r"\([^()]*\)", "", flattened)
+            if collapsed == flattened:
+                break
+            flattened = collapsed
+        for piece in flattened.split(", "):
+            m = _re.match(r"^([A-Za-z_][A-Za-z_0-9]*)\s+(VARCHAR|BIGINT|DOUBLE|INTEGER|BOOLEAN|DATE|TIMESTAMP|FLOAT|REAL|TEXT|INT)\b", piece.strip())
+            if not m:
+                continue
+            assert m.group(1).lower() in real, (name, piece)
+
+
+@given(query=st.text(max_size=200))
+@settings(**EX)
+def test_deterministic_same_query_same_payload(query):
+    first = _mentioned_table_schema(query)
+    second = _mentioned_table_schema(query)
+    assert first == second
+    assert list(first.keys()) == list(second.keys())
+
+
+@given(data=st.data())
+@settings(**EX)
+def test_every_referenced_table_present_when_three_or_fewer(data):
+    tables = catalog_tables()
+    picked = data.draw(st.lists(st.sampled_from(tables), min_size=1, max_size=3, unique=True))
+    query = "SELECT * FROM " + ", ".join(picked)
+    out = _mentioned_table_schema(query)
+    for name in picked:
+        assert name in out, (name, query, list(out))
+
+
+@given(data=st.data())
+@settings(**EX)
+def test_payload_size_bounded_in_chars(data):
+    query = data.draw(st.text(max_size=300))
+    out = _mentioned_table_schema(query)
+    total = sum(len(k) + len(v) for k, v in out.items())
+    assert total <= 3 * 40 + 3 * 80 * 30, total
+
+
+def _split_payload_pieces(spec: str) -> list[str]:
+    flattened = spec
+    while True:
+        collapsed = re.sub(r"\([^()]*\)", "", flattened)
+        if collapsed == flattened:
+            break
+        flattened = collapsed
+    return [piece.strip() for piece in flattened.split(", ") if piece.strip()]
+
+
+def test_payload_columns_are_real_top_level_columns_no_struct_phantoms():
+    from shared.tools.sql_exec import _get_warehouse_schema
+    try:
+        _, columns = _get_warehouse_schema()
+    except Exception:
+        pytest.skip("warehouse schema catalog unavailable")
+    for table in sorted(name for name in TABLES if name in columns):
+        out = _mentioned_table_schema(f"SELECT * FROM {table}")
+        assert table in out
+        real = set(columns[table])
+        for piece in _split_payload_pieces(out[table]):
+            assert any(piece == col or piece.startswith(f"{col} ")
+                       for col in real), (table, piece)
+
+
+def test_compact_types_never_fracture_into_phantom_columns():
+    from shared.tools.sql_exec import _get_warehouse_schema
+    try:
+        _, columns = _get_warehouse_schema()
+    except Exception:
+        pytest.skip("warehouse schema catalog unavailable")
+    for table in sorted(name for name in TABLES if name in columns):
+        out = _mentioned_table_schema(f"SELECT {table} FROM {table}")
+        spec = out.get(table, "")
+        for piece in _split_payload_pieces(spec):
+            head = piece.split(" — ", 1)[0]
+            assert len(head) < 120, (table, head[:80])
+            assert "…" not in head or "STRUCT" in head, (table, head[:80])

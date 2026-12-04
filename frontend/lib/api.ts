@@ -1,13 +1,13 @@
 import { BACKEND, ModelsResponse } from "./chat";
 import { humanDate } from "./provenance";
 
-export const SEASON = "2025-26";
+const SEASON = "2025-26";
 
 export function apiPath(p: string): string {
   return `/api${p}`;
 }
 
-export interface GameRow {
+interface GameRow {
   HOME_TEAM_ABBREVIATION?: string;
   VISITOR_TEAM_ABBREVIATION?: string;
   HOME_TEAM_PTS?: number | null;
@@ -15,7 +15,7 @@ export interface GameRow {
   GAME_STATUS_TEXT?: string;
 }
 
-export interface TodayMover {
+interface TodayMover {
   PLAYER?: string;
   TEAM?: string;
   RANK_CHANGE?: string;
@@ -23,7 +23,7 @@ export interface TodayMover {
   note?: string;
 }
 
-export interface TeamStreak {
+interface TeamStreak {
   TEAM?: string;
   W?: number;
   L?: number;
@@ -31,7 +31,7 @@ export interface TeamStreak {
   GAMES?: number;
 }
 
-export interface TodayRows {
+interface TodayRows {
   last_night: GameRow[];
   tonight: GameRow[];
   movers: TodayMover[];
@@ -52,14 +52,14 @@ interface WatchSnapshot {
   record?: string | null;
 }
 
-export interface WatchItem {
+interface WatchItem {
   entity_type: "player" | "team";
   entity_id: string;
   added_at?: string;
   snapshot: WatchSnapshot;
 }
 
-export interface Mover {
+interface Mover {
   player?: string;
   team?: string;
   rank_base?: number;
@@ -70,14 +70,14 @@ export interface Mover {
   pts_change?: number;
 }
 
-export interface NewEntry {
+interface NewEntry {
   player?: string;
   team?: string;
   pts?: number;
   rank?: number;
 }
 
-export interface MoversRows {
+interface MoversRows {
   climbers: Mover[];
   fallers: Mover[];
   new_entries: NewEntry[];
@@ -113,79 +113,16 @@ async function getEnvelope<T>(path: string): Promise<T> {
   return rows;
 }
 
-export function getToday(season = SEASON): Promise<TodayRows> {
-  return getEnvelope<TodayRows>(
-    apiPath(`/today?season=${encodeURIComponent(season)}`),
-  );
-}
 
-export function getWatchlist(season = SEASON): Promise<WatchItem[]> {
-  return getEnvelope<WatchItem[]>(
-    apiPath(`/watchlist?season=${encodeURIComponent(season)}`),
-  );
-}
 
-export async function addWatchlist(
-  entity_type: "player" | "team",
-  entity_id: string,
-  season = SEASON,
-): Promise<boolean> {
-  const res = await fetch(`${BACKEND}${apiPath("/watchlist")}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ entity_type, entity_id, season }),
-  });
-  if (!res.ok) throw new Error(`add failed: ${res.status}`);
-  const data = (await res.json()) as {
-    ok?: boolean;
-    rows?: { added?: boolean };
-    error?: string;
-  };
-  if (data && data.ok === false) throw new Error(data.error || "add failed");
-  bustEnvelopeCache("/watchlist");
-  return Boolean(data.rows?.added);
-}
 
-export async function removeWatchlist(
-  entity_type: "player" | "team",
-  entity_id: string,
-): Promise<boolean> {
-  const q = new URLSearchParams({ entity_type, entity_id });
-  const res = await fetch(`${BACKEND}${apiPath(`/watchlist?${q.toString()}`)}`, {
-    method: "DELETE",
-  });
-  if (!res.ok) throw new Error(`remove failed: ${res.status}`);
-  const data = (await res.json()) as {
-    ok?: boolean;
-    rows?: { removed?: boolean };
-    error?: string;
-  };
-  if (data && data.ok === false) throw new Error(data.error || "remove failed");
-  bustEnvelopeCache("/watchlist");
-  return Boolean(data.rows?.removed);
-}
 
-export function getMovers(season = SEASON, days = 7): Promise<MoversRows> {
-  return getEnvelope<MoversRows>(
-    apiPath(`/movers?season=${encodeURIComponent(season)}&days=${days}`),
-  );
-}
 
 export interface FreshRow {
   table: string;
   rows: number;
   last_fetch: string | null;
   data_through?: string | null;
-}
-
-export function getFreshness(): Promise<FreshRow[]> {
-  return getEnvelope<FreshRow[]>(apiPath("/datasets/freshness"));
-}
-
-export async function getRevision(): Promise<unknown> {
-  const res = await fetch(`${BACKEND}/api/revision`);
-  if (!res.ok) throw new Error(`revision failed: ${res.status}`);
-  return res.json();
 }
 
 export async function getModels(): Promise<ModelsResponse> {
@@ -199,22 +136,57 @@ export interface SqlRerunRows {
   rows: Record<string, unknown>[];
   ms: number;
   capped: boolean;
+  bytes_capped?: boolean;
+  total_rows?: number;
+  offset?: number;
+  limit?: number;
+  returned_rows?: number;
 }
 
-export async function rerunSql(sql: string): Promise<SqlRerunRows> {
+export class SqlExecutionError extends Error {
+  constructor(message: string, readonly kind = "execution", readonly line?: number, readonly column?: number, readonly engineType?: string) { super(message); }
+}
+
+export async function rerunSql(sql: string, page?: { offset: number; limit: number }, signal?: AbortSignal): Promise<SqlRerunRows> {
   const res = await fetch(`${BACKEND}${apiPath("/sql/rerun")}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sql }),
+    body: JSON.stringify({ sql, ...(page ? { offset: page.offset, limit: page.limit } : {}) }),
+    signal,
   });
-  if (!res.ok) throw new Error(`re-run failed: ${res.status}`);
+  if (!res.ok) throw new SqlExecutionError(`Query failed with status ${res.status}.`);
   const data = (await res.json()) as {
     ok?: boolean;
     rows?: SqlRerunRows;
     error?: string;
+    error_kind?: string;
+    error_line?: number;
+    error_column?: number;
+    error_type?: string;
   };
-  if (data && data.ok === false) throw new Error(data.error || "re-run failed");
+  if (data && data.ok === false) throw new SqlExecutionError(data.error || "Query failed.", data.error_kind, data.error_line, data.error_column, data.error_type);
   return (data.rows ?? { columns: [], rows: [], ms: 0, capped: false }) as SqlRerunRows;
+}
+
+export interface WarehouseCatalogColumn {
+  name: string;
+  type?: string;
+  unit?: string;
+}
+
+export interface WarehouseCatalogTable {
+  name: string;
+  row_count?: number;
+  columns?: WarehouseCatalogColumn[];
+  coverage?: { season_min?: string | null; season_max?: string | null };
+}
+
+export async function getWarehouseCatalog(): Promise<WarehouseCatalogTable[]> {
+  const res = await fetch(`${BACKEND}${apiPath("/warehouse/tables")}`);
+  if (!res.ok) throw new Error(`warehouse catalog failed: ${res.status}`);
+  const data = await res.json() as { ok?: boolean; tables?: WarehouseCatalogTable[] };
+  if (!data.ok || !Array.isArray(data.tables)) throw new Error("warehouse catalog unavailable");
+  return data.tables;
 }
 
 interface StreamHandlers {
@@ -404,21 +376,13 @@ export async function postChatStream(
   handlers.onDone();
 }
 
-export function datasetUrl(
+function datasetUrl(
   name: string,
   params: Record<string, string>,
   fmt: string,
 ): string {
   const q = new URLSearchParams({ ...params, fmt });
   return `${BACKEND}${apiPath(`/datasets/${name}?${q.toString()}`)}`;
-}
-
-export async function getDatasetJson(
-  name: string,
-  params: Record<string, string>,
-): Promise<{ ok: boolean; data?: unknown[]; meta?: Record<string, unknown>; error?: string }> {
-  const res = await fetch(datasetUrl(name, params, "json"));
-  return res.json();
 }
 
 export interface ThreadInfo {
@@ -470,6 +434,18 @@ function mergeThreads(server: ThreadInfo[]): ThreadInfo[] {
   return merged;
 }
 
+export function rememberCachedThread(thread: string, question: string): void {
+  const cached = loadCachedThreads();
+  const existing = cached.find(item => item.id === thread);
+  const row: ThreadInfo = {
+    id: thread,
+    title: existing?.title || question.slice(0, 90),
+    updated: new Date().toISOString(),
+    turns: (existing?.turns ?? 0) + 2,
+  };
+  saveThreads([row, ...cached.filter(item => item.id !== thread)]);
+}
+
 const RUN_DEDUPE_SKEW_MS = 10 * 60 * 1000;
 
 function createdMs(v: unknown): number | null {
@@ -480,20 +456,27 @@ function createdMs(v: unknown): number | null {
 function isSameTurn(a: RunInfo, b: RunInfo): boolean {
   if (a.id && b.id) return a.id === b.id;
 
-  if (a.id || b.id) return false;
-
-  if (a.question !== b.question || a.answer !== b.answer) return false;
   const ta = createdMs(a.created_at);
   const tb = createdMs(b.created_at);
-  if (ta === null || tb === null) return a.created_at === b.created_at;
-  return Math.abs(ta - tb) <= RUN_DEDUPE_SKEW_MS;
+  const withinSkew = ta === null || tb === null ? a.created_at === b.created_at : Math.abs(ta - tb) <= RUN_DEDUPE_SKEW_MS;
+  if (a.id || b.id) {
+    if (a.question !== b.question || !withinSkew) return false;
+    return a.answer === b.answer || a.answer.startsWith(b.answer) || b.answer.startsWith(a.answer);
+  }
+
+  if (a.question !== b.question || a.answer !== b.answer) return false;
+  return withinSkew;
 }
 
 function mergeRuns(thread: string, serverOldestFirst: RunInfo[]): RunInfo[] {
   const merged: RunInfo[] = [];
   const push = (r: RunInfo) => {
-    if (merged.some((m) => isSameTurn(m, r))) return;
-    merged.push(r);
+    const dupe = merged.findIndex((m) => isSameTurn(m, r));
+    if (dupe === -1) {
+      merged.push(r);
+      return;
+    }
+    if (!merged[dupe].id && r.id) merged[dupe] = r;
   };
   for (const r of loadCachedRuns(thread)) push(r);
   for (const r of serverOldestFirst) push(r);
@@ -561,6 +544,7 @@ export interface RunInfo {
   tables: unknown[];
   suggestions: string[];
   created_at: string;
+  duration_ms?: number;
 }
 
 export async function getRuns(thread: string): Promise<RunInfo[]> {
@@ -582,37 +566,13 @@ export interface PlayerHit {
   name: string;
 }
 
-export interface DebateCardRows {
+interface DebateCardRows {
   path: string;
   players: string[];
   url: string;
 }
 
-export async function getDebateCard(
-  a: string,
-  b: string,
-  season = SEASON,
-  topic?: string,
-): Promise<DebateCardRows> {
-  const q = new URLSearchParams({ a, b, season });
-  if (topic) q.set("topic", topic);
-  const res = await fetch(`${BACKEND}${apiPath(`/debate-card?${q.toString()}`)}`);
-  if (!res.ok) throw new Error(`debate card failed: ${res.status}`);
-  const data = (await res.json()) as {
-    ok?: boolean;
-    rows?: DebateCardRows;
-    error?: string;
-  };
-  if (data.ok === false || !data.rows)
-    throw new Error(data.error || "debate card failed");
-  return data.rows;
-}
 
-export function debateFileUrl(pathOrUrl: string): string {
-  if (pathOrUrl.startsWith("http")) return pathOrUrl;
-  if (pathOrUrl.startsWith("/")) return `${BACKEND}${pathOrUrl}`;
-  return `${BACKEND}${apiPath(`/debate-card/file?name=${encodeURIComponent(pathOrUrl)}`)}`;
-}
 
 export async function resolvePlayers(q: string, limit = 4): Promise<PlayerHit[]> {
   try {
@@ -626,17 +586,12 @@ export async function resolvePlayers(q: string, limit = 4): Promise<PlayerHit[]>
   }
 }
 
-export async function resolveFirstPlayerId(q: string): Promise<number | null> {
-  const hit = (await resolvePlayers(q, 1))[0];
-  return hit ? hit.id : null;
-}
-
-export interface ResolvePlayerRow {
+interface ResolvePlayerRow {
   id: number;
   full_name: string;
 }
 
-export interface ResolveTeamRow {
+interface ResolveTeamRow {
   id: number;
   full_name: string;
   abbreviation?: string | null;
@@ -647,45 +602,22 @@ interface ResolveHits {
   teams: ResolveTeamRow[];
 }
 
-export async function resolveEntities(q: string, limit = 4): Promise<ResolveHits> {
-  try {
-    const res = await fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(q)}`)}`);
-    const data = (await res.json()) as unknown;
-    if (typeof data !== "object" || data === null || !("rows" in data)) return { players: [], teams: [] };
-    const rows = (data as {
-      rows: {
-        players?: { id: number; full_name: string }[];
-        teams?: { id: number; full_name: string; abbreviation?: string }[];
-      };
-    }).rows;
-    return {
-      players: (rows.players || []).slice(0, limit).map((v) => ({ id: v.id, full_name: v.full_name })),
-      teams: (rows.teams || []).slice(0, limit).map((v) => ({
-        id: v.id,
-        full_name: v.full_name,
-        abbreviation: typeof v.abbreviation === "string" && v.abbreviation ? v.abbreviation : null,
-      })),
-    };
-  } catch {
-    return { players: [], teams: [] };
-  }
+export interface TeamHit {
+  id: number;
+  name: string;
+  abbreviation: string;
 }
 
-export function getQueryParam(key: string): string | null {
-  if (typeof window === "undefined") return null;
-  return new URLSearchParams(window.location.search).get(key);
-}
-
-export function setQueryParam(key: string, value: string, push = false) {
-  if (typeof window === "undefined") return;
-  const sp = new URLSearchParams(window.location.search);
-  if (value) sp.set(key, value);
-  else sp.delete(key);
-  const qs = sp.toString();
-  const url = window.location.pathname + (qs ? `?${qs}` : "");
-  const cur = window.location.pathname + window.location.search;
-  if (url === cur) return;
-  window.history[push ? "pushState" : "replaceState"](null, "", url);
+export async function resolveEntities(q: string, limit = 4): Promise<{ players: PlayerHit[]; teams: TeamHit[] }> {
+  const res = await fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(q)}`)}`);
+  if (!res.ok) throw new Error(`entity search failed (${res.status})`);
+  const data = (await res.json()) as unknown;
+  if (typeof data !== "object" || data === null || !("rows" in data)) return { players: [], teams: [] };
+  const rows = (data as { rows?: Partial<ResolveHits> }).rows;
+  return {
+    players: (rows?.players || []).slice(0, limit).map((v) => ({ id: v.id, name: v.full_name })),
+    teams: (rows?.teams || []).slice(0, limit).map((v) => ({ id: v.id, name: v.full_name, abbreviation: v.abbreviation || v.full_name })),
+  };
 }
 
 interface CitationInput {
@@ -696,19 +628,4 @@ interface CitationInput {
   qualification?: string;
   coverage?: string;
   warnings?: string[];
-}
-
-export function buildCitation(c: CitationInput): string {
-  const bits = [
-    c.title || "NBA data",
-    `${c.source || "dime warehouse"}`,
-    c.season ? `covering ${c.season}` : "",
-    c.fetchedAt ? `fetched ${humanDate(String(c.fetchedAt))}` : "",
-  ].filter(Boolean);
-  const limitations = [c.qualification, c.coverage, ...(c.warnings ?? [])]
-    .filter(Boolean);
-  const suffix = limitations.length > 0
-    ? `. Limits: ${limitations.join(" ")}`
-    : "";
-  return `${bits.join(", ")} — Dime NBA Analyst${suffix}`;
 }
