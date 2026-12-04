@@ -1,3 +1,4 @@
+import asyncio
 import math
 import sys
 from typing import Any
@@ -701,18 +702,19 @@ async def _fetch_rotation_units(
     team: str | int, season: str, min_possessions: int,
 ) -> list[dict[str, Any]]:
     season = _pkg().resolve_season(season)
-    from ..lineup import get_lineup_stats
+    from ..lineup import _lineup_stats_with_eligible_units
 
-    res = await get_lineup_stats.ainvoke({
-        "team": team,
-        "season": season,
-        "min_possessions": min_possessions,
-        "include_small": False,
-        "limit": 25,
-    })
+    res, units = await asyncio.to_thread(
+        lambda: _lineup_stats_with_eligible_units(
+            team=team,
+            season=season,
+            min_possessions=min_possessions,
+            include_small=False,
+        )
+    )
     if not isinstance(res, dict) or not res.get("ok"):
         return []
-    return res.get("rows") or []
+    return list(units or [])
 
 
 @tool(description='Rotation and closing-unit check from warehouse five-man units, minutes, and cached on/off.')
