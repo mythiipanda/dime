@@ -11,10 +11,12 @@ from .league import (
     RERUN_ROW_CAP,
     RERUN_TIMEOUT_S,
     _SQL_TABLES,
+    _compact_type,
     _get_warehouse_schema,
     rerun_sql,
 )
-from .season_semantics import annotate_result, annotate_schema
+from .season_semantics import annotate_result, annotate_schema, decode_season_value
+from .scope_evidence import scope_evidence_meta
 
 TOOL = "sql_exec"
 TABLES = tuple(sorted(_SQL_TABLES))
@@ -75,15 +77,11 @@ def _binder_hint(query: str, error: str) -> str:
             "passed; CAST the column to a numeric type "
             "(e.g. CAST(x AS DOUBLE)) or check its type first.")
     if referenced:
-        listed = []
-        for t in referenced[:2]:
-            names = list(columns.get(t, {}))
-            listed.append(
-                f"{t}({', '.join(names[:60])}"
-                + (", ..." if len(names) > 60 else "") + ")")
         hints.append(
-            "Columns on the queried tables: " + "; ".join(listed)
-            + ". Rewrite the query against these names; use warehouse_schema for units and notes.")
+            "Rewrite against the exact column names of "
+            + ", ".join(str(t) for t in referenced[:3])
+            + " — table_schema (shown on the first failure per table) carries them with "
+            "types; use warehouse_schema for units and notes.")
     for t in referenced:
         note = _TABLE_GUIDANCE.get(str(t).lower())
         if note:
@@ -177,7 +175,7 @@ def _schema_rows_for(table: str) -> list[dict[str, Any]] | None:
     catalog = columns.get(real, {})
     rows = []
     for r in info:
-        row: dict[str, Any] = {"column_name": r[1], "column_type": str(r[2])}
+        row: dict[str, Any] = {"column_name": r[1], "column_type": _compact_type(str(r[2]))}
         meta = catalog.get(r[1], {})
         if meta.get("unit"):
             row["unit"] = meta["unit"]
@@ -272,7 +270,7 @@ def _mentioned_table_schema(query: str) -> dict[str, str]:
                 if spec.get("unit"):
                     piece += f" ({spec['unit']})"
                 if spec.get("note"):
-                    piece += f" — {spec['note']}"
+                    piece += f" — {spec['note'].replace(',', ';')}"
                 parts.append(piece)
             else:
                 parts.append(f"{col} {spec}")
@@ -280,6 +278,203 @@ def _mentioned_table_schema(query: str) -> dict[str, str]:
         if len(out) >= 3:
             break
     return out
+
+
+def _column_types_for_query(query: str) -> dict[str, str]:
+    try:
+        _present, columns = _get_warehouse_schema()
+    except Exception:
+        return {}
+    mentioned = [t for t in columns
+                 if _re.search(rf"\b{_re.escape(t)}\b", query, _re.IGNORECASE)]
+    scope = mentioned or list(columns)
+    types: dict[str, str] = {}
+    conflicts: set[str] = set()
+    for table in scope:
+        for col, spec in columns.get(table, {}).items():
+            ty = str(spec.get("type", "") if isinstance(spec, dict) else spec).upper()
+            key = col.upper()
+            if key in types and types[key] != ty:
+                conflicts.add(key)
+            else:
+                types[key] = ty
+    for key in conflicts:
+        types.pop(key, None)
+    return types
+
+
+_NUMERIC_TYPE_PARTS = ("INT", "DOUBLE", "FLOAT", "DECIMAL", "NUMERIC", "REAL", "HUGEINT")
+
+
+def _rewrite_like_on_numeric(query: str) -> tuple[str, list[str]]:
+    try:
+        import sqlglot
+        from sqlglot import exp
+    except Exception:
+        return query, []
+    try:
+        statements = sqlglot.parse(query, read="duckdb")
+    except Exception:
+        return query, []
+    if len(statements) != 1 or statements[0] is None:
+        return query, []
+    types = _column_types_for_query(query)
+    if not types:
+        return query, []
+    rewritten: list[str] = []
+    tree = statements[0]
+    for node in list(tree.find_all(exp.Like, exp.ILike)):
+        left = node.this
+        if not isinstance(left, exp.Column):
+            continue
+        if isinstance(left.parent, exp.Cast):
+            continue
+        key = (left.name or "").upper()
+        ty = types.get(key)
+        if not ty or not any(part in ty for part in _NUMERIC_TYPE_PARTS):
+            continue
+        cast = exp.Cast(this=left.copy(), to=exp.DataType.build("VARCHAR"))
+        node.this.replace(cast)
+        rewritten.append(left.name)
+    if not rewritten:
+        return query, []
+    return tree.sql(dialect="duckdb"), rewritten
+
+
+_SEASONISH_COLS = {"season", "_season", "season_id"}
+_LABEL_LIT_RE = _re.compile(r"^(\d{4})-(\d{2})$")
+
+
+def _label_end_year(label: str) -> int | None:
+    m = _LABEL_LIT_RE.match(str(label).strip())
+    if not m:
+        return None
+    start = int(m.group(1))
+    if int(m.group(2)) != (start + 1) % 100:
+        return None
+    return start + 1
+
+
+def _end_year_label(year: int) -> str | None:
+    if year < 1900 or year > 2100:
+        return None
+    start = year - 1
+    return f"{start}-{year % 100:02d}"
+
+
+def _rewrite_season_comparisons(query: str) -> tuple[str, list[str]]:
+    try:
+        import sqlglot
+        from sqlglot import exp
+    except Exception:
+        return query, []
+    try:
+        statements = sqlglot.parse(query, read="duckdb")
+    except Exception:
+        return query, []
+    if len(statements) != 1 or statements[0] is None:
+        return query, []
+    types = _column_types_for_query(query)
+    if not types:
+        return query, []
+    tree = statements[0]
+    rewritten: list[str] = []
+
+    def flip_literal(lit: "exp.Expression", coltype: str) -> bool:
+        is_numeric_col = any(part in coltype for part in _NUMERIC_TYPE_PARTS)
+        if isinstance(lit, exp.Literal) and lit.is_string and is_numeric_col:
+            end_year = _label_end_year(lit.this)
+            if end_year is None:
+                return False
+            lit.replace(exp.Literal.number(str(end_year)))
+            return True
+        if isinstance(lit, exp.Literal) and not lit.is_string and not is_numeric_col:
+            try:
+                year = int(lit.this)
+            except (TypeError, ValueError):
+                return False
+            label = _end_year_label(year)
+            if label is None:
+                return False
+            lit.replace(exp.Literal.string(label))
+            return True
+        return False
+
+    def seasonish_column(node: "exp.Expression") -> tuple[str, str] | None:
+        if not isinstance(node, exp.Column):
+            return None
+        name = (node.name or "").lower()
+        if name not in _SEASONISH_COLS:
+            return None
+        ty = types.get((node.name or "").upper())
+        if not ty:
+            return None
+        return name, ty
+
+    for eq in list(tree.find_all(exp.EQ, exp.NEQ)):
+        pair = (seasonish_column(eq.this), seasonish_column(eq.expression))
+        for col_side, lit_side in ((eq.this, eq.expression), (eq.expression, eq.this)):
+            info = seasonish_column(col_side)
+            if info is None:
+                continue
+            if flip_literal(lit_side, info[1]):
+                rewritten.append(info[0] + ('!= ' if isinstance(eq, exp.NEQ) else ''))
+                break
+        del pair
+    for inclause in list(tree.find_all(exp.In)):
+        info = seasonish_column(inclause.this)
+        if info is None:
+            continue
+        flipped = [flip_literal(e, info[1]) for e in inclause.expressions]
+        if any(flipped):
+            rewritten.append(f"{info[0]}=in-list")
+    if not rewritten:
+        return query, []
+    return tree.sql(dialect="duckdb"), rewritten
+
+
+def _rewrite_mmss_casts(query: str) -> tuple[str, list[str]]:
+    try:
+        import sqlglot
+        from sqlglot import exp
+    except Exception:
+        return query, []
+    try:
+        statements = sqlglot.parse(query, read="duckdb")
+    except Exception:
+        return query, []
+    if len(statements) != 1 or statements[0] is None:
+        return query, []
+    types = _column_types_for_query(query)
+    if not types:
+        return query, []
+    tree = statements[0]
+    rewritten: list[str] = []
+    numeric_targets = set()
+    for member in exp.DataType.Type:
+        if member.name in ("INT", "BIGINT", "SMALLINT", "TINYINT", "HUGEINT",
+                           "DOUBLE", "FLOAT", "REAL", "DECIMAL"):
+            numeric_targets.add(member)
+    for cast in list(tree.find_all(exp.Cast)):
+        inner = cast.this
+        if not isinstance(inner, exp.Column):
+            continue
+        if (inner.name or "").lower() != "minutes":
+            continue
+        ty = types.get((inner.name or "").upper())
+        if not ty or "CHAR" not in ty and "TEXT" not in ty and "STRING" not in ty:
+            continue
+        target = cast.args.get("to")
+        if not isinstance(target, exp.DataType) or target.this not in numeric_targets:
+            continue
+        col_sql = inner.sql(dialect="duckdb")
+        mm = (f"CAST(NULLIF(SPLIT_PART({col_sql}, ':', 1), '') AS DOUBLE) "
+              f"+ CAST(NULLIF(SPLIT_PART({col_sql}, ':', 2), '') AS DOUBLE) / 60")
+        cast.replace(sqlglot.parse_one(mm, read="duckdb"))
+        rewritten.append("minutes")
+    if not rewritten:
+        return query, []
+    return tree.sql(dialect="duckdb"), rewritten
 
 
 _TABLE_ERROR_RE = _re.compile(r"(?:no such table|table with name)\s*[:=]?\s*[`\"]?([A-Za-z0-9_]+)", _re.I)
@@ -305,6 +500,76 @@ def _error_suggestions(query: str, error: str) -> list[str]:
         return [f"{mentioned[0]}.{name}" for name in matches]
     return matches
 
+
+def _casefolded_mapping_value(mapping: Any, wanted: str) -> Any:
+    if not isinstance(mapping, dict):
+        return None
+    folded = wanted.casefold()
+    for key, value in mapping.items():
+        if str(key).casefold() == folded:
+            return value
+    return None
+
+
+def _season_encoding(schema: dict[str, Any], table: str, column: str) -> str | None:
+    tables = schema.get("tables") if isinstance(schema, dict) else None
+    table_schema = _casefolded_mapping_value(tables, table)
+    metadata = _casefolded_mapping_value(table_schema, column)
+    if not isinstance(metadata, dict):
+        return None
+    semantics = metadata.get("season_semantics")
+    if not isinstance(semantics, dict):
+        return None
+    encoding = semantics.get("encoding")
+    return str(encoding) if isinstance(encoding, str) and encoding else None
+
+
+def _certify_uniform_season(
+    scope: dict[str, Any],
+    schema: dict[str, Any],
+    tables: list[str],
+) -> dict[str, Any] | None:
+    if len(tables) != 1 or tables[0].lower() == "silver_cap_room":
+        return None
+    if scope.get("season_constraint_reasons"):
+        return None
+    constraints = scope.get("season_constraints")
+    if not isinstance(constraints, list) or not constraints or len(constraints) > 8:
+        return None
+    table = tables[0]
+    decoded: list[tuple[dict[str, Any], str, str]] = []
+    for item in constraints:
+        if not isinstance(item, dict):
+            return None
+        column = item.get("column")
+        operator = item.get("operator")
+        if not isinstance(column, str) or operator not in {"eq", "in_single"}:
+            return None
+        if str(item.get("table") or "").casefold() != table.casefold():
+            return None
+        encoding = _season_encoding(schema, table, column)
+        if encoding not in {"canonical_label", "end_year_numeric", "nba_season_id_start_year"}:
+            return None
+        label = decode_season_value(encoding, item.get("literal"))
+        if label is None:
+            return None
+        decoded.append((item, encoding, label))
+    labels = {label for _item, _encoding, label in decoded}
+    if len(labels) != 1:
+        return None
+    first, encoding, label = decoded[0]
+    certified = {
+        "season_label": label,
+        "basis": "enforced_sql_filter",
+        "table": table,
+        "column": str(first["column"]),
+        "encoding": encoding,
+        "operator": str(first["operator"]),
+    }
+    if len(decoded) > 1:
+        certified["constraint_count"] = len(decoded)
+    return certified
+
 @tool("sql_exec", description="Run one agent-written read-only analytical query over the warehouse.\n\nSingle SELECT or WITH over the declared silver tables — writes, stacked statements and undeclared tables are refused before execution. DESCRIBE <table>, SHOW COLUMNS, SHOW TABLES and information_schema queries answer from the schema catalog with column types, units and season notes. Results cap at 200 rows, 30s timeout; a valid 0-row query returns ok=True, rows=[], row_count=0, meta.empty_observation=True (unless DIME_STRICT_NONEMPTY_SQL=1). Name the primary numeric column for what it measures (a percentage answers as TS_PCT, a count as `n`) — the aliased column is what a citation binds to.\n\nColumn casing: silver_hist_* tables are lowercase snake_case; the rest follow raw feed casing (silver_salaries PLAYER_NAME/TEAM, silver_lineups GROUP_ID/TEAM_ABBREVIATION, silver_boxscores camelCase teamTricode/firstName/familyName, minutes 'MM:SS' text). Invented or wrong-case columns are the most common first-query failure — when unsure run DESCRIBE <table> instead of guessing. Named traps: silver_hist_player_seasons carries season (int end-year) + _season (label), no season_type column; silver_hist_shots records makes in shot_result ('Made'/'Missed') — no shot_made_flag exists — seasons in season_type_id int (2 regular, 4 playoffs); silver_hist_possessions keys teams by offense_team_id/defense_team_id, players as ids in off_player_1..5, count_as_possession text 'true'; silver_lineups multiplexes groupings in GROUP_SET — always filter it.\n\nHot table shapes — query directly instead of probing:\nsilver_hist_lineups (lowercase): season int end-year + season_type, group_set (required filter), group_id/group_name, team_abbreviation, gp, min, off_rating/def_rating/net_rating, efg_pct, ts_pct, pace, pie, ast_pct, reb_pct, fgm/fga/fg_pct family, per-stat _rank columns.\nsilver_boxscores (camelCase): GAME_ID, PLAYER_ID, teamTricode, firstName/familyName, minutes 'MM:SS' text, fieldGoalsMade/fieldGoalsAttempted/fieldGoalsPercentage, threePointers*, freeThrows*, reboundsOffensive/reboundsDefensive/reboundsTotal, assists, remaining counting stats.\nsilver_hist_shots (lowercase): game_id, season int, period, clock, person_id, player_name, action_type, sub_type, shot_result, shot_value, shot_distance, x_legacy/y_legacy, season_type_id (2 regular, 4 playoffs). Court geometry: paint = ABS(x_legacy)<=80 AND y_legacy<=140, rim = shot_distance<=4, midrange = shot_value=2 beyond 4 feet outside the paint rectangle, corner threes = ABS(x_legacy)>=220 AND y_legacy<=92.5; positions come from silver_boxscores.position per game ('G'/'F'/'C').\nsilver_hist_gamelogs (lowercase): season int + season_type, game_id, game_date, matchup, wl, min, fgm/fga/fg_pct, fg3m/fg3a/fg3_pct, ftm/fta/ft_pct, oreb/dreb/reb, ast, stl, blk, tov, pf, pts, plus_minus.\nsilver_hist_possessions (lowercase): game_id, period, offense_team_id/defense_team_id, points, start/end_seconds_remaining, count_as_possession text 'true', off_player_1..5 / def_player_1..5 ids, fg2m/fg2a, fg3m/fg3a, ftm/fta, oreb/dreb/tov.\n\nEvery ok result carries meta.basis and meta.profile. For contributor counts of an expression such as AVG, or distinct-value counts, add COUNT(metric) or COUNT(DISTINCT x) columns to the query.")
 async def sql_exec(sql: str) -> dict[str, Any]:
     query = (sql or "").strip()
@@ -326,7 +591,17 @@ async def sql_exec(sql: str) -> dict[str, Any]:
     introspected = _introspection_result(query)
     if introspected is not None:
         return introspected
-    out = await rerun_sql(query)
+    rewritten_query, like_casts = _rewrite_like_on_numeric(query)
+    rewritten_query, season_flips = _rewrite_season_comparisons(rewritten_query)
+    rewritten_query, mmss_casts = _rewrite_mmss_casts(rewritten_query)
+    execution_query = rewritten_query
+    out = await rerun_sql(execution_query)
+    if not out.get("ok") and rewritten_query != query:
+        execution_query = query
+        out = await rerun_sql(execution_query)
+        like_casts = []
+        season_flips = []
+        mmss_casts = []
     if not out.get("ok"):
         err = str(out.get("error", ""))
         hint = _refusal_hint(query, err)
@@ -352,12 +627,16 @@ async def sql_exec(sql: str) -> dict[str, Any]:
             f"sql_exec: query returned 0 rows, so no answer can be published; sql: {query[:500]}",
         )
     tables = out["tables"]
+    executed_sql = out.get("sql")
+    if not isinstance(executed_sql, str) or not executed_sql.strip():
+        executed_sql = execution_query
     meta: dict[str, Any] = {
         "source": SOURCE,
         "dataset": "warehouse",
         **warehouse_identity_meta(),
         "sql": query[:500],
         "tables": tables,
+        "scope": scope_evidence_meta(executed_sql),
         "row_cap": RERUN_ROW_CAP,
         "timeout_s": RERUN_TIMEOUT_S,
         "capped": out.get("capped", False),
@@ -366,6 +645,9 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "empty_observation": len(rows) == 0,
         "result_type": "agent_sql_result",
         "model_projection": False,
+        "like_cast_rewrites": like_casts,
+        "season_literal_rewrites": season_flips,
+        "mmss_cast_rewrites": mmss_casts,
         "method": (
             "agent-written read-only SQL executed under the shared kernel rails: "
             "SELECT/WITH only, one statement, writes blocked, tables limited to "
@@ -387,7 +669,16 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "sql": query,
         "meta": meta,
     }
-    if out.get("capped"):
+    if out.get("bytes_capped"):
+        total = out.get("total_rows", len(rows))
+        result["meta"]["truncation_note"] = (
+            f"Result truncated to {len(rows)} of {total} rows by the result-size budget — "
+            "wide rows cost the context window every turn they stay visible. Project only "
+            "the columns the answer needs instead of SELECT *, compute statistics "
+            "(COUNT, AVG, sums, shares) inside the SQL query so the warehouse aggregates "
+            "all rows, and page row-level artifact data with LIMIT ... OFFSET ... chunks."
+        )
+    elif out.get("capped"):
         total = out.get("total_rows", len(rows))
         result["meta"]["truncation_note"] = (
             f"Result truncated to {RERUN_ROW_CAP} of {total} rows — statistics computed "
@@ -406,4 +697,9 @@ async def sql_exec(sql: str) -> dict[str, Any]:
                 schema_tables[name] = columns[name]
             elif name.lower() in columns:
                 schema_tables[name] = columns[name.lower()]
-    return annotate_result(result, annotate_schema({"tables": schema_tables}))
+    annotated_schema = annotate_schema({"tables": schema_tables})
+    annotated = annotate_result(result, annotated_schema)
+    uniform = _certify_uniform_season(meta["scope"], annotated_schema, tables)
+    if uniform is not None:
+        annotated["meta"]["scope"]["uniform_season"] = uniform
+    return annotated

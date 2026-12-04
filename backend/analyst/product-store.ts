@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { sourceRecordSchema, type SourceRecord } from "./python-tools.js";
-import { submitAnswerSchema, type AnswerSubmission } from "./submit-tool.js";
+import { storedAnswerSubmissionSchema, type AnswerSubmission } from "./submit-tool.js";
 
 const MAX_TURN_CHARS = 64000;
 const MAX_HISTORY_TURNS = 24;
@@ -20,7 +20,7 @@ const artifactSchema = Type.Object({
     run_id: Type.String(),
     sources: Type.Array(sourceRecordSchema),
     source_refs: Type.Optional(Type.Array(Type.String())),
-    submission: Type.Optional(submitAnswerSchema)
+    submission: Type.Optional(storedAnswerSubmissionSchema)
 });
 export type Turn = Static<typeof turnSchema>;
 export type Identity = {
@@ -116,6 +116,37 @@ export class ProductStore {
                 return db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE owner=? AND thread=? AND branch_id=?`).get(owner, thread, branch)?.n ?? 0;
             };
             return { evidence_count: count("branch_evidence"), reused_count: count("branch_reuses") };
+        }
+        finally {
+            db.close();
+        }
+    }
+    crossThreadDigest(input: Identity, limit = 5): { thread: string; question: string; answer: string }[] {
+        const { owner, thread } = identity(input), db = this.connect();
+        try {
+            const threads = db.prepare("SELECT thread, MAX(rowid) AS latest FROM conversations WHERE owner=? AND thread!=? GROUP BY thread ORDER BY latest DESC LIMIT ?").all(owner, thread, limit * 4);
+            const digest: { thread: string; question: string; answer: string }[] = [];
+            for (const row of threads) {
+                if (digest.length >= limit)
+                    break;
+                const turns = db.prepare("SELECT turn FROM conversations WHERE owner=? AND thread=? ORDER BY sequence").all(owner, row.thread as string);
+                let question = "";
+                let answer = "";
+                for (const entry of turns) {
+                    try {
+                        const parsed = JSON.parse(entry.turn as string);
+                        if (parsed.role === "user" && !question)
+                            question = String(parsed.content ?? "").slice(0, 200);
+                        if (parsed.role === "assistant")
+                            answer = String(parsed.content ?? "").slice(0, 280);
+                    }
+                    catch {
+                    }
+                }
+                if (question && answer)
+                    digest.push({ thread: row.thread as string, question, answer });
+            }
+            return digest;
         }
         finally {
             db.close();
@@ -223,4 +254,21 @@ export class ProductStore {
             ...(submission ? { submission } : {})
         }), { flag: "wx" });
     }
+}
+
+export function formatCrossThreadDigest(entries: { thread: string; question: string; answer: string }[]): string | undefined {
+    if (entries.length === 0)
+        return undefined;
+    const lines: string[] = [];
+    let budget = 2400;
+    for (const entry of entries) {
+        const answer = entry.answer.replace(/\s+/g, " ").trim().slice(0, 240);
+        const question = entry.question.replace(/\s+/g, " ").trim().slice(0, 160);
+        const line = `- asked: "${question}" → answered: "${answer}${entry.answer.length > 240 ? "…" : ""}"`;
+        if (line.length + 1 > budget)
+            break;
+        lines.push(line);
+        budget -= line.length + 1;
+    }
+    return lines.length > 0 ? lines.join("\n") : undefined;
 }

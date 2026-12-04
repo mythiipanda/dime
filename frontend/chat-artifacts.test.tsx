@@ -96,7 +96,7 @@ test("a running live stream shows one plain-language phase line and no checkmark
   }
   assert.ok(!html.includes(CHECKMARK_PATH), html);
   assert.ok(html.includes("Checking the numbers"), html);
-  assert.ok(html.includes("shimmer-text"), html);
+  assert.ok(!html.includes("shimmer-text"), html);
   assert.ok(html.includes(ANSWER_TEXT), html);
 });
 
@@ -114,7 +114,7 @@ test("a finished stream settles without shimmer or live-only chrome", () => {
 test("the live stream view renders the streaming anatomy while busy", () => {
   const run = statusRun(false);
   const html = liveAnswer(run);
-  assert.ok(html.includes("shimmer-text"), html);
+  assert.ok(!html.includes("shimmer-text"), html);
   assert.ok(html.includes("Checking the numbers"), html);
   assert.ok(html.includes("stream-caret"), html);
   assert.ok(html.includes(ANSWER_TEXT), html);
@@ -217,8 +217,10 @@ test("streamed shot chart artifacts color zones by league delta and show makes",
   });
   assert.ok(html.includes("var(--green)"), html);
   assert.ok(html.includes("var(--orange)"), html);
-  assert.ok(html.includes("77/120 · 64"), html);
-  assert.ok(html.includes("vs league fg%"), html);
+  assert.ok(html.includes("77/120"), html);
+  assert.ok(html.includes("+5.2 pp"), html);
+  assert.ok(html.includes("-6.1 pp"), html);
+  assert.ok(html.includes("below / near / above league FG%"), html);
 });
 
 test("chart and shot artifacts with no data render nothing", () => {
@@ -236,7 +238,7 @@ test("chart and shot artifacts with no data render nothing", () => {
   );
 });
 
-test("streamed scatter artifacts render SVG circles, labels, and axes", () => {
+test("streamed scatter artifacts expose the chart frame and full point data", () => {
   const html = render({
     kind: "scatter",
     title: "Efficiency vs Volume",
@@ -251,9 +253,9 @@ test("streamed scatter artifacts render SVG circles, labels, and axes", () => {
       { label: "Role Player", x: 54.0, y: 15.0 },
     ],
   });
-  assert.ok(html.includes("<svg"), html.slice(0, 120));
-  assert.ok(html.includes('role="img"'), html);
-  assert.ok(html.includes("<circle"), html);
+  assert.ok(html.includes("recharts-responsive-container"), html.slice(0, 180));
+  assert.ok(html.includes("Highlighted"), html);
+  assert.ok(html.includes("View chart data"), html);
   assert.ok(html.includes("Nikola Jokic"), html);
   assert.ok(html.includes("Shai Gilgeous-Alexander"), html);
   assert.ok(html.includes("True Shooting %"), html);
@@ -505,8 +507,8 @@ test("two rows with different provenance render both seasons, dates and capabili
     assert.ok(html.includes("fixture-season-2"), html);
     assert.ok(html.includes("2000-01-01"), html);
     assert.ok(html.includes("2001-02-03"), html);
-    assert.ok(html.includes("fixture_capability"), html);
-    assert.ok(html.includes("fixture_capability_2"), html);
+    assert.ok(html.includes("fixture capability"), html);
+    assert.ok(html.includes("fixture capability 2"), html);
     assert.ok(html.includes("fixture-warehouse-2"), html);
     assert.ok(!/>Verified</.test(html), html);
   }
@@ -700,11 +702,11 @@ function interruptedRun(frames: [string, unknown][], transport: string | null): 
   return { id: 1, startedAt: 0, ...stream.snapshot() };
 }
 
-test("enum source ids render as text without links", () => {
+test("enum source ids render as human source names without links", () => {
   const run = runOf(answerFrames([row("A", idProvenance())], PARTIAL_CARRY));
   for (const html of [persistedAnswer(run), liveAnswer(run)]) {
-    assert.ok(html.includes("nba_api"), html);
-    assert.ok(html.includes("espn"), html);
+    assert.ok(html.includes("NBA statistics feed"), html);
+    assert.ok(html.includes("ESPN"), html);
     assert.ok(!html.includes('href="nba_api"'), html);
     assert.ok(!html.includes('href="espn"'), html);
     assert.match(html, /live/i);
@@ -716,7 +718,7 @@ test("a mixed warehouse id with enum ids stays mixed", () => {
   const run = runOf(answerFrames([row("A", mixedIdProvenance())], PARTIAL_CARRY));
   for (const html of [persistedAnswer(run), liveAnswer(run)]) {
     assert.match(html, /mixed/i);
-    assert.ok(html.includes("basketball_reference"), html);
+    assert.ok(html.includes("Basketball Reference"), html);
     assert.ok(!html.includes('href="basketball_reference"'), html);
     assert.ok(html.includes("fixture-warehouse"), html);
     assert.ok(!/partly undeclared/i.test(html), html);
@@ -741,7 +743,7 @@ test("a typed quota failure then an EOF keeps text artifacts carry and quota", (
   assert.ok(html.includes(ANSWER_TEXT), html);
   assert.match(html, /out of quota/i);
   assert.ok(!/reach Dime/.test(html), html);
-  assert.ok(html.includes("nba_api"), html);
+  assert.ok(html.includes("NBA statistics feed"), html);
   assert.ok(html.includes("fixture-gap"), html);
 });
 

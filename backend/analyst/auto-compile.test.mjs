@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtemp, rm, mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Type } from "typebox";
+import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
+import { createPiExecution } from "./dist/pi-execution.js";
+import { ObjectStore } from "./dist/object-store.js";
+
+function makeSourceRecord(ref, { rows = [], sql } = {}) {
+  const result = { rows };
+  return {
+    ref,
+    callId: "call-" + ref,
+    tool: "sql_exec",
+    args: sql ? { sql } : undefined,
+    response: {
+      content: [{ type: "text", text: JSON.stringify(result) }],
+      structuredContent: result,
+      isError: false,
+    },
+  };
+}
+
+async function fixtureRuntime(agentDir, code) {
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+  let calls = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model) {
+      calls++;
+      const isFirst = calls === 1;
+      const msg = {
+        role: "assistant",
+        api: model.api,
+        provider: model.provider,
+        model: model.id,
+        content: isFirst
+          ? [{ type: "toolCall", id: "call-1", name: "codemode", arguments: { code } }]
+          : [{ type: "text", text: "trailing" }],
+        stopReason: isFirst ? "toolUse" : "stop",
+        timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: msg.stopReason, message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+  return runtime;
+}
+
+function mockBridgeWith(record) {
+  return {
+    tools: [
+      {
+        name: "query_tool",
+        label: "Query Tool",
+        description: "Run query",
+        parameters: Type.Object({ q: Type.String() }),
+        async execute() {
+          return {
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ pts: 33.9, player: "Luka" }] }) }],
+            structuredContent: { ref: record.ref, tool: "query_tool", isError: false, result: { rows: [{ pts: 33.9, player: "Luka" }] } },
+          };
+        },
+      },
+    ],
+    results: new Map([[record.ref, record]]),
+    pid: 12345,
+    close: async () => {},
+  };
+}
+
+async function driveStream({ question, compile, record }) {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-autocompile-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const code = `
+    await tools.query_tool({ q: "points" });
+    await tools.submit_answer({
+      blocks: [
+        { text: "Luka led scoring with 33.9 PPG this season.", anchors: [{ ref: "${record.ref}", row: 0, columns: ["pts", "player"] }] }
+      ]
+    });
+    return { done: true };
+  `;
+  const runtime = await fixtureRuntime(agentDir, code);
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridgeWith(record),
+  });
+  const events = [];
+  try {
+    for await (const event of pi.stream({
+      q: question,
+      history: [],
+      model: "fixture:fixture",
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd, env: {} },
+      ...(compile ? { compile } : {}),
+    })) {
+      events.push(event);
+    }
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+  return events;
+}
+
+test("auto-compile mints a notebook when the ask wants one and the model never compiles", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pi-autocompile-store-"));
+  try {
+    const store = new ObjectStore(join(root, "objects.sqlite"));
+    const record = makeSourceRecord("src-nb", { rows: [{ pts: 33.9, player: "Luka" }], sql: "SELECT player, pts FROM silver_hist_player_seasons ORDER BY pts DESC" });
+    const events = await driveStream({
+      question: "Who leads scoring? Put together a notebook I can rerun and build on.",
+      compile: {
+        identity: { owner: "anon:user", thread: "thread-nb" },
+        objects: store,
+        readRunArtifacts: () => null,
+      },
+      record,
+    });
+    const answer = events.find((e) => e.type === "answer");
+    assert.ok(answer, "answer emitted");
+    const link = (answer.submission?.artifacts ?? []).find((a) => a && a.kind === "notebook_link");
+    assert.ok(link, "notebook_link artifact rides the accepted submission");
+    const notebook = store.get(link.object_id);
+    assert.equal(notebook.kind, "notebook");
+    const cells = notebook.payload.cells;
+    assert.ok(cells.some((c) => c.kind === "markdown" && c.source.includes("33.9")), "markdown carries the audited prose");
+    assert.ok(cells.some((c) => c.kind === "sql" && c.source.includes("silver_hist_player_seasons")), "sql cell reuses the ran query");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("auto-compile mints a report for write-up asks", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pi-autocompile-store-"));
+  try {
+    const store = new ObjectStore(join(root, "objects.sqlite"));
+    const record = makeSourceRecord("src-rp", { rows: [{ pts: 33.9, player: "Luka" }] });
+    const events = await driveStream({
+      question: "Who leads scoring? Turn it into a write-up I can share.",
+      compile: {
+        identity: { owner: "anon:user", thread: "thread-rp" },
+        objects: store,
+        readRunArtifacts: () => null,
+      },
+      record,
+    });
+    const answer = events.find((e) => e.type === "answer");
+    const link = (answer.submission?.artifacts ?? []).find((a) => a && a.kind === "report_link");
+    assert.ok(link, "report_link artifact rides the accepted submission");
+    const report = store.get(link.object_id);
+    assert.equal(report.kind, "report");
+    assert.ok(report.payload.sections.some((s) => s.kind === "text" && s.body.includes("33.9")));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("no auto-compile without compile context or without trigger words", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pi-autocompile-store-"));
+  try {
+    const store = new ObjectStore(join(root, "objects.sqlite"));
+    const record = makeSourceRecord("src-nc", { rows: [{ pts: 33.9, player: "Luka" }], sql: "SELECT 1" });
+    const noContext = await driveStream({
+      question: "Who leads scoring? Put together a notebook I can rerun.",
+      compile: undefined,
+      record,
+    });
+    const answerA = noContext.find((e) => e.type === "answer");
+    assert.ok(!(answerA.submission?.artifacts ?? []).some((a) => a && a.kind === "notebook_link"));
+
+    const noTrigger = await driveStream({
+      question: "Who leads scoring this season?",
+      compile: {
+        identity: { owner: "anon:user", thread: "thread-plain" },
+        objects: store,
+        readRunArtifacts: () => null,
+      },
+      record,
+    });
+    const answerB = noTrigger.find((e) => e.type === "answer");
+    assert.ok(!(answerB.submission?.artifacts ?? []).some((a) => a && a.kind === "notebook_link"));
+    assert.equal(store.list("user").length + store.list("anon:user").length, 0, "nothing minted without triggers");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

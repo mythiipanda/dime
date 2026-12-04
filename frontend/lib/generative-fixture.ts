@@ -1,4 +1,4 @@
-import type { DimeArtifact, PlayerCardArtifactPayload } from "./dime-stream";
+import type { CapSummaryArtifactPayload, DimeArtifact, PlayerCardArtifactPayload, TradeVerdictArtifactPayload } from "./dime-stream";
 
 export const playerCardFixture: PlayerCardArtifactPayload = {
   kind: "player_card", title: "Illustrative player snapshot", playerName: "Alex Example", team: "Fixture City",
@@ -14,6 +14,18 @@ export const playerCardFixture: PlayerCardArtifactPayload = {
   ],
 };
 
+export const tradeVerdictFixture: TradeVerdictArtifactPayload = { kind: "trade_verdict", title: "Illustrative trade verdict", legal: false, sourceRef: "design-verdict-fixture",
+  issues: ["NYK receives $24.1M more than allowed in this fictional construction"],
+  teams: [
+    { team: "DAL", playersOut: ["Alex Example"], playersIn: [], outgoing: 24600000, incoming: 0, payrollBefore: 192800000, payrollAfter: 168200000 },
+    { team: "NYK", playersOut: [], playersIn: ["Alex Example"], outgoing: 0, incoming: 24600000, payrollBefore: 156800000, payrollAfter: 181400000, matchingFailed: true },
+  ],
+  construction: { season: "2026-27", legs: [{ from: "DAL", to: "NYK", players: ["Alex Example"] }] } };
+
+export const capSummaryFixture: CapSummaryArtifactPayload = { kind: "cap_summary", title: "Illustrative cap scenario", team: "BOS", season: "2026-27", sourceRef: "design-capscenario-fixture",
+  payrollBefore: 168200000, payrollAfter: 174900000, delta: 6700000, capRoom: -12100000, roomApron1: 6400000,
+  construction: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", label: "Fixture signing", amount: 6700000 }] } };
+
 export const generativeFixtures: DimeArtifact[] = [
   playerCardFixture,
   { kind: "chart", title: "Illustrative scoring trend", unit: "points/game", xLabels: ["Oct", "Nov", "Dec", "Jan", "Feb"], series: [
@@ -28,16 +40,26 @@ export const generativeFixtures: DimeArtifact[] = [
     annotations: [{ index: 4, text: "Last fixture that clears a full max slot" }],
     labelValues: true,
     footnote: "Fictional values. 6 fixtures shown of 30." },
-  { kind: "table", title: "Illustrative shortlist", columns: [{ key: "player", label: "Player" }, { key: "points", label: "Points/game", numeric: true }, { key: "assists", label: "Assists/game", numeric: true }, { key: "impact", label: "Impact", numeric: true }], rows: [
-    ["Alex Example", 24.6, 7.2, ""], ["Blake Example", 23.5, 5.8, 1.4], ["Casey Example", 18.2, 8.1, 0],
+  { kind: "chart", title: "Illustrative percentile profile", subtitle: "Key wing metrics · fictional cohort", variant: "percentile", unit: "Percentile",
+    xLabels: ["Scoring", "Playmaking", "Efficiency", "Rebounding", "Defense"],
+    xLabel: "Percentile vs wings",
+    series: [{ name: "Alex Example", values: [86, 74, 62, null, 31], valueLabels: ["24.6 pts", "7.2 ast", "61.2% TS", null, "+0.8 impact"], tone: "accent" }],
+    marks: [{ value: 50, label: "Wing median" }],
+    footnote: "Fictional values. Rebounding is missing, not zero." },
+  { kind: "table", title: "Illustrative shortlist", columns: [{ key: "player", label: "Player" }, { key: "points", label: "Points/game", numeric: true }, { key: "assists", label: "Assists/game", numeric: true }, { key: "impact", label: "Impact", numeric: true }, { key: "form", label: "Recent form", sparkline: true }], rows: [
+    ["Alex Example", 24.6, 7.2, "", [22.1, 25.8, 24.0, 26.4, 24.6]], ["Blake Example", 23.5, 5.8, 1.4, [20.4, 21.8, 22.6, 24.1, 23.5]], ["Casey Example", 18.2, 8.1, 0, [19.8, 18.6, 17.9, 18.0, 18.2]],
   ] },
   { kind: "compare", title: "Illustrative head-to-head", aName: "Alex Example", bName: "Blake Example", rows: [
     { label: "Points/game", a: 24.6, b: 23.5 }, { label: "Assists/game", a: 7.2, b: 5.8 }, { label: "True shooting", a: 61.2, b: 58.4 },
   ] },
   { kind: "scatter", title: "Illustrative usage vs efficiency", xLabel: "Usage rate", yLabel: "True shooting", xMid: 25, yMid: 58, points: [
-    { label: "Alex Example", x: 31.2, y: 61.2, highlight: true }, { label: "Blake Example", x: 27.8, y: 58.4 },
-    { label: "Casey Example", x: 22.1, y: 55.9 }, { label: "Drew Example", x: 19.4, y: 60.1 },
-  ], footnote: "Fictional values. Above-right is high usage and high efficiency." },
+    { label: "Alex Example", x: 31.2, y: 61.2, highlight: true }, { label: "Blake Example", x: 27.8, y: 58.4, labelFew: true },
+    { label: "Casey Example", x: 22.1, y: 55.9, labelFew: true }, { label: "Drew Example", x: 19.4, y: 60.1, labelFew: true },
+    { label: "Emery Example", x: 29.4, y: 57.6 }, { label: "Finley Example", x: 26.2, y: 56.7 },
+    { label: "Gray Example", x: 24.8, y: 59.3 }, { label: "Harper Example", x: 23.6, y: 57.2 },
+    { label: "Indigo Example", x: 21.7, y: 61.5 }, { label: "Jules Example", x: 18.8, y: 56.4 },
+    { label: "Kai Example", x: 17.6, y: 58.8 }, { label: "Logan Example", x: 16.9, y: 54.7 },
+  ], footnote: "Fictional values. Above-right is high usage and high efficiency. n=12 qualified players." },
   { kind: "shot_chart", title: "Illustrative shot profile", zones: [
     { x: 0, y: 0, att: 120, makes: 79, pct: 65.8, label: "Rim", delta: 3.1 },
     { x: -160, y: 60, att: 44, makes: 18, pct: 40.9, label: "Left mid", delta: -1.2 },
@@ -71,11 +93,18 @@ export const generativeFixtures: DimeArtifact[] = [
       { heading: "Watchouts", body: "Midrange attempts are down but efficiency there lags both corners." },
     ],
     footnote: "Fictional memo. Section citations reference fixture rows only." },
+  tradeVerdictFixture,
+  capSummaryFixture,
   { kind: "report_link", title: "Illustrative compiled report", object_id: "fixture-report-object" },
+  { kind: "notebook_link", title: "Illustrative reproducible notebook", object_id: "fixture-notebook-object" },
 ];
 
 export const generativeEvents: [string, unknown][] = [
   ["status", { text: "Reading illustrative source rows" }],
+  ["tool_call", { event_id: "fx-t0", name: "warehouse_schema" }],
+  ["tool_result", { event_id: "fx-t0", name: "warehouse_schema", status: "ok", ms: 42 }],
+  ["tool_call", { event_id: "fx-t0py", name: "run_python" }],
+  ["tool_result", { event_id: "fx-t0py", name: "run_python", status: "ok", rows: 12, ms: 122 }],
   ["tool_call", { event_id: "fx-t1", name: "get_leaders", data: { stat: "pts" } }],
   ["tool_call", { event_id: "fx-t2", name: "sql_exec", data: { sql: "select …" } }],
   ["tool_result", { event_id: "fx-t1", name: "get_leaders", status: "ok", rows: 48, ms: 210 }],
@@ -102,7 +131,7 @@ const generativeTurn1Events: [string, unknown][] = [
   ["tool_result", { event_id: "fx-t2", name: "get_leaders", status: "ok", rows: 48, ms: 620 }],
   ["token", { ms: 90, text: "## Recovery fixture\n\n" }],
   ["token", { ms: 90, text: "One fixture source failed and was retried. Fictional players and values.\n" }],
-  ["custom_data", { artifacts: [generativeFixtures[0], generativeFixtures[3]] }],
+  ["custom_data", { artifacts: [generativeFixtures[0], generativeFixtures[4]] }],
   ["final_answer", { text: "## Recovery fixture\n\nOne fixture source failed and was retried. Fictional players and values.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
   ["graph_end", {}],
 ];
@@ -113,7 +142,7 @@ const generativeTurn2Events: [string, unknown][] = [
   ["tool_result", { event_id: "fx-t1", name: "sql_exec", status: "ok", rows: 12, ms: 88 }],
   ["token", { ms: 90, text: "## Comparison fixture\n\n" }],
   ["token", { ms: 90, text: "Fictional head-to-head values. No provider or warehouse call was made.\n" }],
-  ["custom_data", { artifacts: [generativeFixtures[4], generativeFixtures[3]] }],
+  ["custom_data", { artifacts: [generativeFixtures[5], generativeFixtures[4]] }],
   ["final_answer", { text: "## Comparison fixture\n\nFictional head-to-head values. No provider or warehouse call was made.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
   ["graph_end", {}],
 ];
@@ -137,17 +166,10 @@ const generativeTurn4Events: [string, unknown][] = [
   ["token", { ms: 90, text: "## Workbench handoff fixture\n\n" }],
   ["token", { ms: 90, text: "Fictional trade evaluation with an embedded construction. No provider or warehouse call was made.\n" }],
   ["custom_data", { artifacts: [
-    { kind: "trade_verdict", title: "Illustrative trade verdict", legal: false, sourceRef: "design-verdict-fixture",
-      issues: ["NYK receives $24.1M more than allowed in this fictional construction"],
-      teams: [
-        { team: "DAL", playersOut: ["Alex Example"], playersIn: [], outgoing: 24.6, incoming: 0, payrollAfter: 168.2 },
-        { team: "NYK", playersOut: [], playersIn: ["Alex Example"], outgoing: 0, incoming: 24.6, payrollAfter: 181.4, matchingFailed: true },
-      ],
-      construction: { season: "2026-27", legs: [{ from: "DAL", to: "NYK", players: ["Alex Example"] }] } },
-    { kind: "cap_summary", title: "Illustrative cap scenario", team: "BOS", season: "2026-27", sourceRef: "design-capscenario-fixture",
-      payrollBefore: 168.2, payrollAfter: 174.9, delta: 6.7, capRoom: -12.1, roomApron1: 6.4,
-      construction: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", label: "Fixture signing", amount: 6.7 }] } },
+    tradeVerdictFixture,
+    capSummaryFixture,
     { kind: "report_link", title: "Illustrative compiled report", object_id: "fixture-report-object" },
+  { kind: "notebook_link", title: "Illustrative reproducible notebook", object_id: "fixture-notebook-object" },
   ] }],
   ["final_answer", { text: "## Workbench handoff fixture\n\nFictional trade evaluation with an embedded construction. No provider or warehouse call was made.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
   ["graph_end", {}],

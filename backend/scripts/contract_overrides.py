@@ -1,3 +1,4 @@
+import datetime
 import sys
 from pathlib import Path
 
@@ -21,6 +22,20 @@ OVERRIDES = [
                   "60000000 / 4.32 = 13888888.89; HoopsHype's 15350000 matches "
                   "no standard structure"),
         "date": "2026-11-30",
+    },
+    {
+        "player": "Kam Jones",
+        "team": "CHI",
+        "season": "2026-27",
+        "kind": "exemption",
+        "upstream_value": 1_075_459,
+        "corrected_value": None,
+        "citation": "https://www.hoopsrumors.com/2026/02/contract-details-gardner-highsmith-houstan-jones-two-ways.html",
+        "proof": ("second-round rookie deal; cap sheet carries 2150917 while "
+                  "contracts carries exactly half (1075459) — same two-way/"
+                  "promotion structural divergence class as Myron Gardner; "
+                  "flagged uncertain pending reconciliation"),
+        "date": "2026-12-01",
     },
     {
         "player": "Myron Gardner",
@@ -47,7 +62,12 @@ def apply_overrides(con) -> dict:
         "player VARCHAR, team VARCHAR, season VARCHAR, kind VARCHAR, "
         "upstream_value BIGINT, corrected_value BIGINT, citation VARCHAR, "
         "proof VARCHAR, override_date VARCHAR, override_version INTEGER, "
-        "applied_status VARCHAR)")
+        "applied_status VARCHAR, _season VARCHAR, _source VARCHAR, "
+        "_fetched_at VARCHAR, _entity VARCHAR)")
+    present = {r[0] for r in con.execute(f'DESCRIBE "{TABLE}"').fetchall()}
+    for col in ("_season", "_source", "_fetched_at", "_entity"):
+        if col not in present:
+            con.execute(f'ALTER TABLE "{TABLE}" ADD COLUMN "{col}" VARCHAR')
     con.execute(f"DELETE FROM {TABLE}")
     results = []
     for row in OVERRIDES:
@@ -82,13 +102,19 @@ def apply_overrides(con) -> dict:
                 [row["player"], row["team"], row["season"]]).fetchone()[0]
             status = "documented" if current == row["upstream_value"] else "stale"
         con.execute(
-            f"INSERT INTO {TABLE} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO {TABLE} (player, team, season, kind, "
+            "upstream_value, corrected_value, citation, proof, "
+            "override_date, override_version, applied_status, _season, "
+            "_source, _fetched_at, _entity) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [row["player"], row["team"], row["season"], row["kind"],
              row["upstream_value"], row["corrected_value"], row["citation"],
-             row["proof"], row["date"], OVERRIDE_VERSION, status])
+             row["proof"], row["date"], OVERRIDE_VERSION, status,
+             row["season"], "manual-override",
+             datetime.datetime.now(datetime.timezone.utc).isoformat(),
+             f"player:{row['player']}"])
         results.append((row["player"], row["kind"], status))
     return {"rows": len(OVERRIDES), "results": results}
-    return {"rows": 0, "results": []}
 
 
 def main() -> int:

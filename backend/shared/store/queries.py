@@ -63,6 +63,29 @@ def _insert_frame(con, table: str, frame: pl.DataFrame, cols: list[str]) -> None
 _WRITE_MUTEX = threading.RLock()
 
 
+PLAYER_NAME_COLUMNS = ("PLAYER_NAME", "player_name", "PLAYER", "player")
+
+
+def with_player_key(frame: pl.DataFrame) -> pl.DataFrame:
+    if "PLAYER_KEY" in frame.columns:
+        return frame
+    for col in PLAYER_NAME_COLUMNS:
+        if col in frame.columns:
+            from shared.contracts import normalize_name
+            keys = [normalize_name(v) for v in frame[col].to_list()]
+            return frame.with_columns(
+                pl.Series("PLAYER_KEY", keys, dtype=pl.String))
+    return frame
+
+
+SHRINK_GUARD_MIN_EXISTING = 20
+SHRINK_GUARD_RATIO = 0.5
+
+
+class ReplaceShrinkRefusal(RuntimeError):
+    pass
+
+
 def _commit_frame_write(
     table: str,
     frame: pl.DataFrame,
@@ -73,11 +96,14 @@ def _commit_frame_write(
     delete_where: str | None,
     delete_params: list,
     _fault: str | None,
+    allow_replace_shrink: bool = False,
 ) -> int:
+    frame = with_player_key(frame)
     with _WRITE_MUTEX:
         return _commit_frame_write_inner(
             table, frame, season, source, entity, fetched_at,
             delete_where, delete_params, _fault,
+            allow_replace_shrink=allow_replace_shrink,
         )
 
 
@@ -91,11 +117,31 @@ def _commit_frame_write_inner(
     delete_where: str | None,
     delete_params: list,
     _fault: str | None,
+    allow_replace_shrink: bool = False,
 ) -> int:
     pkg = _pkg()
     con = pkg.connect(read_only=False)
     try:
         with pkg.write_guard():
+            if delete_where is not None and not allow_replace_shrink:
+                present = {r[0] for r in con.execute(
+                    "SELECT table_name FROM information_schema.tables").fetchall()}
+                if table in present:
+                    try:
+                        existing = con.execute(
+                            f"SELECT COUNT(*) FROM {table} WHERE {delete_where}",
+                            delete_params).fetchone()[0]
+                    except Exception:
+                        existing = 0
+                    if (existing >= SHRINK_GUARD_MIN_EXISTING
+                            and frame.height < SHRINK_GUARD_RATIO * existing):
+                        raise ReplaceShrinkRefusal(
+                            f"{table}: refusing replace of {existing} rows "
+                            f"with {frame.height} for [{delete_where} % "
+                            f"{delete_params}] — partial upstream fetches "
+                            "must never wipe a healthy slice; if this shrink "
+                            "is legitimate pass allow_replace_shrink=True "
+                            "explicitly")
             con.execute("BEGIN TRANSACTION")
             try:
                 cols = _ensure_table_columns(con, table, frame)
@@ -130,6 +176,7 @@ def save_frame(
     entity: str = "",
     replace_season: bool = True,
     _fault: str | None = None,
+    allow_replace_shrink: bool = False,
 ) -> int:
     frame = result.frame.with_columns(
         [
@@ -158,6 +205,7 @@ def save_frame(
         delete_where,
         delete_params,
         _fault,
+        allow_replace_shrink=allow_replace_shrink,
     )
 
 
@@ -170,6 +218,7 @@ def write_unit(
     delete_where: str,
     delete_params: list,
     _fault: str | None = None,
+    allow_replace_shrink: bool = False,
 ) -> int:
     if frame.height == 0:
         return 0
@@ -192,6 +241,7 @@ def write_unit(
         delete_where,
         delete_params,
         _fault,
+        allow_replace_shrink=allow_replace_shrink,
     )
 
 
@@ -234,7 +284,7 @@ def _read_df(sql: str, params: list, tries: int = 5) -> list[dict[str, object]]:
         try:
             con = pkg.read_connect()
             try:
-                return con.execute(sql, params).fetchdf().to_dict(orient="records")
+                return con.execute(sql, params).fetch_arrow_table().to_pylist()
             finally:
                 con.close()
         except Exception as exc:

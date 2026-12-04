@@ -140,7 +140,7 @@ class _BlockingTool:
 
     def invoke(self, args):
         self.calls.append(args)
-        self._release.wait(30)
+        self._release.wait(2)
         return {"tool": "get_recap", "ok": True, "rows": [dict(RECAP_ROW)]}
 
 

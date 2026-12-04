@@ -6,7 +6,7 @@ export type NodeName =
   | "presentation";
 
 
-export type ActivityKind =
+type ActivityKind =
   | "stage_summary"
   | "plan_update"
   | "node_update"
@@ -17,7 +17,7 @@ export type ActivityKind =
   | "evidence_update"
   | "verification_update";
 
-export interface ActivityRecord {
+interface ActivityRecord {
   eventId: string;
   sequence?: number;
   correlationId?: string;
@@ -62,7 +62,7 @@ interface EvidenceMeta {
   warnings?: string[];
 }
 
-export interface ToolResult {
+interface ToolResult {
   tool: string;
   ok?: boolean;
   rows?: unknown;
@@ -111,17 +111,15 @@ export interface AiMessage {
   };
 }
 
-export interface ChatMessage {
-  role: "human" | "ai";
-  text: string;
-  ai?: AiMessage;
-}
 
 export interface ModelOption {
   id: string;
   engine: string;
   default?: boolean;
   available?: boolean;
+  label?: string;
+  custom?: boolean;
+  probe_error?: string;
 }
 
 export interface ModelsResponse {
@@ -140,11 +138,8 @@ export interface StreamBatcher {
   size: () => number;
 }
 
-export const TERMINAL_STREAM_EVENTS = ["final_answer", "graph_end", "error"];
+const TERMINAL_STREAM_EVENTS = ["final_answer", "graph_end", "error"];
 
-export function isImmediateEvent(type: string): boolean {
-  return type === "token";
-}
 
 export function createStreamBatcher(
   onFlush: (events: BatchedStreamEvent[]) => void,
@@ -183,9 +178,6 @@ export function createStreamBatcher(
 export const BACKEND =
   process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
 
-export function emptyNode(): NodeState {
-  return { status: "running", thoughts: [], toolCalls: [], toolResults: [], tables: [] };
-}
 
 
 

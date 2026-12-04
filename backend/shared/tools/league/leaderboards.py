@@ -34,7 +34,7 @@ def get_rookie_leaders(stat: str = "ppg", min_value: float = 0,
         try:
             cur_rows = con.execute(
                 sql, [season, int(min_gp), float(min_value)]
-            ).fetchdf().to_dict("records")
+            ).fetch_arrow_table().to_pylist()
             hist_names = {r[0] for r in con.execute(
                 "SELECT DISTINCT player_name FROM "
                 "silver_hist_player_seasons").fetchall()}
@@ -147,7 +147,7 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
         try:
             raw = con.execute(
                 sql, [season, float(min_minutes), int(limit) * 2]
-            ).fetchdf().to_dict("records")
+            ).fetch_arrow_table().to_pylist()
             hist = False
             if not raw or playoffs:
                 raw = con.execute(
@@ -172,7 +172,7 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
                     LIMIT ?
                     """,
                     [season, float(min_minutes), 'playoffs' if playoffs else 'regular-season', int(limit) * 2],
-                ).fetchdf().to_dict("records")
+                ).fetch_arrow_table().to_pylist()
                 hist = bool(raw)
         finally:
             con.close()
@@ -238,7 +238,11 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
     season = str(pkg.resolve_season(season) or "").strip() or pkg.resolve_season(None)
     today = datetime.now(timezone.utc).date().isoformat()
-    con = pkg.store.connect(read_only=True)
+    try:
+        con = pkg.store.connect(read_only=False)
+    except Exception as exc:
+        return {"tool": "snapshot_leaderboard", "ok": False,
+                "error": f"warehouse not writable in this runtime: {exc}"}
     try:
         with pkg.store.write_guard():
             _ensure_leaderboard_snapshots(con)
@@ -267,7 +271,8 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
             )
             for player, team, pts, rank in leaders:
                 con.execute(
-                    "INSERT INTO leaderboard_snapshots VALUES (?,?,?,?,?,?)",
+                    "INSERT INTO leaderboard_snapshots (snapshot_date, "
+                    "player, team, pts, rank, season) VALUES (?,?,?,?,?,?)",
                     [today, player, team, pts, rank, season],
                 )
             captured = len(leaders)

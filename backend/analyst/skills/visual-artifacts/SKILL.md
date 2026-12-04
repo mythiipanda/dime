@@ -12,11 +12,11 @@ Dime empowers analysts to generate rich, interactive visual artifacts directly r
 |---|---|---|
 | **One Player at a Glance** | `player_card` | Select identity and up to six metrics from a single actual source row. The host supplies values and declared units; no invented statistics, team names or portraits. |
 | **One Team at a Glance** | `team_card` | Team name plus up to six headline metrics from one row; optional sections each resolve their own source row for roster, payroll vs cap/aprons, four factors, lineups, injuries or picks, with per-section provenance. |
-| **Two Continuous Variables** (e.g., TS% vs USG%, ORAPM vs DRAPM) | `scatter` | Quadrant divisions via `xMid` & `yMid`, point labels, `highlight` flag for focal players, CSV copy. |
+| **Two Continuous Variables** (e.g., TS% vs USG%, ORAPM vs DRAPM) | `scatter` | Quadrant divisions via `xMid` & `yMid`, readable point labels, `highlight`/`labelFew` flags for focal players, collision-aware density behavior, CSV copy. |
 | **Court Location & Shooting Profiles** | `shot_chart` | Court zones with attempt counts (`att`) and shooting percentages (`pct`). |
 | **Head-to-Head Showdowns** (2 players or 2 teams) | `compare` | Visual bars comparing normalized metrics between entity `a` and entity `b`. |
 | **Rankings, Rosters, Ledgers, Multi-Metric Lists** | `table` | Sortable columns with typed numeric formatting, source footnotes, CSV copy. |
-| **Time-Series, Trajectories, Multi-Game Trends** | `chart` | Line/bar series over ordered games, months, or seasons with `unit`, `xLabels`, and semantic `tone`. `variant:"bar"` renders a ranked leaderboard; `marks`, `annotations`, `labelValues`, `xLabel`/`yLabel`, `subtitle` cover threshold lines, callouts and axis labels. |
+| **Time-Series, Trajectories, Multi-Game Trends, Percentile Profiles** | `chart` | Line/bar series over ordered games, months, or seasons with `unit`, `xLabels`, and semantic `tone`. `variant:"bar"` renders a ranked leaderboard; `variant:"percentile"` renders one player's horizontal percentile ladder with exact raw values. `marks`, `annotations`, `labelValues`, `xLabel`/`yLabel`, `subtitle` cover threshold lines, callouts and axis labels. |
 | **Trade Legality Verdicts** (does-this-deal-work, matching math, apron consequences) | `trade_verdict` | Ref-only emission: `title` + the evaluation result's `ref`; the host resolves verdict, salary math, issues and TPE from the evaluator — never model-written. |
 | **Cap Scenario Positions** (can-they-afford, signing/trade cap impact, room-under-apron asks) | `cap_summary` | Ref-only emission: `title` + the scenario result's `ref`; the host resolves payroll movement, cap room, apron distances, roster counts and issues from the evaluator — never model-written. |
 | **Executive Briefings, GM/Owner Deliverables, Multi-Section Reports** | `memo` | Titled document with headed `sections`, per-section citation `anchors`, and markdown export. |
@@ -193,11 +193,20 @@ returned.
   points: [
     { label: "Nikola Jokic", x: 29.5, y: 66.8, highlight: true },
     { label: "Shai Gilgeous-Alexander", x: 32.1, y: 64.2, highlight: true },
-    { label: "League Average", x: 20.0, y: 57.5 }
+    { label: "Anthony Edwards", x: 27.9, y: 58.4, labelFew: true },
+    { label: "League Average", x: 20.0, y: 57.5, labelFew: true }
   ],
-  footnote: "Source: silver_hist_player_seasons. Highlight indicates All-NBA first team candidates."
+  footnote: "Source: silver_hist_player_seasons. Highlight indicates All-NBA first team candidates. n=42 qualified players."
 }
 ```
+
+Use `highlight` for the players or teams the take names. Use `labelFew` on the small
+set of comparison points a reader needs for orientation, usually 4 to 10 total
+labels, never every dense point. The renderer labels every point only in sparse
+scatter plots, then labels highlighted/labelFew/extreme points as space allows
+and states when labels are withheld; hover and the chart-data table carry the
+full set. Do not thin the underlying points just to make labels fit unless the
+question itself calls for a filtered cohort.
 
 ### `compare`
 ```typescript
@@ -233,6 +242,15 @@ returned.
   ],
   footnote: "Source: silver_rapm. n=5 leaders shown of 12 qualified."
 }
+```
+
+A column declared with `sparkline: true` carries per-row trend arrays — 2 to 64
+finite numbers in chronological order — rendered as an inline 64x16 sparkline with
+the latest value beside it. Use it for rolling form or trend columns (last-N game
+results, week-over-week ratings) alongside the scalar columns. The array goes in
+the row cell position of that column; scalar cells keep their normal types.
+```typescript
+{ key: "form", label: "Recent form", sparkline: true }
 ```
 
 ### `chart`
@@ -282,17 +300,46 @@ For a leaderboard bar chart, pass one series and pre-sorted `xLabels`:
 }
 ```
 
+For a player's percentile profile, use `variant: "percentile"` with exactly one
+series. `xLabels` name the metrics, `values` are percentile ranks from 0 to 100,
+and aligned `valueLabels` carry the exact raw metric beside each bar. Use a
+short unit-bearing label such as `"24.6 pts"` or `"61.2% TS"`; use `null` in
+both arrays when a metric is unavailable. Missing observations stay open as
+gaps and are never interpolated or treated as zero. Include a league-average
+or median reference in `marks` when the cohort supports it.
+
+```typescript
+{
+  kind: "chart",
+  title: "Wagner's scoring profile is creation-first",
+  subtitle: "Percentile vs starting wings · 2025-26",
+  variant: "percentile",
+  unit: "Percentile",
+  xLabels: ["Scoring", "Playmaking", "Efficiency", "Rebounding", "Defense"],
+  xLabel: "Percentile vs starting wings",
+  series: [{
+    name: "Franz Wagner",
+    values: [86, 74, 62, null, 31],
+    valueLabels: ["24.6 pts", "7.2 ast", "61.2% TS", null, "+0.8 impact"],
+    tone: "accent"
+  }],
+  marks: [{ value: 50, label: "Starting wing median" }],
+  footnote: "Source: silver_hist_player_seasons · n=68 qualified wings · rebounding unavailable"
+}
+```
+
 ### `shot_chart`
 Call `get_shot_chart` (player or team, season, playoffs, opponent) to fill `zones`
-from `silver_shots`; pass its `x`/`y`/`att`/`pct` through and forward `makes`
-and `delta` (its `delta_pp`) when present. `makes` renders a `makes/att`
-caption; `delta` colors each region vs the league average.
+from `silver_shots`; pass its `x`/`y`/`att`/`pct` through and forward `makes`,
+`zone`, `league_pct` and `delta_pp` when present. `delta_pp` is normalized to
+`delta` at the submit boundary; the chart colors each region versus the league
+average and exposes exact makes, FG%, league FG% and point deltas in its data table.
 ```typescript
 {
   kind: "shot_chart",
   title: "Shai Gilgeous-Alexander Shot Diet vs League (2025-26)",
   zones: [
-    { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta: 8.1, label: "rim-C" },
+    { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta_pp: 8.1, league_pct: 60.3, zone: "rim", label: "rim-C" },
     { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: 3.4, label: "long_mid-L" },
     { x: 22, y: 5, att: 40, makes: 16, pct: 39.5, delta: -1.2, label: "corner_3-R" },
     { x: 0, y: 25, att: 210, makes: 79, pct: 37.8, delta: 1.6, label: "atb_3-C" }
@@ -447,7 +494,12 @@ twitter-analyst-grade visuals do; apply them to every visual artifact.
   PPP-vs-volume or efficiency-vs-usage takes.
 - **Density discipline**: leader charts show ~8-15 rows, not 60. Aggregate or
   filter to the sample the take needs, and state the qualifying threshold in
-  `footnote` (the field exists; use it).
+  `footnote` (the field exists; use it). In scatter plots, keep every relevant
+  point but label only the focal and orienting points; dense clouds are honest
+  when the renderer says some labels are withheld.
+- **Missingness stays visible**: use `null` for absent observations. A gap or
+  dashed missing marker tells the truth; zero, interpolation and silent omission
+  all invent data.
 - **Identity anchors**: highlight the specific entity the take is about in a
   different visual weight — a labeled outlier, a highlighted bar — so the
   reader can find the subject instantly.

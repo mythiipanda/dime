@@ -9,17 +9,20 @@ import polars as pl
 
 from shared import store
 from shared.sources.base import FetchMeta, FetchResult
+from shared.sources.cba_article_vii import cba_cap_lines, cba_exception_amounts
 from shared.sources.salaries import get_contracts
 
 FA_SEASON = "2026-27"
 CAP_SEASON = "2027-28"
 FA_YEAR = 2027
 
-CAP_2026_27 = {"cap": 164_961_000, "tax": 200_428_000,
-               "apron1": 209_015_000, "apron2": 221_686_000}
+CAP_2026_27 = cba_cap_lines(FA_SEASON)
 CAP_GROWTH = 1.10
-EXCEPTIONS_2026_27 = {"ntmle": 15_044_000, "tmle": 6_064_000,
-                      "room": 9_366_000, "bae": 5_477_000}
+_EXCEPTIONS = cba_exception_amounts(FA_SEASON)
+EXCEPTIONS_2026_27 = {
+    "ntmle": _EXCEPTIONS["ntmle"], "tmle": _EXCEPTIONS["tmle"],
+    "room": _EXCEPTIONS["room_exception"], "bae": _EXCEPTIONS["bae"],
+}
 ROOKIE_MINIMUM_2026_27 = 1_357_763
 MIN_SALARY = round(ROOKIE_MINIMUM_2026_27 * CAP_GROWTH)
 ROSTER_SPOTS = 12
@@ -78,8 +81,9 @@ def _contract_flags() -> dict[str, dict]:
                     " FROM silver_contracts WHERE _season = ?",
                     [FA_SEASON]).fetchall():
                 flags[str(name).lower()] = {"qo": bool(qo), "tw": bool(tw)}
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"WARNING: contract flags lookup failed ({type(exc).__name__}: "
+              f"{str(exc)[:120]}) — QO/two-way flags empty this run", flush=True)
     return flags
 
 

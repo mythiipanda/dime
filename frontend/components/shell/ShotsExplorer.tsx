@@ -1,58 +1,133 @@
 "use client";
 
-import { useState } from "react";
-import { getDatasetJson, resolveFirstPlayerId } from "../../lib/api";
+import { useEffect, useRef, useState } from "react";
+import ArtifactShotChart from "../dime/ArtifactShotChart";
+import { BACKEND } from "../../lib/chat";
+import type { ShotZone } from "../../lib/dime-data";
 import { Button } from "../ds/Button";
+import { SegmentedControl } from "../ds/SegmentedControl";
+import { TextField } from "../ds/TextField";
 
-type Dataset = { rows: Record<string, unknown>[]; source: string; error: string | null };
-const empty: Dataset = { rows: [], source: "", error: null };
-const cell = (value: unknown) => value == null ? "—" : String(value);
+type ChartResponse = {
+  ok?: boolean;
+  error?: string;
+  note?: string;
+  season?: string;
+  playoffs?: boolean;
+  opponent?: string | null;
+  scope?: { player?: string; team?: string };
+  zones?: Array<ShotZone & { delta_pp?: number | null }>;
+  meta?: { source?: string; season?: string; shots_scanned?: number; data_note?: string };
+};
 
-export function ShotsExplorer({ season, initialPlayer = "" }: { season: string; initialPlayer?: string }) {
-  const [player, setPlayer] = useState(initialPlayer);
-  const [loadedSeason, setLoadedSeason] = useState("");
-  const [shots, setShots] = useState<Dataset>(empty);
-  const [zones, setZones] = useState<Dataset>(empty);
+const empty: ChartResponse = { zones: [] };
+
+export function ShotsExplorer({ season, seasons = [], initialPlayer = "" }: { season: string; seasons?: string[]; initialPlayer?: string }) {
+  const [scope, setScope] = useState<"player" | "team">("player");
+  const [subject, setSubject] = useState(initialPlayer);
+  const [selectedSeason, setSelectedSeason] = useState(season);
+  const [gameType, setGameType] = useState<"regular" | "playoffs">("regular");
+  const [opponent, setOpponent] = useState("");
+  const [result, setResult] = useState<ChartResponse>(empty);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const requestSeq = useRef(0);
+
+  useEffect(() => {
+    setSelectedSeason(season);
+  }, [season]);
+
   const load = async () => {
-    setBusy(true); setError(""); setShots(empty); setZones(empty); setLoadedSeason("");
+    const seq = ++requestSeq.current;
+    setBusy(true);
+    setError("");
+    setResult(empty);
     try {
-      const id = /^\d+$/.test(player.trim()) ? player.trim() : await resolveFirstPlayerId(player.trim());
-      if (!id) throw new Error("Player not found in the warehouse.");
-      const results = await Promise.allSettled([getDatasetJson("shots", { player_id: String(id), season }), getDatasetJson("zone_splits", { player_id: String(id), season })]);
-      const unpack = (result: PromiseSettledResult<Awaited<ReturnType<typeof getDatasetJson>>>): Dataset => {
-        if (result.status === "rejected") return { ...empty, error: "Could not load this dataset." };
-        const value = result.value;
-        if (!value.ok) return { ...empty, error: String(value.error || "Dataset unavailable.") };
-        const meta = value.meta as Record<string, unknown> | undefined;
-        return { rows: Array.isArray(value.data) ? value.data as Record<string, unknown>[] : [], source: String(meta?.table || meta?.source || "Source unavailable"), error: null };
-      };
-      setShots(unpack(results[0])); setZones(unpack(results[1])); setLoadedSeason(season);
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not load shots."); }
-    finally { setBusy(false); }
+      const query = new URLSearchParams({ season: selectedSeason });
+      if (scope === "player") query.set("player", subject.trim());
+      else query.set("team", subject.trim());
+      if (gameType === "playoffs") query.set("playoffs", "true");
+      if (opponent.trim()) query.set("opponent", opponent.trim());
+      const response = await fetch(`${BACKEND}/api/shots/chart?${query.toString()}`);
+      const payload = await response.json() as ChartResponse;
+      if (!response.ok || payload.ok === false) throw new Error(String(payload.error || `Shot chart unavailable (HTTP ${response.status}).`));
+      if (seq !== requestSeq.current) return;
+      setResult({
+        ...payload,
+        zones: (payload.zones || []).map((zone) => ({ ...zone, delta: zone.delta ?? zone.delta_pp ?? undefined })),
+      });
+    } catch (failure) {
+      const message = failure instanceof TypeError ? "Could not reach the analyst backend. Check that it is running, then retry." : failure instanceof Error ? failure.message : "Could not load the shot chart.";
+      if (seq === requestSeq.current) setError(message);
+    } finally {
+      if (seq === requestSeq.current) setBusy(false);
+    }
   };
-  const plotted = shots.rows.filter(row => typeof row.LOC_X === "number" && typeof row.LOC_Y === "number");
-  return <section className="mt-7 border-t border-line pt-5" aria-label="Shots and zone splits">
-    <h3 className="text-[14px] font-medium">Shots & zone splits</h3>
-    <p className="mt-2 text-[12px] text-ink-3">Player-level shots and zone shares, using the existing warehouse-first datasets. All attempt counts are included.</p>
-    <form onSubmit={event => { event.preventDefault(); void load(); }} className="my-4 flex flex-wrap items-center gap-2">
-      <input aria-label="Player name or id" placeholder="Player name or id" value={player} onChange={event => setPlayer(event.target.value)} className="min-w-0 rounded-lg border border-line bg-field px-3 py-2 text-[12px]" />
-      <input aria-label="Shots season" value={season} readOnly title="Select a season above in the table detail" className="w-24 rounded-lg border border-line bg-field px-3 py-2 text-[12px]" />
-      <Button type="submit" size="sm" disabled={busy || !player.trim() || !season}>{busy ? "Loading…" : "Load shots"}</Button>
-    </form>
-    {error && <p role="alert" className="text-[12px] text-red">{error}</p>}
-    {loadedSeason && <div className="space-y-4">
-      {shots.error ? <p role="status" className="text-[12px] text-ink-3">Shot chart: {shots.error}</p> : <>
-        <p className="text-[12px] text-ink-2">{shots.rows.length} shots · filled marks made, outlines missed{plotted.length !== shots.rows.length ? ` · ${shots.rows.length - plotted.length} without coordinates` : ""}</p>
-        {plotted.length > 0 && <svg role="img" aria-label="Player shot chart" viewBox="-250 -425 500 475" className="max-h-80 w-full rounded-lg border border-line bg-inset"><g fill="none" stroke="var(--line-strong)" strokeWidth="2"><rect x="-249" y="-424" width="498" height="473" /><circle cx="0" cy="0" r="7.5" /><rect x="-80" y="-137.5" width="160" height="190" /><path d="M-220,47 L-220,-92 A237.5,237.5 0 0 1 220,-92 L220,47" /></g>{plotted.map((row, index) => <circle key={index} cx={Number(row.LOC_X)} cy={-Number(row.LOC_Y)} r="3" stroke="var(--ink-2)" fill={String(row.SHOT_MADE_FLAG) === "1" || String(row.EVENT_TYPE).toLowerCase().startsWith("made") ? "var(--ink)" : "none"}><title>{cell(row.ACTION_TYPE)} · {cell(row.EVENT_TYPE)}</title></circle>)}</svg>}
-        <p className="font-mono text-[10px] text-ink-3">Source: {shots.source} · {loadedSeason}</p>
-      </>}
-      {zones.error ? <p role="status" className="text-[12px] text-ink-3">Zone splits: {zones.error}</p> : <>
-        <h4 className="text-[12px] font-medium">Zone splits</h4>
-        {!zones.rows.length ? <p className="text-[12px] text-ink-3">No zone rows returned.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-[12px]"><thead className="border-b border-line text-ink-3"><tr>{["Zone", "FGM", "FGA", "FG%", "Share"].map(label => <th key={label} className="py-2 pr-4 font-normal">{label}</th>)}</tr></thead><tbody>{zones.rows.map((row, index) => <tr key={index} className="border-b border-line"><td className="py-2 pr-4">{cell(row.zone ?? row.ZONE)}</td><td>{cell(row.FGM ?? row.fgm)}</td><td>{cell(row.FGA ?? row.fga)}</td><td>{typeof row.FG_PCT === "number" ? `${(row.FG_PCT * 100).toFixed(1)}%` : "—"}</td><td>{typeof (row.share ?? row.SHARE) === "number" ? `${(Number(row.share ?? row.SHARE) * 100).toFixed(1)}%` : "—"}</td></tr>)}</tbody></table></div>}
-        <p className="font-mono text-[10px] text-ink-3">Source: {zones.source} · {loadedSeason}</p>
-      </>}
-    </div>}
-  </section>;
+
+  const zones = result.zones || [];
+  const subjectName = result.scope?.player || result.scope?.team || subject.trim() || "selected subject";
+  const resultSeason = result.season || result.meta?.season || selectedSeason;
+  const resultOpponent = result.opponent || "";
+  const dataNote = result.meta?.data_note || "";
+  return (
+    <section className="mt-7 pt-5" aria-label="Spatial shot analytics">
+      <h3 className="text-body font-bold">Spatial shot analytics</h3>
+      <p className="mt-2 text-meta text-ink-3">
+        Warehouse-backed zone accuracy, attempts and same-season league deltas for one player or team.
+      </p>
+      <form onSubmit={(event) => { event.preventDefault(); void load(); }} className="my-4 flex flex-wrap items-end gap-2">
+        <SegmentedControl
+          options={["player", "team"] as const}
+          value={scope}
+          onChange={setScope}
+          label="Shot chart scope"
+          labels={{ player: "Player", team: "Team" }}
+        />
+        <label className="flex min-w-[190px] flex-1 flex-col gap-1">
+          <span className="ds-field-label">{scope === "player" ? "Player" : "Team"}</span>
+          <TextField
+            aria-label={scope === "player" ? "Player name" : "Team name"}
+            placeholder={scope === "player" ? "Shai Gilgeous-Alexander" : "Thunder or OKC"}
+            value={subject}
+            onChange={(event) => setSubject(event.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="ds-field-label">Season</span>
+          {seasons.length ? (
+            <select aria-label="Shot chart season" value={selectedSeason} onChange={(event) => setSelectedSeason(event.target.value)} className="ds-field">
+              {seasons.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          ) : (
+            <TextField aria-label="Shot chart season" value={selectedSeason} onChange={(event) => setSelectedSeason(event.target.value)} className="w-24" />
+          )}
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="ds-field-label">Game type</span>
+          <select aria-label="Shot chart game type" value={gameType} onChange={(event) => setGameType(event.target.value as "regular" | "playoffs")} className="ds-field">
+            <option value="regular">Regular season</option>
+            <option value="playoffs">Playoffs</option>
+          </select>
+        </label>
+        <label className="flex min-w-[130px] flex-col gap-1">
+          <span className="ds-field-label">Opponent</span>
+          <TextField aria-label="Opponent filter" placeholder="Optional" value={opponent} onChange={(event) => setOpponent(event.target.value)} />
+        </label>
+        <Button type="submit" size="sm" disabled={busy || !subject.trim() || !selectedSeason}>{busy ? "Loading…" : "Load chart"}</Button>
+      </form>
+      {error && <p role="alert" className="text-meta text-red">{error}</p>}
+      {zones.length > 0 && (
+        <div className="rounded-xl border border-line bg-surface">
+          <div className="px-4 py-3">
+            <h4 className="text-ui font-bold text-ink">{subjectName}</h4>
+            <p className="mt-0.5 text-meta text-ink-3">
+              {resultSeason} · {result.playoffs ? "playoffs" : "regular season"}{resultOpponent ? ` · vs ${resultOpponent}` : ""} · {zones.reduce((sum, zone) => sum + zone.att, 0)} attempts
+            </p>
+          </div>
+          <ArtifactShotChart zones={zones} footnote={`Source: ${result.meta?.source || "warehouse silver_shots"}. League baseline uses the same season, game type and region.${dataNote ? ` ${dataNote}` : ""}`} />
+        </div>
+      )}
+      {!busy && !error && result.ok && zones.length === 0 && <p className="text-meta text-ink-3">{result.note || "No shots matched these filters."}</p>}
+    </section>
+  );
 }

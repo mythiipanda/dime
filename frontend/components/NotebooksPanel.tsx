@@ -1,140 +1,513 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, Download, FilePlus2, MessageCircleQuestion, Play, Plus, Trash2 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { postChatStream, rerunSql } from "../lib/api";
-import { addCell, askCellPrompt, cellArtifact, cellLabel, deleteNotebook, duplicateNotebook, getNotebook, listNotebooks, moveCell, newNotebook, notebookArtifact, notebookMarkdown, notebooksArePersistent, removeCell, saveNotebook, sqlCellChart, updateCell, MAX_STORED_ROWS, type Notebook, type NotebookCell } from "../lib/notebooks";
-import type { DimeArtifact } from "../lib/dime-stream";
-import ArtifactChart from "./dime/ArtifactChart";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CopyPlus, Download, Pin, Play, Plus, RefreshCw, Share2, Square, Trash2 } from "lucide-react";
+import { getWarehouseCatalog , postChatStream, rerunSql, SqlExecutionError, type WarehouseCatalogTable } from "@/lib/api";
+import { addCell, askCellPrompt, cellArtifact, cellLabel, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookErrorKind } from "@/lib/notebooks";
+import { createStoredNotebook, deleteStoredNotebook, forkStoredNotebook, listStoredNotebooks, loadStoredNotebook, rotateStoredNotebookShare, saveStoredNotebook, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
+import type { DimeArtifact } from "@/lib/dime-stream";
 import ArtifactTable from "./dime/ArtifactTable";
-import PinButton from "./dime/PinButton";
+import ArtifactChart from "./dime/ArtifactChart";
+import { AnswerMarkdown } from "./ds/AnswerMarkdown";
 import { Button } from "./ds/Button";
-import { Panel, PageHeader } from "./ds/Panel";
-import { StatusPill } from "./ds/StatusPill";
-import { TextField } from "./ds/TextField";
 
-const day = (iso?: string) => iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "never";
+const PAGE_SIZE = 25;
+const ACTIVE_KEY = "dime_active_notebook";
 
-function CellView({ notebook, cell, index, onCommit, onBusy }: {
-  notebook: Notebook;
-  cell: NotebookCell;
-  index: number;
-  onCommit: (next: Notebook) => void;
-  onBusy: (label: string | null) => void;
-}) {
-  const [draft, setDraft] = useState(cell.source);
-  const [running, setRunning] = useState(false);
-  useEffect(() => { setDraft(cell.source); }, [cell.id, cell.source]);
-  const patch = (value: Partial<Omit<NotebookCell, "id" | "kind">>) => onCommit(updateCell(notebook, cell.id, value));
-  const chart = cell.kind === "sql" && cell.result ? sqlCellChart(cell.result) : null;
-  const artifact = cellArtifact(notebook, cell, index);
+type Completion = { value: string; detail: string; kind: "table" | "column" };
 
-  async function runSql() {
-    setRunning(true); onBusy(cellLabel(index, cell.kind));
-    try {
-      const out = await rerunSql(draft.trim());
-      const rows = out.rows.map(row => out.columns.map(col => (row[col] === undefined ? null : row[col]) as string | number | null)).slice(0, MAX_STORED_ROWS);
-      patch({ source: draft.trim(), result: { columns: out.columns, rows, ms: out.ms, capped: out.capped || out.rows.length > MAX_STORED_ROWS }, error: undefined, ran_at: new Date().toISOString() });
-    } catch (e) {
-      patch({ source: draft.trim(), error: e instanceof Error ? e.message : "Query failed.", ran_at: new Date().toISOString() });
-    } finally { setRunning(false); onBusy(null); }
-  }
-
-  function runAsk() {
-    setRunning(true); onBusy(cellLabel(index, cell.kind));
-    const prompt = askCellPrompt(notebook, { ...cell, source: draft.trim() });
-    let answer = "";
-    const ctrl = new AbortController();
-    postChatStream(prompt, null, {
-      onEvent: (type, data) => { if (type === "final_answer") answer = (data as { text?: string })?.text ?? answer; },
-      onDone: () => { patch({ source: draft.trim(), result: { answer }, error: answer ? undefined : "No answer returned.", ran_at: new Date().toISOString() }); setRunning(false); onBusy(null); },
-      onError: (message) => { patch({ source: draft.trim(), error: message, ran_at: new Date().toISOString() }); setRunning(false); onBusy(null); },
-    }, ctrl.signal, null);
-  }
-
-  return <article className="border-b border-line py-5" aria-label={cellLabel(index, cell.kind)}>
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2"><span className="text-xs font-medium text-ink-2">{cellLabel(index, cell.kind)}</span>{cell.ran_at && <span className="text-[11px] text-ink-3">ran {day(cell.ran_at)}</span>}</div>
-      <div className="flex items-center gap-1">
-        {artifact && <PinButton artifact={artifact} />}
-        <Button size="icon" variant="quiet" aria-label={`Move ${cellLabel(index, cell.kind)} up`} disabled={index === 0} onClick={() => onCommit(moveCell(notebook, index, index - 1))}><ArrowUp size={13} /></Button>
-        <Button size="icon" variant="quiet" aria-label={`Move ${cellLabel(index, cell.kind)} down`} disabled={index === notebook.cells.length - 1} onClick={() => onCommit(moveCell(notebook, index, index + 1))}><ArrowDown size={13} /></Button>
-        <Button size="icon" variant="quiet" aria-label={`Delete ${cellLabel(index, cell.kind)}`} onClick={() => onCommit(removeCell(notebook, cell.id))}><Trash2 size={13} /></Button>
-      </div>
-    </div>
-    <textarea aria-label={cell.kind === "sql" ? "SQL query" : "Question for Dime"} value={draft} rows={Math.min(10, Math.max(3, draft.split("\n").length))} onChange={event => setDraft(event.target.value)} onBlur={() => { if (draft !== cell.source) patch({ source: draft }); }} placeholder={cell.kind === "sql" ? "SELECT … FROM silver_…" : "Ask a question; earlier cells are included as context."} className={`w-full resize-y rounded-md border border-line bg-inset px-3 py-2 text-[13px] leading-relaxed text-ink placeholder:text-ink-3 focus:outline-none focus-visible:outline-2 focus-visible:outline-accent ${cell.kind === "sql" ? "font-mono" : ""}`} />
-    <div className="mt-2 flex items-center gap-2">
-      <Button size="sm" variant="primary" loading={running} disabled={!draft.trim()} onClick={() => void (cell.kind === "sql" ? runSql() : runAsk())}><Play size={13} />{cell.kind === "sql" ? "Run SQL" : "Ask Dime"}</Button>
-      {cell.error && <p role="alert" className="text-xs text-red">{cell.error}</p>}
-    </div>
-    {cell.kind === "sql" && cell.result?.columns && <div className="mt-3">
-      <ArtifactTable title={`${cellLabel(index, "sql")} results`} columns={cell.result.columns.map(name => ({ key: name, label: name, numeric: cell.result?.rows?.some(row => typeof row[(cell.result?.columns ?? []).indexOf(name)] === "number") }))} rows={cell.result.rows ?? []} />
-      {chart && <div className="mt-2 rounded-md border border-line"><ArtifactChart title={`${cellLabel(index, "sql")} chart`} series={chart.series} xLabels={chart.xLabels} footnote="Quick chart from the first numeric columns." /></div>}
-      <p className="mt-2 text-[11px] text-ink-3">Source: warehouse sql · {(cell.result.rows ?? []).length} rows · {cell.result.ms ?? "?"}ms{cell.result.capped ? " · row cap applied" : ""} · as of {day(cell.ran_at)}</p>
-    </div>}
-    {cell.kind === "ask" && cell.result?.answer && <div className="mt-3">
-      <div className="rounded-md border border-line px-4 py-3 text-[13px] leading-[1.8]"><ReactMarkdown remarkPlugins={[remarkGfm]}>{cell.result.answer}</ReactMarkdown></div>
-      <p className="mt-2 text-[11px] text-ink-3">Source: Dime answer · earlier cells included as context · as of {day(cell.ran_at)}</p>
-    </div>}
-  </article>;
+function primitive(value: unknown): string | number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string" || typeof value === "number") return value;
+  if (typeof value === "boolean" || typeof value === "bigint") return String(value);
+  return JSON.stringify(value);
 }
 
-export function NotebooksPanel({ notebookId, onOpen }: { notebookId: string | null; onOpen: (id: string | null) => void }) {
+function completionToken(value: string, caret: number): { token: string; start: number } {
+  const before = value.slice(0, caret);
+  const match = before.match(/[A-Za-z_][A-Za-z0-9_]*$/);
+  return { token: match?.[0] ?? "", start: match ? caret - match[0].length : caret };
+}
+
+function sqlCompletions(value: string, caret: number, schema: WarehouseCatalogTable[]): Completion[] {
+  const { token, start } = completionToken(value, caret);
+  const before = value.slice(0, start);
+  const lower = token.toLowerCase();
+  const tableMatch = before.match(/\b(silver_[a-z0-9_]*|gold_[a-z0-9_]*)\.$/i);
+  if (tableMatch) {
+    const table = schema.find(item => item.name.toLowerCase() === tableMatch[1].toLowerCase());
+    return (table?.columns ?? []).filter(column => column.name.toLowerCase().startsWith(lower)).slice(0, 8).map(column => ({ value: column.name, detail: column.type ?? table?.name ?? "column", kind: "column" }));
+  }
+  if (!lower || lower.length < 2) return [];
+  const wantsTable = /\b(from|join)\s*$/i.test(before);
+  const tables = schema.filter(table => table.name.toLowerCase().includes(lower) && table.name.toLowerCase() !== lower).slice(0, wantsTable ? 8 : 4).map(table => ({ value: table.name, detail: `${table.row_count ?? "?"} rows`, kind: "table" as const }));
+  const columns = new Map<string, Completion>();
+  if (!wantsTable) {
+    for (const table of schema) {
+      for (const column of table.columns ?? []) {
+        if (!column.name.toLowerCase().startsWith(lower) || column.name.toLowerCase() === lower || columns.has(column.name)) continue;
+        columns.set(column.name, { value: column.name, detail: `${table.name}${column.type ? ` · ${column.type}` : ""}`, kind: "column" });
+        if (columns.size >= 8) break;
+      }
+      if (columns.size >= 8) break;
+    }
+  }
+  return [...tables, ...columns.values()].slice(0, 8);
+}
+
+function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
+  value: string;
+  schema: WarehouseCatalogTable[];
+  running: boolean;
+  onChange: (value: string) => void;
+  onRun: () => void;
+  onCancel: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [caret, setCaret] = useState(0);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const suggestions = open ? sqlCompletions(value, caret, schema) : [];
+  const accept = (completion: Completion) => {
+    const { start } = completionToken(value, caret);
+    const next = `${value.slice(0, start)}${completion.value}${value.slice(caret)}`;
+    const position = start + completion.value.length;
+    onChange(next);
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(position, position);
+    });
+    setCaret(position);
+    setOpen(false);
+  };
+  return (
+    <div className="relative">
+      <textarea
+        ref={ref}
+        value={value}
+        rows={Math.min(12, Math.max(4, value.split("\n").length + 1))}
+        disabled={running}
+        spellCheck={false}
+        aria-label="SQL cell source"
+        aria-describedby="sql-editor-help"
+        onChange={event => {
+          onChange(event.target.value);
+          setCaret(event.target.selectionStart);
+          setOpen(true);
+          setActive(0);
+        }}
+        onSelect={event => setCaret(event.currentTarget.selectionStart)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 120)}
+        onKeyDown={event => {
+          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+            event.preventDefault();
+            onRun();
+            return;
+          }
+          if (!suggestions.length) return;
+          if (event.key === "ArrowDown") { event.preventDefault(); setActive(index => (index + 1) % suggestions.length); }
+          else if (event.key === "ArrowUp") { event.preventDefault(); setActive(index => (index - 1 + suggestions.length) % suggestions.length); }
+          else if ((event.key === "Tab" || event.key === "Enter") && suggestions[active]) { event.preventDefault(); accept(suggestions[active]); }
+          else if (event.key === "Escape") setOpen(false);
+        }}
+        className="min-h-28 w-full resize-y rounded-[var(--radius-control)] border border-line bg-transparent px-3 py-2 text-ui leading-6 text-ink outline-none transition-colors duration-150 focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait disabled:opacity-70"
+      />
+      <p id="sql-editor-help" className="mt-1 text-meta text-ink-3">Ctrl+Enter runs the cell. Completion uses available warehouse tables and columns.</p>
+      {suggestions.length > 0 && (
+        <div role="listbox" aria-label="SQL completions" className="z-20 mt-1 max-h-56 w-full overflow-auto rounded-[var(--radius-control)] border border-line-strong bg-surface p-1 shadow-[var(--shadow-overlay)]">
+          {suggestions.map((completion, index) => (
+            <button
+              key={`${completion.kind}:${completion.value}`}
+              type="button"
+              role="option"
+              aria-selected={index === active}
+              className={`flex w-full items-center justify-between gap-3 rounded-[var(--radius-chip)] px-2 py-1.5 text-left text-meta ${index === active ? "bg-accent-tint text-ink" : "text-ink-2 hover:bg-hover"}`}
+              onMouseDown={event => { event.preventDefault(); accept(completion); }}
+            >
+              <span className="min-w-0 truncate">{completion.value}</span>
+              <span className="shrink-0 font-sans text-ink-3">{completion.detail}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function errorTitle(kind?: NotebookErrorKind): string {
+  if (kind === "read_only") return "Only read-only SQL can run";
+  if (kind === "validation") return "SQL validation failed";
+  if (kind === "cancelled") return "Query cancelled";
+  if (kind === "unavailable") return "Warehouse unavailable";
+  return "Query failed";
+}
+
+export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebookId: string | null; onOpen: (id: string | null) => void; onPinArtifact?: (artifact: DimeArtifact) => void }) {
   const [notebook, setNotebook] = useState<Notebook | null>(null);
-  const [notebooks, setNotebooks] = useState<Notebook[]>([]);
-  const [titleDraft, setTitleDraft] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const latest = useRef<Notebook | null>(null);
-  const commit = useCallback((next: Notebook) => { const saved = saveNotebook(next); latest.current = saved; setNotebook(saved); setNotebooks(listNotebooks()); }, []);
-  useEffect(() => { setNotebooks(listNotebooks()); }, []);
-  useEffect(() => { const update = () => setNotebooks(listNotebooks()); window.addEventListener("dime:notebooks", update); window.addEventListener("storage", update); return () => { window.removeEventListener("dime:notebooks", update); window.removeEventListener("storage", update); }; }, []);
-  useEffect(() => { const next = notebookId ? getNotebook(notebookId) : null; latest.current = next; setNotebook(next); setTitleDraft(next?.title || ""); setError(""); }, [notebookId]);
+  const [list, setList] = useState<StoredNotebookRef[]>([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [loadingNotebook, setLoadingNotebook] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [panelError, setPanelError] = useState("");
+  const [schema, setSchema] = useState<WarehouseCatalogTable[]>([]);
+  const [schemaError, setSchemaError] = useState("");
+  const [running, setRunning] = useState<Record<string, boolean>>({});
+  const saveTimer = useRef<number | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const pendingNotebook = useRef<Notebook | null>(null);
+  const abortControllers = useRef(new Map<string, AbortController>());
 
-  function create() { const next = saveNotebook(newNotebook()); onOpen(next.id); }
-  function add(kind: "sql" | "ask") {
-    const current = latest.current;
-    if (!current) return;
-    const { notebook: next } = addCell(current, kind);
-    commit(next);
+  const refreshList = useCallback(async () => {
+    try {
+      setList(await listStoredNotebooks());
+      setPanelError("");
+    } catch (error) {
+      setPanelError(error instanceof Error ? error.message : "Saved notebooks could not be loaded.");
+    } finally {
+      setLoadingList(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshList();
+    void getWarehouseCatalog().then(setSchema).catch(error => setSchemaError(error instanceof Error ? error.message : "Warehouse schema is unavailable."));
+    const remembered = window.localStorage.getItem(ACTIVE_KEY);
+    if (!notebookId && remembered) onOpen(remembered);
+  }, [notebookId, onOpen, refreshList]);
+
+  useEffect(() => {
+    if (!notebookId) {
+      setNotebook(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingNotebook(true);
+    void loadStoredNotebook(notebookId)
+      .then(loaded => {
+        if (cancelled) return;
+        setNotebook(loaded);
+        setPanelError("");
+        window.localStorage.setItem(ACTIVE_KEY, notebookId);
+      })
+      .catch(error => {
+        if (cancelled) return;
+        setNotebook(null);
+        setPanelError(error instanceof Error ? error.message : "The notebook could not be loaded.");
+      })
+      .finally(() => { if (!cancelled) setLoadingNotebook(false); });
+    return () => { cancelled = true; };
+  }, [notebookId]);
+
+  const persist = useCallback((next: Notebook, immediate = false) => {
+    pendingNotebook.current = next;
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    const schedule = () => {
+      saveQueue.current = saveQueue.current.then(async () => {
+        const target = pendingNotebook.current;
+        if (!target?.id) return;
+        setSaving(true);
+        try {
+          const saved = await saveStoredNotebook(target);
+          if (pendingNotebook.current === target) setNotebook(saved);
+          setPanelError("");
+          void refreshList();
+        } catch (error) {
+          setPanelError(error instanceof Error ? error.message : "The notebook could not be saved.");
+        } finally {
+          setSaving(false);
+        }
+      });
+    };
+    if (immediate) schedule();
+    else saveTimer.current = window.setTimeout(schedule, 450);
+  }, [refreshList]);
+
+  useEffect(() => () => {
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    for (const controller of abortControllers.current.values()) controller.abort();
+  }, []);
+
+  const mutate = useCallback((change: (current: Notebook) => Notebook) => {
+    setNotebook(current => {
+      if (!current) return current;
+      const next = change(current);
+      persist(next);
+      return next;
+    });
+  }, [persist]);
+
+  const patchCell = useCallback((cellId: string, patch: Partial<Omit<NotebookCell, "id" | "kind">>) => {
+    const immediate = Object.entries(patch).some(([key, value]) => key !== "source" && value !== undefined);
+    setNotebook(current => {
+      if (!current) return current;
+      const next = updateCell(current, cellId, patch);
+      persist(next, immediate);
+      return next;
+    });
+  }, [persist]);
+
+  const runSql = useCallback(async (cellId: string, offset = 0) => {
+    const cell = notebook?.cells.find(item => item.id === cellId);
+    if (!cell || running[cellId]) return;
+    const sql = cell.source.trim();
+    if (!sql) {
+      patchCell(cellId, { error: "Enter a SELECT query before running the cell.", error_kind: "validation" });
+      return;
+    }
+    const controller = new AbortController();
+    abortControllers.current.set(cellId, controller);
+    setRunning(current => ({ ...current, [cellId]: true }));
+    try {
+      const out = await rerunSql(sql, { offset, limit: PAGE_SIZE }, controller.signal);
+      const rows = (out.rows ?? []).map(row => (out.columns ?? []).map(column => primitive(row[column])));
+      patchCell(cellId, {
+        result: { columns: out.columns ?? [], rows, ms: out.ms, capped: out.capped, bytes_capped: out.bytes_capped, total_rows: out.total_rows, offset: out.offset, limit: out.limit },
+        error: undefined,
+        error_kind: undefined,
+        error_line: undefined,
+        error_column: undefined,
+        ran_at: new Date().toISOString(),
+      });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        patchCell(cellId, { error: "Query cancelled before results returned.", error_kind: "cancelled" });
+      } else if (error instanceof SqlExecutionError) {
+        patchCell(cellId, { error: error.message, error_kind: (error.kind as NotebookErrorKind) ?? "execution", error_line: error.line, error_column: error.column });
+      } else {
+        patchCell(cellId, { error: error instanceof Error ? error.message : "Query failed.", error_kind: "execution" });
+      }
+    } finally {
+      abortControllers.current.delete(cellId);
+      setRunning(current => ({ ...current, [cellId]: false }));
+    }
+  }, [notebook, patchCell, running]);
+
+  const cancelSql = useCallback((cellId: string) => {
+    abortControllers.current.get(cellId)?.abort();
+  }, []);
+
+  const runAsk = useCallback(async (cellId: string) => {
+    if (!notebook) return;
+    const cell = notebook.cells.find(item => item.id === cellId);
+    if (!cell) return;
+    if (!cell.source.trim()) {
+      patchCell(cellId, { error: "Enter a question before running the cell.", error_kind: "validation" });
+      return;
+    }
+    if (running[cellId]) return;
+    setRunning(current => ({ ...current, [cellId]: true }));
+    patchCell(cellId, { error: undefined });
+    try {
+      let answer = "";
+      let streamError = "";
+      await postChatStream(askCellPrompt(notebook, cell), null, {
+        onEvent: (type, data) => { if (type === "final_answer") answer = (data as { text?: string })?.text ?? answer; },
+        onDone: () => {},
+        onError: message => { streamError = message; },
+      }, undefined, null);
+      if (streamError) throw new Error(streamError);
+      patchCell(cellId, { result: { answer: answer.trim() }, error: undefined, ran_at: new Date().toISOString() });
+    } catch (error) {
+      patchCell(cellId, { error: error instanceof Error ? error.message : "Ask cell failed.", error_kind: "execution" });
+    } finally {
+      setRunning(current => ({ ...current, [cellId]: false }));
+    }
+  }, [notebook, patchCell, running]);
+
+  const createNotebook = useCallback(() => {
+    setPanelError("");
+    void createStoredNotebook(newNotebook().title)
+      .then(created => { onOpen(created.id); void refreshList(); })
+      .catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be created."));
+  }, [onOpen, refreshList]);
+
+  const flushPendingSave = useCallback(async () => {
+    if (!notebook) return;
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    persist(notebook, true);
+    await saveQueue.current;
+  }, [notebook, persist]);
+
+  const exportMarkdown = useCallback(() => {
+    if (!notebook) return;
+    const blob = new Blob([notebookMarkdown(notebook)], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${notebook.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "notebook"}.md`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }, [notebook]);
+
+  if (!notebookId) {
+    return (
+      <div className="workspace-page mx-auto px-6 py-8 max-md:px-4">
+        <header className="ds-page-header">
+          <div>
+            <h1 className="ds-page-title font-head">Notebooks</h1>
+            <p className="ds-page-description">SQL and answer cells save automatically in this browser. Results keep the rows you see so notebooks reopen quickly.</p>
+          </div>
+          <Button variant="primary" size="md" onClick={createNotebook}><Plus size={16} aria-hidden="true" />New notebook</Button>
+        </header>
+        {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
+        <section aria-labelledby="saved-notebooks-heading">
+          <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Saved notebooks</h2><span className="text-meta tabular-nums text-ink-3">{list.length}</span></div>
+          {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : list.length === 0 ? (
+            <div className="mt-4 border-y border-line px-2 py-12 text-center">
+              <p className="text-ui font-bold text-ink">No notebooks yet</p>
+              <p className="mx-auto mt-1 max-w-md text-meta leading-5 text-ink-2">Create one to write SQL against the warehouse, keep the result, and share a read-only copy.</p>
+              <Button className="mt-4" variant="secondary" size="sm" onClick={createNotebook}>Create notebook</Button>
+            </div>
+          ) : (
+            <ul className="mt-3 border-t border-line-soft">
+              {list.map(item => (
+                <li key={item.object_id} className="grid gap-3 border-b border-line-soft px-1 py-2.5 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                  <button type="button" className="min-w-0 text-left" onClick={() => onOpen(item.object_id)}>
+                    <span className="block truncate text-[13.5px] font-medium text-ink">{item.title}</span>
+                    <span className="mt-0.5 block text-[11.5px] text-ink-3">Updated {new Date(item.updated_at).toLocaleString()}</span>
+                  </button>
+                  <Button variant="quiet" size="sm" onClick={() => onOpen(item.object_id)}>Open</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    );
   }
-  function exportMarkdown() {
-    const current = latest.current;
-    if (!current) return;
-    const url = URL.createObjectURL(new Blob([notebookMarkdown(current)], { type: "text/markdown;charset=utf-8;" }));
-    const a = document.createElement("a"); a.href = url; a.download = `${current.title.replace(/[^a-z0-9-]/gi, "-")}.md`; a.click(); URL.revokeObjectURL(url);
-  }
-  const nbArtifact = notebook ? notebookArtifact(notebook) : null;
 
-  if (!notebookId) return <div className="workspace-page">
-    <PageHeader eyebrow="Warehouse scratchpad" title="Notebooks" description="SQL cells and Dime questions in one place; every cell keeps its provenance." actions={<Button variant="primary" onClick={create}><Plus size={14} />New notebook</Button>} />
-    <section aria-label="Saved notebooks" className="mt-8"><h2 className="mb-4 text-sm font-medium">Saved notebooks <span className="ml-2 text-ink-3">{notebooks.length}</span></h2>
-      {notebooks.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{notebooks.map(nb => <Panel key={nb.id} title={nb.title} description={`${nb.cells.length} cells · updated ${day(nb.updated_at)}`}><div className="flex gap-2"><Button size="sm" onClick={() => onOpen(nb.id)}>Open<span className="sr-only"> {nb.title}</span></Button><Button size="sm" variant="quiet" onClick={() => deleteNotebook(nb.id)}>Delete<span className="sr-only"> {nb.title}</span></Button></div></Panel>)}</div> : <p className="text-xs text-ink-3">Notebooks you create will appear here. They stay in this browser.</p>}
-    </section>
-    <p className="mt-6 text-xs leading-relaxed text-ink-3">SQL cells run against the warehouse. Ask cells send your question to Dime with earlier cells as context.</p>
-  </div>;
+  if (loadingNotebook) return <div className="workspace-page mx-auto px-6 py-8 text-ui text-ink-2">Loading notebook…</div>;
+  if (!notebook) return (
+    <div className="workspace-page mx-auto px-6 py-8">
+      <p role="alert" className="rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError || "The notebook could not be loaded."}</p>
+      <Button className="mt-4" variant="secondary" size="sm" onClick={() => onOpen(null)}>Back to notebooks</Button>
+    </div>
+  );
 
-  if (!notebook) return <div className="workspace-page"><PageHeader eyebrow="Local research" title="Notebook not found" description="This notebook may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All notebooks</Button>} /></div>;
+  return (
+    <div className="workspace-page mx-auto px-6 py-8 max-md:px-4">
+      <header className="ds-page-header">
+        <div className="min-w-0 flex-1">
+          <button type="button" className="mb-3 text-meta font-normal text-ink-2 underline underline-offset-4 hover:text-ink" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}>Back to notebooks</button>
+          <input
+            aria-label="Notebook title"
+            value={notebook.title}
+            onChange={event => mutate(current => ({ ...current, title: event.target.value.slice(0, 160) }))}
+            className="w-full max-w-xl border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
+          />
+          <p className="mt-2 text-meta text-ink-3">{saving ? "Saving…" : `Saved ${new Date(notebook.updated_at).toLocaleString()}`} · {schema.length ? `${schema.length} warehouse tables available for completion` : schemaError ? "Completion unavailable" : "Loading schema"}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="quiet" size="sm" onClick={exportMarkdown}><Download size={14} aria-hidden="true" />Export Markdown</Button>
+          <Button variant="quiet" size="sm" disabled={shareBusy} onClick={() => { if (shareBusy) return; setShareBusy(true); void flushPendingSave().then(() => shareStoredNotebook(notebook)).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><Share2 size={14} aria-hidden="true" />Share</Button>
+          <Button variant="quiet" size="sm" title="Retire the current share link and copy a new one" disabled={shareBusy} onClick={() => { if (shareBusy) return; setShareBusy(true); void flushPendingSave().then(() => rotateStoredNotebookShare(notebook)).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><RefreshCw size={14} aria-hidden="true" />{shareBusy ? "Working…" : "Rotate link"}</Button>
+          <Button variant="quiet" size="sm" onClick={() => { void flushPendingSave().then(() => forkStoredNotebook(notebook.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyPlus size={14} aria-hidden="true" />Duplicate</Button>
+          <Button variant="quiet" size="sm" onClick={() => { if (window.confirm("Delete this notebook? This cannot be undone.")) void deleteStoredNotebook(notebook.id).then(() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); void refreshList(); }).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be deleted.")); }}><Trash2 size={14} aria-hidden="true" />Delete</Button>
+        </div>
+      </header>
+      {panelError && <p role="status" className={`mb-4 rounded-[var(--radius-control)] border px-3 py-2 text-ui ${panelError.includes("copied") ? "border-line bg-inset text-ink-2" : "border-red bg-red-tint text-red"}`}>{panelError}</p>}
 
-  return <div className="workspace-page">
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All notebooks</Button><StatusPill dot={false}>{notebooksArePersistent() ? "Saved on this device" : "Storage unavailable · session only"}</StatusPill></div>
-    <PageHeader eyebrow="Notebook" title={notebook.title} description={`${notebook.cells.length} cells · provenance on every cell`} />
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-5">
-      <div className="w-full max-w-sm"><label htmlFor="notebook-title" className="mb-2 block text-xs text-ink-3">Notebook title</label><TextField id="notebook-title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled notebook"; setTitleDraft(title); commit({ ...notebook, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} /></div>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => add("sql")}><FilePlus2 size={13} />SQL cell</Button>
-        <Button size="sm" onClick={() => add("ask")}><MessageCircleQuestion size={13} />Ask Dime cell</Button>
-        <Button size="sm" onClick={exportMarkdown}><Download size={13} />Export (.md)</Button>
-        {nbArtifact && <PinButton artifact={nbArtifact} />}
-        <Button size="sm" onClick={() => onOpen(saveNotebook(duplicateNotebook(notebook)).id)}><Copy size={13} />Duplicate</Button>
+      <div className="space-y-5">
+        {notebook.cells.length === 0 && (
+          <div className="border-y border-line px-4 py-12 text-center">
+            <h2 className="font-head text-ui font-bold text-ink">Start with SQL or a question</h2>
+            <p className="mx-auto mt-2 max-w-md text-meta text-ink-2">SQL cells run read-only queries against the warehouse. Ask cells can use the cells above them as context. Note cells carry narrative.</p>
+          </div>
+        )}
+        {notebook.cells.map((cell, index) => {
+          const artifact = cellArtifact(notebook, cell, index);
+          const chart = cell.kind === "sql" && cell.result ? sqlCellChart(cell.result) : null;
+          const isRunning = !!running[cell.id];
+          const result = cell.result;
+          const total = result?.total_rows;
+          const offset = result?.offset ?? 0;
+          const returned = result?.rows?.length ?? 0;
+          const canBack = offset > 0;
+          const canForward = typeof total === "number" && offset + returned < total;
+          return (
+            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-4 border-t border-line py-5 first:border-t-0 first:pt-0 md:grid-cols-[4.5rem_minmax(0,1fr)]">
+              <div className="flex items-start justify-between gap-2 md:flex-col md:justify-start">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{cellLabel(index, cell.kind)}</span>
+                <div className="flex gap-1 opacity-100 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0 md:flex-col md:items-start">
+                <Button variant="quiet" size="icon" aria-label="Move cell up" disabled={index === 0} onClick={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" /></Button>
+                <Button variant="quiet" size="icon" aria-label="Move cell down" disabled={index === notebook.cells.length - 1} onClick={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" /></Button>
+                <Button variant="quiet" size="icon" aria-label="Delete cell" onClick={() => mutate(current => removeCell(current, cell.id))}><Trash2 size={14} aria-hidden="true" /></Button>
+                </div>
+              </div>
+              <div className="grid min-w-0 gap-4">
+                {(() => {
+                  const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
+                  const editorBlock = cell.kind === "sql" ? (
+                  <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} onCancel={() => cancelSql(cell.id)} />
+                ) : (
+                  <textarea
+                    aria-label={cell.kind === "markdown" ? "Note cell source" : "Question cell source"}
+                    value={cell.source}
+                    rows={3}
+                    disabled={isRunning}
+                    onChange={event => patchCell(cell.id, { source: event.target.value })}
+                    className="w-full resize-y rounded-[var(--radius-control)] border border-line bg-inset px-3 py-2 text-ui text-ink outline-none focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink"
+                  />
+                );
+                  return hasOutput ? (
+                    <>
+                      {cell.kind === "markdown" && <div className="max-w-[72ch] text-[13px] leading-[19px] text-ink"><AnswerMarkdown>{cell.source}</AnswerMarkdown></div>}
+                      <details className="notebook-source">
+                        <summary className="w-fit cursor-pointer select-none rounded-[var(--radius-chip)] px-2 py-1 text-meta font-bold text-ink-3 transition-colors hover:text-ink">{cell.kind === "markdown" ? "Edit note" : "Show source"}</summary>
+                        <div className="mt-2">{editorBlock}</div>
+                      </details>
+                    </>
+                  ) : editorBlock;
+                })()}
+                <div className="flex flex-wrap items-center gap-2">
+                  {cell.kind !== "markdown" && (isRunning ? (
+                    cell.kind === "sql" ? <Button variant="secondary" size="sm" onClick={() => cancelSql(cell.id)}><Square size={13} aria-hidden="true" />Cancel</Button> : <Button variant="secondary" size="sm" disabled>Running</Button>
+                  ) : (
+                    <Button variant="primary" size="sm" onClick={() => void (cell.kind === "sql" ? runSql(cell.id, 0) : runAsk(cell.id))}><Play size={13} aria-hidden="true" />Run</Button>
+                  ))}
+                  {artifact && onPinArtifact && <Button variant="quiet" size="sm" onClick={() => onPinArtifact(artifact)}><Pin size={13} aria-hidden="true" />Pin artifact</Button>}
+                  {cell.ran_at && <span className="text-[11px] text-ink-3">Ran {new Date(cell.ran_at).toLocaleString()}{result?.ms !== undefined ? ` · ${result.ms}ms` : ""}</span>}
+                </div>
+
+                {cell.error && (
+                  <div role="alert" className="rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2">
+                    <p className="text-meta font-bold text-red">{errorTitle(cell.error_kind)}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-meta leading-5 text-red">{cell.error}</p>
+                    {cell.error_line && <p className="mt-2 text-meta text-red">Line {cell.error_line}{cell.error_column ? `, column ${cell.error_column}` : ""}: {cell.source.split("\n")[cell.error_line - 1] ?? ""}</p>}
+                    {cell.error_kind === "read_only" && <p className="mt-2 text-meta text-ink-2">SQL cells are read-only. Use SELECT or WITH and rerun the cell.</p>}
+                  </div>
+                )}
+
+                {cell.kind === "ask" && result?.answer && <div className="order-[-2] max-w-[72ch] whitespace-pre-wrap text-[13px] leading-[19px] text-ink">{result.answer}</div>}
+                {cell.kind === "sql" && result?.columns && (
+                  <div className="order-[-2] border-t border-line pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-meta text-ink-2">
+                      <span>
+                        {returned === 0 ? "0 rows returned" : `Showing rows ${offset + 1} to ${offset + returned}${typeof total === "number" ? ` of ${total}` : ""}`}
+                        {result.bytes_capped ? " · response reduced by the size limit" : result.capped ? " · truncated" : ""}
+                      </span>
+                      <div className="flex gap-1">
+                        <Button variant="quiet" size="icon" aria-label="Previous result page" disabled={!canBack || isRunning} onClick={() => void runSql(cell.id, Math.max(0, offset - PAGE_SIZE))}><ChevronLeft size={14} aria-hidden="true" /></Button>
+                        <Button variant="quiet" size="icon" aria-label="Next result page" disabled={!canForward || isRunning} onClick={() => void runSql(cell.id, offset + PAGE_SIZE)}><ChevronRight size={14} aria-hidden="true" /></Button>
+                      </div>
+                    </div>
+                    {returned > 0 ? <ArtifactTable columns={result.columns.map(name => ({ key: name, label: name, numeric: result.rows?.some(row => typeof row[result.columns!.indexOf(name)] === "number") || undefined }))} rows={(result.rows ?? []).map(row => row.map(value => value === null ? null : typeof value === "boolean" ? String(value) : value)) as (string | number | null)[][]} title="SQL result" /> : <p className="px-3 py-4 text-ui text-ink-2">The query ran successfully and returned no rows.</p>}
+                  </div>
+                )}
+                {chart && <div className="order-[-1] border-t border-line pt-4"><ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" /></div>}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-2 border-t border-line pt-4">
+        <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "sql").notebook)}><Plus size={14} aria-hidden="true" />SQL cell</Button>
+        <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "ask").notebook)}><Plus size={14} aria-hidden="true" />Ask cell</Button>
+        <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "markdown").notebook)}><Plus size={14} aria-hidden="true" />Note cell</Button>
+        {notebook.cells.length > 0 && onPinArtifact && <Button variant="quiet" size="sm" onClick={() => onPinArtifact(notebookArtifact(notebook))}><Pin size={14} aria-hidden="true" />Pin notebook artifact</Button>}
       </div>
     </div>
-    {error && <p role="alert" className="mb-4 text-sm text-red">{error}</p>}
-    {busy && <p role="status" className="mb-4 text-xs text-ink-3">Running {busy}…</p>}
-    {notebook.cells.length ? <div>{notebook.cells.map((cell, index) => <CellView key={cell.id} notebook={notebook} cell={cell} index={index} onCommit={commit} onBusy={setBusy} />)}</div>
-      : <Panel title="Start with a cell" description="SQL cells run against the warehouse and keep their rows. Ask cells answer with earlier cells as context. Pin cells or the whole notebook to a board."><div className="flex gap-2"><Button size="sm" onClick={() => add("sql")}><FilePlus2 size={13} />SQL cell</Button><Button size="sm" onClick={() => add("ask")}><MessageCircleQuestion size={13} />Ask Dime cell</Button></div></Panel>}
-    <p className="mt-6 max-w-lg text-xs leading-relaxed text-ink-3">Cell outputs are stored locally up to {MAX_STORED_ROWS} rows. Ask cells include earlier cell sources and results as context.</p>
-  </div>;
+  );
 }

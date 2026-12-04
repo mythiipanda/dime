@@ -1,27 +1,206 @@
 "use client";
 
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CartesianGrid, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
+import ArtifactTable from "./ArtifactTable";
+import { QuietDetails } from "@/components/ds/QuietDetails";
+
 export type ScatterPoint = {
   label: string;
   x: number;
   y: number;
   highlight?: boolean;
+  labelFew?: boolean;
   tone?: "ink" | "muted" | "accent";
 };
 
-function formatTick(val: number): string {
-  if (Number.isInteger(val)) return String(val);
-  const rounded = Math.round(val * 10) / 10;
+type LabelPlacement = {
+  dx: number;
+  dy: number;
+  anchor: "start" | "end" | "middle";
+};
+
+type LabelBox = {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+};
+
+type ScatterShapeRenderProps = {
+  cx?: number;
+  cy?: number;
+  index?: number;
+  payload?: ScatterPoint;
+};
+
+const axisTick = { fill: "var(--ink-3)", fontSize: 12 };
+const tooltipStyle = { background: "var(--surface)", borderColor: "var(--line)", borderRadius: 8, fontSize: 12, color: "var(--ink)" };
+const axisNumberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
+
+function formatTick(value: number): string {
+  if (Number.isInteger(value)) return String(value);
+  const rounded = Math.round(value * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+function formatAxisTick(value: number): string {
+  return axisNumberFormat.format(value);
+}
+
+export function niceAxisTicks(min: number, max: number, count = 4): number[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || count < 2 || min >= max) return [];
+  const rawStep = (max - min) / (count - 1);
+  if (!Number.isFinite(rawStep) || rawStep <= 0) return [];
+  const power = 10 ** Math.floor(Math.log10(rawStep));
+  const error = rawStep / power;
+  const factor = error >= Math.sqrt(50) ? 10 : error >= Math.sqrt(10) ? 5 : error >= Math.sqrt(2) ? 2 : 1;
+  const step = factor * power;
+  const first = Math.ceil(min / step - 1e-10);
+  const last = Math.floor(max / step + 1e-10);
+  if (last < first) return [];
+  const precision = Math.min(12, Math.max(0, -Math.floor(Math.log10(step))));
+  const ticks: number[] = [];
+  for (let index = first; index <= last; index += 1) {
+    const value = Number((index * step).toFixed(precision));
+    ticks.push(Object.is(value, -0) ? 0 : value);
+  }
+  return ticks;
+}
+
+function paddedExtent(values: number[]): [number, number] {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pad = span * 0.08;
+  return [min - pad, max + pad];
+}
+
+function useContainerWidth(): [React.RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(640);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const measure = () => setWidth(Math.max(280, node.clientWidth || 640));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
+}
+
+function overlaps(a: LabelBox, b: LabelBox): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function labelBox(x: number, y: number, label: string, placement: LabelPlacement): LabelBox {
+  const width = label.length * 6.7 + 5;
+  const height = 19;
+  const left = placement.anchor === "start" ? x + placement.dx : placement.anchor === "end" ? x + placement.dx - width : x - width / 2 + placement.dx;
+  const top = y + placement.dy - height + 3;
+  return { left, right: left + width, top, bottom: top + height };
+}
+
+export function planScatterLabelPlacements(points: ScatterPoint[], minX: number, maxX: number, minY: number, maxY: number, plotWidth: number, plotHeight: number) {
+  const cap = plotWidth < 380 ? 8 : 14;
+  const xSpan = maxX - minX || 1;
+  const ySpan = maxY - minY || 1;
+  const positioned = points.map((point, index) => {
+    const x = ((point.x - minX) / xSpan) * plotWidth;
+    const y = plotHeight - ((point.y - minY) / ySpan) * plotHeight;
+    const edgeScore = Math.abs((point.x - minX) / xSpan - 0.5) + Math.abs((point.y - minY) / ySpan - 0.5);
+    const priority = point.highlight ? 0 : point.labelFew ? 1 : points.length <= 10 ? 2 : 3;
+    return { point, index, x, y, edgeScore, priority };
+  });
+  const explicit = positioned.filter(entry => entry.priority < 3);
+  const extremes = [...positioned].filter(entry => !explicit.includes(entry)).sort((a, b) => b.edgeScore - a.edgeScore);
+  const candidates = [...explicit].sort((a, b) => a.priority - b.priority || b.edgeScore - a.edgeScore);
+  for (const entry of extremes) {
+    if (candidates.length >= cap) break;
+    candidates.push(entry);
+  }
+  const directions: LabelPlacement[] = [
+    { dx: 8, dy: 4, anchor: "start" },
+    { dx: -8, dy: 4, anchor: "end" },
+    { dx: 8, dy: -8, anchor: "start" },
+    { dx: -8, dy: -8, anchor: "end" },
+    { dx: 0, dy: -10, anchor: "middle" },
+    { dx: 0, dy: 18, anchor: "middle" },
+    { dx: 8, dy: 18, anchor: "start" },
+    { dx: -8, dy: 18, anchor: "end" },
+  ];
+  const placements = new Map<number, LabelPlacement>();
+  const boxes: LabelBox[] = [];
+  for (const entry of candidates.slice(0, cap)) {
+    let chosen: LabelBox | null = null;
+    let chosenPlacement: LabelPlacement | null = null;
+    let fallback: LabelBox | null = null;
+    let fallbackPlacement: LabelPlacement | null = null;
+    for (const placement of directions) {
+      const box = labelBox(entry.x, entry.y, entry.point.label, placement);
+      const inside = box.left >= 0 && box.right <= plotWidth && box.top >= 0 && box.bottom <= plotHeight;
+      const clearOfLabels = boxes.every(existing => !overlaps(box, existing));
+      const clearOfPoints = positioned.every(other => other.index === entry.index || box.left > other.x + 3 || box.right < other.x - 3 || box.top > other.y + 3 || box.bottom < other.y - 3);
+      if (!inside || !clearOfLabels) continue;
+      if (clearOfPoints) {
+        chosen = box;
+        chosenPlacement = placement;
+        break;
+      }
+      if (!fallback) {
+        fallback = box;
+        fallbackPlacement = placement;
+      }
+    }
+    const finalBox = chosen ?? fallback;
+    const finalPlacement = chosenPlacement ?? fallbackPlacement;
+    if (!finalBox || !finalPlacement) continue;
+    placements.set(entry.index, finalPlacement);
+    boxes.push(finalBox);
+  }
+  return placements;
+}
+
+function renderScatterPoint(props: ScatterShapeRenderProps, placements: Map<number, LabelPlacement>) {
+  const point = props.payload;
+  const cx = props.cx;
+  const cy = props.cy;
+  if (!point || cx === undefined || cy === undefined) return <g />;
+  const highlighted = Boolean(point.highlight);
+  const radius = highlighted ? 4.5 : 3.5;
+  const fill = highlighted || point.tone === "accent" ? "var(--accent-ink)" : point.tone === "ink" ? "var(--ink)" : "var(--ink-3)";
+  const placement = props.index !== undefined ? placements.get(props.index) : undefined;
+  return <g>
+    <circle cx={cx} cy={cy} r={radius} fill={fill} stroke="var(--surface)" strokeWidth={1.5} opacity={highlighted ? 1 : 0.82} />
+    {placement && <text x={cx + placement.dx} y={cy + placement.dy} textAnchor={placement.anchor} fontSize={12} fontWeight={highlighted ? 700 : 400} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+      {point.label}
+    </text>}
+  </g>;
+}
+
+function ScatterTooltip({ active, payload, xLabel, yLabel }: { active?: boolean; payload?: { payload?: ScatterPoint }[]; xLabel: string; yLabel: string }) {
+  if (!active || !payload?.length) return null;
+  const point = payload[0]?.payload;
+  if (!point) return null;
+  return <div style={{ ...tooltipStyle, border: "1px solid var(--line)", padding: "8px 10px" }}>
+    <div style={{ fontWeight: 700 }}>{point.label}</div>
+    <div>{xLabel}: {formatTick(point.x)}</div>
+    <div>{yLabel}: {formatTick(point.y)}</div>
+  </div>;
 }
 
 export default function ArtifactScatter({
   xLabel,
   yLabel,
   points,
-  height = 220,
+  height = 240,
   xMid,
   yMid,
   footnote,
+  title = "Scatter plot",
 }: {
   xLabel: string;
   yLabel: string;
@@ -30,228 +209,51 @@ export default function ArtifactScatter({
   xMid?: number;
   yMid?: number;
   footnote?: string;
+  title?: string;
 }) {
-  if (!points || points.length === 0) return null;
-
-  const W = 600;
-  const H = height;
-  const PAD_LEFT = 48;
-  const PAD_BOTTOM = 36;
-  const PAD_TOP = 20;
-  const PAD_RIGHT = 32;
-
-  const plotLeft = PAD_LEFT;
-  const plotRight = W - PAD_RIGHT;
-  const plotTop = PAD_TOP;
-  const plotBottom = H - PAD_BOTTOM;
-
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  if (xMid !== undefined) xs.push(xMid);
-  if (yMid !== undefined) ys.push(yMid);
-
-  const rawMinX = Math.min(...xs);
-  const rawMaxX = Math.max(...xs);
-  const rawMinY = Math.min(...ys);
-  const rawMaxY = Math.max(...ys);
-
-  const xSpan = rawMaxX - rawMinX || 1;
-  const ySpan = rawMaxY - rawMinY || 1;
-  const padX = xSpan * 0.08;
-  const padY = ySpan * 0.08;
-
-  const minX = rawMinX - padX;
-  const maxX = rawMaxX + padX;
-  const minY = rawMinY - padY;
-  const maxY = rawMaxY + padY;
-
-  const scaleX = (x: number) =>
-    plotLeft + ((x - minX) / (maxX - minX)) * (plotRight - plotLeft);
-  const scaleY = (y: number) =>
-    plotBottom - ((y - minY) / (maxY - minY)) * (plotBottom - plotTop);
-
-  const yMidVal = (rawMinY + rawMaxY) / 2;
-  const yTicks = [rawMaxY, yMidVal, rawMinY];
-
-  const xMidVal = (rawMinX + rawMaxX) / 2;
-  const xTicks = [rawMinX, xMidVal, rawMaxX];
-
-  return (
-    <div className="px-4 py-3">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="mt-2 w-full"
-        role="img"
-        aria-label={`${xLabel} vs ${yLabel} scatter plot`}
-      >
-        {/* Subtle grid lines & Y ticks */}
-        {yTicks.map((t, idx) => (
-          <g key={`y-tick-${idx}`}>
-            <line
-              x1={plotLeft}
-              x2={plotRight}
-              y1={scaleY(t)}
-              y2={scaleY(t)}
-              stroke="var(--line)"
-              strokeWidth={1}
-            />
-            <text
-              x={plotLeft - 6}
-              y={scaleY(t) + 3}
-              textAnchor="end"
-              fontSize={9}
-              fontFamily="var(--font-mono)"
-              fill="var(--ink-3)"
-            >
-              {formatTick(t)}
-            </text>
-          </g>
-        ))}
-
-        {/* X ticks */}
-        {xTicks.map((t, idx) => (
-          <g key={`x-tick-${idx}`}>
-            <line
-              x1={scaleX(t)}
-              x2={scaleX(t)}
-              y1={plotTop}
-              y2={plotBottom}
-              stroke="var(--line)"
-              strokeWidth={1}
-              strokeDasharray="2 4"
-            />
-            <text
-              x={scaleX(t)}
-              y={plotBottom + 13}
-              textAnchor="middle"
-              fontSize={9}
-              fontFamily="var(--font-mono)"
-              fill="var(--ink-3)"
-            >
-              {formatTick(t)}
-            </text>
-          </g>
-        ))}
-
-        {/* Quadrant crosshairs */}
-        {xMid !== undefined && (
-          <line
-            x1={scaleX(xMid)}
-            x2={scaleX(xMid)}
-            y1={plotTop}
-            y2={plotBottom}
-            stroke="var(--ink-3)"
-            strokeWidth={1.25}
-            strokeDasharray="4 3"
-          />
-        )}
-        {yMid !== undefined && (
-          <line
-            x1={plotLeft}
-            x2={plotRight}
-            y1={scaleY(yMid)}
-            y2={scaleY(yMid)}
-            stroke="var(--ink-3)"
-            strokeWidth={1.25}
-            strokeDasharray="4 3"
-          />
-        )}
-
-        {/* Axes lines */}
-        <line
-          x1={plotLeft}
-          x2={plotLeft}
-          y1={plotTop}
-          y2={plotBottom}
-          stroke="var(--line)"
-          strokeWidth={1.5}
-        />
-        <line
-          x1={plotLeft}
-          x2={plotRight}
-          y1={plotBottom}
-          y2={plotBottom}
-          stroke="var(--line)"
-          strokeWidth={1.5}
-        />
-
-        {/* X Axis Label */}
-        <text
-          x={(plotLeft + plotRight) / 2}
-          y={H - 6}
-          textAnchor="middle"
-          fontSize={10}
-          fontWeight={500}
-          fontFamily="var(--font-mono)"
-          fill="var(--ink-2)"
-        >
-          {xLabel}
-        </text>
-
-        {/* Y Axis Label */}
-        <text
-          transform="rotate(-90)"
-          x={-((plotTop + plotBottom) / 2)}
-          y={12}
-          textAnchor="middle"
-          fontSize={10}
-          fontWeight={500}
-          fontFamily="var(--font-mono)"
-          fill="var(--ink-2)"
-        >
-          {yLabel}
-        </text>
-
-        {/* Points */}
-        {points.map((p, idx) => {
-          const cx = scaleX(p.x);
-          const cy = scaleY(p.y);
-          const isHighlight = Boolean(p.highlight);
-          const tone = p.tone ?? (isHighlight ? "ink" : "muted");
-          const fill =
-            tone === "accent"
-              ? "var(--ink)"
-              : tone === "muted"
-                ? "var(--ink-3)"
-                : "var(--ink)";
-          const r = isHighlight ? 4.5 : 3.5;
-          const isNearRight = cx > plotRight - 60;
-          const textX = isNearRight ? cx - (r + 5) : cx + (r + 5);
-          const textAnchor = isNearRight ? "end" : "start";
-
-          return (
-            <g key={`${p.label}-${idx}`}>
-              <circle
-                cx={cx}
-                cy={cy}
-                r={r}
-                fill={fill}
-                stroke="var(--surface)"
-                strokeWidth={1.5}
-                opacity={isHighlight ? 1 : 0.85}
-              >
-                <title>{`${p.label}: (${p.x}, ${p.y})`}</title>
-              </circle>
-              {(isHighlight || points.length <= 8) && (
-                <text
-                  x={textX}
-                  y={cy + 3.5}
-                  textAnchor={textAnchor}
-                  fontSize={10}
-                  fontWeight={600}
-                  fontFamily="var(--font-mono)"
-                  fill="var(--ink)"
-                >
-                  {p.label}
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
-      {footnote && (
-        <div className="mt-1 font-mono text-[11px] text-ink-3">{footnote}</div>
-      )}
-    </div>
+  const [containerRef, containerWidth] = useContainerWidth();
+  const domain = useMemo(() => {
+    if (!points.length) return { minX: 0, maxX: 1, minY: 0, maxY: 1 };
+    const xs = points.map(point => point.x);
+    const ys = points.map(point => point.y);
+    if (xMid !== undefined) xs.push(xMid);
+    if (yMid !== undefined) ys.push(yMid);
+    const [minX, maxX] = paddedExtent(xs);
+    const [minY, maxY] = paddedExtent(ys);
+    return { minX, maxX, minY, maxY };
+  }, [points, xMid, yMid]);
+  const plotWidth = Math.max(80, containerWidth - 102);
+  const plotHeight = Math.max(150, height - 48);
+  const axisTicks = useMemo(() => ({
+    x: niceAxisTicks(domain.minX, domain.maxX, 4),
+    y: niceAxisTicks(domain.minY, domain.maxY, 4),
+  }), [domain.minX, domain.maxX, domain.minY, domain.maxY]);
+  const placements = useMemo(
+    () => planScatterLabelPlacements(points, domain.minX, domain.maxX, domain.minY, domain.maxY, plotWidth, plotHeight),
+    [points, domain.minX, domain.maxX, domain.minY, domain.maxY, plotWidth, plotHeight],
   );
+  if (!points.length) return null;
+  const hiddenLabels = Math.max(0, points.length - placements.size);
+  return <div ref={containerRef} className="min-w-0 px-4 py-3">
+    {points.some(point => point.highlight) && <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
+      <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--accent-ink)" }} />Highlighted</span>
+      <span className="inline-flex items-center gap-2 text-ink-3"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--ink-3)" }} />Other points</span>
+    </div>}
+    <ResponsiveContainer width="100%" height={height} minWidth={0} initialDimension={{ width: 640, height }}>
+      <ScatterChart margin={{ top: 14, right: 18, bottom: 30, left: 4 }} accessibilityLayer>
+        <CartesianGrid vertical={false} stroke="var(--line-soft)" />
+        <XAxis type="number" dataKey="x" domain={[domain.minX, domain.maxX]} ticks={axisTicks.x} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={{ value: xLabel, position: "insideBottom", offset: -18, fill: "var(--ink-2)", fontSize: 12 }} />
+        <YAxis type="number" dataKey="y" domain={[domain.minY, domain.maxY]} ticks={axisTicks.y} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} width={44} label={{ value: yLabel, angle: -90, position: "insideLeft", fill: "var(--ink-2)", fontSize: 12 }} />
+        <Tooltip content={<ScatterTooltip xLabel={xLabel} yLabel={yLabel} />} cursor={{ stroke: "var(--line-strong)", strokeDasharray: "3 3" }} isAnimationActive={false} />
+        {xMid !== undefined && <ReferenceLine x={xMid} stroke="var(--ink-3)" strokeWidth={1.25} strokeDasharray="4 3" />}
+        {yMid !== undefined && <ReferenceLine y={yMid} stroke="var(--ink-3)" strokeWidth={1.25} strokeDasharray="4 3" />}
+        <Scatter data={points} isAnimationActive={false} shape={(props) => renderScatterPoint(props, placements)} />
+      </ScatterChart>
+    </ResponsiveContainer>
+    {hiddenLabels > 0 && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">Showing {placements.size} of {points.length} labels. Inspect points or open chart data for the full set.</p>}
+    {footnote && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">{footnote}</p>}
+    <QuietDetails label="View chart data">
+      <ArtifactTable title={`${title} data`} columns={[{ key: "label", label: "Label" }, { key: "x", label: xLabel, numeric: true }, { key: "y", label: yLabel, numeric: true }]} rows={points.map(point => [point.label, point.x, point.y])} />
+    </QuietDetails>
+  </div>;
 }

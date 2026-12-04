@@ -81,15 +81,18 @@ async function fixture(name, code, tools) {
   });
   const session = await createAnalystSession({ cwd, agentDir, model: runtime.getModel("fixture", "fixture"), modelRuntime: runtime, tools,
     settings: { retry: { enabled: false }, compaction: { enabled: false } } });
-  assert.deepEqual(session.getActiveToolNames(), ["codemode", ...["submit_answer", "verify_answer_numbers", "run_status", "load_skill", "sql_exec", "run_python", "warehouse_schema"].filter(n => tools.some(t => t.name === n) || n === "load_skill")]);
+  assert.deepEqual(session.getActiveToolNames(), ["codemode", ...["submit_answer", "verify_answer_numbers", "run_status", "load_skill", "sql_exec", "run_python", "warehouse_schema", "compile_report", "compile_notebook"].filter(n => tools.some(t => t.name === n) || n === "load_skill")]);
   assert.deepEqual(new Set(session.getCallableToolNames()), new Set([...tools.map(t => t.name), "load_skill"]));
   assert(!session.systemPrompt.includes("PROFILE_CONTEXT_MUST_NOT_LOAD"));
   assert(session.systemPrompt.includes("that table is the authoritative source"));
   assert(session.systemPrompt.includes("never answer warehouse-held data"));
   assert(session.systemPrompt.includes("never derive a per-game ranking by dividing"));
   assert(session.systemPrompt.includes("do not spend turns on schema-discovery probes"));
+  assert(session.systemPrompt.includes("Mid-run assistant text is discarded output"));
+  assert(session.systemPrompt.includes("the running answer lives in the store.blocks draft"));
   assert(session.systemPrompt.includes("never a per-season or per-team fanout"));
   assert(session.systemPrompt.includes("silver_hist_player_seasons"));
+  assert(session.systemPrompt.includes("resolve references such as 'these teams', 'both players', or 'the top two' from prior results before querying"));
   return { session, requests };
 }
 
@@ -98,6 +101,18 @@ function tool(name, execute) {
     parameters: { type: "object", properties: {}, additionalProperties: false }, execute };
 }
 const textResult = value => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+
+test("compile_report and compile_notebook are active direct tools in analyst sessions", async () => {
+  const { session } = await fixture("compile-direct", "return null;", [
+    tool("compile_report", async () => textResult({ ok: true })),
+    tool("compile_notebook", async () => textResult({ ok: true })),
+  ]);
+  try {
+    const active = session.getActiveToolNames();
+    assert(active.includes("compile_report"));
+    assert(active.includes("compile_notebook"));
+  } finally { session.dispose(); }
+});
 
 test("real SDK codemode calls two tools concurrently, filters model input and retains raw references", async () => {
   const raw = new Map();

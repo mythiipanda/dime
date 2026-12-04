@@ -1,10 +1,11 @@
 
+import math
 from typing import Any
 
 from langchain_core.tools import tool
 
 from .. import store as _store
-from .team import _hist_lineup_rows, _lineup_key
+from .team import _hist_lineup_rows, _lineup_key, _lineup_ratings_missing, _merge_official_lineup_ratings
 from ..sources import nba_stats
 from ._core import MAX_ROWS, TTL_PBPSTATS, InvalidSeasonError, _TEAM_ID_ABBR, _coerce_player_id_cached, _warehouse_or_live, clamp_season, coerce_team_id, resolve_season
 
@@ -12,6 +13,27 @@ BLOWOUT_MARGIN = 20
 BLOWOUT_SHARE_FLAG = 0.5
 
 _ALL_ROWS = 100_000
+
+import math as _math
+
+
+_PLAUSIBLE_LO = 50.0
+_PLAUSIBLE_HI = 160.0
+
+
+def _ratings_plausible(ratings: dict) -> bool:
+    off = ratings.get("OFF_RATING")
+    deff = ratings.get("DEF_RATING")
+    if off is None or deff is None:
+        return False
+    try:
+        off_f, def_f = float(off), float(deff)
+    except (TypeError, ValueError):
+        return False
+    if not (_math.isfinite(off_f) and _math.isfinite(def_f)):
+        return False
+    return _PLAUSIBLE_LO <= off_f <= _PLAUSIBLE_HI and _PLAUSIBLE_LO <= def_f <= _PLAUSIBLE_HI
+
 
 def _ratings(pf: float, off_poss: int, pa: float,
             def_poss: int) -> dict[str, float]:
@@ -35,7 +57,7 @@ def _flags(poss: int, blowout_share: float, min_possessions: int,
             f"played with a {BLOWOUT_MARGIN}+ point margin")
     if estimated:
         flags.append("estimated-possessions: no play-level data, "
-                     "ratings from MIN*2 possessions")
+                     "per-100 ratings unavailable")
     return flags
 
 def _canon_row_key(r: dict[str, Any]) -> tuple[float, str]:
@@ -78,13 +100,18 @@ def _apply_sample_floor(
             warning += " — pass include_small=True to view them with warnings"
     return visible, hidden, warning
 
+def _finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(float(value))
+
+
 def _best_net_unit(units: list[dict[str, Any]],
                    min_possessions: int) -> dict[str, Any] | None:
-    eligible = [u for u in units if u.get("poss", 0) >= min_possessions]
+    eligible = [u for u in units if u.get("poss", 0) >= min_possessions
+                and _finite_number(u.get("NET_RATING"))]
     if not eligible:
         return None
     return max(eligible,
-               key=lambda u: (u.get("NET_RATING", 0.0),
+               key=lambda u: (float(u["NET_RATING"]),
                               u.get("poss", 0)))
 
 _POSSESSION_AGGS_SQL = (
@@ -191,38 +218,42 @@ def _fetch_lineup_inputs(
     )
     return rows, meta, _safe_aggs(team_id, season)
 
-@tool(description='Per-unit five-man lineup ratings with possession floors for one team. Names, abbrevs, or ids. For all qualifying units sorted by minutes use get_lineups; for the league-wide board use get_lineup_leaders.\n\nUnits under min_possessions (default 100) are hidden; blowout-heavy\nunits are flagged. Ratings are per 100 possessions, warehouse-first.\nThe best lineup (highest NET_RATING among units meeting the floor) is\nreturned in the top-level best_net_unit field and flagged per-row as\nis_best_net_unit, so it is never the most-used unit by default.\nFor a player on-versus-off split (not unit ratings) use get_on_off or\nget_on_off_leaders.')
-def get_lineup_stats(
+def _lineup_stats_with_eligible_units(
     team: str | int, season: str | None = None, min_possessions: int = 100,
     include_small: bool = False, limit: int = 10,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     season = resolve_season(season)
     try:
         season = clamp_season(season)
         team_id = coerce_team_id(team)
     except (InvalidSeasonError, ValueError) as exc:
         return {"tool": "get_lineup_stats", "ok": False,
-                "error": str(exc)[:240]}
+                "error": str(exc)[:240]}, []
     current = season == resolve_season(None)
     if current:
         rows, meta, agg = _fetch_lineup_inputs(team_id, season)
     else:
         rows, meta, agg = [], {"source": "warehouse"}, _safe_aggs(team_id, season)
     hist = False
-    if not rows:
-        rows = _hist_lineup_rows(team_id, season)
-        hist = bool(rows)
-        if hist and not current:
+    if not rows or _lineup_ratings_missing(rows):
+        hist_rows = _hist_lineup_rows(team_id, season)
+        if hist_rows:
+            rows = hist_rows
+            hist = True
             meta = {**meta, "source": "warehouse",
                     "coverage": "historical_lineups"}
     if not rows and not current:
         rows, meta, agg = _fetch_lineup_inputs(team_id, season)
+    rating_meta = {}
+    if meta.get('coverage') != 'historical_lineups':
+        rows, rating_meta = _merge_official_lineup_ratings(rows, team_id, season)
+        meta = {**meta, **rating_meta}
     if not rows:
         return {"tool": "get_lineup_stats", "ok": True, "rows": [],
                 "meta": {**meta, "data_note": (
                     f"no lineup data for team {team_id} in season {season} "
                     "in the warehouse or upstream; nothing estimated, "
-                    "nothing fabricated")}}
+                    "nothing fabricated")}}, []
     rows_in = len(rows)
     rows = _dedupe_lineup_rows(rows)
     meta = {**meta, "rows_before_dedupe": rows_in,
@@ -234,51 +265,58 @@ def get_lineup_stats(
         key = _lineup_key(r)
         name = r.get("GROUP_NAME") or "unknown"
         a = agg.get(key) if (agg is not None and key is not None) else None
+        official = all(r.get(k) is not None for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING'))
         if a is not None:
             off_poss, def_poss = a["off_poss"], a["def_poss"]
             pf, pa = float(a["pf"]), float(a["pa"])
             poss = off_poss + def_poss
             blowout_share = round(a["blowout"] / poss, 3) if poss else 0.0
-            if hist:
+            if hist or official:
                 est_min = round(float(r.get("MIN") or 0), 1)
             else:
                 est_min = round(poss / 2, 1)
         else:
-            poss = int(round(float(r.get("MIN") or 0) * 2))
-            off_poss = def_poss = poss // 2
-            pf = float(r.get("PTS") or 0)
-            pa = pf - float(r.get("PLUS_MINUS") or 0)
+            per_side_poss = (int(r.get("POSS") or 0)
+                             or int(round(float(r.get("MIN") or 0) * 2)))
+            off_poss = def_poss = per_side_poss
+            poss = off_poss + def_poss
             blowout_share = 0.0
             est_min = round(float(r.get("MIN") or 0), 1)
-        estimated_by_unit.append(a is None)
-        flags = _flags(poss, blowout_share, min_possessions, a is None)
+        estimated_by_unit.append(a is None and not official)
+        flags = _flags(poss, blowout_share, min_possessions, a is None and not official)
+        if official:
+            ratings = {k: r[k] for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING')}
+            rating_basis = "official advanced measure"
+        elif a is not None:
+            ratings = _ratings(pf, off_poss, pa, def_poss)
+            rating_basis = "possession-level calculation"
+        else:
+            ratings = {"OFF_RATING": None, "DEF_RATING": None, "NET_RATING": None}
+            rating_basis = "unavailable: no possession-level or official ratings"
         units.append({
             "GROUP_NAME": name, "EST_MIN": est_min, "GP": r.get("GP"),
             "poss": poss, "off_poss": off_poss, "def_poss": def_poss,
-            **({k: r[k] for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING')}
-               if hist and all(r.get(k) is not None for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING'))
-               else _ratings(pf, off_poss, pa, def_poss)),
-            "PLUS_MINUS": r.get("PLUS_MINUS"),
+            **ratings,
+            "PLUS_MINUS": r.get("PLUS_MINUS"), "rating_basis": rating_basis,
             "blowout_share": blowout_share, "flags": flags})
     any_estimated = any(estimated_by_unit)
     all_estimated = bool(estimated_by_unit) and all(estimated_by_unit)
     units.sort(key=lambda u: u["poss"], reverse=True)
-    visible, hidden, warning = _apply_sample_floor(units, min_possessions,
-                                                  include_small)
-    best = _best_net_unit(visible, min_possessions)
-    for u in visible:
+    eligible, hidden, warning = _apply_sample_floor(units, min_possessions,
+                                                   include_small)
+    best = _best_net_unit(eligible, min_possessions)
+    for u in eligible:
         u["is_best_net_unit"] = u is best
 
-    visible = visible[: min(limit, MAX_ROWS)]
     if hist:
         minute_note = ("minutes are clock minutes from the warehouse "
                        "lineup table")
     elif all_estimated:
-        minute_note = ("play-level data missing; ratings estimated from "
-                       "lineup minutes")
+        minute_note = ("play-level data missing; minute-estimated units "
+                       "omit per-100 ratings")
     elif any_estimated:
         minute_note = ("some units use play-level possession data and "
-                       "some are estimated from lineup minutes")
+                       "some minute-estimated units omit per-100 ratings")
     else:
         minute_note = ("silver_lineups MIN is from a partial upstream "
                        "fetch, so minutes are estimated as poss/2")
@@ -286,8 +324,7 @@ def get_lineup_stats(
         data_note = minute_note
     elif any_estimated:
         data_note = ("mixed possession data: not all units use "
-                     "play-level possessions; estimated units use "
-                     "MIN*2 possessions; " + minute_note)
+                     "play-level possessions; " + minute_note)
     elif not estimated:
         data_note = ("play-level possession data (verified against gamelog "
                      "totals) drives ratings and possession counts; "
@@ -303,8 +340,21 @@ def get_lineup_stats(
                           "full-game totals include garbage time unless "
                           "filtered by the blowout flag"),
                 "data_note": data_note + (f"; {warning}" if warning else "")}
-    return {"tool": "get_lineup_stats", "ok": True, "rows": visible,
-            "best_net_unit": best, "meta": meta_out}
+    return {"tool": "get_lineup_stats", "ok": True,
+            "rows": eligible[: min(limit, MAX_ROWS)],
+            "best_net_unit": best, "meta": meta_out}, eligible
+
+
+@tool(description='Per-unit five-man lineup ratings with possession floors for one team. Names, abbrevs, or ids. For all qualifying units sorted by minutes use get_lineups; for the league-wide board use get_lineup_leaders.\n\nUnits under min_possessions (default 100) are hidden; blowout-heavy\nunits are flagged. Ratings are per 100 possessions, warehouse-first.\nThe best lineup (highest NET_RATING among units meeting the floor) is\nreturned in the top-level best_net_unit field and flagged per-row as\nis_best_net_unit, so it is never the most-used unit by default.\nFor a player on-versus-off split (not unit ratings) use get_on_off or\nget_on_off_leaders.')
+def get_lineup_stats(
+    team: str | int, season: str | None = None, min_possessions: int = 100,
+    include_small: bool = False, limit: int = 10,
+) -> dict[str, Any]:
+    payload, _eligible_units = _lineup_stats_with_eligible_units(
+        team=team, season=season, min_possessions=min_possessions,
+        include_small=include_small, limit=limit,
+    )
+    return payload
 
 
 def _lineup_onoff_sql(n_pids: int) -> str:
@@ -384,7 +434,7 @@ def get_lineup_on_off(
     pids: list[int] = []
     for name in names:
         try:
-            pid = int(name) if name.strip().isdigit() else int(_coerce_player_id_cached(name))
+            pid = int(name) if name.strip().isascii() and name.strip().isdigit() else int(_coerce_player_id_cached(name))
         except Exception as e:
             return {"tool": "get_lineup_on_off", "ok": False, "rows": [], "columns": [],
                     "error": f"could not resolve player '{name}': {e}"}

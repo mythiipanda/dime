@@ -18,6 +18,49 @@ def shift_season(season: str, years: int) -> str | None:
     return f"{shifted}-{str(shifted + 1)[-2:]}"
 
 
+def _flat_salary_schedule(start: str, years: int, amount: int) -> dict[str, int]:
+    schedule: dict[str, int] = {}
+    for offset in range(max(1, int(years))):
+        season = shift_season(start, offset)
+        if season is None:
+            break
+        schedule[season] = int(amount or 0)
+    return schedule
+
+
+def contract_salary_schedule(contract: dict[str, Any]) -> dict[str, int]:
+    schedule = {str(season): int(value or 0)
+                for season, value in (contract.get("salary_by_season") or {}).items()}
+    if schedule:
+        return schedule
+    start = str(contract.get("start") or "")
+    end = str(contract.get("end") or start)
+    amount = int(contract.get("amount") or 0)
+    start_year = _season_start_year(start)
+    end_year = _season_start_year(end)
+    years = max(1, end_year - start_year + 1) if start_year is not None and end_year is not None else 1
+    return _flat_salary_schedule(start, years, amount)
+
+
+def _protection_copy(raw: object) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return dict(raw)
+    if isinstance(raw, list):
+        return {str(entry.get("season")): entry for entry in raw
+                if isinstance(entry, dict) and entry.get("season")}
+    return {}
+
+
+def _scenario_protection(schedule: dict[str, int], guaranteed: object,
+                         protection_schedule: object) -> dict[str, Any]:
+    copied = _protection_copy(protection_schedule)
+    if copied or guaranteed is not None:
+        return copied
+    return {season: {"amount": int(amount or 0), "unvested_amount": 0,
+                     "vesting_date": None}
+            for season, amount in schedule.items()}
+
+
 class ContractLedger:
     def __init__(self) -> None:
         self._contracts: dict[str, list[dict[str, Any]]] = {}
@@ -25,7 +68,11 @@ class ContractLedger:
 
     def _add_contract(self, player: str, team: str, start: str, end: str,
                       source: str, amount: int = 0,
-                      salary_by_season: dict[str, Any] | None = None) -> dict[str, Any]:
+                      salary_by_season: dict[str, Any] | None = None,
+                      option_years: dict[str, Any] | None = None,
+                      guaranteed: object = None,
+                      protection_schedule: dict[str, Any] | None = None,
+                      player_id: object = None) -> dict[str, Any]:
         self._next_id += 1
         contract = {
             "id": self._next_id,
@@ -36,42 +83,67 @@ class ContractLedger:
             "source": source,
             "amount": int(amount or 0),
             "salary_by_season": dict(salary_by_season or {}),
+            "option_years": dict(option_years or {}),
+            "guaranteed": guaranteed,
+            "protection_schedule": _protection_copy(protection_schedule),
+            "player_id": player_id,
             "terminated": None,
         }
         self._contracts.setdefault(normalize_name(player), []).append(contract)
         return contract
 
     def add_schedule(self, player: str, team: str,
-                     salary_by_season: dict[str, Any]) -> dict[str, Any] | None:
+                     salary_by_season: dict[str, Any],
+                     option_years: dict[str, Any] | None = None,
+                     guaranteed: object = None,
+                     protection_schedule: dict[str, Any] | None = None,
+                     player_id: object = None) -> dict[str, Any] | None:
         covered = sorted(season for season, value in salary_by_season.items()
                          if int(value or 0) > 0)
         if not covered:
             return None
         return self._add_contract(
             player, team, covered[0], covered[-1], "warehouse",
-            salary_by_season=salary_by_season)
+            salary_by_season=salary_by_season, option_years=option_years,
+            guaranteed=guaranteed, protection_schedule=protection_schedule,
+            player_id=player_id)
 
     def add_signing(self, player: str, team: str, start: str,
-                    years: int, amount: int) -> dict[str, Any]:
+                    years: int, amount: int,
+                    guaranteed: object = None,
+                    protection_schedule: dict[str, Any] | None = None) -> dict[str, Any]:
         end = shift_season(start, max(1, int(years)) - 1) or start
-        return self._add_contract(player, team, start, end, "signing", amount)
+        schedule = _flat_salary_schedule(start, years, amount)
+        return self._add_contract(
+            player, team, start, end, "signing", amount,
+            salary_by_season=schedule, guaranteed=guaranteed,
+            protection_schedule=_scenario_protection(schedule, guaranteed, protection_schedule))
 
     def add_extension(self, player: str, team: str, start: str,
-                      years: int, amount: int) -> dict[str, Any]:
+                      years: int, amount: int,
+                      guaranteed: object = None,
+                      protection_schedule: dict[str, Any] | None = None) -> dict[str, Any]:
         end = shift_season(start, max(1, int(years)) - 1) or start
-        return self._add_contract(player, team, start, end, "extension", amount)
+        schedule = _flat_salary_schedule(start, years, amount)
+        return self._add_contract(
+            player, team, start, end, "extension", amount,
+            salary_by_season=schedule, guaranteed=guaranteed,
+            protection_schedule=_scenario_protection(schedule, guaranteed, protection_schedule))
 
     def add_trade_contract(self, player: str, team: str, start: str,
-                           salary_by_season: dict[str, Any]) -> dict[str, Any]:
+                           salary_by_season: dict[str, Any],
+                           option_years: dict[str, Any] | None = None,
+                           guaranteed: object = None,
+                           protection_schedule: dict[str, Any] | None = None,
+                           player_id: object = None) -> dict[str, Any]:
         covered = sorted(season for season, value in salary_by_season.items()
                          if season >= start and int(value or 0) > 0)
         end = covered[-1] if covered else start
         return self._add_contract(
-            player, team, start, end, "trade_in", salary_by_season=salary_by_season)
-
-    @staticmethod
-    def contract_key(player: object) -> str:
-        return normalize_name(player)
+            player, team, start, end, "trade_in",
+            salary_by_season=salary_by_season, option_years=option_years,
+            guaranteed=guaranteed, protection_schedule=protection_schedule,
+            player_id=player_id)
 
     def _paid_in_season(self, contract: dict[str, Any], season: str) -> bool:
         schedule = contract.get("salary_by_season") or {}
@@ -96,6 +168,13 @@ class ContractLedger:
     def contracts_for(self, player: object) -> list[dict[str, Any]]:
         return list(self._contracts.get(normalize_name(player), []))
 
+    def latest_contract_terminated(self, player: object) -> bool:
+        contracts = self.contracts_for(player)
+        if not contracts:
+            return False
+        latest = max(contracts, key=lambda contract: int(contract.get("id") or 0))
+        return latest.get("terminated") is not None
+
     @staticmethod
     def _live_in_season(contract: dict[str, Any], season: str) -> bool:
         terminated = contract.get("terminated")
@@ -108,6 +187,76 @@ class ContractLedger:
                 and str(contract.get("end") or "") >= season
                 and self._live_in_season(contract, season)]
 
+    def active_contracts_for_team(self, team: str, season: str) -> list[dict[str, Any]]:
+        team_code = canonical_team_abbr(team)
+        return [contract for contracts in self._contracts.values()
+                for contract in contracts
+                if canonical_team_abbr(contract.get("team") or "") == team_code
+                and self._covers(contract, season)]
+
+    @staticmethod
+    def _unique_active_by_player(contracts: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        chosen: dict[str, dict[str, Any]] = {}
+        for contract in contracts:
+            key = normalize_name(contract.get("player"))
+            current = chosen.get(key)
+            if current is None or int(contract.get("id") or 0) > int(current.get("id") or 0):
+                chosen[key] = contract
+        return chosen
+
+    def resolve_contract(self, player: object, team: str,
+                         season: str) -> tuple[dict[str, Any] | None, str | None]:
+        wanted = normalize_name(player)
+        if not wanted:
+            return None, None
+        active = self._unique_active_by_player(self.active_contracts_for_team(team, season))
+        exact = active.get(wanted)
+        if exact is not None:
+            return exact, None
+        matches = [contract for key, contract in active.items() if key.startswith(wanted)]
+        if len(matches) == 1:
+            return matches[0], None
+        if len(matches) > 1:
+            names = ", ".join(sorted(str(contract.get("player") or "") for contract in matches))
+            return None, (f"{player} is ambiguous on {team}: {names}; "
+                          "use the full player name")
+        return None, None
+
+    def commitment_schedule(self, player: object, team: str,
+                            season: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        committed = sorted(self.committed_contracts(player, team, season),
+                           key=lambda contract: (str(contract.get("start") or ""),
+                                                 int(contract.get("id") or 0)))
+        salary_by_season: dict[str, int] = {}
+        option_years: dict[str, Any] = {}
+        protection_schedule: dict[str, Any] = {}
+        guaranteed = 0
+        for contract in committed:
+            schedule = contract_salary_schedule(contract)
+            end = str(contract.get("end") or season)
+            remaining = 0
+            for label, value in sorted(schedule.items()):
+                if label < season or label > end or int(value or 0) <= 0:
+                    continue
+                amount = int(value)
+                salary_by_season[label] = amount
+                remaining += amount
+                option = (contract.get("option_years") or {}).get(label)
+                if option:
+                    option_years[label] = option
+                protected = (contract.get("protection_schedule") or {}).get(label)
+                if protected is not None:
+                    protection_schedule[label] = protected
+            explicit = contract.get("guaranteed")
+            if isinstance(explicit, (int, float)) and not isinstance(explicit, bool):
+                guaranteed += max(0, int(explicit))
+            else:
+                guaranteed += remaining
+        return committed, {"salary_by_season": salary_by_season,
+                           "option_years": option_years,
+                           "protection_schedule": protection_schedule,
+                           "guaranteed": guaranteed}
+
     def original_contract_active(self, player: object, season: str) -> bool:
         contract = self.active_contract(player, season)
         return bool(contract and contract.get("source") == "warehouse")
@@ -119,22 +268,39 @@ class ContractLedger:
         contract["terminated"] = season
         return contract
 
+    def terminate_commitments(self, player: object, team: str,
+                              season: str) -> list[dict[str, Any]]:
+        contracts = self.committed_contracts(player, team, season)
+        for contract in contracts:
+            contract["terminated"] = season
+        return contracts
+
     def transfer(self, player: str, team: str, season: str,
-                 salary_by_season: dict[str, Any]) -> dict[str, Any]:
+                 salary_by_season: dict[str, Any],
+                 option_years: dict[str, Any] | None = None,
+                 guaranteed: object = None,
+                 protection_schedule: dict[str, Any] | None = None,
+                 player_id: object = None) -> dict[str, Any]:
         contract = self.active_contract(player, season)
+        team_code = canonical_team_abbr(team) or str(team or "").upper()
         if contract is None:
-            return self.add_trade_contract(player, team, season, salary_by_season)
-        contract["team"] = str(team or "").upper()
+            return self.add_trade_contract(
+                player, team_code, season, salary_by_season,
+                option_years=option_years, guaranteed=guaranteed,
+                protection_schedule=protection_schedule, player_id=player_id)
+        for item in self.contracts_for(player):
+            if (str(item.get("end") or "") >= season
+                    and self._live_in_season(item, season)):
+                item["team"] = team_code
         return contract
 
     @staticmethod
     def salary(contract: dict[str, Any] | None, season: str) -> int:
         if contract is None:
             return 0
-        schedule = contract.get("salary_by_season") or {}
-        if schedule:
-            return int(schedule.get(season) or 0)
-        return int(contract.get("amount") or 0)
+        if not (str(contract.get("start") or "") <= season <= str(contract.get("end") or "")):
+            return 0
+        return int(contract_salary_schedule(contract).get(season) or 0)
 
 
 def _amount_or_none(row: dict[str, Any]) -> int | None:
@@ -259,7 +425,10 @@ class CapHoldLifecycleLedger:
             end = state.get("signed_end")
             if state.get("status") != "signed" or not end or season <= str(end):
                 continue
-            if contracts.active_contract(state.get("player") or key, season) is not None:
+            player = state.get("player") or key
+            if contracts.active_contract(player, season) is not None:
+                continue
+            if contracts.latest_contract_terminated(player):
                 continue
             amount = int(state.get("signing_amount") or 0)
             assumption = ("re-free-agency hold uses the scenario contract's flat annual salary as a disclosed "

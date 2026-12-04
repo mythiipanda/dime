@@ -5,6 +5,7 @@ from langchain_core.tools import tool
 
 from ..leader_metrics import COUNTING_METRICS, per_game_column, per_game_value
 from ._helpers import _pkg, _warehouse_tables
+from .._core import MAX_ROWS, canonical_gamelog_sql
 
 _BOX_TOTAL_COLUMNS = {
     "PTS": "points", "REB": "reboundsTotal", "AST": "assists",
@@ -42,7 +43,7 @@ def _completed_season_totals(stat_category, season, order="DESC"):
             try:
                 log_games = con.execute(
                     "SELECT COUNT(DISTINCT Game_ID) FROM silver_player_gamelogs "
-                    "WHERE _season = ? AND substring(Game_ID, 1, 3) = '002'",
+                    "WHERE _season = ? AND " + canonical_gamelog_sql(),
                     [season]).fetchone()[0]
             except duckdb.Error:
                 log_games = 0
@@ -58,7 +59,7 @@ def _completed_season_totals(stat_category, season, order="DESC"):
                     "JOIN silver_player_season s "
                     "  ON s.PLAYER_ID = g.Player_ID AND s._season = g._season "
                     "WHERE g._season = ? "
-                    "AND substring(g.Game_ID, 1, 3) = '002' "
+                    "AND " + canonical_gamelog_sql("g.Game_ID") + " "
                     "GROUP BY g.Player_ID, s.PLAYER "
                     f"ORDER BY TOTAL {order}",
                     [season],
@@ -96,7 +97,7 @@ def _completed_season_totals(stat_category, season, order="DESC"):
                     "JOIN silver_player_season s "
                     "  ON s.PLAYER_ID = g.Player_ID AND s._season = g._season "
                     "WHERE g._season = ? "
-                    "AND substring(g.Game_ID, 1, 3) = '002' "
+                    "AND " + canonical_gamelog_sql("g.Game_ID") + " "
                     "GROUP BY g.Player_ID, s.PLAYER "
                     f"ORDER BY TOTAL {order}",
                     [season],
@@ -109,7 +110,8 @@ def _completed_season_totals(stat_category, season, order="DESC"):
         return None
     rows = [
         {"RANK": index, "PLAYER_ID": row[0], "PLAYER": row[1], "TEAM": row[2],
-         "GP": row[3], stat_category: row[4], "PLAYER_NAME": row[1]}
+         "GP": row[3], stat_category: row[4], "PLAYER_NAME": row[1],
+         "SEASON": season}
         for index, row in enumerate(raw, 1)
     ]
     meta = {
@@ -211,7 +213,7 @@ def _qualified_rate_board(
     rows = [
         {"RANK": index, "PLAYER": row[0], "TEAM": row[1],
          "GP": row[2], "MIN": row[3],
-         stat_category: float(row[4])}
+         stat_category: float(row[4]), "SEASON": season}
         for index, row in enumerate(raw, 1)
     ]
     noun = {"PPG": "points", "RPG": "rebounds", "APG": "assists",
@@ -287,15 +289,59 @@ def _leaders_rate_board(stat_category: str, season: str, order: str,
     return (rows, meta), (value, qualification)
 
 
+def _leaders_direction_for_order(order: str) -> str:
+    return "asc" if order == "ASC" else "desc"
+
+
+def _leaders_uncapped_meta(rows: list, meta: dict[str, Any],
+                           direction: str) -> dict[str, Any]:
+    meta["ranking_direction"] = direction
+    meta["total_rows"] = len(rows)
+    meta["returned_rows"] = len(rows)
+    meta["capped"] = False
+    return meta
+
+
+def _leaders_capped_meta(rows: list, meta: dict[str, Any], table: str,
+                         direction: str) -> dict[str, Any]:
+    try:
+        total = int(meta.get("rows"))
+    except (TypeError, ValueError):
+        total = len(rows)
+    total = max(total, len(rows))
+    returned = len(rows)
+    capped = total > MAX_ROWS
+    meta["ranking_direction"] = direction
+    meta["total_rows"] = total
+    meta["returned_rows"] = returned
+    meta["row_cap"] = MAX_ROWS
+    meta["capped"] = capped
+    if capped:
+        hint = f"; for the full set query {table} via sql_exec"
+        meta["truncation_note"] = (
+            f"showing {returned} of {total} rows{hint} — "
+            "counts, means and cohort-wide rankings must come "
+            "from the full set, not this sample")
+    return meta
+
+
 def _leaders_table_board(stat_category: str, season: str, order: str):
     pkg = _pkg()
     table = f"silver_leaders_{stat_category.lower()}"
+    direction = _leaders_direction_for_order(order)
+    counting = stat_category in COUNTING_METRICS
     if pkg.season_static(season):
         totals = pkg._completed_season_totals(stat_category, season, order)
         if totals is not None:
-            return totals
+            rows, meta = totals
+            if counting:
+                meta = _leaders_uncapped_meta(rows, meta, direction)
+            return rows, meta
+    where = "_season = ?"
+    if counting:
+        where += f" ORDER BY {stat_category} {order}"
     rows, meta = pkg._warehouse_or_live(
-        table, "_season = ?",
+        table, where,
         [season], lambda: pkg.nba_stats.leaders(stat_category, season), season,
     )
     meta["stat_category"] = stat_category
@@ -312,10 +358,17 @@ def _leaders_table_board(stat_category: str, season: str, order: str):
     needs_id_fallback = bool(rows) and not any(
         "PLAYER_ID" in row or "player_id" in row for row in rows
     )
+    completed = False
     if (not rows or needs_id_fallback) and pkg.season_static(season):
         fallback = pkg._completed_season_totals(stat_category, season, order)
         if fallback is not None:
             rows, meta = fallback
+            completed = True
+    if counting:
+        if completed:
+            meta = _leaders_uncapped_meta(rows, meta, direction)
+        else:
+            meta = _leaders_capped_meta(rows, meta, table, direction)
     return rows, meta
 
 
@@ -472,7 +525,7 @@ def get_young_player_usage(max_age: int = 22, min_minutes: int = 1000,
         con.close()
     rows = [{"RANK": i, "PLAYER": r[0], "TEAM": r[1], "AGE": r[2],
              "GP": r[3], "MPG": r[4], "MINUTES": round(r[3] * r[4]),
-             "USG_PCT": round(float(r[5]) * 100, 1)}
+             "USG_PCT": round(float(r[5]) * 100, 1), "SEASON": season}
             for i, r in enumerate(raw, 1)]
     meta: dict[str, Any] = {
         "source": "warehouse:silver_advanced", "season": season,
@@ -556,6 +609,7 @@ def get_team_leaders(stat_category: str = "AST",
             stat: int(total),
             "GP": int(gp),
             "PER_GAME": per_game,
+            "SEASON": season,
         })
     leader = rows[0] if rows else None
     leader_line = (f"{leader['TEAM']} lead with {leader[stat]} total "

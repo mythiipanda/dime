@@ -52,9 +52,9 @@ test("sign-bearing rows diverge from a visible zero line, negative bars grow lef
   const zeroLineEl = track!.querySelector(".w-px") as HTMLElement | null;
   assert.ok(zeroLineEl, "zero line renders");
   assert.ok(Math.abs(parseFloat(zeroLineEl!.style.left) - zero) < 0.5, `zero line at ${zero.toFixed(1)}% (got ${zeroLineEl!.style.left})`);
-  const bars = [...track!.querySelectorAll(":scope > div.rounded-full")] as HTMLElement[];
+  const bars = [...track!.querySelectorAll(":scope > div.rounded-sm")] as HTMLElement[];
   assert.equal(bars.length, 2, "two diverging bars");
-  const negBarEl = bars.find((el) => el.classList.contains("bg-ink") && !el.classList.contains("bg-ink-3"))!;
+  const negBarEl = bars.find((el) => el.classList.contains("bg-accent-ink"))!;
   const magnitude = (482 / span) * 100;
   assert.ok(Math.abs(parseFloat(negBarEl.style.width) - magnitude) < 0.5, `negative bar width ${magnitude.toFixed(1)}% (got ${negBarEl.style.width})`);
   assert.ok(Math.abs(parseFloat(negBarEl.style.left) - (zero - magnitude)) < 0.5, "negative bar ends at the zero line");

@@ -36,6 +36,10 @@
       "bytes": 13328,
       "sha256": "83f72e00224f5e1985ea9ba77882c9926554b0fd8e9d6ce45f263af48f048e81"
     },
+    "backend/analyst/skills/prose-craft/SKILL.md": {
+      "bytes": 6459,
+      "sha256": "a05d1d130f1b89127db00f6abb500f2843aa1d139b36a30f7b86114f69cdefa6"
+    },
     "backend/analyst/skills/shot-diet-and-spatial/SKILL.md": {
       "bytes": 5408,
       "sha256": "363d1e4a66fbaa516781b5e1c37acdb9051f79c4f7af8e6656886d76f102197e"
@@ -43,6 +47,10 @@
     "backend/analyst/skills/statistical-modeling/SKILL.md": {
       "bytes": 19708,
       "sha256": "0f3da8843e5af1f24717b7149bb31b2a6f3125836a61b96734117dc043dd32c3"
+    },
+    "backend/analyst/skills/tool-routing-detail/SKILL.md": {
+      "bytes": 16685,
+      "sha256": "60dc32ec98e9fa00eadc05d61362ee01142548efd2d3cb42f48c0d13942d15a6"
     },
     "backend/analyst/skills/tracking-and-synergy/SKILL.md": {
       "bytes": 2537,
@@ -53,12 +61,12 @@
       "sha256": "f35dd188e05dcfcf27c04de459101e62a62ad10cf71fca0b822fd8a288186d94"
     },
     "backend/analyst/skills/visual-artifacts/SKILL.md": {
-      "bytes": 21527,
-      "sha256": "9225a3b39b3763570d263d0ed5e026bccdd4f974791a75fc9092f1be6889c4a5"
+      "bytes": 24479,
+      "sha256": "19269ebc28f26d30e8f6580f4dcb53df804acef77a6848b74db8c6e4c2b0f665"
     },
     "backend/analyst/skills/warehouse-guide/SKILL.md": {
-      "bytes": 27084,
-      "sha256": "ad0bf51055b20dbd45141fe4b8ebba9fa7e3a9d3a6fc9340816839e6e8cc8bef"
+      "bytes": 28028,
+      "sha256": "eba787c91468ed2a81329b84d56c19e34415b8647a1c613b7d9133c33991031d"
     },
     "backend/analyst/skills/warehouse-reconciliation/SKILL.md": {
       "bytes": 11255,

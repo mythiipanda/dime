@@ -1,9 +1,12 @@
+import math
 import sys
 from typing import Any
 
 from langchain_core.tools import tool
 from ...lineup_variants import SeasonType, validate_variants
 from ..league._helpers import _warehouse_tables
+
+_ON_OFF_PROFILE_ROW_LIMIT = 1000
 
 
 def _pkg():
@@ -99,6 +102,7 @@ def get_on_off(player_id: str | int, team_id: str | int, season: str | None = No
         season,
         entity=f"player:{player_id}",
         ttl_s=pkg.TTL_PBPSTATS,
+        limit=_ON_OFF_PROFILE_ROW_LIMIT,
     )
     if not rows:
         hist = pkg._hist_on_off_rows(int(player_id), int(team_id), str(season))
@@ -235,7 +239,7 @@ def _wowy_split_frame(
             tid,
             season,
         ],
-    ).fetchdf()
+    ).fetch_arrow_table().to_pylist()
 
 
 def _wowy_result(
@@ -244,7 +248,10 @@ def _wowy_result(
     both_on = next((row for row in rows if row["split"] == "Both ON"), None)
     net_rating = both_on.get("net_rating") if both_on is not None else None
     net_text = f"{net_rating:+.1f}" if net_rating is not None else "N/A"
-    minutes = both_on["minutes"] if both_on else 0
+    raw_minutes = both_on["minutes"] if both_on else 0
+    minutes = (round(float(raw_minutes), 1)
+               if isinstance(raw_minutes, (int, float)) and math.isfinite(float(raw_minutes))
+               else 0)
     meta: dict[str, Any] = {"source": table, "season": season, "team": tabbr}
     if table != "silver_lineups":
         meta["minutes_note"] = "minutes are clock minutes from the warehouse lineup table"
@@ -309,9 +316,9 @@ def get_wowy(
                     "error": f"{raw_a} and {raw_b} never shared the court in {season}. WOWY needs teammates.",
                 }
             tabbr = str(shared_tid) if tid else _wowy_team_abbreviation(con, season, shared_tid)
-            frame = _wowy_split_frame(con, table, extra, season, shared_tid, pid_a, pid_b, raw_a, raw_b)
-            if len(frame) > 0:
-                return _wowy_result(frame.to_dict(orient="records"), table, season, tabbr, raw_a, raw_b)
+            rows = _wowy_split_frame(con, table, extra, season, shared_tid, pid_a, pid_b, raw_a, raw_b)
+            if len(rows) > 0:
+                return _wowy_result(rows, table, season, tabbr, raw_a, raw_b)
         except Exception:
             pass
         finally:

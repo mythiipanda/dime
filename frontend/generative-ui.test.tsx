@@ -8,12 +8,16 @@ import { JSDOM } from "jsdom";
 import ArtifactPlayerCard from "./components/dime/ArtifactPlayerCard";
 import ArtifactTeamCard from "./components/dime/ArtifactTeamCard";
 import ArtifactTable from "./components/dime/ArtifactTable";
+import ArtifactChart from "./components/dime/ArtifactChart";
 import ArtifactShell from "./components/dime/ArtifactShell";
+import { EvidenceTrace } from "./components/ds/EvidenceTrace";
 import { artifactToCopyText } from "./components/site/harness/ArtifactsView";
-import { asResolvedArtifacts, DimeStream } from "./lib/dime-stream";
+import { assistantMessageFromSnapshot, processOnlyNarration } from "./components/site/harness/types";
+import { asResolvedArtifacts, DimeStream, type TeamCardArtifactPayload } from "./lib/dime-stream";
 import { generativeFixtures, playerCardFixture } from "./lib/generative-fixture";
 import { replayName, replayStream } from "./lib/replay";
 import { loadChatRuns } from "./lib/chat-persistence";
+process.env.DIME_REPLAY_PACE_MS = "0";
 
 test("player-card catalog rejects malformed payloads and arbitrary component names", () => {
   assert.equal(asResolvedArtifacts([playerCardFixture])[0].kind, "player_card");
@@ -27,13 +31,17 @@ test("player-card catalog rejects malformed payloads and arbitrary component nam
 });
 
 test("player-card markup and CSV keep exact ratios, missing values, zero and source selectors", () => {
-  const html = renderToStaticMarkup(<ArtifactPlayerCard artifact={playerCardFixture} />);
+  const withUndeclared = { ...playerCardFixture, metrics: [...playerCardFixture.metrics, { column: "misc", label: "Misc", value: 3 }] };
+  const html = renderToStaticMarkup(<ArtifactPlayerCard artifact={withUndeclared} />);
   assert.match(html, /Alex Example/);
   assert.match(html, /0\.612/);
   assert.match(html, />0</);
   assert.match(html, /aria-label="Not available"/);
-  assert.match(html, /Not a verification/);
+  assert.match(html, /not independently verified/);
+  assert.match(html, /Illustrative season\. Values come directly/);
   assert.match(html, /Unit not declared/);
+  const nullHtml = renderToStaticMarkup(<ArtifactPlayerCard artifact={playerCardFixture} />);
+  assert.doesNotMatch(nullHtml, /Unit not declared/);
   const csv = artifactToCopyText(playerCardFixture);
   assert.match(csv, /True shooting,0\.612,ratio,design-player-fixture,0,ts/);
   assert.match(csv, /Impact,,,design-player-fixture,0,impact/);
@@ -66,6 +74,55 @@ test("team-card section money is compact in the card and exact in source inspect
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 
+test("mixed team-card sections compose one metric-led fact grid", () => {
+  const artifact: TeamCardArtifactPayload = {
+    kind: "team_card", title: "Fixture snapshot", teamName: "Fixture City",
+    sourceRef: "team-src", sourceRow: 0, nameColumn: "team",
+    metrics: [{ column: "wins", label: "Wins", value: 41, unit: "games" }],
+    sections: [{ label: "Payroll", sourceRef: "cap-src", sourceRow: 0,
+      metrics: [
+        { column: "payroll", label: "Payroll", value: 172000000, unit: "usd_dollars" },
+        { column: "apron_room", label: "Room below 1st apron", value: 6000000, unit: "usd_dollars" },
+      ],
+      fields: [{ column: "apron", label: "Apron status", value: "below first apron" }] }],
+  };
+  const dom = new JSDOM(renderToStaticMarkup(<ArtifactTeamCard artifact={artifact} />));
+  const lists = [...dom.window.document.querySelectorAll("dl")];
+  assert.equal(lists.length, 2);
+  const grid = lists[1];
+  assert.ok(grid.className.includes("@xs:grid-cols-2"));
+  assert.ok(grid.className.includes("@xl:grid-cols-3"));
+  assert.ok(!grid.className.includes("sm:grid-cols-3"));
+  assert.deepEqual([...grid.children].map(child => child.querySelector("dt")?.textContent), ["Payroll", "Room below 1st apron", "Apron status"]);
+  const shortField = [...grid.children].find(child => child.querySelector("dt")?.textContent === "Apron status")!;
+  assert.ok(shortField.className.includes("justify-between"));
+  dom.window.close();
+
+  const longArtifact: TeamCardArtifactPayload = structuredClone(artifact);
+  longArtifact.sections![0].fields![0].value = "hard-capped at the second apron with no exceptions remaining";
+  const longDom = new JSDOM(renderToStaticMarkup(<ArtifactTeamCard artifact={longArtifact} />));
+  const longGrid = [...longDom.window.document.querySelectorAll("dl")][1];
+  const longField = [...longGrid.children].find(child => child.querySelector("dt")?.textContent === "Apron status")!;
+  assert.ok(longField.className.includes("col-span-full"));
+  longDom.window.close();
+});
+
+test("metric-only team-card sections keep the existing stat tile layout", () => {
+  const artifact: TeamCardArtifactPayload = {
+    kind: "team_card", title: "Fixture snapshot", teamName: "Fixture City",
+    sourceRef: "team-src", sourceRow: 0, nameColumn: "team",
+    metrics: [{ column: "wins", label: "Wins", value: 41, unit: "games" }],
+    sections: [{ label: "Four factors", sourceRef: "factor-src", sourceRow: 0,
+      metrics: [{ column: "efg_pct", label: "eFG%", value: 55.1, unit: "percent" }] }],
+  };
+  const dom = new JSDOM(renderToStaticMarkup(<ArtifactTeamCard artifact={artifact} />));
+  const grid = [...dom.window.document.querySelectorAll("dl")][1];
+  assert.ok(grid.className.includes("grid-cols-2"));
+  assert.ok(grid.className.includes("sm:grid-cols-3"));
+  assert.ok(!grid.className.includes("@xl:grid-cols-3"));
+  dom.window.close();
+});
+
 test("charts preserve observation positions when values or labels are missing", () => {
   const [chart] = asResolvedArtifacts([{ kind: "chart", title: "Gaps", xLabels: ["Oct", "", "Dec"], series: [{ name: "Player", values: [10, "bad", 30] }] }]);
   assert.equal(chart.kind, "chart");
@@ -81,6 +138,43 @@ test("numeric chart years and game zero retain labels in the view and CSV", () =
   if (chart.kind !== "chart") return;
   assert.deepEqual(chart.xLabels, ["2024", "", "2026", "0"]);
   assert.match(artifactToCopyText(chart), /,2024,,2026,0/);
+});
+
+test("percentile charts resolve exact labels, copy and honest missing gaps", () => {
+  const input = {
+    kind: "chart", title: "Profile", variant: "percentile", unit: "Percentile",
+    xLabels: ["Scoring", "Playmaking", "Rebounding"], xLabel: "Percentile vs wings",
+    series: [{ name: "Player", values: [86, 74, null], valueLabels: ["24.6 pts", "7.2 ast", null], tone: "accent" }],
+    marks: [{ value: 50, label: "Wing median" }],
+  };
+  const [chart] = asResolvedArtifacts([input]);
+  assert.equal(chart.kind, "chart");
+  if (chart.kind !== "chart") return;
+  assert.equal(chart.variant, "percentile");
+  assert.deepEqual(chart.series[0].valueLabels, ["24.6 pts", "7.2 ast", null]);
+  const csv = artifactToCopyText(chart);
+  assert.match(csv, /Metric,Percentile,Exact value/);
+  assert.match(csv, /Scoring,86,24\.6 pts/);
+  assert.match(csv, /Rebounding,,/);
+  const html = renderToStaticMarkup(<ArtifactChart title={chart.title} variant={chart.variant} series={chart.series} xLabels={chart.xLabels} xLabel={chart.xLabel} marks={chart.marks} />);
+  assert.match(html, /Missing observations stay open/);
+  assert.match(html, /Exact value/);
+  assert.match(html, /24\.6 pts/);
+});
+
+test("malformed percentile charts are dropped rather than rendered as zero", () => {
+  for (const input of [
+    { kind: "chart", title: "Missing labels", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "Player", values: [72] }] },
+    { kind: "chart", title: "Out of range", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "Player", values: [104], valueLabels: ["24 pts"] }] },
+    { kind: "chart", title: "Two players", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "Player", values: [72], valueLabels: ["24 pts"] }, { name: "Other", values: [61], valueLabels: ["20 pts"] }] },
+  ]) assert.deepEqual(asResolvedArtifacts([input]), []);
+});
+
+test("scatter labelFew survives stream artifact resolution", () => {
+  const [scatter] = asResolvedArtifacts([{ kind: "scatter", title: "Efficiency", xLabel: "TS", yLabel: "Usage", points: [{ label: "Player", x: 60, y: 28, highlight: true }, { label: "League", x: 57, y: 20, labelFew: true }] }]);
+  assert.equal(scatter.kind, "scatter");
+  if (scatter.kind !== "scatter") return;
+  assert.equal(scatter.points[1].labelFew, true);
 });
 
 test("final submission restores catalog artifacts without duplicating streamed ones", () => {
@@ -115,7 +209,11 @@ test("generative replay is development-only and completes through the real strea
     await replayStream("generative", { onEvent: (type, data) => stream.handle(type, data), onDone: () => stream.finish(), onError: message => assert.fail(message) });
     assert.equal(stream.snapshot().done, true);
     assert.match(stream.snapshot().text, /Fictional players/);
-    assert.deepEqual(stream.snapshot().artifacts.map(a => a.kind), ["player_card", "chart", "chart", "table", "compare", "scatter", "shot_chart", "team_card", "memo", "report_link"]);
+    const toolLabels = stream.snapshot().tools.map(tool => tool.label);
+    assert.ok(toolLabels.includes("Inspected warehouse schema"));
+    assert.ok(toolLabels.includes("Analyzed results in Python"));
+    assert.ok(!toolLabels.includes("Ran a tool"));
+    assert.deepEqual(stream.snapshot().artifacts.map(a => a.kind), ["player_card", "chart", "chart", "chart", "table", "compare", "scatter", "shot_chart", "team_card", "memo", "trade_verdict", "cap_summary", "report_link", "notebook_link"]);
   } finally { Object.assign(process.env, { NODE_ENV: previous }); }
 });
 
@@ -125,17 +223,43 @@ test("sortable evidence tables announce ordering, retain missing-last sorting an
   const root = createRoot(host);
   try {
     await act(async () => root.render(<ArtifactTable title="Fixture ranking" columns={[{ key: "player", label: "Player" }, { key: "points", label: "Points/game", numeric: true }]} rows={[["Missing", null], ["Zero", 0], ["Leader", 12.3]]} />));
-    const region = host.querySelector('[role="region"]')!;
+    const region = host.querySelector<HTMLDivElement>('[role="region"]')!;
     assert.equal(region.getAttribute("tabindex"), "0");
     assert.equal(region.getAttribute("aria-label"), "Fixture ranking records");
+    region.scrollTop = 180;
+    region.scrollTo = (options?: ScrollToOptions | number) => { if (typeof options !== "number") region.scrollTop = options?.top ?? 0; };
     const heading = host.querySelectorAll("th")[1];
     await act(async () => heading.querySelector("button")!.click());
+    assert.equal(region.scrollTop, 0);
     assert.equal(heading.getAttribute("aria-sort"), "descending");
     assert.deepEqual([...host.querySelectorAll("tbody tr")].map(row => row.firstChild!.textContent), ["Leader", "Zero", "Missing"]);
     await act(async () => heading.querySelector("button")!.click());
     assert.equal(heading.getAttribute("aria-sort"), "ascending");
     assert.deepEqual([...host.querySelectorAll("tbody tr")].map(row => row.firstChild!.textContent), ["Zero", "Leader", "Missing"]);
     assert.match(host.textContent!, /3 records/);
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+test("failed runs do not retain process-only narration as answer prose", () => {
+  const processText = "This is a comprehensive trade evaluation question. Let me load the relevant skills and gather the necessary data. Now let me gather the cap sheet.";
+  assert.equal(processOnlyNarration(processText), true);
+  const message = assistantMessageFromSnapshot({ text: processText, thinking: [], tools: [], artifacts: [], suggestions: [], carry: null, failed: { kind: "timeout", message: "Timed out" }, done: true }, "");
+  assert.equal(message.text, "");
+  const substantive = assistantMessageFromSnapshot({ text: "Giannis earns $58.5 million this season.", thinking: [], tools: [], artifacts: [], suggestions: [], carry: null, failed: { kind: "timeout", message: "Timed out" }, done: true }, "");
+  assert.equal(substantive.text, "Giannis earns $58.5 million this season.");
+});
+
+test("evidence rows expose publishable call arguments so repeated tools are distinguishable", async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<EvidenceTrace busy={false} thinking={[]} tools={[
+      { key: "a", name: "sql_exec", label: "Queried warehouse", status: "ok", args: ["season=2025-26", "stat=PTS"] },
+      { key: "b", name: "get_trade_check", label: "Verified trade legality and CBA matching rules", status: "ok", args: ["team_a=LAL", "team_b=MIA"] },
+    ]} />));
+    await act(async () => host.querySelector("button")!.click());
+    assert.match(host.textContent!, /season=2025-26/);
+    assert.match(host.textContent!, /team_a=LAL/);
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 
@@ -149,7 +273,7 @@ test("source-value popovers open with actual selectors and dismiss without chang
     const popover = document.querySelector('[role="dialog"]')!;
     assert.ok(popover);
     assert.match(popover.textContent!, /design-player-fixture/);
-    assert.match(popover.textContent!, /0 \(zero-based\)/);
+    assert.match(popover.textContent!, /Source row\s*1/);
     assert.match(popover.textContent!, /points/);
     assert.match(popover.textContent!, /0\.612 · ratio/);
     await act(async () => popover.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
@@ -206,7 +330,7 @@ test("clipboard denial reports an honest recovery, not a false copied status", a
 test("empty evidence tables retain their title and recovery", () => {
   const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Empty fixture" columns={[{ key: "player", label: "Player" }]} rows={[]} />));
   assert.equal(dom.window.document.querySelector("caption")!.textContent, "Empty fixture");
-  assert.match(dom.window.document.body.textContent!, /0 records.*No records available/);
+  assert.match(dom.window.document.body.textContent!, /0 records.*Adjust the query/);
   dom.window.close();
 });
 

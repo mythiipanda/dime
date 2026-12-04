@@ -2,7 +2,7 @@ import { apiPath } from "./api";
 import { BACKEND } from "./chat";
 import type { ScenarioMove } from "./capsheet-fixture";
 
-export type ProjectionEffect = {
+type ProjectionEffect = {
   move: number;
   kind: string;
   detail: string;
@@ -12,15 +12,15 @@ export type ProjectionEffect = {
   exception?: string;
 };
 
-export type ProjectionPlayer = { player: string; salary: number; option?: string };
+type ProjectionPlayer = { player: string; salary: number; option?: string };
 
-export type ProjectionCapHold = {
+type ProjectionCapHold = {
   player: string;
   amount: number | null;
   fa_type: string;
 };
 
-export type ProjectionException = {
+type ProjectionException = {
   exception: string;
   amount: number;
   amount_basis?: string;
@@ -76,6 +76,13 @@ export type ProjectionResponse = {
   errors: { move: string; error: string }[];
   warnings: string[];
   disclosures: string[];
+  meta?: {
+    horizon_seasons?: string[];
+    requested_seasons?: string[];
+    coverage?: string[];
+    truncated_seasons?: string[];
+    [key: string]: unknown;
+  };
 };
 
 export async function fetchProjection(team: string, season: string, moves: ScenarioMove[], tpes?: unknown[]): Promise<ProjectionResponse | null> {

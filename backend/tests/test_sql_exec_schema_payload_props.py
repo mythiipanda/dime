@@ -125,7 +125,13 @@ def test_columns_named_are_real_catalog_columns(data):
         if not real:
             continue
         import re as _re
-        for piece in spec.split(", "):
+        flattened = spec
+        while True:
+            collapsed = _re.sub(r"\([^()]*\)", "", flattened)
+            if collapsed == flattened:
+                break
+            flattened = collapsed
+        for piece in flattened.split(", "):
             m = _re.match(r"^([A-Za-z_][A-Za-z_0-9]*)\s+(VARCHAR|BIGINT|DOUBLE|INTEGER|BOOLEAN|DATE|TIMESTAMP|FLOAT|REAL|TEXT|INT)\b", piece.strip())
             if not m:
                 continue
@@ -159,3 +165,43 @@ def test_payload_size_bounded_in_chars(data):
     out = _mentioned_table_schema(query)
     total = sum(len(k) + len(v) for k, v in out.items())
     assert total <= 3 * 40 + 3 * 80 * 30, total
+
+
+def _split_payload_pieces(spec: str) -> list[str]:
+    flattened = spec
+    while True:
+        collapsed = re.sub(r"\([^()]*\)", "", flattened)
+        if collapsed == flattened:
+            break
+        flattened = collapsed
+    return [piece.strip() for piece in flattened.split(", ") if piece.strip()]
+
+
+def test_payload_columns_are_real_top_level_columns_no_struct_phantoms():
+    from shared.tools.sql_exec import _get_warehouse_schema
+    try:
+        _, columns = _get_warehouse_schema()
+    except Exception:
+        pytest.skip("warehouse schema catalog unavailable")
+    for table in sorted(name for name in TABLES if name in columns):
+        out = _mentioned_table_schema(f"SELECT * FROM {table}")
+        assert table in out
+        real = set(columns[table])
+        for piece in _split_payload_pieces(out[table]):
+            assert any(piece == col or piece.startswith(f"{col} ")
+                       for col in real), (table, piece)
+
+
+def test_compact_types_never_fracture_into_phantom_columns():
+    from shared.tools.sql_exec import _get_warehouse_schema
+    try:
+        _, columns = _get_warehouse_schema()
+    except Exception:
+        pytest.skip("warehouse schema catalog unavailable")
+    for table in sorted(name for name in TABLES if name in columns):
+        out = _mentioned_table_schema(f"SELECT {table} FROM {table}")
+        spec = out.get(table, "")
+        for piece in _split_payload_pieces(spec):
+            head = piece.split(" — ", 1)[0]
+            assert len(head) < 120, (table, head[:80])
+            assert "…" not in head or "STRUCT" in head, (table, head[:80])

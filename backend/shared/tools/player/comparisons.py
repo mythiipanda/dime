@@ -308,8 +308,8 @@ async def _compare_one(who: str, season: str) -> dict[str, Any]:
     def _gamelogs() -> list:
         try:
             return pkg._read_df(
-                "SELECT * FROM silver_player_gamelogs WHERE _season = ? AND _entity = ?",
-                [season, f"player:{pid}"],
+                "SELECT * FROM silver_player_gamelogs WHERE " + pkg.player_gamelog_where(),
+                [season, pid],
             )
         except Exception:
             return []

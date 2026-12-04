@@ -10,7 +10,7 @@ export interface ReportPayload {
   sections: ReportSection[];
 }
 
-export function validReportPayload(payload: unknown): ReportPayload | null {
+function validReportPayload(payload: unknown): ReportPayload | null {
   if (!payload || typeof payload !== "object") return null;
   const shape = payload as Record<string, unknown>;
   if (!Array.isArray(shape.sections) || shape.sections.length === 0) return null;
@@ -26,19 +26,7 @@ export function validReportPayload(payload: unknown): ReportPayload | null {
 
 const mappingKey = (reportId: string) => `dime_report_draft:${reportId}`;
 
-export function retainReportMapping(reportId: string, objectId: string) {
-  try {
-    window.localStorage.setItem(mappingKey(reportId), objectId);
-  } catch {}
-}
 
-export function reportObjectFor(reportId: string): string | null {
-  try {
-    return window.localStorage.getItem(mappingKey(reportId));
-  } catch {
-    return null;
-  }
-}
 
 export async function mintReport(title: string, payload: ReportPayload): Promise<{ object_id: string; read_token: string } | null> {
   try {
@@ -61,10 +49,4 @@ export async function loadReport(objectId: string): Promise<{ title: string; pay
   const payload = validReportPayload(shape.payload);
   if (!payload) return null;
   return { title: typeof shape.title === "string" ? shape.title : "", payload };
-}
-
-export function compileSectionsFromPins(pins: { object_id: string; note?: string }[]): ReportSection[] {
-  return pins
-    .filter((pin) => typeof pin.object_id === "string" && pin.object_id.length > 0)
-    .map((pin) => ({ kind: "pin", object_id: pin.object_id, ...(pin.note ? { note: pin.note } : {}) }));
 }

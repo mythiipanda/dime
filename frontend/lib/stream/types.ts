@@ -83,8 +83,8 @@ export interface TableArtifactPayload {
   title: string;
   source?: string;
   provenance?: DimeProvenance;
-  columns: { key: string; label: string; numeric?: boolean }[];
-  rows: (string | number | null)[][];
+  columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[];
+  rows: (string | number | null | number[])[][];
   footnote?: string;
 }
 
@@ -103,6 +103,7 @@ export type ChartTone = "ink" | "muted" | "accent" | "good" | "warn";
 export interface ChartSeriesPayload {
   name: string;
   values: (number | null)[];
+  valueLabels?: (string | number | null)[];
   tone?: ChartTone;
   unit?: string;
 }
@@ -121,7 +122,7 @@ export interface ChartArtifactPayload {
   kind: "chart";
   title: string;
   subtitle?: string;
-  variant?: "line" | "bar";
+  variant?: "line" | "bar" | "percentile";
   source?: string;
   provenance?: DimeProvenance;
   series: ChartSeriesPayload[];
@@ -140,7 +141,7 @@ export interface ShotChartArtifactPayload {
   title: string;
   source?: string;
   provenance?: DimeProvenance;
-  zones: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number }[];
+  zones: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number }[];
   footnote?: string;
 }
 
@@ -151,7 +152,7 @@ export interface ScatterArtifactPayload {
   provenance?: DimeProvenance;
   xLabel: string;
   yLabel: string;
-  points: { label: string; x: number; y: number; highlight?: boolean }[];
+  points: { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean }[];
   xMid?: number;
   yMid?: number;
   footnote?: string;
@@ -191,6 +192,14 @@ export interface MemoArtifactPayload {
 
 export interface ReportLinkArtifactPayload {
   kind: "report_link";
+  title: string;
+  object_id: string;
+  source?: string;
+  provenance?: DimeProvenance;
+}
+
+export interface NotebookLinkArtifactPayload {
+  kind: "notebook_link";
   title: string;
   object_id: string;
   source?: string;
@@ -302,6 +311,7 @@ export type DimeArtifact =
   | TeamCardArtifactPayload
   | MemoArtifactPayload
   | ReportLinkArtifactPayload
+  | NotebookLinkArtifactPayload
   | TradeVerdictArtifactPayload
   | CapSummaryArtifactPayload;
 
@@ -362,6 +372,7 @@ export interface StreamSnapshot {
   failed: StreamFailure | null;
   done: boolean;
   halted?: boolean;
+  durationMs?: number;
 }
 
 export interface DimeStreamCallbacks {

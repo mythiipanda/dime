@@ -16,10 +16,25 @@ def product_board_seed(payload: dict) -> dict:
     from analyst.boards import seed
     return _stamp_ok(seed(payload))
 
-@tool(description='Read a bounded public warehouse table schema and sample.')
-def product_table_detail(table: str, season: str = '') -> dict:
+@tool(description='Evaluate a durable comparison board against warehouse or domain sources.')
+def product_comparison_board_evaluate(payload: dict) -> dict:
+    from analyst.comparison_boards import evaluate
+    return _stamp_ok(evaluate(payload))
+
+@tool(description='Search cached regular-season advanced lineup rows for comparison board construction.')
+def product_lineup_search(query: str = '', season: str = '2025-26', team: str = '', limit: int = 8) -> dict:
+    from analyst.comparison_boards import search_lineups
+    return _stamp_ok(search_lineups(query, season, team, limit))
+
+@tool(description='Read a bounded public warehouse table schema and paginated sample.')
+def product_table_detail(table: str, season: str = '', offset: int = 0, limit: int = 50) -> dict:
     from analyst.dataset_engine import warehouse_table
-    return _stamp_ok(warehouse_table(table, season))
+    return _stamp_ok(warehouse_table(table, season, offset, limit))
+
+@tool(description='List actual public warehouse tables with schema, units, coverage, source and freshness metadata.')
+def product_warehouse_catalog() -> dict:
+    from analyst.dataset_engine import warehouse_catalog
+    return _stamp_ok(warehouse_catalog())
 
 @tool(description='Read the cached schedule and warehouse team ratings snapshot.')
 def product_home() -> dict:
@@ -33,9 +48,9 @@ def product_save_chat(thread: str, role: str, content: str, owner: str) -> dict:
     return {"ok": True}
 
 @tool(description='Append an existing product run row to the state database.')
-def product_save_run(thread: str, question: str, answer: str, owner: str, run_id: str) -> dict:
+def product_save_run(thread: str, question: str, answer: str, owner: str, run_id: str, duration_ms: int = 0) -> dict:
     from shared import store
-    store.save_run(thread, question, answer, [], [], owner=owner, run_id=run_id)
+    store.save_run(thread, question, answer, [], [], owner=owner, run_id=run_id, duration_ms=duration_ms)
     return {"ok": True}
 
 @tool(description='List existing product state threads for one owner.')
@@ -83,8 +98,10 @@ def product_freshness() -> dict:
     return _stamp_ok(datasets_freshness())
 
 @tool(description='Run the existing read-only SQL rerun operation.')
-async def product_rerun(sql: str) -> dict:
-    from shared.tools.league import rerun_sql
+async def product_rerun(sql: str, offset: int = -1, limit: int = 0) -> dict:
+    from shared.tools.league import rerun_sql, rerun_sql_page
+    if offset >= 0 and limit:
+        return _stamp_ok(await rerun_sql_page(sql, offset, limit))
     return _stamp_ok(await rerun_sql(sql))
 
 @tool(description='Resolve NBA entities using the existing resolver.')
@@ -220,6 +237,21 @@ def product_cap_sheet(team: str, season: str = '2026-27') -> dict:
     finally:
         con.close()
 
+@tool(description='Read the league-wide cap, apron, exception and expiring-contract explorer from the existing per-team cap-sheet composition.')
+def product_league_cap_explorer(season: str = '2026-27') -> dict:
+    from shared import store
+    try:
+        con = store.connect(read_only=True)
+    except Exception:
+        return {'ok': False, 'error': 'warehouse unreachable'}
+    try:
+        from shared.tools.league.league_cap_explorer import league_cap_explorer
+        return league_cap_explorer(con, str(season or '2026-27'))
+    except Exception as error:
+        return {'ok': False, 'error': str(error)[:200]}
+    finally:
+        con.close()
+
 @tool(description='Project a typed cap scenario across multiple seasons with carry-forward move effects.')
 def product_cap_projection(payload: dict) -> dict:
     from shared import store
@@ -264,7 +296,50 @@ def product_cap_scenario_eval(payload: dict) -> dict:
     finally:
         con.close()
 
+def classify_pick_row(row: dict, abbr: str, canonical) -> dict | None:
+    holders = {canonical(holder) for holder in str(row.get('held_by') or '').split(';') if str(holder).strip()}
+    holders.discard(None)
+    orig = canonical(row.get('orig_team') or '')
+    summary = str(row.get('summary') or '')
+    pooled = bool(row.get('pooled'))
+    is_swap = 'can swap' in summary.lower()
+    base = {'year': int(row['year']), 'round': int(row['round']), 'orig': str(row.get('orig_team') or ''),
+            'protection': row.get('protection'), 'conditional': bool(row.get('conditional')),
+            'summary': summary, 'holders': sorted(h for h in holders if h), 'pooled': pooled}
+    if pooled:
+        kind = 'pool'
+    elif is_swap:
+        kind = 'swap'
+    else:
+        kind = 'outright'
+    base['kind'] = kind
+    if kind == 'swap':
+        if abbr in holders:
+            base['role'] = 'swap_holder'
+            base['ownership'] = 'contingent'
+            base['detail'] = 'right to swap picks with ' + str(orig or row.get('orig_team') or '') + '; not ownership of the pick itself'
+            return base
+        if abbr == orig:
+            base['role'] = 'owner_subject_to_swap'
+            base['ownership'] = 'contingent'
+            base['detail'] = 'own pick, but ' + '/'.join(sorted(h for h in holders if h)) + ' can swap into it'
+            return base
+        return None
+    if abbr not in holders:
+        return None
+    if kind == 'pool':
+        base['role'] = 'pool_member'
+        base['ownership'] = 'contingent'
+        base['detail'] = 'one of ' + str(len(holders)) + ' pool recipients; final destination depends on favorable-ness ordering'
+    else:
+        base['role'] = 'owner'
+        base['ownership'] = 'full' if len(holders) == 1 and not base['conditional'] else 'contingent'
+        base['detail'] = None
+    return base
+
+
 @tool(description='List one team\'s trade assets: roster salaries and owned draft picks.')
+
 def product_trade_assets(team: str, season: str = '2026-27') -> dict:
     from shared import store
     from shared.contracts import canonical_team_abbr, salary_records
@@ -286,14 +361,15 @@ def product_trade_assets(team: str, season: str = '2026-27') -> dict:
         tables = {row[0] for row in con.execute('SHOW TABLES').fetchall()}
         if 'silver_future_picks' in tables:
             rows = con.execute(
-                "SELECT DRAFT_YEAR, ROUND, ORIG_TEAM, PROTECTION, CONDITIONAL, SUMMARY, HELD_BY "
+                "SELECT DRAFT_YEAR, ROUND, ORIG_TEAM, PROTECTION, CONDITIONAL, SUMMARY, HELD_BY, POOLED "
                 "FROM silver_future_picks").fetchall()
-            owned_rows = [r for r in rows
-                          if abbr in {canonical_team_abbr(holder)
-                                      for holder in str(r[6] or '').split(';')}]
-            picks = [{'year': int(r[0]), 'round': int(r[1]), 'orig': str(r[2] or ''),
-                      'protection': r[3], 'conditional': bool(r[4]), 'summary': str(r[5] or '')}
-                     for r in owned_rows]
+            for r in rows:
+                classified = classify_pick_row(
+                    {'year': r[0], 'round': r[1], 'orig_team': r[2], 'protection': r[3],
+                     'conditional': r[4], 'summary': r[5], 'held_by': r[6], 'pooled': r[7]},
+                    abbr, canonical_team_abbr)
+                if classified is not None:
+                    picks.append(classified)
         source = 'salary_records' + (' + silver_future_picks' if 'silver_future_picks' in tables else '')
         return {'ok': True, 'team': abbr, 'season': season, 'players': players, 'picks': picks,
                 'meta': {'source': source, 'season': season}}
@@ -742,14 +818,25 @@ def product_scout_dossier(team: str, opponent: str, season: str = '') -> dict:
         'rows': rot_rows,
     }
     pack_rows = pack.get('rows') or {}
+    scout_meta = scout.get('meta') or {}
     return {
         'ok': True,
-        'season': (scout.get('meta') or {}).get('season') or season,
-        'team': {'abbrev': (scout.get('meta') or {}).get('team', team)},
+        'season': scout_meta.get('season') or season,
+        'team': {'abbrev': scout_meta.get('team', team)},
         'opponent': rows.get('opponent') or {'abbrev': opponent},
         'edge': pack_rows.get('edge') if isinstance(pack_rows, dict) else None,
         'pack': pack_rows if isinstance(pack_rows, dict) else {},
         'sections': sections,
+        'provenance': {
+            'origin': 'warehouse',
+            'warehouse_id': scout_meta.get('warehouse_id'),
+            'warehouse_sha256': scout_meta.get('warehouse_sha256'),
+            'season': scout_meta.get('season') or season,
+            'sources': [
+                {'section': key, 'table': value.get('source'), 'as_of': value.get('as_of'), 'note': value.get('note')}
+                for key, value in sections.items() if isinstance(value, dict)
+            ],
+        },
     }
 
 @tool(description='Read the current watchlist data.')
@@ -817,7 +904,8 @@ def _hist_year(season: str) -> int:
         return 0
 
 def _compare_season_line(con, pid: int, season: str) -> dict:
-    if "silver_hist_player_seasons" not in _compare_tables(con):
+    tables = _compare_tables(con)
+    if "silver_hist_player_seasons" not in tables:
         return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
     year = _hist_year(season) + 1
     row = con.execute(
@@ -825,10 +913,18 @@ def _compare_season_line(con, pid: int, season: str) -> dict:
                   fg_pct, fg3_pct, ft_pct, ts_pct, efg_pct, usg_pct, off_rating, def_rating, net_rating
            FROM silver_hist_player_seasons WHERE player_id = ? AND season = ? LIMIT 1""",
         [pid, year]).fetchone()
-    if not row:
-        return {"ok": False, "error": f"no season line for {season}", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
     keys = ["season", "age", "team", "gp", "mpg", "ppg", "rpg", "apg", "spg", "bpg", "fg_pct", "fg3_pct", "ft_pct", "ts_pct", "efg_pct", "usg_pct", "off_rating", "def_rating", "net_rating"]
-    return {"ok": True, "row": dict(zip(keys, row)), "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+    if row:
+        return {"ok": True, "row": dict(zip(keys, row)), "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+    if "silver_player_season" in tables:
+        current = con.execute(
+            """SELECT AGE, TEAM, GP, MPG, PPG, RPG, APG, SPG, BPG, FG_PCT, FG3_PCT, FT_PCT, TS_PCT
+               FROM silver_player_season WHERE PLAYER_ID = ? AND _season = ? LIMIT 1""",
+            [pid, season]).fetchone()
+        if current:
+            values = [year, *current, None, None, None, None, None]
+            return {"ok": True, "row": dict(zip(keys, values)), "provenance": {"table": "silver_player_season", "as_of": _compare_as_of(con, "silver_player_season")}}
+    return {"ok": False, "error": f"no season line for {season}", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
 
 def _compare_impact(con, pid: int, season: str, name: str = "") -> dict:
     if "silver_raptor_player" not in _compare_tables(con):
@@ -853,35 +949,44 @@ def _compare_zones(con, pid: int, season: str) -> dict:
     if "silver_shots" not in _compare_tables(con):
         return {"ok": False, "error": "silver_shots not in warehouse"}
     cite = {"table": "silver_shots", "as_of": _compare_as_of(con, "silver_shots")}
+    region = "SHOT_ZONE_BASIC || '|' || (CASE WHEN SHOT_ZONE_AREA LIKE 'Left%' THEN 'L' WHEN SHOT_ZONE_AREA LIKE 'Right%' THEN 'R' ELSE 'C' END)"
     rows = con.execute(
-        """SELECT SHOT_ZONE_BASIC AS zone, AVG(LOC_X) / 10.0 AS x, AVG(LOC_Y) / 10.0 AS y,
+        f"""SELECT {region} AS region, SHOT_ZONE_BASIC AS zone, AVG(LOC_X) / 10.0 AS x, AVG(LOC_Y) / 10.0 AS y,
                   COUNT(*) AS att, SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END) AS makes
            FROM silver_shots WHERE PLAYER_ID = ? AND _season = ? AND SHOT_ZONE_BASIC IS NOT NULL
-           GROUP BY 1""", [pid, season]).fetchall()
+           AND substr(GAME_ID, 1, 3) = '002'
+           GROUP BY 1, 2""", [pid, season]).fetchall()
     if not rows:
         return {"ok": False, "error": f"no shots for {season}", "provenance": cite}
     league = {r[0]: (r[1], r[2]) for r in con.execute(
-        """SELECT SHOT_ZONE_BASIC, COUNT(*), SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END)
-           FROM silver_shots WHERE _season = ? AND SHOT_ZONE_BASIC IS NOT NULL GROUP BY 1""",
+        f"""SELECT {region}, COUNT(*), SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END)
+           FROM silver_shots WHERE _season = ? AND SHOT_ZONE_BASIC IS NOT NULL
+           AND substr(GAME_ID, 1, 3) = '002' GROUP BY 1""",
         [season]).fetchall()}
     zones = []
-    for zone, x, y, att, makes in rows:
+    from shared.tools.shots.zones import ZONE_LABEL_MAP
+    for region_key, zone, x, y, att, makes in rows:
         att = int(att); makes = int(makes or 0)
         pct = round(100.0 * makes / att, 1)
-        lg_att, lg_makes = league.get(str(zone), (0, 0))
+        lg_att, lg_makes = league.get(str(region_key), (0, 0))
         league_pct = round(100.0 * int(lg_makes) / int(lg_att), 1) if int(lg_att) else None
-        zones.append({"zone": str(zone), "x": round(float(x or 0), 1), "y": round(float(y or 0), 1),
+        area = str(region_key).partition("|")[2]
+        side = "L" if area == "L" or area.startswith("Left") else "R" if area == "R" or area.startswith("Right") else "C"
+        zone_key = ZONE_LABEL_MAP.get(str(zone), str(zone))
+        zones.append({"zone": zone_key, "label": f"{zone_key}-{side}", "x": round(float(x or 0), 1), "y": round(float(y or 0), 1),
                       "att": att, "makes": makes, "pct": pct, "league_pct": league_pct,
                       "delta_pp": round(pct - league_pct, 1) if league_pct is not None else None})
+    zones.sort(key=lambda row: -row["att"])
     return {"ok": True, "zones": zones, "provenance": cite}
 
 def _compare_contract(con, pid: int, name: str) -> dict:
     if "silver_cap_players" not in _compare_tables(con):
         return {"ok": False, "error": "silver_cap_players not in warehouse"}
+    from shared.contracts import player_name_key_sql
     cite = {"table": "silver_cap_players", "as_of": _compare_as_of(con, "silver_cap_players")}
     row = con.execute(
-        """SELECT team, salary, contract_type, guaranteed, player_option, team_option
-           FROM silver_cap_players WHERE lower(player) = lower(?) ORDER BY _season DESC LIMIT 1""",
+        f"""SELECT team, salary, contract_type, guaranteed, player_option, team_option
+           FROM silver_cap_players WHERE {player_name_key_sql('player')} = {player_name_key_sql('?')} ORDER BY _season DESC LIMIT 1""",
         [name]).fetchone()
     if not row:
         return {"ok": False, "error": "no cap row for player", "provenance": cite}
@@ -891,17 +996,42 @@ def _compare_contract(con, pid: int, name: str) -> dict:
             "provenance": cite}
 
 def _compare_arc(con, pid: int) -> dict:
-    if "silver_hist_player_seasons" not in _compare_tables(con):
+    tables = _compare_tables(con)
+    if "silver_hist_player_seasons" not in tables:
         return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
     rows = con.execute(
         """SELECT season, age, gp, pts, ts_pct, usg_pct FROM silver_hist_player_seasons
            WHERE player_id = ? ORDER BY season""", [pid]).fetchall()
     if not rows:
         return {"ok": False, "error": "no career rows", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
-    return {"ok": True,
-            "rows": [{"season": int(r[0]), "age": float(r[1]) if r[1] is not None else None, "gp": int(r[2]),
-                      "pts": float(r[3]), "ts_pct": float(r[4]), "usg_pct": float(r[5])} for r in rows],
-            "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+    arc = [{"season": int(r[0]), "age": float(r[1]) if r[1] is not None else None, "gp": int(r[2]),
+            "pts": float(r[3]), "ts_pct": float(r[4]) if r[4] is not None else None, "usg_pct": float(r[5]) if r[5] is not None else None} for r in rows]
+    if "silver_player_season" in tables:
+        current_rows = con.execute(
+            """SELECT _season, AGE, GP, PPG, TS_PCT FROM silver_player_season
+               WHERE PLAYER_ID = ? ORDER BY _season""", [pid]).fetchall()
+        seen = {row["season"] for row in arc}
+        for season, age, gp, pts, ts_pct in current_rows:
+            end_year = _hist_year(str(season)) + 1
+            if end_year in seen:
+                continue
+            arc.append({"season": end_year, "age": float(age) if age is not None else None, "gp": int(gp or 0),
+                        "pts": float(pts) if pts is not None else None, "ts_pct": float(ts_pct) if ts_pct is not None else None, "usg_pct": None})
+        arc.sort(key=lambda row: row["season"])
+    provenance_table = "silver_hist_player_seasons + silver_player_season" if "silver_player_season" in tables else "silver_hist_player_seasons"
+    return {"ok": True, "rows": arc,
+            "provenance": {"table": provenance_table, "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+
+@tool(description='Warehouse-backed half-court shot chart for one player or team with season, playoff and opponent filters.')
+def product_shot_chart(player: str = '', team: str = '', season: str = '2025-26', playoffs: bool = False, opponent: str = '') -> dict:
+    from shared.tools.shots import get_shot_chart
+    return _decoded(get_shot_chart.invoke({
+        'player': player,
+        'team': team,
+        'season': season,
+        'playoffs': playoffs,
+        'opponent': opponent,
+    }))
 
 @tool(description='Compare 2-4 players across season line, impact, shot zones, contract and age curve.')
 def product_compare(players: str = '', season: str = '2025-26') -> dict:
@@ -950,6 +1080,21 @@ def _draft_as_of(con, table: str) -> str | None:
     except Exception:
         return None
 
+def _draft_empty_extras(con, tables: set, use: str, available: list) -> dict:
+    out = {"empty_meaning": (
+        f"big boards/mock drafts cover upcoming classes only ({', '.join(available)}); "
+        f"class {use} is a completed or unavailable draft — completed pick history "
+        "lives in silver_hist_draft")}
+    if "silver_hist_draft" in tables and str(use).isdigit():
+        try:
+            n = con.execute("SELECT count(*) FROM silver_hist_draft WHERE SEASON = ?", [int(use)]).fetchone()[0]
+            if n:
+                out["hist_draft_rows"] = n
+        except Exception:
+            pass
+    return out
+
+
 def _draft_board(con, tables: set, season: str) -> dict:
     if "silver_draft_boards" not in tables:
         return {"ok": False, "error": "silver_draft_boards not in warehouse",
@@ -960,12 +1105,24 @@ def _draft_board(con, tables: set, season: str) -> dict:
         use = str(latest[0]) if latest and latest[0] else ""
     cite = {"table": "silver_draft_boards" + (" + silver_prospect_stats" if "silver_prospect_stats" in tables else ""),
             "as_of": _draft_as_of(con, "silver_draft_boards")}
-    board_kind = con.execute(
-        "SELECT CASE WHEN COUNT(*) FILTER (BOARD = 'big_board') > 0 THEN 'big_board' ELSE 'mock_draft' END "
-        "FROM silver_draft_boards WHERE _season = ?", [use]).fetchone()[0]
+    available = [str(row[0]) for row in con.execute(
+        "SELECT DISTINCT _season FROM silver_draft_boards ORDER BY _season DESC").fetchall()]
+    counts = {str(row[0]): int(row[1]) for row in con.execute(
+        "SELECT BOARD, COUNT(*) FROM silver_draft_boards WHERE _season = ? GROUP BY BOARD", [use]).fetchall()}
+    board_kind = "big_board" if counts.get("big_board") else "mock_draft" if counts.get("mock_draft") else None
+    order_semantics = "rank" if board_kind == "big_board" else "pick" if board_kind == "mock_draft" else None
+    if not board_kind:
+        return {"ok": False, "season": use, "board": None, "order_semantics": None, "rows": [],
+                "available_seasons": available, "coverage": {"rows": 0, "stats_matched": 0, "stats_missing": 0},
+                "error": f"no board rows for {use or 'the requested class'}", "provenance": cite,
+                **_draft_empty_extras(con, tables, use, available)}
+    board_cols = {row[0] for row in con.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = 'silver_draft_boards'").fetchall()}
+    board_has_key = "PLAYER_KEY" in board_cols
     base_rows = con.execute(
-        'SELECT "ORDER", PLAYER_NAME, POSITION, SCHOOL, PLAYER_SLUG FROM silver_draft_boards '
-        'WHERE _season = ? AND BOARD = ? ORDER BY "ORDER"', [use, board_kind]).fetchall()
+        'SELECT "ORDER", PLAYER_NAME, POSITION, SCHOOL, PLAYER_SLUG, TEAM_ABBREVIATION, HEIGHT, WEIGHT_LBS, CLASS_YEAR, AGE'
+        + (', PLAYER_KEY' if board_has_key else '') +
+        ' FROM silver_draft_boards WHERE _season = ? AND BOARD = ? ORDER BY "ORDER"', [use, board_kind]).fetchall()
     deduped_rows = []
     seen_keys = set()
     for index, row in enumerate(base_rows):
@@ -974,17 +1131,28 @@ def _draft_board(con, tables: set, season: str) -> dict:
         if key in seen_keys:
             continue
         seen_keys.add(key)
-        deduped_rows.append(row[:4])
+        deduped_rows.append(row)
         if len(deduped_rows) == 60:
             break
     stats_by_name: dict = {}
+    stats_by_key: dict = {}
+    stats_has_key = False
     if "silver_prospect_stats" in tables:
+        stats_cols = {row[0] for row in con.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'silver_prospect_stats'").fetchall()}
+        stats_has_key = "PLAYER_KEY" in stats_cols
         for s in con.execute(
-                'SELECT PLAYER_NAME, TEAM, GP, PTS, REB, AST, TS_PCT, USG '
-                'FROM silver_prospect_stats WHERE _season = ?', [use]).fetchall():
+                'SELECT PLAYER_NAME, TEAM, GP, PTS, REB, AST, TS_PCT, USG'
+                + (', PLAYER_KEY' if stats_has_key else '') +
+                ' FROM silver_prospect_stats WHERE _season = ?', [use]).fetchall():
             stats_by_name.setdefault(str(s[0]).lower(), []).append(s)
-    def _match_stats(name: str, school: object):
-        candidates = stats_by_name.get(str(name).lower()) or []
+            if stats_has_key and s[8]:
+                stats_by_key.setdefault(str(s[8]), []).append(s)
+    def _match_stats(name: str, school: object, player_key: object = None):
+        key = str(player_key or "")
+        candidates = stats_by_key.get(key) or [] if key else []
+        if not candidates:
+            candidates = stats_by_name.get(str(name).lower()) or []
         if not candidates:
             return None
         if len(candidates) == 1:
@@ -994,17 +1162,20 @@ def _draft_board(con, tables: set, season: str) -> dict:
         if matches:
             return max(matches, key=lambda c: float(c[2] or 0))
         return None
-    rows = []
+    board = []
     for r in deduped_rows:
-        s = _match_stats(r[1], r[3])
+        s = _match_stats(r[1], r[3], r[10] if board_has_key and len(r) > 10 else None)
         stat_values = (s[2], s[3], s[4], s[5], s[6], s[7]) if s else (None,) * 6
-        rows.append(tuple(r) + stat_values)
-    board = [{"board_order": int(r[0]), "pick": int(r[0]), "name": str(r[1]), "position": r[2], "school": r[3],
-              "gp": r[4], "pts": r[5], "reb": r[6], "ast": r[7], "ts_pct": r[8], "usg": r[9]}
-             for r in rows]
-    order_semantics = "rank" if board_kind == "big_board" else "pick"
+        board.append({"board_order": int(r[0]), "pick": int(r[0]), "name": str(r[1]), "position": r[2], "school": r[3],
+                      "team_abbr": r[5], "height": r[6], "weight_lbs": r[7], "class_year": r[8], "age": r[9],
+                      "gp": stat_values[0], "pts": stat_values[1], "reb": stat_values[2], "ast": stat_values[3],
+                      "ts_pct": stat_values[4], "usg": stat_values[5], "stats_available": bool(s),
+                      "coverage": "matched" if s else "missing_college_stats"})
+    matched = sum(1 for row in board if row["stats_available"])
     return {"ok": bool(board), "season": use, "board": board_kind, "order_semantics": order_semantics,
-            "rows": board, "provenance": cite,
+            "rows": board, "available_seasons": available,
+            "coverage": {"rows": len(board), "stats_matched": matched, "stats_missing": len(board) - matched},
+            "provenance": cite,
             **({"error": "no board rows for season"} if not board else {})}
 
 def _draft_hold_payload(con):
@@ -1221,6 +1392,46 @@ def _draft_fit(con, tables: set, abbr: str, hold_payload=None) -> dict:
             "errors": errors, "provenance": {"table": " + ".join(tables_used), "as_of": ratings_as_of},
             **({} if ok else {"error": "; ".join(errors)})}
 
+
+@tool(description='Compare two to four draft prospects across boards, college production, pick-slot history, and combine measurables.')
+def product_prospect_compare(prospect_names: str, draft_year: str = '') -> dict:
+    names = [part.strip() for part in str(prospect_names or '').split(',') if part.strip()]
+    if len(names) < 2 or len(names) > 4:
+        return {"ok": False, "error": "select two to four prospects to compare"}
+    try:
+        from shared.tools.league import prospects as prospect_tools
+        results = []
+        fetched_values = []
+        for name in names:
+            try:
+                payload = prospect_tools.get_prospect.func(player=name, draft_year=draft_year)
+            except Exception as exc:
+                results.append({"requested_name": name, "ok": False,
+                                "error": "prospect comparison unavailable for this class", "detail": str(exc)[:240]})
+                continue
+            if not payload.get('ok'):
+                results.append({"requested_name": name, "ok": False,
+                                "error": f"{name} is not in the {draft_year or 'selected'} prospect coverage"})
+                continue
+            meta = payload.get('meta') or {}
+            fetched_values.extend(str(row.get('_fetched_at')) for row in payload.get('boards') or [] if row.get('_fetched_at'))
+            results.append({
+                "requested_name": name, "ok": True, "player": payload.get('player'), "draft_year": payload.get('draft_year'),
+                "boards": payload.get('boards') or [], "college_stats": payload.get('college_stats'),
+                "pick_slot_comps": payload.get('pick_slot_comps') or [], "combine_comps": payload.get('combine_comps') or [],
+                "coverage": {"stats_available": bool(meta.get('stats_available')),
+                              "international_or_non_ncaa": bool(meta.get('international_or_non_ncaa')),
+                              "combine_comp_count": len(payload.get('combine_comps') or []),
+                              "pick_slot_comp_count": len(payload.get('pick_slot_comps') or [])},
+                "meta": meta,
+            })
+        if not any(item.get('ok') for item in results):
+            return {"ok": False, "error": "none of the selected prospects are in coverage", "prospects": results}
+        return {"ok": True, "prospects": results,
+                "provenance": {"table": "silver_draft_boards + silver_prospect_stats + silver_hist_draft + silver_combine", "as_of": max(fetched_values) if fetched_values else None}}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)[:400]}
+
 @tool(description='Aggregate the draft and free-agency workspace: prospect board, 2027 free agent class, cap room, and team fit targets.')
 def product_draft(team: str, season: str = '') -> dict:
     from shared import store
@@ -1248,11 +1459,11 @@ def product_draft(team: str, season: str = '') -> dict:
 
 def internal_catalogue():
     operations = (product_board_metrics, product_board_fill, product_board_seed, product_save_chat, product_save_run, product_threads, product_runs,
-        product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_home,
+        product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_warehouse_catalog, product_home, product_comparison_board_evaluate, product_lineup_search,
         product_rerun, product_resolve, product_trade, product_trade_partners, product_trade_assets, product_morning, product_debate, product_today,
         product_watchlist, product_watchlist_add, product_watchlist_remove, product_movers, product_briefing,
-        product_compare, product_draft, product_matchups, product_awards, product_scout_dossier,
-        product_cap_sheet, product_cap_scenario_eval, product_cap_projection, product_trade_legs, product_history_career, product_history_era_comps, product_history_leaders)
+        product_compare, product_shot_chart, product_draft, product_prospect_compare, product_matchups, product_awards, product_scout_dossier,
+        product_cap_sheet, product_league_cap_explorer, product_cap_scenario_eval, product_cap_projection, product_trade_legs, product_history_career, product_history_era_comps, product_history_leaders)
     result = {operation.name: operation for operation in operations}
     for operation in operations:
         operation.args_schema.__doc__ = operation.description

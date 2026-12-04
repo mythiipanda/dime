@@ -27,9 +27,6 @@ def _pinned_cli_version(monkeypatch, tmp_path):
             espn_mod, "_resolve_cli_path", lambda: str(fake))
 
 
-def _pinned_version(monkeypatch):
-    pass
-
 
 def test_version_mismatch_fails_loud(monkeypatch):
     monkeypatch.setattr(
@@ -48,7 +45,6 @@ def test_unreadable_version_fails_loud(monkeypatch):
 
 
 def test_failure_dicts_carry_machine_reason(monkeypatch):
-    _pinned_version(monkeypatch)
     out = espn_mod.get_espn_scores.invoke({"sport": "quidditch"})
     assert out["ok"] is False
     assert out["reason"] == "unknown_sport"

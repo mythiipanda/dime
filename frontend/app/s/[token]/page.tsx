@@ -4,6 +4,10 @@ import { loadSharedScenario } from "@/lib/shared";
 import { SharedArtifactView, SharedReportView, SharedScenarioNotice, SharedScenarioView, SharedThreadView, SharedTradeView } from "@/components/dime/views/SharedScenarioView";
 import { SharedBoardView } from "@/components/dime/views/SharedBoardView";
 import { SharedRankedBoardView } from "@/components/dime/views/SharedRankedBoardView";
+import { SharedNotebookView } from "@/components/dime/views/SharedNotebookView";
+import { SharedComparisonBoardView } from "@/components/dime/views/SharedComparisonBoardView";
+import { SharedMatchupDossierView } from "@/components/dime/views/SharedMatchupDossierView";
+import { SharedWorkflowTemplateView } from "@/components/dime/views/SharedWorkflowTemplateView";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +19,10 @@ const OG_DESCRIPTIONS: Record<string, string> = {
   "trade construction": "A trade construction from the Dime workbench, evaluated against current salary-matching rules.",
   "analysis thread": "A snapshot of a Dime analysis thread as it existed when shared.",
   board: "A player board from the Dime workbench.",
+  notebook: "A SQL and analysis notebook from the Dime workbench.",
+  "comparison board": "A durable side-by-side comparison from the Dime workbench.",
+  "matchup dossier": "A team-vs-team game-prep dossier composed from warehouse scouting, lineup and shot-zone sources.",
+  "workflow template": "A reusable guided-analysis workflow configuration from the Dime workbench.",
 };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -22,10 +30,10 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const state = await loadSharedScenario(BACKEND, token);
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
   const metadataBase = siteUrl ? { metadataBase: new URL(siteUrl) } : {};
-  if (state.status === "ok" || state.status === "ok-trade" || state.status === "ok-thread" || state.status === "ok-board" || state.status === "ok-ranked-board" || state.status === "ok-artifact" || state.status === "archived") {
-    const label = state.status === "ok-trade" ? "trade construction" : state.status === "ok-thread" ? "analysis thread" : state.status === "ok-board" || state.status === "ok-ranked-board" ? "board" : state.status === "ok-artifact" ? "artifact" : "cap scenario";
-    const title = `${state.object.title} — dime shared ${label}`;
-    const description = OG_DESCRIPTIONS[label] ?? "Shared from dime — an AI analyst workbench for NBA data.";
+  if (state.status === "ok" || state.status === "ok-trade" || state.status === "ok-thread" || state.status === "ok-board" || state.status === "ok-ranked-board" || state.status === "ok-notebook" || state.status === "ok-comparison-board" || state.status === "ok-matchup-dossier" || state.status === "ok-workflow-template" || state.status === "ok-artifact" || state.status === "archived") {
+    const label = state.status === "ok-trade" ? "trade construction" : state.status === "ok-thread" ? "analysis thread" : state.status === "ok-board" || state.status === "ok-ranked-board" ? "board" : state.status === "ok-notebook" ? "notebook" : state.status === "ok-comparison-board" ? "comparison board" : state.status === "ok-matchup-dossier" ? "matchup dossier" : state.status === "ok-workflow-template" ? "workflow template" : state.status === "ok-artifact" ? "artifact" : "cap scenario";
+    const title = `${state.object.title} · Dime shared ${label}`;
+    const description = OG_DESCRIPTIONS[label] ?? "Shared NBA analysis from Dime.";
     return {
       ...metadataBase,
       title,
@@ -34,7 +42,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
         title,
         description,
         type: "article",
-        images: [{ url: "/og-share.png", width: 1200, height: 630, alt: "dime — an AI analyst workbench for NBA data" }],
+        images: [{ url: "/og-share.png", width: 1200, height: 630, alt: "Dime NBA analyst workbench" }],
       },
       twitter: {
         card: "summary_large_image",
@@ -43,7 +51,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       },
     };
   }
-  return { ...metadataBase, title: "shared object — dime" };
+  return { ...metadataBase, title: "Shared analysis · Dime" };
 }
 
 export default async function SharedScenarioPage({ params }: Params) {
@@ -62,8 +70,16 @@ export default async function SharedScenarioPage({ params }: Params) {
       return <SharedBoardView object={state.object} board={state.board} metrics={state.metrics} pins={state.pins} />;
     case "ok-ranked-board":
       return <SharedRankedBoardView object={state.object} token={token} />;
+    case "ok-notebook":
+      return <SharedNotebookView object={state.object} token={token} />;
+    case "ok-comparison-board":
+      return <SharedComparisonBoardView object={state.object} evaluation={state.evaluation} token={token} />;
+    case "ok-matchup-dossier":
+      return <SharedMatchupDossierView object={state.object} data={state.data} token={token} />;
+    case "ok-workflow-template":
+      return <SharedWorkflowTemplateView object={state.object} token={token} />;
     case "ok-artifact":
-      return <SharedArtifactView object={state.object} artifact={state.artifact} evidence={state.evidence} capturedAt={state.captured_at} unavailable={state.unavailable} />;
+      return <SharedArtifactView object={state.object} artifact={state.artifact} evidence={state.evidence} capturedAt={state.captured_at} unavailable={state.unavailable} token={token} />;
     case "archived":
       return <SharedScenarioNotice tone="archived" kind={state.object.kind} />;
     case "not_found":

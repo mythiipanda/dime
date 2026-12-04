@@ -32,25 +32,101 @@ def load_signings(con):
         if not m:
             continue
         kind = (m.group("kind") or "").lower()
-        if any(skip in kind for skip in SKIP_KINDS):
-            continue
         team = TEAM_ABBR.get(m.group("team").lower())
         if not team:
             continue
         out.append({"date": date, "slug": slug, "pid": int(pid) if pid else None,
                     "team": team, "team_slug": team_slug, "detail": detail,
-                    "resigned": bool(m.group("resigned")), "kind": kind})
+                    "resigned": bool(m.group("resigned")), "kind": kind,
+                    "skipped": any(skip in kind for skip in SKIP_KINDS)})
     return out
 
 
-def contract_years(contracts, start_year, pid, team, slug, limit=6):
-    years = 0
+def contract_schedule(contracts, start_year, pid, team, slug, limit=6, before_year=None):
+    schedule = []
     for offset in range(limit):
-        salary, gap = player_season_salary(contracts, start_year + offset, pid, team, slug)
-        if salary is None or gap == "team_mismatch":
+        season_year = start_year + offset
+        if before_year is not None and season_year >= before_year:
             break
-        years += 1
-    return max(years, 1)
+        salary, _ = player_season_salary(contracts, season_year, pid, team, slug)
+        if salary is None:
+            break
+        salary = int(salary)
+        if schedule and abs(salary - schedule[-1]) * 100 > schedule[0] * 8:
+            break
+        schedule.append(salary)
+    return schedule
+
+
+def signing_boundary_years(signings):
+    rows = defaultdict(lambda: defaultdict(list))
+    for ev in signings:
+        if "extension" in ev["kind"]:
+            continue
+        if ev["pid"] is not None:
+            rows["pid"][ev["pid"]].append(ev["date"])
+        if ev["slug"]:
+            rows["slug"][norm_name(ev["slug"])].append(ev["date"])
+    return rows
+
+
+def next_signing_year(boundaries, ev, start_year):
+    dates = []
+    if ev["pid"] is not None:
+        dates.extend(boundaries["pid"].get(ev["pid"], []))
+    if ev["slug"]:
+        dates.extend(boundaries["slug"].get(norm_name(ev["slug"]), []))
+    later = [date for date in dates if date > ev["date"]]
+    if not later:
+        return None
+    boundary = league_start_year(min(later))
+    return boundary if boundary > start_year else None
+
+
+def career_signing_years(signings):
+    rows = {"pid": defaultdict(list), "slug": defaultdict(list)}
+    for ev in signings:
+        year = league_start_year(ev["date"])
+        if ev["pid"] is not None:
+            rows["pid"][ev["pid"]].append(year)
+        if ev["slug"]:
+            rows["slug"][norm_name(ev["slug"])].append(year)
+    return {
+        "pid": {key: min(values) for key, values in rows["pid"].items()},
+        "slug": {key: min(values) for key, values in rows["slug"].items()},
+    }
+
+
+def historical_salary_years(con):
+    tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+    if "silver_hist_salaries" not in tables:
+        return {}
+    rows = con.execute(
+        "SELECT PLAYER_NAME, MIN(SEASON_YEAR) FROM silver_hist_salaries GROUP BY PLAYER_NAME").fetchall()
+    return {norm_name(name): int(year) for name, year in rows if name and year is not None}
+
+
+def minimum_service_for_amount(amount, season, lines):
+    from shared.tools.signing_rules import minimum_salary
+    matches = [yos for yos in range(10)
+               if minimum_salary(yos, season, lines) == amount]
+    if matches:
+        return matches[0]
+    largest = minimum_salary(10, season, lines)
+    return 10 if largest == amount else None
+
+
+def career_start_year(ev, signings_started, history_started):
+    years = []
+    if ev["pid"] is not None and ev["pid"] in signings_started["pid"]:
+        years.append(signings_started["pid"][ev["pid"]])
+    if ev["slug"]:
+        key = norm_name(ev["slug"])
+        if key in signings_started["slug"]:
+            years.append(signings_started["slug"][key])
+        if key in history_started:
+            years.append(history_started[key])
+    return min(years) if years else None
 
 
 def prior_team_and_salary(contracts, start_year, pid, slug):
@@ -89,9 +165,14 @@ def replay_signings(seasons=None, json_out=False):
     con = _pkg().store.connect(read_only=True)
     contracts, cap_lines, trades, movements = load(con)
     signings = load_signings(con)
+    boundaries = signing_boundary_years(signings)
+    signings_started = career_signing_years(signings)
+    history_started = historical_salary_years(con)
     roster_cache = {}
     results = []
     for ev in signings:
+        if ev["skipped"]:
+            continue
         start_year = league_start_year(ev["date"])
         if start_year < 2022:
             continue
@@ -115,16 +196,27 @@ def replay_signings(seasons=None, json_out=False):
             continue
         if gap:
             record["data_gaps"].append(f"salary:{gap}")
-        years = contract_years(contracts, start_year, ev["pid"], team, ev["slug"])
+        boundary_year = next_signing_year(boundaries, ev, start_year)
+        schedule = contract_schedule(
+            contracts, start_year, ev["pid"], team, ev["slug"], before_year=boundary_year)
+        years = max(len(schedule), 1)
         pteam, psalary = prior_team_and_salary(contracts, start_year, ev["pid"], ev["slug"])
         if ev["resigned"]:
             pteam = pteam or team
-        first_year = earliest_contract_year(contracts, ev["pid"], ev["slug"])
+        first_year = career_start_year(ev, signings_started, history_started)
+        contract_year = earliest_contract_year(contracts, ev["pid"], ev["slug"])
+        if first_year is None or (contract_year is not None and contract_year < first_year):
+            first_year = contract_year
         yos = None
         if first_year is not None and first_year <= start_year:
             yos = start_year - first_year
+        minimum_yos = minimum_service_for_amount(amount, label, lines)
+        if minimum_yos is not None:
+            yos = minimum_yos
         payroll = payroll_as_of(roster, team, ev["date"], defaultdict(dict))
         move = {"mechanism": "auto", "amount": amount, "years": years}
+        if len(schedule) > 1:
+            move["salary_schedule"] = schedule
         if yos is not None:
             move["years_of_service"] = yos
         if pteam:

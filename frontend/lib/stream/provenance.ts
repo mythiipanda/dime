@@ -42,6 +42,9 @@ function compactProvenance(fields: DimeProvenance): DimeProvenance {
   if (fields.liveSourceIds && fields.liveSourceIds.length > 0) {
     provenance.liveSourceIds = fields.liveSourceIds;
   }
+  if (fields.evidence && fields.evidence.length > 0) {
+    provenance.evidence = fields.evidence;
+  }
   return provenance;
 }
 
@@ -91,6 +94,14 @@ export function parseProvenance(raw: unknown): DimeProvenance {
   const warehouse =
     (producer === "warehouse" || declaresMixed) && warehouseId !== undefined;
   const asOf = trimmedString(record.as_of);
+  const evidence = Array.isArray(record.evidence)
+    ? record.evidence.flatMap((item) => {
+        const entry = asRecord(item);
+        const label = trimmedString(entry.label);
+        if (!label || entry.provenance === undefined) return [];
+        return [{ label, provenance: parseProvenance(entry.provenance) }];
+      })
+    : [];
   return compactProvenance({
     origin: originFromParts(live, warehouse, declaresMixed && !(live && warehouse)),
     capability: trimmedString(record.capability),
@@ -102,6 +113,7 @@ export function parseProvenance(raw: unknown): DimeProvenance {
     ...(asOf ? { as_of: asOf } : {}),
     liveSources,
     liveSourceIds,
+    evidence,
   });
 }
 
@@ -291,15 +303,15 @@ function originSentence(provenance: DimeProvenance | undefined): string {
 
 function unverifiedReason(carry: VerificationCarry): string {
   if (carry.verification === "unknown") {
-    return "This run did not report a verification status.";
+    return "This analysis did not report a verification status.";
   }
   if (!carry.gapsReadable) {
-    return "The run reported a pass, but its gap report could not be read.";
+    return "The analysis reported a pass, but its gap report could not be read.";
   }
   if (carry.verifiedClaims === null) {
-    return "The run reported a pass, but not how many claims it checked.";
+    return "The analysis reported a pass, but not how many claims it checked.";
   }
-  return "The run reported a pass, but these numbers are not all from a declared warehouse source.";
+  return "The analysis reported a pass, but these numbers are not all from a declared warehouse source.";
 }
 
 export function verificationDisclosure(
@@ -311,7 +323,7 @@ export function verificationDisclosure(
     return {
       state: "unknown",
       headline: "Verification unknown",
-      detail: `This run did not report whether its numbers were checked. ${origin}`,
+      detail: `This analysis did not report whether its numbers were checked. ${origin}`,
       gaps: [],
     };
   }
@@ -321,7 +333,7 @@ export function verificationDisclosure(
       ? "verified claim count not reported"
       : `${claims} verified claim${claims === 1 ? "" : "s"}`;
   const gapCount = carry.gaps.length;
-  const unreadableText = carry.gapsReadable ? "" : " The run's gap report could not be read.";
+  const unreadableText = carry.gapsReadable ? "" : " The analysis's gap report could not be read.";
   const gapText = gapCount
     ? ` ${gapCount} gap${gapCount === 1 ? "" : "s"} reported.${unreadableText}`
     : unreadableText;

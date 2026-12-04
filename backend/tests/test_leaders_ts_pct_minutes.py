@@ -111,6 +111,16 @@ def test_display_derives_from_total_minutes_contract(warehouse):
     assert full["TS_PCT"] == pytest.approx(70.0)
 
 
+def test_ts_pct_final_rows_keep_public_contract(warehouse):
+    result = _call()
+    assert result["rows"]
+    assert all(set(row) == {
+        "RANK", "PLAYER", "TEAM", "GP", "MPG", "TOTAL_MINUTES",
+        "TS_PCT", "PLAYER_NAME",
+    } for row in result["rows"])
+    assert result["meta"]["season"] == SEASON
+
+
 def test_narration_evidences_total_minutes_floor(warehouse):
     result = _call()
     assert result["ok"] is True

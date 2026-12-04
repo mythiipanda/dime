@@ -98,6 +98,9 @@ test("history comp cards lead with drivers, percent-format efficiency stats", as
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
+    const careerRegion = host.querySelector('[role="region"][aria-label="Jayson Tatum career season table"]');
+    assert.ok(careerRegion, "career table exposes a named scroll region");
+    assert.equal(careerRegion.getAttribute("tabindex"), "0", "career table scroll region is keyboard focusable");
     clickSeasonRow(host, "1996-97");
     await flush();
     const text = host.textContent ?? "";

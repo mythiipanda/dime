@@ -4,20 +4,35 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { resolve, dirname, join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { createAnalyst, dataEnvironment, productPaths } from "./analyst.js";
+import { backendRoot, createAnalyst, dataEnvironment, productPaths } from "./analyst.js";
 import { closeIdlePrefetches, enableBridgePrefetch } from "./bridge-pool.js";
 import { connectDirectData } from "./direct-data.js";
 import { createProductServer } from "./http.js";
 import { runtimeManifest, preflight } from "./manifest.js";
 type ResolveModel = NonNullable<Parameters<typeof createAnalyst>[0]["resolveModel"]>;
+export function warehouseInventoryScriptPath(): string | null {
+    for (const rel of ["../scripts/build_warehouse_inventory.py", "../../scripts/build_warehouse_inventory.py"]) {
+        const candidate = fileURLToPath(new URL(rel, import.meta.url));
+        if (existsSync(candidate))
+            return candidate;
+    }
+    return null;
+}
+export function warehouseInventoryWarehousePath(env: NodeJS.ProcessEnv): string {
+    return env.DIME_WAREHOUSE ?? join(backendRoot, "data", "warehouse.duckdb");
+}
 export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv): void {
-    const warehouse = env.DIME_WAREHOUSE ?? fileURLToPath(new URL("../data/warehouse.duckdb", import.meta.url));
+    const warehouse = warehouseInventoryWarehousePath(env);
     if (!existsSync(warehouse))
         return;
     const inventory = join(dirname(warehouse), "warehouse-inventory.json");
     if (existsSync(inventory) && statSync(inventory).mtimeMs >= statSync(warehouse).mtimeMs)
         return;
-    const script = fileURLToPath(new URL("../scripts/build_warehouse_inventory.py", import.meta.url));
+    const script = warehouseInventoryScriptPath();
+    if (!script) {
+        process.stderr.write("warehouse inventory build failed — limitation challenges inactive: build_warehouse_inventory.py not found under backend/scripts\n");
+        return;
+    }
     try {
         execFileSync(python, [script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...env, DIME_WAREHOUSE: warehouse }, timeout: 120000 });
     }
@@ -25,13 +40,46 @@ export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv)
         process.stderr.write("warehouse inventory build failed — limitation challenges inactive: " + String(error instanceof Error ? error.message : error) + "\n");
     }
 }
+export function resolvePython(env: NodeJS.ProcessEnv): string {
+    if (env.DIME_PI_PYTHON)
+        return env.DIME_PI_PYTHON;
+    const venvPython = join(backendRoot, ".venv", "bin", "python");
+    if (existsSync(venvPython))
+        return venvPython;
+    try {
+        return execFileSync("python", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    }
+    catch {
+        throw new Error(`No python interpreter found on PATH and no backend virtualenv at ${venvPython} — create it with backend/requirements.txt or set DIME_PI_PYTHON to an interpreter that has the backend requirements installed`);
+    }
+}
+export function probePythonBridge(python: string): void {
+    execFileSync(python, ["-c", "import mcp"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
 export async function openProduct(env: NodeJS.ProcessEnv, resolveModel?: ResolveModel) {
-    const python = env.DIME_PI_PYTHON ?? execFileSync("python", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const python = resolvePython(env);
+    try {
+        probePythonBridge(python);
+    }
+    catch {
+        throw new Error(`Python bridge unusable: ${python} cannot import the MCP package — point DIME_PI_PYTHON at the backend virtualenv (backend/.venv/bin/python) or install backend/requirements.txt into it`);
+    }
     ensureWarehouseInventory(python, env);
     const paths = productPaths(env);
     await mkdir(paths.private, { recursive: true });
-    const data = await connectDirectData({ python, cwd: paths.private, env: dataEnvironment(env, paths.private) });
-    const analyst = createAnalyst({ env, python, resolveModel, saveChat: async (thread, role, content, owner) => { await data.call("product_save_chat", { thread, role, content, owner }); }, saveRun: async (thread, question, answer, owner, run_id) => { await data.call("product_save_run", { thread, question, answer, owner, run_id }); } });
+    const warehouse = dataEnvironment(env, paths.private).DIME_WAREHOUSE;
+    if (!existsSync(warehouse))
+        process.stderr.write(`warehouse missing at ${warehouse} — analyst data operations will fail until the warehouse artifact is downloaded
+`);
+    let data: Awaited<ReturnType<typeof connectDirectData>>;
+    try {
+        data = await connectDirectData({ python, cwd: paths.private, env: dataEnvironment(env, paths.private) });
+    }
+    catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`Python bridge failed to start (interpreter: ${python}, warehouse: ${warehouse}) — check that the warehouse file exists and the interpreter has the backend requirements installed: ${detail}`);
+    }
+    const analyst = createAnalyst({ env, python, resolveModel, saveChat: async (thread, role, content, owner) => { await data.call("product_save_chat", { thread, role, content, owner }); }, saveRun: async (thread, question, answer, owner, run_id, durationMs) => { await data.call("product_save_run", { thread, question, answer, owner, run_id, duration_ms: durationMs ?? 0 }); } });
     return { data, analyst };
 }
 export async function main(args: string[], env = process.env, resolveModel?: ResolveModel) {
@@ -85,6 +133,7 @@ export async function main(args: string[], env = process.env, resolveModel?: Res
         preflight(manifest, env.DIME_EXPECTED_ASSET_MANIFEST);
         server = createProductServer({ ...product, env, manifest });
         await new Promise<void>(resolve => server?.listen(Number(env.PORT ?? 8000), "0.0.0.0", resolve));
+        process.stdout.write(JSON.stringify({ ts: new Date().toISOString(), event: "listening", port: Number(env.PORT ?? 8000) }) + "\n");
         await new Promise<void>(resolve => { const stop = () => { void closeIdlePrefetches().finally(() => { server?.close(() => resolve()); server?.closeAllConnections(); }); }; process.once("SIGTERM", stop); process.once("SIGINT", stop); });
     }
     finally {
