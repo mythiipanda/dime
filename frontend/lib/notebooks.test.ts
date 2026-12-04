@@ -13,6 +13,8 @@ function nb(): Notebook {
 test("validNotebook accepts real notebooks and rejects malformed cells", () => {
   assert.equal(validNotebook(nb()), true);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "python", source: "" }] }), false);
+  assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "markdown", source: "**Note.** narrative" }] }), true);
+  assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "markdown", source: "s", result: { answer: "no results on notes" } }] }), false);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "sql", source: "s", result: { answer: "wrong kind" } }] }), false);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "ask", source: "s", result: { columns: ["A"] } }] }), false);
   assert.equal(validNotebook({ ...nb(), title: "x".repeat(161) }), false);
