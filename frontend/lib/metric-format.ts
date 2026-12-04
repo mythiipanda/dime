@@ -30,3 +30,10 @@ export function formatHeadlineMetric(value: unknown, unit: string | undefined): 
   }
   return String(value);
 }
+
+export function displayUnit(unit: string | undefined, value: unknown): string {
+  if (!unit) return "Unit not declared";
+  const num = typeof value === "number" ? value : Number(value);
+  if (num === 1 && /^[a-z]+s$/.test(unit) && !/(ss|us|is)$/.test(unit)) return unit.slice(0, -1);
+  return unit;
+}
