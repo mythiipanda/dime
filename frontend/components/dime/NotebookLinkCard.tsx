@@ -10,7 +10,7 @@ export function NotebookLinkCard({ artifact }: { artifact: NotebookLinkArtifactP
       <NotebookText width={15} height={15} className="shrink-0 text-ink-3" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="break-words text-ui font-bold text-ink">{artifact.title}</p>
-        <p className="text-meta text-ink-3">Notebook draft — rerun, edit and share its cells</p>
+        <p className="text-meta text-ink-3">Notebook draft. Rerun, edit and share its cells</p>
       </div>
       <Link
         href={`/notebooks?nb=${encodeURIComponent(artifact.object_id)}`}
