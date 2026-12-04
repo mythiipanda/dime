@@ -147,6 +147,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   const [list, setList] = useState<StoredNotebookRef[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [loadingNotebook, setLoadingNotebook] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [panelError, setPanelError] = useState("");
   const [schema, setSchema] = useState<WarehouseCatalogTable[]>([]);
@@ -399,8 +400,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="quiet" size="sm" onClick={exportMarkdown}><Download size={14} aria-hidden="true" />Export Markdown</Button>
-          <Button variant="quiet" size="sm" onClick={() => { void flushPendingSave().then(() => shareStoredNotebook(notebook)).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")); }}><Share2 size={14} aria-hidden="true" />Share</Button>
-          <Button variant="quiet" size="sm" title="Retire the current share link and copy a new one" onClick={() => { void flushPendingSave().then(() => rotateStoredNotebookShare(notebook)).then(() => setPanelError("Link rotated. The previous link is retired — the new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")); }}><RefreshCw size={14} aria-hidden="true" />Rotate link</Button>
+          <Button variant="quiet" size="sm" disabled={shareBusy} onClick={() => { if (shareBusy) return; setShareBusy(true); void flushPendingSave().then(() => shareStoredNotebook(notebook)).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><Share2 size={14} aria-hidden="true" />Share</Button>
+          <Button variant="quiet" size="sm" title="Retire the current share link and copy a new one" disabled={shareBusy} onClick={() => { if (shareBusy) return; setShareBusy(true); void flushPendingSave().then(() => rotateStoredNotebookShare(notebook)).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><RefreshCw size={14} aria-hidden="true" />{shareBusy ? "Working…" : "Rotate link"}</Button>
           <Button variant="quiet" size="sm" onClick={() => { void flushPendingSave().then(() => forkStoredNotebook(notebook.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyPlus size={14} aria-hidden="true" />Duplicate</Button>
           <Button variant="quiet" size="sm" onClick={() => { if (window.confirm("Delete this notebook? This cannot be undone.")) void deleteStoredNotebook(notebook.id).then(() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); void refreshList(); }).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be deleted.")); }}><Trash2 size={14} aria-hidden="true" />Delete</Button>
         </div>
