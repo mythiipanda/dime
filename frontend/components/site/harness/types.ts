@@ -26,6 +26,7 @@ export type ChatMsg =
       stopped?: boolean;
       thinking?: ThinkingRow[];
       tools?: ToolState[];
+      durationMs?: number;
     };
 
 export type LiveRun = StreamSnapshot & { id: number; startedAt: number };
@@ -54,5 +55,6 @@ export function assistantMessageFromSnapshot(
     thinking: snap.thinking ?? [],
     tools: snap.tools ?? [],
     ...(stopped ? { stopped } : {}),
+    ...(snap.durationMs !== undefined ? { durationMs: snap.durationMs } : {}),
   };
 }

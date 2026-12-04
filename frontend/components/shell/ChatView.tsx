@@ -145,8 +145,23 @@ function CopyAnswerButton({ text }: { text: string }) {
   );
 }
 
+function formatTurnMeta(durationMs?: number, tools?: number, artifacts?: number): string | null {
+  const segments: string[] = [];
+  if (durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0) {
+    const totalSeconds = Math.round(durationMs / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    segments.push(minutes > 0 ? `${minutes} min ${seconds} s` : `${seconds} s`);
+  }
+  if (tools) segments.push(`${tools} tool call${tools === 1 ? "" : "s"}`);
+  if (artifacts) segments.push(`${artifacts} artifact${artifacts === 1 ? "" : "s"}`);
+  return segments.length ? segments.join(" · ") : null;
+}
+
 export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean }) {
+  const turnMeta = formatTurnMeta(message.durationMs, message.tools?.length, message.artifacts.length);
   return <article className="assistant-turn">
+    {turnMeta && <div className="turn-meta">{turnMeta}</div>}
     <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
     {message.failure && <FailureNotice failure={message.failure} partial={!!(message.text.trim() || message.artifacts.length)} onRetry={onRetry} />}
     <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
