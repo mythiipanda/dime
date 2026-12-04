@@ -14,14 +14,14 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
   const sourcePrefix = sourceLine ? `${sourceLine.replace(/[.!?]+$/, "")}. ` : "Source undeclared. ";
   return <div className="p-4">
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex-1"><h3 className="mb-1 break-words text-title font-bold tracking-tight text-ink">{artifact.playerName}</h3><p className="mt-1 break-words text-ui text-ink-2">{[artifact.team, artifact.provenance?.season].filter(Boolean).join(" · ")}</p></div>
+      <div className="min-w-0 flex-1"><h3 className="mb-1 break-words font-head text-[17px] font-semibold tracking-[-0.01em] text-ink">{artifact.playerName}</h3><p className="mt-1 break-words text-[11.5px] text-ink-2">{[artifact.team, artifact.provenance?.season].filter(Boolean).join(" · ")}</p></div>
       <span className="text-meta text-ink-3">{originLabel}</span>
     </div>
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
       {artifact.metrics.map((metric, i) => <div key={`${metric.column}-${i}`} className="min-w-0">
-        <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
-        <dd className="mt-1 break-words text-title font-bold tabular-nums tracking-tight text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
-        {!(unitEmbeddedInline(metric.unit)) && <dd className="mt-1 break-words text-meta text-ink-3">{metric.unit || "Unit not declared"}</dd>}
+        <dt className="break-words text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-3">{metric.label}</dt>
+        <dd className="mt-1 break-words font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
+        {!(unitEmbeddedInline(metric.unit)) && <dd className="mt-0.5 break-words text-[11px] text-ink-3">{metric.unit || "Unit not declared"}</dd>}
       </div>)}
     </dl>
     {artifact.sections && artifact.sections.length > 0 && (() => {
