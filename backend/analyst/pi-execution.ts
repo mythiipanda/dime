@@ -153,8 +153,21 @@ function salvageDraftArtifacts(snapshot: Record<string, unknown>): Record<string
 }
 
 const COMPOSE_MAX_CHARS = 8000;
-const COMPOSE_PROCESS_RE = /^(?:(?:now|next|then|let me|i'll|i will|i am going to|i)\s+)*(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|load|loading|gather|gathering|analyze|analyzing|evaluate|evaluating|inspect|inspecting|search|searching)\b/i;
+const COMPOSE_PROCESS_RE = /^(?:(?:now|next|then|let me|i'll|i will|i am going to|i)\s+)*(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|load|loading|gather|gathering|analyze|analyzing|evaluate|evaluating|inspect|inspecting|search|searching|start|starting|begin|beginning|understand|understanding|explore|exploring|examine|examining|look|looking|digging|map|mapping|figure out|work through)\b/i;
 const COMPOSE_META_RE = /^(?:this|that)\s+is\s+(?:a|an)\s+[\w\s-]+\b(?:question|request|task)\s*[.!?]?\s*$/i;
+const MACHINERY_INTENT_RE = /\blet me\b|\bi'll\b|\bi will\b|\bi need to\b|\bi'm going to\b|\bi am going to\b|\bi should\b|\bmy (?:plan|approach|next step)\b/i;
+
+function narrationProcessFraction(text: string): number {
+    const sentences = text.split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(sentence => sentence.length > 0);
+    if (sentences.length === 0)
+        return 1;
+    const processCount = sentences.filter(sentence => COMPOSE_PROCESS_RE.test(sentence) || COMPOSE_META_RE.test(sentence)).length;
+    return processCount / sentences.length;
+}
+
+function narrationIsMachineryDominated(text: string): boolean {
+    return narrationProcessFraction(text) >= 0.6 && MACHINERY_INTENT_RE.test(text);
+}
 
 function narrationFigureCount(text: string): number {
     return (text.match(/\b\d[\d,]*\.\d+\b|\b\d{2,}(?:\.\d+)?%?\b/g) ?? []).length;
@@ -171,7 +184,7 @@ export function composeNarrationBlocks(assistantTextsNewestFirst: readonly strin
     const cleaned: { text: string; index: number; figures: number }[] = [];
     assistantTextsNewestFirst.forEach((raw, index) => {
         const text = stripToolCallMarkup(raw).trim();
-        if (text.length >= 120 && !narrationIsProcessOnly(text))
+        if (text.length >= 120 && !narrationIsProcessOnly(text) && !narrationIsMachineryDominated(text))
             cleaned.push({ text, index, figures: narrationFigureCount(text) });
     });
     if (cleaned.length === 0)
