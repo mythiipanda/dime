@@ -26,7 +26,7 @@ function ErrorMark() {
 
 function toolMeta(tool: ToolState): string | null {
   const parts: string[] = [];
-  if (tool.rows !== undefined) parts.push(`${tool.rows} rows`);
+  if (tool.rows !== undefined) parts.push(`${tool.rows} ${tool.rows === 1 ? "row" : "rows"}`);
   if (tool.ms !== undefined) parts.push(`${tool.ms}ms`);
   return parts.length ? parts.join(" · ") : null;
 }
