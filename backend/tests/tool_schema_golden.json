@@ -4908,6 +4908,12 @@
             "description": "Run identifier to persist.",
             "title": "Run Id",
             "type": "string"
+          },
+          "duration_ms": {
+            "default": 0,
+            "description": "Wall-clock duration of the run in milliseconds. Default: 0.",
+            "title": "Duration Ms",
+            "type": "integer"
           }
         },
         "required": [
