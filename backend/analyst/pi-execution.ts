@@ -1811,11 +1811,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 })
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const deliverableClauseRe = /\bnotebook\b|\brerun\b|\breproducib|\bwrite.?up\b|\bmemo\b|\bbriefing\b|\ba\s+(?:\w+\s+)?report\b|\bdeliverable\b/i;
-                            const undeliveredCompileAsks = askClauses(start.q ?? "")
+                            const undeliveredCompileAsks = compileContext ? askClauses(start.q ?? "")
                                 .filter(clause => deliverableClauseRe.test(clause))
                                 .filter(clause => !deliverableCoveredByCompile(clause))
-                                .filter(clause => !audit.uncovered_asks.includes(clause));
-                            const uncoveredAsks = [...audit.uncovered_asks, ...undeliveredCompileAsks]
+                                .filter(clause => !audit.uncovered_asks.includes(clause)) : [];
+                            const uncoveredAsks = (compileContext ? [...audit.uncovered_asks, ...undeliveredCompileAsks] : audit.uncovered_asks.filter(flag => !deliverableClauseRe.test(flag)))
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted))
                                 .filter(flag => !deliverableCoveredByCompile(flag));
                             const noArtifacts = audit.no_artifacts_on_artifact_ask
