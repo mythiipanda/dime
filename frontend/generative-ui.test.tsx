@@ -31,7 +31,8 @@ test("player-card catalog rejects malformed payloads and arbitrary component nam
 });
 
 test("player-card markup and CSV keep exact ratios, missing values, zero and source selectors", () => {
-  const html = renderToStaticMarkup(<ArtifactPlayerCard artifact={playerCardFixture} />);
+  const withUndeclared = { ...playerCardFixture, metrics: [...playerCardFixture.metrics, { column: "misc", label: "Misc", value: 3 }] };
+  const html = renderToStaticMarkup(<ArtifactPlayerCard artifact={withUndeclared} />);
   assert.match(html, /Alex Example/);
   assert.match(html, /0\.612/);
   assert.match(html, />0</);
@@ -39,6 +40,8 @@ test("player-card markup and CSV keep exact ratios, missing values, zero and sou
   assert.match(html, /not independently verified/);
   assert.match(html, /Illustrative season\. Values come directly/);
   assert.match(html, /Unit not declared/);
+  const nullHtml = renderToStaticMarkup(<ArtifactPlayerCard artifact={playerCardFixture} />);
+  assert.doesNotMatch(nullHtml, /Unit not declared/);
   const csv = artifactToCopyText(playerCardFixture);
   assert.match(csv, /True shooting,0\.612,ratio,design-player-fixture,0,ts/);
   assert.match(csv, /Impact,,,design-player-fixture,0,impact/);

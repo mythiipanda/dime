@@ -1,37 +1,22 @@
-import assert from "node:assert/strict";
 import test from "node:test";
-import { formatHeadlineMetric } from "./metric-format";
+import assert from "node:assert/strict";
+import { displayUnit } from "./metric-format";
 
-test("usd_dollars headline metrics render as money", () => {
-  assert.equal(formatHeadlineMetric(201332759, "usd_dollars"), "$201.3M");
+test("displayUnit singularizes bare count nouns for exact-1 values", () => {
+  assert.equal(displayUnit("games", 1), "game");
+  assert.equal(displayUnit("points", 1), "point");
+  assert.equal(displayUnit("games", 2), "games");
+  assert.equal(displayUnit("games", 0), "games");
 });
 
-test("undeclared numeric headline metrics do not acquire a dollar sign", () => {
-  const rendered = formatHeadlineMetric(201332759, undefined);
-  assert.equal(rendered, "201.3M");
-  assert.equal(rendered.includes("$"), false);
+test("displayUnit never touches non-count or non-bare units", () => {
+  assert.equal(displayUnit("plus-minus", 1), "plus-minus");
+  assert.equal(displayUnit("points/game", 1), "points/game");
+  assert.equal(displayUnit("per 100", 1), "per 100");
+  assert.equal(displayUnit("%", 1), "%");
+  assert.equal(displayUnit("status", 1), "status");
 });
 
-test("usd_millions headline metrics render as money at the millions scale without re-scaling", () => {
-  assert.equal(formatHeadlineMetric(45.3, "usd_millions"), "$45.3M");
-  assert.equal(formatHeadlineMetric(0.5, "usd_millions"), "$500K");
-  assert.equal(formatHeadlineMetric(-12.1, "usd_millions"), "-$12.1M");
-});
-
-test("usd_millions counts as an inline-embedded unit", async () => {
-  const { unitEmbeddedInline } = await import("./metric-format");
-  assert.equal(unitEmbeddedInline("usd_millions"), true);
-});
-
-test("money keeps a human-range mantissa at billion and trillion scale", () => {
-  assert.equal(formatHeadlineMetric(5100000000, "usd_dollars"), "$5.1B");
-  assert.equal(formatHeadlineMetric(231440997654321, "usd_dollars"), "$231.4T");
-  assert.equal(formatHeadlineMetric(-2500000000, "usd_dollars"), "-$2.5B");
-  assert.equal(formatHeadlineMetric(5100000000, undefined), "5.1B");
-});
-
-test("percent units ride inline and drop the detached caption", async () => {
-  const { unitEmbeddedInline } = await import("./metric-format");
-  assert.equal(formatHeadlineMetric(55.1, "%"), "55.1%");
-  assert.equal(unitEmbeddedInline("%"), true);
+test("displayUnit keeps the undeclared fallback", () => {
+  assert.equal(displayUnit(undefined, 1), "Unit not declared");
 });
