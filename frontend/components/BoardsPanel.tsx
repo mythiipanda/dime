@@ -5,7 +5,7 @@ import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X, ArrowRight } fro
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
-import { shareLink as objectShareLink } from "../lib/objects-client";
+import { shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
 import { capDraftObjectFor } from "../lib/cap-draft";
@@ -167,7 +167,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     } catch {}
     window.location.href = `/compose?id=${encodeURIComponent(minted.object_id)}${skipped > 0 ? `&skipped=${skipped}` : ""}`;
   }
-  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; omittedPins: number } | { phase: "error" }>({ phase: "idle" });
+  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; omittedPins: number; objectId: string; rotating?: boolean; rotated?: boolean } | { phase: "error" }>({ phase: "idle" });
   useEffect(() => { startBoardSync(); }, []);
   useEffect(() => { setShare({ phase: "idle" }); }, [boardId]);
   function mintBoardShare() {
@@ -177,9 +177,20 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     boardShareToken(current)
       .then((result) => {
         if (!result) throw new Error("share failed");
-        setShare({ phase: "minted", link: objectShareLink(result.readToken), copied: false, omittedPins: result.omittedPins });
+        setShare({ phase: "minted", link: objectShareLink(result.readToken), copied: false, omittedPins: result.omittedPins, objectId: result.objectId });
       })
       .catch(() => setShare({ phase: "error" }));
+  }
+  function rotateBoardShare() {
+    if (share.phase !== "minted" || share.rotating) return;
+    const objectId = share.objectId;
+    setShare({ ...share, rotating: true });
+    rotateObjectShare(objectId)
+      .then((token) => {
+        if (!token) throw new Error("rotate failed");
+        setShare((current) => current.phase === "minted" ? { ...current, link: objectShareLink(token), copied: false, rotating: false, rotated: true } : current);
+      })
+      .catch(() => setShare((current) => current.phase === "minted" ? { ...current, rotating: false } : current));
   }
   function copyBoardShareLink(link: string) {
     copyToClipboard(link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current));
@@ -204,8 +215,8 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
   return <div className="workspace-page">
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><p className="text-meta text-ink-3">{boardsArePersistent() ? "Synced" : "Storage unavailable. Session only."}</p></div>
-    <header className="ds-page-header">
-      <div className="min-w-0 flex-1">
+    <header className="ds-page-header max-sm:flex-col max-sm:items-start">
+      <div className="min-w-0 flex-1 max-sm:w-full">
         <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="font-head w-full max-w-3xl border-0 bg-transparent p-0 text-[19px] font-semibold tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
         <p className="ds-page-description">{board.rows.length} players · {board.columns.length} metrics · every filled value links to evidence</p>
       </div>
@@ -224,7 +235,9 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
           link={share.link}
           copied={share.copied}
           onCopy={copyBoardShareLink}
-          note={`Share link created. Recipients see this board re-evaluated from the warehouse when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included — only artifacts pinned from a chat answer can be shared.` : ""}`}
+          onRotate={rotateBoardShare}
+          rotating={share.rotating}
+          note={`Share link created. Recipients see this board re-evaluated from the warehouse when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included — only artifacts pinned from a chat answer can be shared.` : ""}${share.rotated ? " The previous link was retired — only this link works now." : ""}`}
         />
       </div>
     )}

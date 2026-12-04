@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { loadReport, syncReport, type ReportPayload, type ReportSection } from "@/lib/report-client";
 import { composeReady } from "@/lib/report-compose";
-import { pinShare, shareLink, readTokenFor, fetchOwnedObject } from "@/lib/objects-client";
+import { pinShare, shareLink, readTokenFor, fetchOwnedObject, rotateObjectShare } from "@/lib/objects-client";
 import { copyToClipboard } from "@/components/dime/MintedLink";
 import { ComposerSections } from "@/components/dime/ComposerSections";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 
 type LoadState =
@@ -20,7 +21,7 @@ export function ComposerClient() {
   const skipped = Number(params.get("skipped") ?? "0") || 0;
   const [state, setState] = useState<LoadState>({ phase: "loading" });
   const [title, setTitle] = useState("");
-  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean } | { phase: "error" }>({ phase: "idle" });
+  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; rotating?: boolean } | { phase: "error" }>({ phase: "idle" });
   const [syncNote, setSyncNote] = useState("");
   const [stalePins, setStalePins] = useState<Record<number, boolean>>({});
   const [pinTitles, setPinTitles] = useState<Record<number, string>>({});
@@ -83,6 +84,20 @@ export function ComposerClient() {
     setState({ phase: "ready", title, payload: next });
   }
 
+  async function rotateReportLink() {
+    if (share.phase !== "minted" || share.rotating) return;
+    setShare({ ...share, rotating: true });
+    const pinned = await pinShare(objectId);
+    const token = pinned ? await rotateObjectShare(objectId) : null;
+    if (!token) {
+      setShare({ phase: "error" });
+      return;
+    }
+    const link = shareLink(token);
+    void copyToClipboard(link, () => {});
+    setShare({ phase: "minted", link, copied: true });
+  }
+
   async function shareReport() {
     if (state.phase !== "ready" || share.phase === "minting") return;
     setShare({ phase: "minting" });
@@ -124,8 +139,8 @@ export function ComposerClient() {
   return (
     <main className="mx-auto max-w-[760px] px-5 py-10">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <a href="/" className="text-body font-bold tracking-tight text-ink">dime</a>
-        <span className="text-meta tracking-[0.08em] text-ink-3">compose report</span>
+        <a href="/" className="text-meta text-ink-3 transition-colors hover:text-ink">Back to the workbench</a>
+        <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Compose report</span>
       </header>
 
       {skipped > 0 && (
@@ -134,10 +149,10 @@ export function ComposerClient() {
         </p>
       )}
       <div className="mt-6">
-        <label htmlFor="report-title" className="mb-1.5 block text-meta text-ink-3">Report title</label>
+        <label htmlFor="report-title" className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Report title</label>
         <input
           id="report-title"
-          className="w-full rounded-[7px] border border-line bg-field px-2.5 py-1.5 text-body font-bold text-ink"
+          className="w-full max-w-xl border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
           value={title}
           maxLength={200}
           onChange={(event) => {
@@ -153,10 +168,10 @@ export function ComposerClient() {
       </div>
 
       <div className="mt-4">
-        <label htmlFor="report-intro" className="mb-1.5 block text-meta text-ink-3">Introduction</label>
+        <label htmlFor="report-intro" className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Introduction</label>
         <textarea
           id="report-intro"
-          className="w-full rounded-[7px] border border-line bg-field px-2.5 py-1.5 text-ui leading-[1.6] text-ink-2"
+          className="w-full resize-y rounded-[7px] border border-line-soft bg-transparent px-2.5 py-1.5 text-[13px] leading-[19px] text-ink-2 outline-none focus-visible:border-line"
           rows={3}
           maxLength={2000}
           placeholder="The framing a recipient reads first."
@@ -174,10 +189,13 @@ export function ComposerClient() {
         {!composeReady(sections) && <span className="text-meta text-ink-3">A report needs at least one pinned object before it can be shared.</span>}
         {share.phase === "minted" && (
           <span className="flex items-center gap-2">
-            <input readOnly className="w-[300px] rounded-[7px] border border-line bg-field px-2 py-1 text-meta text-ink-2" value={share.link} onFocus={(event) => event.target.select()} />
-            <button className="text-meta text-ink-2 underline decoration-line underline-offset-2 hover:text-ink" onClick={() => copyToClipboard(share.link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current))}>
-              {share.copied ? "copied" : "copy"}
-            </button>
+            <input readOnly className="w-[300px] max-w-full rounded-[7px] border border-line-soft bg-transparent px-2 py-1 text-meta text-ink-2" value={share.link} onFocus={(event) => event.target.select()} />
+            <Button variant="quiet" size="sm" onClick={() => copyToClipboard(share.link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current))}>
+              {share.copied ? "Copied" : "Copy"}
+            </Button>
+            <Button variant="quiet" size="sm" title="Retire this link and mint a new one" disabled={Boolean(share.rotating)} onClick={() => void rotateReportLink()}>
+              <RefreshCw size={13} aria-hidden="true" />{share.rotating ? "Rotating…" : "Rotate"}
+            </Button>
           </span>
         )}
         {share.phase === "error" && <span className="text-meta text-red">The share did not go through. Your edits are untouched; try again.</span>}

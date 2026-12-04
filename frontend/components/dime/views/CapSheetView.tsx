@@ -902,7 +902,7 @@ export default function CapSheetView({
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
-          <h1 className="font-head text-title font-bold tracking-tight text-ink">
+          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">
             Cap sheet
           </h1>
           <p className="mt-2 max-w-[58ch] text-ui leading-6 text-ink-2">
