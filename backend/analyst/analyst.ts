@@ -161,7 +161,8 @@ export function dataEnvironment(env: NodeJS.ProcessEnv, cwd: string, workspaceDi
     for (const name of allowed)
         if (env[name])
             clean[name] = env[name];
-    return { ...clean, DIME_STATE_DB: resolve(env.DIME_STATE_DB || join(backendRoot, "data/state.duckdb")), HOME: cwd, USERPROFILE: cwd, TEMP: cwd, TMP: cwd, OPENBLAS_NUM_THREADS: "1", OMP_NUM_THREADS: "1", POLARS_MAX_THREADS: "1", DIME_WAREHOUSE: productPaths(env).warehouse, DIME_THREAD_WORKSPACE: workspaceDir ?? cwd };
+    const workspaceHome = workspaceDir ?? cwd;
+    return { ...clean, DIME_STATE_DB: resolve(env.DIME_STATE_DB || join(backendRoot, "data/state.duckdb")), HOME: workspaceHome, USERPROFILE: workspaceHome, TEMP: workspaceHome, TMP: workspaceHome, OPENBLAS_NUM_THREADS: "1", OMP_NUM_THREADS: "1", POLARS_MAX_THREADS: "1", DIME_WAREHOUSE: productPaths(env).warehouse, DIME_THREAD_WORKSPACE: workspaceHome };
 }
 
 export function newRunId() { return "run-" + randomUUID().replaceAll("-", ""); }
@@ -182,6 +183,30 @@ async function prepareRunWorkspace(paths: ReturnType<typeof productPaths>, ident
     const workspaceDir = threadWorkspacePath(paths.private, identity);
     await mkdir(workspaceDir, { recursive: true });
     return { directory, agentDir, workspaceDir };
+}
+
+function logRunWorkspaceCleanupFailure(directory: string, error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    try {
+        process.stderr.write(JSON.stringify({ ts: new Date().toISOString(), level: "warning", event: "run_workspace_cleanup_failed", path: directory, error: message }) + "\n");
+    }
+    catch {
+    }
+}
+
+type RunDirectoryRemoval = (directory: string) => Promise<unknown>;
+
+function defaultRunDirectoryRemoval(directory: string): Promise<unknown> {
+    return rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+async function removeRunWorkspace(directory: string, removeDirectory: RunDirectoryRemoval = defaultRunDirectoryRemoval) {
+    try {
+        await removeDirectory(directory);
+    }
+    catch (error) {
+        logRunWorkspaceCleanupFailure(directory, error);
+    }
 }
 
 type RunState = {
@@ -324,6 +349,7 @@ type AnalystOptions = {
     execution?: ReturnType<typeof createPiExecution>;
     saveChat: (thread: string, role: string, content: string, owner: string) => Promise<void>;
     saveRun: (thread: string, q: string, answer: string, owner: string, run: string, durationMs?: number) => Promise<void>;
+    removeRunDirectory?: RunDirectoryRemoval;
 };
 
 async function persistCompletedRun(
@@ -403,7 +429,7 @@ export function createAnalyst(options: AnalystOptions) {
                 if (identity)
                     await options.saveChat(identity.thread, "human", turnText.slice(0, MAX_TURN_CHARS), identity.owner.slice(0, 80));
                 const bridgeEnv = dataEnvironment(options.env, directory, workspace.workspaceDir);
-                for await (const event of withModelWaitHeartbeat(execution.stream({ q: turnText, history, model, memoryDigest: identity && history.length === 0 ? formatCrossThreadDigest(store.crossThreadDigest(identity)) : undefined, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
+                for await (const event of withModelWaitHeartbeat(execution.stream({ q: turnText, history, model, memoryDigest: identity && history.length === 0 ? formatCrossThreadDigest(store.crossThreadDigest(identity)) : undefined, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv, persistentWorkspace: Boolean(identity) }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
                         try {
                             const resolved = store.readSources(compileIdentity, runId);
                             const submission = (resolved as { submission?: unknown }).submission;
@@ -435,7 +461,7 @@ export function createAnalyst(options: AnalystOptions) {
             }
             finally {
                 if (directory)
-                    await rm(directory, { recursive: true, force: true });
+                    await removeRunWorkspace(directory, options.removeRunDirectory);
             }
             for (const event of completionEvents(run, state))
                 yield event;

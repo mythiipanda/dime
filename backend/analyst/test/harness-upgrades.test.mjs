@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Type } from "typebox";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { AgentSession, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { reportBootstrapFailure } from "../dist/host.js";
 import {
@@ -1557,6 +1557,73 @@ test("answer events carry assistant reasoning", async () => {
     await rm(cwd, { recursive: true, force: true });
   }
   assert.equal(events.find((event) => event.type === "answer")?.reasoning, "Reasoning about the answer.");
+});
+
+test("pi execution prefetches only reusable persistent workspaces", async () => {
+  for (const persistentWorkspace of [false, true]) {
+    const cwd = await mkdtemp(join(tmpdir(), "dime-prefetch-life-"));
+    const agentDir = join(cwd, "agent");
+    const bridgeCwd = join(cwd, "bridge-ws");
+    await mkdir(agentDir, { recursive: true });
+    await mkdir(bridgeCwd, { recursive: true });
+    const runtime = await makeFixtureRuntime(agentDir, (model) => {
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "stop", message: { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } } });
+      stream.end();
+      return stream;
+    });
+    const prefetched = [];
+    let closeCalls = 0;
+    const pi = createPiExecution({
+      resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+      connectTools: async () => ({ tools: [], results: new Map(), pid: 1001, close: async () => { closeCalls++; } }),
+      prefetchTools: (options) => { prefetched.push(options); },
+    });
+    try {
+      const events = [];
+      for await (const event of pi.stream({ q: "Check prefetch lifetime.", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd: bridgeCwd, env: {}, persistentWorkspace } }))
+        events.push(event);
+      assert.equal(prefetched.length, persistentWorkspace ? 1 : 0);
+      if (persistentWorkspace)
+        assert.equal(prefetched[0].cwd, bridgeCwd);
+      assert.equal(closeCalls, 1);
+      assert(events.some((event) => event.type === "answer"));
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  }
+});
+
+test("pi execution closes the bridge when session disposal throws", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-dispose-close-"));
+  const agentDir = join(cwd, "agent");
+  const bridgeCwd = join(cwd, "bridge-ws");
+  await mkdir(agentDir, { recursive: true });
+  await mkdir(bridgeCwd, { recursive: true });
+  const runtime = await makeFixtureRuntime(agentDir, (model) => {
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: "stop", message: { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } } });
+    stream.end();
+    return stream;
+  });
+  let closeCalls = 0;
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => ({ tools: [], results: new Map(), pid: 1008, close: async () => { closeCalls++; } }),
+  });
+  const originalDispose = AgentSession.prototype.dispose;
+  AgentSession.prototype.dispose = function () { throw new Error("synthetic dispose failure"); };
+  try {
+    const events = [];
+    for await (const event of pi.stream({ q: "Close despite disposal failure.", history: [], model: "fixture:fixture", cwd, agentDir, bridge: { python: "fake", cwd: bridgeCwd, env: {} } }))
+      events.push(event);
+    assert.equal(closeCalls, 1);
+    assert(events.some((event) => event.type === "answer"));
+    assert.equal(events.find((event) => event.type === "closed")?.pid, 1008);
+  } finally {
+    AgentSession.prototype.dispose = originalDispose;
+    await rm(cwd, { recursive: true, force: true });
+  }
 });
 
 test("near-budget steer nudges submit_answer before the host abort", async () => {
