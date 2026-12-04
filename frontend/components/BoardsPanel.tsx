@@ -204,8 +204,8 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
   return <div className="workspace-page">
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><p className="text-meta text-ink-3">{boardsArePersistent() ? "Synced" : "Storage unavailable. Session only."}</p></div>
-    <header className="ds-page-header">
-      <div className="min-w-0 flex-1">
+    <header className="ds-page-header max-sm:flex-col max-sm:items-start">
+      <div className="min-w-0 flex-1 max-sm:w-full">
         <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="font-head w-full max-w-3xl border-0 bg-transparent p-0 text-[19px] font-semibold tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
         <p className="ds-page-description">{board.rows.length} players · {board.columns.length} metrics · every filled value links to evidence</p>
       </div>
