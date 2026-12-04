@@ -70,13 +70,20 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     let cancelled = false;
     setHistoryLoading(true);
     setHistoryError(null);
-    void loadChatRuns(thread).then(runs => {
-      if (!cancelled) setMessagesByTab(current => ({ ...current, [thread]: runs.flatMap(({ question, snapshot }): ChatMsg[] => [
-        { role: "user", text: question }, assistantMessageFromSnapshot(snapshot, ""),
+    const applyRuns = (runs: { question: string; snapshot: import("@/lib/dime-stream").StreamSnapshot; inFlight?: boolean }[]) =>
+      setMessagesByTab(current => ({ ...current, [thread]: runs.flatMap(({ question, snapshot, inFlight }): ChatMsg[] => [
+        { role: "user", text: question }, { ...assistantMessageFromSnapshot(snapshot, ""), ...(inFlight ? { inFlight: true, failure: null } : {}) },
       ]) }));
-    }).catch(() => { if (!cancelled) setHistoryError("Could not load this conversation."); })
+    let poll: ReturnType<typeof setTimeout> | undefined;
+    const load = () => loadChatRuns(thread).then(runs => {
+      if (cancelled) return;
+      applyRuns(runs);
+      const stillRunning = runs.some(run => run.inFlight);
+      if (stillRunning) poll = setTimeout(() => { void load(); }, 15000);
+    });
+    void load().catch(() => { if (!cancelled) setHistoryError("Could not load this conversation."); })
       .finally(() => { if (!cancelled) setHistoryLoading(false); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; if (poll) clearTimeout(poll); };
   }, [thread, options?.skipHistory]);
 
   const addTab = () => {
