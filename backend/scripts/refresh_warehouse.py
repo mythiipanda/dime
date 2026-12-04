@@ -3284,6 +3284,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  hist-shots game-id normalization: {hs['remapped']} canonicalized, "
                   f"{hs['collisions_dropped']} canonical twins dropped, "
                   f"{hs['noncanonical_remaining']} noncanonical remaining")
+        from annotate_static_provenance import annotate as annotate_static_prov
+        sp = annotate_static_prov(str(warehouse))
+        for sp_table, sp_res in sp.items():
+            if sp_res["added_columns"]:
+                print(f"  static provenance annotation: {sp_table} "
+                      f"+{sp_res['added_columns']} cols, {sp_res['backfilled']} rows")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         reg_problems = check_table_registration(warehouse)
         contract_problems = (check_provenance_column_contract(warehouse) +
