@@ -1816,6 +1816,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const missingEntities = audit.missing_entities
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+                            const seasonMisalignments = (audit.season_misalignments ?? [])
+                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const surrenderFlags = auditSurrenderClaims(
                                 submission,
                                 [...(start.sources ?? []), ...connected.results.values()]
@@ -1824,7 +1826,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 && (start.sources?.length ?? 0) === 0
                                 && connected.results.size === 0
                                 && isDataAsk(start.q);
-                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0)
+                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0 && seasonMisalignments.length === 0)
                                 return null;
                             const budgetFraction = start.runTimeoutMs ? (Date.now() - startedAt) / start.runTimeoutMs : 0;
                             if (!zeroEvidenceOnSubmit && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION) {
@@ -1858,6 +1860,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.unevidenced_asks = unevidencedAsks;
                             if (missingEntities.length > 0)
                                 gaps.missing_entities = missingEntities;
+                            if (seasonMisalignments.length > 0)
+                                gaps.season_misalignments = seasonMisalignments;
                             if (surrenderFlags.length > 0)
                                 gaps.surrender_with_evidence = surrenderFlags;
                             if (zeroEvidenceOnSubmit)
