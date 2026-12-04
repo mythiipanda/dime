@@ -310,6 +310,13 @@ a {
     -webkit-tap-highlight-color: transparent;
   }
 
+@media (pointer: coarse) {
+  body :is(input, textarea, select, .composer-input, .ds-field) {
+    font-size: 16px;
+  }
+}
+
+
   .primitive-showcase :is(a, button, [role="button"]):focus-visible {
     outline: none;
   }
