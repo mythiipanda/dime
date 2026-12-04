@@ -97,9 +97,9 @@ export function PiAnswer({ text, carry, prefix, animating = false }: { text: str
   const sources = new Map((carry?.sources ?? []).map(source => [source.ref, source]));
   if (!text && !carry?.submission?.blocks.length) return null;
   const drawer = <SourcesDrawer sources={carry?.sources ?? []} />;
-  if (!carry?.submission?.blocks.length) return <><AnswerMarkdown animating={animating}>{text}</AnswerMarkdown>{drawer}</>;
+  if (!carry?.submission?.blocks.length) return <><AnswerMarkdown animating={animating} className="answer-verdict">{text}</AnswerMarkdown>{drawer}</>;
   return <>{carry.submission.blocks.map((block, index) => <div key={index} className="my-3">
-    <AnswerMarkdown animating={animating}>{block.text}</AnswerMarkdown>
+    <AnswerMarkdown animating={animating} className={index === 0 ? "answer-verdict" : undefined}>{block.text}</AnswerMarkdown>
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
       return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
