@@ -214,6 +214,27 @@ function isMarkdownSeparator(line: string): boolean {
     return cells.length > 0 && cells.every(cell => /^:?-+:?$/.test(cell));
 }
 
+export function stripMarkdownTables(text: string): string {
+    const lines = text.split("\n");
+    const out: string[] = [];
+    let i = 0;
+    while (i < lines.length) {
+        if (MARKDOWN_TABLE_ROW_RE.test(lines[i]) && i + 1 < lines.length && isMarkdownSeparator(lines[i + 1])) {
+            i += 2;
+            while (i < lines.length && MARKDOWN_TABLE_ROW_RE.test(lines[i]) && !isMarkdownSeparator(lines[i]))
+                i += 1;
+            while (out.length > 0 && out[out.length - 1].trim() === "")
+                out.pop();
+            while (i < lines.length && lines[i].trim() === "")
+                i += 1;
+            continue;
+        }
+        out.push(lines[i]);
+        i += 1;
+    }
+    return out.join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
 function markdownCellValue(raw: string): string | number | null {
     const cleaned = raw.replace(/\*\*|__|`/g, "").trim();
     if (MARKDOWN_TABLE_NULL_CELLS.has(cleaned.toLowerCase()))
@@ -564,10 +585,18 @@ export function validateAnswerSubmission(
     if (blocks.length === 0) {
         throw new Error("Invalid answer submission: blocks held only tool-call markup, no answer prose");
     }
-    const blockAnchorRefs = blocks.flatMap(block => (block.anchors ?? []).map(anchor => String(objectValue(anchor)?.ref ?? "")).filter(ref => ref.length > 0));
+    const modelSuppliedTable = (input.artifacts ?? []).some(artifact => objectValue(artifact)?.kind === "table");
+    const strippedBlocks = modelSuppliedTable
+        ? blocks.flatMap(block => {
+            const text = stripMarkdownTables(block.text);
+            return text.trim() ? [{ ...block, text }] : [];
+        })
+        : blocks;
+    const finalBlocks = strippedBlocks.length > 0 ? strippedBlocks : blocks;
+    const blockAnchorRefs = finalBlocks.flatMap(block => (block.anchors ?? []).map(anchor => String(objectValue(anchor)?.ref ?? "")).filter(ref => ref.length > 0));
     const submitted = input.artifacts ? structuredClone(input.artifacts) : [];
     if (!submitted.some(artifact => objectValue(artifact)?.kind === "table"))
-        for (const block of blocks)
+        for (const block of finalBlocks)
             submitted.push(...markdownTableArtifacts(block.text));
     const artifacts = (input.artifacts || submitted.length > 0) ? submitted.flatMap((artifact, index) => {
         const reason = artifactRejectionReason(artifact);
@@ -598,7 +627,7 @@ export function validateAnswerSubmission(
     const omitted = input.omitted?.map(item => String(item));
     const followups = input.followups?.map(item => String(item)).filter(item => item.trim() !== "");
     return {
-        blocks,
+        blocks: finalBlocks,
         ...(artifacts !== undefined ? { artifacts } : {}),
         ...(omitted !== undefined ? { omitted } : {}),
         ...(followups !== undefined && followups.length > 0 ? { followups } : {})
