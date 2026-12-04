@@ -95,7 +95,7 @@ function SourcesDrawer({ sources }: { sources: import("../../lib/evidence").PiSo
           return <li key={source.ref} className="border-b border-line py-2 last:border-b-0">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="font-bold text-ink">{source.label}</span>
-              {repeat > 1 ? <span className="rounded bg-surface px-1.5 py-px text-[10px] font-bold tabular-nums text-ink-3" title={`This exact call was repeated ${repeat} times during the run`}>×{repeat}</span> : null}
+              {repeat > 1 ? <span className="rounded bg-surface px-1.5 py-px text-meta font-bold tabular-nums text-ink-3" title={`This exact call was repeated ${repeat} times during the run`}>×{repeat}</span> : null}
               <span className="text-ink-3">{summary.table} · {summary.season} · {summary.count || "No"} rows · {summary.origin}</span>
             </div>
             {summary.query
