@@ -1,7 +1,7 @@
 "use client";
 
 import type { PlayerCardSectionPayload } from "@/lib/dime-stream";
-import { formatHeadlineMetric, unitEmbeddedInline } from "@/lib/metric-format";
+import { displayUnit, formatHeadlineMetric, unitEmbeddedInline } from "@/lib/metric-format";
 
 export function cardSectionCitation(section: PlayerCardSectionPayload): string {
   const parts = [section.provenance?.dataset, section.provenance?.season, section.provenance?.capability].filter(Boolean);
@@ -31,14 +31,14 @@ export function CardSection({ section, sharedCitation }: { section: PlayerCardSe
       {metrics.map((metric, i) => <div key={`${metric.column}-${i}`} className="min-w-0">
         <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
         <dd className="mt-1 break-words text-body font-bold tabular-nums tracking-tight text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
-        {!(unitEmbeddedInline(metric.unit)) && <dd className="mt-0.5 break-words text-meta text-ink-3">{metric.unit || "Unit not declared"}</dd>}
+        {!(unitEmbeddedInline(metric.unit)) && metric.value !== null && <dd className="mt-0.5 break-words text-meta text-ink-3">{displayUnit(metric.unit, metric.value)}</dd>}
       </div>)}
     </dl>}
     {mixed && <div className="@container"><dl className="grid gap-x-6 gap-y-2 @xs:grid-cols-2 @xl:grid-cols-3">
       {metrics.map((metric, i) => <div key={`${metric.column}-${i}`} className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 @sm:justify-start">
         <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
         <dd className="break-words text-right text-ui font-bold tabular-nums text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
-        {!(unitEmbeddedInline(metric.unit)) && <dd className="mt-0.5 basis-full break-words text-right text-meta text-ink-3 @sm:text-left">{metric.unit || "Unit not declared"}</dd>}
+        {!(unitEmbeddedInline(metric.unit)) && metric.value !== null && <dd className="mt-0.5 basis-full break-words text-right text-meta text-ink-3 @sm:text-left">{displayUnit(metric.unit, metric.value)}</dd>}
       </div>)}
       {fields.map((item, i) => {
         const fullRow = item.value !== null && item.value.length > FULL_ROW_FIELD_LENGTH;
