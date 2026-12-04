@@ -25,10 +25,10 @@ export function reconcileRetryRuns<T extends { question: string; snapshot: Strea
   });
 }
 
-export async function loadChatRuns(thread: string): Promise<{ question: string; snapshot: StreamSnapshot }[]> {
+export async function loadChatRuns(thread: string): Promise<{ question: string; snapshot: StreamSnapshot; inFlight?: boolean }[]> {
   const runs = await getRuns(thread);
   return reconcileRetryRuns(await Promise.all(runs.map(async (run: PersistedRun) => {
-    if (run.snapshot) return { question: run.question, snapshot: run.snapshot };
+    if (run.snapshot) return { question: run.question, snapshot: run.snapshot, ...(runIsInFlight(run) ? { inFlight: true } : {}) };
     let carry: unknown;
     if (run.id) {
       try {
@@ -51,4 +51,13 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
     if (typeof run.duration_ms === "number" && run.duration_ms > 0) snap.durationMs = run.duration_ms;
     return { question: run.question, snapshot: snap };
   })));
+}
+
+const IN_FLIGHT_WINDOW_MS = 12 * 60 * 1000;
+
+export function runIsInFlight(run: { created_at: string; answer: string; snapshot?: StreamSnapshot }): boolean {
+  if (!run.snapshot || run.answer?.trim()) return false;
+  if (run.snapshot.failed?.kind !== "connection") return false;
+  const age = Date.now() - new Date(run.created_at).getTime();
+  return age >= 0 && age < IN_FLIGHT_WINDOW_MS;
 }

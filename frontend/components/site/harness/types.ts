@@ -23,6 +23,7 @@ export type ChatMsg =
       suggestions: string[];
       carry: VerificationCarry | null;
       failure: AssistantFailure | null;
+      inFlight?: boolean;
       stopped?: boolean;
       thinking?: ThinkingRow[];
       tools?: ToolState[];
