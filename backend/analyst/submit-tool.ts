@@ -30,6 +30,11 @@ export const submitAnswerSchema = Type.Object({
     followups: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 4 }))
 }, { additionalProperties: false });
 
+export const storedAnswerSubmissionSchema = Type.Object({
+    ...submitAnswerSchema.properties,
+    host_notes: Type.Optional(Type.Array(Type.String()))
+}, { additionalProperties: false });
+
 export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?: string[] };
 
 const submitAnswerInputSchema = Type.Object({
