@@ -1,4 +1,5 @@
 import asyncio as _asyncio
+import math
 import os
 import sys
 import time
@@ -10,6 +11,30 @@ from ..league._helpers import _warehouse_tables
 
 def _pkg():
     return sys.modules[__package__]
+
+
+def _lineup_minutes(row: dict[str, Any]) -> float | None:
+    minutes = _pkg()._num(row.get("MIN"))
+    if minutes is None or not math.isfinite(minutes):
+        return None
+    return minutes
+
+
+def _lineup_minutes_key(row: dict[str, Any]) -> tuple[bool, float, str, str]:
+    minutes = _lineup_minutes(row)
+    return (
+        minutes is None,
+        -(minutes if minutes is not None else 0.0),
+        str(row.get("GROUP_ID") or ""),
+        str(row.get("GROUP_NAME") or ""),
+    )
+
+
+def _top_lineup_by_minutes(lineups: list[dict[str, Any]] | None) -> dict[str, Any]:
+    rows = [row for row in lineups or [] if isinstance(row, dict)]
+    if not rows:
+        return {}
+    return min(rows, key=_lineup_minutes_key)
 
 
 @tool(description='One-call dossier: record, roster, top lineup only, leaders context. For the full qualifying-unit set use get_lineups or get_lineup_stats.')
@@ -28,9 +53,10 @@ def get_scouting_report(team_id: str | int, season: str | None = None) -> dict[s
         [season, f"team:{team_id}"],
         lambda: pkg.nba_stats.lineups(team_id, season), season,
         entity=f"team:{team_id}", ttl_s=pkg.TTL_PBPSTATS,
+        limit=100_000,
     )
     wins = sum(1 for g in games if g.get("WL") == "W")
-    top_lineup = (lineups or [{}])[0]
+    top_lineup = _top_lineup_by_minutes(lineups)
     return {"tool": "get_scouting_report", "ok": True,
             "rows": {"record": f"{wins}-{len(games) - wins}",
                      "games_sample": len(games),
