@@ -458,6 +458,10 @@ def get_team_four_factors(team: str = "", season: str | None = None) -> dict[str
             "meta": meta}
 
 
+_HUSTLE_COHORT_LIMIT = 1000
+_HUSTLE_OUTPUT_CAP = 25
+
+
 @tool(description='Hustle leaders, player or team scope. Contests, deflections, charges.')
 def get_hustle(scope: str = "player", season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
@@ -466,8 +470,14 @@ def get_hustle(scope: str = "player", season: str | None = None) -> dict[str, An
     rows, meta = pkg._warehouse_or_live(
         f"silver_hustle_{scope}", "_season = ?",
         [season], lambda: pkg.nba_stats.hustle(scope, season), season,
+        limit=_HUSTLE_COHORT_LIMIT,
     )
-    return {"tool": "get_hustle", "ok": True, "rows": rows, "meta": meta}
+    if not rows:
+        return {"tool": "get_hustle", "ok": False,
+                "error": meta.get("error") or "empty upstream response"}
+    rows_out, meta = pkg.apply_row_cap(
+        rows, _HUSTLE_OUTPUT_CAP, meta, table_hint=f"silver_hustle_{scope}")
+    return {"tool": "get_hustle", "ok": True, "rows": rows_out, "meta": meta}
 
 
 @tool(description='RAPM-lite ratings. Blank player returns top list, else one row.')
