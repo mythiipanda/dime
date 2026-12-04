@@ -90,6 +90,7 @@ Worked example: to take back $35M as a non-apron over-cap team — high-band flo
 
 ## 4. Analytical Deliverables & Artifacts
 
+- **Verdict precision in prose**: when a trade fails legality on a margin — hard-cap overage or matching-band shortfall — the prose verdict states the exact arithmetic, never just the verdict: post-trade payroll versus the apron or ceiling line and the precise dollar overage (e.g. "$209,989,325 exceeds the first apron $209,015,000 by $974,325"). The margin IS the analysis — a deal that looks legal on matching math but dies on a hard cap is the most instructive verdict shape there is, and burying the overage in an artifact makes the verdict read as opaque. Same for near-misses in the other direction: a legal verdict inside a tight window states the remaining margin.
 - **Trade Check Summaries**: Use `compare` artifacts to contrast incoming and outgoing player profiles, salaries, and net ratings.
 - **Roster Cap Ledger**: Use `table` artifacts displaying player salaries, luxury tax tiers, and team apron room/deficit.
 
