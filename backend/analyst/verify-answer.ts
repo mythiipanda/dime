@@ -1234,6 +1234,106 @@ export function auditClaimSeasonAlignment(question: string | undefined, claims: 
         `figure ${raw} matches only non-current-season evidence rows (${seasons}) but the ask is current-season — the figure is faithful to the WRONG season's rows; re-query the current-season source or state the season scope explicitly in prose (near "${raw.slice(0, 60)}")`);
 }
 
+
+const DIRECTION_OVER_RE = /\b(?:over|above|exceeds?|exceeding|crosses?|crossing|past|more than)\b/i;
+const DIRECTION_UNDER_RE = /\b(?:under|below|beneath|within|less than)\b/i;
+const CAP_LINE_RE = /\b(?:first apron|second apron|apron|luxury tax(?: line)?|tax line|salary cap|cap line|hard cap|cap threshold)\b/i;
+const PAYROLL_LABEL_RE = /\b(?:payroll|committed|team salary|cap hit|salary total|total salary|books?)\b/i;
+
+function parseMoneyToken(raw: string, magnitude: string | undefined): number | null {
+    const value = Number(raw.replace(/,/g, ""));
+    if (!Number.isFinite(value))
+        return null;
+    const unit = (magnitude ?? "").toLowerCase();
+    if (unit.startsWith("m"))
+        return value * 1_000_000;
+    if (unit.startsWith("b"))
+        return value * 1_000_000_000;
+    if (unit.startsWith("k"))
+        return value * 1_000;
+    return value;
+}
+
+function nearestMoney(sentence: string, labelIndex: number): { value: number; distance: number } | null {
+    const start = Math.max(0, labelIndex - 80);
+    const window = sentence.slice(start, Math.min(sentence.length, labelIndex + 120));
+    const anchor = labelIndex - start;
+    const money = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([MBKmbk](?:illion)?)?/g;
+    let best: number | null = null;
+    let bestDist = Infinity;
+    let match: RegExpExecArray | null;
+    while ((match = money.exec(window)) !== null) {
+        const dist = Math.abs((match.index ?? 0) - anchor);
+        if (dist < bestDist) {
+            const value = parseMoneyToken(match[1], match[2]);
+            if (value !== null && value > 1000) {
+                best = value;
+                bestDist = dist;
+            }
+        }
+    }
+    return best === null ? null : { value: best, distance: bestDist };
+}
+
+export function auditDirectionalConsistency(text: string): string[] {
+    const flags: string[] = [];
+    const sentences = text.split(/(?<=[.!?\n])\s+|\n+/);
+    const seen = new Set<string>();
+    const moneyGlobal = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([MBKmbk](?:illion)?)?/g;
+    const marginRe = /\bby\s+(?:approximately\s+|about\s+|roughly\s+|around\s+)?\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([MBKmbk](?:illion)?)?/i;
+    for (const sentence of sentences) {
+        if (sentence.length > 600)
+            continue;
+        if (!CAP_LINE_RE.test(sentence))
+            continue;
+        const over = DIRECTION_OVER_RE.test(sentence);
+        const under = DIRECTION_UNDER_RE.test(sentence);
+        if ((!over && !under) || (over && under))
+            continue;
+        const payrollMatch = PAYROLL_LABEL_RE.exec(sentence);
+        if (!payrollMatch)
+            continue;
+        const payrollHit = nearestMoney(sentence, payrollMatch.index);
+        if (!payrollHit)
+            continue;
+        const marginMatch = marginRe.exec(sentence);
+        if (!marginMatch)
+            continue;
+        const margin = parseMoneyToken(marginMatch[1], marginMatch[2]);
+        if (margin === null || margin <= 0)
+            continue;
+        const figures: number[] = [];
+        let moneyMatch: RegExpExecArray | null;
+        moneyGlobal.lastIndex = 0;
+        while ((moneyMatch = moneyGlobal.exec(sentence)) !== null) {
+            const value = parseMoneyToken(moneyMatch[1], moneyMatch[2]);
+            if (value !== null && value > 1000)
+                figures.push(value);
+        }
+        const tolerance = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.02);
+        const payroll = payrollHit.value;
+        const candidates = figures.filter(value => !tolerance(value, payroll) && !tolerance(value, margin));
+        const thresholds = candidates.filter(value => tolerance(Math.abs(payroll - value), margin));
+        if (thresholds.length !== 1)
+            continue;
+        const threshold = thresholds[0];
+        const actuallyOver = payroll > threshold;
+        const claimedOver = over;
+        if (actuallyOver === claimedOver)
+            continue;
+        const key = `${payroll}:${threshold}:${claimedOver}`;
+        if (seen.has(key))
+            continue;
+        seen.add(key);
+        flags.push(
+            `directional inversion: the answer claims the team is ${claimedOver ? "over/above" : "under/below"} the cap line, ` +
+            `but its own figures (payroll ~$${Math.round(payroll).toLocaleString("en-US")} vs threshold ~$${Math.round(threshold).toLocaleString("en-US")}) ` +
+            `put them ${actuallyOver ? "over" : "under"} — the comparison direction is reversed even though the numbers themselves are right`
+        );
+    }
+    return flags;
+}
+
 export function auditAnswerNumbers(
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     sources: readonly SourceRecord[],
@@ -1377,10 +1477,14 @@ export function auditAnswerNumbers(
         const kinds = new Set(((input.artifacts ?? []) as Record<string, unknown>[]).map(artifact => String(artifact.kind ?? "").toLowerCase()));
         return kinds.has("table") ? [] : ["table"];
     })();
+    const directional_inversions: string[] = [];
+    for (const block of input.blocks)
+        directional_inversions.push(...auditDirectionalConsistency(block.text));
     const season_misalignments = auditSeasonAlignment(question, numericEvidenceSources, extraEvidenceText)
         .concat(auditClaimSeasonAlignment(question, claims, numericEvidenceSources));
     const impossible_games_played = auditImpossibleGamesPlayed(question, numericEvidenceSources);
     season_misalignments.push(...impossible_games_played);
+    season_misalignments.push(...directional_inversions);
     return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
 }
 

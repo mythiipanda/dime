@@ -784,3 +784,45 @@ test("impossible games-played: rows labeled current season with high gp still fi
     const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 70, season: "2026-27" }] });
     assert.equal(auditImpossibleGamesPlayed("top scorers?", [record]).length, 1);
 });
+
+test("directional inversion: verbatim gp2-0941 inverted claim flags", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  const text = "Miami is currently **over the second tax apron by approximately $14.75 million**, with a payroll of **$206.9 million** against a second apron line of **$221.7 million** for the 2026-27 season.";
+  const flags = auditDirectionalConsistency(text);
+  assert.ok(flags.length > 0, "expected the inverted over-claim to flag");
+});
+
+test("directional inversion: correct under-claim passes", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  const text = "Per the warehouse ledger, Miami's committed payroll stands at **$206,935,956**. With the second apron set at **$221,686,000**, they possess **$14,750,044 of headroom** below that hard cap line.";
+  assert.equal(auditDirectionalConsistency(text).length, 0);
+});
+
+test("directional inversion: correct over-claim passes", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  const text = "With a payroll of $230 million against a second apron line of $221.7 million, Miami is over the second apron by $8.3 million.";
+  assert.equal(auditDirectionalConsistency(text).length, 0);
+});
+
+test("directional inversion: inverted under-claim flags", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  const text = "Miami is under the second apron by $8.3 million, with a payroll of $230 million against a second apron line of $221.7 million.";
+  const flags = auditDirectionalConsistency(text);
+  assert.ok(flags.length > 0, "expected the inverted under-claim to flag");
+});
+
+test("directional inversion: no cap keywords means silence", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  assert.equal(auditDirectionalConsistency("Luka leads the league at 35.8 points per game, well ahead of the field.").length, 0);
+});
+
+test("directional inversion: no payroll label means silence", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  assert.equal(auditDirectionalConsistency("The second apron sits at $221.7 million, and crossing it restricts aggregation.").length, 0);
+});
+
+test("directional inversion: mixed over-and-under sentence is too ambiguous to judge", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  const text = "Miami is over the tax line but under the second apron, with a payroll of $206.9 million against a second apron line of $221.7 million.";
+  assert.equal(auditDirectionalConsistency(text).length, 0);
+});
