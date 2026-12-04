@@ -1043,6 +1043,64 @@ function questionScopeIsCurrent(question: string): boolean {
     return true;
 }
 
+const GAMES_PLAYED_KEY_RE = /^(?:gp|g|games|games_played)$/i;
+const SEASON_START_MONTH = 9;
+const SEASON_START_DAY = 20;
+
+function currentSeasonGamesCeiling(now = new Date()): number {
+    const startYear = parseInt(CURRENT_SEASON.slice(0, 4), 10);
+    const start = Date.UTC(startYear, SEASON_START_MONTH, SEASON_START_DAY);
+    const elapsed = Math.floor((now.getTime() - start) / 86400000);
+    return Math.max(elapsed, 0);
+}
+
+export function auditImpossibleGamesPlayed(question: string | undefined, sources: readonly SourceRecord[]): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const ceiling = currentSeasonGamesCeiling();
+    if (ceiling < 10)
+        return [];
+    let impossible = 0;
+    let worst = 0;
+    for (const record of sources) {
+        if (record.tool === "web_search" || record.tool === "web_fetch")
+            continue;
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            const rawRows: Record<string, unknown>[] = [];
+            collectEvidenceRows(result.structuredContent.result, rawRows);
+            for (const row of rawRows) {
+                const rowSeasons: string[] = [];
+                for (const [key, item] of Object.entries(row)) {
+                    if (SEASON_KEY_RE.test(key)) {
+                        const season = normalizeSeasonValue(item);
+                        if (season)
+                            rowSeasons.push(season);
+                    }
+                }
+                if (rowSeasons.some(season => season !== CURRENT_SEASON))
+                    continue;
+                for (const [key, item] of Object.entries(row)) {
+                    if (!GAMES_PLAYED_KEY_RE.test(key) || typeof item !== "number")
+                        continue;
+                    if (item > ceiling && item <= 110) {
+                        impossible += 1;
+                        worst = Math.max(worst, item);
+                    }
+                }
+            }
+        } catch {
+        }
+        if (impossible > 40)
+            break;
+    }
+    if (impossible === 0)
+        return [];
+    return [`games-played figures up to ${worst} appear in the evidence, but no current-season player can have more than ~${ceiling} games by today's date — rows with no season label are not current-season data no matter how current they look; re-query the current-season source and verify the games-played column against the calendar before answering`];
+}
+
 export function auditSeasonAlignment(question: string | undefined, sources: readonly SourceRecord[], evidenceText?: string): string[] {
     if (!question || !questionScopeIsCurrent(question))
         return [];
@@ -1321,6 +1379,8 @@ export function auditAnswerNumbers(
     })();
     const season_misalignments = auditSeasonAlignment(question, numericEvidenceSources, extraEvidenceText)
         .concat(auditClaimSeasonAlignment(question, claims, numericEvidenceSources));
+    const impossible_games_played = auditImpossibleGamesPlayed(question, numericEvidenceSources);
+    season_misalignments.push(...impossible_games_played);
     return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
 }
 
