@@ -109,7 +109,7 @@ function discoverSkillDirs(cwd: string, agentDir: string): string[] {
     ])).filter((dir) => existsSync(dir));
 }
 
-const DIRECT_CHANNEL_TOOLS = new Set(["submit_answer", "verify_answer_numbers", "run_status", "load_skill", "sql_exec", "run_python", "warehouse_schema"]);
+const DIRECT_CHANNEL_TOOLS = new Set(["submit_answer", "verify_answer_numbers", "run_status", "load_skill", "sql_exec", "run_python", "warehouse_schema", "compile_report", "compile_notebook"]);
 
 export async function createAnalystSession({
     cwd,
