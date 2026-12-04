@@ -64,6 +64,7 @@ function sourceSummary(source: import("../../lib/evidence").PiSource) {
     season: pick(meta.season, provenance.season, data.season) || "Not recorded",
     origin: pick(meta.source, provenance.origin, source.tool) || "Dime evidence",
     query: pick(data.sql, meta.sql, meta.query, provenance.sql),
+    args: Object.entries(source.args ?? {}).map(([key, value]) => `${key} ${typeof value === "object" ? JSON.stringify(value) : String(value)}`).join(" · "),
     count: source.rows.length,
   };
 }
@@ -85,7 +86,9 @@ function SourcesDrawer({ sources }: { sources: import("../../lib/evidence").PiSo
             </div>
             {summary.query
               ? <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap rounded-md bg-surface p-2 leading-relaxed text-ink-2">{summary.query}</pre>
-              : <p className="mt-1 text-ink-3">Query not recorded for this evidence.</p>}
+              : summary.args
+                ? <p className="mt-1 text-ink-3">{summary.args}</p>
+                : null}
           </li>;
         })}
       </ol>
