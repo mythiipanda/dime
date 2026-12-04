@@ -58,7 +58,7 @@ const DEFAULT_APPROVED_LIMITS: TokenLimits = { contextWindow: 131072, maxTokens:
 
 function isProvider(name: string): name is Provider { return Object.hasOwn(policies, name); }
 
-const order: Provider[] = ["uvarc", "amd", "nvidia", "agnes", "groq", "zai", "cerebras", "openrouter", "mistral", "gemini", "inception", "numes", "coarena", "packet", "kilo", "seek100m"];
+const order: Provider[] = ["gemini", "uvarc", "amd", "nvidia", "agnes", "groq", "zai", "cerebras", "openrouter", "mistral", "inception", "numes", "coarena", "packet", "kilo", "seek100m"];
 const gated = new Set<Provider>(["groq", "agnes", "zai", "reflection", "inception", "novapis", "numes", "coarena", "packet", "kilo", "seek100m", "uvarc"]);
 const reasoningReplay = new Set<Provider>(["reflection", "nvidia", "packet", "uvarc"]);
 const thinkingAsTextModels = new Set<string>(["cerebras:gpt-oss-120b", "cerebras:qwen-3.8-27b"]);
