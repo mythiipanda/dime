@@ -197,6 +197,23 @@ test("stripMarkdownTables removes a markdown table but keeps surrounding prose",
     assert.ok(out.includes("Closing sentence."), "closing prose kept");
 });
 
+test("stripMarkdownTables drops a heading that only introduced the stripped table", () => {
+    const text = "Verdict paragraph.\n\n### Player Salaries (2026-27 Season)\n\n| Player | Salary |\n| --- | --- |\n| Luka | 49800000 |\n\n### Why the trade fails\n\nReasoning prose.";
+    const out = stripMarkdownTables(text);
+    assert.ok(!out.includes("| Player |"), "table stripped");
+    assert.ok(!out.includes("Player Salaries"), "orphaned heading stripped");
+    assert.ok(out.includes("### Why the trade fails"), "heading with surviving content kept");
+    assert.ok(out.includes("Verdict paragraph."), "prose kept");
+});
+
+test("stripMarkdownTables keeps a heading when prose under it survives", () => {
+    const text = "### Section\n\nSome analysis paragraph.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |";
+    const out = stripMarkdownTables(text);
+    assert.ok(!out.includes("| A |"), "table stripped");
+    assert.ok(out.includes("### Section"), "heading kept — prose remains under it");
+    assert.ok(out.includes("Some analysis paragraph."), "prose kept");
+});
+
 test("stripMarkdownTables is a no-op on prose without tables", () => {
     const text = "Plain analysis with a pipe | character inline but no table structure.\n\nSecond paragraph.";
     assert.equal(stripMarkdownTables(text), text);
