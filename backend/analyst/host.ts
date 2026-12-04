@@ -83,6 +83,12 @@ export async function openProduct(env: NodeJS.ProcessEnv, resolveModel?: Resolve
     return { data, analyst };
 }
 export async function main(args: string[], env = process.env, resolveModel?: ResolveModel) {
+    process.on("unhandledRejection", (reason) => {
+        console.error("[host-crash-guard] unhandled rejection — host stays up, run may have errored:", reason instanceof Error ? reason.stack ?? reason.message : reason);
+    });
+    process.on("uncaughtException", (error) => {
+        console.error("[host-crash-guard] uncaught exception — host stays up, run may have errored:", error.stack ?? error.message);
+    });
     enableBridgePrefetch();
     const product = await openProduct(env, resolveModel);
     let server: ReturnType<typeof createProductServer> | undefined;
