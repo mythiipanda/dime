@@ -14,6 +14,7 @@ export type ModelOption = {
   available?: boolean;
   custom?: boolean;
   probeError?: string;
+  default?: boolean;
 };
 
 export type PromptBarProps = {
@@ -37,8 +38,11 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
-  const ordered = [...models.filter(item => item.available !== false), ...models.filter(item => item.available === false)];
+  const availableModels = models.filter(item => item.available !== false);
+  const unavailableModels = models.filter(item => item.available === false);
+  const ordered = [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id));
   const [open, setOpen] = useState(false);
+  const [showUnavailable, setShowUnavailable] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -153,13 +157,12 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                 <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
               </button>
             </PopoverTrigger>
-            <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-80 rounded-2xl border-line bg-surface p-2 shadow-overlay">
-              <div role="listbox" aria-label="Available models" className="grid gap-0.5">
+            <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-80 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
+              <div role="listbox" aria-label="Available models" className="grid max-h-[min(60dvh,22rem)] gap-0.5 overflow-y-auto overscroll-contain">
                 {ordered.map((item, index) => {
-                  const unavailable = item.available === false;
                   const provider = item.engine ?? item.id.split(":")[0] ?? "model";
                   const chosen = item.id === selected?.id;
-                  const firstUnavailable = unavailable && index > 0 && ordered[index - 1].available !== false;
+                  const title = item.label ?? item.id.replace(/^[^:]+:/, "");
                   return (
                     <button
                       key={item.id}
@@ -167,24 +170,47 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                       type="button"
                       role="option"
                       aria-selected={chosen}
-                      aria-disabled={unavailable || undefined}
                       tabIndex={index === activeIndex ? 0 : -1}
-                      className={cn("composer-model-option", unavailable && "opacity-50", firstUnavailable && "mt-1 border-t border-line pt-1")}
+                      className="composer-model-option"
                       onClick={() => pick(item)}
                     >
                       <span className="min-w-0 flex-1 text-left">
-                        <span className="block truncate font-medium text-ink">{item.label ?? item.id}</span>
-                        <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}{unavailable ? (item.probeError ? ` · ${item.probeError}` : " · unavailable") : ""}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="truncate font-medium text-ink">{title}</span>
+                          {item.default ? <span className="shrink-0 rounded border border-line px-1 py-px text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3">Recommended</span> : null}
+                        </span>
+                        <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}</span>
                       </span>
                       <Check aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !chosen && "invisible")} />
                     </button>
                   );
                 })}
               </div>
-              {ordered.some(item => item.available === false) ? (
-                <p className="mt-1 border-t border-line px-2 pt-2 text-meta text-ink-3">
-                  Unavailable providers activate in <code>backend/.env</code> (see <code>.env.example</code>) and a backend restart. Any OpenAI-compatible endpoint can join the list — set <code>DIME_CUSTOM_ENDPOINTS</code> with its label, base URL, API key, and model.
-                </p>
+              {unavailableModels.length > 0 ? (
+                <div className="mt-1 border-t border-line pt-1">
+                  <button type="button" className="composer-model-option w-full" aria-expanded={showUnavailable} onClick={() => setShowUnavailable(value => !value)}>
+                    <span className="min-w-0 flex-1 text-left text-meta text-ink-3">{showUnavailable ? "Hide" : "Show"} {unavailableModels.length} unavailable {unavailableModels.length === 1 ? "provider" : "providers"}</span>
+                    <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
+                  </button>
+                  {showUnavailable ? (
+                    <div className="grid gap-0.5">
+                      {unavailableModels.map(item => {
+                        const provider = item.engine ?? item.id.split(":")[0] ?? "model";
+                        return (
+                          <div key={item.id} className="composer-model-option opacity-50" aria-disabled="true">
+                            <span className="min-w-0 flex-1 text-left">
+                              <span className="block truncate font-medium text-ink">{item.label ?? item.id.replace(/^[^:]+:/, "")}</span>
+                              <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}{item.probeError ? ` · ${item.probeError}` : " · unavailable"}</span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                      <p className="px-2 pb-1 pt-1 text-meta text-ink-3">
+                        Unavailable providers activate in <code>backend/.env</code> (see <code>.env.example</code>) and a backend restart. Any OpenAI-compatible endpoint can join the list — set <code>DIME_CUSTOM_ENDPOINTS</code> with its label, base URL, API key, and model.
+                      </p>
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
             </PopoverContent>
           </Popover>

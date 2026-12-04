@@ -199,9 +199,10 @@ export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinkin
   );
 }
 
-export function ChatView({ thread, replay, skipHistory, onRunDone, workflowRequest, onWorkflowConsumed, onNavigate }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void; onNavigate?: (tab: "today" | "workflows") => void }) {
+export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed, onNavigate }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; onRunStart?: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void; onNavigate?: (tab: "today" | "workflows") => void }) {
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(() => replay ? null : loadWorkflowDraft(thread) ?? (workflowRequest?.thread === thread ? createWorkflowDraft(thread, workflowRequest.text) : null));
-  const chat = useDimeChat({ thread, replay, skipHistory, onRunDone, onSubmit: () => {
+  const chat = useDimeChat({ thread, replay, skipHistory, onRunDone, onSubmit: (question) => {
+    onRunStart?.(question);
     if (!workflowDraft) return;
     clearWorkflowDraft(thread);
     setWorkflowDraft(null);
@@ -260,7 +261,11 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, workflowReque
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const railDismissed = railDismissedAt >= railArtifacts.length && railArtifacts.length > 0;
   const liveWorking = !!chat.live && !chat.live.done;
-  const hoistLarge = wide && (railArtifacts.length > 0 || liveWorking) && !railDismissed;
+  const [stickyOpen, setStickyOpen] = useState(false);
+  useEffect(() => {
+    if (railArtifacts.length > 0) setStickyOpen(true);
+  }, [railArtifacts.length]);
+  const hoistLarge = wide && (railArtifacts.length > 0 || stickyOpen) && !railDismissed;
   useEffect(() => {
     if (!hoistLarge) return;
     const close = (event: KeyboardEvent) => {

@@ -5,8 +5,8 @@
       "sha256": "183316b08f8be05d5db8d152f9d5d0ac44fcc5b189e97a1502f3d258b83ad794"
     },
     "backend/analyst/skills/draft-and-prospects/SKILL.md": {
-      "bytes": 6452,
-      "sha256": "d466fb4775c10153c754a7cd19437a9665607544ef546b4eb7f8c0cc38b8f8ff"
+      "bytes": 6665,
+      "sha256": "d43a5cc8a580cda0dd0bbde99faa7f4c6287ef00b15bd9ec82b1efb4f1236bbb"
     },
     "backend/analyst/skills/factual-accuracy-and-exactness/SKILL.md": {
       "bytes": 10879,
@@ -65,8 +65,8 @@
       "sha256": "8a5cef760d7a23bf6143d95d37798aab8d5a0e18b16dc17fe328ca5cf4bc6823"
     },
     "backend/analyst/skills/warehouse-guide/SKILL.md": {
-      "bytes": 28642,
-      "sha256": "875933c7601d55bb8da5f1026a53a82c8dd73ffe9e179d5cbad3c314116ff80f"
+      "bytes": 28881,
+      "sha256": "01f3980523e7566f6b388e3de90ed72e8f56b8253bf315f6a49897006dcbaf39"
     },
     "backend/analyst/skills/warehouse-reconciliation/SKILL.md": {
       "bytes": 11255,

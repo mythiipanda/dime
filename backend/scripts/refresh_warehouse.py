@@ -375,6 +375,7 @@ DEFAULT_SEEDER_TIMEOUT_S = 3600
 SEEDER_TIMEOUTS = {
     "current_season": 7500,
     "boxscores_incremental": 7500,
+    "wowy": 7500,
 }
 
 
@@ -3272,6 +3273,29 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  gamelog game-id normalization: {gid['matched']} canonicalized, "
                   f"{gid['unmatched']} unmatched kept, "
                   f"{gid['remnant_removed']} remnant rows ledgered")
+        from normalize_scoreboard_season_tags import normalize as normalize_sb_seasons
+        sb = normalize_sb_seasons(str(warehouse))
+        if sb["retagged"]:
+            print(f"  scoreboard season-tag normalization: {sb['retagged']} retagged from game_id, "
+                  f"{sb['mismatch_remaining']} remaining")
+        from normalize_schedule_team_vocab import normalize as normalize_sched_vocab
+        sv = normalize_sched_vocab(str(warehouse))
+        if sv["remapped"] or sv["twins_dropped"]:
+            print(f"  schedule team-vocab normalization: {sv['remapped']} remapped, "
+                  f"{sv['twins_dropped']} canonical twins dropped, "
+                  f"{sv['stale_remaining']} stale remaining")
+        from normalize_hist_shots_game_ids import normalize as normalize_hist_shots_ids
+        hs = normalize_hist_shots_ids(str(warehouse))
+        if hs["remapped"] or hs["collisions_dropped"]:
+            print(f"  hist-shots game-id normalization: {hs['remapped']} canonicalized, "
+                  f"{hs['collisions_dropped']} canonical twins dropped, "
+                  f"{hs['noncanonical_remaining']} noncanonical remaining")
+        from annotate_static_provenance import annotate as annotate_static_prov
+        sp = annotate_static_prov(str(warehouse))
+        for sp_table, sp_res in sp.items():
+            if sp_res["added_columns"]:
+                print(f"  static provenance annotation: {sp_table} "
+                      f"+{sp_res['added_columns']} cols, {sp_res['backfilled']} rows")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
         reg_problems = check_table_registration(warehouse)
         contract_problems = (check_provenance_column_contract(warehouse) +

@@ -102,7 +102,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
                   <span className="tool-chip-icon"><StatusIcon status={tool.status} /></span>
                   <span className="tool-chip-copy">
                     <span className="tool-chip-name">{tool.label ?? tool.name}</span>
-                    {(tool.args?.length || tool.rows != null || tool.ms != null || tool.error) && <span className="tool-chip-args">{[...(tool.args ?? []).filter(line => !isCodeLine(tool.name, line)), tool.rows != null ? `${tool.rows} rows` : null, tool.ms != null ? `${tool.ms} ms` : null, tool.error].filter(Boolean).join(" · ")}</span>}
+                    {(tool.args?.length || tool.rows != null || tool.ms != null || tool.error) && <span className="tool-chip-args">{[...(tool.args ?? []).filter(line => !isCodeLine(tool.name, line)), tool.rows != null ? `${tool.rows} ${tool.rows === 1 ? "row" : "rows"}` : null, tool.ms != null ? `${tool.ms} ms` : null, tool.error].filter(Boolean).join(" · ")}</span>}
                     {(tool.args ?? []).filter(line => isCodeLine(tool.name, line)).map((line, sqlIndex) => (
                       <code key={`${tool.key}-sql-${sqlIndex}`} className="tool-chip-sql">{stripSqlPrefix(line)}</code>
                     ))}

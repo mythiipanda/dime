@@ -83,6 +83,12 @@ export async function openProduct(env: NodeJS.ProcessEnv, resolveModel?: Resolve
     return { data, analyst };
 }
 export async function main(args: string[], env = process.env, resolveModel?: ResolveModel) {
+    process.on("unhandledRejection", (reason) => {
+        console.error("[host-crash-guard] unhandled rejection — host stays up, run may have errored:", reason instanceof Error ? reason.stack ?? reason.message : reason);
+    });
+    process.on("uncaughtException", (error) => {
+        console.error("[host-crash-guard] uncaught exception — host stays up, run may have errored:", error.stack ?? error.message);
+    });
     enableBridgePrefetch();
     const product = await openProduct(env, resolveModel);
     let server: ReturnType<typeof createProductServer> | undefined;
@@ -133,6 +139,7 @@ export async function main(args: string[], env = process.env, resolveModel?: Res
         preflight(manifest, env.DIME_EXPECTED_ASSET_MANIFEST);
         server = createProductServer({ ...product, env, manifest });
         await new Promise<void>(resolve => server?.listen(Number(env.PORT ?? 8000), "0.0.0.0", resolve));
+        process.stdout.write(JSON.stringify({ ts: new Date().toISOString(), event: "listening", port: Number(env.PORT ?? 8000) }) + "\n");
         await new Promise<void>(resolve => { const stop = () => { void closeIdlePrefetches().finally(() => { server?.close(() => resolve()); server?.closeAllConnections(); }); }; process.once("SIGTERM", stop); process.once("SIGINT", stop); });
     }
     finally {

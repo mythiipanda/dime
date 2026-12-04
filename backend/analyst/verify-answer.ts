@@ -1,7 +1,7 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { sourceResult, type SourceRecord } from "./python-tools.js";
+import { objectValue, sourceResult, type SourceRecord } from "./python-tools.js";
 import { submitAnswerSchema, type AnswerSubmission } from "./submit-tool.js";
 
 export type NumericClaim = {
@@ -983,50 +983,135 @@ export function autoMirrorArtifacts(
 
 const CURRENT_SEASON = "2026-27";
 const CURRENT_SEASON_REF_RE = /\b(?:this|current)(?:\s+nba)?\s+season\b|\bseason\s+of\s+2026-27\b|\b2026-27\b/i;
-const SEASON_KEY_RE = /^(?:_?season|season_year|cap_season)$/i;
-
-function normalizeSeasonValue(value: unknown): string | undefined {
-    if (typeof value === "string" && /^(?:19|20)\d{2}-\d{2}$/.test(value))
-        return value;
-    if (typeof value === "number" && Number.isInteger(value) && value >= 1990 && value <= 2099)
-        return `${value}-${String((value + 1) % 100).padStart(2, "0")}`;
-    return undefined;
-}
-
-function collectSeasonValues(value: unknown, out: string[], depth = 0): void {
-    if (depth > 6 || value === null || value === undefined)
-        return;
-    if (Array.isArray(value)) {
-        for (const item of value.slice(0, 200))
-            collectSeasonValues(item, out, depth + 1);
-        return;
-    }
-    if (typeof value === "object") {
-        const record = value as Record<string, unknown>;
-        for (const [key, item] of Object.entries(record)) {
-            if (SEASON_KEY_RE.test(key)) {
-                const season = normalizeSeasonValue(item);
-                if (season)
-                    out.push(season);
-            } else if (typeof item === "object" && item !== null) {
-                collectSeasonValues(item, out, depth + 1);
-            }
-        }
-    }
-}
-
-const QUERY_SEASON_FILTER_RE = /(?:_?season|season_year|cap_season)\s*(?:=|in\s*\()\s*'?(19\d\d|20\d\d)(?:-\d\d)?'?/gi;
 const QUESTION_YEAR_RE = /\b(19\d\d|20\d\d)\b/g;
 
-function collectQuerySeasonFilters(text: string, out: string[]) {
-    for (const match of text.matchAll(QUERY_SEASON_FILTER_RE)) {
-        const raw = match[1];
-        const season = raw.includes("-") ? normalizeSeasonValue(raw) : normalizeSeasonValue(parseInt(raw, 10));
-        if (season)
-            out.push(season);
-    }
+type RowSeasonResolution = {
+    seasons: string[];
+    directKeys: boolean;
+    source: "direct" | "uniform" | "ambiguous" | "unknown";
+};
+type SeasonSemanticsIndex = {
+    encodings: Map<string, string>;
+    resolved: Map<string, string>;
+};
+function canonicalSeasonLabel(value: unknown): string | undefined {
+    if (typeof value !== "string")
+        return undefined;
+    const match = /^(\d{4})-(\d{2})$/.exec(value);
+    if (!match || Number(match[2]) !== (Number(match[1]) + 1) % 100)
+        return undefined;
+    return value;
 }
-
+function seasonFromEndYear(value: unknown): string | undefined {
+    const text = String(value);
+    if (!/^\d{4}$/.test(text))
+        return undefined;
+    const end = Number(text);
+    if (end < 1900 || end > 2200)
+        return undefined;
+    return `${end - 1}-${String(end % 100).padStart(2, "0")}`;
+}
+function seasonFromStartYear(value: unknown): string | undefined {
+    const text = String(value);
+    if (!/^2\d{4}$/.test(text))
+        return undefined;
+    const start = Number(text.slice(1));
+    if (start < 1900 || start > 2200)
+        return undefined;
+    return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+}
+function normalizeSeasonKey(key: string): string {
+    return key.replace(/[_\-\s]/g, "").toLowerCase();
+}
+function isDirectSeasonKey(key: string): boolean {
+    return ["season", "seasonyear", "seasonid", "capseason"].includes(normalizeSeasonKey(key));
+}
+function seasonSemanticsIndex(evidence: unknown): SeasonSemanticsIndex {
+    const card = objectValue(evidence);
+    const season = objectValue(card?.season);
+    const semantics = objectValue(season?.semantics);
+    const encodings = new Map<string, string>();
+    const resolved = new Map<string, string>();
+    for (const raw of Array.isArray(semantics?.season_columns) ? semantics.season_columns : []) {
+        const item = objectValue(raw);
+        if (!item || typeof item.column !== "string" || typeof item.encoding !== "string" || item.attribution_supported === false)
+            continue;
+        encodings.set(item.column.toLowerCase(), item.encoding);
+    }
+    for (const raw of Array.isArray(semantics?.resolved_labels) ? semantics.resolved_labels : []) {
+        const item = objectValue(raw);
+        if (!item || typeof item.column !== "string" || item.observed === undefined)
+            continue;
+        const label = canonicalSeasonLabel(item.season_label);
+        if (label)
+            resolved.set(`${item.column.toLowerCase()}\u0000${String(item.observed)}`, label);
+    }
+    return { encodings, resolved };
+}
+function decodeSeasonValue(key: string, value: unknown, index: SeasonSemanticsIndex): string | undefined {
+    const lower = key.toLowerCase();
+    const exact = index.resolved.get(`${lower}\u0000${String(value)}`);
+    if (exact)
+        return exact;
+    const canonical = canonicalSeasonLabel(value);
+    const encoding = index.encodings.get(lower);
+    if (encoding === "canonical_label")
+        return canonical;
+    if (encoding === "end_year_numeric")
+        return seasonFromEndYear(value);
+    if (encoding === "nba_season_id_start_year")
+        return seasonFromStartYear(value);
+    if (canonical && normalizeSeasonKey(key) === "season")
+        return canonical;
+    return undefined;
+}
+function certifiedUniformSeason(evidence: unknown): string | undefined {
+    const card = objectValue(evidence);
+    const query = objectValue(card?.query);
+    const scope = objectValue(query?.scope);
+    const uniform = objectValue(scope?.uniform_season);
+    if (!uniform || uniform.basis !== "enforced_sql_filter")
+        return undefined;
+    const label = canonicalSeasonLabel(uniform.season_label);
+    const encoding = uniform.encoding;
+    if (!label || typeof uniform.table !== "string" || typeof uniform.column !== "string" || typeof encoding !== "string")
+        return undefined;
+    if (uniform.operator !== "eq" && uniform.operator !== "in_single")
+        return undefined;
+    if (!["canonical_label", "end_year_numeric", "nba_season_id_start_year"].includes(encoding))
+        return undefined;
+    return label;
+}
+function rowSeasonResolver(structuredContent: unknown): (row: Record<string, unknown>) => RowSeasonResolution {
+    const payload = objectValue(structuredContent);
+    const result = objectValue(payload?.result);
+    const semantics = seasonSemanticsIndex(payload?.evidence);
+    const uniform = certifiedUniformSeason(payload?.evidence);
+    const sourceRows = new Set<Record<string, unknown>>();
+    if (Array.isArray(result?.rows)) {
+        for (const row of result.rows) {
+            if (row !== null && typeof row === "object" && !Array.isArray(row))
+                sourceRows.add(row as Record<string, unknown>);
+        }
+    }
+    return row => {
+        const directEntries = Object.entries(row).filter(([key]) => isDirectSeasonKey(key));
+        if (directEntries.length) {
+            const labels = new Set<string>();
+            for (const [key, value] of directEntries) {
+                const label = decodeSeasonValue(key, value, semantics);
+                if (label)
+                    labels.add(label);
+            }
+            if (labels.size === 1)
+                return { seasons: [...labels], directKeys: true, source: "direct" };
+            return { seasons: [], directKeys: true, source: labels.size > 1 ? "ambiguous" : "unknown" };
+        }
+        if (uniform && sourceRows.has(row))
+            return { seasons: [uniform], directKeys: false, source: "uniform" };
+        return { seasons: [], directKeys: false, source: "unknown" };
+    };
+}
 const NONCURRENT_SCOPE_RE = /\blast\s+(season|year)\b|\bprevious\s+season\b|\bprior\s+season\b|\blast\s+postseason\b|\brookie\b|\b(?:19|20)\d\d\s*-\s*\d\d\b/i;
 
 function questionScopeIsCurrent(question: string): boolean {
@@ -1043,6 +1128,58 @@ function questionScopeIsCurrent(question: string): boolean {
     return true;
 }
 
+const GAMES_PLAYED_KEY_RE = /^(?:gp|g|games|games_played)$/i;
+const SEASON_START_MONTH = 9;
+const SEASON_START_DAY = 20;
+
+function currentSeasonGamesCeiling(now = new Date()): number {
+    const startYear = parseInt(CURRENT_SEASON.slice(0, 4), 10);
+    const start = Date.UTC(startYear, SEASON_START_MONTH, SEASON_START_DAY);
+    const elapsed = Math.floor((now.getTime() - start) / 86400000);
+    return Math.max(elapsed, 0);
+}
+
+export function auditImpossibleGamesPlayed(question: string | undefined, sources: readonly SourceRecord[], now = new Date()): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const ceiling = currentSeasonGamesCeiling(now);
+    if (ceiling < 10)
+        return [];
+    let impossible = 0;
+    let worst = 0;
+    for (const record of sources) {
+        if (record.tool === "web_search" || record.tool === "web_fetch")
+            continue;
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            const rawRows: Record<string, unknown>[] = [];
+            collectEvidenceRows(result.structuredContent.result, rawRows);
+            const resolveSeason = rowSeasonResolver(result.structuredContent);
+            for (const row of rawRows) {
+                const rowSeasons = resolveSeason(row).seasons;
+                if (rowSeasons.some(season => season !== CURRENT_SEASON))
+                    continue;
+                for (const [key, item] of Object.entries(row)) {
+                    if (!GAMES_PLAYED_KEY_RE.test(key) || typeof item !== "number")
+                        continue;
+                    if (item > ceiling && item <= 110) {
+                        impossible += 1;
+                        worst = Math.max(worst, item);
+                    }
+                }
+            }
+        } catch {
+        }
+        if (impossible > 40)
+            break;
+    }
+    if (impossible === 0)
+        return [];
+    return [`games-played figures up to ${worst} appear in the evidence, but no current-season player can have more than ~${ceiling} games by today's date — rows with no season label are not current-season data no matter how current they look; re-query the current-season source and verify the games-played column against the calendar before answering`];
+}
+
 export function auditSeasonAlignment(question: string | undefined, sources: readonly SourceRecord[], evidenceText?: string): string[] {
     if (!question || !questionScopeIsCurrent(question))
         return [];
@@ -1054,7 +1191,11 @@ export function auditSeasonAlignment(question: string | undefined, sources: read
             const result = sourceResult(record);
             if (result.isError)
                 continue;
-            collectSeasonValues(result.structuredContent.result, seasons);
+            const rawRows: Record<string, unknown>[] = [];
+            collectEvidenceRows(result.structuredContent.result, rawRows);
+            const resolveSeason = rowSeasonResolver(result.structuredContent);
+            for (const row of rawRows)
+                seasons.push(...resolveSeason(row).seasons);
         } catch {
         }
         if (seasons.length > 400)
@@ -1062,29 +1203,17 @@ export function auditSeasonAlignment(question: string | undefined, sources: read
     }
     if (seasons.some(season => season === CURRENT_SEASON))
         return [];
-    const querySeasons: string[] = [];
-    if (evidenceText)
-        collectQuerySeasonFilters(evidenceText, querySeasons);
-    if (querySeasons.some(season => season === CURRENT_SEASON))
-        return [];
     let contradictingRows = [...new Set(seasons)];
-    let contradictingFilters = [...new Set(querySeasons)];
     if (!CURRENT_SEASON_REF_RE.test(question)) {
         const floor = parseInt(CURRENT_SEASON.slice(0, 4), 10) - 1;
         const nearScope = (season: string) => parseInt(season.slice(0, 4), 10) >= floor;
         contradictingRows = contradictingRows.filter(nearScope);
-        contradictingFilters = contradictingFilters.filter(nearScope);
-        if (seasons.some(season => !nearScope(season)) || querySeasons.some(season => !nearScope(season)))
+        if (seasons.some(season => !nearScope(season)))
             return [];
     }
-    if (contradictingRows.length === 0 && contradictingFilters.length === 0)
+    if (contradictingRows.length === 0)
         return [];
-    const parts: string[] = [];
-    if (contradictingRows.length > 0)
-        parts.push(`every season-carrying evidence row is non-current (${contradictingRows.sort().slice(0, 5).join(", ")})`);
-    if (contradictingFilters.length > 0)
-        parts.push(`every season filter in the run's queries targets a non-current season (${contradictingFilters.sort().slice(0, 5).join(", ")})`);
-    return [`${parts.join(" and ")} but the ask is about the current season (${CURRENT_SEASON}) — the rows are faithful copies of the WRONG season's data; re-query the current-season source (silver_player_season or the named tools, never the hist tables for this-season reads) or, if the evidence is genuinely right, state the season scope explicitly in prose`];
+    return [`every season-carrying evidence row is non-current (${contradictingRows.sort().slice(0, 5).join(", ")}) but the ask is about the current season (${CURRENT_SEASON}) — the rows are faithful copies of the WRONG season's data; re-query the current-season source (silver_player_season or the named tools, never the hist tables for this-season reads) or, if the evidence is genuinely right, state the season scope explicitly in prose`];
 }
 
 function collectEvidenceRows(value: unknown, out: Record<string, unknown>[], depth = 0): void {
@@ -1118,18 +1247,14 @@ export function auditClaimSeasonAlignment(question: string | undefined, claims: 
                 continue;
             const rawRows: Record<string, unknown>[] = [];
             collectEvidenceRows(result.structuredContent.result, rawRows);
+            const resolveSeason = rowSeasonResolver(result.structuredContent);
             for (const row of rawRows) {
                 if (Object.keys(row).length < 2)
                     continue;
-                const seasons: string[] = [];
+                const seasons = resolveSeason(row).seasons;
                 const values: number[] = [];
                 for (const [key, item] of Object.entries(row)) {
-                    if (SEASON_KEY_RE.test(key)) {
-                        const season = normalizeSeasonValue(item);
-                        if (season)
-                            seasons.push(season);
-                    }
-                    else if (typeof item === "number" && Number.isFinite(item))
+                    if (!isDirectSeasonKey(key) && typeof item === "number" && Number.isFinite(item))
                         values.push(item);
                 }
                 if (values.length > 0)
@@ -1174,6 +1299,106 @@ export function auditClaimSeasonAlignment(question: string | undefined, claims: 
     }
     return [...flagged.entries()].map(([raw, seasons]) =>
         `figure ${raw} matches only non-current-season evidence rows (${seasons}) but the ask is current-season — the figure is faithful to the WRONG season's rows; re-query the current-season source or state the season scope explicitly in prose (near "${raw.slice(0, 60)}")`);
+}
+
+
+const DIRECTION_OVER_RE = /\b(?:over|above|exceeds?|exceeding|crosses?|crossing|past|more than)\b/i;
+const DIRECTION_UNDER_RE = /\b(?:under|below|beneath|within|less than)\b/i;
+const CAP_LINE_RE = /\b(?:first apron|second apron|apron|luxury tax(?: line)?|tax line|salary cap|cap line|hard cap|cap threshold)\b/i;
+const PAYROLL_LABEL_RE = /\b(?:payroll|committed|team salary|cap hit|salary total|total salary|books?)\b/i;
+
+function parseMoneyToken(raw: string, magnitude: string | undefined): number | null {
+    const value = Number(raw.replace(/,/g, ""));
+    if (!Number.isFinite(value))
+        return null;
+    const unit = (magnitude ?? "").toLowerCase();
+    if (unit.startsWith("m"))
+        return value * 1_000_000;
+    if (unit.startsWith("b"))
+        return value * 1_000_000_000;
+    if (unit.startsWith("k"))
+        return value * 1_000;
+    return value;
+}
+
+function nearestMoney(sentence: string, labelIndex: number): { value: number; distance: number } | null {
+    const start = Math.max(0, labelIndex - 80);
+    const window = sentence.slice(start, Math.min(sentence.length, labelIndex + 120));
+    const anchor = labelIndex - start;
+    const money = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([MBKmbk](?:illion)?)?/g;
+    let best: number | null = null;
+    let bestDist = Infinity;
+    let match: RegExpExecArray | null;
+    while ((match = money.exec(window)) !== null) {
+        const dist = Math.abs((match.index ?? 0) - anchor);
+        if (dist < bestDist) {
+            const value = parseMoneyToken(match[1], match[2]);
+            if (value !== null && value > 1000) {
+                best = value;
+                bestDist = dist;
+            }
+        }
+    }
+    return best === null ? null : { value: best, distance: bestDist };
+}
+
+export function auditDirectionalConsistency(text: string): string[] {
+    const flags: string[] = [];
+    const sentences = text.split(/(?<=[.!?\n])\s+|\n+/);
+    const seen = new Set<string>();
+    const moneyGlobal = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([MBKmbk](?:illion)?)?/g;
+    const marginRe = /\bby\s+(?:approximately\s+|about\s+|roughly\s+|around\s+)?\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([MBKmbk](?:illion)?)?/i;
+    for (const sentence of sentences) {
+        if (sentence.length > 600)
+            continue;
+        if (!CAP_LINE_RE.test(sentence))
+            continue;
+        const over = DIRECTION_OVER_RE.test(sentence);
+        const under = DIRECTION_UNDER_RE.test(sentence);
+        if ((!over && !under) || (over && under))
+            continue;
+        const payrollMatch = PAYROLL_LABEL_RE.exec(sentence);
+        if (!payrollMatch)
+            continue;
+        const payrollHit = nearestMoney(sentence, payrollMatch.index);
+        if (!payrollHit)
+            continue;
+        const marginMatch = marginRe.exec(sentence);
+        if (!marginMatch)
+            continue;
+        const margin = parseMoneyToken(marginMatch[1], marginMatch[2]);
+        if (margin === null || margin <= 0)
+            continue;
+        const figures: number[] = [];
+        let moneyMatch: RegExpExecArray | null;
+        moneyGlobal.lastIndex = 0;
+        while ((moneyMatch = moneyGlobal.exec(sentence)) !== null) {
+            const value = parseMoneyToken(moneyMatch[1], moneyMatch[2]);
+            if (value !== null && value > 1000)
+                figures.push(value);
+        }
+        const tolerance = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.02);
+        const payroll = payrollHit.value;
+        const candidates = figures.filter(value => !tolerance(value, payroll) && !tolerance(value, margin));
+        const thresholds = candidates.filter(value => tolerance(Math.abs(payroll - value), margin));
+        if (thresholds.length !== 1)
+            continue;
+        const threshold = thresholds[0];
+        const actuallyOver = payroll > threshold;
+        const claimedOver = over;
+        if (actuallyOver === claimedOver)
+            continue;
+        const key = `${payroll}:${threshold}:${claimedOver}`;
+        if (seen.has(key))
+            continue;
+        seen.add(key);
+        flags.push(
+            `directional inversion: the answer claims the team is ${claimedOver ? "over/above" : "under/below"} the cap line, ` +
+            `but its own figures (payroll ~$${Math.round(payroll).toLocaleString("en-US")} vs threshold ~$${Math.round(threshold).toLocaleString("en-US")}) ` +
+            `put them ${actuallyOver ? "over" : "under"} — the comparison direction is reversed even though the numbers themselves are right`
+        );
+    }
+    return flags;
 }
 
 export function auditAnswerNumbers(
@@ -1319,8 +1544,14 @@ export function auditAnswerNumbers(
         const kinds = new Set(((input.artifacts ?? []) as Record<string, unknown>[]).map(artifact => String(artifact.kind ?? "").toLowerCase()));
         return kinds.has("table") ? [] : ["table"];
     })();
+    const directional_inversions: string[] = [];
+    for (const block of input.blocks)
+        directional_inversions.push(...auditDirectionalConsistency(block.text));
     const season_misalignments = auditSeasonAlignment(question, numericEvidenceSources, extraEvidenceText)
         .concat(auditClaimSeasonAlignment(question, claims, numericEvidenceSources));
+    const impossible_games_played = auditImpossibleGamesPlayed(question, numericEvidenceSources);
+    season_misalignments.push(...impossible_games_played);
+    season_misalignments.push(...directional_inversions);
     return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
 }
 
