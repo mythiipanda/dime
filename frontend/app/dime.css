@@ -130,8 +130,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .answer-markdown code { font-family: inherit; font-size: 0.95em; font-weight: 700; }
 .answer-markdown pre { margin: 12px 0; overflow-x: auto; border-radius: 10px; background: var(--inset); padding: 12px; font-size: var(--type-meta); line-height: 1.6; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .answer-markdown pre code { font-family: inherit; font-weight: 400; }
-.answer-markdown table { width: 100%; border-collapse: collapse; font-size: var(--type-meta); font-variant-numeric: tabular-nums; }
-.answer-markdown th, .answer-markdown td { padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; }
+.answer-markdown table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: var(--type-meta); font-variant-numeric: tabular-nums; }
+.answer-markdown th, .answer-markdown td { padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; max-width: 300px; }
 .answer-markdown th { color: var(--ink-2); font-weight: 700; }
 .answer-markdown blockquote { margin: 12px 0; padding-left: 12px; color: var(--ink-2); }
 .tool-chips { margin: 0 0 12px; }
