@@ -1661,9 +1661,12 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     artifacts.push({ kind: "report_link", title: compiledReportLink.title, object_id: compiledReportLink.object_id } as (typeof artifacts)[number]);
                 if (compiledNotebookLink && !artifacts.some(artifact => objectValue(artifact)?.kind === "notebook_link"))
                     artifacts.push({ kind: "notebook_link", title: compiledNotebookLink.title, object_id: compiledNotebookLink.object_id } as (typeof artifacts)[number]);
-                if (artifacts.length === (out.artifacts ?? []).length)
+                const omitted = (out.omitted ?? []).filter(clause => !deliverableCoveredByCompile(clause));
+                const artifactsChanged = artifacts.length !== (out.artifacts ?? []).length;
+                const omittedChanged = omitted.length !== (out.omitted ?? []).length;
+                if (!artifactsChanged && !omittedChanged)
                     return out;
-                return { ...out, artifacts };
+                return { ...out, artifacts, omitted };
             };
             const emitAcceptedAnswer = () => {
                 if (answerEmitted || !acceptedSubmission)
