@@ -226,6 +226,10 @@ export function stripMarkdownTables(text: string): string {
                 i += 1;
             while (out.length > 0 && out[out.length - 1].trim() === "")
                 out.pop();
+            if (out.length > 0 && /^\s{0,3}#{1,6}\s/.test(out[out.length - 1]))
+                out.pop();
+            while (out.length > 0 && out[out.length - 1].trim() === "")
+                out.pop();
             while (i < lines.length && lines[i].trim() === "")
                 i += 1;
             continue;
