@@ -146,7 +146,7 @@ export const backendRoot = fileURLToPath(new URL("../../", import.meta.url));
 export function runTimeoutMs(env: NodeJS.ProcessEnv) {
     const n = Number(env.DIME_V2_RUN_TIMEOUT_S);
     const ms = Math.round(n * 1000);
-    return Number.isFinite(ms) && ms >= 1000 ? ms : 360000;
+    return Number.isFinite(ms) && ms >= 1000 ? ms : 540000;
 }
 export function productPaths(env: NodeJS.ProcessEnv) {
     const data = join(backendRoot, "data");
