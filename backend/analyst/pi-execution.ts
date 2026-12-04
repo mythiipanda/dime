@@ -304,7 +304,7 @@ export function createRunLifecycle() {
 
 export function analystEventFrom(event: AgentSessionEvent): AnalystEvent | undefined {
     if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta")
-        return { type: "token", text: event.assistantMessageEvent.delta };
+        return undefined;
     if (event.type === "auto_retry_start")
         return { type: "tool_call", name: "provider_retry" };
     if (event.type === "auto_retry_end")
