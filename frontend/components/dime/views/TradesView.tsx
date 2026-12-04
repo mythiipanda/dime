@@ -193,7 +193,7 @@ export function parsePickId(id: string): Record<string, unknown> {
 const chipButton =
   "h-7 shrink-0 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2 hover:bg-hover disabled:opacity-40";
 const playerButton =
-  "w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left text-meta hover:bg-hover";
+  "w-full flex items-center justify-between gap-2 border-b border-line-soft px-3 py-[5.5px] text-left text-[12.5px] hover:bg-hover";
 
 type ScenarioSnapshot = {
   teams: string[];
@@ -999,7 +999,7 @@ export default function TradesView({
       <div key={`${side}-${abbr}`} className="flex-1 min-w-0 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <label
-            className="shrink-0 text-meta font-bold tracking-wide text-ink-2"
+            className="shrink-0 font-head text-[14px] font-semibold tracking-[-0.01em] text-ink"
             htmlFor={`trade-team-${side}`}
           >
             {label}
@@ -1030,8 +1030,8 @@ export default function TradesView({
           </div>
         </div>
         {renderPackage(side)}
-        <div className="rounded-card border border-line bg-surface shadow-hairline">
-          <div className="px-3 py-2 text-ui font-bold text-ink">
+        <div className="rounded-card border border-line-soft bg-surface">
+          <div className="border-b border-line-soft px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
             {abbr} roster{" "}
             {roster?.state === "ready" ? `· ${roster.season}` : ""}
           </div>
@@ -1071,8 +1071,8 @@ export default function TradesView({
                         : addPlayer(side, player.name)
                     }
                 >
-                  <span className="truncate">{player.name}</span>
-                    <span className="shrink-0 text-meta text-ink-2">
+                  <span className="truncate font-medium">{player.name}</span>
+                    <span className="shrink-0 text-[11.5px] tabular-nums text-ink-2">
                       {money(player.salary)}
                     </span>
                 </button>
@@ -1081,7 +1081,7 @@ export default function TradesView({
           </div>
           {roster?.state === "ready" && roster.picks.length > 0 && (
             <div className=" px-3 py-2">
-              <div className="pb-1 text-meta font-bold text-ink-2">
+              <div className="pb-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
                 Draft picks (no salary value)
               </div>
               <div className="flex flex-wrap gap-1">
@@ -1122,7 +1122,7 @@ export default function TradesView({
           )}
         </div>
         {payroll && (
-          <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
+          <div className="rounded-card border border-line-soft bg-surface px-3 py-2 text-meta">
             <div className="flex items-baseline justify-between gap-2">
               <span className=" text-meta tracking-wider text-ink-3">
                 payroll
