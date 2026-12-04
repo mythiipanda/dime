@@ -58,33 +58,33 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   readOnly?: boolean;
 }) {
   const ranks = Object.fromEntries(metrics.map(metric => [metric.id, columnPercentiles(board, metric)]));
-  return <div className="overflow-x-auto border-t border-line">
-    <table className="w-full border-collapse text-left text-ui" aria-label={board.title} aria-busy={loading}>
-      <thead><tr><th scope="col" className="min-w-52 border-b border-line-strong px-2 py-3 text-meta font-normal text-ink-3 sm:px-3">Player</th>
+  return <div className="overflow-x-auto border-t border-line-soft">
+    <table className="w-full border-collapse text-left text-[12.5px]" aria-label={board.title} aria-busy={loading}>
+      <thead><tr><th scope="col" className="min-w-52 border-b border-line px-2 pb-[5px] pt-2 text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3 sm:px-3">Player</th>
         {board.columns.map(({ metric_id, presentation }, index) => {
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
           const unit = metric?.unit || presentation?.unit;
-          return <th scope="col" key={metric_id} className="min-w-36 border-b border-line-strong px-2 py-3 text-right sm:px-3" aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
-            <div className="flex items-center justify-end gap-0.5"><Button size="xs" variant="quiet" className="font-bold text-ink-2" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{label}{sort?.id === metric_id && (metric?.higher_is_better === sort.best ? " ↓" : " ↑")}</Button>
+          return <th scope="col" key={metric_id} className="min-w-36 border-b border-line px-2 pb-[5px] pt-2 text-right sm:px-3" aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
+            <div className="flex items-center justify-end gap-0.5"><Button size="xs" variant="quiet" className="text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{label}{sort?.id === metric_id && (metric?.higher_is_better === sort.best ? " ↓" : " ↑")}</Button>
               {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
                 <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeft size={13} />Move left</Button>
                 <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRight size={13} />Move right</Button>
                 <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
               </PopoverContent></Popover>}
-            </div><p className="mt-0.5 text-meta font-normal text-ink-3">{unit === "usd" ? "2026-27 · USD" : unit === "per_game" ? "Per game" : unit === "pct" ? "Percent" : unit || "Unit not declared"}</p>
+            </div><p className="mt-0.5 text-[10px] font-normal normal-case tracking-normal text-ink-3">{unit === "usd" ? "2026-27 · USD" : unit === "per_game" ? "Per game" : unit === "pct" ? "Percent" : unit || "Unit not declared"}</p>
           </th>;
         })}
       </tr></thead>
       <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className="transition-colors duration-150 hover:bg-hover/60">
-        <th scope="row" className="border-b border-line px-2 py-3 font-normal sm:px-3"><div className="flex items-center gap-3"><span className="w-5 text-meta tabular-nums text-ink-3">{index + 1}</span><div className="min-w-24 flex-1"><p className="text-ui font-bold leading-5 text-ink">{row.name}</p><p className="mt-0.5 text-meta text-ink-3">{row.team || "Team not recorded"}</p></div>
+        <th scope="row" className="border-b border-line-soft px-2 py-[5px] font-normal sm:px-3"><div className="flex items-center gap-3"><span className="w-5 text-meta tabular-nums text-ink-3">{index + 1}</span><div className="min-w-24 flex-1"><p className="text-[13px] font-medium leading-5 text-ink">{row.name}</p><p className="mt-0.5 text-[11px] text-ink-3">{row.team || "Team not recorded"}</p></div>
           {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Manage ${row.name}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
             <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUp size={13} />Move up</Button>
             <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDown size={13} />Move down</Button>
             <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><X size={13} />Remove player</Button>
           </PopoverContent></Popover>}
         </div></th>
-        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <td key={metric_id} className="border-b border-line px-2 py-2 text-right sm:px-3">
+        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <td key={metric_id} className="border-b border-line-soft px-2 py-[5px] text-right tabular-nums sm:px-3">
           {cell ? <div className="flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <ValuePill tone="accent">Best</ValuePill>}</div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </td>; })}
       </tr>)}</tbody>
