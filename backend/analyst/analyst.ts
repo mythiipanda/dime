@@ -38,6 +38,8 @@ const CONTROL_PLANE_TOOLS = new Set([
     "turn_end_steer",
     "warehouse_direct_bridge",
     "zero_evidence_reprompt",
+    "artifact_auto_mirror",
+    "load_skill",
 ]);
 
 const optionalText = (max: number) => Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: max, pattern: "\\S" }), Type.Null()]));
