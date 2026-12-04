@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { sourceRecordSchema, type SourceRecord } from "./python-tools.js";
-import { submitAnswerSchema, type AnswerSubmission } from "./submit-tool.js";
+import { storedAnswerSubmissionSchema, type AnswerSubmission } from "./submit-tool.js";
 
 const MAX_TURN_CHARS = 64000;
 const MAX_HISTORY_TURNS = 24;
@@ -20,7 +20,7 @@ const artifactSchema = Type.Object({
     run_id: Type.String(),
     sources: Type.Array(sourceRecordSchema),
     source_refs: Type.Optional(Type.Array(Type.String())),
-    submission: Type.Optional(submitAnswerSchema)
+    submission: Type.Optional(storedAnswerSubmissionSchema)
 });
 export type Turn = Static<typeof turnSchema>;
 export type Identity = {

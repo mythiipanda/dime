@@ -7,7 +7,7 @@ import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
 import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
-import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
+import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, storedAnswerSubmissionSchema, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
 import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
@@ -153,8 +153,21 @@ function salvageDraftArtifacts(snapshot: Record<string, unknown>): Record<string
 }
 
 const COMPOSE_MAX_CHARS = 8000;
-const COMPOSE_PROCESS_RE = /^(?:(?:now|next|then|let me|i'll|i will|i am going to|i)\s+)*(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|load|loading|gather|gathering|analyze|analyzing|evaluate|evaluating|inspect|inspecting|search|searching)\b/i;
+const COMPOSE_PROCESS_RE = /^(?:(?:now|next|then|let me|i'll|i will|i am going to|i)\s+)*(?:run|query|call|use|invoke|fetch|pull|check|verify|compose|compile|submit|retry|proceed|continue|load|loading|gather|gathering|analyze|analyzing|evaluate|evaluating|inspect|inspecting|search|searching|start|starting|begin|beginning|understand|understanding|explore|exploring|examine|examining|look|looking|digging|map|mapping|figure out|work through)\b/i;
 const COMPOSE_META_RE = /^(?:this|that)\s+is\s+(?:a|an)\s+[\w\s-]+\b(?:question|request|task)\s*[.!?]?\s*$/i;
+const MACHINERY_INTENT_RE = /\blet me\b|\bi'll\b|\bi will\b|\bi need to\b|\bi'm going to\b|\bi am going to\b|\bi should\b|\bmy (?:plan|approach|next step)\b/i;
+
+function narrationProcessFraction(text: string): number {
+    const sentences = text.split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(sentence => sentence.length > 0);
+    if (sentences.length === 0)
+        return 1;
+    const processCount = sentences.filter(sentence => COMPOSE_PROCESS_RE.test(sentence) || COMPOSE_META_RE.test(sentence)).length;
+    return processCount / sentences.length;
+}
+
+function narrationIsMachineryDominated(text: string): boolean {
+    return narrationProcessFraction(text) >= 0.6 && MACHINERY_INTENT_RE.test(text);
+}
 
 function narrationFigureCount(text: string): number {
     return (text.match(/\b\d[\d,]*\.\d+\b|\b\d{2,}(?:\.\d+)?%?\b/g) ?? []).length;
@@ -171,7 +184,7 @@ export function composeNarrationBlocks(assistantTextsNewestFirst: readonly strin
     const cleaned: { text: string; index: number; figures: number }[] = [];
     assistantTextsNewestFirst.forEach((raw, index) => {
         const text = stripToolCallMarkup(raw).trim();
-        if (text.length >= 120 && !narrationIsProcessOnly(text))
+        if (text.length >= 120 && !narrationIsProcessOnly(text) && !narrationIsMachineryDominated(text))
             cleaned.push({ text, index, figures: narrationFigureCount(text) });
     });
     if (cleaned.length === 0)
@@ -578,7 +591,7 @@ const turnSchema = Type.Object({
 export const analystContextSchema = Type.Object({
     q: Type.String({ minLength: 1 }), history: Type.Array(turnSchema, { maxItems: 24 }), model: Type.Unknown(), runTimeoutMs: Type.Optional(Type.Number({ minimum: 1 })),
     sources: Type.Optional(Type.Array(sourceRecordSchema)),
-    submissions: Type.Optional(Type.Array(Type.Object({ run_id: Type.String(), submission: submitAnswerSchema }, { additionalProperties: false }), { maxItems: 8 })),
+    submissions: Type.Optional(Type.Array(Type.Object({ run_id: Type.String(), submission: storedAnswerSubmissionSchema }, { additionalProperties: false }), { maxItems: 8 })),
     memoryDigest: Type.Optional(Type.String({ maxLength: 4000 })),
     cwd: Type.String(), agentDir: Type.String(),
     bridge: Type.Object({ python: Type.String(), cwd: Type.String(), env: Type.Record(Type.String(), Type.String()) }),
@@ -1861,9 +1874,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.uncovered_asks = uncoveredAsks;
                                 const deliverableHints: string[] = [];
                                 if (uncoveredAsks.some(clause => /\bnotebook\b|\brerun\b|\breproducib/i.test(clause)))
-                                    deliverableHints.push("a notebook ask is only covered by actually calling compile_notebook — sql cells must reuse the exact queries that produced the evidence this run, markdown cells carry the narrative; prose that merely describes a notebook never delivers one");
+                                    deliverableHints.push("a notebook ask is only covered by actually calling compile_notebook — prose that merely describes a notebook never delivers one. Invoke it as a direct tool call exactly in this shape, copying your real narrative and real queries into it: compile_notebook({title: \"<one-line takeaway>\", cells: [{kind: \"markdown\", source: \"<your analysis narrative with the figures>\"}, {kind: \"sql\", source: \"<paste the exact sql_exec query that produced those figures>\"}, {kind: \"markdown\", source: \"<closing read>\"}]}) — sql cells must reuse the exact queries that already ran successfully this run");
                                 if (uncoveredAsks.some(clause => /\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause)))
-                                    deliverableHints.push("a report or writeup ask is only covered by actually calling compile_report alongside submit_answer — prose describing a report never delivers one");
+                                    deliverableHints.push("a report or writeup ask is only covered by actually calling compile_report alongside submit_answer — prose describing a report never delivers one. Invoke compile_report as a direct tool call with the same evidence-grounded narrative you submit; it accepts the report title and sections in the shape its schema declares");
                                 if (deliverableHints.length > 0)
                                     gaps.deliverable_tools = deliverableHints;
                             }
