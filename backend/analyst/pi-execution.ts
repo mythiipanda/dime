@@ -1938,11 +1938,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             }
                             const omitted = submission.omitted ?? [];
                             const missingArtifacts = audit.missing_in_artifacts
-                                .map(claim => {
-                                    const near = claim.context.replace(/\s+/g, " ").replace(/\*+/g, "").trim();
-                                    const short = near.length > 90 ? near.slice(0, 90).trimEnd() + "…" : near;
-                                    return `${claim.raw} — this figure is stated in the prose but appears in no artifact payload; copy it into an artifact row (stated near: "${short}")`;
-                                })
+                                .map(claim => `${claim.raw} — prose-stated figure missing from every artifact payload; copy it into an artifact row`)
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const deliverableClauseRe = /\bnotebook\b|\brerun\b|\breproducib|\bwrite.?up\b|\bmemo\b|\bbriefing\b|\ba\s+(?:\w+\s+)?report\b|\bdeliverable\b/i;
                             const undeliveredCompileAsks = compileContext ? askClauses(start.q ?? "")
@@ -1986,11 +1982,13 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             }
                             submitAuditRejections += 1;
                             lastAuditRejectionKey = submissionKey;
+                            const capFlags = (flags: string[]) =>
+                                flags.length > 4 ? [...flags.slice(0, 4), `+${flags.length - 4} more of the same class`] : flags;
                             const gaps: Record<string, unknown> = {};
                             if (missingArtifacts.length > 0)
-                                gaps.missing_in_artifacts = missingArtifacts;
+                                gaps.missing_in_artifacts = capFlags(missingArtifacts);
                             if (uncoveredAsks.length > 0) {
-                                gaps.uncovered_asks = uncoveredAsks;
+                                gaps.uncovered_asks = capFlags(uncoveredAsks);
                                 const deliverableHints: string[] = [];
                                 if (uncoveredAsks.some(clause => /\bnotebook\b|\brerun\b|\breproducib/i.test(clause)))
                                     deliverableHints.push("a notebook ask is only covered by actually calling compile_notebook — prose that merely describes a notebook never delivers one. Invoke it as a direct tool call exactly in this shape, copying your real narrative and real queries into it: compile_notebook({title: \"<one-line takeaway>\", cells: [{kind: \"markdown\", source: \"<your analysis narrative with the figures>\"}, {kind: \"sql\", source: \"<paste the exact sql_exec query that produced those figures>\"}, {kind: \"markdown\", source: \"<closing read>\"}]}) — sql cells must reuse the exact queries that already ran successfully this run");
@@ -2009,17 +2007,17 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.artifact_payload_shape = `${kindSkeletons.length ? `fill these exact shapes for the demanded kinds, copy-paste the structure and replace the placeholder values with your computed rows: ${kindSkeletons.join(" ")} — ` : ""}${tableShape} — copy each figure stated in blocks into a row; a figure in block text alone does not count`;
                             }
                             if (metricGaps.length > 0)
-                                gaps.metric_value_gaps = metricGaps;
+                                gaps.metric_value_gaps = capFlags(metricGaps);
                             if (missingTables.length > 0)
-                                gaps.missing_required_tables = missingTables;
+                                gaps.missing_required_tables = capFlags(missingTables);
                             if (unsupportedClaims.length > 0)
-                                gaps.unsupported_claims = unsupportedClaims;
+                                gaps.unsupported_claims = capFlags(unsupportedClaims);
                             if (unevidencedAsks.length > 0)
-                                gaps.unevidenced_asks = unevidencedAsks;
+                                gaps.unevidenced_asks = capFlags(unevidencedAsks);
                             if (missingEntities.length > 0)
-                                gaps.missing_entities = missingEntities;
+                                gaps.missing_entities = capFlags(missingEntities);
                             if (seasonMisalignments.length > 0)
-                                gaps.season_misalignments = seasonMisalignments;
+                                gaps.season_misalignments = capFlags(seasonMisalignments);
                             if (surrenderFlags.length > 0)
                                 gaps.surrender_with_evidence = surrenderFlags;
                             if (zeroEvidenceOnSubmit)
