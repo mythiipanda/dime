@@ -3273,11 +3273,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  gamelog game-id normalization: {gid['matched']} canonicalized, "
                   f"{gid['unmatched']} unmatched kept, "
                   f"{gid['remnant_removed']} remnant rows ledgered")
-        from normalize_shot_game_ids import normalize as normalize_shot_ids
-        si = normalize_shot_ids(str(warehouse))
-        if si["padded"]:
-            print(f"  shot game-id normalization: {si['padded']} zero-padded to canonical, "
-                  f"{si['unpadded_remaining']} remaining")
         from normalize_scoreboard_season_tags import normalize as normalize_sb_seasons
         sb = normalize_sb_seasons(str(warehouse))
         if sb["retagged"]:
