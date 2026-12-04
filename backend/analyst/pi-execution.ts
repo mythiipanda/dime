@@ -450,6 +450,26 @@ const SQL_EXEC_CONTEXT_DROP_META = new Set([
     "dataset", "ms", "timeout_s", "result_type", "model_projection"
 ]);
 
+function tracedCompile<T extends { name: string; execute: unknown }>(tool: T, emit: (event: { type: "tool_call"; name: string; args: unknown } | { type: "tool_result"; name: string; status: "ok" | "fail"; error?: string }) => void): T {
+    const execute = tool.execute as (...args: unknown[]) => Promise<unknown>;
+    return {
+        ...tool,
+        execute: async (...args: unknown[]) => {
+            emit({ type: "tool_call", name: tool.name, args: { title: typeof (args[1] as { title?: unknown })?.title === "string" ? (args[1] as { title: string }).title.slice(0, 120) : undefined } });
+            try {
+                const result = await execute(...args);
+                const text = JSON.stringify(result) ?? "";
+                const failed = /rejected|unavailable/i.test(text.slice(0, 400));
+                emit({ type: "tool_result", name: tool.name, status: failed ? "fail" : "ok", ...(failed ? { error: "Compile rejected" } : {}) });
+                return result;
+            } catch (error) {
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: error instanceof Error ? error.message.slice(0, 200) : "Compile failed" });
+                throw error;
+            }
+        },
+    } as T;
+}
+
 export function slimSqlExecContextText(toolName: string, domain: Record<string, unknown>): string {
     if (toolName !== "sql_exec")
         return JSON.stringify(domain);
@@ -2040,7 +2060,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             verifyTool,
                             countToolCall(submitTool, tracker),
                             countToolCall(createRunStatusTool(tracker), tracker),
-                            ...(compileContext ? [countToolCall(createCompileReportTool(
+                            ...(compileContext ? [tracedCompile(countToolCall(createCompileReportTool(
                                 () => compileContext.identity,
                                 compileContext.objects,
                                 compileContext.readRunArtifacts,
@@ -2057,8 +2077,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                         title: typeof objectValue(artifact)?.title === "string" ? String(objectValue(artifact)?.title).slice(0, 80) : "analysis artifact"
                                     }))
                                 )
-                            ), tracker)] : []),
-                            ...(compileContext ? [countToolCall(createCompileNotebookTool(
+                            ), tracker), emit)] : []),
+                            ...(compileContext ? [tracedCompile(countToolCall(createCompileNotebookTool(
                                 () => compileContext.identity,
                                 compileContext.objects,
                                 () => [...(start.sources ?? []), ...connected.results.values()],
@@ -2068,7 +2088,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     compiledNotebookLink = compiled;
                                     emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
                                 }
-                            ), tracker)] : []),
+                            ), tracker), emit)] : []),
                         ],
                         onSkillLoad: (skillName) => {
                             tracker.toolCalls += 1;
