@@ -1452,20 +1452,20 @@ export default function CapSheetView({
                   aria-label="Signing name"
                   className={`${fieldClass} w-full max-md:min-h-11`}
                 />
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex">
                   <input
                     value={signingAmount}
                     onChange={(e) => setSigningAmount(e.target.value)}
                     placeholder="$M/yr"
                     aria-label="Signing amount in millions of dollars per year"
                     inputMode="decimal"
-                    className={`${fieldClass} w-24 text-right tabular-nums`}
+                    className={`${fieldClass} w-24 rounded-r-none border-r-0 text-right tabular-nums`}
                   />
                   <Button
                     type="submit"
                     size="sm"
                     variant="secondary"
-                    className="px-3 whitespace-nowrap"
+                    className="h-8 rounded-l-none px-3 whitespace-nowrap max-md:min-h-11"
                   >
                     Add signing
                   </Button>
