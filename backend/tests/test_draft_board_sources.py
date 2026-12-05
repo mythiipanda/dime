@@ -212,6 +212,62 @@ def test_warehouse_prospect_rows_none_when_table_missing(monkeypatch, tmp_path):
     assert _warehouse_prospect_rows(lg, 2025) is None
 
 
+def test_board_measurements_use_complete_combine_cohort(monkeypatch, tmp_path):
+    combine_names = [f"Combine {i:02d}" for i in range(35)]
+    path = _seed_board_warehouse(
+        monkeypatch, tmp_path, [], [("2025", name) for name in combine_names])
+    con = duckdb.connect(str(path))
+    try:
+        ordered = [r[0] for r in con.execute(
+            "SELECT PLAYER_NAME FROM silver_combine WHERE _season = '2025'").fetchall()]
+        target = ordered[30]
+        production = [
+            (target, "Test U", 30.0, 30.0, 8.0, 5.0, 0.64, 30.0),
+            *[(f"Production {i:02d}", "Other U", 30.0, 20.0 - i * 0.1,
+               5.0, 4.0, 0.55, 20.0) for i in range(31)],
+        ]
+        for row in production:
+            con.execute(
+                "INSERT INTO silver_prospect_stats VALUES (?,?,?,?,?,?,?,?,?)",
+                list(row) + ["2025"])
+    finally:
+        con.close()
+
+    def explode(year):
+        raise AssertionError("live production fetch must not run")
+
+    monkeypatch.setattr(cbb, "get_player_stats", explode)
+    from shared.tools.league import get_draft_board
+    res = get_draft_board.invoke({"season": "2025"})
+    assert res["ok"], res.get("error")
+    assert len(ordered) == 35
+    assert res["row_count"] == 30
+    row = next(r for r in res["rows"] if r["PLAYER"] == target)
+    assert row["HEIGHT"] == "6-6"
+    assert row["WINGSPAN"] == "6-10"
+
+
+def test_board_production_fallback_can_return_30_combine_rows(monkeypatch, tmp_path):
+    combine_names = [f"Combine {i:02d}" for i in range(35)]
+    _seed_board_warehouse(
+        monkeypatch, tmp_path, [], [("2025", name) for name in combine_names])
+
+    def blocked(year):
+        return FetchResult(frame=pl.DataFrame(), meta=FetchMeta("barttorvik", str(year)),
+                           ok=False, error="upstream blocked")
+
+    monkeypatch.setattr(cbb, "get_player_stats", blocked)
+    from shared.tools.league import get_draft_board
+    res = get_draft_board.invoke({"season": "2025"})
+    assert res["ok"], res.get("error")
+    assert res["row_count"] == 30
+    assert len(res["rows"]) == 30
+    assert res["meta"]["total_rows"] == 35
+    assert res["meta"]["capped"] is True
+    assert res["meta"]["note"] == (
+        "college production stats unavailable; combine measurements only")
+
+
 def test_board_rank_order_surfaces_top_prospects_over_blend(monkeypatch, tmp_path):
     from shared import store
     path = tmp_path / "w.duckdb"
