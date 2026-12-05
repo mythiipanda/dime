@@ -14,6 +14,7 @@ import { createCompileNotebookTool } from "./compile-notebook-tool.js";
 import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSqlSeasonScope, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
+import { createPlanLedger, createPlanLedgerTool, ledgerHasContent, ledgerProgressSummary, recordLedgerEvidence, renderPlanLedger } from "./plan-ledger.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 const WORKSPACE_ARTIFACT_EXTENSIONS = new Set([".parquet", ".csv", ".json", ".md", ".png", ".tsv", ".txt"]);
@@ -1665,7 +1666,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let wake: (() => void) | undefined;
             let finished = false;
             const traceSink = input && typeof input === "object" ? (input as { traceSink?: unknown }).traceSink : undefined;
+            const planLedger = createPlanLedger();
             const emit = (event: AnalystEvent) => {
+                if (event.type === "source")
+                    recordLedgerEvidence(planLedger, event.record.ref);
                 if (typeof traceSink === "function") {
                     try {
                         (traceSink as (event: AnalystEvent) => void)(event);
@@ -2090,7 +2094,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     );
                     const verifyTool = createVerifyAnswerNumbersTool(
                         () => [...(start.sources ?? []), ...connected.results.values()],
-                        start.q
+                        start.q,
+                        () => ledgerProgressSummary(planLedger)
                     );
                     session = await createAnalystSession({
                         cwd: start.cwd, agentDir: start.agentDir, model, modelRuntime: runtime,
@@ -2112,6 +2117,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             verifyTool,
                             countToolCall(submitTool, tracker),
                             countToolCall(createRunStatusTool(tracker), tracker),
+                            countToolCall(createPlanLedgerTool(planLedger, snapshot => {
+                                emit({ type: "trace", trace: "plan_ledger_update", input: { revision: snapshot.revision }, output: snapshot, context: traceContext() });
+                            }), tracker),
                             ...(compileContext ? [tracedCompile(countToolCall(createCompileReportTool(
                                 () => compileContext.identity,
                                 compileContext.objects,
@@ -2275,8 +2283,18 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             emit({ type: "trace", trace: "agent_end", context: traceContext() });
                         if (event.type === "compaction_start")
                             emit({ type: "trace", trace: "compaction_start", input: { reason: event.reason }, context: traceContext() });
-                        if (event.type === "compaction_end")
+                        if (event.type === "compaction_end") {
                             emit({ type: "trace", trace: "compaction_end", output: { reason: event.reason, aborted: event.aborted, willRetry: event.willRetry, error: event.errorMessage }, status: event.errorMessage || event.aborted ? "fail" : "ok", context: traceContext() });
+                            if (!event.aborted && !event.errorMessage && !event.willRetry && ledgerHasContent(planLedger)) {
+                                const restored = renderPlanLedger(planLedger);
+                                emit({ type: "trace", trace: "plan_ledger_compaction_restore", input: { revision: planLedger.revision }, output: { ledger: restored }, context: traceContext() });
+                                session?.agent.steer({
+                                    role: "user",
+                                    content: `Host plan-ledger restore after context compaction — this is your own plan state, preserved verbatim; re-orient against it before continuing, keep working the open steps, and keep the ledger current with update_plan as evidence lands:\n${restored}`,
+                                    timestamp: Date.now()
+                                });
+                            }
+                        }
                         if (event.type === "turn_start")
                             emit({ type: "status", text: turnCount++ === 0 ? "Reading the question" : "Weighing the evidence" });
                         const mapped = analystEventFrom(event);

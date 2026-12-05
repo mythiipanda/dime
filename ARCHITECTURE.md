@@ -18,7 +18,7 @@ Dime's TypeScript application host (`backend/analyst`) owns HTTP, CLI, model pol
 | Provider catalog, credentials, and token-window policy | Curated NBA metrics, CBA/trade checks, spatial/shot tools, and ratings | QuickJS Codemode multi-tool batching and `store`/`load` |
 | SQLite conversations, projects, and workspace tokens | Subprocess `run_python` statistical modeling and artifact generation | Progressive context compaction |
 | Source ledger, thread workspace lifecycle, and `load_skill` | Explicit direct product endpoints (`direct_data.py`) | Skill prompt indexing |
-| `submit_answer` validation, CLI, and startup manifest | Season/unit metadata and structured error `recovery_hint` payloads | |
+| `submit_answer` validation, plan ledger, CLI, and startup manifest | Season/unit metadata and structured error `recovery_hint` payloads | |
 
 ## Quality gates
 

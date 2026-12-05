@@ -21,6 +21,7 @@ const NEVER_COMPACT_TOOLS = new Set([
     "submit_answer",
     "verify_answer_numbers",
     "run_status",
+    "update_plan",
 ]);
 
 const REF_RE = /"ref"\s*:\s*"([^"]{1,120})"/;
