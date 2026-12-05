@@ -10,6 +10,7 @@ import ArtifactTable from "./dime/ArtifactTable";
 import ArtifactChart from "./dime/ArtifactChart";
 import { AnswerMarkdown } from "./ds/AnswerMarkdown";
 import { Button } from "./ds/Button";
+import { OverflowMenu, OverflowMenuItem, OverflowMenuSeparator } from "./ds/OverflowMenu";
 import { SyncStatus } from "./ds/SyncStatus";
 
 const PAGE_SIZE = 25;
@@ -372,7 +373,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
             <h1 className="ds-page-title font-head">Notebooks</h1>
             <p className="ds-page-description">SQL and answer cells save automatically in this browser. Results keep the rows you see so notebooks reopen quickly.</p>
           </div>
-          {list.length > 0 && <Button variant="primary" size="md" onClick={createNotebook}><Plus size={16} aria-hidden="true" />New notebook</Button>}
+          {list.length > 0 && <Button variant="accent" size="md" onClick={createNotebook}><Plus size={16} aria-hidden="true" />New notebook</Button>}
         </header>
         {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
         <section aria-labelledby="saved-notebooks-heading">
@@ -381,7 +382,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
             <div className="mt-4 border-y border-line px-2 py-14 text-center">
               <p className="text-ui font-bold text-ink">No notebooks yet</p>
               <p className="mx-auto mt-1 max-w-md text-meta leading-5 text-ink-2">SQL, answers and notes in one document that saves as you work.</p>
-              <Button className="mt-4" variant="primary" size="sm" onClick={createNotebook}>Create notebook</Button>
+              <Button className="mt-4" variant="accent" size="sm" onClick={createNotebook}>Create notebook</Button>
             </div>
           ) : (
             <ul className="mt-3 border-t border-line-soft">
@@ -435,12 +436,15 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           />
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-3"><SyncStatus state={notebookSyncState} /><span aria-hidden="true">·</span><span>{schema.length ? `${schema.length} warehouse tables available for completion` : schemaError ? "Completion unavailable" : "Loading schema"}</span></p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="quiet" size="sm" onClick={exportMarkdown}><Download size={14} aria-hidden="true" />Export Markdown</Button>
-          <Button variant="quiet" size="sm" disabled={shareBusy} onClick={() => { if (shareBusy) return; setShareBusy(true); void flushPendingSave().then(() => shareStoredNotebook(notebook)).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><Share2 size={14} aria-hidden="true" />Share</Button>
-          <Button variant="quiet" size="sm" title="Retire the current share link and copy a new one" disabled={shareBusy} onClick={() => { if (shareBusy) return; if (!window.confirm("Rotate the share link? The current link stops working for anyone who has it.")) return; setShareBusy(true); void flushPendingSave().then(() => rotateStoredNotebookShare(notebook)).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><RefreshCw size={14} aria-hidden="true" />{shareBusy ? "Working…" : "Rotate link"}</Button>
-          <Button variant="quiet" size="sm" onClick={() => { void flushPendingSave().then(() => forkStoredNotebook(notebook.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyPlus size={14} aria-hidden="true" />Duplicate</Button>
-          <Button variant="quiet" size="sm" onClick={() => { if (window.confirm("Delete this notebook? This cannot be undone.")) void deleteStoredNotebook(notebook.id).then(() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); void refreshList(); }).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be deleted.")); }}><Trash2 size={14} aria-hidden="true" />Delete</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <OverflowMenu label="Notebook actions">
+            <OverflowMenuItem onSelect={exportMarkdown}><Download size={14} aria-hidden="true" />Export Markdown</OverflowMenuItem>
+            <OverflowMenuItem disabled={shareBusy} onSelect={() => { setShareBusy(true); void flushPendingSave().then(() => shareStoredNotebook(notebook)).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><Share2 size={14} aria-hidden="true" />Share</OverflowMenuItem>
+            <OverflowMenuItem disabled={shareBusy} onSelect={() => { if (!window.confirm("Rotate the share link? The current link stops working for anyone who has it.")) return; setShareBusy(true); void flushPendingSave().then(() => rotateStoredNotebookShare(notebook)).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><RefreshCw size={14} aria-hidden="true" />Rotate link</OverflowMenuItem>
+            <OverflowMenuItem onSelect={() => { void flushPendingSave().then(() => forkStoredNotebook(notebook.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyPlus size={14} aria-hidden="true" />Duplicate</OverflowMenuItem>
+            <OverflowMenuSeparator />
+            <OverflowMenuItem destructive onSelect={() => { if (window.confirm("Delete this notebook? This cannot be undone.")) void deleteStoredNotebook(notebook.id).then(() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); void refreshList(); }).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be deleted.")); }}><Trash2 size={14} aria-hidden="true" />Delete notebook</OverflowMenuItem>
+          </OverflowMenu>
         </div>
       </header>
       {panelError && <p role="status" className={`mb-4 rounded-[var(--radius-control)] border px-3 py-2 text-ui ${panelError.includes("copied") ? "border-line bg-inset text-ink-2" : "border-red bg-red-tint text-red"}`}>{panelError}</p>}
@@ -506,7 +510,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                   {cell.kind !== "markdown" && (isRunning ? (
                     cell.kind === "sql" ? <Button variant="secondary" size="sm" onClick={() => cancelSql(cell.id)}><Square size={13} aria-hidden="true" />Cancel</Button> : <Button variant="secondary" size="sm" disabled>Running</Button>
                   ) : (
-                    <Button variant="primary" size="sm" onClick={() => void (cell.kind === "sql" ? runSql(cell.id, 0) : runAsk(cell.id))}><Play size={13} aria-hidden="true" />Run</Button>
+                    <Button variant="accent" size="sm" onClick={() => void (cell.kind === "sql" ? runSql(cell.id, 0) : runAsk(cell.id))}><Play size={13} aria-hidden="true" />Run</Button>
                   ))}
                   {artifact && onPinArtifact && <Button variant="quiet" size="sm" onClick={() => onPinArtifact(artifact)}><Pin size={13} aria-hidden="true" />Pin artifact</Button>}
                   {cell.ran_at && <span className="text-[11px] text-ink-3">Ran {new Date(cell.ran_at).toLocaleString()}{result?.ms !== undefined ? ` · ${result.ms}ms` : ""}</span>}
