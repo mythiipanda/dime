@@ -556,7 +556,7 @@ function RailCopyButton({ artifact }: { artifact: DimeArtifact }) {
   );
 }
 
-function RailShareButton({ artifact, shareContext, share, mint }: { artifact: DimeArtifact; shareContext?: { run_id: string; thread: string; index: number }; share: SharePhase; mint: () => void }) {
+function RailShareButton({ shareContext, share, mint }: { shareContext?: { run_id: string; thread: string; index: number }; share: SharePhase; mint: () => void }) {
   if (!shareContext) return null;
   return (
     <button
@@ -626,7 +626,7 @@ function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }:
         <div className="rail-item-actions">
           <RailOpenButton artifact={artifact} />
           <PinButton artifact={artifact} shareContext={entry.shareContext} />
-          <RailShareButton artifact={artifact} shareContext={entry.shareContext} share={share} mint={mint} />
+          <RailShareButton shareContext={entry.shareContext} share={share} mint={mint} />
           <RailCopyButton artifact={artifact} />
         </div>
       </div>

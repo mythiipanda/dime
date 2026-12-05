@@ -195,7 +195,6 @@ export default function ArtifactTimeline({
   }, [events, width, height]);
   const labels = useMemo(() => model ? planLabels(model.positioned, width, height, model.left, model.right) : [], [model, width, height]);
   if (!events.length || !model) return null;
-  const labelByIndex = new Map(labels.map(item => [item.event.index, item]));
   const hiddenLabels = Math.max(0, model.positioned.length - labels.length);
   const axisLabelY = height - 18;
   return <div ref={containerRef} className="min-w-0 px-3 py-2">
