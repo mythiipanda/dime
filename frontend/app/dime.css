@@ -151,6 +151,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .chat-split { display: flex; flex: 1; min-height: 0; min-width: 0; }
 .chat-main { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; }
 .artifact-rail { width: min(360px, 32vw); flex-shrink: 0; overflow-y: auto; overflow-x: clip; border-left: 1px solid var(--line); background: var(--page); padding: 12px 12px 28px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.artifact-rail:has(.rail-item[data-expanded]) { width: min(480px, 40vw); }
 .rail-inner { display: flex; min-height: 0; flex-direction: column; }
 .rail-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
 .rail-title { font-size: 12px; color: var(--ink-3); }
@@ -174,9 +175,17 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .rail-item-row:hover .rail-item-actions, .rail-item-row:focus-within .rail-item-actions { opacity: 1; }
 .rail-item-actions .icon-button, .rail-item-actions .ds-button-icon { width: 28px; height: 28px; }
 .rail-item-body { padding: 2px 0 10px;  min-width: 0; }
-.rail-item-body table { font-size: var(--type-meta); }
-.rail-item-body th { padding: 4px 6px 3px 8px; font-size: var(--type-meta); font-weight: 500; color: var(--ink-3); }
+.rail-item-body table { font-size: var(--type-ui); }
+.rail-item-body th { padding: 4px 6px 3px 8px; font-size: var(--type-ui); font-weight: 500; color: var(--ink-3); }
 .rail-item-body td { padding: 3px 6px 3px 8px; border-bottom: 1px solid var(--line-soft); }
+.artifact-table-region[data-scroll-x] thead th:first-child { position: sticky; left: 0; z-index: 30; background-color: var(--surface); }
+.artifact-table-region[data-scroll-x] tbody tr { background-color: var(--surface); }
+.artifact-table-region[data-scroll-x] tbody tr:hover { background-color: var(--hover); }
+.artifact-table-region[data-scroll-x] tbody tr[data-cursor] { background-color: var(--inset); }
+.artifact-table-region[data-scroll-x] td:first-child { position: sticky; left: 0; z-index: 5; background-color: inherit; box-shadow: 1px 0 0 var(--line-soft); white-space: nowrap; }
+.artifact-table-region[data-scroll-x] thead th:first-child { box-shadow: 1px 0 0 var(--line-soft); }
+.table-edge-fade { position: absolute; top: 0; bottom: 0; z-index: 25; width: 22px; pointer-events: none; }
+.table-edge-right { right: 0; background: linear-gradient(to left, color-mix(in srgb, var(--ink) 9%, transparent), transparent); }
 .rail-overlay-backdrop { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 0.28); }
 .rail-overlay { position: fixed; top: 0; right: 0; bottom: 0; width: min(360px, 92vw); overflow-y: auto; overflow-x: clip; border-left: 1px solid var(--line); background: var(--canvas); padding: 14px 14px 32px; box-shadow: var(--shadow-overlay); scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 [data-artifact-anchor] { border-radius: 10px; transition: background-color 1300ms var(--ease-out-strong); }

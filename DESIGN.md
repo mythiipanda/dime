@@ -201,7 +201,9 @@ Tables are evidence, not decoration:
 - Missing is a dash, not zero. Zero is zero. An undeclared unit is labeled.
 - Tables keep their title, count, units, and source. Overflow scrolls inside
   a keyboard-focusable named region; never shrink the page or clip the last
-  column.
+  column. When a table scrolls horizontally, its first identity column stays
+  pinned and unwrapped, and the open scroll edge carries a fade, so a scrolled
+  row never reads as anonymous numbers.
 - Do not spend a column repeating the same category for a run of rows; group
   or restructure instead.
 - Reorder columns around the reader's lookup task before shrinking or
@@ -372,7 +374,9 @@ child. Elements that truncate inside a flex row need `min-w-0`.
    ultrawide screen.
 4. **Inspect:** source overlays preserve the user's place. Every claim keeps
    one evidence home; a second summary must not restate the same answer at
-   equal prominence.
+   equal prominence. The artifact rail is a compact list at rest; expanding
+   an artifact widens the rail within a cap instead of squeezing evidence
+   into list width, and collapsing returns it to the narrow strip.
 5. **Continue:** name the next action precisely. Saving, exporting and
    sharing are different operations. Never show fictional success for a
    missing endpoint.
