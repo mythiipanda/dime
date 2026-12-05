@@ -10,7 +10,7 @@ import ArtifactTeamCard from "./components/dime/ArtifactTeamCard";
 import ArtifactTable from "./components/dime/ArtifactTable";
 import ArtifactChart from "./components/dime/ArtifactChart";
 import ArtifactShell from "./components/dime/ArtifactShell";
-import { EvidenceTrace } from "./components/ds/EvidenceTrace";
+import { ToolChips } from "./components/ds/ToolChips";
 import { artifactToCopyText } from "./components/site/harness/ArtifactsView";
 import { assistantMessageFromSnapshot, processOnlyNarration } from "./components/site/harness/types";
 import { asResolvedArtifacts, DimeStream, type TeamCardArtifactPayload } from "./lib/dime-stream";
@@ -258,7 +258,7 @@ test("evidence rows expose publishable call arguments so repeated tools are dist
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<EvidenceTrace busy={false} thinking={[]} tools={[
+    await act(async () => root.render(<ToolChips busy={false} thinking={[]} tools={[
       { key: "a", name: "sql_exec", label: "Queried warehouse", status: "ok", args: ["season=2025-26", "stat=PTS"] },
       { key: "b", name: "get_trade_check", label: "Verified trade legality and CBA matching rules", status: "ok", args: ["team_a=LAL", "team_b=MIA"] },
     ]} />));
