@@ -96,7 +96,7 @@ test("prop: never-compact tools keep verbatim results no matter how old or large
 test("prop: compactedResultText carries the original length and a real head substring", () => {
     fc.assert(fc.property(toolNameArb, fc.string({ minLength: 300, maxLength: 4000 }), fc.integer({ min: 10, max: 300 }), (tool, text, head) => {
         const out = compactedResultText(tool, text, head);
-        assert.ok(out.includes(`${text.length} chars`));
+        assert.ok(out.includes(`"original_chars":${text.length}`));
         const headPart = out.split("head: ").slice(1).join("head: ");
         assert.equal(headPart, text.slice(0, head));
     }), { numRuns: 60 });
