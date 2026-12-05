@@ -37,7 +37,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .chat-empty { width: min(680px, calc(100% - 48px)); margin: clamp(96px, 24vh, 240px) auto 64px; }
 .chat-prompt-list { margin-top: 32px; border-bottom: 1px solid var(--line); }
 .chat-prompt { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 10px 2px; border-top: 1px solid var(--line-soft); color: var(--ink-2); text-align: left; transition: color 150ms var(--ease-out-strong); }
-.chat-prompt:hover:not(:disabled) { color: var(--ink); }
+.chat-prompt:hover:not(:disabled) { color: var(--accent-ink); }
 .chat-prompt:disabled { opacity: 0.55; }
 .chat-prompt-text { display: block; color: inherit; font-size: var(--type-ui); line-height: 1.5; overflow-wrap: anywhere; }
 .prompt-bar, .composer-stack { min-width: 0; }
