@@ -499,7 +499,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                     <>
                       {cell.kind === "markdown" && <div className="nb-md text-[13px] leading-[19px] text-ink"><AnswerMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</AnswerMarkdown></div>}
                       <details className="notebook-source">
-                        <summary className="w-fit cursor-pointer select-none rounded-[var(--radius-chip)] px-2 py-1 text-meta font-bold text-ink-3 transition-colors hover:text-ink">{cell.kind === "markdown" ? "Edit note" : "Show source"}</summary>
+                        <summary className="w-fit cursor-pointer select-none rounded-[var(--radius-chip)] border border-line-soft bg-inset px-2.5 py-1 text-meta font-medium text-ink-3 transition-colors hover:border-line hover:text-ink">{cell.kind === "markdown" ? "Edit note" : "Show source"}</summary>
                         <div className="mt-2">{editorBlock}</div>
                       </details>
                     </>
