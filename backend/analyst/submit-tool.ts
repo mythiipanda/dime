@@ -8,6 +8,7 @@ import { orderScoringLeaderboardArtifact } from "./artifact-ordering.js";
 import { resolveTeamCard } from "./team-card.js";
 import { resolveTradeVerdict } from "./trade-verdict.js";
 import { resolveCapSummary } from "./cap-summary.js";
+import { assertArtifactMetricCoherence } from "./artifact-coherence.js";
 
 
 const anchorSelectorSchema = Type.Object({
@@ -632,6 +633,8 @@ export function validateAnswerSubmission(
         const ordered = kind === "table" ? orderScoringLeaderboardArtifact(validated, artifactOrderingContext) : validated;
         return [attachArtifactProvenance(ordered, getSource, availableRefs, blockAnchorRefs)];
     }) : undefined;
+    if (artifacts && artifacts.length > 0)
+        assertArtifactMetricCoherence(artifacts);
     const omitted = input.omitted?.map(item => String(item));
     const followups = input.followups?.map(item => String(item)).filter(item => item.trim() !== "");
     return {

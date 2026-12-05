@@ -43,6 +43,7 @@ function toChartSeries(series: ChartSeriesPayload[]): ChartSeries[] {
       values: s.values,
       ...(s.valueLabels ? { valueLabels: s.valueLabels } : {}),
       ...(s.tone ? { tone: s.tone } : {}),
+      ...(s.rollingAverageWindow ? { rollingAverageWindow: s.rollingAverageWindow } : {}),
     }));
 }
 
@@ -415,10 +416,48 @@ export function ArtifactShimmer() {
   );
 }
 
-export function StreamArtifacts({ artifacts, shareContext, excludeKinds, includeKinds }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string }; excludeKinds?: string[]; includeKinds?: string[] }) {
-  const indexed = artifacts.map((artifact, index) => ({ artifact, index }));
-  const visible = indexed.filter(({ artifact }) =>
-    excludeKinds?.length ? !excludeKinds.includes(artifact.kind) : includeKinds?.length ? includeKinds.includes(artifact.kind) : true
+function stableArtifactString(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "";
+  if (Array.isArray(value)) return `[${value.map(stableArtifactString).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${stableArtifactString(record[key])}`).join(",")}}`;
+}
+
+function dedupeIndexedArtifacts(artifacts: DimeArtifact[]) {
+  const seen = new Set<string>();
+  const out: { artifact: DimeArtifact; index: number }[] = [];
+  artifacts.forEach((artifact, index) => {
+    const key = stableArtifactString(artifact);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ artifact, index });
+  });
+  return out;
+}
+
+export function artifactDedupeKey(artifact: DimeArtifact) {
+  return stableArtifactString(artifact);
+}
+
+export function dedupeArtifacts(artifacts: DimeArtifact[]) {
+  return dedupeIndexedArtifacts(artifacts).map(entry => entry.artifact);
+}
+
+export function firstArtifactLocations<T>(groups: { location: T; artifacts: DimeArtifact[] }[]) {
+  const locations = new Map<string, T>();
+  groups.forEach(group => {
+    group.artifacts.forEach(artifact => {
+      const key = artifactDedupeKey(artifact);
+      if (!locations.has(key)) locations.set(key, group.location);
+    });
+  });
+  return locations;
+}
+
+export function StreamArtifacts({ artifacts, shareContext, excludeKinds, includeKinds, includeArtifact }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string }; excludeKinds?: string[]; includeKinds?: string[]; includeArtifact?: (artifact: DimeArtifact, index: number) => boolean }) {
+  const indexed = dedupeIndexedArtifacts(artifacts);
+  const visible = indexed.filter(({ artifact, index }) =>
+    includeArtifact && !includeArtifact(artifact, index) ? false : excludeKinds?.length ? !excludeKinds.includes(artifact.kind) : includeKinds?.length ? includeKinds.includes(artifact.kind) : true
   );
   if (visible.length === 0) return null;
   return (
