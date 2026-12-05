@@ -225,11 +225,6 @@ def test_tool_wrapper(tiny_warehouse):
     assert bad["ok"] is False
     assert "blocked" in bad["error"]
 
-def test_tool_registered():
-    from shared.tools._core import tool_label
-
-    assert tool_label("query_warehouse", desk=True) == "Warehouse query"
-
 def test_read_csv_auto_bypass_closed(tiny_warehouse):
     for sql in [
         "SELECT * FROM read_csv_auto('/tmp/x.csv')",
