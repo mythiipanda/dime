@@ -1150,7 +1150,7 @@ export default function TradesView({
             <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
             {payroll.tpeCreation && (
               <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta tracking-wider text-accent">
+                <span className=" text-meta tracking-wider text-ink-3">
                   trade exception
                 </span>{" "}
                 {payroll.tpeCreation.copy}{" "}
@@ -1214,7 +1214,7 @@ export default function TradesView({
             )}
             {leg.tpe_creation && (
               <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta tracking-wider text-accent">
+                <span className=" text-meta tracking-wider text-ink-3">
                   trade exception
                 </span>{" "}
                 {leg.tpe_creation.copy}{" "}
