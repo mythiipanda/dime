@@ -77,12 +77,9 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
 
   return <div className="workflow-page">
     {!selected ? <>
-      <div className="mb-8 flex items-start justify-between gap-6">
-        <div>
-          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Guided analysis for roster decisions.</h1>
-          <p className="mt-3 max-w-md text-ui leading-relaxed text-ink-2">Choose a task, enter the teams or players, and Dime builds a cited analysis from the warehouse.</p>
-        </div>
-        <span className="mt-9 hidden text-meta text-ink-3 sm:block">{countLabel(workflows.length, "workflow")}</span>
+      <div className="mb-6 flex items-baseline justify-end gap-6">
+        <h1 className="sr-only">Workflows</h1>
+        <span className="hidden text-meta text-ink-3 sm:block">{countLabel(workflows.length, "workflow")}</span>
       </div>
       <SavedWorkflowTemplates refreshToken={refreshToken} onInstantiate={instantiate} />
       <div className="mb-8 overflow-x-auto pb-1"><SegmentedControl options={categories} value={category} onChange={setCategory} /></div>
