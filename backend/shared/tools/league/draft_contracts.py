@@ -148,6 +148,9 @@ def get_draft_board(season: str = "2025") -> dict[str, Any]:
                      "ordering": "big-board rank first, blend for unranked"}}
 
 
+_COMBINE_COHORT_LIMIT = 500
+
+
 @tool(description='Draft combine measurements plus shooting drills for one draft year. Returns at most 25 rows: for cohort-wide rankings, counts, means, or every-prospect sweeps (rank the whole class, how many prospects, cohort average), query silver_combine via sql_exec instead — the full class is there and this slice will not match it.')
 def get_combine(season: str = "2025") -> dict[str, Any]:
     pkg = _pkg()
@@ -159,6 +162,7 @@ def get_combine(season: str = "2025") -> dict[str, Any]:
     rows, meta = pkg._warehouse_or_live(
         "silver_combine", "_season = ?",
         [season], lambda: pkg.nba_stats.combine(season), season,
+        limit=_COMBINE_COHORT_LIMIT,
     )
     if not rows:
         try:
@@ -176,6 +180,7 @@ def get_combine(season: str = "2025") -> dict[str, Any]:
             rows, meta = pkg._warehouse_or_live(
                 "silver_combine", "_season = ?",
                 [sub], lambda: pkg.nba_stats.combine(sub), sub,
+                limit=_COMBINE_COHORT_LIMIT,
             )
             if rows:
                 meta = dict(meta)
