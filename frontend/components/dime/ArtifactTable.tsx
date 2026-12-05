@@ -5,7 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download } from "lucide-reac
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
-import { teamColor } from "@/lib/team-colors";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { StatusPill } from "@/components/ds/StatusPill";
 
 export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
@@ -164,6 +164,8 @@ export default function ArtifactTable<T extends (string | number | null | number
     return values.every(value => Math.abs(value) < 1) ? 3 : 2;
   }), [columns, rows]);
 
+  const playerIdIdx = useMemo(() => columns.findIndex(c => /^player_?id$/i.test(c.key ?? "")), [columns]);
+
   const cell = (row: T, i: number): ReactNode => {
     if (renderCell) return renderCell(row, i);
     const value = row[i];
@@ -172,8 +174,17 @@ export default function ArtifactTable<T extends (string | number | null | number
     const key = columns[i]?.key?.toLowerCase() ?? "";
     const label = columns[i]?.label?.toLowerCase() ?? "";
     const text = String(value);
-    if (["player", "player_name"].includes(key) || label === "player")
-      return <a className="font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors hover:text-accent-ink hover:decoration-current" href={`/?tab=history&player=${encodeURIComponent(text)}`}>{text}</a>;
+    if (["player", "player_name"].includes(key) || label === "player") {
+      const shot = playerIdIdx >= 0 ? playerHeadshotUrl(row[playerIdIdx]) : null;
+      return (
+        <a className="font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors hover:text-accent-ink hover:decoration-current" href={`/?tab=history&player=${encodeURIComponent(text)}`}>
+          <span className="inline-flex items-center gap-2">
+            {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> : null}
+            <span>{text}</span>
+          </span>
+        </a>
+      );
+    }
     if (key === "team" || key === "team_abbr" || label === "team") {
       const color = teamColor(text);
       return (
