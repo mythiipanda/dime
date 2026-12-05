@@ -102,6 +102,18 @@ def _finder_rows(raw_rows: Any) -> list[dict[str, Any]]:
     return [raw_rows]
 
 
+def _rarity_result(res: dict[str, Any]) -> dict[str, Any]:
+    rows = res.get("rows") if res.get("ok") and isinstance(res.get("rows"), list) else []
+    rows = [row for row in rows if isinstance(row, dict)]
+    res["rows"] = rows
+    declared = res.get("columns")
+    res["columns"] = declared if isinstance(declared, list) else (list(rows[0].keys()) if rows else [])
+    res["ok"] = bool(res.get("ok", False))
+    if not res["ok"]:
+        enrich_error("get_rarity_events", res)
+    return sanitize_for_wire(res)
+
+
 def register() -> dict[str, Any]:
     from shared.tools.league import (
         get_finder as _orig_get_finder,
@@ -125,6 +137,10 @@ def register() -> dict[str, Any]:
         from shared.tools.history import get_historical_leaders as _orig_get_historical_leaders
     except ImportError:
         from backend.shared.tools.history import get_historical_leaders as _orig_get_historical_leaders
+    try:
+        from shared.tools.rarity import get_rarity_events as _orig_get_rarity_events
+    except ImportError:
+        from backend.shared.tools.rarity import get_rarity_events as _orig_get_rarity_events
 
     @tool("get_leaders", description=_orig_get_leaders.description)
     def get_leaders(stat_category: str = "PTS", ranking_direction: str = "desc",
@@ -269,6 +285,29 @@ def register() -> dict[str, Any]:
             enrich_error("get_finder", res)
         return sanitize_for_wire(res)
 
+    @tool("get_rarity_events", description=_orig_get_rarity_events.description)
+    def get_rarity_events(mode: str = "game", player: str | None = None,
+                          min_points: float | None = None, min_rebounds: float | None = None,
+                          min_assists: float | None = None, min_steals: float | None = None,
+                          min_blocks: float | None = None, min_threes: float | None = None,
+                          min_plus_minus: float | None = None,
+                          start_date: str | None = None, end_date: str | None = None,
+                          start_season: str | None = None, end_season: str | None = None,
+                          season_type: str = "regular-season", min_games: int = 1,
+                          max_events: int = 1000) -> dict:
+        res = call_sync(_orig_get_rarity_events, "get_rarity_events", {
+            "mode": mode, "player": player,
+            "min_points": min_points, "min_rebounds": min_rebounds,
+            "min_assists": min_assists, "min_steals": min_steals,
+            "min_blocks": min_blocks, "min_threes": min_threes,
+            "min_plus_minus": min_plus_minus,
+            "start_date": start_date, "end_date": end_date,
+            "start_season": start_season, "end_season": end_season,
+            "season_type": season_type, "min_games": min_games,
+            "max_events": max_events,
+        })
+        return _rarity_result(res)
+
     return {
         "get_leaders": get_leaders,
         "get_rookie_leaders": get_rookie_leaders,
@@ -284,4 +323,5 @@ def register() -> dict[str, Any]:
         "get_award_race": get_award_race,
         "get_streaks": get_streaks,
         "get_finder": get_finder,
+        "get_rarity_events": get_rarity_events,
     }

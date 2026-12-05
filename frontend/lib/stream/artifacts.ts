@@ -23,6 +23,7 @@ import type {
   TeamCardArtifactPayload,
   ScatterArtifactPayload,
   ShotChartArtifactPayload,
+  TimelineArtifactPayload,
   TableArtifactPayload,
 } from "./types";
 
@@ -332,6 +333,47 @@ function resolveScatter(
     ...(xMid !== undefined ? { xMid } : {}),
     ...(yMid !== undefined ? { yMid } : {}),
     ...(footnote ? { footnote } : {}),
+    source: provenanceSource(provenance),
+    provenance,
+  };
+}
+
+function parseTimelineEvent(line: unknown) {
+  if (typeof line !== "object" || line === null) return null;
+  const event = line as Record<string, unknown>;
+  const date = typeof event.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(event.date) ? event.date : "";
+  const label = typeof event.label === "string" ? event.label : "";
+  if (!date || !label) return null;
+  const value = finiteNumber(event.value);
+  return {
+    date,
+    label,
+    ...(value !== undefined ? { value } : {}),
+    ...(typeof event.valueLabel === "string" && event.valueLabel ? { valueLabel: event.valueLabel } : {}),
+    ...(typeof event.detail === "string" && event.detail ? { detail: event.detail } : {}),
+    ...(event.highlight === true ? { highlight: true } : {}),
+  };
+}
+
+function resolveTimeline(
+  entry: Record<string, unknown>,
+  title: string,
+  provenance: DimeProvenance | undefined,
+): TimelineArtifactPayload | null {
+  const events = (Array.isArray(entry.events) ? entry.events : [])
+    .map(parseTimelineEvent)
+    .filter((event): event is NonNullable<ReturnType<typeof parseTimelineEvent>> => event !== null)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (events.length === 0) return null;
+  const textField = (key: string) =>
+    typeof entry[key] === "string" && entry[key] ? (entry[key] as string) : undefined;
+  return {
+    kind: "timeline",
+    title,
+    events,
+    ...(textField("xLabel") ? { xLabel: textField("xLabel") } : {}),
+    ...(textField("yLabel") ? { yLabel: textField("yLabel") } : {}),
+    ...(textField("footnote") ? { footnote: textField("footnote") } : {}),
     source: provenanceSource(provenance),
     provenance,
   };
@@ -771,6 +813,7 @@ const ARTIFACT_RESOLVERS: Record<string, ArtifactResolver> = {
   table: resolveTable,
   compare: resolveCompare,
   scatter: resolveScatter,
+  timeline: resolveTimeline,
   player_card: resolvePlayerCard,
   team_card: resolveTeamCard,
   memo: resolveMemo,
