@@ -1683,14 +1683,21 @@ export function unauditedGapDisclosures(
     return disclosures;
 }
 
-export function createVerifyAnswerNumbersTool(getContextSources: () => SourceRecord[], question?: string) {
+export function createVerifyAnswerNumbersTool(getContextSources: () => SourceRecord[], question?: string, getPlanSummary?: () => unknown) {
     return defineTool({
         name: "verify_answer_numbers",
         label: "Verify answer numbers",
-        description: "Audit a draft submit_answer payload: numeric literals vs successful tool results, prose figures missing from artifact payloads, question clauses with no matching terms in the answer, required stat/metric terms from the question absent from both prose and payloads, asks for tables/compares/charts with zero artifacts, stat-shaped figures tracing to no tool output (unsupported_claims), and ask facets narrated in the answer but absent from every tool result and call (unevidenced_asks); it does not submit the answer.",
+        description: "Audit a draft submit_answer payload: numeric literals vs successful tool results, prose figures missing from artifact payloads, question clauses with no matching terms in the answer, required stat/metric terms from the question absent from both prose and payloads, asks for tables/compares/charts with zero artifacts, stat-shaped figures tracing to no tool output (unsupported_claims), and ask facets narrated in the answer but absent from every tool result and call (unevidenced_asks); it does not submit the answer. The plan_ledger field is the run ledger's open steps and pending deliverables — informational, never a rejection cause.",
         parameters: submitAnswerSchema,
         async execute(_callId, args) {
-            const audit = auditAnswerNumbers(args, getContextSources(), question);
+            const audit = auditAnswerNumbers(args, getContextSources(), question) as Record<string, unknown>;
+            if (getPlanSummary) {
+                try {
+                    audit.plan_ledger = getPlanSummary();
+                }
+                catch {
+                }
+            }
             return {
                 content: [{ type: "text", text: JSON.stringify(audit) }],
                 details: audit
