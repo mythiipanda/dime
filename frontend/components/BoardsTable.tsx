@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Database, MoreHorizontal, X } from "lucide-react";
 import { Button } from "./ds/Button";
 import { EvidenceTd, EvidenceTh } from "./ds/EvidenceTable";
-import { ValuePill } from "./ds/ValuePill";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { columnPercentiles, metricPresentation, type Board, type BoardCell, type BoardColumn, type BoardMetric, type BoardPresentation } from "../lib/boards";
+
+function BestAnnotation() {
+  return <span className="ml-1 inline-flex items-center gap-1 align-middle text-[10px] font-medium text-ink-2"><span aria-hidden="true" className="size-1.5 rotate-45 bg-ink-2" />Best</span>;
+}
 
 export function formatBoardValue(value: number, presentation?: BoardPresentation): string {
   if (!presentation) return value.toLocaleString("en-US", { maximumFractionDigits: 4 });
@@ -97,7 +100,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           </PopoverContent></Popover>}
         </div></EvidenceTh>
         {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <EvidenceTd numeric key={metric_id} className="border-b border-line-soft px-2 py-[5px] sm:px-3">
-          {cell ? <div className="flex items-center justify-end gap-1">{ranks[metric_id]?.[row.player_id] === 1 && <ValuePill tone="accent">Best</ValuePill>}<BoardValue cell={cell} metric={metric} column={column} player={row.name} /></div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
+          {cell ? <div className="flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <BestAnnotation />}</div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </EvidenceTd>; })}
       </tr>)}</tbody>
     </table>
@@ -118,7 +121,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         const label = metric?.label || presentation?.label || column.metric_id;
         return <div key={column.metric_id} className="border-b border-line-soft py-[7px] pr-1.5 pb-[6px]">
           <p className="text-[10px] uppercase tracking-[0.04em] text-ink-3">{label}</p>
-          <p className="mt-0.5 text-[13.5px] font-medium tabular-nums text-ink">{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{ranks[column.metric_id]?.[selectedRow.player_id] === 1 && <span className="ml-1 text-[10px] font-semibold uppercase tracking-[0.04em] text-accent-ink">best</span>}</p>
+          <p className="mt-0.5 text-[13.5px] font-medium tabular-nums text-ink">{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{ranks[column.metric_id]?.[selectedRow.player_id] === 1 && <BestAnnotation />}</p>
         </div>;
       })}
     </div>

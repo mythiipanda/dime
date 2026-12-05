@@ -230,7 +230,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
         <div className="grid items-stretch gap-x-8 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
           <Card title="Last result" cite={blocks.last_result.provenance} artifact={table(`${team} last result`, lastRows(), blocks.last_result.provenance)}>
             {blocks.last_result.game
-              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink"><span className={blocks.last_result.game.result === "W" ? "text-green" : "text-red"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-meta text-ink-3">{blocks.last_result.game.date}</p></>
+              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink"><span className={blocks.last_result.game.result === "W" ? "font-bold text-ink" : "text-ink-3"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-meta text-ink-3">{blocks.last_result.game.date}</p></>
               : <BlockError block={blocks.last_result} empty="No completed game found for this team." />}
           </Card>
           <Card title="Next opponent" cite={blocks.next_game.provenance} artifact={table(`${team} next opponent`, nextRows(), blocks.next_game.provenance)}>

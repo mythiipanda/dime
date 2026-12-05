@@ -283,7 +283,7 @@ function shotProfile(zones: ShotZone[]) {
             <div className="mt-1.5 grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-2">
               <span className="text-meta tabular-nums text-ink">{pct1(zone.share)}</span>
               <div className="h-1 overflow-hidden rounded-sm bg-field" aria-hidden>
-                <div className="h-full rounded-sm bg-accent" style={{ width: `${Math.max(3, (zone.share / maxShare) * 100)}%` }} />
+                <div className="h-full rounded-sm bg-ink" style={{ width: `${Math.max(3, (zone.share / maxShare) * 100)}%` }} />
               </div>
             </div>
           </div>

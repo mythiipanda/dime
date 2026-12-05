@@ -134,7 +134,7 @@ function ShapeChart({ target, comp, features, labels, compName, mode }: {
                 <div
                   data-z={cz.toFixed(1)}
                   data-side="comp"
-                  className="absolute top-[1px] h-[8px] rounded-[2px] bg-accent/70"
+                  className="absolute top-[1px] h-[8px] rounded-[2px] bg-ink"
                   style={{ width: width(cz), ...(cz >= 0 ? { left: "50%" } : { right: "50%" }), opacity: 0.75 }}
                   title={`comp z ${cz.toFixed(1)}`}
                 />
@@ -367,7 +367,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   const arc = career?.rows ?? [];
   const chartSeasons = arc.map((s) => s.season);
   const series = [
-    { name: "points per game", values: arc.map((s) => s.pts), tone: "accent" as const, unit: "ppg" },
+    { name: "points per game", values: arc.map((s) => s.pts), unit: "ppg" },
     { name: "raptor", values: arc.map((s) => s.raptor), tone: "muted" as const, unit: "raptor" },
   ];
 

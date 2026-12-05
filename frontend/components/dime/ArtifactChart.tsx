@@ -55,7 +55,7 @@ type PercentileShapeProps = {
   };
 };
 
-const toneColor: Record<ChartTone, string> = { ink: "var(--ink)", muted: "var(--ink-3)", accent: "var(--accent-ink)", good: "var(--green)", warn: "var(--orange)" };
+const toneColor: Record<ChartTone, string> = { ink: "var(--ink)", muted: "var(--ink-3)", accent: "var(--ink)", good: "var(--ink)", warn: "var(--orange)" };
 const axisTick = { fill: "var(--ink-3)", fontSize: 12 };
 const tooltipStyle = { background: "var(--surface)", borderColor: "var(--line)", borderRadius: 8, fontSize: 12, color: "var(--ink)" };
 
@@ -203,7 +203,7 @@ function renderAnnotationCallout(text: string, containerWidth: number, chartHeig
         <text x={boxX + 9} y={boxY + 13} textAnchor="start" fontSize={12} fill="var(--ink)">
           {lines.map((line, index) => <tspan key={index} x={boxX + 9} dy={index === 0 ? 0 : 13}>{line}</tspan>)}
         </text>
-        <circle cx={cx} cy={cy} r={4.5} fill="var(--accent-ink)" stroke="var(--surface)" strokeWidth={1.5} />
+        <circle cx={cx} cy={cy} r={4.5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
       </g>;
     }
     const above = cy > boxHeight + 14;
@@ -217,7 +217,7 @@ function renderAnnotationCallout(text: string, containerWidth: number, chartHeig
       <text x={centerX} y={boxY + 13} textAnchor="middle" fontSize={12} fill="var(--ink)">
         {lines.map((line, index) => <tspan key={index} x={centerX} dy={index === 0 ? 0 : 13}>{line}</tspan>)}
       </text>
-      <circle cx={cx} cy={cy} r={4.5} fill="var(--accent-ink)" stroke="var(--surface)" strokeWidth={1.5} />
+      <circle cx={cx} cy={cy} r={4.5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
     </g>;
   };
 }
@@ -263,8 +263,8 @@ function renderPercentileBar(props: PercentileShapeProps, marks: ChartMark[], se
     {isMissing
       ? <line x1={plotX + 4} x2={plotX + 24} y1={centerY} y2={centerY} stroke="var(--ink-3)" strokeWidth={1.5} strokeDasharray="3 3" />
       : <>
-          <rect x={x} y={trackY} width={renderedWidth} height={trackH} rx={trackH / 2} fill="var(--accent-ink)" />
-          <circle cx={Math.max(x + 5, Math.min(valueX, plotRight - 5))} cy={centerY} r={5} fill="var(--accent-ink)" stroke="var(--surface)" strokeWidth={1.5} />
+          <rect x={x} y={trackY} width={renderedWidth} height={trackH} rx={trackH / 2} fill="var(--ink)" />
+          <circle cx={Math.max(x + 5, Math.min(valueX, plotRight - 5))} cy={centerY} r={5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
         </>}
     <text x={labelX} y={labelY} textAnchor={labelAnchor} dominantBaseline="central" fontSize={12} fontWeight={isMissing ? 400 : 700} fill={labelFill} stroke={insideBar ? "none" : "var(--surface)"} strokeWidth={insideBar ? 0 : 3} paintOrder="stroke">
       {labelText}
@@ -383,7 +383,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     const box = svg.getBoundingClientRect();
     clone.setAttribute("width", String(box.width));
     clone.setAttribute("height", String(box.height));
-    for (const [name, value] of Object.entries({ ink: "--ink", ink2: "--ink-2", accent: "--accent-ink", surface: "--surface", line: "--line", warn: "--warn", good: "--good" })) {
+    for (const value of ["--ink", "--ink-2", "--ink-3", "--surface", "--line", "--orange"]) {
       const resolved = getComputedStyle(containerRef.current!).getPropertyValue(value).trim();
       if (resolved) clone.style.setProperty(value, resolved);
     }
@@ -477,7 +477,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     </ResponsiveContainer>
     {percentile && <p className="mt-1 break-words text-meta text-ink-3">{xLabel ?? "Percentile"}</p>}
     {annotationRows.length > 0 && <ul className="mt-2 space-y-1">
-      {annotationRows.map((a, i) => <li key={i} className="flex items-start gap-2 break-words text-meta text-ink-2"><span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-md" style={{ background: "var(--accent-ink)" }} /><span><span className="font-bold text-ink">{String(data[a.index]?.label ?? "")}:</span> {a.text}</span></li>)}
+      {annotationRows.map((a, i) => <li key={i} className="flex items-start gap-2 break-words text-meta text-ink-2"><span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-md" style={{ background: "var(--ink-2)" }} /><span><span className="font-bold text-ink">{String(data[a.index]?.label ?? "")}:</span> {a.text}</span></li>)}
     </ul>}
     {missingCount > 0 && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">Missing observations stay open and are not interpolated.</p>}
     {footnote && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">{footnote}</p>}
