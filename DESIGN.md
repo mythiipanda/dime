@@ -388,6 +388,52 @@ its label and geometry and blocks repeat activation. Status uses words as
 well as color. On touch layouts, text inputs are at least 16px so iOS does
 not zoom the page on focus. Check 390px, dark mode, and keyboard.
 
+## Agent reference: depth ladder, accent scarcity, type targets
+
+Distilled from the awesome-design-md catalog analyses (Linear, Notion, OpenAI).
+Hard constraints when generating or reviewing UI.
+
+### Depth ladder
+
+Depth is carried by the surface ladder plus hairlines — never decorative
+shadows.
+
+| Level | Treatment | Use |
+|---|---|---|
+| 0 flat | No shadow, no border | Body type, page canvas |
+| 1 hairline | 1px soft line border, no shadow | Cards, table frames |
+| 2 raised | Hairline + hairline shadow | Sticky toolbars, active panels |
+| 3 overlay | Overlay shadow + border | Menus, popovers, drawers |
+| 4 focus | 2px accent outline | Focus-visible only |
+
+### Accent scarcity
+
+The accent appears ONLY on: primary actions, focus rings, active/selected
+state, link emphasis. Never as section background, card fill, decorative
+wash, or a second chromatic accent in the same surface. Semantic color
+(verdict green/red, apron state) is the only other chromatic presence and
+always carries meaning — never decoration.
+
+### Touch and type targets
+
+- Interactive controls hold >= 32px tap height on desktop, >= 44px on touch
+  viewports (the `max-md:min-h-11` pattern).
+- Display type pairs weight 600-700 with body 400 — never 700+ display over
+  bold body text.
+- Negative letter-spacing on display sizes only; body and metadata run at
+  natural tracking.
+- Numeric columns: `tabular-nums`, right-aligned, unit-bearing headers.
+
+### Iteration guide for agents
+
+1. Change one component at a time and name the token you use; a literal
+   color or ad-hoc radius in a screen file is a violation.
+2. Hierarchy through typography first, surfaces second, color last.
+3. If you add a shadow, name its depth-ladder level and why the surface
+   ladder was insufficient.
+4. Empty, loading and error states are part of the component — show them in
+   `/design-system` when changing shared pieces.
+
 ## Off-system today
 
 - `frontend/app/system.css` still carries `.font-sql` on a mono-derived stack
