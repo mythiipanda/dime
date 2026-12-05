@@ -4202,7 +4202,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Draft workspace payload with per-block provenance and coverage"
+            "description": "Draft workspace payload with per-block provenance and coverage; cap_room and fit carry the derived cap_season or an explicit unavailable/no-rows error"
           },
           "422": {
             "description": "Invalid draft class year or unavailable warehouse data"
