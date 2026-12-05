@@ -19,6 +19,6 @@ export function SavedBoards({ onOpen }: { onOpen: (id: string) => void }) {
         <span className="mt-0.5 block text-[11.5px] tabular-nums text-ink-3">{board.season} · {board.rows.length} players · {board.columns.length} metrics</span>
       </button>
       <div className="flex gap-2"><Button size="sm" variant="quiet" onClick={() => onOpen(board.id)}>Open<span className="sr-only"> {board.title}</span></Button><Button size="sm" variant="quiet" className="text-red hover:bg-red-tint" onClick={() => { if (window.confirm("Delete this board? This cannot be undone.")) deleteBoard(board.id); }}>Delete<span className="sr-only"> {board.title}</span></Button></div>
-    </div>)}</div> : <div className="mt-3 flex items-center gap-3 rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3"><p className="text-meta leading-5 text-ink-3"><span className="font-bold text-ink-2">No saved boards yet.</span> Boards you create appear here — they stay in this browser and sync as you edit.</p></div>}
+    </div>)}</div> : <div className="mt-3 flex items-center gap-3 rounded-[var(--radius-card)] bg-inset px-4 py-2.5"><p className="text-meta leading-5 text-ink-3"><span className="font-bold text-ink-2">No saved boards yet.</span> Boards you create appear here — they stay in this browser and sync as you edit.</p></div>}
   </section>;
 }
