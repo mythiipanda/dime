@@ -61,9 +61,8 @@
       "sha256": "f35dd188e05dcfcf27c04de459101e62a62ad10cf71fca0b822fd8a288186d94"
     },
     "backend/analyst/skills/visual-artifacts/SKILL.md": {
-      "bytes": 2537,
-      "sha256": "23653d17b89328d3e0b87e1c4c346a815f60f2e8edaf0da69959261b3981efab"
-
+      "bytes": 26851,
+      "sha256": "ce708d585266966f085bdd48cf85c418063b883030878703a5fbc59fd91f6348"
     },
     "backend/analyst/skills/warehouse-guide/SKILL.md": {
       "bytes": 28267,
