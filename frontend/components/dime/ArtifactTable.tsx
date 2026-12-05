@@ -191,6 +191,8 @@ export default function ArtifactTable<T extends (string | number | null | number
     if (asNumber != null) {
       const precision = precisionByColumn[i] ?? (!Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0);
       const rounded = Math.round(asNumber * 10 ** precision) / 10 ** precision;
+      const yearish = /season|year/.test(key) || /season|year/.test(label) || (Number.isInteger(asNumber) && asNumber >= 1900 && asNumber <= 2100);
+      if (yearish) return <span className="tabular-nums">{String(rounded)}</span>;
       return <span className="tabular-nums">{rounded.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision })}</span>;
     }
     return text;
