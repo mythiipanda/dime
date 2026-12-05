@@ -524,8 +524,26 @@ def _blank_string_literals(sql: str) -> str:
     return "".join(out)
 
 
+def _strip_leading_sql_comments(sql: str) -> str:
+    s = sql.lstrip()
+    while s:
+        if s.startswith("--"):
+            newline = s.find("\n")
+            if newline < 0:
+                return ""
+            s = s[newline + 1:].lstrip()
+        elif s.startswith("/*"):
+            close = s.find("*/")
+            if close < 0:
+                return s
+            s = s[close + 2:].lstrip()
+        else:
+            break
+    return s
+
+
 def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]:
-    sql = (sql or "").strip().rstrip(";").strip()
+    sql = _strip_leading_sql_comments((sql or "").strip().rstrip(";").strip())
     if not _SELECT_RE.match(sql):
         raise SqlReadonlyError("only SELECT/WITH queries are allowed")
     if ";" in sql:
