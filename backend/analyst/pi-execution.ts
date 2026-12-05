@@ -1142,6 +1142,18 @@ export function createSilenceWatchdog(onFire: () => void, thresholdMs: number) {
     };
 }
 
+export type DeadlinePressureTier = "none" | "moderate" | "urgent" | "terminal";
+export function deadlinePressureTier(fractionRemaining: number): DeadlinePressureTier {
+    if (fractionRemaining <= 0.1) return "terminal";
+    if (fractionRemaining <= 0.25) return "urgent";
+    if (fractionRemaining <= 0.5) return "moderate";
+    return "none";
+}
+export const DEADLINE_PRESSURE_DIRECTIVES: Record<Exclude<DeadlinePressureTier, "none">, string> = {
+    moderate: "Half the run budget is spent. Wrap up remaining evidence gathering and begin synthesizing toward submit_answer.",
+    urgent: "Three quarters of the run budget are spent. Stop opening new lines of inquiry — synthesize the evidence you have and prepare submit_answer now.",
+    terminal: "Under 10% of the run budget remains. Do not call further data tools. Call submit_answer NOW with the best answer the evidence already gathered supports — a partial answer with stated gaps is required over no answer."
+};
 export function retryHardCeilingMs(runTimeoutMs: number | undefined, ceilingMs: number = DEFAULT_RETRY_HARD_CEILING_MS): number {
     if (runTimeoutMs === undefined)
         return ceilingMs;
