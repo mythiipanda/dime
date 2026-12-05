@@ -180,9 +180,13 @@ def get_ratings(
     meta["ratings_provenance"] = source.kind if source else ""
     meta["ratings_source"] = source.table if source else ""
     slim = []
+    current = pkg.current_season()
+    status = "in_progress" if current and str(season) == str(current) else "final"
     for r in rows:
         d = {k: r.get(k) for k in _RATINGS_KEEP if k in r}
         d["TEAM"] = abbrev.get(r.get("TEAM_ID"), str(r.get("TEAM_NAME") or ""))
+        d["SEASON"] = str(season)
+        d["RECORD_STATUS"] = status
         slim.append(d)
     metric = str(requested_metric or "").strip().upper()
     metric = _METRIC_ALIASES.get(metric, metric)
