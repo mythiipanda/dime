@@ -366,7 +366,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
   if (!notebookId) {
     return (
-      <div className="workspace-page mx-auto px-6 py-8 max-md:px-4">
+      <div className="workspace-page mx-auto max-w-[920px] px-6 py-8 max-md:px-4">
         <header className="ds-page-header">
           <div>
             <h1 className="ds-page-title font-head">Notebooks</h1>
@@ -410,7 +410,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   );
 
   return (
-    <div className="workspace-page mx-auto px-6 py-8 max-md:px-4">
+    <div className="workspace-page mx-auto max-w-[920px] px-6 py-8 max-md:px-4">
       <header className="ds-page-header">
         <div className="min-w-0 flex-1 basis-[26rem]">
           <button type="button" className="mb-4 block text-meta font-normal text-ink-3 underline-offset-4 transition-colors hover:text-ink hover:underline" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}>Back to notebooks</button>
