@@ -111,7 +111,7 @@ function SqlEditor({ value, schema, running, onChange, onRun }: {
           else if ((event.key === "Tab" || event.key === "Enter") && suggestions[active]) { event.preventDefault(); accept(suggestions[active]); }
           else if (event.key === "Escape") setOpen(false);
         }}
-        className="min-h-28 w-full resize-y rounded-[var(--radius-control)] border border-line bg-transparent px-3 py-2 text-ui leading-6 text-ink outline-none transition-colors duration-150 focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait disabled:opacity-70"
+        className="min-h-28 w-full resize-y rounded-[var(--radius-control)] border border-line bg-inset px-3.5 py-2.5 font-mono text-[13px] leading-6 tabular-nums text-ink outline-none transition-colors duration-150 focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait disabled:opacity-70"
       />
       <p id="sql-editor-help" className="mt-1 text-meta text-ink-3"><span className="hidden [@media(pointer:fine)]:inline">Ctrl+Enter runs the cell. </span>Completion uses available warehouse tables and columns.</p>
       {suggestions.length > 0 && (
@@ -471,9 +471,9 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           const canBack = offset > 0;
           const canForward = typeof total === "number" && offset + returned < total;
           return (
-            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-4 border-t border-line py-5 first:border-t-0 first:pt-0 md:grid-cols-[4.5rem_minmax(0,1fr)]">
+            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-4 rounded-[var(--radius-card)] border border-line-soft bg-surface px-5 py-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)] md:grid-cols-[4.5rem_minmax(0,1fr)]">
               <div className="flex items-start justify-between gap-2 md:flex-col md:justify-start">
-                <span className="text-meta font-medium text-ink-3">{cellLabel(index, cell.kind)}</span>
+                <span className="inline-flex w-fit items-center rounded-full border border-line-soft bg-inset px-2.5 py-0.5 text-meta font-medium text-ink-3">{cellLabel(index, cell.kind)}</span>
                 <div className="flex gap-1 opacity-100 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0 md:flex-col md:items-start">
                 <Button variant="quiet" size="icon" aria-label="Move cell up" disabled={index === 0} onClick={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" /></Button>
                 <Button variant="quiet" size="icon" aria-label="Move cell down" disabled={index === notebook.cells.length - 1} onClick={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" /></Button>
@@ -526,7 +526,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
                 {cell.kind === "ask" && result?.answer && <div className="order-[-2] max-w-[72ch] whitespace-pre-wrap text-[13px] leading-[19px] text-ink">{result.answer}</div>}
                 {cell.kind === "sql" && result?.columns && (
-                  <div className="order-[-2] border-t border-line pt-3">
+                  <div className="order-[-2] border-t border-line-soft pt-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-meta text-ink-2">
                       <span>
                         {returned === 0 ? "0 rows returned" : `Showing rows ${offset + 1} to ${offset + returned}${typeof total === "number" ? ` of ${total}` : ""}`}
@@ -540,7 +540,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                     {returned > 0 ? <ArtifactTable columns={result.columns.map(name => ({ key: name, label: name, numeric: result.rows?.some(row => typeof row[result.columns!.indexOf(name)] === "number") || undefined }))} rows={(result.rows ?? []).map(row => row.map(value => value === null ? null : typeof value === "boolean" ? String(value) : value)) as (string | number | null)[][]} title="SQL result" /> : <p className="px-3 py-4 text-ui text-ink-2">The query ran successfully and returned no rows.</p>}
                   </div>
                 )}
-                {chart && <div className="order-[-1] border-t border-line pt-4"><ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" /></div>}
+                {chart && <div className="order-[-1] border-t border-line-soft pt-4"><ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" /></div>}
               </div>
             </section>
           );
