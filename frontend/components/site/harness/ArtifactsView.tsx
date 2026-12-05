@@ -493,7 +493,7 @@ export function StreamArtifacts({ artifacts, shareContext, excludeKinds, include
   );
   if (visible.length === 0) return null;
   return (
-    <div className="mt-5 flex flex-col gap-4">
+    <div className="mt-4 flex flex-col gap-3">
       {visible.map(({ artifact, index }) => {
         const card = artifact.kind === "report_link"
           ? <ReportLinkCard artifact={artifact} />
@@ -642,7 +642,7 @@ function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }:
       {expandable && expanded ? (
         <div className="rail-item-body" data-artifact-anchor={entry.anchorId}>
           <ArtifactBody artifact={artifact} />
-          <div className="px-3 pb-3">
+          <div className="px-2 pb-2">
             <ProvenancePanel provenance={artifact.provenance ?? undeclaredProvenance()} />
           </div>
         </div>
@@ -665,7 +665,6 @@ export function ArtifactRail({ entries, mode, liveWorking, onClose, onNavigate }
       <div className="rail-head">
         <span className="rail-title">Artifacts</span>
         <span className="flex items-center gap-1">
-          <span className="rail-count">{entries.length > 0 ? entries.length : ""}</span>
           <button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={onClose}>
             <X size={14} aria-hidden="true" />
           </button>

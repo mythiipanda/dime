@@ -220,7 +220,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         ))}
       </tbody>
     </table></div>
-    <div className=" px-4 py-2 text-meta text-ink-3">
+    <div className=" px-3 py-2 text-meta text-ink-3">
       {footnote && <p className="break-words leading-relaxed">{footnote}</p>}
       <p>{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
     </div>
