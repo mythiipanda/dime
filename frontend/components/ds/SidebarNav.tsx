@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { PanelLeftClose, PanelLeftOpen, Pencil, Search } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
 
@@ -13,13 +13,20 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string) => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    if (window.localStorage.getItem("dime-sidebar-collapsed") === "1") setCollapsed(true);
+  }, []);
+  function toggleCollapsed(next: boolean) {
+    setCollapsed(next);
+    window.localStorage.setItem("dime-sidebar-collapsed", next ? "1" : "0");
+  }
   const [search, setSearch] = useState("");
   return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
     <div className="flex h-11 items-center justify-between px-2">
       <div className="flex items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
-      <button className="icon-button sidebar-copy" aria-label="Collapse sidebar" onClick={() => setCollapsed(true)}><PanelLeftClose width={16} height={16} /></button>
+      <button className="icon-button sidebar-copy" aria-label="Collapse sidebar" onClick={() => toggleCollapsed(true)}><PanelLeftClose width={16} height={16} /></button>
     </div>
-    {collapsed && <button className="icon-button mx-auto mb-2" aria-label="Expand sidebar" onClick={() => setCollapsed(false)}><PanelLeftOpen width={16} height={16} /></button>}
+    {collapsed && <button className="icon-button mx-auto mb-2" aria-label="Expand sidebar" onClick={() => toggleCollapsed(false)}><PanelLeftOpen width={16} height={16} /></button>}
     <button className="sidebar-row mt-2 mb-3" onClick={onNewChat} title="New chat"><Pencil width={17} height={17} /><span className="sidebar-copy">New chat</span></button>
     <nav className="flex flex-col gap-0.5" aria-label="Main navigation">
       {items.map((item, index) => <Fragment key={item.id}>
