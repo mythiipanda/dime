@@ -1618,6 +1618,29 @@ function wrapBridgeTools(
     }));
 }
 
+export function submissionCitedRefs(submission: AnswerSubmission | undefined): Set<string> {
+    const refs = new Set<string>();
+    if (!submission)
+        return refs;
+    const walk = (value: unknown) => {
+        if (Array.isArray(value)) {
+            for (const item of value)
+                walk(item);
+            return;
+        }
+        if (value !== null && typeof value === "object") {
+            for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+                if (key === "ref" && typeof item === "string" && item)
+                    refs.add(item);
+                else
+                    walk(item);
+            }
+        }
+    };
+    walk(submission);
+    return refs;
+}
+
 export function createPiExecution(deps: AnalystDeps = {}) {
     const resolveRuntime = deps.resolveRuntime ?? resolvedRuntime;
     const connectTools = deps.connectTools ?? acquirePythonTools;
@@ -2060,7 +2083,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 emit({ type: "failure", kind: "loop_stop", message: reason });
                                 controller.abort();
                             }, start.q, compositionGate),
-                            countToolCall(priorSourceTool(start.sources ?? []), tracker),
+                            countToolCall(priorSourceTool(() => [...(start.sources ?? []), ...connected.results.values()]), tracker),
                             verifyTool,
                             countToolCall(submitTool, tracker),
                             countToolCall(createRunStatusTool(tracker), tracker),
@@ -2094,6 +2117,18 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 }
                             ), tracker), emit)] : []),
                         ],
+                        compaction: {
+                            resolveRef: (message) => {
+                                const toolCallId = String((message as { toolCallId?: unknown }).toolCallId ?? "");
+                                if (!toolCallId)
+                                    return undefined;
+                                for (const record of connected.results.values())
+                                    if (record.callId === toolCallId)
+                                        return record.ref;
+                                return undefined;
+                            },
+                            citedRefs: () => submissionCitedRefs(acceptedSubmission ?? lastRejectedSubmission),
+                        },
                         onSkillLoad: (skillName) => {
                             tracker.toolCalls += 1;
                             emit({ type: "tool_call", name: "load_skill", args: { name: skillName } });

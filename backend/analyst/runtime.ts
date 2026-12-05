@@ -11,7 +11,7 @@ import {
     SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream, isRetryableAssistantError, type AssistantMessage, type AssistantMessageEvent, type Message } from "@earendil-works/pi-ai";
-import { compactAgedToolResults } from "./context-compaction.js";
+import { compactAgedToolResults, type CompactionOptions } from "./context-compaction.js";
 import { loadSkillTool } from "./pi-context.js";
 
 type SessionOptions = Pick<Parameters<typeof createAgentSession>[0] & {}, "cwd" | "agentDir" | "model" | "modelRuntime" | "customTools">;
@@ -282,6 +282,7 @@ export async function createAnalystSession({
     tools,
     settings = {},
     onSkillLoad,
+    compaction,
 }: {
     cwd: string;
     agentDir: string;
@@ -290,6 +291,7 @@ export async function createAnalystSession({
     tools: NonNullable<SessionOptions["customTools"]>;
     settings?: Parameters<typeof SettingsManager.inMemory>[0];
     onSkillLoad?: (name: string) => void;
+    compaction?: Pick<CompactionOptions, "resolveRef" | "citedRefs">;
 }) {
     if (!cwd || !agentDir || !isAbsolute(cwd) || !isAbsolute(agentDir)) {
         throw new TypeError("Explicit absolute private cwd and agentDir are required");
@@ -360,7 +362,7 @@ export async function createAnalystSession({
         const priorTransform = agentForCompaction.transformContext;
         agentForCompaction.transformContext = async (messages, signal) => {
             const transformed = priorTransform ? await priorTransform(messages, signal) : messages;
-            return compactAgedToolResults(transformed);
+            return compactAgedToolResults(transformed, compaction ?? {});
         };
         const compat = (model as { compat?: Record<string, unknown> }).compat;
         if (compat?.["requiresReasoningContentOnAssistantMessages"]) {
