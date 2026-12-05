@@ -377,9 +377,8 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
               {chat.live && <LiveTurn live={chat.live} thread={thread} hoistLarge={hoistLarge} />}
               {chat.pending && <div className="opacity-55" aria-label="Queued message sends when the current answer finishes"><UserTurn text={chat.pending} /></div>}
             </div>
-            {!chat.following && <button type="button" className="jump-latest" onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button>}
           </div>
-          <div className="composer-dock">{composer}</div>
+          <div className="composer-dock">{!chat.following && <button type="button" className="jump-latest" onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button>}{composer}</div>
         </div>
         {stripVisible && (
           <button type="button" className="rail-strip" aria-label={`Show artifacts panel (${entries.length})`} onClick={openRail}>

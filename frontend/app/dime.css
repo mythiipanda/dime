@@ -217,7 +217,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .artifact-shell-flat th { font-size: var(--type-meta); font-weight: 500; color: var(--ink-3); }
 .artifact-shell-flat td { border-bottom: 1px solid var(--line-soft); }
 
-.jump-latest { position: absolute; bottom: 18px; left: 50%; z-index: 5; display: inline-flex; min-height: 32px; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: var(--type-meta); font-weight: 600; transform: translateX(-50%); transition: background-color 150ms var(--ease-out-strong), color 150ms var(--ease-out-strong); }
+.jump-latest { display: flex; width: fit-content; min-height: 30px; align-items: center; align-self: center; gap: 6px; margin: 0 auto 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: var(--type-meta); font-weight: 600; transition: background-color 150ms var(--ease-out-strong), color 150ms var(--ease-out-strong); }
 .jump-latest:hover { background: var(--hover); color: var(--ink); }
 .answer-markdown { --sidebar: var(--canvas); min-width: 0; color: var(--ink); font-size: var(--type-body); line-height: 21px; overflow-wrap: anywhere;  max-width: 100%; }
 .answer-markdown > :first-child, .answer-markdown > div > :first-child { margin-top: 0; }
