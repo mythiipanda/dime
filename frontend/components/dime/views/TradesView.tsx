@@ -946,8 +946,8 @@ export default function TradesView({
     const roster = assets[abbr];
     return (
       <div
-        className={`min-h-[52px] rounded-xl border border-dashed px-2 py-1.5 transition-colors ${
-          dragOver === side ? "border-accent bg-field" : "border-line"
+        className={`min-h-[52px] rounded-xl border px-2 py-1.5 transition-colors ${
+          dragOver === side ? "border-accent bg-field" : "border-line-soft bg-inset"
         }`}
         onDragOver={(event) => {
           event.preventDefault();
