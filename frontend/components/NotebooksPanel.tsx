@@ -473,7 +473,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           return (
             <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-4 rounded-[var(--radius-card)] border border-line-soft bg-surface px-5 py-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)] md:grid-cols-[4.5rem_minmax(0,1fr)]">
               <div className="flex items-start justify-between gap-2 md:flex-col md:justify-start">
-                <span className="inline-flex w-fit items-center rounded-full border border-line-soft bg-inset px-2.5 py-0.5 text-meta font-medium text-ink-3">{cellLabel(index, cell.kind)}</span>
+                <span className="inline-flex w-fit items-center px-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">{cellLabel(index, cell.kind)}</span>
                 <div className="flex gap-1 opacity-100 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0 md:flex-col md:items-start">
                 <Button variant="quiet" size="icon" aria-label="Move cell up" disabled={index === 0} onClick={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" /></Button>
                 <Button variant="quiet" size="icon" aria-label="Move cell down" disabled={index === notebook.cells.length - 1} onClick={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" /></Button>
