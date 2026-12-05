@@ -62,74 +62,17 @@ function EditedTurn({ text, children }: { text: string; children: ReactNode }) {
   </details>;
 }
 
-function sourceSummary(source: import("../../lib/evidence").PiSource) {
-  const data = source.data && typeof source.data === "object" && !Array.isArray(source.data) ? source.data as Record<string, unknown> : {};
-  const meta = data.meta && typeof data.meta === "object" ? data.meta as Record<string, unknown> : {};
-  const provenance = data.provenance && typeof data.provenance === "object" ? data.provenance as Record<string, unknown> : {};
-  const pick = (...values: unknown[]) => values.find((value): value is string => typeof value === "string" && !!value.trim()) || "";
-  return {
-    table: pick(meta.table, source.label, source.tool) || "Not recorded",
-    season: pick(meta.season, provenance.season, data.season) || "Not recorded",
-    origin: pick(meta.source, provenance.origin, source.tool) || "Dime evidence",
-    query: pick(data.sql, meta.sql, meta.query, provenance.sql),
-    args: Object.entries(source.args ?? {}).map(([key, value]) => `${key} ${typeof value === "object" ? JSON.stringify(value) : String(value)}`).join(" · "),
-    count: source.rows.length,
-  };
-}
-
-function collapseSources(sources: import("../../lib/evidence").PiSource[]): { source: import("../../lib/evidence").PiSource; repeat: number }[] {
-  const groups: { key: string; source: import("../../lib/evidence").PiSource; repeat: number }[] = [];
-  for (const source of sources) {
-    const sql = source.data && typeof source.data === "object" && !Array.isArray(source.data) ? String((source.data as Record<string, unknown>).sql ?? "") : "";
-    const key = `${source.tool}|${JSON.stringify(source.args ?? {})}|${sql}`;
-    const existing = groups.find(group => group.key === key);
-    if (existing) existing.repeat += 1;
-    else groups.push({ key, source, repeat: 1 });
-  }
-  return groups;
-}
-
-function SourcesDrawer({ sources }: { sources: import("../../lib/evidence").PiSource[] }) {
-  if (!sources.length) return null;
-  const collapsed = collapseSources(sources);
-  return (
-    <details className="answer-sources mt-3 rounded-lg border border-line bg-inset text-meta" aria-label="Sources and provenance">
-      <summary className="cursor-pointer select-none px-3 py-2 font-bold text-ink-2 outline-accent focus-visible:outline-2">
-        {collapsed.length} {collapsed.length === 1 ? "source" : "sources"}
-      </summary>
-      <ol className="border-t border-line px-3 py-2">
-        {collapsed.map(({ source, repeat }) => {
-          const summary = sourceSummary(source);
-          return <li key={source.ref} className="border-b border-line py-2 last:border-b-0">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="font-bold text-ink">{source.label}</span>
-              {repeat > 1 ? <span className="rounded bg-surface px-1.5 py-px text-meta font-bold tabular-nums text-ink-3" title={`This exact call was repeated ${repeat} times during the run`}>×{repeat}</span> : null}
-              <span className="text-ink-3">{summary.table} · {summary.season} · {summary.count || "No"} rows · {summary.origin}</span>
-            </div>
-            {summary.query
-              ? <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap rounded-md bg-surface p-2 leading-relaxed text-ink-2">{summary.query}</pre>
-              : summary.args
-                ? <p className="mt-1 text-ink-3">{summary.args}</p>
-                : null}
-          </li>;
-        })}
-      </ol>
-    </details>
-  );
-}
-
 export function PiAnswer({ text, carry, prefix, animating = false }: { text: string; carry: VerificationCarry | null; prefix: string; animating?: boolean }) {
   const sources = new Map((carry?.sources ?? []).map(source => [source.ref, source]));
   if (!text && !carry?.submission?.blocks.length) return null;
-  const drawer = <SourcesDrawer sources={carry?.sources ?? []} />;
-  if (!carry?.submission?.blocks.length) return <><AnswerMarkdown animating={animating} className="answer-verdict">{text}</AnswerMarkdown>{drawer}</>;
+  if (!carry?.submission?.blocks.length) return <AnswerMarkdown animating={animating} className="answer-verdict">{text}</AnswerMarkdown>;
   return <>{carry.submission.blocks.map((block, index) => <div key={index} className="my-3">
     <AnswerMarkdown animating={animating} className={index === 0 ? "answer-verdict" : undefined}>{block.text}</AnswerMarkdown>
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
       return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
     })}
-  </div>)}{drawer}</>;
+  </div>)}</>;
 }
 
 function FailureNotice({ failure, partial, onRetry }: { failure: { kind: string; message: string }; partial?: boolean; onRetry?: () => void }) {
