@@ -140,7 +140,6 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           <a href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer" className="prompt-setup-action">Setup instructions</a>
         </div>
       ) : null}
-      <p className="composer-disclaimer">Dime can make mistakes. Check important info.</p>
       <form className="composer-shell" onSubmit={submit} aria-label="Ask Dime">
         <textarea
           ref={inputRef}
@@ -299,6 +298,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           </div>
         </div>
       </form>
+      <p className="composer-disclaimer">Dime can make mistakes. Check important info.</p>
     </div>
   );
 }
