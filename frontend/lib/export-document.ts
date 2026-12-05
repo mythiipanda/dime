@@ -14,9 +14,6 @@ export interface ExportDocument {
   blocks: ExportBlock[];
 }
 
-export type ReportBlock = ExportBlock;
-export type BoardReport = ExportDocument;
-
 export const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 export const num = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "-";
 
