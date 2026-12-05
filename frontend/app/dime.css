@@ -105,7 +105,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .composer-chip-remove { display: inline-flex; width: 20px; height: 20px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 6px; color: var(--ink-3); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong); }
 .composer-chip-remove:hover { background: var(--hover); color: var(--ink); }
 .composer-chip-preview { max-height: 16rem; overflow: auto; margin: 0; padding: 8px 12px; white-space: pre-wrap; color: var(--ink-2); font-family: ui-monospace, monospace; font-size: var(--type-meta); line-height: 1.5; }
-.conversation { flex: 1; min-height: 0; overflow-y: auto; width: min(760px, calc(100% - 64px)); margin: 0 auto; padding: 24px 4px 16px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.conversation { flex: 1; min-height: 0; overflow-y: auto; width: min(760px, calc(100% - 64px)); margin: 0 auto; padding: 24px 4px 16px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; mask-image: linear-gradient(to bottom, transparent 0, black 22px, black calc(100% - 10px), transparent 100%); }
 .user-turn-context { display: block; margin: 0 0 4px; color: var(--ink-3); font-size: var(--type-meta); line-height: 1.4; white-space: normal;  overflow-wrap: anywhere; }
 .user-turn-context::before { content: "from view · "; font-weight: 700; color: var(--ink-2); }
 .user-turn-context-data::before { content: "attached · "; }
