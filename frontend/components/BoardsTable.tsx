@@ -64,7 +64,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   return <div className="flex flex-col gap-6 lg:flex-row lg:gap-0">
   <div className="min-w-0 flex-1 overflow-x-auto border-t border-line-soft">
     <table className="w-full border-collapse text-left text-[12.5px]" aria-label={board.title} aria-busy={loading}>
-      <thead><tr><th scope="col" className="min-w-52 border-b border-line px-2 pb-[5px] pt-2 text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3 sm:px-3">Player</th>
+      <thead><tr><th scope="col" className="sticky left-0 z-20 min-w-52 border-b border-r border-line bg-page px-2 pb-[5px] pt-2 text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3 sm:px-3">Player</th>
         {board.columns.map(({ metric_id, presentation }, index) => {
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
@@ -81,7 +81,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         })}
       </tr></thead>
       <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`transition-colors duration-150 hover:bg-hover/60${selected === row.player_id ? " bg-hover" : ""}`}>
-        <th scope="row" className="border-b border-line-soft px-2 py-[5px] font-normal sm:px-3"><div className="flex items-center gap-3"><span className="w-5 text-meta tabular-nums text-ink-3">{index + 1}</span><div className="min-w-24 flex-1"><button type="button" className="block w-full text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><p className="text-[13px] font-medium leading-5 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</p><p className="mt-0.5 text-[11px] text-ink-3">{row.team || "Team not recorded"}</p></button></div>
+        <th scope="row" className="sticky left-0 z-10 border-b border-r border-line-soft bg-page px-2 py-[5px] font-normal sm:px-3"><div className="flex items-center gap-3"><span className="w-5 text-meta tabular-nums text-ink-3">{index + 1}</span><div className="min-w-24 flex-1"><button type="button" className="block w-full text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><p className="text-[13px] font-medium leading-5 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</p><p className="mt-0.5 text-[11px] text-ink-3">{row.team || "Team not recorded"}</p></button></div>
           {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Manage ${row.name}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
             <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUp size={13} />Move up</Button>
             <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDown size={13} />Move down</Button>

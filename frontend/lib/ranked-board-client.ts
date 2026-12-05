@@ -37,8 +37,10 @@ export async function mintRankedBoard(title: string, payload: RankedBoardPayload
   }
 }
 
-export async function syncRankedBoard(objectId: string, payload: RankedBoardPayload): Promise<boolean> {
-  return updateObject(objectId, { payload });
+export async function syncRankedBoard(objectId: string, payload: RankedBoardPayload, title?: string): Promise<boolean> {
+  const patch: { payload: RankedBoardPayload; title?: string } = { payload };
+  if (title && title.trim()) patch.title = title.trim();
+  return updateObject(objectId, patch);
 }
 
 export async function loadRankedBoard(objectId: string): Promise<{ title: string; payload: RankedBoardPayload } | null> {
