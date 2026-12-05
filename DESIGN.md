@@ -300,6 +300,32 @@ contract, no guessing.
   margins, qualifiers preserved, no hype. A verdict states the arithmetic
   ("$209,989,325 exceeds the first apron by $974,325"), never just the verdict.
 
+## Product-wide quality gates
+
+These gates apply to every surface — product UI, landing pages, agent-authored
+prose, notebooks, artifact copy, docs — not only to the screen that prompted
+them. A standard noted once is a standard everywhere, permanently.
+
+- **Writing is designed, not generated.** Interface copy and agent prose pass
+  a writing review before merge: every sentence pulls weight, the density is
+  neither too much nor too little, the register is human and confident rather
+  than corporate. No filler orientation copy inside the product; the interface
+  explains itself through structure.
+- **Slop indicators are reject-on-sight.** Hype adjectives (revolutionary,
+  game-changer, cutting-edge, seamless, powerful), marketing exclamation,
+  decorative cards with no function, unimplemented controls, fictional data
+  outside labeled fixtures, stock imagery, AI-artifact visual styles, and
+  walls of explanatory text where the design should carry the meaning. Any of
+  these in a diff blocks the PR regardless of where they appear.
+- **Minimal like the reference products.** The bar is the calm density of the
+  best agent interfaces: generous whitespace, hairline borders, muted
+  metadata, content as the interface. When in doubt, delete words and add
+  whitespace. Cobalt blue is the brand accent and stays present; restraint
+  never means neutralizing identity.
+- **Micro-interactions carry the feel.** Press, hover, focus and popover
+  behavior follow the emil-design-eng checklist on every control, product-wide,
+  not only on surfaces currently being redesigned.
+
 ## Contrast
 
 Emphasis pairings pass WCAG AAA in both themes: accent fills pair with their
