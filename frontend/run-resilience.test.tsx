@@ -82,7 +82,8 @@ test("reload shows the server-run banner and manual refresh rehydrates the compl
   try {
     await act(async () => root.render(<ChatView thread={thread} replay={null} onRunDone={() => {}} />));
     await flush();
-    assert.ok(host.textContent?.includes("This run is still executing on the server — the answer will appear here when complete."), "server-run banner renders after reload");
+    assert.ok(host.textContent?.includes("This run is still executing on the server — the answer will appear here when complete"), "server-run banner renders after reload");
+    assert.ok(!host.textContent?.includes("when complete."), "banner matches the specified copy exactly");
     assert.equal(host.querySelectorAll(".user-turn").length, 1, "pending question remains visible");
     runs = [{
       id: "run-complete",
