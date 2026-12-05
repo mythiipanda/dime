@@ -66,7 +66,7 @@ test("encodeEvent does not crash on odd payload shapes", () => {
     ));
 });
 
-const knownKinds = ["table", "compare", "chart", "shot_chart", "scatter", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
+const knownKinds = ["table", "compare", "chart", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
 
 test("validateAnswerArtifact throws Error-typed failures only, never crashes with TypeError on malformed input", () => {
     fc.assert(fc.property(

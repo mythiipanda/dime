@@ -71,6 +71,11 @@
     "min_points": "Minimum points filter.",
     "min_rebounds": "Minimum rebounds filter.",
     "min_assists": "Minimum assists filter.",
+    "min_steals": "Minimum steals filter.",
+    "min_blocks": "Minimum blocks filter.",
+    "min_threes": "Minimum made three-pointers filter.",
+    "min_plus_minus": "Minimum plus-minus filter; may be negative.",
+    "max_events": "Completeness guard; matching sets above this size error instead of truncating. Default: {d}.",
     "min_pra": "Minimum points+rebounds+assists combined filter.",
     "max_points": "Maximum points filter.",
     "max_rebounds": "Maximum rebounds filter.",
@@ -583,6 +588,18 @@
       "schema_description": "Longest or currently-active streaks, ranked league-wide.",
       "params": {
         "mode": "'longest' all-time or 'active' currently running. Default: {d}."
+      }
+    },
+    {
+      "name": "get_rarity_events",
+      "namespace": "league",
+      "schema_description": "Exact enumeration of every player-game or player-season crossing a combination of stat thresholds inside a declared era.",
+      "guidelines": [
+        "Use for rarity, record, every-instance, since-year, threshold-combination, or season-average enumeration asks. Never answer those from a capped leaderboard or silently truncate; this tool either returns every matching row or errors above max_events. Do not use for exact-age or youngest-player claims because birthdates are absent from this warehouse."
+      ],
+      "params": {
+        "mode": "'game' for player-game events or 'season' for per-game season averages. Default: {d}.",
+        "season_type": "'regular-season', 'playoffs', or 'all'. Default: {d}."
       }
     },
     {

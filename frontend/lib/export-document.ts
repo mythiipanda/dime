@@ -65,6 +65,11 @@ export function artifactBlocks(artifact: DimeArtifact): ExportBlock[] {
     if (artifact.footnote) lines.push(artifact.footnote);
     return [{ heading: artifact.title, lines }];
   }
+  if (artifact.kind === "timeline") {
+    const lines = artifact.events.map(event => `${event.date}: ${event.label}${event.valueLabel ? `, ${event.valueLabel}` : event.value !== undefined ? `, ${num(event.value)}` : ""}${event.detail ? `, ${event.detail}` : ""}`);
+    if (artifact.footnote) lines.push(artifact.footnote);
+    return [{ heading: artifact.title, lines }];
+  }
   return cardBlocks(artifact as DimeArtifact & { playerName?: string; teamName?: string; metrics?: { label: string; value: number | null; unit?: string }[]; sections?: CardSection[] });
 }
 

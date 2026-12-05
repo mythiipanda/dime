@@ -195,3 +195,34 @@ test("prop: scatter missing labels or non-finite coords always throw", () => {
         assert.throws(() => validateAnswerArtifact(artifact, 0), /Invalid scatter artifact/);
     }
 });
+
+function validTimeline(rand) {
+    const count = 1 + Math.floor(rand() * 8);
+    const events = Array.from({ length: count }, (_, i) => {
+        const time = Date.UTC(2020, Math.floor(rand() * 12), 1 + Math.floor(rand() * 28));
+        return {
+            date: new Date(time).toISOString().slice(0, 10),
+            label: "p" + i,
+            value: Math.round(rand() * 1000) / 10,
+        };
+    });
+    return { kind: "timeline", title: "T", events };
+}
+
+test("prop: well-formed timeline artifacts sort chronologically and never throw", () => {
+    for (let seed = 141; seed <= 180; seed++) {
+        const artifact = validTimeline(rng(seed));
+        const out = validateAnswerArtifact(artifact, 0);
+        assert.equal(out.kind, "timeline");
+        const dates = out.events.map((event) => event.date);
+        assert.deepEqual(dates, [...dates].sort());
+    }
+});
+
+test("prop: timeline events without metric annotation always throw", () => {
+    for (let seed = 181; seed <= 200; seed++) {
+        const artifact = validTimeline(rng(seed));
+        for (const event of artifact.events) delete event.value;
+        assert.throws(() => validateAnswerArtifact(artifact, 0), /metric annotation/);
+    }
+});

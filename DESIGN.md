@@ -293,7 +293,7 @@ contract, no guessing.
   dialog, field or motion system.
 - The generative-answer surface uses the allowlisted artifact catalog —
   `player_card`, `team_card`, `table`, `chart`, `shot_chart`, `scatter`,
-  `memo`, `trade_verdict`, `cap_summary` — never generated JSX or a second
+  `timeline`, `memo`, `trade_verdict`, `cap_summary` — never generated JSX or a second
   chat runtime. Artifact rendering follows this document's type, radius,
   color, density, and evidence rules exactly like hand-built UI.
 - Agent-authored prose follows the same voice rules: exact figures with exact

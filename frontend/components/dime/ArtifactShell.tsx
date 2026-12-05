@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ChartColumnBig, Target, Table2, ArrowLeftRight, ChartScatter, User, Users, FileText, Scale, Wallet, type LucideIcon } from "lucide-react";
+import { Check, Copy, ChartColumnBig, Target, Table2, ArrowLeftRight, ChartScatter, User, Users, FileText, Scale, Wallet, History, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { Surface } from "@/components/ds/Panel";
 import { freshDateLabel } from "@/lib/freshness";
@@ -98,6 +98,7 @@ const SOURCE_LABELS: Record<string, string> = {
   get_rest_advantage: "Rest advantage",
   get_rapm_prior: "RAPM prior",
   search_game_logs: "Game log search",
+  get_rarity_events: "Rarity events",
   get_dataset: "Data engine",
   get_dataset_freshness: "Data freshness",
   get_career_arc: "Career arc",
@@ -123,6 +124,7 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   table: Table2,
   compare: ArrowLeftRight,
   scatter: ChartScatter,
+  timeline: History,
   player_card: User,
   team_card: Users,
   memo: FileText,

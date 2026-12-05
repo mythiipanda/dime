@@ -58,6 +58,15 @@ const scatterPointSchema = Type.Object({
     labelFew: Type.Optional(Type.Boolean())
 }, { additionalProperties: false });
 
+const timelineEventSchema = Type.Object({
+    date: Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+    label: label,
+    value: Type.Optional(numberValue),
+    valueLabel: Type.Optional(label),
+    detail: Type.Optional(label),
+    highlight: Type.Optional(Type.Boolean())
+}, { additionalProperties: false });
+
 const chartMarkSchema = Type.Object({
     value: numberValue,
     label: label
@@ -124,6 +133,15 @@ const artifactSchemas = {
         xMid: Type.Optional(numberValue),
         yMid: Type.Optional(numberValue),
         points: Type.Array(scatterPointSchema, { minItems: 1 }),
+        footnote: optionalLabel,
+        sources: optionalSources
+    }, { additionalProperties: false }),
+    timeline: Type.Object({
+        kind: Type.Literal("timeline"),
+        title: label,
+        xLabel: optionalLabel,
+        yLabel: optionalLabel,
+        events: Type.Array(timelineEventSchema, { minItems: 1 }),
         footnote: optionalLabel,
         sources: optionalSources
     }, { additionalProperties: false })
@@ -223,6 +241,25 @@ function validateChartValues(artifact: Record<string, unknown>, index: number) {
         throw new Error(`Invalid chart artifact at artifacts[${index}]: percentile reference marks must stay within 0 to 100.${retryHint("chart")}`);
 }
 
+function normalizeTimeline(artifact: Record<string, unknown>, index: number): Record<string, unknown> {
+    if (artifact.kind !== "timeline" || !Array.isArray(artifact.events))
+        return artifact;
+    const events = artifact.events.map((raw, eventIndex) => {
+        const event = objectValue(raw);
+        if (!event)
+            throw new Error(`Invalid timeline artifact at artifacts[${index}].events[${eventIndex}]: each event must be an object.${retryHint("timeline")}`);
+        const date = String(event.date ?? "");
+        const parsed = new Date(`${date}T00:00:00Z`);
+        if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date)
+            throw new Error(`Invalid timeline artifact at artifacts[${index}].events[${eventIndex}]: date must be a real ISO calendar date.${retryHint("timeline")}`);
+        if (event.value === undefined && event.valueLabel === undefined)
+            throw new Error(`Invalid timeline artifact at artifacts[${index}].events[${eventIndex}]: carry value or valueLabel as the metric annotation.${retryHint("timeline")}`);
+        return event;
+    });
+    events.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    return { ...artifact, events };
+}
+
 function normalizeShotChart(artifact: Record<string, unknown>): Record<string, unknown> {
     if (artifact.kind !== "shot_chart" || !Array.isArray(artifact.zones) || artifact.zones.length === 0)
         return artifact;
@@ -253,5 +290,7 @@ export function validateAnswerArtifact(artifact: Record<string, unknown>, index:
         validateTableRows(artifact, index);
     if (kind === "chart")
         validateChartValues(artifact, index);
+    if (kind === "timeline")
+        return normalizeTimeline(artifact, index);
     return kind === "shot_chart" ? normalizeShotChart(artifact) : artifact;
 }

@@ -323,14 +323,15 @@ const ASK_FORMAT_DIRECTIVE_RE = /\bone[- ]line\b|\bbottom[ -]line\b|\bsingle\s+s
 const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|applying|use|using|exclude|excluding|include|including|count|counting|weight|weighting|prorate|prorating|blend|blending|cap|capping|limit|limiting|restrict|restricting|filter|filtering|normalize|normalizing|scale|scaling|regress|shrink|smooth|project|projecting|stipulate|stipulating)\b/i;
 const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
 const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;
-const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?|scatters?|shot_?charts?|memos?|cards?|visualizations?|visualisations?|deliverables?|dashboards?|payloads?|artifacts?|artefacts?|specs?)\b/gi;
-const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
+const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?|scatters?|timelines?|shot_?charts?|memos?|cards?|visualizations?|visualisations?|deliverables?|dashboards?|payloads?|artifacts?|artefacts?|specs?)\b/gi;
+const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", timeline: "timeline", timelines: "timeline", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
 
 const ARTIFACT_KIND_SKELETONS: Record<string, string> = {
     table: '{"kind":"table","title":"<takeaway>","columns":[{"key":"player","label":"Player"},{"key":"value","label":"Net","numeric":true}],"rows":[{"player":"First Last","value":4.8}]}',
     compare: '{"kind":"compare","title":"<takeaway>","aName":"<A full name>","bName":"<B full name>","rows":[{"label":"Net rating","a":12.1,"b":8.4}]}',
     chart: '{"kind":"chart","title":"<takeaway>","variant":"bar","series":[{"name":"<metric>","values":[32.7,31.2]}],"xLabels":["<first>","<second>"]}',
     scatter: '{"kind":"scatter","title":"<takeaway>","xLabel":"<x metric>","yLabel":"<y metric>","points":[{"label":"First Last","x":30.1,"y":61.2}]}',
+    timeline: '{"kind":"timeline","title":"<takeaway>","events":[{"date":"2022-11-13","label":"First Last","value":59,"valueLabel":"59 pts · 7 blk"}]}',
     shot_chart: '{"kind":"shot_chart","title":"<takeaway>","zones":[{"x":0,"y":0,"att":120,"pct":64.2}]}',
     memo: '{"kind":"memo","title":"<takeaway>","sections":[{"heading":"<section>","body":"<text with the figures>"}]}',
     card: '{"kind":"player_card","title":"<takeaway>","sources":[{"ref":"<evidence ref>","rows":[0]}]}'

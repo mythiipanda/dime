@@ -48,6 +48,14 @@ export const worstcaseFixtures: DimeArtifact[] = [
   { kind: "scatter", title: "Worst-case single-point scatter", xLabel: "Usage rate", yLabel: "True shooting", points: [
     { label: "Luka Dončić", x: 35.4, y: 60.1, highlight: true },
   ], footnote: "One-game sample. Degenerate axes are the probe." },
+  { kind: "timeline", title: "Worst-case dense rarity timeline (24 events)", xLabel: "Game date", yLabel: "Points", events: Array.from({ length: 24 }, (_, i) => ({
+    date: `202${1 + Math.floor(i / 6)}-${String(1 + (i % 6) * 2).padStart(2, "0")}-${String(3 + (i % 4) * 5).padStart(2, "0")}`,
+    label: i % 5 === 0 ? "Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo" : `Fixture Player ${i + 1}`,
+    value: 40 + (i * 7) % 22,
+    valueLabel: `${40 + (i * 7) % 22} pts · ${5 + (i % 4)} blk`,
+    detail: "Fixture Team vs Fixture Opponent",
+    highlight: i === 11,
+  })), footnote: "Fictional density probe. Complete enumeration stays available in event data when labels are withheld." },
   { kind: "chart", title: "Worst-case scoring trend", unit: "points/game", xLabels: ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar"], series: [
     { name: "Nikola Jokić", values: [0, null, 48.2, 0, 100, 3.1], tone: "accent" },
   ], footnote: "Extreme values probe: zero is real zero, and missing stays missing." },

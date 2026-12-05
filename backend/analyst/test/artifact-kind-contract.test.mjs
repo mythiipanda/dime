@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { artifactRejectionReason, createSubmitAnswerTool } from "../dist/submit-tool.js";
 import { validateAnswerArtifact } from "../dist/artifact-schemas.js";
 
-const DOCUMENTED_KINDS = ["table", "compare", "chart", "shot_chart", "scatter", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
+const DOCUMENTED_KINDS = ["table", "compare", "chart", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
 
 function describedKinds() {
     const tool = createSubmitAnswerTool(() => [], () => {});
@@ -25,6 +25,7 @@ test("contract: every documented kind passes the rejection guard with a well-for
         chart: { kind: "chart", title: "t", series: [{ name: "s", values: [1, 2] }] },
         shot_chart: { kind: "shot_chart", title: "t", zones: [{ x: 0, y: 0, att: 10, pct: 0.5 }] },
         scatter: { kind: "scatter", title: "t", xLabel: "x", yLabel: "y", points: [{ label: "p", x: 1, y: 2 }] },
+        timeline: { kind: "timeline", title: "t", events: [{ date: "2022-11-13", label: "Joel Embiid", value: 59, valueLabel: "59 pts · 7 blk" }] },
         player_card: { kind: "player_card", title: "t", ref: "r1", row: 0, metrics: [{ column: "pts", label: "PTS" }] },
         team_card: { kind: "team_card", title: "t", ref: "r1", row: 0, metrics: [{ column: "pts", label: "PTS" }] },
         memo: { kind: "memo", title: "t", sections: [{ heading: "h", body: "b" }] },
@@ -82,4 +83,23 @@ test("contract: memo without any heading+body section is rejected", () => {
 test("contract: kind casing is exact — capitalized variants are unknown", () => {
     assert.match(artifactRejectionReason({ kind: "Table", title: "t", rows: [] }), /unknown artifact kind/);
     assert.match(artifactRejectionReason({ kind: "TRADE_VERDICT", title: "t" }), /unknown artifact kind/);
+});
+
+test("contract: timeline events sort chronologically and require metric annotation", () => {
+    const out = validateAnswerArtifact({
+        kind: "timeline", title: "t",
+        events: [
+            { date: "2024-01-26", label: "B", valueLabel: "41 pts · 6 blk" },
+            { date: "2022-11-13", label: "A", value: 59, valueLabel: "59 pts · 7 blk" },
+        ]
+    }, 0);
+    assert.deepEqual(out.events.map((event) => event.label), ["A", "B"]);
+    assert.throws(() => validateAnswerArtifact({
+        kind: "timeline", title: "t",
+        events: [{ date: "2022-11-13", label: "A" }]
+    }, 0), /metric annotation/);
+    assert.throws(() => validateAnswerArtifact({
+        kind: "timeline", title: "t",
+        events: [{ date: "2022-02-30", label: "A", value: 1 }]
+    }, 0), /real ISO calendar date/);
 });

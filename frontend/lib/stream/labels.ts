@@ -92,6 +92,7 @@ const TOOL_LABELS: Record<string, ToolNarration> = {
   get_risers: { running: "Calculating team win percentage trends and movers", done: "Calculated team win percentage trends and movers" },
   get_team_four_factors: { running: "Analyzing team four factors and efficiency profiles", done: "Analyzed team four factors and efficiency profiles" },
   get_streaks: { running: "Scanning streak leaderboards", done: "Scanned streak leaderboards" },
+  get_rarity_events: { running: "Enumerating rarity events", done: "Enumerated rarity events" },
   get_playtype_profile: { running: "Analyzing Synergy play types", done: "Analyzed Synergy play types" },
   get_defensive_matchups: { running: "Evaluating defensive shot tracking", done: "Evaluated defensive shot tracking" },
   get_head_to_head: { running: "Pulling head-to-head matchup history", done: "Pulled head-to-head matchup history" },
