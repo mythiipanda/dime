@@ -80,7 +80,7 @@ test("Ask explains supported provider keys and prevents form and keyboard sends 
   let sent = 0;
   const props = { value: "Question", onChange() {}, onSend() { sent++; }, onStop() {}, busy: false, models: [], model: null, onModelChange() {}, onRetry() {}, providers: ["gemini", "nvidia", "openrouter", "mistral", "cerebras"] };
   await mount(<PromptBar {...props} />, async () => Response.json({}), async (host, dom) => {
-    assert.match(host.textContent!, /not connected to a model provider/);
+    assert.match(host.textContent!, /until a model provider is connected/);
     assert.match(host.textContent!, /Ask your administrator/);
     assert.doesNotMatch(host.textContent!, /backend\/\.env/);
     assert.doesNotMatch(host.textContent!, /GEMINI_API_KEY/);
@@ -93,7 +93,7 @@ test("Ask explains supported provider keys and prevents form and keyboard sends 
   Object.assign(process.env, { NODE_ENV: "development" });
   try {
     await mount(<PromptBar {...props} />, async () => Response.json({}), async (host) => {
-      assert.match(host.textContent!, /not connected to a model provider/);
+      assert.match(host.textContent!, /until a model provider is connected/);
       assert.match(host.textContent!, /Operator setup/);
       for (const key of ["GEMINI_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"]) assert.match(host.textContent!, new RegExp(key));
       assert.match(host.textContent!, /Restart the Node analyst backend/);
@@ -101,7 +101,7 @@ test("Ask explains supported provider keys and prevents form and keyboard sends 
   } finally { Object.assign(process.env, { NODE_ENV: previousEnv }); }
   const enabled = renderToStaticMarkup(<PromptBar {...props} models={[{ id: "gemini:flash", label: "Flash", available: true }]} model="gemini:flash" />);
   assert.doesNotMatch(enabled, /no models are configured/);
-  const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /Models are unavailable/); assert.doesNotMatch(error, /no models are configured/);
+  const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /didn(?:&#x27;|')t load, so Dime can(?:&#x27;|')t answer yet/); assert.doesNotMatch(error, /no models are configured/);
 });
 
 test("Shots explorer renders exact zone accuracy and league deltas", async () => {

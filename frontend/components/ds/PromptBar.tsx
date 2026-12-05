@@ -54,6 +54,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
   const autoSelected = model === AUTO_MODEL_ID;
   const selected = autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" } : models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
   const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
+  const blocked = modelError || (!modelsLoading && !selected);
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
@@ -200,17 +201,17 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
   return (
     <div ref={rootRef} className="prompt-bar">
       {modelError ? (
-        <div className="prompt-setup" role="status">
+        <div id="model-error-setup" className="prompt-setup" role="status">
           <p className="prompt-setup-copy">
-            <strong>Models are unavailable.</strong> Dime could not load the model list. Check that the analyst backend is running, then retry.
+            <strong>The model list didn't load, so Dime can't answer yet.</strong> Check that the backend is running, then retry.
           </p>
-          <button type="button" onClick={onRetry} className="prompt-setup-action">Retry model loading</button>
+          <button type="button" onClick={onRetry} className="prompt-setup-action">Retry</button>
         </div>
       ) : !selected && !modelsLoading ? (
         <div id="provider-setup" className="prompt-setup" role="status">
           <div className="min-w-0 flex-1">
             <p className="prompt-setup-copy">
-              <strong>Dime is not connected to a model provider.</strong> Ask your administrator to connect one, or follow the setup instructions if you run Dime yourself.
+              <strong>Dime can't answer until a model provider is connected.</strong> Ask your administrator, or follow the setup instructions if you run Dime yourself.
             </p>
             {operatorDetails ? (
               <QuietDetails label="Operator setup">
@@ -243,6 +244,8 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           className="composer-input"
           placeholder="Ask Dime"
           aria-label="Message Dime"
+          disabled={blocked}
+          aria-describedby={modelError ? "model-error-setup" : blocked ? "provider-setup" : undefined}
         />
         {onAttachmentsChange ? (
           <input
@@ -331,7 +334,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                           <span className="flex items-center gap-2">
                             <span className="truncate font-medium text-ink">Auto</span>
                           </span>
-                          <span className="mt-0.5 block text-meta text-ink-2">Picks the best available model for you</span>
+                          <span className="mt-0.5 block text-meta text-ink-2">Uses the default connected provider</span>
                         </span>
                         <Check aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !autoSelected && "invisible")} />
                       </button>
@@ -355,7 +358,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                       <span className="min-w-0 flex-1 text-left">
                         <span className="flex items-center gap-2">
                           <span className="truncate font-medium text-ink">{title}</span>
-                          {item.default ? <span className="shrink-0 rounded border border-line px-1 py-px text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3">Recommended</span> : null}
+                          {item.default ? <span className="shrink-0 text-meta text-ink-3">Recommended</span> : null}
                         </span>
                         <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : `${provider} · ${capability!.descriptor}`}</span>
                       </span>
@@ -395,14 +398,14 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
               ) : null}
             </PopoverContent>
             </Popover>
-          <div className="composer-send-cluster">
+          <div className="composer-send-cluster" title={busy ? undefined : disabledReason}>
             <button
               type={busy ? "button" : "submit"}
               className="composer-send"
               disabled={!busy && !canSend}
               aria-label={busy ? "Stop response" : "Send message"}
               title={busy ? "Stop response" : disabledReason}
-              aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined}
+              aria-describedby={!busy && !modelsLoading && modelError ? "model-error-setup" : !busy && !modelsLoading && !selected ? "provider-setup" : undefined}
               onClick={busy ? onStop : undefined}
             >
               {busy ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
