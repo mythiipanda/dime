@@ -671,6 +671,18 @@ export type AnalystEvent = {
     estOutputTokens?: number;
     usageSource?: string;
 } | {
+    type: "trace";
+    trace: string;
+    name?: string;
+    input?: unknown;
+    output?: unknown;
+    status?: "ok" | "fail";
+    latency_ms?: number;
+    error?: string;
+    span_id?: string;
+    parent_span_id?: string;
+    context?: Record<string, number>;
+} | {
     type: "closed";
     pid?: number;
 };
@@ -1652,7 +1664,20 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             const events: (AnalystEvent | typeof ABANDON_SENTINEL)[] = [];
             let wake: (() => void) | undefined;
             let finished = false;
-            const emit = (event: AnalystEvent) => { events.push(event); wake?.(); };
+            const traceSink = input && typeof input === "object" ? (input as { traceSink?: unknown }).traceSink : undefined;
+            const emit = (event: AnalystEvent) => {
+                if (typeof traceSink === "function") {
+                    try {
+                        (traceSink as (event: AnalystEvent) => void)(event);
+                    }
+                    catch {
+                    }
+                }
+                if (event.type === "trace")
+                    return;
+                events.push(event);
+                wake?.();
+            };
             const runStartedAt = Date.now();
             const hostLog = (event: string, fields: Record<string, unknown> = {}) => {
                 try {
@@ -2161,6 +2186,26 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     let usageMessages = 0;
                     let usageGenMs = 0;
                     let curMsgStartMs = 0;
+                    let tracedMessageChars: number[] = [];
+                    let tracedTranscriptChars = 0;
+                    const setTracedMessageChars = (index: number, chars: number) => {
+                        tracedTranscriptChars += chars - (tracedMessageChars[index] ?? 0);
+                        tracedMessageChars[index] = chars;
+                    };
+                    const traceContext = () => {
+                        const messages = session?.messages ?? [];
+                        if (messages.length < tracedMessageChars.length) {
+                            tracedMessageChars = [];
+                            tracedTranscriptChars = 0;
+                        }
+                        if (messages.length > tracedMessageChars.length && tracedMessageChars.length)
+                            setTracedMessageChars(tracedMessageChars.length - 1, messageTextChars(messages[tracedMessageChars.length - 1]));
+                        while (tracedMessageChars.length < messages.length)
+                            setTracedMessageChars(tracedMessageChars.length, messageTextChars(messages[tracedMessageChars.length]));
+                        if (tracedMessageChars.length)
+                            setTracedMessageChars(tracedMessageChars.length - 1, messageTextChars(messages[tracedMessageChars.length - 1]));
+                        return { messages: messages.length, transcript_chars: tracedTranscriptChars };
+                    };
                     const recordUsageEvent = (ev: { message?: unknown }) => {
                         const message = ev.message as { usage?: { input?: unknown; output?: unknown } };
                         const usage = message.usage;
@@ -2188,10 +2233,50 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const armSilenceWatchdog = silenceWatchdog.reset;
                     session.subscribe(event => {
                         armSilenceWatchdog();
-                        if (event.type === "message_start")
+                        if (event.type === "agent_start") {
+                            const context = traceContext();
+                            emit({ type: "trace", trace: "agent_start", input: context, context });
+                        }
+                        if (event.type === "turn_start") {
+                            const context = traceContext();
+                            emit({ type: "trace", trace: "turn_start", input: context, context });
+                        }
+                        if (event.type === "message_start") {
                             curMsgStartMs = Date.now();
-                        if (event.type === "message_end" && event.message && event.message.role === "assistant")
+                            const context = traceContext();
+                            emit({ type: "trace", trace: "model_message_start", input: context, context });
+                        }
+                        if (event.type === "message_end" && event.message && event.message.role === "assistant") {
+                            const outputChars = messageTextChars(event.message);
+                            const context = traceContext();
+                            emit({
+                                type: "trace", trace: "model_message_end", input: context, latency_ms: curMsgStartMs ? Date.now() - curMsgStartMs : undefined,
+                                context: { ...context, input_chars: Math.max(0, context.transcript_chars - outputChars), output_chars: outputChars }
+                            });
                             recordUsageEvent(event);
+                        }
+                        if (event.type === "tool_execution_start")
+                            emit({
+                                type: "trace", trace: "tool_execution_start", name: event.toolName, input: event.args, span_id: event.toolCallId,
+                                ...(typeof (event as { parentToolCallId?: unknown }).parentToolCallId === "string" ? { parent_span_id: (event as { parentToolCallId: string }).parentToolCallId } : {}),
+                                context: traceContext()
+                            });
+                        if (event.type === "tool_execution_end")
+                            emit({
+                                type: "trace", trace: "tool_execution_end", name: event.toolName, output: event.result, status: event.isError ? "fail" : "ok",
+                                ...(typeof event.durationMs === "number" ? { latency_ms: event.durationMs } : {}),
+                                span_id: event.toolCallId,
+                                ...(typeof (event as { parentToolCallId?: unknown }).parentToolCallId === "string" ? { parent_span_id: (event as { parentToolCallId: string }).parentToolCallId } : {}),
+                                context: traceContext()
+                            });
+                        if (event.type === "turn_end")
+                            emit({ type: "trace", trace: "turn_end", output: { tool_results: event.toolResults.length }, context: { ...traceContext(), output_chars: messageTextChars(event.message) } });
+                        if (event.type === "agent_end")
+                            emit({ type: "trace", trace: "agent_end", context: traceContext() });
+                        if (event.type === "compaction_start")
+                            emit({ type: "trace", trace: "compaction_start", input: { reason: event.reason }, context: traceContext() });
+                        if (event.type === "compaction_end")
+                            emit({ type: "trace", trace: "compaction_end", output: { reason: event.reason, aborted: event.aborted, willRetry: event.willRetry, error: event.errorMessage }, status: event.errorMessage || event.aborted ? "fail" : "ok", context: traceContext() });
                         if (event.type === "turn_start")
                             emit({ type: "status", text: turnCount++ === 0 ? "Reading the question" : "Weighing the evidence" });
                         const mapped = analystEventFrom(event);
