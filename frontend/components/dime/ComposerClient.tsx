@@ -9,6 +9,7 @@ import { copyToClipboard } from "@/components/dime/MintedLink";
 import { ComposerSections } from "@/components/dime/ComposerSections";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ds/Button";
+import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 
 type LoadState =
   | { phase: "loading" }
@@ -23,11 +24,14 @@ export function ComposerClient() {
   const [title, setTitle] = useState("");
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; rotating?: boolean } | { phase: "error" }>({ phase: "idle" });
   const [syncNote, setSyncNote] = useState("");
+  const [syncState, setSyncState] = useState<SyncStatusState>("synced");
   const [stalePins, setStalePins] = useState<Record<number, boolean>>({});
   const [pinTitles, setPinTitles] = useState<Record<number, string>>({});
   const dirty = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const titleRef = useRef(title);
+  titleRef.current = title;
 
   useEffect(() => {
     if (!objectId) {
@@ -49,13 +53,20 @@ export function ComposerClient() {
     const handle = setTimeout(() => {
       const current = stateRef.current;
       if (current.phase !== "ready") return;
-      void syncReport(objectId, current.payload).then((ok) => {
-        setSyncNote(ok ? "" : "sync failed. Your edits are in this browser but did not reach the server");
-        if (ok) dirty.current = false;
+      const payloadAtStart = current.payload;
+      const titleAtStart = titleRef.current;
+      setSyncState("syncing");
+      void syncReport(objectId, payloadAtStart, titleAtStart).then((ok) => {
+        const latest = stateRef.current;
+        const unchanged = latest.phase === "ready" && latest.payload === payloadAtStart && titleRef.current === titleAtStart;
+        if (ok && unchanged) dirty.current = false;
+        setSyncNote(ok ? "" : "Your edits are in this browser but did not reach the server");
+        if (!ok) setSyncState("save-failed");
+        else setSyncState(unchanged ? "synced" : "session-only");
       });
     }, 600);
     return () => clearTimeout(handle);
-  }, [state, objectId]);
+  }, [state, objectId, title]);
 
   useEffect(() => {
     if (state.phase !== "ready") return;
@@ -80,6 +91,7 @@ export function ComposerClient() {
   function commit(next: ReportPayload) {
     if (state.phase !== "ready") return;
     dirty.current = true;
+    setSyncState("session-only");
     setShare((current) => current.phase === "minted" ? { phase: "idle" } : current);
     setState({ phase: "ready", title, payload: next });
   }
@@ -101,7 +113,9 @@ export function ComposerClient() {
   async function shareReport() {
     if (state.phase !== "ready" || share.phase === "minting") return;
     setShare({ phase: "minting" });
-    const synced = await syncReport(objectId, state.payload);
+    const synced = await syncReport(objectId, state.payload, title);
+    setSyncState(synced ? "synced" : "save-failed");
+    if (synced) dirty.current = false;
     if (!synced) {
       setShare({ phase: "error" });
       return;
@@ -158,11 +172,11 @@ export function ComposerClient() {
           onChange={(event) => {
             setTitle(event.target.value);
             dirty.current = true;
+            setSyncState("session-only");
           }}
           onBlur={() => {
             const trimmed = title.trim() || "Untitled report";
             setTitle(trimmed);
-            void fetchOwnedObject(objectId).then(() => {});
           }}
         />
       </div>
@@ -183,6 +197,7 @@ export function ComposerClient() {
       <ComposerSections sections={sections} payload={payload} pinTitles={pinTitles} stalePins={stalePins} commit={commit} />
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
+        <SyncStatus state={syncState} />
         <Button variant="accent" size="sm" disabled={!composeReady(sections) || share.phase === "minting"} onClick={shareReport}>
           {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share report"}
         </Button>
