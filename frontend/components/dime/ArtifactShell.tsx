@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ChartColumnBig, Target, Table2, ArrowLeftRight, ChartScatter, User, Users, FileText, Scale, Wallet, History, type LucideIcon } from "lucide-react";
+import { Check, Copy, ChartColumnBig, Target, Table2, ArrowLeftRight, ChartScatter, User, Users, FileText, Scale, Wallet, History, NotebookText, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { Surface } from "@/components/ds/Panel";
 import { freshDateLabel } from "@/lib/freshness";
@@ -118,7 +118,7 @@ const SOURCE_LABELS: Record<string, string> = {
   get_scouting_report: "Scouting report",
 };
 
-const KIND_ICONS: Record<string, LucideIcon> = {
+export const KIND_ICONS: Record<string, LucideIcon> = {
   chart: ChartColumnBig,
   shot_chart: Target,
   table: Table2,
@@ -130,6 +130,8 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   memo: FileText,
   trade_verdict: Scale,
   cap_summary: Wallet,
+  report_link: FileText,
+  notebook_link: NotebookText,
 };
 
 function sourceLabel(source?: string) {
