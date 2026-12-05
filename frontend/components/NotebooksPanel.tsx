@@ -10,6 +10,7 @@ import ArtifactTable from "./dime/ArtifactTable";
 import ArtifactChart from "./dime/ArtifactChart";
 import { AnswerMarkdown } from "./ds/AnswerMarkdown";
 import { Button } from "./ds/Button";
+import { SyncStatus } from "./ds/SyncStatus";
 
 const PAGE_SIZE = 25;
 const ACTIVE_KEY = "dime_active_notebook";
@@ -149,6 +150,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   const [loadingNotebook, setLoadingNotebook] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingSave, setPendingSave] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [panelError, setPanelError] = useState("");
   const [schema, setSchema] = useState<WarehouseCatalogTable[]>([]);
   const [schemaError, setSchemaError] = useState("");
@@ -179,6 +182,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   useEffect(() => {
     if (!notebookId) {
       setNotebook(null);
+      setPendingSave(false);
+      setSaveFailed(false);
       return;
     }
     let cancelled = false;
@@ -187,6 +192,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       .then(loaded => {
         if (cancelled) return;
         setNotebook(loaded);
+        setPendingSave(false);
+        setSaveFailed(false);
         setPanelError("");
         window.localStorage.setItem(ACTIVE_KEY, notebookId);
       })
@@ -201,18 +208,27 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
   const persist = useCallback((next: Notebook, immediate = false) => {
     pendingNotebook.current = next;
+    setPendingSave(true);
+    setSaveFailed(false);
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     const schedule = () => {
       saveQueue.current = saveQueue.current.then(async () => {
         const target = pendingNotebook.current;
-        if (!target?.id) return;
+        if (!target?.id) {
+          setPendingSave(false);
+          return;
+        }
         setSaving(true);
         try {
           const saved = await saveStoredNotebook(target);
-          if (pendingNotebook.current === target) setNotebook(saved);
+          if (pendingNotebook.current === target) {
+            setNotebook(saved);
+            setPendingSave(false);
+          }
           setPanelError("");
           void refreshList();
         } catch (error) {
+          setSaveFailed(true);
           setPanelError(error instanceof Error ? error.message : "The notebook could not be saved.");
         } finally {
           setSaving(false);
@@ -346,6 +362,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     URL.revokeObjectURL(url);
   }, [notebook]);
 
+  const notebookSyncState = saveFailed ? "save-failed" : saving ? "syncing" : pendingSave ? "session-only" : "synced";
+
   if (!notebookId) {
     return (
       <div className="workspace-page mx-auto px-6 py-8 max-md:px-4">
@@ -415,7 +433,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
             }}
             className="w-full max-w-xl resize-none overflow-hidden border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
           />
-          <p className="mt-2 text-meta text-ink-3">{saving ? "Saving…" : `Saved ${new Date(notebook.updated_at).toLocaleString()}`} · {schema.length ? `${schema.length} warehouse tables available for completion` : schemaError ? "Completion unavailable" : "Loading schema"}</p>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-3"><SyncStatus state={notebookSyncState} /><span aria-hidden="true">·</span><span>{schema.length ? `${schema.length} warehouse tables available for completion` : schemaError ? "Completion unavailable" : "Loading schema"}</span></p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="quiet" size="sm" onClick={exportMarkdown}><Download size={14} aria-hidden="true" />Export Markdown</Button>

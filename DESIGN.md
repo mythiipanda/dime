@@ -293,7 +293,7 @@ contract, no guessing.
   dialog, field or motion system.
 - The generative-answer surface uses the allowlisted artifact catalog —
   `player_card`, `team_card`, `table`, `chart`, `shot_chart`, `scatter`,
-  `memo`, `trade_verdict`, `cap_summary` — never generated JSX or a second
+  `timeline`, `memo`, `trade_verdict`, `cap_summary` — never generated JSX or a second
   chat runtime. Artifact rendering follows this document's type, radius,
   color, density, and evidence rules exactly like hand-built UI.
 - Agent-authored prose follows the same voice rules: exact figures with exact
@@ -320,11 +320,29 @@ them. A standard noted once is a standard everywhere, permanently.
 - **Minimal like the reference products.** The bar is the calm density of the
   best agent interfaces: generous whitespace, hairline borders, muted
   metadata, content as the interface. When in doubt, delete words and add
-  whitespace. Cobalt blue is the brand accent and stays present; restraint
-  never means neutralizing identity.
+  whitespace. Cobalt blue is the brand accent in the product and stays
+  present; restraint never means neutralizing identity. Marketing surfaces
+  (the landing page) follow their own system — currently monochrome,
+  Notion-referenced — rather than the product palette.
+- **The interface should feel expensive.** Weight, restraint, precision:
+  nothing cheap-looking anywhere. Typography is calibrated, spacing is
+  rhythmic, borders are hairline and exact, motion is restrained and
+  purposeful, and every element looks deliberate. If a surface would look at
+  home in a template marketplace, it fails this gate.
 - **Micro-interactions carry the feel.** Press, hover, focus and popover
   behavior follow the emil-design-eng checklist on every control, product-wide,
   not only on surfaces currently being redesigned.
+- **Name the concept when citing a gate.** Reviews and lane briefs use the
+  shared craft vocabulary instead of re-deriving principles ad hoc: async
+  states (optimistic vs honest-pending, rollback), input forgiveness
+  (edit-and-resend, undo over confirm), copy clarity (action labels, concise
+  interface language), truth and evidence (claims traceable to measurement),
+  layout stability (no content jump on load or stream). Reference: the
+  software-craft glossary (github.com/Learnmore-smart/software-craft-glossary)
+  sections ux/async-states-and-feedback, ux/copy-and-content-clarity,
+  ux/input-forgiveness-and-errors, logic-and-measurement/truth-evidence-and-metrics,
+  ux/layout-stability. A finding tagged with the named concept is actionable;
+  an untagged vibe is not.
 
 ## Contrast
 

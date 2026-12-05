@@ -1,6 +1,6 @@
 ---
 name: visual-artifacts
-description: Select grounded generative answer components from Dime's bounded catalog (player_card, team_card, scatter, shot_chart, compare, table, chart, memo) — and emit inline JSON chart specs when an ask names a structured payload or a "kind" like line/bar.
+description: Select grounded generative answer components from Dime's bounded catalog (player_card, team_card, scatter, timeline, shot_chart, compare, table, chart, memo) — and emit inline JSON chart specs when an ask names a structured payload or a "kind" like line/bar.
 
 # Dime Visual Artifacts & Multimodal Output Guide
 
@@ -24,6 +24,7 @@ Before submitting, count what you actually emitted, not what you wrote about:
 | **One Player at a Glance** | `player_card` | Select identity and up to six metrics from a single actual source row. The host supplies values and declared units; no invented statistics, team names or portraits. |
 | **One Team at a Glance** | `team_card` | Team name plus up to six headline metrics from one row; optional sections each resolve their own source row for roster, payroll vs cap/aprons, four factors, lineups, injuries or picks, with per-section provenance. |
 | **Two Continuous Variables** (e.g., TS% vs USG%, ORAPM vs DRAPM) | `scatter` | Quadrant divisions via `xMid` & `yMid`, readable point labels, `highlight`/`labelFew` flags for focal players, collision-aware density behavior, CSV copy. |
+| **Exact Dated Rarity/Record Events, Every-Instance Timelines** | `timeline` | Complete chronological event points with player labels, metric annotations, an explicit threshold/era footnote and CSV/table access to every row. |
 | **Court Location & Shooting Profiles** | `shot_chart` | Court zones with attempt counts (`att`) and shooting percentages (`pct`). |
 | **Head-to-Head Showdowns** (2 players or 2 teams) | `compare` | Visual bars comparing normalized metrics between entity `a` and entity `b`. |
 | **Rankings, Rosters, Ledgers, Multi-Metric Lists** | `table` | Sortable columns with typed numeric formatting, source footnotes, CSV copy. |
@@ -78,7 +79,7 @@ The inline spec and catalog artifacts coexist — you may emit BOTH: the inline 
 ## 2. Artifact Schema Specifications
 
 `submit_answer` checks artifacts before accepting them. Typed table, compare, chart,
-scatter and shot_chart payloads that reach schema validation are rejected with
+scatter, timeline and shot_chart payloads that reach schema validation are rejected with
 field-level errors when malformed; player_card and team_card are validated when
 source-resolved, and memo sections/anchors are checked. Kinds outside this catalog
 or without usable data are dropped and reported as warnings. Fix the artifact and
@@ -218,6 +219,32 @@ scatter plots, then labels highlighted/labelFew/extreme points as space allows
 and states when labels are withheld; hover and the chart-data table carry the
 full set. Do not thin the underlying points just to make labels fit unless the
 question itself calls for a filtered cohort.
+
+### `timeline`
+Use for rarity/record and every-instance questions where date order is itself evidence. Carry **every matched instance**, never a chosen top-N; `get_rarity_events` errors above its completeness guard instead of truncating. State inclusive stat floors, season type and era boundary in the title or footnote. Do not use it as generic sequence decoration; use `chart` for sampled trajectories or continuous trends.
+
+```typescript
+{
+  kind: "timeline",
+  title: "Every 40+ point, 5+ block game since 2020",
+  xLabel: "Game date",
+  yLabel: "Points",
+  events: [
+    {
+      date: "2022-11-13",
+      label: "Player Name",
+      value: 59,
+      valueLabel: "59 pts · 7 blk",
+      detail: "TEAM vs OPP",
+      highlight: true
+    }
+  ],
+  footnote: "Regular season; inclusive floors; Jan 1, 2020 onward. Complete enumeration of N games.",
+  sources: [{ ref: "r1", columns: ["date", "player", "pts", "blk"] }]
+}
+```
+
+`date` must be a real ISO calendar date; `label` names the player; every event carries `value` or `valueLabel` as its metric annotation. `detail` can carry matchup or context. Use `highlight` sparingly for the record/maximum case. The renderer labels a bounded subset for readability but exposes every event in the event-data table; prose must enumerate the complete set when short or direct the reader to the complete table when long, without pretending a subset is exhaustive.
 
 ### `compare`
 ```typescript

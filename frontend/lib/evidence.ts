@@ -180,6 +180,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
   get_rapm: "RAPM",
   get_rapm_prior: "RAPM priors",
   get_raptor_history: "RAPTOR history",
+  get_rarity_events: "Rarity events",
   get_ratings: "Team ratings",
   get_recap: "Recaps",
   get_regression_check: "Regression checks",

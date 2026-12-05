@@ -160,6 +160,26 @@ export interface ScatterArtifactPayload {
   footnote?: string;
 }
 
+export interface TimelineEventPayload {
+  date: string;
+  label: string;
+  value?: number;
+  valueLabel?: string;
+  detail?: string;
+  highlight?: boolean;
+}
+
+export interface TimelineArtifactPayload {
+  kind: "timeline";
+  title: string;
+  source?: string;
+  provenance?: DimeProvenance;
+  events: TimelineEventPayload[];
+  xLabel?: string;
+  yLabel?: string;
+  footnote?: string;
+}
+
 export interface PlayerCardSectionPayload {
   label: string;
   sourceRef: string;
@@ -356,6 +376,7 @@ export type DimeArtifact =
   | ChartArtifactPayload
   | ShotChartArtifactPayload
   | ScatterArtifactPayload
+  | TimelineArtifactPayload
   | PlayerCardArtifactPayload
   | TeamCardArtifactPayload
   | MemoArtifactPayload

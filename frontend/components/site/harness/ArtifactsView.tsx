@@ -16,6 +16,7 @@ import ArtifactScatter from "@/components/dime/ArtifactScatter";
 import ArtifactShell from "@/components/dime/ArtifactShell";
 import ArtifactShotChart from "@/components/dime/ArtifactShotChart";
 import ArtifactTable from "@/components/dime/ArtifactTable";
+import ArtifactTimeline from "@/components/dime/ArtifactTimeline";
 import ArtifactMemo from "@/components/dime/ArtifactMemo";
 import ArtifactPlayerCard from "@/components/dime/ArtifactPlayerCard";
 import { ReportLinkCard } from "@/components/dime/ReportLinkCard";
@@ -93,6 +94,18 @@ export function ArtifactBody({ artifact }: { artifact: DimeArtifact }) {
   if (artifact.kind === "shot_chart") {
     if (!artifact.zones.length) return null;
     return <ArtifactShotChart zones={artifact.zones} footnote={artifact.footnote} />;
+  }
+  if (artifact.kind === "timeline") {
+    if (!artifact.events.length) return null;
+    return (
+      <ArtifactTimeline
+        title={artifact.title}
+        events={artifact.events}
+        xLabel={artifact.xLabel}
+        yLabel={artifact.yLabel}
+        footnote={artifact.footnote}
+      />
+    );
   }
   if (artifact.kind === "scatter") {
     if (!artifact.points.length) return null;
@@ -322,6 +335,16 @@ export function artifactToCopyText(artifact: DimeArtifact): string {
     );
     return [header, ...rows].join("\n");
   }
+  if (artifact.kind === "timeline") {
+    const header = "Date,Player,Metric,Detail";
+    const rows = artifact.events.map((event) => [
+      event.date,
+      event.label,
+      event.valueLabel ?? event.value ?? "",
+      event.detail ?? "",
+    ].map(escapeCsvCell).join(","));
+    return [header, ...rows].join("\n");
+  }
   if (artifact.kind === "scatter") {
     const header = `Label,${escapeCsvCell(artifact.xLabel)},${escapeCsvCell(artifact.yLabel)}`;
     const rows = artifact.points.map((p) => `${escapeCsvCell(p.label)},${p.x},${p.y}`);
@@ -364,6 +387,7 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
         title={artifact.title}
         kind={artifact.kind}
         source={artifact.source}
+        provenance={artifact.provenance ?? undeclaredProvenance()}
         copyText={artifactToCopyText(artifact)}
         footer={<WorkbenchOpenButton artifact={artifact} />}
         actions={<>
