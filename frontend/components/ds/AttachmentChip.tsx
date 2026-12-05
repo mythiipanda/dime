@@ -27,7 +27,7 @@ export function AttachmentChip({ file, onRemove }: { file: ComposerAttachment; o
     <span className="composer-chip" data-kind={tabular ? "table" : "text"}>
       <Popover>
         <PopoverTrigger asChild>
-          <button type="button" className="composer-chip-body" aria-label={`Preview ${file.name}`} title={`${file.name} — pasted as context, not warehouse evidence`}>
+          <button type="button" className="composer-chip-body" aria-label={`Preview ${file.name}`} title={`${file.name}, pasted as context, not warehouse evidence`}>
             <Icon aria-hidden="true" className="size-3 shrink-0" />
             <span className="composer-chip-name">{file.name}</span>
             {file.truncated ? <span className="composer-chip-flag">truncated</span> : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, Check, ChevronRight, Copy, Pencil, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Pencil, RotateCcw } from "lucide-react";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
@@ -49,7 +49,7 @@ function UserTurn({ text, onEdit }: { text: string; onEdit?: () => void }) {
   const { context, text: prose } = splitViewContext(text);
   const userData = context?.kind === "user_data";
   return <div className="user-turn-wrap">
-    <div className="user-turn">{context ? <span className={userData ? "user-turn-context user-turn-context-data" : "user-turn-context"} title={userData ? "User-supplied data pasted in as context — not warehouse evidence" : "View context attached from the surface you asked this in"}>{context.summary}</span> : null}{prose}</div>
+    <div className="user-turn">{context ? <span className={userData ? "user-turn-context user-turn-context-data" : "user-turn-context"} title={userData ? "User-supplied data pasted in as context, not warehouse evidence" : "View context attached from the surface you asked this in"}>{context.summary}</span> : null}{prose}</div>
     {onEdit ? <button type="button" className="icon-button user-edit" aria-label="Edit question" title="Edit question" onClick={onEdit}><Pencil className="size-3.5" aria-hidden="true" /></button> : null}
   </div>;
 }
@@ -299,23 +299,8 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={suggestedPrompts} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live && !chat.pendingServerRun;
-  const [armedPrompt, setArmedPrompt] = useState<string | null>(null);
-  const submitRef = useRef(submitWithContext);
-  useEffect(() => {
-    submitRef.current = submitWithContext;
-  });
-  useEffect(() => {
-    if (!armedPrompt) return;
-    if (chat.draft !== armedPrompt) {
-      setArmedPrompt(null);
-      return;
-    }
-    const timer = setTimeout(() => {
-      setArmedPrompt(null);
-      if (chat.canSubmit) submitRef.current(armedPrompt);
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, [armedPrompt, chat.draft, chat.canSubmit]);
+  const modelMissing = !chat.modelsLoading && chat.model !== AUTO_MODEL_ID && !chat.modelOptions.some(item => item.available !== false);
+  const promptsBlocked = !replay && (chat.modelsError || modelMissing);
   const wide = useWideLayout();
   const entries: RailEntry[] = [];
   const seenArtifacts = new Set<string>();
@@ -425,24 +410,17 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     {empty ? <section className="chat-empty" aria-label="Ask Dime">
       <h1 className="sr-only">Ask Dime</h1>
       {composer}
-      <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading || busy} onClick={event => {
-        const surface = event.currentTarget.closest(".chat-empty");
-        if (!chat.canSubmit) {
+      <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <div key={prompt.text} className="chat-prompt-row">
+        <button type="button" className="chat-prompt" disabled={chat.historyLoading || promptsBlocked} title={promptsBlocked ? "Connect a model provider to use example questions" : undefined} onClick={event => {
           changeDraft(prompt.text);
-          surface?.querySelector("textarea")?.focus();
-          return;
-        }
-        if (armedPrompt === prompt.text) {
-          setArmedPrompt(null);
-          surface?.querySelector("textarea")?.focus();
-          return;
-        }
-        changeDraft(prompt.text);
-        setArmedPrompt(prompt.text);
-      }}>
-        <span className="chat-prompt-text">{prompt.text}</span>
-        {armedPrompt === prompt.text ? <span className="chat-prompt-arming" role="status">Sending — press again to edit</span> : null}
-      </button>)}</div>
+          event.currentTarget.closest(".chat-empty")?.querySelector("textarea")?.focus();
+        }}>
+          <span className="chat-prompt-text">{prompt.text}</span>
+        </button>
+        <button type="button" className="chat-prompt-send" aria-label="Send this question" title="Send this question" disabled={chat.historyLoading || busy || promptsBlocked || !chat.canSubmit} onClick={() => submitWithContext(prompt.text)}>
+          <ArrowUp aria-hidden="true" className="size-3.5" />
+        </button>
+      </div>)}</div>
       {chat.historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
       {chat.historyError && <p role="alert" className="mt-4 text-meta text-red">{chat.historyError}</p>}
     </section> : <>

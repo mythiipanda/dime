@@ -145,7 +145,7 @@ test("PromptBar has a real ellipsis, clean model labels and disabled unavailable
     const rows = [...document.querySelectorAll("[role=option]")];
     assert.equal(rows.length, 2);
     assert.match(rows[0].textContent!, /Auto/);
-    assert.match(rows[0].textContent!, /Picks the best available model/);
+    assert.match(rows[0].textContent!, /Uses the default connected provider/);
     assert.match(rows[1].textContent!, /Nemotron Lightning/);
     assert.match(rows[1].textContent!, /Fast, light reasoning/);
     assert.equal(rows[1].querySelectorAll(".model-tier .model-tier-dot-on").length, 1);
