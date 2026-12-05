@@ -125,7 +125,7 @@ export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
 
   return <section aria-labelledby="saved-workflow-templates" className="mb-8">
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-      <h2 id="saved-workflow-templates" className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Saved templates</h2>
+      <h2 id="saved-workflow-templates" className="text-meta font-medium text-ink-3">Saved templates</h2>
       {state.phase === "ready" && state.templates.length > 0 ? <span className="text-meta text-ink-3">{state.templates.length} {state.templates.length === 1 ? "template" : "templates"}</span> : null}
     </div>
     {state.phase === "loading" ? <p role="status" className="text-ui text-ink-2">Loading saved templates…</p> : null}

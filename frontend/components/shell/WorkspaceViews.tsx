@@ -43,7 +43,7 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
       <div className="home-metric"><p className="home-metric-value">{snapshot.season || "—"}</p><p className="home-metric-label">Cached season</p></div>
     </section>
     <section className="home-chart" aria-label="Net rating chart">
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Net rating, top teams</h2><span className="text-meta text-ink-3">{snapshot.season || "Season unavailable"}</span></div>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-meta font-medium text-ink-3">Net rating, top teams</h2><span className="text-meta text-ink-3">{snapshot.season || "Season unavailable"}</span></div>
       {chartRows.length ? <ArtifactChart
         variant="bar"
         series={[{ name: "Net rating", values: chartRows.map(row => row.NET_RATING) }]}
@@ -54,15 +54,15 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
     </section>
     <div className="home-lower">
       <section aria-label="Team ratings table">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Team ratings</h2><span className="text-meta text-ink-3">{snapshot.table} · fetched {snapshot.last_fetch || "at an unrecorded time"}</span></div>
-        {rows.length ? <table className="w-full text-left text-[12.5px]"><thead><tr className="text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-meta font-medium text-ink-3">Team ratings</h2><span className="text-meta text-ink-3">{snapshot.table} · fetched {snapshot.last_fetch || "at an unrecorded time"}</span></div>
+        {rows.length ? <table className="w-full text-left text-[12.5px]"><thead><tr className="text-meta font-medium text-ink-3">
           <th className="pb-2 font-normal"><button type="button" className="home-sort" aria-label={`Sort by team, ${sortLabel("TEAM_NAME")}`} onClick={() => toggleSort("TEAM_NAME")}>Team{sortKey === "TEAM_NAME" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
           <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by games played, ${sortLabel("GP")}`} onClick={() => toggleSort("GP")}>GP{sortKey === "GP" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
           <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by net rating, ${sortLabel("NET_RATING")}`} onClick={() => toggleSort("NET_RATING")}>Net{sortKey === "NET_RATING" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
         </tr></thead><tbody>{rows.map(row => <tr key={row.TEAM_NAME} className="border-t border-line-soft"><td className="py-2.5 text-ink">{row.TEAM_NAME}</td><td className="py-2.5 text-right tabular-nums text-ink-2">{row.GP ?? "-"}</td><td className="py-2.5 text-right tabular-nums text-ink">{row.NET_RATING == null ? "-" : `${row.NET_RATING > 0 ? "+" : ""}${row.NET_RATING.toFixed(1)}`}</td></tr>)}</tbody></table> : <p className="py-8 text-ui text-ink-3">No team ratings are cached.</p>}
       </section>
       <section aria-label="Today's schedule">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Today’s schedule</h2><span className="text-meta text-ink-3">{schedule.table}</span></div>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-meta font-medium text-ink-3">Today’s schedule</h2><span className="text-meta text-ink-3">{schedule.table}</span></div>
         {schedule.games.length ? <ul>{schedule.games.map((game, index) => <li key={String(game.GAME_ID ?? game.id ?? index)} className="border-t border-line-soft px-0.5 py-2 first:border-t-0"><p className="text-[13px] font-medium text-ink">{game.name ? String(game.name) : `${game.VISITOR_TEAM_ABBREVIATION ?? game.VISITOR_TEAM_ID ?? "Away team unavailable"} at ${game.HOME_TEAM_ABBREVIATION ?? game.HOME_TEAM_ID ?? "Home team unavailable"}`}</p><p className="mt-0.5 text-[11.5px] tabular-nums text-ink-2">{String(game.GAME_STATUS_TEXT ?? (game.date && Number.isFinite(Date.parse(String(game.date))) ? `${new Date(String(game.date)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "Status unavailable"))}{game.HOME_TEAM_PTS != null && game.VISITOR_TEAM_PTS != null ? ` · ${game.VISITOR_TEAM_PTS}-${game.HOME_TEAM_PTS}` : ""}</p><p className="mt-1 text-[11px] text-ink-3">{schedule.table} · {String(game._season ?? "Season unavailable")}</p></li>)}</ul> : <div className="py-4"><h3 className="text-ui font-bold text-ink">No games today</h3><p className="mt-1 text-meta leading-relaxed text-ink-2">{!schedule.available ? "No schedule source is available in this warehouse." : "No games are cached for today; this is not a live schedule feed."}</p>{schedule.next_date ? <p className="mt-1 text-meta text-ink-3">Next scheduled date in the warehouse: {schedule.next_date}.</p> : null}</div>}
         <p className="mt-4 text-meta leading-relaxed text-ink-3">Source: {schedule.table} · {schedule.seasons.join(", ") || "No season rows for today"} · fetched {schedule.last_fetch || "at an unrecorded time"}</p>
       </section>

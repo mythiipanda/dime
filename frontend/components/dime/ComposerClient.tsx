@@ -140,7 +140,7 @@ export function ComposerClient() {
     <main className="mx-auto max-w-[760px] px-5 py-10">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <a href="/" className="text-meta text-ink-3 transition-colors hover:text-ink">Back to the workbench</a>
-        <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Compose report</span>
+        <span className="text-meta font-medium text-ink-3">Compose report</span>
       </header>
 
       {skipped > 0 && (
@@ -149,7 +149,7 @@ export function ComposerClient() {
         </p>
       )}
       <div className="mt-6">
-        <label htmlFor="report-title" className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Report title</label>
+        <label htmlFor="report-title" className="mb-1.5 block text-meta font-medium text-ink-3">Report title</label>
         <input
           id="report-title"
           className="w-full max-w-xl border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
@@ -168,7 +168,7 @@ export function ComposerClient() {
       </div>
 
       <div className="mt-4">
-        <label htmlFor="report-intro" className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Introduction</label>
+        <label htmlFor="report-intro" className="mb-1.5 block text-meta font-medium text-ink-3">Introduction</label>
         <textarea
           id="report-intro"
           className="w-full resize-y rounded-[7px] border border-line-soft bg-transparent px-2.5 py-1.5 text-[13px] leading-[19px] text-ink-2 outline-none focus-visible:border-line"
