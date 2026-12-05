@@ -1010,7 +1010,7 @@ export default function TradesView({
       ? `${abbr} → ${teams[(side + 1) % teams.length]}`
       : `Team ${side === 0 ? "A" : "B"} sends`;
     return (
-      <div key={`${side}-${abbr}`} className="flex-1 min-w-0 space-y-2">
+      <div key={`${side}-${abbr}`} className="flex-1 min-w-0 flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <label
             className="flex shrink-0 items-center gap-1.5 font-head text-[14px] font-semibold tracking-[-0.01em] text-ink"
@@ -1256,6 +1256,7 @@ export default function TradesView({
             )}
           </div>
         )}
+        <div className="mt-auto space-y-2">
         {(inventory.some((row) => row.team === abbr) ||
           manualEntry?.side === side) && (
           <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
@@ -1381,6 +1382,7 @@ export default function TradesView({
             Send {abbr} to the working scenario → cap sheet & planner
           </button>
         )}
+        </div>
       </div>
     );
   };
