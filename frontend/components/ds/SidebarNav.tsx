@@ -22,7 +22,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   }
   const [search, setSearch] = useState("");
   return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
-    <div className="flex h-11 items-center justify-between px-2">
+    <div className="flex h-9 items-center justify-between px-2">
       <div className="flex items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
       <button className="icon-button sidebar-copy" aria-label="Collapse sidebar" onClick={() => toggleCollapsed(true)}><PanelLeftClose width={16} height={16} /></button>
     </div>
@@ -35,7 +35,11 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
       </Fragment>)}
     </nav>
     <div className="sidebar-copy mt-8 flex min-h-0 flex-1 flex-col">
-      <label className="mb-2 flex items-center gap-2 px-2 text-meta text-ink-3"><span>Chats</span><Search width={12} height={12} className="ml-auto" /><input aria-label="Search chats" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="w-20 min-w-0 bg-transparent text-ink-2 outline-none placeholder:text-ink-3" /></label>
+      <p className="mb-2 px-2 text-meta font-semibold text-ink-3">Chats</p>
+      <label className="sidebar-search mb-2">
+        <Search width={13} height={13} aria-hidden="true" />
+        <input aria-label="Search chats" placeholder="Search chats" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </label>
       <div className="min-h-0 overflow-y-auto" role="region" aria-label="Recent conversations" tabIndex={0}>
         {recents.filter((r) => r.label.toLowerCase().includes(search.toLowerCase())).map((r) => <button key={r.id} className="sidebar-row" aria-current={activeThread === r.id && activeNav === "chat" ? "page" : undefined} onClick={() => onPick(r.id)}><span className="truncate text-meta">{r.label}</span></button>)}
         {!recents.length && <p className="px-2 py-2 text-meta text-ink-3">No conversations yet.</p>}
