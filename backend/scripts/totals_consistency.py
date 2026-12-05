@@ -5,10 +5,6 @@ MIN_REL_TOL = 0.02
 POSS_REL_TOL = 0.05
 
 
-def _season_label_int(season_year: int) -> str:
-    return f"{season_year - 1}-{season_year % 100:02d}"
-
-
 def _has_cols(con, table: str, cols: set) -> bool:
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
     if table not in present:

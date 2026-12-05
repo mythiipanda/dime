@@ -50,7 +50,6 @@ from .lineups_rotations import (
     _closing_candidates,
     _competitive_lineup_nets,
     _fetch_rotation_clutch,
-    _fetch_rotation_onoff,
     _fetch_rotation_players,
     _fetch_rotation_units,
     _hist_lineup_rows,
