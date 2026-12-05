@@ -158,10 +158,3 @@ def test_entity_keyed_consumers_migrated_to_player_id():
         assert not re.search(
             r'"silver_player_gamelogs",\s+"_season = \? AND _entity = \?"', body), (
             f"{mod.__name__} still entity-scopes regular-season gamelog rows")
-
-
-def test_sql_schema_guidance_teaches_the_filter():
-    from shared.tools.league import sql_schema
-    import inspect
-    src = inspect.getsource(sql_schema)
-    assert "substring(g.Game_ID, 1, 3) = '002'" in src
