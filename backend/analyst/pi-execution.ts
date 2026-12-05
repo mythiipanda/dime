@@ -2397,7 +2397,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (typeof start.memoryDigest === "string" && start.memoryDigest.trim()) {
                         const memoryContext: Message = {
                             role: "user",
-                            content: "Memory of the user's recent analyses in OTHER threads (reference-only continuity, most recent first). This is memory, not evidence: use it for continuity (resolving what they've explored, avoiding re-derivation, connecting threads) but every figure in your answer still requires fresh tool evidence this run — never cite memory as a number's source. If the current ask builds on one of these threads, say so in one short clause and move on:\n" + start.memoryDigest,
+                            content: "Memory of the user's prior analyses (reference-only continuity, most relevant first). Structured rows use entity — metric — season — claim (source refs). This is memory, not evidence: use it for continuity (resolving what they've explored, avoiding re-derivation, connecting threads) but every figure in your answer still requires fresh tool evidence this run — never cite memory as a number's source. If the current ask builds on prior work, say so in one short clause and move on:\n" + start.memoryDigest,
                             timestamp: Date.now()
                         };
                         session.sessionManager.appendMessage(memoryContext);
