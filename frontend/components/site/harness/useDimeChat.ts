@@ -6,6 +6,7 @@ import type { PickerModel } from "@/components/site/DimeModelPicker";
 import { getModels, getThreadRunStatus } from "@/lib/api";
 import { cacheChatRun, clearPendingChatRun, loadChatRuns, loadPendingChatRun, markChatTurnSuperseded, pendingRunCompleted, pendingRunExpired, savePendingChatRun, type PendingChatRun } from "@/lib/chat-persistence";
 import { modelDisplayName } from "@/lib/modelNames";
+import { AUTO_MODEL_ID } from "@/lib/modelCapability";
 import { streamDimeChat } from "@/lib/dime-stream";
 import { serializeViewContext, splitViewContext, type ViewContext } from "@/lib/view-context";
 import { clearChatDraft, loadChatDraft, saveChatDraft } from "@/lib/chat-drafts";
@@ -226,11 +227,11 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           if (recoverable) setHistoryRefresh(value => value + 1);
         },
       },
-      { signal: ctrl.signal, model, thread, replay: options?.replay, turn: messages.filter(m => m.role === "assistant").length, ...(context ? { context } : {}) },
+      { signal: ctrl.signal, model: model === AUTO_MODEL_ID ? null : model, thread, replay: options?.replay, turn: messages.filter(m => m.role === "assistant").length, ...(context ? { context } : {}) },
     );
   };
 
-  const canSubmit = () => !live && !historyLoading && (options?.replay || modelOptions.some(item => item.id === model && item.available !== false));
+  const canSubmit = () => !live && !historyLoading && (options?.replay || model === AUTO_MODEL_ID || modelOptions.some(item => item.id === model && item.available !== false));
 
   const [pending, setPending] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);

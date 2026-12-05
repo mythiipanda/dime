@@ -69,6 +69,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .composer-model-option:hover, .composer-model-option:focus-visible, .composer-menu-row:hover:not(:disabled), .composer-menu-row:focus-visible { background: var(--hover); }
 .composer-model-option[aria-selected=true] { background: var(--accent-tint); }
 .composer-model-option[aria-disabled=true], .composer-menu-row:disabled { cursor: not-allowed; opacity: 0.5; }
+.model-tier { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; padding: 0 2px; }
+.model-tier-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--line); }
+.model-tier-dot-on { background: var(--ink-3); }
 .composer-menu-hint { padding: 8px 10px; font-size: var(--type-ui); opacity: 0.72; }
 .composer-send-cluster { display: inline-flex; height: 40px; flex-shrink: 0; align-items: center; overflow: hidden; border-radius: 999px; background: var(--ink); color: var(--page); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .composer-send-cluster:active { transform: scale(0.98); }

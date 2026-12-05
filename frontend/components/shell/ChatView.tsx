@@ -13,6 +13,7 @@ import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
 import { citationDetails } from "../../lib/citation-details";
+import { AUTO_MODEL_ID } from "../../lib/modelCapability";
 import { failureCopy } from "../../lib/stream/labels";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext } from "../../lib/view-context";
@@ -275,7 +276,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     if (workflowDraft.edited || workflowDraft.text !== workflowDraft.request) { onWorkflowConsumed?.(); return; }
     if (chat.historyLoading || chat.modelsLoading || chat.live || chat.draft !== workflowDraft.text) return;
     consumedWorkflow.current = workflowRequest;
-    if (workflowDraft.request === workflowRequest.text && chat.modelOptions.some(model => model.id === chat.model && model.available !== false)) chat.submit(workflowDraft.text, workflowDraft.context);
+    if (workflowDraft.request === workflowRequest.text && (chat.model === AUTO_MODEL_ID || chat.modelOptions.some(model => model.id === chat.model && model.available !== false))) chat.submit(workflowDraft.text, workflowDraft.context);
     onWorkflowConsumed?.();
   }, [workflowRequest, workflowDraft, workflowSent, thread, chat.draft, chat.historyLoading, chat.modelsLoading, chat.live, chat.modelOptions, chat.model, chat.submit, onWorkflowConsumed]);
   const replayStarted = useRef(false);
