@@ -1012,6 +1012,30 @@ export default function CapSheetView({
                   Select a payroll total for exact declared-row math.
                 </p>
               </div>
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta tabular-nums">
+                {(() => {
+                  const cur = sheet.season;
+                  const totals = yearTotals(cur);
+                  const lines = sheet.lines[cur];
+                  if (!totals || !lines) return null;
+                  const chip = (label: string, value: string, tone: "good" | "bad" | "neutral") => (
+                    <span key={label} className="inline-flex items-baseline gap-1.5">
+                      <span className="text-ink-3">{label}</span>
+                      <span className={`font-bold ${tone === "good" ? "text-green" : tone === "bad" ? "text-red" : "text-ink"}`}>{value}</span>
+                    </span>
+                  );
+                  const capRoomVal = lines.cap - totals.payroll;
+                  const a1 = lines.apron1 - totals.payroll;
+                  const fmtDelta = (v: number) => `${v >= 0 ? "+" : "−"}${money(Math.abs(v)).replace("$", "$")}`;
+                  return (
+                    <>
+                      {chip(`${cur} payroll`, money(totals.payroll), "neutral")}
+                      {chip("under cap", fmtDelta(capRoomVal), capRoomVal >= 0 ? "good" : "bad")}
+                      {chip("vs 1st apron", fmtDelta(a1), a1 >= 0 ? "good" : "bad")}
+                    </>
+                  );
+                })()}
+              </span>
               <label className="flex min-h-8 items-center gap-2 text-ui text-ink-2 max-md:relative max-md:min-h-11">
                 <input
                   type="checkbox"
