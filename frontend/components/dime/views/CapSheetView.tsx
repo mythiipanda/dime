@@ -1019,7 +1019,7 @@ export default function CapSheetView({
                   const lines = sheet.lines[cur];
                   if (!totals || !lines) return null;
                   const chip = (label: string, value: string, tone: "good" | "bad" | "neutral") => (
-                    <span key={label} className="inline-flex items-baseline gap-1.5">
+                    <span key={label} className="inline-flex items-baseline gap-1.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface px-2.5 py-1">
                       <span className="text-ink-3">{label}</span>
                       <span className={`font-bold ${tone === "good" ? "text-green" : tone === "bad" ? "text-red" : "text-ink"}`}>{value}</span>
                     </span>
