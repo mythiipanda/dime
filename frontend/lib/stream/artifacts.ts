@@ -59,6 +59,7 @@ function parseChartSeries(raw: unknown): ChartSeriesPayload[] {
     const record = line as Record<string, unknown>;
     const name = typeof record.name === "string" ? record.name : "";
     const tone = parseChartTone(record.tone);
+    const rollingAverageWindow = finiteNumber(record.rollingAverageWindow);
     const values = (Array.isArray(record.values) ? record.values : [])
       .map(value => finiteNumber(value) ?? null);
     const valueLabels = Array.isArray(record.valueLabels)
@@ -75,6 +76,7 @@ function parseChartSeries(raw: unknown): ChartSeriesPayload[] {
         values,
         ...(valueLabels && valueLabels.length === values.length ? { valueLabels } : {}),
         ...(tone ? { tone } : {}),
+        ...(rollingAverageWindow !== undefined && Number.isInteger(rollingAverageWindow) && rollingAverageWindow >= 2 ? { rollingAverageWindow } : {}),
       });
     }
   }
