@@ -4,6 +4,30 @@ import { DimeStream, type StreamSnapshot } from "./dime-stream";
 import { splitViewContext } from "./view-context";
 
 type PersistedRun = RunInfo & { snapshot?: StreamSnapshot };
+type SupersededTurn = { question: string; occurrence: number };
+
+const SUPERSEDED_KEY = (thread: string) => `dime_superseded_${getClientId()}_${thread}`;
+
+function loadSupersededTurns(thread: string): SupersededTurn[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(SUPERSEDED_KEY(thread));
+    const rows = raw ? JSON.parse(raw) : [];
+    return Array.isArray(rows) ? rows.filter((row): row is SupersededTurn => typeof row?.question === "string" && Number.isInteger(row?.occurrence)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markChatTurnSuperseded(thread: string, question: string, occurrence: number): void {
+  if (typeof window === "undefined" || occurrence < 1) return;
+  const rows = loadSupersededTurns(thread);
+  if (!rows.some(row => row.question === question && row.occurrence === occurrence)) rows.push({ question, occurrence });
+  try {
+    window.localStorage.setItem(SUPERSEDED_KEY(thread), JSON.stringify(rows.slice(-80)));
+  } catch {
+  }
+}
 
 export function cacheChatRun(thread: string, question: string, snapshot: StreamSnapshot): void {
   const run: PersistedRun = {
@@ -25,9 +49,10 @@ export function reconcileRetryRuns<T extends { question: string; snapshot: Strea
   });
 }
 
-export async function loadChatRuns(thread: string): Promise<{ question: string; snapshot: StreamSnapshot; inFlight?: boolean }[]> {
+export async function loadChatRuns(thread: string): Promise<{ question: string; snapshot: StreamSnapshot; inFlight?: boolean; superseded?: boolean }[]> {
   const runs = await getRuns(thread);
-  return reconcileRetryRuns(await Promise.all(runs.map(async (run: PersistedRun) => {
+  const marks = loadSupersededTurns(thread);
+  const hydrated = await Promise.all(runs.map(async (run: PersistedRun) => {
     if (run.snapshot) return { question: run.question, snapshot: run.snapshot, ...(runIsInFlight(run) ? { inFlight: true } : {}) };
     let carry: unknown;
     if (run.id) {
@@ -50,7 +75,13 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
     const snap = stream.snapshot();
     if (typeof run.duration_ms === "number" && run.duration_ms > 0) snap.durationMs = run.duration_ms;
     return { question: run.question, snapshot: snap };
-  })));
+  }));
+  const occurrences = new Map<string, number>();
+  return reconcileRetryRuns(hydrated).map(run => {
+    const occurrence = (occurrences.get(run.question) ?? 0) + 1;
+    occurrences.set(run.question, occurrence);
+    return { ...run, superseded: marks.some(mark => mark.question === run.question && mark.occurrence === occurrence) };
+  });
 }
 
 const IN_FLIGHT_WINDOW_MS = 12 * 60 * 1000;

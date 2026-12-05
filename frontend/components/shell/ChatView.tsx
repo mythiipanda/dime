@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { X, ArrowDown, Check, Copy } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { X, ArrowDown, Check, ChevronRight, Copy, Pencil } from "lucide-react";
 import { PromptBar } from "../ds/PromptBar";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip } from "../ds/CitationChip";
@@ -42,11 +42,21 @@ const suggestedPrompts = [
 
 const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
 
-function UserTurn({ text }: { text: string }) {
+function UserTurn({ text, onEdit }: { text: string; onEdit?: () => void }) {
   const { context, text: prose } = splitViewContext(text);
-  if (!context) return <div className="user-turn">{prose}</div>;
-  const userData = context.kind === "user_data";
-  return <div className="user-turn"><span className={userData ? "user-turn-context user-turn-context-data" : "user-turn-context"} title={userData ? "User-supplied data pasted in as context — not warehouse evidence" : "View context attached from the surface you asked this in"}>{context.summary}</span>{prose}</div>;
+  const userData = context?.kind === "user_data";
+  return <div className="user-turn-wrap">
+    <div className="user-turn">{context ? <span className={userData ? "user-turn-context user-turn-context-data" : "user-turn-context"} title={userData ? "User-supplied data pasted in as context — not warehouse evidence" : "View context attached from the surface you asked this in"}>{context.summary}</span> : null}{prose}</div>
+    {onEdit ? <button type="button" className="icon-button user-edit" aria-label="Edit question" title="Edit question" onClick={onEdit}><Pencil className="size-3.5" aria-hidden="true" /></button> : null}
+  </div>;
+}
+
+function EditedTurn({ text, children }: { text: string; children: ReactNode }) {
+  const { text: prose } = splitViewContext(text);
+  return <details className="edited-turn">
+    <summary><ChevronRight className="edited-turn-caret size-3.5" aria-hidden="true" /><span className="edited-turn-label">Edited</span><span className="edited-turn-question">{prose}</span></summary>
+    <div className="edited-turn-body">{children}</div>
+  </details>;
 }
 
 function sourceSummary(source: import("../../lib/evidence").PiSource) {
@@ -266,16 +276,18 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   }, [replay, chat.historyLoading, chat.submit]);
   const busy = !!chat.live;
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const baseContext = workflowDraft?.context ?? chat.editing?.context ?? undefined;
   const submitWithContext = (text?: string) => {
     const q = (text ?? chat.draft).trim();
     if (!q) return;
-    chat.submit(text, mergeAttachments(workflowDraft?.context, attachments));
+    chat.submit(text, mergeAttachments(baseContext, attachments));
     setAttachments([]);
   };
-  const pendingContext = workflowDraft?.context ?? null;
+  const pendingContext = baseContext ?? null;
   const composer = <div className="composer-stack">
+    {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
     {pendingContext && <div className="composer-context"><span>{pendingContext.summary}</span></div>}
-    <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={suggestedPrompts} attachments={attachments} onAttachmentsChange={setAttachments} />
+    <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={suggestedPrompts} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live;
   const [armedPrompt, setArmedPrompt] = useState<string | null>(null);
@@ -319,6 +331,28 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [hoistLarge, railArtifacts.length]);
+  const conversationRows: ReactNode[] = [];
+  for (let index = 0; index < chat.messages.length; index += 1) {
+    const message = chat.messages[index];
+    if (message.role === "assistant" && message.superseded) continue;
+    if (message.role === "assistant") {
+      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} hoistLarge={hoistLarge} />);
+      continue;
+    }
+    if (!message.superseded) {
+      conversationRows.push(<UserTurn key={index} text={message.text} onEdit={busy || chat.historyLoading ? undefined : () => chat.beginEdit(index)} />);
+      continue;
+    }
+    const replaced: ReactNode[] = [<UserTurn key={`${index}-user`} text={message.text} />];
+    let end = index + 1;
+    while (end < chat.messages.length && chat.messages[end].role !== "user") {
+      const assistant = chat.messages[end];
+      if (assistant.role === "assistant") replaced.push(<AssistantTurn key={end} message={assistant} prefix={`${thread}-${end}-`} thread={thread} onFollowUp={chat.submit} hoistLarge={hoistLarge} />);
+      end += 1;
+    }
+    conversationRows.push(<EditedTurn key={index} text={message.text}>{replaced}</EditedTurn>);
+    index = end - 1;
+  }
   return <div className="chat-view">
     {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
     {empty ? <section className="chat-empty" aria-label="Ask Dime">
@@ -345,12 +379,12 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
       {chat.historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
       {chat.historyError && <p role="alert" className="mt-4 text-meta text-red">{chat.historyError}</p>}
     </section> : <>
-      <h1 className="sr-only">{chat.messages.find(m => m.role === "user")?.text.slice(0, 80) || "Conversation"}</h1>
+      <h1 className="sr-only">{chat.messages.find(m => m.role === "user" && !m.superseded)?.text.slice(0, 80) || "Conversation"}</h1>
       <div className="chat-split">
         <div className="chat-main">
           <div className="conversation-shell">
             <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll}>
-              {chat.messages.map((message, index) => message.role === "user" ? <UserTurn key={index} text={message.text} /> : <AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} hoistLarge={hoistLarge} />)}
+              {conversationRows}
               {chat.live && <LiveTurn live={chat.live} thread={thread} hoistLarge={hoistLarge} />}
               {chat.pending && <div className="opacity-55" aria-label="Queued message sends when the current answer finishes"><UserTurn text={chat.pending} /></div>}
             </div>
