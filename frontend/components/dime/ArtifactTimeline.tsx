@@ -198,7 +198,7 @@ export default function ArtifactTimeline({
   const labelByIndex = new Map(labels.map(item => [item.event.index, item]));
   const hiddenLabels = Math.max(0, model.positioned.length - labels.length);
   const axisLabelY = height - 18;
-  return <div ref={containerRef} className="min-w-0 px-4 py-3">
+  return <div ref={containerRef} className="min-w-0 px-3 py-2">
     <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title}. ${events.length} events plotted by date.`} className="block overflow-visible">
       {model.varied && <text x={model.left} y={14} fontSize={12} fill="var(--ink-3)">{yLabel ?? "Metric"}</text>}
       {model.yTicks.map((tick, index) => {

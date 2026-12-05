@@ -17,7 +17,7 @@ export default function ArtifactCompare({
   bName: string;
 }) {
   return (
-    <div className="px-4 py-1">
+    <div className="px-3 py-1">
       <div className="">
         {rows.map((r) => {
           const max = Math.max(r.a, r.b) || 1;
