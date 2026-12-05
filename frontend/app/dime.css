@@ -237,6 +237,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .answer-markdown table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: var(--type-meta); font-variant-numeric: tabular-nums; }
 .answer-markdown th, .answer-markdown td { padding: 7px 9px; border-top: 1px solid var(--line); text-align: left; max-width: 340px; overflow-wrap: break-word; }
 .answer-markdown th { color: var(--ink-2); font-weight: 700; }
+.nb-md .answer-markdown > :is(p, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, pre) { max-width: 72ch; }
 .answer-markdown div:has(> table) { max-height: none !important; border: 0; border-radius: 0; padding: 0; }
 .answer-markdown blockquote { margin: 12px 0; padding-left: 12px; color: var(--ink-2); }
 .tool-chips { margin: 0 0 12px; }

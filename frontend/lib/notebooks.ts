@@ -155,6 +155,16 @@ export function moveCell(notebook: Notebook, from: number, to: number): Notebook
   cells.splice(to, 0, cells.splice(from, 1)[0]);
   return { ...notebook, cells };
 }
+export function markdownCellDisplay(source: string, title: string): string {
+  const normalized = title.trim().toLowerCase();
+  if (!normalized) return source;
+  const match = source.match(/^\s*#\s+(.+?)\s*#*\s*(\n|$)/);
+  if (match && match[1].trim().toLowerCase() === normalized) {
+    return source.slice(match[0].length);
+  }
+  return source;
+}
+
 export function cellLabel(index: number, kind: NotebookCellKind): string {
   return `Cell ${index + 1} · ${kind === "sql" ? "SQL" : kind === "markdown" ? "Note" : "Ask"}`;
 }
