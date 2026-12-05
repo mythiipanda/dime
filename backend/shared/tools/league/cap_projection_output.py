@@ -114,16 +114,26 @@ def _hold_details(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for r in rows]
 
 
-def _ordering_notes(effects: list[dict[str, Any]], pay_before: int, cap: int) -> list[str]:
+def _boundary_effect(effect: dict[str, Any], season: str | None) -> bool:
+    if season is None:
+        return False
+    origin = effect.get("_origin_season")
+    return isinstance(origin, str) and origin < season
+
+
+def _ordering_notes(effects: list[dict[str, Any]], pay_before: int, cap: int,
+                    season: str | None = None) -> list[str]:
     notes = []
-    signings = [e for e in effects if e["kind"] == "signing" and not e.get("continuation")
+    boundary_delta = sum(int(e["delta"]) for e in effects if _boundary_effect(e, season))
+    ordered_effects = [e for e in effects if not _boundary_effect(e, season)]
+    signings = [e for e in ordered_effects if e["kind"] == "signing"
                 and e.get("exception", "cap_room") == "cap_room"]
     for effect in signings:
-        prior_deltas = sum(int(e["delta"]) for e in effects if e["move"] < effect["move"])
-        simultaneous_hold_delta = sum(int(e["delta"]) for e in effects
+        prior_deltas = sum(int(e["delta"]) for e in ordered_effects if e["move"] < effect["move"])
+        simultaneous_hold_delta = sum(int(e["delta"]) for e in ordered_effects
                                       if e["move"] == effect["move"]
                                       and e["kind"] == "cap_hold_extinguished")
-        running_pay = pay_before + prior_deltas + simultaneous_hold_delta
+        running_pay = pay_before + boundary_delta + prior_deltas + simultaneous_hold_delta
         room_at_signing = cap - running_pay
         if effect["delta"] > room_at_signing:
             notes.append(
@@ -308,7 +318,8 @@ def render_projection_blocks(con, team: str, base_season: str, seasons: list[str
             "exception_usage": None if beyond else hard_cap["exception_usage"],
             "effects": _serialized_effects(effects),
             "moves_in_season": len(moves_by_season.get(season, [])),
-            "ordering_notes": [] if beyond else _ordering_notes(effects, pay_before, lines["cap"]),
+            "ordering_notes": [] if beyond else _ordering_notes(
+                effects, pay_before, lines["cap"], season),
             "exceptions": [] if beyond else _exceptions_block(con, lines, effects, pay_after, season),
             **({"trade_exceptions": disclosed}
                if (disclosed := _tpe_disclosures(
