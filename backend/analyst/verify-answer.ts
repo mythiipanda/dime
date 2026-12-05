@@ -389,7 +389,12 @@ const LIMITATION_ABSENCE_RES: RegExp[] = [
     /\bcannot\s+be\s+(?:completed|computed|analyzed|analysed|executed|populated|determined)\b[^.!?\n]{0,100}\b(?:warehouse|data)\b/i,
     /\b(?:warehouse|data)\b[^.!?\n]{0,60}\bcannot\s+be\s+(?:completed|computed|analyzed|analysed|executed|populated|determined)\b/i,
     /\bunable\s+to\s+(?:complete|compute|populate|determine|analyze|analyse)\b[^.!?\n]{0,100}\b(?:warehouse|data)\b/i,
+    /\b(?:warehouse|data)\b[^.!?\n]{0,60}\bhas\s+no\b[^.!?\n]{0,80}\b(?:rows|data|records|coverage|games|entries)\b/i,
+    /\bno\s+(?:full[- ]season\s+|current[- ]season\s+)?(?:rows|data|records|coverage|games)\b[^.!?\n]{0,80}\b(?:in|from|for)\b[^.!?\n]{0,60}\b(?:warehouse|season)\b/i,
+    /\b(?:warehouse|data)\b[^.!?\n]{0,60}\b(?:lacks?|missing)\b[^.!?\n]{0,80}\b(?:rows|data|records|coverage|games)\b/i,
 ];
+
+const GENERIC_COVERAGE_TABLES = ["silver_player_gamelogs", "silver_player_season", "silver_hist_player_seasons"];
 const LIMITATION_COVERAGE_RE = /\b(?:contains?|covers?|holds?)\b[^.!?\n]{0,120}?\bfor\s+the\s+(?:19|20)\d\d\s*[-/–—]\s*\d{2,4}\s+season\s+only\b/i;
 const LIMITATION_SUFFICIENCY_RE = /\bsmall\s+sample|\blimited\s+(?:sample|minutes|games|playing\s+time)|few\s+games|small\s+cohort|sample\s+size/i;
 const LIMITATION_PROXY_RE = /\bproxy\b|\bas\s+a\s+substitute\b|\bfallback\s+(?:metric|measure|proxy)\b/i;
@@ -473,12 +478,15 @@ export function auditLimitationClaims(
         for (const [family, def] of Object.entries(LIMITATION_TABLE_FAMILIES))
             if (def.terms.test(sentence))
                 families.add(family);
-        if (families.size !== 1)
+        const generic = families.size === 0 && /\bwarehouse\b/i.test(sentence);
+        if (!generic && families.size !== 1)
             continue;
-        const family = [...families][0];
-        const tables = family.startsWith("table:")
-            ? [family.slice("table:".length)]
-            : LIMITATION_TABLE_FAMILIES[family].tables.filter(table => inventory.tables[table] !== undefined);
+        const family = generic ? null : [...families][0];
+        const tables = generic
+            ? GENERIC_COVERAGE_TABLES.filter(table => inventory.tables[table] !== undefined)
+            : family!.startsWith("table:")
+                ? [family!.slice("table:".length)]
+                : LIMITATION_TABLE_FAMILIES[family!].tables.filter(table => inventory.tables[table] !== undefined);
         if (tables.length === 0)
             continue;
         const windowText = seasonsNear(sentence).length > 0 ? sentence : `${sentences[index - 1] ?? ""} ${sentence}`;
