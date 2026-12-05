@@ -325,6 +325,17 @@ them. A standard noted once is a standard everywhere, permanently.
 - **Micro-interactions carry the feel.** Press, hover, focus and popover
   behavior follow the emil-design-eng checklist on every control, product-wide,
   not only on surfaces currently being redesigned.
+- **Name the concept when citing a gate.** Reviews and lane briefs use the
+  shared craft vocabulary instead of re-deriving principles ad hoc: async
+  states (optimistic vs honest-pending, rollback), input forgiveness
+  (edit-and-resend, undo over confirm), copy clarity (action labels, concise
+  interface language), truth and evidence (claims traceable to measurement),
+  layout stability (no content jump on load or stream). Reference: the
+  software-craft glossary (github.com/Learnmore-smart/software-craft-glossary)
+  sections ux/async-states-and-feedback, ux/copy-and-content-clarity,
+  ux/input-forgiveness-and-errors, logic-and-measurement/truth-evidence-and-metrics,
+  ux/layout-stability. A finding tagged with the named concept is actionable;
+  an untagged vibe is not.
 
 ## Contrast
 
