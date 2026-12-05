@@ -358,7 +358,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
         </header>
         {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
         <section aria-labelledby="saved-notebooks-heading">
-          <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Saved notebooks</h2><span className="text-meta tabular-nums text-ink-3">{list.length}</span></div>
+          <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-meta font-medium text-ink-3">Saved notebooks</h2><span className="text-meta tabular-nums text-ink-3">{list.length}</span></div>
           {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : list.length === 0 ? (
             <div className="mt-4 border-y border-line px-2 py-12 text-center">
               <p className="text-ui font-bold text-ink">No notebooks yet</p>
@@ -370,8 +370,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
               {list.map(item => (
                 <li key={item.object_id} className="grid gap-3 border-b border-line-soft px-1 py-2.5 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                   <button type="button" className="min-w-0 text-left" onClick={() => onOpen(item.object_id)}>
-                    <span className="block truncate text-[13.5px] font-medium text-ink">{item.title}</span>
-                    <span className="mt-0.5 block text-[11.5px] text-ink-3">Updated {new Date(item.updated_at).toLocaleString()}</span>
+                    <span className="block truncate text-ui font-medium text-ink">{item.title}</span>
+                    <span className="mt-0.5 block text-meta text-ink-3">Updated {new Date(item.updated_at).toLocaleString()}</span>
                   </button>
                   <Button variant="quiet" size="sm" onClick={() => onOpen(item.object_id)}>Open</Button>
                 </li>
@@ -447,7 +447,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           return (
             <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-4 border-t border-line py-5 first:border-t-0 first:pt-0 md:grid-cols-[4.5rem_minmax(0,1fr)]">
               <div className="flex items-start justify-between gap-2 md:flex-col md:justify-start">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{cellLabel(index, cell.kind)}</span>
+                <span className="text-meta font-medium text-ink-3">{cellLabel(index, cell.kind)}</span>
                 <div className="flex gap-1 opacity-100 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0 md:flex-col md:items-start">
                 <Button variant="quiet" size="icon" aria-label="Move cell up" disabled={index === 0} onClick={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" /></Button>
                 <Button variant="quiet" size="icon" aria-label="Move cell down" disabled={index === notebook.cells.length - 1} onClick={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" /></Button>

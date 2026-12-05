@@ -47,7 +47,7 @@ function Card({ title, cite, artifact, children }: { title: string; cite?: Prove
   return (
     <section className="flex flex-col border-t border-line-soft pt-4">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{title}</h3>
+        <h3 className="text-meta font-medium text-ink-3">{title}</h3>
         <PinButton artifact={artifact} />
       </div>
       <div className="min-h-12 flex-1">{children}</div>
@@ -182,7 +182,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
     <section className="mb-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Morning page</h2>
+          <h2 className="text-meta font-medium text-ink-3">Morning page</h2>
           <p className="mt-0.5 text-meta text-ink-3">One team's overnight read: last result, next opponent, health, standings and the cap sheet.{data?.season ? ` · ${data.season}` : ""}</p>
           {staleness(blocks?.last_result.game?.date) && (
             <p className="mt-0.5 text-meta text-orange">{staleness(blocks?.last_result.game?.date)}</p>
