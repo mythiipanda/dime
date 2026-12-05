@@ -250,7 +250,6 @@ from .sql_schema import (
     _SQL_TABLES,
     _TABLE_REF_RE,
     _WRITE_RE,
-    _attach_player_names,
     _clear_warehouse_schema_cache,
     _column_semantics,
     _compact_type,
@@ -265,7 +264,6 @@ from .sql_schema import (
     _warehouse_schema_cache_info,
     rerun_sql,
     rerun_sql_page,
-    text_to_sql,
 )
 from .standings import (
     _MONTH_NAMES,

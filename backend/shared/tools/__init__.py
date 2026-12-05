@@ -53,7 +53,6 @@ from .league import (
     get_win_prob,
     get_leaderboard_deltas,
     snapshot_leaderboard,
-    text_to_sql,
 )
 from .career_arc import get_career_arc
 from .lineup import get_lineup_stats, get_lineup_on_off
@@ -172,7 +171,6 @@ WAREHOUSE_TOOLS: list[BaseTool] = [
     get_playtype_profile,
     get_scouting_report,
     get_recap,
-    text_to_sql,
     query_warehouse_tool,
     get_finder,
     get_impact_rank,
