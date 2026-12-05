@@ -34,9 +34,10 @@ export type PromptBarProps = {
   starters?: { text: string; detail?: string }[];
   attachments?: ComposerAttachment[];
   onAttachmentsChange?: (attachments: ComposerAttachment[]) => void;
+  inputRef?: { current: HTMLTextAreaElement | null };
 };
 
-export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange }: PromptBarProps) {
+export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
   const selected = models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
   const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
@@ -56,6 +57,10 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const attachmentSeq = useRef(0);
   const [dropActive, setDropActive] = useState(false);
+  const bindInputRef = useCallback((node: HTMLTextAreaElement | null) => {
+    inputRef.current = node;
+    if (externalInputRef) externalInputRef.current = node;
+  }, [externalInputRef]);
 
   const addAttachments = useCallback((incoming: { name: string; content: string }[]) => {
     if (!onAttachmentsChange) return;
@@ -211,7 +216,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           </div>
         ) : null}
         <textarea
-          ref={inputRef}
+          ref={bindInputRef}
           value={value}
           onChange={event => onChange(event.target.value)}
           onKeyDown={keyDown}
