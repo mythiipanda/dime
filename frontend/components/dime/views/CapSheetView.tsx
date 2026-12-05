@@ -78,7 +78,7 @@ const TEAMS = [
 const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
 
 const fieldClass =
-  "h-8 rounded-full border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3 max-md:min-h-11 max-md:text-base";
+  "h-8 rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3 max-md:min-h-11 max-md:text-base";
 const stickyPlayerCell =
   "sticky left-0 z-10 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
 
