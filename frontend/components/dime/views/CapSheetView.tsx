@@ -297,7 +297,7 @@ function PayrollMathPopover({
         side="top"
         align="end"
         aria-label={`Payroll components for ${season}`}
-        className="w-80 bg-surface text-ink"
+        className="scrollcue w-80 bg-surface text-ink"
       >
         <PopoverTitle>
           {team} payroll · {season}
