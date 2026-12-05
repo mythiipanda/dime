@@ -1,6 +1,7 @@
 "use client";
 
 import { contractLabel } from "@/lib/contract-labels";
+import { StatusPill } from "@/components/ds/StatusPill";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import {
@@ -1439,7 +1440,7 @@ export default function CapSheetView({
                     type="submit"
                     size="sm"
                     variant="accent"
-                    className="rounded-full px-3 whitespace-nowrap"
+                    className="px-3 whitespace-nowrap"
                   >
                     Add signing
                   </Button>
@@ -1478,11 +1479,9 @@ export default function CapSheetView({
                           className="flex items-baseline justify-between gap-3"
                         >
                           <span className="text-ink-2">{label}</span>
-                          <span
-                            className={`text-right text-meta ${over ? "text-red" : "text-ink-3"}`}
-                          >
+                          <StatusPill tone={over ? "red" : "green"}>
                             {over ? "over" : "under"}
-                          </span>
+                          </StatusPill>
                         </div>
                       ))}
                     </div>
