@@ -1114,7 +1114,7 @@ test("validateAnswerSubmission accepts valid typed artifacts for every known kin
       xMid: 20,
       yMid: 57.5,
       points: [
-        { label: "Player One", x: 29.5, y: 66.8, highlight: true },
+        { label: "Player One", x: 29.5, y: 61.2, highlight: true },
         { label: "League average", x: 20, y: 57.5, labelFew: true },
       ],
     },
@@ -1128,6 +1128,42 @@ test("validateAnswerSubmission accepts valid typed artifacts for every known kin
   assert.equal(validated.artifacts[4].zones[0].pct, 68.4);
   assert.equal(validated.artifacts[4].zones[1].pct, 39.5);
   assert.deepEqual(validated.artifacts[5], artifacts[5]);
+});
+
+test("validateAnswerSubmission rejects divergent values for one entity metric", () => {
+  const artifacts = [
+    { kind: "compare", title: "Head to head", aName: "Luka Dončić", bName: "Player Two", rows: [{ label: "True shooting", a: 60.6, b: 59.8 }] },
+    { kind: "scatter", title: "Usage vs efficiency", xLabel: "Usage rate", yLabel: "True shooting", points: [{ label: "Luka Doncic", x: 31, y: 59.5 }] },
+  ];
+  assert.throws(
+    () => validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts }, () => undefined),
+    /Inconsistent artifact values for Luka Dončić True shooting/
+  );
+});
+
+test("validateAnswerSubmission treats ratio and percent forms as equivalent", () => {
+  const artifacts = [
+    { kind: "compare", title: "Head to head", aName: "Player One", bName: "Player Two", rows: [{ label: "True shooting", a: 61.2, b: 59.8 }] },
+    { kind: "scatter", title: "Usage vs efficiency", xLabel: "Usage rate", yLabel: "True shooting", points: [{ label: "Player One", x: 31, y: 0.612 }] },
+  ];
+  const validated = validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts }, () => undefined);
+  assert.equal(validated.artifacts.length, 2);
+});
+
+test("chart rolling averages validate as line-only trailing overlays", () => {
+  const base = {
+    kind: "chart",
+    title: "Scoring trend",
+    unit: "PPG",
+    xLabels: ["G1", "G2", "G3"],
+    series: [{ name: "Player One", values: [20, 24, 25], rollingAverageWindow: 2 }],
+  };
+  const validated = validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts: [base] }, () => undefined);
+  assert.equal(validated.artifacts[0].series[0].rollingAverageWindow, 2);
+  assert.throws(
+    () => validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts: [{ ...base, variant: "bar" }] }, () => undefined),
+    /rollingAverageWindow applies only to line charts/
+  );
 });
 
 test("percentile chart artifacts carry aligned exact values and honest gaps", () => {

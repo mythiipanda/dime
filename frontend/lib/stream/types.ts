@@ -107,6 +107,7 @@ export interface ChartSeriesPayload {
   valueLabels?: (string | number | null)[];
   tone?: ChartTone;
   unit?: string;
+  rollingAverageWindow?: number;
 }
 
 export interface ChartMark {

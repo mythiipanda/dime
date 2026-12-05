@@ -33,7 +33,8 @@ const chartSeriesSchema = Type.Object({
     name: label,
     values: Type.Array(nullableNumber, { minItems: 1 }),
     valueLabels: Type.Optional(Type.Array(Type.Union([exactValueLabel, Type.Number(), Type.Null()]), { minItems: 1 })),
-    tone: Type.Optional(chartToneSchema)
+    tone: Type.Optional(chartToneSchema),
+    rollingAverageWindow: Type.Optional(Type.Integer({ minimum: 2, maximum: 20 }))
 }, { additionalProperties: false });
 
 const shotZoneSchema = Type.Object({
@@ -206,6 +207,8 @@ function validateChartValues(artifact: Record<string, unknown>, index: number) {
         if (entry.valueLabels && entry.valueLabels.length !== entry.values.length)
             throw new Error(`Invalid chart artifact at artifacts[${index}]: valueLabels must align one-to-one with the values in each series. Use null for an unavailable exact value.${retryHint("chart")}`);
     }
+    if ((artifact.variant ?? "line") !== "line" && series.some(entry => (entry as { rollingAverageWindow?: number }).rollingAverageWindow !== undefined))
+        throw new Error(`Invalid chart artifact at artifacts[${index}]: rollingAverageWindow applies only to line charts, where the renderer can overlay the trailing mean without confusing ranked bars or percentile ladders.${retryHint("chart")}`);
     if ((artifact.variant ?? "line") !== "percentile") return;
     if (series.length !== 1)
         throw new Error(`Invalid chart artifact at artifacts[${index}]: percentile profiles use exactly one series so the ladder stays legible. Use a compare artifact for a second player.${retryHint("chart")}`);
