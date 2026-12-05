@@ -81,12 +81,16 @@ export function pendingRunExpired(pending: PendingChatRun, now = Date.now()): bo
   return !Number.isFinite(started) || now - started >= IN_FLIGHT_WINDOW_MS || started - now > IN_FLIGHT_WINDOW_MS;
 }
 
+function serverQuestionMatches(serverQuestion: string, clientQuestion: string): boolean {
+  const serverTruncation = clientQuestion.slice(0, SERVER_QUESTION_CHARS);
+  const split = splitViewContext(clientQuestion);
+  const contextFallback = !!split.context && split.text.length >= 12 && (serverQuestion.endsWith(split.text) || serverQuestion.startsWith(split.text));
+  return serverQuestion === clientQuestion || serverQuestion === serverTruncation || contextFallback;
+}
+
 export function pendingRunCompleted(run: RunInfo, pending: PendingChatRun): boolean {
   if (!run.id) return false;
-  const serverQuestion = pending.question.slice(0, SERVER_QUESTION_CHARS);
-  const plainQuestion = splitViewContext(pending.question).text;
-  const contextFallback = plainQuestion.length >= 12 && (run.question.endsWith(plainQuestion) || run.question.startsWith(plainQuestion));
-  if (run.question !== pending.question && run.question !== serverQuestion && !contextFallback) return false;
+  if (!serverQuestionMatches(run.question, pending.question)) return false;
   const created = Date.parse(run.created_at);
   const started = Date.parse(pending.startedAt);
   if (!Number.isFinite(created) || !Number.isFinite(started)) return true;
@@ -109,7 +113,7 @@ export function reconcileRetryRuns<T extends { question: string; snapshot: Strea
     const next = runs[index + 1];
     if (!next) return true;
     if (!run.snapshot.failed) return true;
-    return next.question !== run.question;
+    return !serverQuestionMatches(next.question, run.question);
   });
 }
 

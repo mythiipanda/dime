@@ -4,7 +4,7 @@ import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
-import { clearPendingChatRun, loadPendingChatRun, pendingRunCompleted, runIsInFlight, savePendingChatRun } from "./lib/chat-persistence";
+import { clearPendingChatRun, loadPendingChatRun, pendingRunCompleted, reconcileRetryRuns, runIsInFlight, savePendingChatRun } from "./lib/chat-persistence";
 import { serializeViewContext } from "./lib/view-context";
 
 function domBoot() {
@@ -49,6 +49,11 @@ test("pending run marker persists per thread and matches only the later server r
     assert.equal(pendingRunCompleted({ ...row, question: longQuestion.slice(0, 2000) }, { question: longQuestion, startedAt }), true);
     const contextQuestion = serializeViewContext({ kind: "cap_sheet", summary: "Cap sheet context", entities: { team: "BOS" } }, question);
     assert.equal(pendingRunCompleted({ ...row, question: `${question}\n\n(the workbench context was too large to attach to this question)` }, { question: contextQuestion, startedAt }), true);
+    const interrupted = { question: contextQuestion, snapshot: { failed: { kind: "interrupted" } } as never };
+    const completed = { question: `${question}\n\n(the workbench context was too large to attach to this question)`, snapshot: { failed: null } as never };
+    const reconciled = reconcileRetryRuns([interrupted, completed]);
+    assert.equal(reconciled.length, 1);
+    assert.equal(reconciled[0], completed);
   } finally {
     dom.window.close();
   }
