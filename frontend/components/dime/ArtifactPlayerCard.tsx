@@ -5,12 +5,14 @@ import { Button } from "@/components/ds/Button";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { CardSection, CardSectionSources, cardSectionCitation } from "@/components/dime/ArtifactCardSections";
 import { displayUnit, formatHeadlineMetric, unitEmbeddedInline } from "@/lib/metric-format";
+import { humanizeProvenanceText } from "@/lib/provenance";
 import type { PlayerCardArtifactPayload } from "@/lib/dime-stream";
 
 export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardArtifactPayload }) {
   const provenance = artifact.provenance;
   const originLabel = provenance?.origin === "warehouse" ? "Warehouse" : provenance?.origin === "live" ? "Live" : provenance?.origin === "mixed" ? "Mixed source" : "Undeclared source";
-  const sourceLine = [provenance?.dataset || provenance?.capability, provenance?.season, provenance?.asOf || provenance?.as_of ? `through ${provenance?.asOf || provenance?.as_of}` : null].filter(Boolean).join(" · ");
+  const sourceName = provenance?.dataset || provenance?.capability;
+  const sourceLine = [sourceName ? humanizeProvenanceText(sourceName) : null, provenance?.season, provenance?.asOf || provenance?.as_of ? `through ${provenance?.asOf || provenance?.as_of}` : null].filter(Boolean).join(" · ");
   const sourcePrefix = sourceLine ? `${sourceLine.replace(/[.!?]+$/, "")}. ` : "Source undeclared. ";
   return <div className="p-3">
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">

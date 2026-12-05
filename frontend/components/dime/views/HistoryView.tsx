@@ -7,8 +7,10 @@ import { BACKEND } from "@/lib/chat";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
+import { QuietDetails } from "@/components/ds/QuietDetails";
 import ArtifactChart from "../ArtifactChart";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
+import { humanizeSourceName } from "@/lib/provenance";
 
 type ArcSeason = {
   season: string;
@@ -781,9 +783,15 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
           </div>
         )}
         {leaders?.meta && (
-          <p className="mt-2 text-meta leading-[1.6] text-ink-3">
-            {leaders.meta.source} · pool of {leaders.meta.pool} · {leaders.meta.normalization}
-          </p>
+          <div className="mt-2 text-meta leading-[1.6] text-ink-3">
+            {humanizeSourceName(leaders.meta.source)} · {leaders.meta.pool} qualified rows · z is distance from the season pool mean in standard deviations.
+            <QuietDetails label={<>Exact leaderboard method</>}>
+              <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+                <dt className="text-ink-3">Exact source</dt><dd className="break-all text-ink-2">{leaders.meta.source}</dd>
+                <dt className="text-ink-3">Normalization</dt><dd className="break-all text-ink-2">{leaders.meta.normalization}</dd>
+              </dl>
+            </QuietDetails>
+          </div>
         )}
       </section>
       </div>

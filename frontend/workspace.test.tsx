@@ -240,8 +240,10 @@ test("Morning page renders blocks with provenance and degrades missing tables", 
     assert.match(host.textContent!, /Day-To-Day/);
     assert.doesNotMatch(host.textContent!, /player\s*listed/);
     assert.match(host.textContent!, /silver_news not in warehouse/);
-    assert.match(host.textContent!, /silver_scoreboard · as of Sep 11, 2026/);
-    assert.match(host.textContent!, /salary|silver_salaries/);
+    assert.match(host.textContent!, /Scoreboard · as of Sep 11, 2026/);
+    assert.match(host.textContent!, /Exact sourcesilver_scoreboard/);
+    assert.match(host.textContent!, /Salary records/);
+    assert.match(host.textContent!, /Exact sourcesilver_salaries/);
     assert.ok(host.querySelectorAll("button").length > 3);
   });
 });
