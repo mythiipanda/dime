@@ -19,7 +19,7 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
       {sections.map((section, index) => (
         <section key={index} aria-label={section.kind === "pin" ? `Pinned object section ${index + 1}` : `Text section ${index + 1}`} className="group border-t border-line py-5 first:border-t-0 first:pt-0">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
+            <span className="text-meta font-medium text-ink-3">
               {section.kind === "pin" ? "Pinned object" : "Text"}
               {section.kind === "text" && section.authored === "agent" ? " · drafted by the analyst" : ""}
             </span>
