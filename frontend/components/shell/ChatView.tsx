@@ -265,7 +265,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const pendingContext = workflowDraft?.context ?? null;
   const composer = <div className="composer-stack">
     {pendingContext && <div className="composer-context"><span>{pendingContext.summary}</span></div>}
-    <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} />
+    <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={suggestedPrompts} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live;
   const openSurface = (tab: "today" | "workflows") => {
@@ -356,7 +356,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
             </div>
             {!chat.following && <button type="button" className="jump-latest" onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button>}
           </div>
-          <div className="composer-dock">{composer}<p className="mt-2 text-center text-meta text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
+          <div className="composer-dock">{composer}</div>
         </div>
         {!hoistLarge && railDismissed && wide && (
           <button type="button" className="rail-reopen" aria-label={`Show artifacts panel (${railArtifacts.length})`} onClick={() => setRailDismissedAt(0)}>
