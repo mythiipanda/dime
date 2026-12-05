@@ -1,0 +1,42 @@
+name: landing-pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [devin/landing-pages-deploy]
+permissions:
+  pages: write
+  id-token: write
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: mythiipanda/mythiipanda.github.io
+          path: landing
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: build variants
+        working-directory: landing/apps/dime-variants
+        env:
+          BASE_PATH: /dime
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: landing/apps/dime-variants/out
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
