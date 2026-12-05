@@ -638,23 +638,6 @@ def _rotation_onoff_value(
     return None, None, None, True
 
 
-def _fetch_rotation_onoff(
-    season: str, pid: object,
-) -> tuple[float | None, float | None, float | None, bool]:
-    season = _pkg().resolve_season(season)
-    from ... import store as _store
-
-    try:
-        cached = _store._read_df(
-            'SELECT Stat, "On", "Off", "On-Off" FROM silver_on_off'
-            " WHERE _season = ? AND _entity = ?",
-            [season, f"player:{pid}"],
-        )
-    except Exception:
-        return None, None, None, False
-    return _rotation_onoff_value(cached)
-
-
 def _fetch_rotation_onoff_batch(
     season: str, pids: list[object],
 ) -> dict[str, tuple[float | None, float | None, float | None, bool]]:
