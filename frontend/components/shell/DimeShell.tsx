@@ -297,7 +297,7 @@ export function DimeShell() {
         {tab === "boards" && <BoardsPanel boardId={boardId} onOpen={openBoard} onAsk={askBoard} />}
         {tab === "notebooks" && <NotebooksPanel notebookId={notebookId} onOpen={(id) => openNotebookRef.current(id)} />}
         {tab === "today" && <HomeView onAsk={() => navigate("workflows")} onMorningAsk={askBoard} />}
-        {tab === "briefs" && <LibraryView onThread={pick} onBoard={openBoard} />}
+        {tab === "briefs" && <LibraryView onThread={pick} onBoard={openBoard} onAsk={newChat} />}
         {tab === "data" && <DataView />}
         {tab === "trades" && <div className="tools-view"><TradesView key={viewKey} onAsk={askBoard} seed={tradeSeed} /></div>}
         {tab === "compare" && <div className="tools-view"><CompareView onAsk={askBoard} onOpenBoard={openBoard} /></div>}

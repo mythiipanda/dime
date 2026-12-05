@@ -310,7 +310,7 @@ test("Compare view renders cited sections for two players", async () => {
 
 test("Compare view empty state explains the read and offers examples", async () => {
   await mount(<CompareView initialPicks={[]} />, async () => Response.json({ ok: true }), async host => {
-    assert.match(host.textContent!, /What the read includes/);
+    assert.match(host.textContent!, /season production, impact rank, shooting zones, contract context and the age curve/);
     assert.match(host.textContent!, /Start with an example/);
     assert.match(host.textContent!, /Jokić vs Embiid/);
   });

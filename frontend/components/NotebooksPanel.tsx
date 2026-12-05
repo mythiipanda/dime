@@ -372,16 +372,16 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
             <h1 className="ds-page-title font-head">Notebooks</h1>
             <p className="ds-page-description">SQL and answer cells save automatically in this browser. Results keep the rows you see so notebooks reopen quickly.</p>
           </div>
-          <Button variant="primary" size="md" onClick={createNotebook}><Plus size={16} aria-hidden="true" />New notebook</Button>
+          {list.length > 0 && <Button variant="primary" size="md" onClick={createNotebook}><Plus size={16} aria-hidden="true" />New notebook</Button>}
         </header>
         {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
         <section aria-labelledby="saved-notebooks-heading">
-          <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-meta font-medium text-ink-3">Saved notebooks</h2><span className="text-meta tabular-nums text-ink-3">{list.length}</span></div>
+          <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-meta font-medium text-ink-3">Saved notebooks</h2>{list.length > 0 && <span className="text-meta tabular-nums text-ink-3">{list.length}</span>}</div>
           {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : list.length === 0 ? (
-            <div className="mt-4 border-y border-line px-2 py-12 text-center">
+            <div className="mt-4 border-y border-line px-2 py-14 text-center">
               <p className="text-ui font-bold text-ink">No notebooks yet</p>
-              <p className="mx-auto mt-1 max-w-md text-meta leading-5 text-ink-2">Create one to write SQL against the warehouse, keep the result, and share a read-only copy.</p>
-              <Button className="mt-4" variant="secondary" size="sm" onClick={createNotebook}>Create notebook</Button>
+              <p className="mx-auto mt-1 max-w-md text-meta leading-5 text-ink-2">SQL, answers and notes in one document that saves as you work.</p>
+              <Button className="mt-4" variant="primary" size="sm" onClick={createNotebook}>Create notebook</Button>
             </div>
           ) : (
             <ul className="mt-3 border-t border-line-soft">
@@ -447,9 +447,14 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
       <div className="space-y-5">
         {notebook.cells.length === 0 && (
-          <div className="border-y border-line px-4 py-12 text-center">
+          <div className="border-y border-line py-10">
             <h2 className="font-head text-ui font-bold text-ink">Start with SQL or a question</h2>
-            <p className="mx-auto mt-2 max-w-md text-meta text-ink-2">SQL cells run read-only queries against the warehouse. Ask cells can use the cells above them as context. Note cells carry narrative.</p>
+            <p className="mt-2 max-w-md text-meta leading-5 text-ink-2">SQL cells run read-only queries against the warehouse. Ask cells can use the cells above them as context. Note cells carry narrative.</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "sql").notebook)}><Plus size={14} aria-hidden="true" />SQL cell</Button>
+              <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "ask").notebook)}><Plus size={14} aria-hidden="true" />Ask cell</Button>
+              <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "markdown").notebook)}><Plus size={14} aria-hidden="true" />Note cell</Button>
+            </div>
           </div>
         )}
         {notebook.cells.map((cell, index) => {
@@ -539,12 +544,12 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
         })}
       </div>
 
-      <div className="mt-2 flex flex-wrap gap-2 border-t border-line pt-4">
+      {notebook.cells.length > 0 && <div className="mt-2 flex flex-wrap gap-2 border-t border-line pt-4">
         <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "sql").notebook)}><Plus size={14} aria-hidden="true" />SQL cell</Button>
         <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "ask").notebook)}><Plus size={14} aria-hidden="true" />Ask cell</Button>
         <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "markdown").notebook)}><Plus size={14} aria-hidden="true" />Note cell</Button>
-        {notebook.cells.length > 0 && onPinArtifact && <Button variant="quiet" size="sm" onClick={() => onPinArtifact(notebookArtifact(notebook))}><Pin size={14} aria-hidden="true" />Pin notebook artifact</Button>}
-      </div>
+        {onPinArtifact && <Button variant="quiet" size="sm" onClick={() => onPinArtifact(notebookArtifact(notebook))}><Pin size={14} aria-hidden="true" />Pin notebook artifact</Button>}
+      </div>}
     </div>
   );
 }

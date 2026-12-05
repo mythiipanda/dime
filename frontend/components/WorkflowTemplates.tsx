@@ -130,7 +130,7 @@ export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
     </div>
     {state.phase === "loading" ? <p role="status" className="text-ui text-ink-2">Loading saved templates…</p> : null}
     {state.phase === "error" ? <div role="alert" className="flex flex-wrap items-center gap-3"><p className="text-ui text-red">{loadError}</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Retry</Button></div> : null}
-    {state.phase === "ready" && state.templates.length === 0 ? <p className="max-w-md text-ui leading-relaxed text-ink-2">Saved templates appear here. Choose a workflow, complete the fields, and save the configuration.</p> : null}
+    {state.phase === "ready" && state.templates.length === 0 ? <div className="py-2"><p className="text-ui font-bold text-ink-2">No saved templates yet</p><p className="mt-1 max-w-md text-meta leading-relaxed text-ink-3">Complete a workflow below and choose Save as template. The saved configuration lands here.</p></div> : null}
     {state.phase === "ready" && state.templates.length > 0 ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
       {state.templates.map(template => {
         const busy = busyId === template.object_id;

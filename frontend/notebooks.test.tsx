@@ -81,7 +81,7 @@ test("notebooks create, edit, run SQL, page results and persist through object s
   requests.length = 0;
   const mounted = await mount();
   assert.match(mounted.host.textContent ?? "", /No notebooks yet/);
-  await click(button(mounted.host, "New notebook"), 160);
+  await click(button(mounted.host, "New notebook") ?? button(mounted.host, "Create notebook"), 160);
   await click(button(mounted.host, "SQL cell"), 80);
   const editor = mounted.host.querySelector("textarea[aria-label='SQL cell source']");
   assert.ok(editor);
@@ -100,7 +100,7 @@ test("notebooks create, edit, run SQL, page results and persist through object s
 test("SQL errors are typed and read-only mutations stay visible", async () => {
   requests.length = 0;
   const mounted = await mount();
-  await click(button(mounted.host, "New notebook"), 160);
+  await click(button(mounted.host, "New notebook") ?? button(mounted.host, "Create notebook"), 160);
   await click(button(mounted.host, "SQL cell"), 80);
   const editor = mounted.host.querySelector("textarea[aria-label='SQL cell source']");
   assert.ok(editor);
