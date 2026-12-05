@@ -1268,8 +1268,8 @@ export default function CapSheetView({
             </div>
           </section>
 
-          <aside className="w-full shrink-0 space-y-8 lg:sticky lg:top-6 lg:w-[300px] lg:self-start">
-            <section className="border-t border-line pt-5 first:border-t-0 first:pt-0">
+          <aside className="w-full shrink-0 space-y-3 lg:sticky lg:top-6 lg:w-[300px] lg:self-start">
+            <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
                 <span className="flex items-center gap-3">
@@ -1448,7 +1448,7 @@ export default function CapSheetView({
               </form>
             </section>
 
-            <section className="border-t border-line pt-5">
+            <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
               <h2 className="font-head text-body font-bold text-ink">
                 Apron state
               </h2>
@@ -1496,7 +1496,7 @@ export default function CapSheetView({
               )}
             </section>
 
-            <section className="border-t border-line pt-5">
+            <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
               <h2 className="font-head text-body font-bold text-ink">
                 Restrictions
               </h2>
