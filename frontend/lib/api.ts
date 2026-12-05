@@ -547,18 +547,27 @@ export interface RunInfo {
   duration_ms?: number;
 }
 
-export async function getRuns(thread: string): Promise<RunInfo[]> {
+export interface ThreadRunStatus {
+  runs: RunInfo[];
+  serverReachable: boolean;
+}
+
+export async function getThreadRunStatus(thread: string): Promise<ThreadRunStatus> {
   try {
     const res = await fetch(
       `${BACKEND}${apiPath(`/threads/${thread}/runs?client=${encodeURIComponent(getClientId())}`)}`,
     );
-    if (!res.ok) return loadCachedRuns(thread);
+    if (!res.ok) return { runs: loadCachedRuns(thread), serverReachable: false };
     const server = ((await res.json()).runs || []) as RunInfo[];
     const runs = [...server].reverse();
-    return mergeRuns(thread, runs);
+    return { runs: mergeRuns(thread, runs), serverReachable: true };
   } catch {
-    return loadCachedRuns(thread);
+    return { runs: loadCachedRuns(thread), serverReachable: false };
   }
+}
+
+export async function getRuns(thread: string): Promise<RunInfo[]> {
+  return (await getThreadRunStatus(thread)).runs;
 }
 
 export interface PlayerHit {

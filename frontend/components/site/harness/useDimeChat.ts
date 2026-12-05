@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PaletteEntry } from "@/components/site/DimeCommandPalette";
 import type { PickerModel } from "@/components/site/DimeModelPicker";
-import { getModels } from "@/lib/api";
-import { cacheChatRun, loadChatRuns, markChatTurnSuperseded } from "@/lib/chat-persistence";
+import { getModels, getThreadRunStatus } from "@/lib/api";
+import { cacheChatRun, clearPendingChatRun, loadChatRuns, loadPendingChatRun, markChatTurnSuperseded, pendingRunCompleted, pendingRunExpired, savePendingChatRun, type PendingChatRun } from "@/lib/chat-persistence";
 import { modelDisplayName } from "@/lib/modelNames";
 import { streamDimeChat } from "@/lib/dime-stream";
 import { serializeViewContext, splitViewContext, type ViewContext } from "@/lib/view-context";
@@ -57,6 +57,9 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const [modelsAttempt, setModelsAttempt] = useState(0);
   const showReference = activeTab === REFERENCE_TAB && messages.length === 0;
   const [live, setLive] = useState<LiveRun | null>(null);
+  const [pendingServerRun, setPendingServerRun] = useState<PendingChatRun | null>(null);
+  const [pendingRunChecking, setPendingRunChecking] = useState(false);
+  const [pendingRunCheck, setPendingRunCheck] = useState(0);
   const [draft, setDraftState] = useState(() => loadChatDraft(options?.thread ?? "") ?? "");
   const setDraft = (text: string) => {
     setDraftState(text);
@@ -75,6 +78,11 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const historyLoaded = useRef<string | null>(null);
+  const clearServerRunMarker = (question?: string) => {
+    if (!thread) return;
+    clearPendingChatRun(thread, question);
+    setPendingServerRun(current => question && current?.question !== question ? current : null);
+  };
   useEffect(() => {
     if (!thread) return;
     if (options?.skipHistory) {
@@ -101,6 +109,43 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
       .finally(() => { if (!cancelled) { historyLoaded.current = thread; setHistoryLoading(false); } });
     return () => { cancelled = true; if (poll) clearTimeout(poll); };
   }, [thread, options?.skipHistory, historyRefresh]);
+
+  useEffect(() => {
+    setPendingServerRun(thread && !options?.replay ? loadPendingChatRun(thread) : null);
+  }, [thread, options?.replay]);
+
+  const liveActive = !!live;
+  useEffect(() => {
+    if (!thread || options?.replay || !pendingServerRun || liveActive) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      if (pendingRunExpired(pendingServerRun)) {
+        clearPendingChatRun(thread, pendingServerRun.question);
+        if (!cancelled) {
+          setPendingServerRun(null);
+          setHistoryRefresh(value => value + 1);
+        }
+        return;
+      }
+      if (!cancelled) setPendingRunChecking(true);
+      const status = await getThreadRunStatus(thread);
+      if (cancelled) return;
+      setPendingRunChecking(false);
+      if (status.serverReachable && status.runs.some(run => pendingRunCompleted(run, pendingServerRun))) {
+        clearPendingChatRun(thread, pendingServerRun.question);
+        setPendingServerRun(null);
+        setHistoryRefresh(value => value + 1);
+        return;
+      }
+      timer = setTimeout(() => { void poll(); }, 4000);
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [thread, options?.replay, pendingServerRun, liveActive, pendingRunCheck]);
 
   const addTab = () => {
     const id = `t${Date.now()}`;
@@ -137,6 +182,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     const startedAt = Date.now();
     liveQuestion.current = q;
     const turnText = context ? serializeViewContext(context, q) : q;
+    if (thread && !options?.replay) setPendingServerRun(savePendingChatRun(thread, turnText));
     setLive({
       id,
       startedAt,
@@ -160,6 +206,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           snap.durationMs = Date.now() - startedAt;
           appendMessage(tabId, assistantMessageFromSnapshot(snap, "", snap.halted === true));
           if (thread && !options?.replay) {
+            clearServerRunMarker(turnText);
             cacheChatRun(thread, turnText, snap);
             options?.onRunDone?.(q);
           }
@@ -168,10 +215,14 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           if (liveId.current !== id) return;
           setLive((cur) => (cur && cur.id === id ? null : cur));
           snap.durationMs = Date.now() - startedAt;
-          const recoverable = snap.failed?.kind === "interrupted" && thread && !options?.replay;
+          const recoverable = ["interrupted", "timeout"].includes(snap.failed?.kind ?? "") && thread && !options?.replay;
           const msg = assistantMessageFromSnapshot(snap, message, snap.halted === true);
           appendMessage(tabId, recoverable ? { ...msg, failure: null, inFlight: true } : msg);
-          if (thread && !options?.replay) { cacheChatRun(thread, turnText, snap); options?.onRunDone?.(q); }
+          if (thread && !options?.replay) {
+            if (!recoverable) clearServerRunMarker(turnText);
+            cacheChatRun(thread, turnText, snap);
+            options?.onRunDone?.(q);
+          }
           if (recoverable) setHistoryRefresh(value => value + 1);
         },
       },
@@ -447,6 +498,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     stop: () => {
       abortRef.current?.abort();
       liveId.current += 1;
+      clearServerRunMarker();
       if (live) {
         const snap = { ...live, done: true, halted: true };
         appendMessage(thread ?? activeTab, assistantMessageFromSnapshot(snap, "", true));
@@ -464,6 +516,9 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     showReference,
     live,
     pending,
+    pendingServerRun,
+    pendingRunChecking,
+    refreshPendingRun: () => setPendingRunCheck(value => value + 1),
     draft,
     setDraft,
     modelOptions,
