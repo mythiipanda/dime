@@ -1097,7 +1097,7 @@ export default function TradesView({
                       {picked ? (
                         <Check aria-hidden="true" className="size-4 text-accent-ink" />
                       ) : (
-                        <Plus aria-hidden="true" className="size-4 text-ink-3" />
+                        <Plus aria-hidden="true" className="size-4 text-ink-2" />
                       )}
                     </span>
                 </button>
@@ -1456,7 +1456,7 @@ export default function TradesView({
         <div>
           <h1 className="text-body font-bold text-ink">Trade builder</h1>
           <div className="text-meta text-ink-2">
-            {TRADE_SEASON} · salary_records · salary-matching evaluation
+            {TRADE_SEASON} · salary-matching evaluation
             {multi
               ? " · rotational construction: each team's outgoing goes to the next team"
               : ""}
@@ -1507,6 +1507,12 @@ export default function TradesView({
         <p className="text-meta leading-[1.45] text-ink-3">{basisNote}</p>
       )}
 
+      {check.state === "idle" && (
+        <p className="text-meta leading-[1.45] text-ink-3">
+          Add players to at least two sides and the salary check runs automatically.
+        </p>
+      )}
+{check.state !== "idle" && (
       <div
         className="rounded-card border border-line bg-surface px-3 py-2 shadow-hairline max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain"
         aria-live="polite"
@@ -1514,12 +1520,7 @@ export default function TradesView({
         aria-label="Trade salary evaluation"
         tabIndex={0}
       >
-        {check.state === "idle" && (
-          <div className="text-meta text-ink-3">
-            Add players to at least two sides and the salary check runs
-            automatically.
-          </div>
-        )}
+
         {check.state === "loading" && (
           <div className="text-meta text-ink-3">
             Checking salary match and apron rules…
@@ -1591,6 +1592,7 @@ export default function TradesView({
           </div>
         )}
       </div>
+      )}
       <div className="space-y-1">
         {renderFillers(0)}
         {renderFillers(1)}
