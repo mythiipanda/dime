@@ -11,6 +11,7 @@ def _pkg():
 
 
 _CAREER_STAT_KEYS = ("GP", "MIN", "PTS", "REB", "AST", "STL", "BLK", "FG3M")
+_LEADERBOARD_POOL_ROW_LIMIT = 1000
 
 
 @tool(
@@ -415,7 +416,7 @@ def get_percentiles(player_id: str | int, season: str | None = None) -> dict[str
             [season],
             lambda c=cat: pkg.nba_stats.leaders(c, season),
             season,
-            limit=600,
+            limit=_LEADERBOARD_POOL_ROW_LIMIT,
             ttl_s=pkg.TTL_LEADERS,
         )
         if isinstance(meta, dict):
