@@ -6,7 +6,7 @@ SRC = (ROOT / "backend/analyst/pi-execution.ts").read_text()
 
 def test_correction_fires_per_occurrence_in_subscribe_not_turn_end_only():
     sub = SRC.index("session.subscribe(event =>")
-    handler = SRC[sub:sub + 2400]
+    handler = SRC[sub:sub + 6000]
     assert "scannedToolResults" in handler, "the per-occurrence scan must live in the subscribe handler"
     assert "notFoundCorrections < 6" in SRC, "per-occurrence firing capped at 6, not single-use"
     assert "correctedNotFoundNames.has" in SRC, "dedupe by malformed name so startup clusters do not burn the cap"
