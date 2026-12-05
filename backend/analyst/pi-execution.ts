@@ -715,6 +715,7 @@ type AnalystDeps = {
     connectTools?: (options: PythonToolsOptions) => ReturnType<typeof connectPythonTools>;
     abortGraceMs?: number;
     budgetNudgeDelayMs?: number;
+    wrapNudgeDelayMs?: number;
     retryTimeBudgetMs?: number;
     silenceWatchdogMs?: number;
 };
@@ -1702,6 +1703,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
     const connectTools = deps.connectTools ?? acquirePythonTools;
     const abortGraceMs = deps.abortGraceMs ?? ABORT_GRACE_MS;
     const budgetNudgeDelayMs = deps.budgetNudgeDelayMs;
+    const wrapNudgeDelayMs = deps.wrapNudgeDelayMs;
     return {
         async *stream(input: unknown, signal?: AbortSignal): AsyncGenerator<AnalystEvent> {
             const controller = new AbortController();
@@ -1819,6 +1821,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 let bridgePid: number | undefined;
                 let modelApiKey: string | undefined;
                 let budgetNudge: ReturnType<typeof setTimeout> | undefined;
+                let wrapNudge: ReturnType<typeof setTimeout> | undefined;
                 let compositionDirective: ReturnType<typeof setTimeout> | undefined;
                 let narrationSalvage: ReturnType<typeof setTimeout> | undefined;
                 let silenceWatchdog: ReturnType<typeof createSilenceWatchdog> | undefined;
@@ -2439,6 +2442,23 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             });
                         }, directiveAtMs);
                         compositionDirective.unref();
+                        const wrapAtMs = wrapNudgeDelayMs ?? Math.max(5000, Math.min(runTimeoutMs * 0.6, nudgeAtMs - 15000));
+                        wrapNudge = setTimeout(() => {
+                            if (acceptedSubmission)
+                                return;
+                            const evidenceCount = (start.sources?.length ?? 0) + connected.results.size + dataToolCalls;
+                            if (evidenceCount === 0)
+                                return;
+                            const remaining = Math.max(0, Math.round((runTimeoutMs - (Date.now() - startedAt)) / 1000));
+                            emit({ type: "tool_call", name: "budget_wrap_steer" });
+                            emit({ type: "tool_result", name: "budget_wrap_steer", status: "ok" });
+                            agent.steer({
+                                role: "user",
+                                content: `~${remaining}s of host budget left and ${evidenceCount} evidence results already in hand — start synthesizing now: pull only the figures the ask still names, write the deliverable, and call submit_answer with anything left out in its omitted field. Skip this only if submit_answer already ran.`,
+                                timestamp: Date.now()
+                            });
+                        }, wrapAtMs);
+                        wrapNudge.unref();
                         budgetNudge = setTimeout(() => {
                             if (acceptedSubmission)
                                 return;
@@ -2701,6 +2721,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         clearTimeout(hardKillTimer);
                     if (budgetNudge)
                         clearTimeout(budgetNudge);
+                    if (wrapNudge)
+                        clearTimeout(wrapNudge);
                     if (compositionDirective)
                         clearTimeout(compositionDirective);
                     if (narrationSalvage)
