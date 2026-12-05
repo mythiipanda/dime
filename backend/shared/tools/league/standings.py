@@ -169,7 +169,15 @@ _STANDINGS_KEEP = ("TeamID", "team", "abbrev", "Conference", "WINS",
                    "OppPointsPG", "DiffPointsPG", "CurrentStreak")
 
 
-def _slim_standings(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _record_status(pkg, season: str | None) -> str:
+    current = pkg.current_season()
+    if season and current and str(season) == str(current):
+        return "in_progress"
+    return "final"
+
+
+def _slim_standings(rows: list[dict[str, Any]], season: str | None = None,
+                    status: str = "") -> list[dict[str, Any]]:
     from nba_api.stats.static import teams as _static
 
     abbr_by_id = {t.get("id"): str(t.get("abbreviation") or "")
@@ -184,14 +192,37 @@ def _slim_standings(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 if k in r and k not in ("team", "abbrev")}
         slim["team"] = full
         slim["abbrev"] = abbr_by_id.get(tid, "")
+        if season:
+            slim["SEASON"] = str(season)
+        if status:
+            slim["RECORD_STATUS"] = status
         out.append(slim)
     return out
+
+
+def _standings_default_season(pkg) -> str | None:
+    current = pkg.current_season()
+    if current:
+        try:
+            with _owned_connection(None) as con:
+                if "silver_standings" in _warehouse_tables(con):
+                    hit = con.execute(
+                        "SELECT 1 FROM silver_standings WHERE _season = ? LIMIT 1",
+                        [current]).fetchone()
+                    if hit:
+                        return current
+        except Exception:
+            pass
+    return pkg.resolve_season(None)
 
 
 @tool(description='League standings for one season like 2025-26.')
 def get_standings(season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
-    season = pkg.resolve_season(season)
+    if season is None or not str(season).strip():
+        season = _standings_default_season(pkg)
+    else:
+        season = pkg.resolve_season(season)
     rows, meta = pkg._warehouse_or_live(
         "silver_standings", "_season = ?",
         [season], lambda: pkg.nba_stats.standings(season), season,
@@ -201,14 +232,16 @@ def get_standings(season: str | None = None) -> dict[str, Any]:
         hist = _hist_standings_rows(str(season))
         if hist:
             return {"tool": "get_standings", "ok": True,
-                    "rows": _slim_standings(hist),
+                    "rows": _slim_standings(hist, str(season), "final"),
                     "meta": {"source": "warehouse", "season": str(season),
                              "coverage": "historical_standings"}}
         return {"tool": "get_standings", "ok": False,
                 "error": (f"No standings on file for {season}; standings "
                           f"cover 2009-10 through the current season.")}
     return {"tool": "get_standings", "ok": True,
-            "rows": _slim_standings(rows), "meta": meta}
+            "rows": _slim_standings(rows, str(season),
+                                    _record_status(pkg, str(season))),
+            "meta": meta}
 
 
 _STANDINGS_DEEP_COLUMNS = (
@@ -332,7 +365,10 @@ def _standings_deep_comeback_leader(comeback: list[dict[str, Any]]) -> str:
 @tool(description='Standings deep cuts: clutch records, comeback kings, blown leads, monthly momentum.')
 def get_standings_deep(season: str | None = None, top: int = 5) -> dict[str, Any]:
     pkg = _pkg()
-    season = str(pkg.resolve_season(season) or "").strip() or pkg.resolve_season(None)
+    if season is None or not str(season).strip():
+        season = _standings_default_season(pkg) or ""
+    else:
+        season = str(pkg.resolve_season(season) or "").strip()
     try:
         top = max(1, min(int(top or 5), 15))
     except (TypeError, ValueError):

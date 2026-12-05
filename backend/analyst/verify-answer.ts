@@ -1180,6 +1180,69 @@ export function auditImpossibleGamesPlayed(question: string | undefined, sources
     return [`games-played figures up to ${worst} appear in the evidence, but no current-season player can have more than ~${ceiling} games by today's date — rows with no season label are not current-season data no matter how current they look; re-query the current-season source and verify the games-played column against the calendar before answering`];
 }
 
+const TEAM_WINS_KEY_RE = /^(?:w|wins)$/i;
+const TEAM_LOSSES_KEY_RE = /^(?:l|losses)$/i;
+const TEAM_RECORD_KEY_RE = /^(?:record|season_record|overall_record)$/i;
+const RECORD_STRING_RE = /^\s*(\d{1,3})\s*-\s*(\d{1,3})\s*$/;
+
+function teamRecordImpossible(wins: number, losses: number, ceiling: number): boolean {
+    for (const value of [wins, losses]) {
+        if (value > ceiling && value <= 82)
+            return true;
+    }
+    return false;
+}
+
+export function auditImpossibleTeamRecord(question: string | undefined, sources: readonly SourceRecord[], now = new Date()): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const ceiling = currentSeasonGamesCeiling(now);
+    if (ceiling < 10 || ceiling >= 82)
+        return [];
+    let impossible = 0;
+    let worst = 0;
+    for (const record of sources) {
+        if (record.tool === "web_search" || record.tool === "web_fetch")
+            continue;
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            const rawRows: Record<string, unknown>[] = [];
+            collectEvidenceRows(result.structuredContent.result, rawRows);
+            const resolveSeason = rowSeasonResolver(result.structuredContent);
+            for (const row of rawRows) {
+                const rowSeasons = resolveSeason(row).seasons;
+                if (rowSeasons.some(season => season !== CURRENT_SEASON))
+                    continue;
+                let rowHit = 0;
+                for (const [key, item] of Object.entries(row)) {
+                    if (typeof item === "number" && (TEAM_WINS_KEY_RE.test(key) || TEAM_LOSSES_KEY_RE.test(key))) {
+                        if (item > ceiling && item <= 82)
+                            rowHit = Math.max(rowHit, item);
+                        continue;
+                    }
+                    if (typeof item === "string" && TEAM_RECORD_KEY_RE.test(key)) {
+                        const parsed = RECORD_STRING_RE.exec(item);
+                        if (parsed && teamRecordImpossible(parseInt(parsed[1], 10), parseInt(parsed[2], 10), ceiling))
+                            rowHit = Math.max(rowHit, parseInt(parsed[1], 10), parseInt(parsed[2], 10));
+                    }
+                }
+                if (rowHit > 0) {
+                    impossible += 1;
+                    worst = Math.max(worst, rowHit);
+                }
+            }
+        } catch {
+        }
+        if (impossible > 40)
+            break;
+    }
+    if (impossible === 0)
+        return [];
+    return [`team win/loss figures up to ${worst} appear in the evidence, but no current-season team can have played more than ~${ceiling} games by today's date — a 53-29 or 68-14 style line is a completed-season or projected record, never the current one; re-query the current-season standings source (or label the figure explicitly as a prior-season final or a projection) before answering`];
+}
+
 export function auditSeasonAlignment(question: string | undefined, sources: readonly SourceRecord[], evidenceText?: string): string[] {
     if (!question || !questionScopeIsCurrent(question))
         return [];
@@ -1590,6 +1653,7 @@ export function auditAnswerNumbers(
         .concat(auditClaimSeasonAlignment(question, claims, numericEvidenceSources));
     const impossible_games_played = auditImpossibleGamesPlayed(question, numericEvidenceSources);
     season_misalignments.push(...impossible_games_played);
+    season_misalignments.push(...auditImpossibleTeamRecord(question, numericEvidenceSources));
     season_misalignments.push(...directional_inversions);
     return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
 }
