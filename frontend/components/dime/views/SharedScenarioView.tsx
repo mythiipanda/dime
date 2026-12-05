@@ -28,7 +28,7 @@ function sharedDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "notebook" | "comparison_board" | "matchup_dossier" | "workflow_template"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
+export function SharedFrame({ children, label, fork, disclosure, narrow }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "notebook" | "comparison_board" | "matchup_dossier" | "workflow_template"; payload: Record<string, unknown> }; disclosure?: ReactNode; narrow?: boolean }) {
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -40,7 +40,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
         {disclosure}
       </header>
       <div>{children}</div>
-      <section className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] bg-surface px-5 py-4 shadow-hairline">
+      <section className={`mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] bg-surface px-5 py-4 shadow-hairline${narrow ? " mx-auto w-full max-w-[560px]" : ""}`}>
         {fork ? (
           <>
             <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
@@ -92,7 +92,7 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
   };
   const { title, body } = copy[tone];
   return (
-    <SharedFrame label={`shared ${noun}`}>
+    <SharedFrame label={`shared ${noun}`} narrow>
       <section className="mx-auto mt-[18vh] max-w-[560px] rounded-[10px] bg-surface p-8 shadow-hairline">
         <h1 className="text-body font-bold text-ink">{title}</h1>
         <p className="mt-2 text-ui leading-[1.6] text-ink-2">{body}</p>
@@ -592,7 +592,6 @@ export function SharedArtifactView({
             </section>
 
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-ui font-bold text-ink">Provenance</h2>
               <ProvenancePanel provenance={resolvedArtifact.provenance ?? undeclaredProvenance()} />
             </section>
 

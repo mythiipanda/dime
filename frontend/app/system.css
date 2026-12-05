@@ -107,3 +107,12 @@
   outline: 2px solid var(--accent-ink);
   outline-offset: -3px;
 }
+
+.scrollcue {
+  background:
+    linear-gradient(var(--surface) 30%, transparent) center top / 100% 44px no-repeat local,
+    linear-gradient(transparent, var(--surface) 70%) center bottom / 100% 44px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(0, 0, 0, 0.18), transparent) center top / 100% 10px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(0, 0, 0, 0.18), transparent) center bottom / 100% 10px no-repeat scroll,
+    var(--surface) !important;
+}
