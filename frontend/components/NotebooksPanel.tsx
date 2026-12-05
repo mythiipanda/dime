@@ -433,7 +433,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
             }}
             className="w-full max-w-xl resize-none overflow-hidden border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
           />
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-3"><SyncStatus state={notebookSyncState} /><span aria-hidden="true">·</span><span>{schema.length ? `${schema.length} warehouse tables available for completion` : schemaError ? "Completion unavailable" : "Loading schema"}</span></p>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-3"><SyncStatus state={notebookSyncState} />{!schema.length && <><span aria-hidden="true">·</span><span>{schemaError ? "Completion unavailable" : "Loading schema"}</span></>}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <OverflowMenu label="Notebook actions">
