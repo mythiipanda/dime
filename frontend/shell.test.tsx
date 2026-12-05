@@ -140,12 +140,16 @@ test("PromptBar has a real ellipsis, clean model labels and disabled unavailable
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
   const host = dom.window.document.getElementById("root")!, root = createRoot(host);
   try {
-    await act(async () => root.render(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "nvidia:bolt", label: "Nemotron Bolt", available: true }, { id: "gemini:flash", label: "Gemini Flash", available: false }]} model="nvidia:bolt" onModelChange={() => {}} onRetry={() => {}} />));
+    await act(async () => root.render(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "nvidia:nemotron-3.5-lightning-30b-a3b", label: "Nemotron Lightning", available: true }, { id: "gemini:gemini-3.5-flash", label: "Gemini Flash", available: false }]} model="nvidia:nemotron-3.5-lightning-30b-a3b" onModelChange={() => {}} onRetry={() => {}} />));
     await act(async () => [...host.querySelectorAll("button")].find(button => (button.getAttribute("aria-label") || "").includes("choose model"))!.click());
     const rows = [...document.querySelectorAll("[role=option]")];
-    assert.equal(rows.length, 1);
-    assert.match(rows[0].textContent!, /Nemotron Bolt/);
-    assert.equal(rows[0].getAttribute("aria-disabled"), null);
+    assert.equal(rows.length, 2);
+    assert.match(rows[0].textContent!, /Auto/);
+    assert.match(rows[0].textContent!, /Picks the best available model/);
+    assert.match(rows[1].textContent!, /Nemotron Lightning/);
+    assert.match(rows[1].textContent!, /Fast, light reasoning/);
+    assert.equal(rows[1].querySelectorAll(".model-tier .model-tier-dot-on").length, 1);
+    assert.equal(rows[1].getAttribute("aria-disabled"), null);
     const disclosure = [...document.querySelectorAll("button")].find(button => /Show 1 unavailable provider/.test(button.textContent || ""));
     assert.ok(disclosure, "unavailable providers collapse behind a disclosure");
     await act(async () => disclosure!.click());

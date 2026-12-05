@@ -265,7 +265,7 @@ for (const mode of ["available", "empty", "error", "retry", "leave-return"]) it(
     } else {
       assert.equal(requests.length, 0);
       assert.equal(host.querySelector("textarea")!.value, expected);
-      assert.match(host.textContent!, mode === "empty" ? /GEMINI_API_KEY/ : /Retry model loading/);
+      assert.match(host.textContent!, mode === "empty" ? /not connected to a model provider/ : /Retry model loading/);
       assert.equal(host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled, true);
       assert.equal(loadWorkflowDraft(url.searchParams.get("thread")!)!.text, expected);
       await act(async () => root.unmount());

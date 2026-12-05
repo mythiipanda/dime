@@ -1,10 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Check, ChevronDown, ChevronsUpDown, FileText, Paperclip, Plus, Square, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { isTextLikeFile, looksTabular, makeAttachment, MAX_ATTACHMENTS, PASTE_AS_ATTACHMENT_CHARS, type ComposerAttachment } from "@/lib/attachments";
+import { AUTO_MODEL_ID, modelCapability, tierLabel } from "@/lib/modelCapability";
+import { QuietDetails } from "@/components/ds/QuietDetails";
+
+function TierMeter({ tier }: { tier: 1 | 2 | 3 }) {
+  const label = tierLabel(tier);
+  return (
+    <span className="model-tier" role="img" aria-label={label} title={label}>
+      {[1, 2, 3].map(step => <span key={step} className={cn("model-tier-dot", step <= tier && "model-tier-dot-on")} />)}
+    </span>
+  );
+}
 
 const providerKeys: Record<string, string> = { gemini: "GEMINI_API_KEY (or GOOGLE_API_KEY)", nvidia: "NVIDIA_NIM_API_KEY", openrouter: "OPENROUTER_API_KEY", mistral: "MISTRAL_API_KEY", cerebras: "CEREBRAS_API_KEY", groq: "GROQ_API_KEY", agnes: "AGNES_API_KEY", reflection: "REFLECTION_API_KEY", inception: "INCEPTION_API_KEY" };
 
@@ -38,14 +49,17 @@ export type PromptBarProps = {
 };
 
 export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
-  const selected = models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
+  const operatorDetails = process.env.NODE_ENV === "development";
+  const autoSelected = model === AUTO_MODEL_ID;
+  const selected = autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" } : models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
   const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
   const availableModels = models.filter(item => item.available !== false);
   const unavailableModels = models.filter(item => item.available === false);
-  const ordered = [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id));
+  const ordered = useMemo(() => [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id)), [models]);
+  const navOptions = useMemo(() => ordered.length > 0 ? [{ id: AUTO_MODEL_ID, label: "Auto", available: true } as ModelOption, ...ordered] : ordered, [ordered]);
   const [open, setOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
@@ -128,9 +142,9 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
 
   useEffect(() => {
     if (!open) return;
-    const selectedIndex = Math.max(0, ordered.findIndex(item => item.id === selected?.id));
+    const selectedIndex = Math.max(0, navOptions.findIndex(item => item.id === selected?.id));
     setActiveIndex(selectedIndex);
-  }, [open, ordered, selected?.id]);
+  }, [open, navOptions, selected?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -144,16 +158,16 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
       setActiveIndex(index => {
-        if (ordered.length === 0) return 0;
+        if (navOptions.length === 0) return 0;
         if (event.key === "Home") return 0;
-        if (event.key === "End") return ordered.length - 1;
+        if (event.key === "End") return navOptions.length - 1;
         const delta = event.key === "ArrowDown" ? 1 : -1;
-        return (index + delta + ordered.length) % ordered.length;
+        return (index + delta + navOptions.length) % navOptions.length;
       });
     };
     document.addEventListener("keydown", moveFocus);
     return () => document.removeEventListener("keydown", moveFocus);
-  }, [open, ordered.length]);
+  }, [open, navOptions.length]);
 
   useEffect(() => () => {
     const el = inputRef.current;
@@ -193,9 +207,18 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
         </div>
       ) : !selected && !modelsLoading ? (
         <div id="provider-setup" className="prompt-setup" role="status">
-          <p className="prompt-setup-copy">
-            <strong>No models are configured.</strong> Add one supported key to <code>backend/.env</code>: {keys.join(", ")}. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page.
-          </p>
+          <div className="min-w-0 flex-1">
+            <p className="prompt-setup-copy">
+              <strong>Dime is not connected to a model provider.</strong> Ask your administrator to connect one, or follow the setup instructions if you run Dime yourself.
+            </p>
+            {operatorDetails ? (
+              <QuietDetails label="Operator setup">
+                <p className="prompt-setup-copy">
+                  Add one supported key to <code>backend/.env</code>: {keys.join(", ")}. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page.
+                </p>
+              </QuietDetails>
+            ) : null}
+          </div>
           <a href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer" className="prompt-setup-action">Setup instructions</a>
         </div>
       ) : null}
@@ -298,10 +321,33 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
             </PopoverTrigger>
             <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-80 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
               <div role="listbox" aria-label="Available models" className="grid max-h-[min(60dvh,22rem)] gap-0.5 overflow-y-auto overscroll-contain">
-                {ordered.map((item, index) => {
+                {navOptions.map((item, index) => {
+                  if (item.id === AUTO_MODEL_ID) {
+                    return (
+                      <button
+                        key={item.id}
+                        ref={node => { optionRefs.current[index] = node; }}
+                        type="button"
+                        role="option"
+                        aria-selected={autoSelected}
+                        tabIndex={index === activeIndex ? 0 : -1}
+                        className="composer-model-option"
+                        onClick={() => pick(item)}
+                      >
+                        <span className="min-w-0 flex-1 text-left">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate font-medium text-ink">Auto</span>
+                          </span>
+                          <span className="mt-0.5 block text-meta text-ink-2">Picks the best available model for you</span>
+                        </span>
+                        <Check aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !autoSelected && "invisible")} />
+                      </button>
+                    );
+                  }
                   const provider = item.engine ?? item.id.split(":")[0] ?? "model";
                   const chosen = item.id === selected?.id;
                   const title = item.label ?? item.id.replace(/^[^:]+:/, "");
+                  const capability = item.custom ? null : modelCapability(item.id);
                   return (
                     <button
                       key={item.id}
@@ -318,8 +364,9 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                           <span className="truncate font-medium text-ink">{title}</span>
                           {item.default ? <span className="shrink-0 rounded border border-line px-1 py-px text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3">Recommended</span> : null}
                         </span>
-                        <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}</span>
+                        <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : `${provider} · ${capability!.descriptor}`}</span>
                       </span>
+                      {capability ? <TierMeter tier={capability.tier} /> : null}
                       <Check aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !chosen && "invisible")} />
                     </button>
                   );
@@ -344,9 +391,11 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                           </div>
                         );
                       })}
-                      <p className="px-2 pb-1 pt-1 text-meta text-ink-3">
-                        Unavailable providers activate in <code>backend/.env</code> (see <code>.env.example</code>) and a backend restart. Any OpenAI-compatible endpoint can join the list — set <code>DIME_CUSTOM_ENDPOINTS</code> with its label, base URL, API key, and model.
-                      </p>
+                      {operatorDetails ? (
+                        <p className="px-2 pb-1 pt-1 text-meta text-ink-3">
+                          Unavailable providers activate in <code>backend/.env</code> (see <code>.env.example</code>) and a backend restart. Any OpenAI-compatible endpoint can join the list — set <code>DIME_CUSTOM_ENDPOINTS</code> with its label, base URL, API key, and model.
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
