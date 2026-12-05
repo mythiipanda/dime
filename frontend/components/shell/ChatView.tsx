@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { X, ArrowDown, Check, ChevronRight, Copy, Pencil } from "lucide-react";
+import { ArrowDown, Check, ChevronRight, Copy, Pencil } from "lucide-react";
 import { PromptBar } from "../ds/PromptBar";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { StreamingText } from "../ds/StreamingText";
 import { AnswerVerification, OmittedNote, StoppedNote } from "../site/harness/AnswerView";
-import { StreamArtifacts, ArtifactShimmer, artifactDedupeKey, dedupeArtifacts, firstArtifactLocations } from "../site/harness/ArtifactsView";
+import { StreamArtifacts, ArtifactRail, artifactDedupeKey, type RailEntry } from "../site/harness/ArtifactsView";
 import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
@@ -18,7 +18,8 @@ import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflo
 import { splitViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
 
-const LARGE_ARTIFACT_KINDS = ["table", "cap_summary", "memo", "team_card", "player_card", "trade_verdict"];
+const INLINE_ONLY_KINDS = ["report_link", "notebook_link"];
+const HOISTED_KINDS = ["table", "cap_summary", "memo", "team_card", "player_card", "trade_verdict", "chart", "compare", "scatter", "shot_chart"];
 
 function useWideLayout() {
   const [wide, setWide] = useState(false);
@@ -220,7 +221,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, ho
     <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
     {message.carry?.submission?.omitted?.length ? <OmittedNote omitted={message.carry.submission.omitted} /> : null}
     {message.stopped ? <StoppedNote /> : null}
-    <StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? LARGE_ARTIFACT_KINDS : undefined} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
+    <StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
     <div className="flex items-baseline justify-between gap-3">
       <div className="min-w-0 grow"><AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} /></div>
       {message.text && <CopyAnswerButton text={message.text} />}
@@ -234,7 +235,7 @@ export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinkin
     <article className="assistant-turn" aria-label="Dime response">
       <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} />
       <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>
-      <StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? LARGE_ARTIFACT_KINDS : undefined} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} />
+      <StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${thread}-live-`} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} />
     </article>
   );
 }
@@ -317,29 +318,84 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     return () => clearTimeout(timer);
   }, [armedPrompt, chat.draft, chat.canSubmit]);
   const wide = useWideLayout();
-  const streamArtifacts = [...chat.messages.flatMap(message => message.role === "assistant" ? message.artifacts : []), ...(chat.live?.artifacts ?? [])];
-  const railArtifacts = dedupeArtifacts(streamArtifacts.filter(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind)));
-  const railFirstLocation = firstArtifactLocations<number | "live">([
-    ...chat.messages.map((message, index) => ({ location: index, artifacts: message.role === "assistant" ? message.artifacts : [] })),
-    ...(chat.live ? [{ location: "live" as const, artifacts: chat.live.artifacts }] : []),
-  ]);
-  const railArtifactVisibleAt = (artifact: DimeArtifact, location: number | "live") => railFirstLocation.get(artifactDedupeKey(artifact)) === location;
+  const entries: RailEntry[] = [];
+  const seenArtifacts = new Set<string>();
+  const unseen = (artifact: DimeArtifact) => {
+    const key = artifactDedupeKey(artifact);
+    if (seenArtifacts.has(key)) return false;
+    seenArtifacts.add(key);
+    return true;
+  };
+  let latestTurnKey: string | null = null;
+  chat.messages.forEach((message, messageIndex) => {
+    if (message.role !== "assistant" || message.artifacts.length === 0) return;
+    latestTurnKey = `m${messageIndex}`;
+  });
+  if (chat.live?.artifacts.length) latestTurnKey = "live";
+  chat.messages.forEach((message, messageIndex) => {
+    if (message.role !== "assistant") return;
+    message.artifacts.forEach((artifact, artifactIndex) => {
+      if (!unseen(artifact)) return;
+      entries.push({
+        key: `m${messageIndex}-${artifactIndex}`,
+        artifact,
+        shareContext: message.carry?.runId && thread ? { run_id: message.carry.runId, thread, index: artifactIndex } : undefined,
+        anchorId: `aa-${thread}-${messageIndex}-${artifactIndex}`,
+        inlineOnly: INLINE_ONLY_KINDS.includes(artifact.kind),
+        defaultExpanded: `m${messageIndex}` === latestTurnKey,
+      });
+    });
+  });
+  chat.live?.artifacts.forEach((artifact, artifactIndex) => {
+    if (!unseen(artifact)) return;
+    entries.push({
+      key: `live-${artifactIndex}`,
+      artifact,
+      shareContext: chat.live?.carry?.runId ? { run_id: chat.live.carry.runId, thread, index: artifactIndex } : undefined,
+      anchorId: `aa-${thread}-live-${artifactIndex}`,
+      inlineOnly: INLINE_ONLY_KINDS.includes(artifact.kind),
+      defaultExpanded: true,
+    });
+  });
   const [railDismissedAt, setRailDismissedAt] = useState(0);
-  const railDismissed = railDismissedAt >= railArtifacts.length && railArtifacts.length > 0;
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const railDismissed = railDismissedAt >= entries.length && entries.length > 0;
+  const hasArtifacts = entries.length > 0;
+  const panelOpen = wide && hasArtifacts && !railDismissed;
+  const hoistLarge = panelOpen;
   const liveWorking = !!chat.live && !chat.live.done;
-  const [stickyOpen, setStickyOpen] = useState(false);
+  const stripVisible = hasArtifacts && !panelOpen && !overlayOpen;
   useEffect(() => {
-    if (railArtifacts.length > 0) setStickyOpen(true);
-  }, [railArtifacts.length]);
-  const hoistLarge = wide && (railArtifacts.length > 0 || stickyOpen) && !railDismissed;
+    if (!wide) return;
+    if (overlayOpen) setOverlayOpen(false);
+  }, [wide, overlayOpen]);
+  const closeRails = () => {
+    setRailDismissedAt(entries.length);
+    setOverlayOpen(false);
+  };
   useEffect(() => {
-    if (!hoistLarge) return;
+    if (!panelOpen && !overlayOpen) return;
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !(event.target instanceof HTMLElement && ["INPUT", "TEXTAREA"].includes(event.target.tagName))) setRailDismissedAt(railArtifacts.length);
+      if (event.key === "Escape" && !(event.target instanceof HTMLElement && ["INPUT", "TEXTAREA"].includes(event.target.tagName))) closeRails();
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [hoistLarge, railArtifacts.length]);
+  }, [panelOpen, overlayOpen, entries.length]);
+  const navigateToArtifact = (anchorId: string) => {
+    setOverlayOpen(false);
+    const target = document.querySelector(`[data-artifact-anchor="${anchorId}"]`);
+    if (!(target instanceof HTMLElement)) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    target.classList.remove("anchor-flash");
+    void target.offsetWidth;
+    target.classList.add("anchor-flash");
+    window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
+  };
+  const openRail = () => {
+    if (wide) setRailDismissedAt(0);
+    else setOverlayOpen(true);
+  };
   const pendingServerVisible = !!chat.pendingServerRun && !chat.live;
   const pendingQuestionMissing = pendingServerVisible && !chat.messages.some(message => message.role === "user" && message.text === chat.pendingServerRun?.question);
   const conversationRows: ReactNode[] = [];
@@ -405,22 +461,24 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
           </div>
           <div className="composer-dock">{composer}</div>
         </div>
-        {!hoistLarge && railDismissed && wide && (
-          <button type="button" className="rail-reopen" aria-label={`Show artifacts panel (${railArtifacts.length})`} onClick={() => setRailDismissedAt(0)}>
-            Artifacts <span className="tabular-nums text-ink-3">{railArtifacts.length}</span>
+        {stripVisible && (
+          <button type="button" className="rail-strip" aria-label={`Show artifacts panel (${entries.length})`} onClick={openRail}>
+            <span className="rail-strip-label">Artifacts</span>
+            <span className="rail-strip-count tabular-nums">{entries.length}</span>
           </button>
         )}
-        {hoistLarge && <aside className="artifact-rail" aria-label="Artifacts">
-          <div className="rail-head">
-            <span className="rail-title">Artifacts</span>
-            <span className="flex items-center gap-1"><span className="rail-count">{railArtifacts.length > 0 ? railArtifacts.length : ""}</span><button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={() => setRailDismissedAt(railArtifacts.length)}><X size={14} aria-hidden="true" /></button></span>
+        {panelOpen && (
+          <aside className="artifact-rail" aria-label="Artifacts in this thread">
+            <ArtifactRail entries={entries} mode="panel" liveWorking={liveWorking} onClose={closeRails} onNavigate={navigateToArtifact} />
+          </aside>
+        )}
+        {overlayOpen && (
+          <div className="rail-overlay-backdrop" onClick={() => setOverlayOpen(false)}>
+            <aside className="rail-overlay" aria-label="Artifacts in this thread" onClick={(event) => event.stopPropagation()}>
+              <ArtifactRail entries={entries} mode="overlay" liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} />
+            </aside>
           </div>
-          {chat.messages.map((message, index) => message.role === "assistant" && message.artifacts.some(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind)) ? (
-            <StreamArtifacts key={index} artifacts={message.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} includeArtifact={artifact => railArtifactVisibleAt(artifact, index)} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
-          ) : null)}
-          {chat.live && <StreamArtifacts artifacts={chat.live.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} includeArtifact={artifact => railArtifactVisibleAt(artifact, "live")} shareContext={chat.live.carry?.runId ? { run_id: chat.live.carry.runId, thread } : undefined} />}
-          {liveWorking && <div className="mt-4"><ArtifactShimmer /></div>}
-        </aside>}
+        )}
       </div>
     </>}
   </div>;
