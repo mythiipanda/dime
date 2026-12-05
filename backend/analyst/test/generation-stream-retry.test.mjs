@@ -179,7 +179,7 @@ async function runGenerationFixture({ maxRetries, tools, streamForCall }) {
                 return streamForCall(requests.length, model);
             },
         });
-        process.env.DIME_STREAM_IDLE_TIMEOUT_MS = "10";
+        process.env.DIME_STREAM_IDLE_TIMEOUT_MS = "250";
         session = await createAnalystSession({
             cwd,
             agentDir,

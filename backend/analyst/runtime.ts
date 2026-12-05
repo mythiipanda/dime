@@ -123,7 +123,6 @@ export function withGenerationStreamResiliency(
                 else
                     settleFailure(`provider generation stream idle timeout after ${idleTimeoutMs}ms — ${STREAM_TERMINAL_ERROR}`);
             }, idleTimeoutMs);
-            timer.unref();
         };
         armIdleTimer();
         void (async () => {
