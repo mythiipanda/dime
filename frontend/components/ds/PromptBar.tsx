@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, Check, ChevronDown, ChevronsUpDown, FileText, Paperclip, Plus, Square, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, ChevronsUpDown, Paperclip, Plus, Square } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { isTextLikeFile, looksTabular, makeAttachment, MAX_ATTACHMENTS, PASTE_AS_ATTACHMENT_CHARS, type ComposerAttachment } from "@/lib/attachments";
 import { AUTO_MODEL_ID, modelCapability, tierLabel } from "@/lib/modelCapability";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { AttachmentChip } from "./AttachmentChip";
 
 function TierMeter({ tier }: { tier: 1 | 2 | 3 }) {
   const label = tierLabel(tier);
@@ -228,14 +229,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
         {attachments.length > 0 ? (
           <div className="composer-chips" aria-label="Attached context">
             {attachments.map(file => (
-              <span key={file.id} className="composer-chip" title={`${file.name} — pasted as context, not warehouse evidence${file.truncated ? " (truncated)" : ""}`}>
-                <FileText aria-hidden="true" className="size-3 shrink-0" />
-                <span className="composer-chip-name">{file.name}</span>
-                {file.truncated ? <span className="composer-chip-flag">truncated</span> : null}
-                <button type="button" className="composer-chip-remove" aria-label={`Remove ${file.name}`} onClick={() => onAttachmentsChange?.(attachments.filter(item => item.id !== file.id))}>
-                  <X aria-hidden="true" className="size-3" />
-                </button>
-              </span>
+              <AttachmentChip key={file.id} file={file} onRemove={() => onAttachmentsChange?.(attachments.filter(item => item.id !== file.id))} />
             ))}
           </div>
         ) : null}

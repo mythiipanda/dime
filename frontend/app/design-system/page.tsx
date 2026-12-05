@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Command, Moon, Search, Sun } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Command, Copy, Moon, RotateCcw, Search, Sun } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { Panel, PageHeader, Surface } from "@/components/ds/Panel";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
@@ -13,7 +13,8 @@ import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigg
 import DimeCommandPalette from "@/components/site/DimeCommandPalette";
 import { StreamArtifacts } from "@/components/site/harness/ArtifactsView";
 import { generativeFixtures } from "@/lib/generative-fixture";
-import { EvidenceTrace } from "@/components/ds/EvidenceTrace";
+import { ToolChips } from "@/components/ds/ToolChips";
+import { MessageAction, MessageActions } from "@/components/ds/MessageActions";
 import { PromptBar } from "@/components/ds/PromptBar";
 
 const foundations = [
@@ -122,16 +123,17 @@ export default function DesignSystemPage() {
         <PageHeader eyebrow="04 / Generative answers" title="The right shape for the answer." description="A bounded component catalog, not arbitrary generated code. Player snapshots, interactive charts and sortable tables stay inside the conversation, with raw values and source inspection." />
         <div className="max-w-[760px]"><StatusPill dot={false}>Fictional design fixtures · no live data</StatusPill><StreamArtifacts artifacts={generativeFixtures} /></div>
         <div className="mt-8 grid max-w-[760px] gap-5 md:grid-cols-2">
-          <Panel title="The run, while it works" description="One quiet status line. Rows appear as the evidence lands."><EvidenceTrace busy thinking={[{ label: "Reading illustrative source rows" }]} tools={[
+          <Panel title="The run, while it works" description="One quiet status line. Rows appear as the evidence lands."><ToolChips busy thinking={[{ label: "Reading illustrative source rows" }]} tools={[
             { key: "ds-1", name: "get_leaders", label: "Fetching league statistical leaders", status: "ok", rows: 48, ms: 210 },
             { key: "ds-2", name: "sql_exec", label: "Queried warehouse", status: "ok", rows: 12, ms: 88 },
             { key: "ds-3", name: "get_shot_zones", label: "Analyzing shot distribution zones", status: "running" },
           ]} /></Panel>
-          <Panel title="The evidence, when it settles" description="The trace stays with the answer. Red is reserved for failures."><EvidenceTrace busy={false} thinking={[]} tools={[
+          <Panel title="The evidence, when it settles" description="The trace stays with the answer. Red is reserved for failures."><ToolChips busy={false} thinking={[]} tools={[
             { key: "ds-4", name: "get_leaders", label: "Fetched league statistical leaders", status: "ok", rows: 48, ms: 210 },
             { key: "ds-5", name: "sql_exec", label: "Queried warehouse", status: "ok", rows: 12, ms: 88 },
             { key: "ds-6", name: "web_search", label: "Searched the web", status: "fail", error: "Fixture failure state" },
           ]} /></Panel>
+          <Panel title="Turn actions" description="Secondary verbs reveal on hover or focus, never as permanent chrome. Hover or tab into the example."><div className="assistant-turn mb-0"><p className="text-meta leading-relaxed text-ink-2">An illustrative answer paragraph stands in for a finished turn.</p><div className="mt-2 flex justify-end"><MessageActions><MessageAction label="Retry this answer" onClick={() => {}}><RotateCcw width={13} height={13} aria-hidden="true" /></MessageAction><MessageAction label="Copy answer" onClick={() => {}}><Copy width={13} height={13} aria-hidden="true" /></MessageAction></MessageActions></div></div></Panel>
         </div>
       </section>
       <section id="states" tabIndex={-1} aria-label="States" className="system-section">
