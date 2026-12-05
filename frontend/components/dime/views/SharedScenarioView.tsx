@@ -700,6 +700,31 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
           ))}
         </ol>
       )}
+      {captured.kind === "table" && Array.isArray(captured.payload.columns) && Array.isArray(captured.payload.rows) && (
+        <div className="mt-2.5 overflow-x-auto rounded-[8px] border border-line">
+          <table className="w-full text-meta">
+            <thead>
+              <tr>
+                {(captured.payload.columns as unknown[]).map((column, i) => (
+                  <th key={i} className="border-b border-line bg-inset px-3 py-1.5 text-left font-bold text-ink-2">{String(column)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(captured.payload.rows as unknown[][]).slice(0, 25).map((row, ri) => (
+                <tr key={ri}>
+                  {(Array.isArray(row) ? row : [row]).map((value, ci) => (
+                    <td key={ci} className="border-b border-line px-3 py-1.5 tabular-nums text-ink last:border-b-0">{value === null || value === undefined ? "—" : String(value)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {(captured.payload.rows as unknown[][]).length > 25 && (
+            <p className="px-3 py-1.5 text-meta text-ink-3">{(captured.payload.rows as unknown[][]).length - 25} more rows captured</p>
+          )}
+        </div>
+      )}
       <p className="mt-2.5 text-meta leading-[1.5] text-ink-3">Captured {sharedDate(captured.captured_at)}</p>
     </section>
   );
