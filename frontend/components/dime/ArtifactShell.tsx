@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, ChartColumnBig, Target, Table2, ArrowLeftRight, ChartScatter, User, Users, FileText, Scale, Wallet, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { Surface } from "@/components/ds/Panel";
+import { freshDateLabel } from "@/lib/freshness";
+import type { DimeProvenance } from "@/lib/dime-stream";
 
 const SOURCE_LABELS: Record<string, string> = {
   silver_boxscores: "Player game logs",
@@ -134,10 +136,52 @@ function sourceLabel(source?: string) {
   return SOURCE_LABELS[head] ?? source.trim();
 }
 
+function provenanceValues(provenance: DimeProvenance, key: "asOf" | "warehouseId"): string[] {
+  const read = (entry: DimeProvenance) => {
+    const raw = entry as DimeProvenance & { warehouse_id?: string };
+    return key === "asOf" ? entry.asOf ?? entry.as_of : entry.warehouseId ?? raw.warehouse_id;
+  };
+  const values = new Set<string>();
+  const direct = read(provenance)?.trim();
+  if (direct) values.add(direct);
+  for (const evidence of provenance.evidence ?? []) {
+    const value = read(evidence.provenance)?.trim();
+    if (value) values.add(value);
+  }
+  return [...values];
+}
+
+function warehouseRevisionLabel(value: string): string {
+  if (/^multiple warehouse revisions$/i.test(value)) return "multiple revisions";
+  if (/^[a-f0-9]{16,}$/i.test(value)) return `r${value.slice(0, 7)}`;
+  return value.replace(/^warehouse[:\s]+/i, "");
+}
+
+export function artifactFreshness(provenance?: DimeProvenance): { label: string; title: string } {
+  if (!provenance) return { label: "freshness undeclared", title: "Freshness was not declared by the source" };
+  const asOfValues = provenanceValues(provenance, "asOf");
+  const warehouseValues = provenanceValues(provenance, "warehouseId");
+  const parts: string[] = [];
+  const titleParts: string[] = [];
+  if (asOfValues.length > 0) {
+    const value = asOfValues.length === 1 ? freshDateLabel(asOfValues[0]) ?? asOfValues[0] : "multiple snapshots";
+    parts.push(`as of ${value}`);
+    titleParts.push(`As of: ${asOfValues.join(", ")}`);
+  }
+  if (warehouseValues.length > 0) {
+    const value = warehouseValues.length === 1 ? warehouseRevisionLabel(warehouseValues[0]) : "multiple revisions";
+    parts.push(`warehouse ${value}`);
+    titleParts.push(`Warehouse: ${warehouseValues.join(", ")}`);
+  }
+  if (parts.length === 0) return { label: "freshness undeclared", title: "Freshness was not declared by the source" };
+  return { label: parts.join(" · "), title: titleParts.join("\n") };
+}
+
 export default function ArtifactShell({
   title,
   kind,
   source,
+  provenance,
   copyText,
   actions,
   footer,
@@ -146,6 +190,7 @@ export default function ArtifactShell({
   title: string;
   kind?: string;
   source?: string;
+  provenance?: DimeProvenance;
   copyText?: string;
   actions?: React.ReactNode;
   footer?: React.ReactNode;
@@ -157,6 +202,7 @@ export default function ArtifactShell({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const label = sourceLabel(source);
+  const freshness = artifactFreshness(provenance);
   const KindIcon = kind ? KIND_ICONS[kind] : undefined;
 
   const copy = async () => {
@@ -176,7 +222,13 @@ export default function ArtifactShell({
   return (
     <Surface className="artifact-shell-flat relative min-w-0 overflow-hidden">
       <header className="flex flex-wrap items-start justify-between gap-2 px-4 py-3">
-        <div className="min-w-0 flex-1 max-sm:basis-full"><h3 className="flex items-center gap-2 break-words text-body font-bold tracking-tight text-ink">{KindIcon ? <KindIcon size={15} aria-hidden="true" className="shrink-0 text-ink-3" /> : null}{title}</h3>{label && <p className="mt-1 break-words text-meta text-ink-3">{label}</p>}</div>
+        <div className="min-w-0 flex-1 max-sm:basis-full">
+          <h3 className="flex items-center gap-2 break-words text-body font-bold tracking-tight text-ink">{KindIcon ? <KindIcon size={15} aria-hidden="true" className="shrink-0 text-ink-3" /> : null}{title}</h3>
+          {label && <p className="mt-1 break-words text-meta text-ink-3">{label}</p>}
+          <span className="mt-1.5 inline-flex max-w-full rounded-full bg-inset px-2 py-0.5 text-meta leading-none text-ink-3" title={freshness.title}>
+            <span className="truncate">{freshness.label}</span>
+          </span>
+        </div>
         <div className="flex items-center gap-1">{actions}<Button size="icon" variant="quiet" aria-label={copied ? "Copied" : copyText ? "Copy data" : "Copy"} title={copied ? "Copied" : copyText ? "Copy data" : "Copy"} onClick={copy}>{copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}</Button></div>
       </header>
       <div className="min-w-0 pb-1">{children}</div>

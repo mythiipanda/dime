@@ -364,6 +364,7 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
         title={artifact.title}
         kind={artifact.kind}
         source={artifact.source}
+        provenance={artifact.provenance ?? undeclaredProvenance()}
         copyText={artifactToCopyText(artifact)}
         footer={<WorkbenchOpenButton artifact={artifact} />}
         actions={<>
