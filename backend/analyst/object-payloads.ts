@@ -58,7 +58,9 @@ export const capScenarioPayloadSchema = Type.Object({
     season: Type.String({ minLength: 1, maxLength: 12 }),
     basis: Type.Optional(evaluationBasisSchema),
     waiver_date: Type.Optional(Type.String({ maxLength: 16 })),
+    evaluation_date: Type.Optional(Type.String({ format: "date" })),
     exception_state: Type.Optional(signingExceptionStateSchema),
+    surface: Type.Optional(Type.Literal("scenario_simulator")),
     moves: Type.Array(capScenarioMoveSchema, { minItems: 1, maxItems: 40 }),
     groups: Type.Optional(Type.Record(Type.String(), Type.Object({
         partner: Type.Optional(Type.String({ maxLength: 120 })),
@@ -129,7 +131,7 @@ const notebookResultSchema = Type.Object({
 }, { additionalProperties: false });
 const notebookCellSchema = Type.Object({
     id: Type.String({ minLength: 1, maxLength: 80 }),
-    kind: Type.Union([Type.Literal("sql"), Type.Literal("ask")]),
+    kind: Type.Union([Type.Literal("sql"), Type.Literal("ask"), Type.Literal("markdown")]),
     source: Type.String({ maxLength: 8000 }),
     result: Type.Optional(notebookResultSchema),
     error: Type.Optional(Type.String({ maxLength: 2000 })),
@@ -148,17 +150,34 @@ const boardPinSchema = Type.Object({
     note: Type.Optional(Type.String({ maxLength: 120 }))
 }, { additionalProperties: false });
 
-export const boardPayloadSchema = Type.Object({
-    season: Type.String({ minLength: 1, maxLength: 12 }),
-    pins: Type.Optional(Type.Array(boardPinSchema, { maxItems: 20 })),
-    rows: Type.Array(Type.Object({
-        player_id: Type.Integer({ minimum: 1 })
-    }, { additionalProperties: false }), { minItems: 1, maxItems: 50 }),
-    columns: Type.Array(Type.Object({
-        metric_id: Type.String({ minLength: 1, maxLength: 64 })
-    }, { additionalProperties: false }), { minItems: 1, maxItems: 30 }),
-    template_id: Type.Optional(Type.String({ maxLength: 64 }))
-}, { additionalProperties: false });
+const boardRowSchema = Type.Array(Type.Object({
+    player_id: Type.Integer({ minimum: 1 })
+}, { additionalProperties: false }), { maxItems: 50 });
+const boardColumnSchema = Type.Array(Type.Object({
+    metric_id: Type.String({ minLength: 1, maxLength: 64 })
+}, { additionalProperties: false }), { maxItems: 30 });
+const boardSeasonSchema = Type.String({ minLength: 1, maxLength: 12 });
+const boardTemplateSchema = Type.Optional(Type.String({ maxLength: 64 }));
+export const boardPayloadSchema = Type.Union([
+    Type.Object({
+        season: boardSeasonSchema,
+        pins: Type.Optional(Type.Array(boardPinSchema, { maxItems: 20 })),
+        rows: Type.Array(Type.Object({
+            player_id: Type.Integer({ minimum: 1 })
+        }, { additionalProperties: false }), { minItems: 1, maxItems: 50 }),
+        columns: Type.Array(Type.Object({
+            metric_id: Type.String({ minLength: 1, maxLength: 64 })
+        }, { additionalProperties: false }), { minItems: 1, maxItems: 30 }),
+        template_id: boardTemplateSchema
+    }, { additionalProperties: false }),
+    Type.Object({
+        season: boardSeasonSchema,
+        pins: Type.Array(boardPinSchema, { minItems: 1, maxItems: 20 }),
+        rows: boardRowSchema,
+        columns: boardColumnSchema,
+        template_id: boardTemplateSchema
+    }, { additionalProperties: false })
+]);
 
 
 const comparisonEntityBase = {

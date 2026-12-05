@@ -41,6 +41,31 @@ def _schema_fields(tool: Any) -> set[str] | None:
     return set(fields)
 
 
+_INPUT_KEY_ALIASES = {
+    "category": "stat_category",
+    "stat_type": "stat_category",
+    "metric": "stat_category",
+    "player_name": "player",
+    "team_name": "team",
+    "season_id": "season",
+    "direction": "ranking_direction",
+    "ranking": "ranking_direction",
+}
+
+
+def _rewrite_key_aliases(tool: Any, args: dict[str, Any]) -> dict[str, Any]:
+    allowed = _schema_fields(tool)
+    if allowed is None or not isinstance(args, dict):
+        return args
+    out = dict(args)
+    for key in sorted(args):
+        target = _INPUT_KEY_ALIASES.get(key)
+        if (target and key not in allowed and target in allowed
+                and target not in args):
+            out[target] = out.pop(key)
+    return out
+
+
 def _unknown_input_result(tool: Any, name: str,
                           args: dict[str, Any]) -> dict[str, Any] | None:
     allowed = _schema_fields(tool)
@@ -53,9 +78,22 @@ def _unknown_input_result(tool: Any, name: str,
                  and key.startswith("player") and key[6:].isdigit()))
     if not unknown:
         return None
+    import difflib
+    valid = sorted(allowed)
+    suggestions = {
+        key: difflib.get_close_matches(key, valid, n=2, cutoff=0.55)
+        for key in unknown
+    }
+    suggestions = {key: hits for key, hits in suggestions.items() if hits}
+    hint = f"valid keys for {name}: {', '.join(valid)}"
+    if suggestions:
+        hint += " — did you mean " + "; ".join(
+            f"{bad} -> {' or '.join(good)}" for bad, good in sorted(suggestions.items()))
     return enrich_error(name, {
         "tool": name, "ok": False, "rows": [], "columns": [],
-        "error": f"unknown input key(s) for {name}: {', '.join(unknown)}",
+        "error": f"unknown input key(s) for {name}: {', '.join(unknown)} — {hint}",
+        "valid_keys": valid,
+        "key_suggestions": suggestions,
         "reason": "unknown_input_keys"})
 
 
@@ -221,10 +259,11 @@ async def _bounded_live_call(orig: Any, name: str, args: dict[str, Any]) -> dict
 async def _execute_tool_bounded(tools: dict[str, Any], name: str,
                                 arguments: dict[str, Any]) -> dict[str, Any]:
     def _invoke() -> Any:
-        unknown = _unknown_input_result(tools[name], name, arguments)
+        aliased = _rewrite_key_aliases(tools[name], arguments)
+        unknown = _unknown_input_result(tools[name], name, aliased)
         if unknown is not None:
             return unknown
-        normed, miss = _normalize_or_result(name, arguments)
+        normed, miss = _normalize_or_result(name, aliased)
         if miss is not None:
             return miss
         return disclose_scoped_season(asyncio.run(tools[name].ainvoke(normed)), normed)
@@ -242,6 +281,7 @@ async def _execute_tool_bounded(tools: dict[str, Any], name: str,
 
 def call_sync(orig: Any, name: str, args: dict[str, Any], include_exc_type: bool = True) -> dict[str, Any]:
     try:
+        args = _rewrite_key_aliases(orig, args)
         unknown = _unknown_input_result(orig, name, args)
         if unknown is not None:
             return unknown
@@ -263,6 +303,7 @@ def call_async_in_sync(orig: Any, name: str, args: dict[str, Any]) -> dict[str, 
             loop = asyncio.get_running_loop()
         except RuntimeError:
             loop = None
+        args = _rewrite_key_aliases(orig, args)
         unknown = _unknown_input_result(orig, name, args)
         if unknown is not None:
             return unknown

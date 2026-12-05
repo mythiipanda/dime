@@ -65,8 +65,8 @@ it("fills a workflow, previews its request and runs only when complete", async (
   try {
     await act(async () => root.render(<WorkflowsPanel onRun={(text) => requests.push(text)} />));
     const cards = [...host.querySelectorAll(".workflow-card")];
-    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player evaluation")!.textContent!, /5 sections.*1 required field\s*·/);
-    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player comparison")!.textContent!, /6 sections.*2 required fields\s*·/);
+    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player evaluation")!.textContent!, /5 sections · 1 required field/);
+    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player comparison")!.textContent!, /6 sections · 2 required fields/);
     assert.match(host.textContent!, /6 workflows/);
     const card = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Opponent scouting report"))!;
     await act(async () => card.click());
@@ -231,7 +231,7 @@ for (const mode of ["available", "empty", "error", "retry", "leave-return"]) it(
     await act(async () => { const button = host.querySelector<HTMLButtonElement>('button[type="submit"]')!; button.click(); button.click(); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
     const url = new URL(dom.window.location.href);
-    assert.equal(url.searchParams.get("tab"), "chat");
+    assert.equal(url.pathname, "/ask"); assert.equal(url.searchParams.get("tab"), null);
     assert.notEqual(url.searchParams.get("thread"), "original-thread");
     if (mode === "leave-return") {
       const revised = "Use my revised workflow request instead.";

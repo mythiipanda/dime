@@ -120,7 +120,7 @@ export function SharedBoardView({ object, board, metrics, pins = [] }: { object:
   return (
     <SharedFrame label="shared board">
       <section className="mt-8">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1.5 text-ui text-ink-3">
           {object.payload.rows.length} players · {object.payload.columns.length} metrics · {object.payload.season} season · live-evaluated from the warehouse · last edited {sharedDate(object.updated_at)}
         </p>

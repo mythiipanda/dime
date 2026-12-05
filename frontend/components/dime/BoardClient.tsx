@@ -43,13 +43,13 @@ export function BoardClient() {
     const handle = setTimeout(() => {
       const current = stateRef.current;
       if (current.phase !== "ready") return;
-      void syncRankedBoard(current.objectId, current.payload).then((ok) => {
+      void syncRankedBoard(current.objectId, current.payload, title).then((ok) => {
         setSyncNote(ok ? "" : "sync failed. Your edits are in this browser but did not reach the server");
         if (ok) dirty.current = false;
       });
     }, 600);
     return () => clearTimeout(handle);
-  }, [state]);
+  }, [state, title]);
 
   function commit(next: RankedBoardPayload) {
     if (state.phase !== "ready") return;
@@ -110,7 +110,7 @@ export function BoardClient() {
           <input
             value={title}
             onChange={(event) => { setTitle(event.target.value); dirty.current = true; }}
-            className="mt-1 w-full bg-transparent text-title font-bold text-ink outline-none"
+            className="mt-1 w-full bg-transparent font-head text-[19px] font-semibold tracking-[-0.015em] text-ink outline-none"
             aria-label="Board title"
           />
         </div>
@@ -139,7 +139,7 @@ export function BoardClient() {
             <input
               value={entry.name}
               onChange={(event) => updateEntry(index, { name: event.target.value })}
-              className="min-w-0 flex-1 bg-transparent text-ui font-bold text-ink outline-none"
+              className="min-w-[8rem] flex-1 basis-44 bg-transparent text-ui font-bold text-ink outline-none"
               aria-label={`Player at rank ${index + 1}`}
             />
             <input
@@ -250,7 +250,7 @@ function CreateBoard({ onCreated }: { onCreated: (objectId: string, title: strin
 
   return (
     <main className="mx-auto max-w-[560px] px-5 py-10">
-      <h1 className="text-title font-bold text-ink">New board</h1>
+      <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">New board</h1>
       <p className="mt-2 text-ui leading-[1.6] text-ink-2">A ranked board is yours: order is rank, tiers carry your labels, notes carry the why. It versions itself as you edit and shares as a pinned capture.</p>
       <div className="mt-6 space-y-4">
         <label className="block text-ui text-ink-2">

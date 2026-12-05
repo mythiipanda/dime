@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, useMemo } from "react";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { apiPath } from "@/lib/api";
 import { DataState } from "@/components/ds/DataState";
@@ -31,10 +31,20 @@ const tableNumeric = cn(tableCell, "text-right tabular-nums text-ink");
 const selectClass = "h-12 w-24 rounded-lg border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink outline-none transition-colors duration-150 hover:border-ink-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink sm:h-10";
 
 type Section = { source?: string; ok?: boolean; error?: string | null; rows?: unknown; note?: string; as_of?: string };
+type PackTeam = {
+  abbrev?: string;
+  record?: string;
+  net_rating?: number | null;
+  net_rank?: number | null;
+  off_rating?: number | null;
+  def_rating?: number | null;
+  top_lineups?: { PLUS_MINUS?: number | null; SAMPLE_TIER?: string | null }[];
+};
 type Dossier = {
   ok: boolean;
   season?: string;
   edge?: string | null;
+  pack?: { team?: PackTeam; opponent?: PackTeam };
   team?: { abbrev?: string };
   opponent?: { abbrev?: string; team_id?: number };
   sections?: Record<string, Section>;
@@ -371,6 +381,25 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       : (rotation?.players ?? []);
 
   const freshness = data?.provenance?.sources?.map((source) => source.as_of).filter((value): value is string => Boolean(value)).sort().at(-1);
+
+  const edgeTeams = useMemo(() => {
+    const a = data?.pack?.team;
+    const b = data?.pack?.opponent;
+    if (!a?.abbrev || !b?.abbrev || a.net_rating == null || b.net_rating == null) return null;
+    const topPm = (side: NonNullable<typeof a>) => {
+      const value = (side.top_lineups ?? [])[0]?.PLUS_MINUS;
+      return typeof value === "number" ? value : null;
+    };
+    const thin = [a, b]
+      .filter((side) => (side.top_lineups ?? [])[0]?.SAMPLE_TIER === "medium")
+      .map((side) => side.abbrev ?? "");
+    return {
+      a: { ...a, top_pm: topPm(a) },
+      b: { ...b, top_pm: topPm(b) },
+      thin,
+    };
+  }, [data]);
+  const edgeGap = edgeTeams ? Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating) : null;
   const injuryNote = sections.injuries?.note;
   const shownTeam = dataTarget?.team ?? team;
   const shownOpponent = dataTarget?.opponent ?? opponent;
@@ -379,7 +408,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
-          <h1 className="font-head text-title font-bold tracking-tight text-ink">{shownOpponent} opponent prep</h1>
+          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{shownOpponent} opponent prep</h1>
           <p className="mt-2 max-w-2xl text-ui leading-6 text-ink-2">For {shownTeam}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · latest source fetch ${compactDate(freshness)}` : ""}</p>
         </div>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
@@ -461,15 +490,50 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
         <div key={`${shownTeam}-${shownOpponent}`}>
           {data.edge && (
             <section className="mt-8 border-y border-line py-6 sm:py-8">
-              <div className="grid gap-3 md:grid-cols-[9rem_minmax(0,1fr)] md:gap-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                 <h2 className="font-head text-body font-bold text-ink">Edge</h2>
-                <div>
-                  <p className="max-w-4xl font-head text-xl leading-7 font-bold tracking-tight text-ink">{data.edge}</p>
-                  <p className="mt-3 text-meta leading-5 text-ink-3">
-                    {data.season ? `Season ${data.season}` : "Season unavailable"}{data.provenance?.warehouse_id ? ` · ${data.provenance.warehouse_id.replaceAll("-", " ")}` : ""}{freshness ? ` · latest section fetch ${compactDate(freshness)}` : ""}
-                  </p>
-                </div>
+                <p className="text-meta leading-5 text-ink-3">
+                  {data.season ? `Season ${data.season}` : "Season unavailable"}{data.provenance?.warehouse_id ? ` · ${data.provenance.warehouse_id.replaceAll("-", " ")}` : ""}{freshness ? ` · latest section fetch ${compactDate(freshness)}` : ""}
+                </p>
               </div>
+              {edgeTeams ? (
+                <div className="mt-5">
+                  <div className="grid gap-y-6 sm:grid-cols-[1fr_auto_1fr] sm:gap-x-8">
+                    {[
+                      { side: edgeTeams.a, align: "sm:text-left" },
+                      { side: edgeTeams.b, align: "sm:text-right" },
+                    ].map(({ side, align }, index) => (
+                      <div key={side.abbrev ?? index} className={`${align} ${index === 1 ? "sm:col-start-3 sm:row-start-1" : ""}`}>
+                        <p className="text-ui font-bold text-ink">{side.abbrev} <span className="ml-1 tabular-nums font-normal text-ink-3">{side.record}</span></p>
+                        <p className="mt-2 font-head text-2xl font-bold tracking-tight tabular-nums text-ink">
+                          {side.net_rating != null ? `${side.net_rating >= 0 ? "+" : ""}${Number(side.net_rating).toFixed(1)}` : "—"}
+                          <span className="ml-2 text-ui font-normal text-ink-3">net rating{side.net_rank != null ? ` · #${side.net_rank}` : ""}</span>
+                        </p>
+                      </div>
+                    ))}
+                    <div className="hidden items-center justify-center self-start pt-1 text-meta font-bold text-ink-3 sm:flex sm:col-start-2 sm:row-start-1">vs</div>
+                  </div>
+                  <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 border-t border-line/70 pt-4">
+                    {edgeGap != null && (
+                      <p className="text-ui text-ink">
+                        <span className="font-bold tabular-nums">{edgeGap >= 0 ? "+" : ""}{edgeGap.toFixed(1)}</span>
+                        <span className="ml-1.5 text-meta text-ink-3">net-rating gap{edgeGap !== 0 ? `, ${edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}` : ""}</span>
+                      </p>
+                    )}
+                    {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null && (
+                      <p className="text-ui text-ink">
+                        <span className="font-bold tabular-nums">{edgeTeams.a.top_pm >= 0 ? "+" : ""}{edgeTeams.a.top_pm} vs {edgeTeams.b.top_pm >= 0 ? "+" : ""}{edgeTeams.b.top_pm}</span>
+                        <span className="ml-1.5 text-meta text-ink-3">top-unit season plus-minus</span>
+                      </p>
+                    )}
+                    {edgeTeams.thin.length > 0 && (
+                      <p className="text-meta text-ink-3">{edgeTeams.thin.join(" and ")} top unit has only 50–100 minutes together.</p>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-4 max-w-4xl font-head text-xl leading-7 font-bold tracking-tight text-ink">{data.edge}</p>
+              )}
             </section>
           )}
 

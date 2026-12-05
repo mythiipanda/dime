@@ -13,6 +13,8 @@ function nb(): Notebook {
 test("validNotebook accepts real notebooks and rejects malformed cells", () => {
   assert.equal(validNotebook(nb()), true);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "python", source: "" }] }), false);
+  assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "markdown", source: "**Note.** narrative" }] }), true);
+  assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "markdown", source: "s", result: { answer: "no results on notes" } }] }), false);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "sql", source: "s", result: { answer: "wrong kind" } }] }), false);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "ask", source: "s", result: { columns: ["A"] } }] }), false);
   assert.equal(validNotebook({ ...nb(), title: "x".repeat(161) }), false);
@@ -71,6 +73,22 @@ test("sqlCellChart picks numeric columns with a label column", () => {
   assert.equal(chart!.series[0].name, "PTS");
   assert.deepEqual(chart!.xLabels, ["Shai", "Jokic"]);
   assert.equal(sqlCellChart({ columns: ["A"], rows: [["x"]] }), null);
+});
+
+test("sqlCellChart drops magnitude-incompatible numeric columns", () => {
+  const mixed = {
+    columns: ["PLAYER", "PPG", "USG", "GP"],
+    rows: [["Shai", 31.4, 0.32, 21], ["Jokic", 29.0, 0.28, 20]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  const chart = sqlCellChart(mixed)!;
+  assert.deepEqual(chart.series.map(series => series.name), ["PPG", "GP"]);
+  const farApart = {
+    columns: ["PLAYER", "PPG", "USG"],
+    rows: [["Shai", 31.4, 0.32], ["Jokic", 29.0, 0.28]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  assert.deepEqual(sqlCellChart(farApart)!.series.map(series => series.name), ["PPG"]);
 });
 
 test("cellArtifact maps cells to pinnable artifacts with provenance", () => {

@@ -19,7 +19,7 @@ import { getClientId, getThreads } from "./lib/api";
 import { LibraryView } from "./components/shell/WorkspaceViews";
 
 test("navigation exposes only this port's destinations, with Tools grouped", () => {
-  assert.deepEqual(shellNavigation.map(item => item.label), ["Home", "Ask", "Workflows", "Boards", "Notebooks", "Library", "Data", "Trades", "Compare", "Draft", "Cap", "League cap", "Planner", "History", "Matchups", "Scout", "Awards"]);
+  assert.deepEqual(shellNavigation.map(item => item.label), ["Home", "Ask", "Workflows", "Boards", "Notebooks", "Library", "Data", "Trades", "Compare", "Draft", "Cap", "League cap", "Planner", "Scenarios", "History", "Matchups", "Scout", "Awards"]);
   assert.ok(shellNavigation.slice(7).every(item => "group" in item && item.group === "Tools"));
   for (const item of shellNavigation) assert.equal(parseShellTab(item.id), item.id);
   for (const invalid of [null, "explore", "lineups", "props", "invalid"]) assert.equal(parseShellTab(invalid), "chat");
@@ -31,6 +31,8 @@ test("navigation exposes only this port's destinations, with Tools grouped", () 
   const capUrl = shellUrl("http://localhost/?tab=history&team=BOS&player=Jayson+Tatum", "cap", "thread-1");
   assert.equal(capUrl.searchParams.get("team"), "BOS"); assert.equal(capUrl.searchParams.get("player"), null);
   assert.equal(shellUrl("http://localhost/?team=BOS", "planner", "thread-1").searchParams.get("team"), "BOS");
+  assert.equal(shellUrl("http://localhost/?object=obj-scenario", "scenarios", "thread-1").searchParams.get("object"), "obj-scenario");
+  assert.equal(shellUrl("http://localhost/?object=obj-scenario", "cap", "thread-1").searchParams.get("object"), null);
   const historyUrl = shellUrl("http://localhost/?tab=cap&team=BOS&player=Jayson+Tatum", "history", "thread-1");
   assert.equal(historyUrl.searchParams.get("player"), "Jayson Tatum"); assert.equal(historyUrl.searchParams.get("team"), null);
   assert.equal(shellUrl("http://localhost/?team=BOS&player=Jayson+Tatum", "chat", "thread-1").searchParams.get("team"), null);
@@ -126,8 +128,11 @@ test("Library opens a forked durable artifact from the artifact query with human
 
 test("PromptBar has a real ellipsis, clean model labels and disabled unavailable models", async () => {
   const html = renderToStaticMarkup(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "gemini:flash", label: "Gemini Flash", available: false }]} model={null} onModelChange={() => {}} onRetry={() => {}} />);
-  assert.match(html, /Compare Celtics 5-man lineups/); assert.doesNotMatch(html, /\\u2026/);
-  assert.match(html, /aria-label="Choose model"/);
+  assert.match(html, /Ask Dime/); assert.doesNotMatch(html, /\\u2026/);
+  assert.match(html, /Dime can make mistakes\. Check important info\./);
+  assert.match(html, /aria-label="Composer actions"/);
+  assert.match(html, /aria-label="Send options"/);
+  assert.match(html, /choose model/);
   assert.doesNotMatch(html, /<select/);
   assert.match(html, /disabled=""[^>]*aria-label="Send message"/);
 
@@ -136,13 +141,17 @@ test("PromptBar has a real ellipsis, clean model labels and disabled unavailable
   const host = dom.window.document.getElementById("root")!, root = createRoot(host);
   try {
     await act(async () => root.render(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "nvidia:bolt", label: "Nemotron Bolt", available: true }, { id: "gemini:flash", label: "Gemini Flash", available: false }]} model="nvidia:bolt" onModelChange={() => {}} onRetry={() => {}} />));
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Choose model")!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => (button.getAttribute("aria-label") || "").includes("choose model"))!.click());
     const rows = [...document.querySelectorAll("[role=option]")];
-    assert.equal(rows.length, 2);
-    assert.match(rows[1].textContent!, /Gemini Flash/);
-    assert.match(rows[1].textContent!, /gemini · unavailable/);
-    assert.equal(rows[1].getAttribute("aria-disabled"), "true");
+    assert.equal(rows.length, 1);
+    assert.match(rows[0].textContent!, /Nemotron Bolt/);
     assert.equal(rows[0].getAttribute("aria-disabled"), null);
+    const disclosure = [...document.querySelectorAll("button")].find(button => /Show 1 unavailable provider/.test(button.textContent || ""));
+    assert.ok(disclosure, "unavailable providers collapse behind a disclosure");
+    await act(async () => disclosure!.click());
+    const unavailableCopy = document.body.textContent || "";
+    assert.match(unavailableCopy, /Gemini Flash/);
+    assert.match(unavailableCopy, /gemini · unavailable/);
   } finally { await act(async () => root.unmount()); dom.window.close(); }
 });
 
@@ -190,9 +199,9 @@ test("shell reads URL/history, real threads, library, theme and sends the select
   const click = async (label: string) => act(async () => { const button = [...host.querySelectorAll("button")].find(item => item.textContent?.trim() === label || item.getAttribute("aria-label") === label); assert.ok(button, label); button.click(); });
   try {
     await act(async () => root.render(<DimeShell />));
-    assert.match(host.textContent!, /Ask the basketball question\. Judge the evidence\./); assert.match(host.textContent!, /Real saved research/);
-    await click("Browse guided workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
-    await click("Ask"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "chat");
+    assert.match(host.textContent!, /Nets create this summer/); assert.match(host.textContent!, /Real saved research/);
+    await click("Workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
+    await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");
     await click("Collapse sidebar"); assert.ok(host.querySelector(".is-collapsed")); await click("Expand sidebar");
     await click("Toggle theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
     await click("Library"); assert.match(host.textContent!, /Server project/);

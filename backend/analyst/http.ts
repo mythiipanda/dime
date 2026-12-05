@@ -9,16 +9,17 @@ import { validationDetails, validationDetail } from "./http-validation.js";
 import { createAnalyst, analystRequestSchema, backendRoot, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
 import { ObjectStore, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
-import { comparisonBoardPayloadSchema } from "./object-payloads.js";
+import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object-payloads.js";
 import { namespacedOwner } from "./product-store.js";
-import { providerPolicy } from "./providers.js";
+import { providerPolicy, probeCustomEndpoints } from "./providers.js";
 import { objectValue, sourceResult } from "./python-tools.js";
 import type { DirectData } from "./direct-data.js";
+import { simulateScenario } from "./scenario-simulator.js";
 export class HttpError extends Error {
     constructor(readonly status: number, readonly detail: unknown, readonly headers: Record<string, string> = {}) { super(typeof detail === "string" ? detail : "Request failed"); }
 }
 const text = (max = 2000) => Type.String({ minLength: 1, maxLength: max, pattern: "\\S" });
-const isoDate = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
+const isoDate = Type.String({ format: "date" });
 const seasonKey = Type.String({ pattern: "^\\d{4}-\\d{2}$" });
 const seasonAmounts = Type.Record(seasonKey, Type.Number());
 const workspaceCreate = Type.Object({ name: Type.String({ minLength: 1, maxLength: 256 }), owner: Type.String({ minLength: 1, maxLength: 256 }) }, { additionalProperties: false });
@@ -139,6 +140,7 @@ export function createProductServer(options: {
     cardsDir?: string;
 }) {
     const { env, data, analyst } = options, policy = providerPolicy(env);
+    void probeCustomEndpoints(env);
     const projects = new ProjectStore(env.DIME_PROJECT_STORE ?? join(backendRoot, "data/v2-projects.sqlite3"));
     const workspaces = new WorkspaceStore(env.DIME_WORKSPACE_STORE ?? join(backendRoot, "data/workspaces.sqlite3"));
     const objects = new ObjectStore(env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"));
@@ -446,6 +448,19 @@ export function createProductServer(options: {
     });
     route("GET", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         json(res, ownedObject(authorizedObject(req, params[0])));
+    });
+    route("POST", /^\/api\/objects\/([^/]+)\/regrant$/, async ({ req, res, params }) => {
+        objectWriteRate(req);
+        const owner = namespacedOwner(objectOwner(req));
+        const id = params[0];
+        if (!objectIdShape.test(id))
+            throw new HttpError(422, [validationDetail("object_id_format", ["params", "object_id"], "Invalid object id", id)]);
+        const value = objects.get(id);
+        if (!value)
+            throw new HttpError(404, "object not found");
+        if (value.owner !== owner)
+            throw new HttpError(403, "object owner mismatch");
+        json(res, { object_id: id, owner_token: objects.rotateOwner(value) });
     });
     route("PATCH", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         objectWriteRate(req);
@@ -768,6 +783,11 @@ export function createProductServer(options: {
         const result = await data.call("product_cap_scenario_eval", { payload: { team: input.team ?? "", season: input.season ?? "2026-27", waiver_date: input.waiver_date ?? "", evaluation_date: input.evaluation_date ?? "", exception_state: input.exception_state, moves: input.moves } });
         json(res, result, result.ok === false ? 422 : 200);
     });
+    route("POST", /^\/api\/scenarios\/simulate$/, async ({ req, res }) => {
+        const input = parseBody(capScenarioPayloadSchema, await body(req));
+        const result = await simulateScenario(data, input);
+        json(res, result, result.ok === false ? 422 : 200);
+    });
     route("GET", /^\/api\/trade\/assets$/, async ({ res, url }) => {
         const result = await data.call("product_trade_assets", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: seasonParam(url, "2026-27") });
         json(res, result, result.ok === false ? 422 : 200);
@@ -888,7 +908,13 @@ export function createProductServer(options: {
         requireProjects();
         const run = newRunId(), controller = new AbortController();
         const abort = () => controller.abort();
-        res.on("close", abort);
+        let detached = false;
+        res.on("close", () => {
+            if (input.thread && input.client)
+                detached = true;
+            else
+                abort();
+        });
         const timeoutMs = runTimeoutMs(env);
         const timer = setTimeout(abort, timeoutMs);
         let heartbeat: ReturnType<typeof setTimeout> | undefined;
@@ -899,8 +925,10 @@ export function createProductServer(options: {
         try {
             try {
                 for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
-                    res.write(encodeEvent(event));
-                    resetHeartbeat();
+                    if (!detached) {
+                        res.write(encodeEvent(event));
+                        resetHeartbeat();
+                    }
                 }
             }
             catch (streamError) {
@@ -921,13 +949,12 @@ export function createProductServer(options: {
         finally {
             clearTimeout(timer);
             clearTimeout(heartbeat);
-            res.off("close", abort);
             res.end();
         }
     };
     route("GET", /^\/api\/v2\/chat\/stream$/, chat);
     route("POST", /^\/api\/v2\/chat\/stream$/, chat);
-    const origins = (env.CORS_ALLOWED_ORIGINS ?? "http://localhost:3000,https://dime-fawn.vercel.app,http://127.0.0.1:3000").split(",").map(s => s.trim());
+    const origins = (env.CORS_ALLOWED_ORIGINS ?? "http://localhost:3000,http://127.0.0.1:3000").split(",").map(s => s.trim());
     return createServer((req, res) => {
         void (async () => {
             const origin = req.headers.origin;

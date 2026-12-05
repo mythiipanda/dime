@@ -1,7 +1,7 @@
 "use client";
 
 import { contractLabel } from "@/lib/contract-labels";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import {
   Popover,
@@ -297,7 +297,7 @@ function PayrollMathPopover({
         side="top"
         align="end"
         aria-label={`Payroll components for ${season}`}
-        className="w-80 bg-surface text-ink"
+        className="scrollcue w-80 bg-surface text-ink"
       >
         <PopoverTitle>
           {team} payroll · {season}
@@ -435,10 +435,13 @@ function useFixture(): boolean {
 
 const DEFAULT_SCENARIO_SEASON = "2026-27";
 
-function scenarioSeasonForMoves(moves: ScenarioMove[]): string | null {
+function scenarioSeasonForMoves(
+  moves: ScenarioMove[],
+  fallbackSeason = DEFAULT_SCENARIO_SEASON,
+): string | null {
   const optionMoves = moves.filter((move) => move.kind === "option_decision");
   if (optionMoves.length === 0 || optionMoves.length !== moves.length)
-    return DEFAULT_SCENARIO_SEASON;
+    return fallbackSeason;
   const seasons = new Set(
     optionMoves.map((move) => move.season || DEFAULT_SCENARIO_SEASON),
   );
@@ -463,7 +466,13 @@ export default function CapSheetView({
   const [includePending, setIncludePending] = useState(false);
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
-  const [moves, setMoves] = useState<ScenarioMove[]>([]);
+  const movesVersion = useRef(0);
+  const [moves, setMovesState] = useState<ScenarioMove[]>([]);
+  const movesRef = useRef<ScenarioMove[]>([]);
+  const setMoves = useCallback((next: SetStateAction<ScenarioMove[]>) => {
+    movesVersion.current += 1;
+    setMovesState(next);
+  }, []);
   const [groups, setGroups] = useState<MoveGroupsMap>({});
   const [scenario, setScenario] = useState<ScenarioResponse | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
@@ -478,11 +487,18 @@ export default function CapSheetView({
   const [signingAmount, setSigningAmount] = useState("");
   const [signingLabel, setSigningLabel] = useState("");
   const fixture = useFixture();
-  const scenarioSeason = useMemo(() => scenarioSeasonForMoves(moves), [moves]);
+  const [draftSeason, setDraftSeason] = useState(DEFAULT_SCENARIO_SEASON);
+  const scenarioSeason = useMemo(
+    () => scenarioSeasonForMoves(moves, draftSeason),
+    [moves, draftSeason],
+  );
 
+  const seedImportBlocksRestore = useRef(Boolean(seed?.team));
   useEffect(() => {
     if (!seed?.team) return;
+    seedImportBlocksRestore.current = true;
     setTeam(seed.team);
+    setDraftSeason(seed.season);
     setMoves(seed.moves as ScenarioMove[]);
     setGroups({});
     setHandoffNote(
@@ -496,6 +512,7 @@ export default function CapSheetView({
     if (!handoff) return;
     handoffConsumed.current = true;
     setTeam(handoff.team);
+    setDraftSeason(handoff.season);
     setMoves(handoff.moves);
     if (handoff.groups) setGroups(handoff.groups);
     setHandoffNote(
@@ -504,6 +521,16 @@ export default function CapSheetView({
         : null,
     );
   }, []);
+
+  useEffect(() => {
+    movesRef.current = moves;
+  }, [moves]);
+
+  useEffect(() => {
+    if (moves.length === 0) return;
+    const nextSeason = scenarioSeasonForMoves(moves, draftSeason);
+    if (nextSeason && nextSeason !== draftSeason) setDraftSeason(nextSeason);
+  }, [moves, draftSeason]);
 
   const draftKey = `${team}:${scenarioSeason ?? DEFAULT_SCENARIO_SEASON}`;
   const settledDrafts = useRef<Set<string>>(new Set());
@@ -522,32 +549,36 @@ export default function CapSheetView({
   }, [team]);
 
   useEffect(() => {
-    if (handoffConsumed.current) {
+    if (settledDrafts.current.has(draftKey)) return;
+    if (handoffConsumed.current || seedImportBlocksRestore.current || movesRef.current.length > 0) {
       settledDrafts.current.add(draftKey);
       setDraftSettled((count) => count + 1);
       return;
     }
     let active = true;
-    loadLastCapDraft(team, scenarioSeason ?? DEFAULT_SCENARIO_SEASON).then(
-      (restored) => {
+    const requestedSeason = scenarioSeason ?? DEFAULT_SCENARIO_SEASON;
+    const versionAtStart = movesVersion.current;
+    loadLastCapDraft(team, requestedSeason).then((restored) => {
       if (!active) return;
-      settledDrafts.current.add(draftKey);
+      const unchanged = versionAtStart === movesVersion.current;
+      const settledSeason = restored && unchanged ? restored.season : requestedSeason;
+      settledDrafts.current.add(`${team}:${settledSeason}`);
       setDraftSettled((count) => count + 1);
-      if (!restored) return;
+      if (!restored || !unchanged) return;
+      setDraftSeason(restored.season);
       if (restored.groups) setGroups(restored.groups);
       if (restored.basis?.warehouse_revision) {
         void fetchWarehouseBasis().then((current) => {
-            if (current && current !== restored.basis?.warehouse_revision)
-              setBasisNote(
-                `The warehouse has been updated since this scenario was last evaluated. The figures shown are current.`,
-              );
+          if (current && current !== restored.basis?.warehouse_revision)
+            setBasisNote(
+              `The warehouse has been updated since this scenario was last evaluated. The figures shown are current.`,
+            );
         });
       }
-        setMoves((current) =>
-          current.length === 0 ? restored.moves : current,
-        );
-      },
-    );
+      setMoves((current) =>
+        current.length === 0 ? restored.moves : current,
+      );
+    });
     return () => {
       active = false;
     };
@@ -563,6 +594,15 @@ export default function CapSheetView({
         moves,
         pruneGroups(moves, groups),
       ).then((ok) => {
+        if (
+          ok &&
+          moves.length === 0 &&
+          movesRef.current.length === 0 &&
+          currentSeason !== DEFAULT_SCENARIO_SEASON
+        ) {
+          settledDrafts.current.delete(`${team}:${DEFAULT_SCENARIO_SEASON}`);
+          setDraftSeason(DEFAULT_SCENARIO_SEASON);
+        }
         if (!ok) {
           toast.error("Scenario changes aren't saving", {
             id: `cap-sync-${draftKey}`,
@@ -694,13 +734,20 @@ export default function CapSheetView({
     });
   }
 
-  function toggledOption(player: CapPlayer, season: string): boolean {
-    return moves.some(
+  function optionDecision(player: CapPlayer, season: string): ScenarioMove | undefined {
+    return moves.find(
       (m) =>
         m.kind === "option_decision" &&
         m.player === player.player &&
         m.season === season,
     );
+  }
+
+  function optionActionCopy(decision: ScenarioMove | undefined): string {
+    if (!decision) return "mark declined in the scenario";
+    return decision.exercise === true
+      ? "clear the exercise from the scenario"
+      : "clear the decline from the scenario";
   }
 
   function removedFromSeason(player: CapPlayer): string | null {
@@ -836,10 +883,12 @@ export default function CapSheetView({
       if (pin) {
         const artifact = pin.artifact as {
           team?: string;
+          season?: string;
           moves?: ScenarioMove[];
         };
         if (artifact.team && Array.isArray(artifact.moves)) {
           setTeam(artifact.team);
+          if (typeof artifact.season === "string") setDraftSeason(artifact.season);
           setMoves(artifact.moves);
           setSaveState(`Loaded scenario from "${board.title}"`);
           return;
@@ -853,7 +902,7 @@ export default function CapSheetView({
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
-          <h1 className="font-head text-title font-bold tracking-tight text-ink">
+          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">
             Cap sheet
           </h1>
           <p className="mt-2 max-w-[58ch] text-ui leading-6 text-ink-2">
@@ -873,7 +922,9 @@ export default function CapSheetView({
             id="cap-team"
             value={team}
             onChange={(e) => {
+              seedImportBlocksRestore.current = false;
               setTeam(e.target.value);
+              setDraftSeason(DEFAULT_SCENARIO_SEASON);
               setMoves([]);
             }}
             className={fieldClass}
@@ -889,7 +940,7 @@ export default function CapSheetView({
 
       <div aria-live="polite" className="mt-3 min-h-[18px] text-meta">
         {loading && sheet && <span role="status" className="text-ink-3">Updating to {team}…</span>}
-        {!loading && error && sheet && <span role="alert" className="text-red">{error} Showing the last completed cap sheet; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt((current) => current + 1)}>Try again</button></span>}
+        {!loading && error && sheet && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt((current) => current + 1)}>Try again</button></span>}
       </div>
 
       {loading && !sheet && (
@@ -935,7 +986,7 @@ export default function CapSheetView({
         <div
           key={sheet.team ?? team}
           className="mt-6 flex flex-col gap-8 lg:flex-row"
-          inert={loading ? true : undefined}
+          inert={loading || error ? true : undefined}
           aria-busy={loading}
         >
           <section className="min-w-0 flex-1" aria-labelledby="cap-grid-title">
@@ -1030,7 +1081,10 @@ export default function CapSheetView({
                               <span className="inline-block w-full text-center">-</span>
                             </td>
                           );
-                        const declined = toggledOption(player, year.season);
+                        const decision = optionDecision(player, year.season);
+                        const decided = decision != null;
+                        const declined = decided && decision.exercise !== true;
+                        const actionCopy = optionActionCopy(decision);
                         const removal = removedFromSeason(player);
                         const removed =
                           removal != null && year.season >= removal;
@@ -1063,9 +1117,10 @@ export default function CapSheetView({
                             {clickable ? (
                               <button
                                 type="button"
-                                className="block min-h-10 w-full cursor-pointer px-2 py-2 text-right tabular-nums transition-colors hover:bg-field"
-                                title={`${year.option} option: select to mark ${declined ? "exercised" : "declined"} in the scenario`}
-                                aria-pressed={declined}
+                                className="block min-h-11 w-full cursor-pointer px-2 py-2 text-right tabular-nums transition-colors hover:bg-field"
+                                title={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
+                                aria-label={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
+                                aria-pressed={decided}
                                 onClick={() =>
                                   optionToggled(player, year.season)
                                 }

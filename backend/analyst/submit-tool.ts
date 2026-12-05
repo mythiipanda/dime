@@ -4,6 +4,7 @@ import { defineTool } from "@earendil-works/pi-coding-agent";
 import { objectValue, sourceResult, sourceRecordSchema, type SourceRecord } from "./python-tools.js";
 import { resolvePlayerCard, resolveProvenance } from "./player-card.js";
 import { artifactSourceSelectorSchema, validateAnswerArtifact } from "./artifact-schemas.js";
+import { orderScoringLeaderboardArtifact } from "./artifact-ordering.js";
 import { resolveTeamCard } from "./team-card.js";
 import { resolveTradeVerdict } from "./trade-verdict.js";
 import { resolveCapSummary } from "./cap-summary.js";
@@ -26,15 +27,22 @@ const answerBlockSchema = Type.Object({
 export const submitAnswerSchema = Type.Object({
     blocks: Type.Array(answerBlockSchema, { minItems: 1 }),
     artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
-    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
+    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+    followups: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 4 }))
 }, { additionalProperties: false });
 
-export type AnswerSubmission = Static<typeof submitAnswerSchema>;
+export const storedAnswerSubmissionSchema = Type.Object({
+    ...submitAnswerSchema.properties,
+    host_notes: Type.Optional(Type.Array(Type.String()))
+}, { additionalProperties: false });
+
+export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?: string[] };
 
 const submitAnswerInputSchema = Type.Object({
     blocks: Type.Array(Type.Union([answerBlockSchema, Type.String({ minLength: 1 })]), { minItems: 1 }),
     artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
-    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
+    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+    followups: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 4 }))
 }, { additionalProperties: false });
 
 function validateAnchor(
@@ -207,6 +215,31 @@ function isMarkdownSeparator(line: string): boolean {
     return cells.length > 0 && cells.every(cell => /^:?-+:?$/.test(cell));
 }
 
+export function stripMarkdownTables(text: string): string {
+    const lines = text.split("\n");
+    const out: string[] = [];
+    let i = 0;
+    while (i < lines.length) {
+        if (MARKDOWN_TABLE_ROW_RE.test(lines[i]) && i + 1 < lines.length && isMarkdownSeparator(lines[i + 1])) {
+            i += 2;
+            while (i < lines.length && MARKDOWN_TABLE_ROW_RE.test(lines[i]) && !isMarkdownSeparator(lines[i]))
+                i += 1;
+            while (out.length > 0 && out[out.length - 1].trim() === "")
+                out.pop();
+            if (out.length > 0 && /^\s{0,3}#{1,6}\s/.test(out[out.length - 1]))
+                out.pop();
+            while (out.length > 0 && out[out.length - 1].trim() === "")
+                out.pop();
+            while (i < lines.length && lines[i].trim() === "")
+                i += 1;
+            continue;
+        }
+        out.push(lines[i]);
+        i += 1;
+    }
+    return out.join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
 function markdownCellValue(raw: string): string | number | null {
     const cleaned = raw.replace(/\*\*|__|`/g, "").trim();
     if (MARKDOWN_TABLE_NULL_CELLS.has(cleaned.toLowerCase()))
@@ -318,10 +351,10 @@ export function extractNarratedSubmissionPayload(text: string): unknown | undefi
     const candidates: string[] = [];
     for (const match of text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/g))
         candidates.push(match[1].trim());
-    const arrayStart = text.search(/\[\s*\{\s*"text"\s*:/);
+    const arrayStart = text.search(/\[\s*\[?\s*\{\s*"text"\s*:/);
     if (arrayStart !== -1) {
         const malformed = text.slice(arrayStart).trim();
-        if (/,\s*"artifacts"\s*:/.test(malformed))
+        if (/^\[\s*\{/.test(malformed) && /,\s*"artifacts"\s*:/.test(malformed))
             candidates.unshift(`{"blocks":${malformed}${malformed.endsWith("}") ? "" : "}"}`);
         else if (malformed.endsWith("]"))
             candidates.unshift(`{"blocks":${malformed}}`);
@@ -334,10 +367,9 @@ export function extractNarratedSubmissionPayload(text: string): unknown | undefi
             if (!attempt)
                 continue;
             try {
-                const parsed: unknown = JSON.parse(attempt);
-                const obj = objectValue(parsed);
-                if (obj && Array.isArray(obj.blocks) && obj.blocks.length > 0 && obj.blocks.every(block => typeof objectValue(block)?.text === "string"))
-                    return parsed;
+                const normalized = normalizeNarratedPayload(JSON.parse(attempt));
+                if (normalized !== undefined)
+                    return normalized;
             }
             catch {
             }
@@ -346,14 +378,185 @@ export function extractNarratedSubmissionPayload(text: string): unknown | undefi
     return undefined;
 }
 
+function normalizeNarratedPayload(input: unknown): unknown | undefined {
+    let parsed: unknown = input;
+    while (Array.isArray(parsed) && parsed.length === 1)
+        parsed = parsed[0];
+    const obj = objectValue(parsed);
+    if (obj && Array.isArray(obj.blocks)) {
+        let blocks: unknown = obj.blocks;
+        while (Array.isArray(blocks) && blocks.length === 1 && Array.isArray(blocks[0]))
+            blocks = blocks[0];
+        if (Array.isArray(blocks) && blocks.length > 0 && blocks.every(block => typeof objectValue(block)?.text === "string"))
+            return { ...obj, blocks };
+        return undefined;
+    }
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(block => typeof objectValue(block)?.text === "string"))
+        return { blocks: parsed };
+    return undefined;
+}
+
+const SCAFFOLD_HEADING_START = /(?:^|\n)[ \t]*#{1,6}[ \t]*\*{0,3}\s*(?:uncovered[ \t]+sub-?questions?|omitted)\b/gi;
+const SCAFFOLD_BOLD_START = /\*{2,3}(?:uncovered[ \t]+sub-?questions?|omitted)\b/gi;
+const SCAFFOLD_BARE_LINE_START = /(?:^|\n)[ \t]*uncovered[ \t]+sub-?questions?\b/gi;
+const SECTION_BOUNDARY = /\n[ \t]*#{1,6}[ \t]|\n[ \t]*-{3,}[ \t]*(?=\n|$)/g;
+
+function scaffoldRanges(text: string): Array<[number, number]> {
+    const ranges: Array<[number, number]> = [];
+    const collect = (re: RegExp) => {
+        re.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = re.exec(text))) {
+            let start = match.index + (match[0].startsWith("\n") ? 1 : 0);
+            const before = text.slice(0, start);
+            const ruleBefore = before.match(/\n[ \t]*-{3,}[ \t]*\n+$/);
+            if (ruleBefore)
+                start = before.length - ruleBefore[0].length + 1;
+            const lineEnd = text.indexOf("\n", start);
+            const lineStop = lineEnd === -1 ? text.length : lineEnd;
+            const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+            const linePrefix = text.slice(lineStart, start + match[0].length);
+            const isBullet = /^[ \t]*[-*][ \t]/.test(linePrefix) && !/^[ \t]*#{1,6}/.test(linePrefix);
+            let end: number;
+            if (isBullet) {
+                end = lineStop;
+            } else {
+                SECTION_BOUNDARY.lastIndex = start + match[0].length;
+                const boundary = SECTION_BOUNDARY.exec(text);
+                end = boundary ? boundary.index : text.length;
+            }
+            ranges.push([start, end]);
+            re.lastIndex = end;
+        }
+    };
+    collect(SCAFFOLD_HEADING_START);
+    collect(SCAFFOLD_BOLD_START);
+    collect(SCAFFOLD_BARE_LINE_START);
+    return ranges;
+}
+
+function stripSentenceAt(text: string, index: number): [number, number] {
+    let start = index;
+    while (start > 0 && !".!?\n".includes(text[start - 1]))
+        start -= 1;
+    while (start < index && /\s/.test(text[start]))
+        start += 1;
+    let end = index;
+    while (end < text.length && !".!?\n".includes(text[end]))
+        end += 1;
+    if (end < text.length && ".!?".includes(text[end]))
+        end += 1;
+    return [start, end];
+}
+
+const META_NARRATION_TRIGGERS = [
+    /\bsubmit_answer\b/g,
+    /`(?:omitted|artifacts|blocks)`/g,
+    /(?:^|\s)(?:no|all)\s+(?:remaining\s+)?sub-questions?\s+(?:remain|are)\s+uncovered/gi,
+    /\bi(?:\s+(?:need|want|have|must|should|will|am|can)\s+to|\s+will|'ll|(?:\s+am)?\s+going\s+to)?\s+(?:now\s+)?(?:submit|finalize|finalise|wrap\s+up)\b/gi,
+    /\blet\s+me\s+(?:now\s+)?(?:submit|finalize|finalise|wrap\s+up)\b/gi,
+];
+
+export function stripMachineryNarrationText(text: string): string {
+    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`|\bsubmit\b|\bfinalize\b|\bwrap\s+up\b)/i.test(text))
+        return text;
+    const cuts: Array<[number, number]> = scaffoldRanges(text);
+    for (const trigger of META_NARRATION_TRIGGERS) {
+        trigger.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = trigger.exec(text)))
+            cuts.push(stripSentenceAt(text, match.index));
+    }
+    if (cuts.length === 0)
+        return text;
+    cuts.sort((a, b) => a[0] - b[0]);
+    const merged: Array<[number, number]> = [];
+    for (const [start, end] of cuts) {
+        const last = merged[merged.length - 1];
+        if (last && start <= last[1])
+            last[1] = Math.max(last[1], end);
+        else
+            merged.push([start, end]);
+    }
+    let out = "";
+    let cursor = 0;
+    for (const [start, end] of merged) {
+        out += text.slice(cursor, start);
+        cursor = end;
+    }
+    out += text.slice(cursor);
+    return out
+        .replace(/([-*][ \t]+)\[[ xX]\][ \t]+/g, "$1")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\n[ \t]+/g, "\n")
+        .replace(/(?:\n[ \t]*-{3,}[ \t]*)+$/, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
+export function stripMachineryNarration<S extends AnswerSubmission>(submission: S): { submission: S; strippedBlocks: number } {
+    let strippedBlocks = 0;
+    const blocks = submission.blocks
+        .map(block => {
+            const text = stripMachineryNarrationText(block.text);
+            if (text !== block.text && text.length < block.text.length)
+                strippedBlocks += 1;
+            return { ...block, text };
+        })
+        .filter(block => block.text.trim().length > 0);
+    if (blocks.length === 0)
+        return { submission, strippedBlocks: 0 };
+    if (blocks.length === submission.blocks.length && strippedBlocks === 0)
+        return { submission, strippedBlocks: 0 };
+    return { submission: { ...submission, blocks }, strippedBlocks };
+}
+
 export function stripToolCallMarkup(text: string): string {
-    return text
+    return stripSubmissionPayloadJson(text
         .replace(/<function_calls>[\s\S]*?<\/function_calls>/g, "")
         .replace(/<invoke\b[^>]*>[\s\S]*?<\/invoke>/g, "")
         .replace(/<invoke\b[^>]*\/?>/g, "")
-        .replace(/<\/?function_calls>/g, "")
+        .replace(/<\/?function_calls>/g, ""))
         .replace(/\n{3,}/g, "\n\n")
         .trim();
+}
+
+export function stripSubmissionPayloadJson(text: string): string {
+    let out = text;
+    for (;;) {
+        const start = out.search(/\[\s*\[?\s*\{\s*"text"\s*:|\{\s*"blocks"\s*:/);
+        if (start === -1)
+            break;
+        let depth = 0;
+        let end = -1;
+        let inString = false;
+        let escaped = false;
+        for (let i = start; i < out.length; i++) {
+            const ch = out[i];
+            if (inString) {
+                if (escaped)
+                    escaped = false;
+                else if (ch === "\\")
+                    escaped = true;
+                else if (ch === '"')
+                    inString = false;
+                continue;
+            }
+            if (ch === '"')
+                inString = true;
+            else if (ch === "[" || ch === "{")
+                depth += 1;
+            else if (ch === "]" || ch === "}") {
+                depth -= 1;
+                if (depth === 0) {
+                    end = i + 1;
+                    break;
+                }
+            }
+        }
+        out = out.slice(0, start) + (end === -1 ? "" : out.slice(end));
+    }
+    return out;
 }
 
 export function coerceSubmissionInput(input: unknown): unknown {
@@ -387,10 +590,19 @@ export function validateAnswerSubmission(
     if (blocks.length === 0) {
         throw new Error("Invalid answer submission: blocks held only tool-call markup, no answer prose");
     }
-    const blockAnchorRefs = blocks.flatMap(block => (block.anchors ?? []).map(anchor => String(objectValue(anchor)?.ref ?? "")).filter(ref => ref.length > 0));
+    const modelSuppliedTable = (input.artifacts ?? []).some(artifact => objectValue(artifact)?.kind === "table");
+    const strippedBlocks = modelSuppliedTable
+        ? blocks.flatMap(block => {
+            const text = stripMarkdownTables(block.text);
+            return text.trim() ? [{ ...block, text }] : [];
+        })
+        : blocks;
+    const finalBlocks = strippedBlocks.length > 0 ? strippedBlocks : blocks;
+    const artifactOrderingContext = finalBlocks[0]?.text ?? "";
+    const blockAnchorRefs = finalBlocks.flatMap(block => (block.anchors ?? []).map(anchor => String(objectValue(anchor)?.ref ?? "")).filter(ref => ref.length > 0));
     const submitted = input.artifacts ? structuredClone(input.artifacts) : [];
     if (!submitted.some(artifact => objectValue(artifact)?.kind === "table"))
-        for (const block of blocks)
+        for (const block of finalBlocks)
             submitted.push(...markdownTableArtifacts(block.text));
     const artifacts = (input.artifacts || submitted.length > 0) ? submitted.flatMap((artifact, index) => {
         const reason = artifactRejectionReason(artifact);
@@ -416,13 +628,17 @@ export function validateAnswerSubmission(
             }
             return [attachArtifactProvenance(artifact, getSource, availableRefs, blockAnchorRefs)];
         }
-        return [attachArtifactProvenance(validateAnswerArtifact(artifact, index), getSource, availableRefs, blockAnchorRefs)];
+        const validated = validateAnswerArtifact(artifact, index);
+        const ordered = kind === "table" ? orderScoringLeaderboardArtifact(validated, artifactOrderingContext) : validated;
+        return [attachArtifactProvenance(ordered, getSource, availableRefs, blockAnchorRefs)];
     }) : undefined;
     const omitted = input.omitted?.map(item => String(item));
+    const followups = input.followups?.map(item => String(item)).filter(item => item.trim() !== "");
     return {
-        blocks,
+        blocks: finalBlocks,
         ...(artifacts !== undefined ? { artifacts } : {}),
-        ...(omitted !== undefined ? { omitted } : {})
+        ...(omitted !== undefined ? { omitted } : {}),
+        ...(followups !== undefined && followups.length > 0 ? { followups } : {})
     };
 }
 

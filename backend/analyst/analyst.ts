@@ -7,7 +7,7 @@ import { viewContextSchema, withViewContext, type ViewContext } from "./view-con
 import { Value } from "typebox/value";
 import { createPiExecution, type AnalystEvent } from "./pi-execution.js";
 import { ObjectStore } from "./object-store.js";
-import { ProductStore, type Identity } from "./product-store.js";
+import { ProductStore, formatCrossThreadDigest, type Identity } from "./product-store.js";
 import { providerPolicy } from "./providers.js";
 import type { SourceRecord } from "./python-tools.js";
 import type { AnswerSubmission } from "./submit-tool.js";
@@ -38,6 +38,8 @@ const CONTROL_PLANE_TOOLS = new Set([
     "turn_end_steer",
     "warehouse_direct_bridge",
     "zero_evidence_reprompt",
+    "artifact_auto_mirror",
+    "load_skill",
 ]);
 
 const optionalText = (max: number) => Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: max, pattern: "\\S" }), Type.Null()]));
@@ -78,6 +80,7 @@ export type ProductEvent = {
         internal?: boolean;
         rows?: number;
         error?: string;
+        guard?: string;
         result?: string;
         result_sha256?: string;
         result_bytes?: number;
@@ -106,6 +109,11 @@ export type ProductEvent = {
         tables?: Array<Record<string, unknown>>;
         artifacts?: Array<Record<string, unknown>>;
         unverified_numbers?: Array<number | string>;
+    };
+} | {
+    type: "suggestions";
+    data: {
+        items: string[];
     };
 } | {
     type: "final_answer";
@@ -141,7 +149,7 @@ export const backendRoot = fileURLToPath(new URL("../../", import.meta.url));
 export function runTimeoutMs(env: NodeJS.ProcessEnv) {
     const n = Number(env.DIME_V2_RUN_TIMEOUT_S);
     const ms = Math.round(n * 1000);
-    return Number.isFinite(ms) && ms >= 1000 ? ms : 360000;
+    return Number.isFinite(ms) && ms >= 1000 ? ms : 540000;
 }
 export function productPaths(env: NodeJS.ProcessEnv) {
     const data = join(backendRoot, "data");
@@ -185,6 +193,7 @@ type RunState = {
     submission?: AnswerSubmission;
     records: SourceRecord[];
     fresh: SourceRecord[];
+    startedAt: number;
 };
 
 export function modelWaitHeartbeatMs(env: Record<string, string | undefined> = process.env) {
@@ -237,6 +246,8 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
                     ...(event.unverified_numbers ? { unverified_numbers: event.unverified_numbers } : {})
                 }
             };
+        case "suggestions":
+            return { type: "suggestions", data: { items: event.items } };
         case "closed":
             return undefined;
         case "token":
@@ -250,7 +261,10 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
         case "usage":
             return { type: "usage", data: { input: event.input, output: event.output, messages: event.messages, generationMs: event.generationMs, inputChars: event.inputChars, outputChars: event.outputChars, estInputTokens: event.estInputTokens, estOutputTokens: event.estOutputTokens, usageSource: event.usageSource } };
         case "tool_call":
-            return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args }, ...(CONTROL_PLANE_TOOLS.has(event.name) ? { internal: true } : {}) } };
+            {
+                const declared = declaredActivityArguments(event.args);
+                return { type: "tool_call", data: { node: "tools", name: event.name, data: { args: event.args, ...(declared ? { arguments: declared } : {}) }, ...(CONTROL_PLANE_TOOLS.has(event.name) ? { internal: true } : {}) } };
+            }
         case "tool_result":
             return {
                 type: "tool_result",
@@ -261,6 +275,7 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
                     ...(CONTROL_PLANE_TOOLS.has(event.name) ? { internal: true } : {}),
                     ...(event.rows === undefined ? {} : { rows: event.rows }),
                     ...(event.status === "fail" ? { error: event.error || "Tool failed" } : {}),
+                    ...(event.guard ? { guard: event.guard } : {}),
                     ...(event.result === undefined ? {} : {
                         result: event.result,
                         result_sha256: event.result_sha256,
@@ -272,6 +287,37 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
     }
 }
 
+export function declaredActivityArguments(rawArgs: unknown): { name: string; value: string }[] | undefined {
+    if (!rawArgs || typeof rawArgs !== "object" || Array.isArray(rawArgs)) return undefined;
+    const entries = Object.entries(rawArgs as Record<string, unknown>).filter(([key]) => !["signal", "timeout", "execution_id", "stream_id", "sql"].includes(key));
+    const declared: { name: string; value: string }[] = [];
+    const sqlEntry = Object.entries(rawArgs as Record<string, unknown>).find(([key]) => key === "sql");
+    if (sqlEntry && typeof sqlEntry[1] === "string") {
+        const tables: string[] = [];
+        const pattern = /\b(?:from|join)\s+([a-zA-Z_][a-zA-Z0-9_.]*)/gi;
+        let match = pattern.exec(sqlEntry[1]);
+        while (match && tables.length < 4) {
+            if (!tables.includes(match[1])) tables.push(match[1]);
+            match = pattern.exec(sqlEntry[1]);
+        }
+        if (tables.length) declared.push({ name: "tables", value: tables.join(", ") });
+        declared.push({ name: "sql", value: sqlEntry[1].length > 2000 ? `${sqlEntry[1].slice(0, 1999)}…` : sqlEntry[1] });
+    } else {
+        for (const [key, value] of entries) {
+            if (declared.length >= 3) break;
+            if (typeof value === "string" && value.trim()) {
+                const trimmed = value.trim();
+                const codeLike = key === "code" || key === "python";
+                const cap = codeLike ? 2000 : 48;
+                declared.push({ name: key, value: trimmed.length > cap ? `${trimmed.slice(0, cap - 1)}…` : trimmed });
+            } else if (typeof value === "number" && Number.isFinite(value)) {
+                declared.push({ name: key, value: String(value) });
+            }
+        }
+    }
+    return declared.length ? declared : undefined;
+}
+
 type AnalystOptions = {
     env: NodeJS.ProcessEnv;
     python?: string;
@@ -279,7 +325,7 @@ type AnalystOptions = {
     store?: ProductStore;
     execution?: ReturnType<typeof createPiExecution>;
     saveChat: (thread: string, role: string, content: string, owner: string) => Promise<void>;
-    saveRun: (thread: string, q: string, answer: string, owner: string, run: string) => Promise<void>;
+    saveRun: (thread: string, q: string, answer: string, owner: string, run: string, durationMs?: number) => Promise<void>;
 };
 
 async function persistCompletedRun(
@@ -294,7 +340,7 @@ async function persistCompletedRun(
         store.saveSources(run, state.fresh, state.records, state.submission);
     if (!state.failed && state.answer && identity) {
         await options.saveChat(identity.thread, "ai", state.answer, identity.owner.slice(0, 80));
-        await options.saveRun(identity.thread, question.slice(0, MAX_TURN_CHARS), state.answer, identity.owner.slice(0, 80), run);
+        await options.saveRun(identity.thread, question.slice(0, MAX_TURN_CHARS), state.answer, identity.owner.slice(0, 80), run, Date.now() - state.startedAt);
         store.append(identity, question, state.answer, run, state.reasoning);
     }
 }
@@ -351,7 +397,7 @@ export function createAnalyst(options: AnalystOptions) {
             }
             const identity = input.thread && input.client ? { owner: input.client, thread: input.thread } : undefined;
             let directory: string | undefined;
-            const state: RunState = { failed: false, streamed: false, records: identity ? store.priorSources(identity) : [], fresh: [] };
+            const state: RunState = { failed: false, streamed: false, records: identity ? store.priorSources(identity) : [], fresh: [], startedAt: Date.now() };
             try {
                 const history = identity ? store.read(identity) : input.history ?? [];
                 const workspace = await prepareRunWorkspace(paths, identity);
@@ -359,7 +405,7 @@ export function createAnalyst(options: AnalystOptions) {
                 if (identity)
                     await options.saveChat(identity.thread, "human", turnText.slice(0, MAX_TURN_CHARS), identity.owner.slice(0, 80));
                 const bridgeEnv = dataEnvironment(options.env, directory, workspace.workspaceDir);
-                for await (const event of withModelWaitHeartbeat(execution.stream({ q: turnText, history, model, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
+                for await (const event of withModelWaitHeartbeat(execution.stream({ q: turnText, history, model, memoryDigest: identity && history.length === 0 ? formatCrossThreadDigest(store.crossThreadDigest(identity)) : undefined, submissions: identity ? store.priorSubmissions(identity).slice(-8) : undefined, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
                         try {
                             const resolved = store.readSources(compileIdentity, runId);
                             const submission = (resolved as { submission?: unknown }).submission;

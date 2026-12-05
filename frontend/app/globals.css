@@ -119,6 +119,7 @@
   --color-hover-2: var(--hover-2);
   --color-field: var(--field);
   --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
@@ -308,6 +309,13 @@ a {
   .primitive-showcase :is(a, button, [role="button"]) {
     -webkit-tap-highlight-color: transparent;
   }
+
+@media (pointer: coarse) {
+  body :is(input, textarea, select, .composer-input, .ds-field) {
+    font-size: 16px;
+  }
+}
+
 
   .primitive-showcase :is(a, button, [role="button"]):focus-visible {
     outline: none;
@@ -543,72 +551,6 @@ select:focus-visible,
 .records-database-icon {
   display: inline-flex;
   color: var(--green);
-}
-
-.records-filter-wrap {
-  position: relative;
-}
-
-.records-filter-dot {
-  width: 5px;
-  height: 5px;
-  margin-left: -2px;
-  border-radius: var(--radius-control);
-  background: var(--accent);
-}
-
-.records-filter-menu {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 7px);
-  left: 0;
-  width: 190px;
-  padding: 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-overlay);
-  transform-origin: top left;
-}
-
-.records-sort-menu {
-  left: -48px;
-}
-
-.records-filter-label {
-  padding: 5px 8px 6px;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.records-filter-menu button {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 7px;
-  border-radius: var(--radius-chip);
-  padding: 7px 8px;
-  color: var(--ink-2);
-  font-size: var(--type-meta);
-  text-align: left;
-  transition: background-color 120ms ease-out, color 120ms ease-out;
-}
-
-.records-filter-menu button:hover,
-.records-filter-menu button.is-selected {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.records-menu-check {
-  width: 13px;
-  color: var(--accent-ink);
-  font-size: var(--type-meta);
-  font-weight: 700;
-  text-align: center;
 }
 
 .records-scroll {

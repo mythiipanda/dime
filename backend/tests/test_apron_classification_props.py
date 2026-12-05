@@ -62,12 +62,12 @@ def test_classification_deterministic(payroll, lines):
 
 
 @pytest.mark.skipif(not WAREHOUSE.exists(), reason="canonical warehouse absent")
-def test_real_cap_lines_classify_consistently_with_warehouse_payrolls():
+def test_cap_history_lines_are_ordered():
     con = duckdb.connect(str(WAREHOUSE), read_only=True)
     try:
         tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-        if "silver_cap_history" not in tables or "silver_cap_room" not in tables:
-            pytest.skip("cap tables absent")
+        if "silver_cap_history" not in tables:
+            pytest.skip("cap history table absent")
         line_rows = con.execute(
             "SELECT season, salary_cap, luxury_tax, apron_1, apron_2 "
             "FROM silver_cap_history").fetchall()
@@ -80,21 +80,37 @@ def test_real_cap_lines_classify_consistently_with_warehouse_payrolls():
         for season, cap, tax, a1, a2 in partial:
             present = [v for v in (cap, tax, a1, a2) if v is not None]
             assert present == sorted(present), f"{season}: present lines out of order"
-        latest = max(r[0] for r in complete)
-        lines_row = [r for r in complete if r[0] == latest][0]
-        lines = {"cap": lines_row[1], "tax": lines_row[2],
-                 "apron1": lines_row[3], "apron2": lines_row[4]}
+    finally:
+        con.close()
+
+
+@pytest.mark.skipif(not WAREHOUSE.exists(), reason="canonical warehouse absent")
+def test_projected_committed_salaries_classify_against_same_row_projected_lines():
+    con = duckdb.connect(str(WAREHOUSE), read_only=True)
+    try:
+        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        if "silver_cap_room" not in tables:
+            pytest.skip("cap room table absent")
         room_cols = {r[0] for r in con.execute("DESCRIBE silver_cap_room").fetchall()}
-        if "COMMITTED_SALARY" not in room_cols:
-            pytest.skip("no committed salary column")
+        required = {"TEAM", "CAP_SEASON", "COMMITTED_SALARY", "PROJECTED_CAP",
+                    "PROJECTED_TAX", "PROJECTED_APRON1", "PROJECTED_APRON2"}
+        if not required.issubset(room_cols):
+            pytest.skip("projected committed-salary columns absent")
         payrolls = con.execute(
-            "SELECT TEAM, COMMITTED_SALARY FROM silver_cap_room "
-            "WHERE CAP_SEASON = (SELECT MAX(CAP_SEASON) FROM silver_cap_room)").fetchall()
-        assert payrolls, "no payroll rows"
-        for team, payroll in payrolls:
-            state = apron_state(int(payroll), lines)
+            "SELECT TEAM, COMMITTED_SALARY, PROJECTED_CAP, PROJECTED_TAX, "
+            "PROJECTED_APRON1, PROJECTED_APRON2 FROM silver_cap_room "
+            "WHERE CAP_SEASON = '2027-28'").fetchall()
+        assert payrolls, "no 2027-28 projected payroll rows"
+        for team, payroll, cap, tax, a1, a2 in payrolls:
+            assert all(v is not None for v in (payroll, cap, tax, a1, a2)), (
+                f"{team}: incomplete projected payroll or cap-line values")
+            payroll = int(payroll)
+            lines = {"cap": cap, "tax": tax, "apron1": a1, "apron2": a2}
+            state = apron_state(payroll, lines)
             assert isinstance(state["over_tax"], bool)
             assert state["over_tax"] == (payroll > lines["tax"])
+            assert state["over_apron1"] == (payroll > lines["apron1"])
+            assert state["over_apron2"] == (payroll > lines["apron2"])
             sane = payroll < 400_000_000
             assert sane, f"{team}: payroll ${payroll:,} beyond plausible bounds"
     finally:

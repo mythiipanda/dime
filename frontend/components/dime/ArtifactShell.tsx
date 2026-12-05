@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, ChartColumnBig, Target, Table2, ArrowLeftRight, ChartScatter, User, Users, FileText, Scale, Wallet, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { Surface } from "@/components/ds/Panel";
 
@@ -115,6 +115,19 @@ const SOURCE_LABELS: Record<string, string> = {
   get_scouting_report: "Scouting report",
 };
 
+const KIND_ICONS: Record<string, LucideIcon> = {
+  chart: ChartColumnBig,
+  shot_chart: Target,
+  table: Table2,
+  compare: ArrowLeftRight,
+  scatter: ChartScatter,
+  player_card: User,
+  team_card: Users,
+  memo: FileText,
+  trade_verdict: Scale,
+  cap_summary: Wallet,
+};
+
 function sourceLabel(source?: string) {
   if (!source || source === "source not declared") return null;
   const head = source.split("·")[0].trim();
@@ -123,6 +136,7 @@ function sourceLabel(source?: string) {
 
 export default function ArtifactShell({
   title,
+  kind,
   source,
   copyText,
   actions,
@@ -130,6 +144,7 @@ export default function ArtifactShell({
   children,
 }: {
   title: string;
+  kind?: string;
   source?: string;
   copyText?: string;
   actions?: React.ReactNode;
@@ -142,6 +157,7 @@ export default function ArtifactShell({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const label = sourceLabel(source);
+  const KindIcon = kind ? KIND_ICONS[kind] : undefined;
 
   const copy = async () => {
     setError(false);
@@ -160,7 +176,7 @@ export default function ArtifactShell({
   return (
     <Surface className="artifact-shell-flat relative min-w-0 overflow-hidden">
       <header className="flex flex-wrap items-start justify-between gap-2 px-4 py-3">
-        <div className="min-w-0 flex-1"><h3 className="break-words text-body font-bold tracking-tight text-ink">{title}</h3>{label && <p className="mt-1 break-words text-meta text-ink-3">{label}</p>}</div>
+        <div className="min-w-0 flex-1 max-sm:basis-full"><h3 className="flex items-center gap-2 break-words text-body font-bold tracking-tight text-ink">{KindIcon ? <KindIcon size={15} aria-hidden="true" className="shrink-0 text-ink-3" /> : null}{title}</h3>{label && <p className="mt-1 break-words text-meta text-ink-3">{label}</p>}</div>
         <div className="flex items-center gap-1">{actions}<Button size="icon" variant="quiet" aria-label={copied ? "Copied" : copyText ? "Copy data" : "Copy"} title={copied ? "Copied" : copyText ? "Copy data" : "Copy"} onClick={copy}>{copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}</Button></div>
       </header>
       <div className="min-w-0 pb-1">{children}</div>

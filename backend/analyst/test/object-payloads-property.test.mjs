@@ -116,3 +116,19 @@ test("matchup dossier payloads validate compact durable workspace intent", () =>
     assert.equal(Value.Check(matchupDossierPayloadSchema, { team_a: "BOS", team_b: "LAL", season: "2025-26", injected: true }), false);
     assert.equal(Value.Check(matchupDossierPayloadSchema, { team_a: "BOS", team_b: "LAL" }), false);
 });
+
+test("simulator surface marker validates without weakening unknown-key rejection", () => {
+  const payload = { team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Example Player" }], surface: "scenario_simulator" };
+  assert.equal(Value.Check(capScenarioPayloadSchema, payload), true);
+  assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, surface: "other_surface" }), false);
+});
+
+test("cap scenario evaluation_date is optional but must be a real calendar date when present", () => {
+  const payload = { team: "BOS", season: "2026-27", moves: [{ kind: "waive", player: "Example Player" }] };
+  assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, evaluation_date: "2026-12-15" }), true);
+  assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, evaluation_date: "2024-02-29" }), true);
+  assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, evaluation_date: "12/15/2026" }), false);
+  assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, evaluation_date: "2026-02-31" }), false);
+  assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, evaluation_date: "2026-13-01" }), false);
+  assert.equal(Value.Check(capScenarioPayloadSchema, { ...payload, evaluation_date: "2026-02-29" }), false);
+});

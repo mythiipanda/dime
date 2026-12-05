@@ -77,23 +77,19 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
 
   return <div className="workflow-page">
     {!selected ? <>
-      <div className="mb-8 flex items-start justify-between gap-6">
-        <div>
-          <h1 className="text-title font-bold tracking-[-.04em]">Guided analysis for roster decisions.</h1>
-          <p className="mt-3 max-w-md text-ui leading-relaxed text-ink-2">Choose a task, enter the teams or players, and Dime builds a cited analysis from the warehouse.</p>
-        </div>
-        <span className="mt-9 hidden text-meta text-ink-3 sm:block">{countLabel(workflows.length, "workflow")}</span>
+      <div className="mb-6 flex items-baseline justify-end gap-6">
+        <h1 className="sr-only">Workflows</h1>
+        <span className="hidden text-meta text-ink-3 sm:block">{countLabel(workflows.length, "workflow")}</span>
       </div>
       <SavedWorkflowTemplates refreshToken={refreshToken} onInstantiate={instantiate} />
       <div className="mb-8 overflow-x-auto pb-1"><SegmentedControl options={categories} value={category} onChange={setCategory} /></div>
-      {categories.slice(1).filter((c) => category === "All tasks" || category === c).map((c) => <section key={c} className="mb-8"><h2 className="mb-3 text-meta font-bold text-ink-3">{c}</h2><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{workflows.filter((w) => w.category === c).map((w) => { const Icon = categoryIcons[w.category]; return <button key={w.id} className="workflow-card group" onClick={() => chooseWorkflow(w)}>
+      {categories.slice(1).filter((c) => category === "All tasks" || category === c).map((c) => <section key={c} className="mb-8"><h2 className="mb-3 text-meta font-medium text-ink-3">{c}</h2><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{workflows.filter((w) => w.category === c).map((w) => { const Icon = categoryIcons[w.category]; return <button key={w.id} className="workflow-card group" onClick={() => chooseWorkflow(w)}>
         <div className="mb-4 flex w-full items-center justify-between"><Icon width={17} height={17} className="text-ink-3" /><ArrowRight width={15} height={15} className="text-ink-3 group-hover:text-ink" /></div>
-        <h3 className="text-ui font-bold">{w.title}</h3><p className="mt-2 mb-5 text-meta leading-relaxed text-ink-2">{w.summary}</p><span className="mt-auto text-meta text-ink-3">{countLabel(w.deliverable.length, "section")} <span className="mx-1.5">·</span> {countLabel(w.fields.filter((f) => f.required).length, "required field")} <span className="mx-1.5">·</span> cited analysis</span>
+        <h3 className="text-ui font-semibold text-ink">{w.title}</h3><p className="mt-1.5 mb-5 text-meta leading-5 text-ink-2">{w.summary}</p><span className="mt-auto text-meta text-ink-3">{countLabel(w.deliverable.length, "section")} <span className="mx-1.5">·</span> {countLabel(w.fields.filter((f) => f.required).length, "required field")}</span>
       </button>; })}</div></section>)}
-      <div className="mt-10 pt-5 text-meta text-ink-3">Workflows use warehouse sources and label missing data.</div>
     </> : <>
       <Button size="xs" variant="quiet" onClick={() => setSelected(null)}><ArrowLeft width={13} height={13} />All workflows</Button>
-      <div className="mt-7 mb-8"><h1 className="text-title font-bold tracking-[-.04em]">{selected.title}</h1><p className="mt-2 text-ui text-ink-2">{selected.summary}</p></div>
+      <div className="mt-7 mb-8"><h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{selected.title}</h1><p className="mt-2 text-ui text-ink-2">{selected.summary}</p></div>
       {loadedTemplate ? <p role="status" className="mb-5 text-ui text-ink-2">Template '{loadedTemplate}' loaded. Edits here do not change the saved template.</p> : null}
       <form onSubmit={(e) => { e.preventDefault(); if (!issues.length) onRun(selected.buildRequest(values)); }}>
         <div className="grid gap-8 lg:grid-cols-[1.35fr_1fr]">

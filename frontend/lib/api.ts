@@ -125,16 +125,6 @@ export interface FreshRow {
   data_through?: string | null;
 }
 
-export function getFreshness(): Promise<FreshRow[]> {
-  return getEnvelope<FreshRow[]>(apiPath("/datasets/freshness"));
-}
-
-export async function getRevision(): Promise<unknown> {
-  const res = await fetch(`${BACKEND}/api/revision`);
-  if (!res.ok) throw new Error(`revision failed: ${res.status}`);
-  return res.json();
-}
-
 export async function getModels(): Promise<ModelsResponse> {
   const res = await fetch(`${BACKEND}${apiPath("/models")}`);
   if (!res.ok) throw new Error(`models failed: ${res.status}`);
@@ -350,7 +340,7 @@ export async function postChatStream(
       } else if (cause === "ceiling") {
         handlers.onError("This run is taking longer than the live window, but it continues on the server - reload this thread in a few minutes to see the completed answer.");
       } else if ((e as Error)?.name !== "AbortError") {
-        handlers.onError("Connection to the backend dropped. Try again.");
+        handlers.onError("The live connection dropped before the run completed.");
       }
       return;
     }
@@ -379,7 +369,7 @@ export async function postChatStream(
   }
   if (!terminal) {
     handlers.onError(
-      "Connection to the backend ended before the run completed. Try again.",
+      "The live connection ended before the run completed.",
     );
     return;
   }
@@ -393,14 +383,6 @@ function datasetUrl(
 ): string {
   const q = new URLSearchParams({ ...params, fmt });
   return `${BACKEND}${apiPath(`/datasets/${name}?${q.toString()}`)}`;
-}
-
-export async function getDatasetJson(
-  name: string,
-  params: Record<string, string>,
-): Promise<{ ok: boolean; data?: unknown[]; meta?: Record<string, unknown>; error?: string }> {
-  const res = await fetch(datasetUrl(name, params, "json"));
-  return res.json();
 }
 
 export interface ThreadInfo {
@@ -474,20 +456,27 @@ function createdMs(v: unknown): number | null {
 function isSameTurn(a: RunInfo, b: RunInfo): boolean {
   if (a.id && b.id) return a.id === b.id;
 
-  if (a.id || b.id) return false;
-
-  if (a.question !== b.question || a.answer !== b.answer) return false;
   const ta = createdMs(a.created_at);
   const tb = createdMs(b.created_at);
-  if (ta === null || tb === null) return a.created_at === b.created_at;
-  return Math.abs(ta - tb) <= RUN_DEDUPE_SKEW_MS;
+  const withinSkew = ta === null || tb === null ? a.created_at === b.created_at : Math.abs(ta - tb) <= RUN_DEDUPE_SKEW_MS;
+  if (a.id || b.id) {
+    if (a.question !== b.question || !withinSkew) return false;
+    return a.answer === b.answer || a.answer.startsWith(b.answer) || b.answer.startsWith(a.answer);
+  }
+
+  if (a.question !== b.question || a.answer !== b.answer) return false;
+  return withinSkew;
 }
 
 function mergeRuns(thread: string, serverOldestFirst: RunInfo[]): RunInfo[] {
   const merged: RunInfo[] = [];
   const push = (r: RunInfo) => {
-    if (merged.some((m) => isSameTurn(m, r))) return;
-    merged.push(r);
+    const dupe = merged.findIndex((m) => isSameTurn(m, r));
+    if (dupe === -1) {
+      merged.push(r);
+      return;
+    }
+    if (!merged[dupe].id && r.id) merged[dupe] = r;
   };
   for (const r of loadCachedRuns(thread)) push(r);
   for (const r of serverOldestFirst) push(r);
@@ -555,6 +544,7 @@ export interface RunInfo {
   tables: unknown[];
   suggestions: string[];
   created_at: string;
+  duration_ms?: number;
 }
 
 export async function getRuns(thread: string): Promise<RunInfo[]> {
@@ -594,11 +584,6 @@ export async function resolvePlayers(q: string, limit = 4): Promise<PlayerHit[]>
   } catch {
     return [];
   }
-}
-
-export async function resolveFirstPlayerId(q: string): Promise<number | null> {
-  const hit = (await resolvePlayers(q, 1))[0];
-  return hit ? hit.id : null;
 }
 
 interface ResolvePlayerRow {

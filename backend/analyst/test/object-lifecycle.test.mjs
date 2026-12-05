@@ -28,6 +28,34 @@ async function call(base, method, path, body, headers = OWNER) {
     return { status: response.status, json: JSON.parse(await response.text()) };
 }
 
+test("regrant rotates owner token for the matching owner namespace only", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const created = await call(base, "POST", "/api/objects", { kind: "board", title: "regrant board", payload: BOARD });
+        const id = created.json.object_id;
+        const originalToken = created.json.owner_token;
+        assert.ok(id && originalToken);
+
+        const regranted = await call(base, "POST", `/api/objects/${id}/regrant`, {});
+        assert.equal(regranted.status, 200);
+        assert.ok(regranted.json.owner_token, "regrant must return a fresh owner_token");
+        assert.notEqual(regranted.json.owner_token, originalToken, "regrant rotates rather than replaying");
+
+        const fetchedWithNew = await call(base, "GET", `/api/objects/${id}`, undefined, { ...OWNER, "x-owner-token": regranted.json.owner_token });
+        assert.equal(fetchedWithNew.status, 200, "rotated token must authenticate");
+        const fetchedWithOld = await call(base, "GET", `/api/objects/${id}`, undefined, { ...OWNER, "x-owner-token": originalToken });
+        assert.equal(fetchedWithOld.status, 403, "rotation invalidates the prior token");
+
+        const stranger = await call(base, "POST", `/api/objects/${id}/regrant`, {}, { "content-type": "application/json", "x-dime-owner": "someone-else" });
+        assert.equal(stranger.status, 403, "a different owner namespace must not regrant");
+    }
+    finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
 test("object lifecycle: create, rename, share, fork, archive end-to-end", async () => {
     const { server, root } = fixture();
     try {

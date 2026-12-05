@@ -1,12 +1,12 @@
 {
   "files": {
     "backend/analyst/skills/cba-trade-analysis/SKILL.md": {
-      "bytes": 7677,
-      "sha256": "183316b08f8be05d5db8d152f9d5d0ac44fcc5b189e97a1502f3d258b83ad794"
+      "bytes": 9211,
+      "sha256": "ac590a0b0b2ddc615250b0363d80b45c010d6bb188c4c56cb17706455fcf365f"
     },
     "backend/analyst/skills/draft-and-prospects/SKILL.md": {
-      "bytes": 6452,
-      "sha256": "d466fb4775c10153c754a7cd19437a9665607544ef546b4eb7f8c0cc38b8f8ff"
+      "bytes": 6665,
+      "sha256": "d43a5cc8a580cda0dd0bbde99faa7f4c6287ef00b15bd9ec82b1efb4f1236bbb"
     },
     "backend/analyst/skills/factual-accuracy-and-exactness/SKILL.md": {
       "bytes": 10879,
@@ -36,6 +36,10 @@
       "bytes": 13328,
       "sha256": "83f72e00224f5e1985ea9ba77882c9926554b0fd8e9d6ce45f263af48f048e81"
     },
+    "backend/analyst/skills/prose-craft/SKILL.md": {
+      "bytes": 6459,
+      "sha256": "a05d1d130f1b89127db00f6abb500f2843aa1d139b36a30f7b86114f69cdefa6"
+    },
     "backend/analyst/skills/shot-diet-and-spatial/SKILL.md": {
       "bytes": 5408,
       "sha256": "363d1e4a66fbaa516781b5e1c37acdb9051f79c4f7af8e6656886d76f102197e"
@@ -57,12 +61,12 @@
       "sha256": "f35dd188e05dcfcf27c04de459101e62a62ad10cf71fca0b822fd8a288186d94"
     },
     "backend/analyst/skills/visual-artifacts/SKILL.md": {
-      "bytes": 25960,
-      "sha256": "50a5ee5a0861980fb23b3335dce661acd508d308c325534efbbbab338c9bee56"
+      "bytes": 26171,
+      "sha256": "941077fdc3fc5dacd8ce2eecd9fe672b611bbaface7c96d488503c931e8ca635"
     },
     "backend/analyst/skills/warehouse-guide/SKILL.md": {
-      "bytes": 27271,
-      "sha256": "1312f2d48c600ea3aac829d1b311a8e44e8b9f1f86658347dae79b9191837308"
+      "bytes": 28267,
+      "sha256": "98ab7dc4846990312ebc889f301b587375baeabfbef060576be6580e0eb9228a"
     },
     "backend/analyst/skills/warehouse-reconciliation/SKILL.md": {
       "bytes": 11255,

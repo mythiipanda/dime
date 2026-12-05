@@ -596,8 +596,8 @@ test("canonicalArgsKey normalizes nested key order and wrapBridgeTools short-cir
     assert.equal(toolResults[1].status, "ok");
     assert.equal(toolResults[2].status, "fail");
     assert.match(toolResults[1].result, /reused result of src-exec-1/);
-    assert.match(toolResults[2].error, /STOP re-issuing this query/);
-    assert.match(toolResults[2].error, /src-exec-1/);
+    assert.match(toolResults[2].error, /^This exact call already ran/);
+    assert.ok(!/STOP re-issuing|submit_answer|src-exec-1/.test(toolResults[2].error), "SSE error carries user copy, not model instructions or internal refs");
 
     const loopSource = events.find(
       (e) => e.type === "source" && /^loop_\d+_sql_exec$/.test(e.record.ref)
@@ -871,7 +871,8 @@ test("wrapBridgeTools terminates the run on the 4th blocked repeat of a failing 
     assert.equal(toolResults.length, 5);
     for (const result of toolResults)
       assert.equal(result.status, "fail");
-    assert.match(toolResults[4].error, /Run stopped: sql_exec called 5 times/);
+    assert.match(toolResults[4].error, /^Run stopped: /);
+    assert.ok(!/called 5 times|re-issuing|submit_answer/.test(toolResults[4].error), "SSE error carries user copy, not model instructions");
     const pivotSource = events.find(
       (e) => e.type === "source" && e.record.ref === "loop_2_sql_exec"
     );
@@ -1128,6 +1129,92 @@ test("repeated identical tool errors carry a data-limitation hint", async () => 
     const transcript = seenContexts.map((context) => context.messages.map((message) => messageText(message.content)).join("\n")).join("\n");
     assert.match(transcript, /repeated_error"?\s*:\s*"Same error as 1 earlier get_trade_check call/);
     assert.match(transcript, /recovery_hint"?\s*:\s*"Treat as a data limitation/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("repeated sql_exec binder errors keep table_schema and schema-directed recovery", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-binder-repeat-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  let turn = 0;
+  const runtime = await makeFixtureRuntime(agentDir, (model, context) => {
+    turn++;
+    const content = turn <= 2
+      ? [{ type: "toolCall", id: `call-binder-${turn}`, name: "codemode", arguments: { code: turn === 1
+          ? `return await tools.sql_exec({ sql: "SELECT PLAYER_NAME, CAP_HOLD_EST FROM silver_salaries LIMIT 5" });`
+          : `return await tools.sql_exec({ sql: "SELECT PLAYER_NAME, CAP_HOLD_ESTIMATE FROM silver_salaries LIMIT 5" });` } }]
+      : [{ type: "text", text: "Done." }];
+    const msg = {
+      role: "assistant",
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      content,
+      stopReason: turn <= 2 ? "toolUse" : "stop",
+      timestamp: Date.now(),
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: msg.stopReason, message: msg });
+    stream.end();
+    return stream;
+  });
+
+  const resultsMap = new Map();
+  let execCount = 0;
+  const mockBridge = {
+    tools: [{
+      name: "sql_exec",
+      label: "sql_exec",
+      description: "Run SQL",
+      parameters: Type.Object({ sql: Type.String(), params: Type.Optional(Type.Record(Type.String(), Type.Unknown())) }),
+      async execute(callId) {
+        execCount++;
+        const ref = `src-binder-${execCount}`;
+        const payload = {
+          ok: false,
+          error: 'Binder Error: Referenced column "CAP_HOLD_EST" not found in silver_salaries',
+          recovery_hint: "table_schema below carries every column of the mentioned tables with types — correct the query against it directly",
+          table_schema: { silver_salaries: { columns: { PLAYER_NAME: "VARCHAR", SALARY: "BIGINT (usd_dollars)" } } },
+        };
+        const record = { ref, callId, tool: "sql_exec", response: { content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent: payload, isError: true } };
+        resultsMap.set(ref, record);
+        return { content: [{ type: "text", text: JSON.stringify(payload) }], details: undefined, structuredContent: { ref, tool: "sql_exec", result: payload, isError: true }, isError: true };
+      },
+    }],
+    results: resultsMap,
+    pid: 1007,
+    close: async () => {},
+  };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  try {
+    const events = [];
+    for await (const event of pi.stream({
+      q: "Retry a binder error",
+      history: [],
+      model: "fixture:fixture",
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd, env: {} },
+    })) events.push(event);
+    assert.equal(execCount, 2);
+    const payloads = events
+      .filter((e) => e.type === "source" && e.record?.tool === "sql_exec")
+      .map((e) => e.record.response?.structuredContent);
+    assert.equal(payloads.length, 2);
+    for (const payload of payloads)
+      assert.ok(payload.table_schema?.silver_salaries, "table_schema survives every binder failure — correction material is re-inlined, never one-shot-deleted");
+    for (const payload of payloads)
+      assert.notEqual(payload.recovery_hint, "Treat as a data limitation: note the gap and move to the next sub-question instead of retrying.", "syntax-class errors never receive the data-limitation overwrite");
+    assert.match(String(payloads[1].recovery_hint), /correct the query against it directly/, "schema-directed recovery hint survives repeat failures");
+    assert.match(String(payloads[1].repeated_error ?? ""), /Same error as 1 earlier/, "repeat annotation still surfaces");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -1810,8 +1897,10 @@ test("wrapBridgeTools warns at the call ceiling then stops the run at the churn 
     assert.equal(toolResults[0].status, "ok");
     assert.equal(toolResults[1].status, "ok");
     assert.equal(toolResults[3].status, "ok");
-    assert.match(toolResults[2].error, /High tool-call count/);
-    assert.match(toolResults[4].error, /Run stopped: 5 tool calls.*churn ceiling/);
+    assert.match(toolResults[2].error, /^Paused: this run reached its data-pull limit/);
+    assert.ok(!/submit_answer|High tool-call count/.test(toolResults[2].error), "SSE error carries user copy, not model instructions");
+    assert.match(toolResults[4].error, /^Run stopped: too many data pulls without converging/);
+    assert.ok(!/churn ceiling|submit_answer|tool calls/.test(toolResults[4].error), "SSE error carries user copy, not model instructions");
     const warnSource = events.find(
       (e) => e.type === "source" && e.record.ref === "call_ceiling_3_sql_exec"
     );

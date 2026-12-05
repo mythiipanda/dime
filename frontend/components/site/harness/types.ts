@@ -1,4 +1,5 @@
 import type { DimeArtifact, StreamSnapshot, ThinkingRow, ToolState, VerificationCarry } from "@/lib/dime-stream";
+import { failureKindFromMessage } from "@/lib/stream/labels";
 
 export type Tab = { id: string; label: string };
 
@@ -22,9 +23,11 @@ export type ChatMsg =
       suggestions: string[];
       carry: VerificationCarry | null;
       failure: AssistantFailure | null;
+      inFlight?: boolean;
       stopped?: boolean;
       thinking?: ThinkingRow[];
       tools?: ToolState[];
+      durationMs?: number;
     };
 
 export type LiveRun = StreamSnapshot & { id: number; startedAt: number };
@@ -42,7 +45,7 @@ export function assistantMessageFromSnapshot(
   message: string,
   stopped = snap.halted === true,
 ): Extract<ChatMsg, { role: "assistant" }> {
-  const failure = snap.failed ?? (message ? { kind: "connection", message } : null);
+  const failure = snap.failed ?? (message ? { kind: failureKindFromMessage(message), message } : null);
   return {
     role: "assistant",
     text: failure && processOnlyNarration(snap.text) ? "" : snap.text,
@@ -53,5 +56,6 @@ export function assistantMessageFromSnapshot(
     thinking: snap.thinking ?? [],
     tools: snap.tools ?? [],
     ...(stopped ? { stopped } : {}),
+    ...(snap.durationMs !== undefined ? { durationMs: snap.durationMs } : {}),
   };
 }

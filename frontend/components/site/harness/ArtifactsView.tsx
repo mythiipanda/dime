@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { Skeleton } from "@/components/ds/Skeleton";
+import { Surface } from "@/components/ds/Panel";
 import { useState } from "react";
 import { Share2 } from "lucide-react";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
@@ -17,6 +19,7 @@ import ArtifactTable from "@/components/dime/ArtifactTable";
 import ArtifactMemo from "@/components/dime/ArtifactMemo";
 import ArtifactPlayerCard from "@/components/dime/ArtifactPlayerCard";
 import { ReportLinkCard } from "@/components/dime/ReportLinkCard";
+import { NotebookLinkCard } from "@/components/dime/NotebookLinkCard";
 import ArtifactTeamCard from "@/components/dime/ArtifactTeamCard";
 import OpenInViewButton from "@/components/dime/OpenInViewButton";
 import { WorkbenchOpenButton } from "@/components/dime/WorkbenchOpenButton";
@@ -207,24 +210,41 @@ function escapeCsvCell(val: unknown): string {
 export function artifactToCopyText(artifact: DimeArtifact): string {
   if (artifact.kind === "trade_verdict") {
     const lines = [`Verdict,${artifact.legal ? "Legal" : "Illegal"}`];
-    lines.push("Team,Players Out,Outgoing,Players In,Incoming,Payroll Before,Payroll After,Allowed Incoming,Match Rule,Hard Cap");
+    if (artifact.capLines) {
+      lines.push(["Cap Lines", artifact.capLines.cap, artifact.capLines.tax, artifact.capLines.apron1, artifact.capLines.apron2, artifact.capLines.season ?? "", artifact.capLines.source ?? ""].map(escapeCsvCell).join(","));
+    }
+    if (artifact.decisiveMargin) {
+      const margin = artifact.decisiveMargin;
+      lines.push(["Decisive Margin", margin.team, margin.rule, margin.payrollAfter ?? margin.incoming ?? "", margin.line ?? margin.allowedIncoming ?? "", margin.margin, (margin.causes ?? []).join("; ")].map(escapeCsvCell).join(","));
+    }
+    lines.push("Team,Players Out,Outgoing,Outgoing Matching,Players In,Incoming,Payroll Before,Payroll After,Allowed Incoming,Matching Margin,Match Rule,Hard Cap");
     for (const team of artifact.teams) {
       const pickCell = (picks: { year: number; round: number; swap?: boolean; protection?: string }[] | undefined) =>
         (picks ?? []).map(p => `${p.year} ${p.round === 1 ? "1st" : p.round === 2 ? "2nd" : `R${p.round}`}${p.swap ? " swap" : ""}${p.protection ? ` (${p.protection})` : ""}`).join("; ");
-      const outAssets = [team.playersOut.join("; "), pickCell(team.picksOut)].filter(Boolean).join("; ");
-      const inAssets = [team.playersIn.join("; "), pickCell(team.picksIn)].filter(Boolean).join("; ");
+      const playerCell = (players: string[], details: typeof team.playersOutDetail) =>
+        players.map((player, index) => {
+          const detail = details?.length === players.length ? details[index] : details?.find(row => row.player.trim().toLowerCase() === player.trim().toLowerCase());
+          return detail ? `${player} (${detail.salary})` : player;
+        }).join("; ");
+      const outAssets = [playerCell(team.playersOut, team.playersOutDetail), pickCell(team.picksOut)].filter(Boolean).join("; ");
+      const inAssets = [playerCell(team.playersIn, team.playersInDetail), pickCell(team.picksIn)].filter(Boolean).join("; ");
       lines.push([
         team.team,
         outAssets,
         team.outgoing,
+        team.outgoingMatching,
         inAssets,
         team.incoming,
         team.payrollBefore,
         team.payrollAfter,
         team.allowedIncoming,
+        team.matchingMargin,
         team.matchRule,
         team.hardCap,
       ].map(escapeCsvCell).join(","));
+      for (const line of team.hardCapLines ?? []) {
+        lines.push(["Hard Cap", team.team, line.apron, line.amount, line.room, line.violated ? "violated" : "within line", (line.causes ?? []).join("; ")].map(escapeCsvCell).join(","));
+      }
     }
     for (const issue of artifact.issues ?? []) lines.push(["Issue", issue].map(escapeCsvCell).join(","));
     for (const check of artifact.checks ?? []) lines.push(["Check", check.rule, check.note ?? ""].map(escapeCsvCell).join(","));
@@ -341,12 +361,13 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
     <div className="flex flex-col gap-2">
       <ArtifactShell
         title={artifact.title}
+        kind={artifact.kind}
         source={artifact.source}
         copyText={artifactToCopyText(artifact)}
         footer={<WorkbenchOpenButton artifact={artifact} />}
         actions={<>
           {workbenchTargetFor(artifact) ? null : <OpenInViewButton artifact={artifact} />}
-          <PinButton artifact={artifact} />
+          <PinButton artifact={artifact} shareContext={shareContext} />
           {shareContext && (
             <button
               className="icon-button"
@@ -378,6 +399,22 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
   );
 }
 
+export function ArtifactShimmer() {
+  return (
+    <Surface className="artifact-shell-flat relative min-w-0 overflow-hidden" aria-hidden="true">
+      <header className="flex flex-wrap items-start justify-between gap-2 px-4 py-3">
+        <Skeleton className="h-4 w-2/5" />
+      </header>
+      <div className="flex flex-col gap-2.5 px-4 pb-4">
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-11/12" />
+        <Skeleton className="h-3 w-3/5" />
+        <Skeleton className="mt-1 h-28 w-full" />
+      </div>
+    </Surface>
+  );
+}
+
 export function StreamArtifacts({ artifacts, shareContext, excludeKinds, includeKinds }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string }; excludeKinds?: string[]; includeKinds?: string[] }) {
   const indexed = artifacts.map((artifact, index) => ({ artifact, index }));
   const visible = indexed.filter(({ artifact }) =>
@@ -389,7 +426,9 @@ export function StreamArtifacts({ artifacts, shareContext, excludeKinds, include
       {visible.map(({ artifact, index }) => (
         artifact.kind === "report_link"
           ? <ReportLinkCard key={index} artifact={artifact} />
-          : <ShareableArtifact
+          : artifact.kind === "notebook_link"
+            ? <NotebookLinkCard key={index} artifact={artifact} />
+            : <ShareableArtifact
               key={index}
               artifact={artifact}
               shareContext={shareContext ? { ...shareContext, index } : undefined}

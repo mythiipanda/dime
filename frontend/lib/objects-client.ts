@@ -42,8 +42,24 @@ function retainReadToken(objectId: string, readToken: string) {
   } catch {}
 }
 
+async function regrantOwnerToken(objectId: string): Promise<string | null> {
+  try {
+    const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}/regrant`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dime-owner": getClientId() },
+      body: "{}",
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.owner_token) return null;
+    retainOwnerToken(objectId, body.owner_token);
+    return body.owner_token as string;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchOwnedObject(objectId: string): Promise<OwnedObjectDetails | null> {
-  const token = ownerTokenFor(objectId);
+  const token = ownerTokenFor(objectId) ?? await regrantOwnerToken(objectId);
   if (!token) return null;
   try {
     const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}`, {
@@ -75,19 +91,29 @@ export async function mintObject(kind: string, title: string, payload: unknown):
   return body as MintedObject;
 }
 
-export async function updateObject(objectId: string, patch: { title?: string; payload?: unknown; archived?: boolean }): Promise<boolean> {
+export type ObjectUpdateOutcome = {
+  ok: boolean;
+  permanent: boolean;
+};
+
+export async function updateObjectDetailed(objectId: string, patch: { title?: string; payload?: unknown; archived?: boolean }): Promise<ObjectUpdateOutcome> {
   const token = ownerTokenFor(objectId);
-  if (!token) return false;
+  if (!token) return { ok: false, permanent: false };
   try {
     const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}`, {
       method: "PATCH",
+      keepalive: true,
       headers: { "content-type": "application/json", "x-dime-owner": getClientId(), "x-owner-token": token },
       body: JSON.stringify(patch),
     });
-    return response.ok;
+    return { ok: response.ok, permanent: response.status === 404 || response.status === 403 };
   } catch {
-    return false;
+    return { ok: false, permanent: false };
   }
+}
+
+export async function updateObject(objectId: string, patch: { title?: string; payload?: unknown; archived?: boolean }): Promise<boolean> {
+  return (await updateObjectDetailed(objectId, patch)).ok;
 }
 
 export async function pinShare(objectId: string): Promise<boolean> {
@@ -161,4 +187,22 @@ export async function forkObject(input: { read_token?: string; object_id?: strin
 
 export function shareLink(readToken: string): string {
   return `${window.location.origin}/s/${readToken}`;
+}
+
+export async function rotateObjectShare(objectId: string): Promise<string | null> {
+  const token = ownerTokenFor(objectId);
+  if (!token) return null;
+  try {
+    const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}/rotate-share`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dime-owner": getClientId(), "x-owner-token": token },
+      body: "{}",
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || typeof body?.read_token !== "string") return null;
+    retainReadToken(objectId, body.read_token);
+    return body.read_token;
+  } catch {
+    return null;
+  }
 }

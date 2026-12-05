@@ -12,24 +12,54 @@ MAP_SOURCE = "silver_shots"
 BBREF_VOCAB = {"BRK": "BKN", "CHO": "CHA", "PHO": "PHX"}
 
 
+MONTHS = {"JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAY": 5, "JUN": 6,
+          "JUL": 7, "AUG": 8, "SEP": 9, "OCT": 10, "NOV": 11, "DEC": 12}
+
+
+def _yyyymmdd(month_name_date: str) -> str | None:
+    parts = str(month_name_date).replace(",", "").split()
+    if len(parts) != 3:
+        return None
+    mon = MONTHS.get(parts[0].upper()[:3])
+    if not mon:
+        return None
+    try:
+        return f"{int(parts[2]):04d}{mon:02d}{int(parts[1]):02d}"
+    except (TypeError, ValueError):
+        return None
+
+
 def _build_lookup(con) -> dict:
     tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-    if MAP_SOURCE not in tables:
-        return {}
-    cols = {r[0] for r in con.execute(f'DESCRIBE "{MAP_SOURCE}"').fetchall()}
-    if not {"GAME_ID", "GAME_DATE", "HTM", "VTM"} <= cols:
-        return {}
-    rows = con.execute(
-        f'SELECT DISTINCT "GAME_ID", "GAME_DATE", "HTM", "VTM" FROM "{MAP_SOURCE}"'
-    ).fetchall()
     lookup = {}
-    for game_id, date, htm, vtm in rows:
-        if not game_id or not date:
-            continue
-        key_date = str(date).strip()
-        for abbr in (htm, vtm):
-            if abbr:
-                lookup[(key_date, str(abbr))] = str(game_id)
+    if MAP_SOURCE in tables:
+        cols = {r[0] for r in con.execute(f'DESCRIBE "{MAP_SOURCE}"').fetchall()}
+        if {"GAME_ID", "GAME_DATE", "HTM", "VTM"} <= cols:
+            rows = con.execute(
+                f'SELECT DISTINCT "GAME_ID", "GAME_DATE", "HTM", "VTM" FROM "{MAP_SOURCE}"'
+            ).fetchall()
+            for game_id, date, htm, vtm in rows:
+                if not game_id or not date:
+                    continue
+                key_date = str(date).strip()
+                for abbr in (htm, vtm):
+                    if abbr:
+                        lookup[(key_date, str(abbr))] = str(game_id)
+    if "silver_team_games" in tables:
+        cols = {r[0] for r in con.execute('DESCRIBE "silver_team_games"').fetchall()}
+        if {"Game_ID", "GAME_DATE", "MATCHUP"} <= cols:
+            rows = con.execute(
+                'SELECT DISTINCT "Game_ID", "GAME_DATE", "MATCHUP" FROM silver_team_games'
+            ).fetchall()
+            for game_id, date, matchup in rows:
+                if not game_id or not date or not matchup:
+                    continue
+                key_date = _yyyymmdd(date)
+                if not key_date:
+                    continue
+                for piece in str(matchup).replace("vs.", " ").replace("@", " ").split():
+                    if len(piece) == 3 and piece.isalpha():
+                        lookup.setdefault((key_date, piece.upper()), str(game_id))
     return lookup
 
 

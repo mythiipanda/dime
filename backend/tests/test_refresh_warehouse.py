@@ -1844,3 +1844,124 @@ def test_transactions_clean_pass():
         " announcement')",
     ])
     assert rw.check_shot_combine_contract_invariants(con) == []
+
+
+def test_registration_invariant_flags_unregistered_silver_table(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_totally_unregistered_probe (a INT)")
+    con.close()
+    problems = rw.check_table_registration(db)
+    assert any("silver_totally_unregistered_probe" in p for p in problems)
+
+
+def test_registration_invariant_quiet_for_registered_tables(tmp_path):
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_standings (a INT)")
+    con.close()
+    problems = rw.check_table_registration(db)
+    assert not any("silver_standings" in p for p in problems)
+
+
+def test_shrunk_tables_identifies_unexplained_loss():
+    before = {"a": 10, "b": 5, "c": 3}
+    after = {"a": 7, "b": 5, "c": 3}
+    assert rw.shrunk_tables(before, after, {}) == {"a": (10, 7)}
+    assert rw.shrunk_tables(before, after, {"a": 3}) == {}
+    assert rw.shrunk_tables(before, after, {"a": 2}) == {"a": (10, 7)}
+    after_dropped = {"a": 10}
+    assert rw.shrunk_tables(before, after_dropped, {}) == {"b": (5, 0), "c": (3, 0)}
+
+
+def test_diff_shrunk_rows_shows_vanished_rows(tmp_path):
+    before_db = tmp_path / "before.duckdb"
+    after_db = tmp_path / "after.duckdb"
+    con = duckdb.connect(str(before_db))
+    con.execute("CREATE TABLE t AS SELECT * FROM range(5)")
+    con.close()
+    con = duckdb.connect(str(after_db))
+    con.execute("CREATE TABLE t AS SELECT * FROM range(3)")
+    con.close()
+    lines = rw.diff_shrunk_rows(before_db, after_db, {"t": (5, 3)})
+    assert any("vanished row: (3,)" in line for line in lines)
+    assert any("vanished row: (4,)" in line for line in lines)
+
+
+def test_diff_shrunk_rows_empty_when_no_loss(tmp_path):
+    before_db = _make_db(tmp_path / "before.duckdb", {"t": 3})
+    after_db = _make_db(tmp_path / "after.duckdb", {"t": 3})
+    lines = rw.diff_shrunk_rows(before_db, after_db, {"t": (3, 3)})
+    assert lines == [] or all("vanished" not in line for line in lines)
+
+
+def _gate_fail_setup(tmp_path, monkeypatch):
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
+
+    def shrink_seeder(warehouse, *a, **k):
+        con = duckdb.connect(str(warehouse))
+        con.execute('DELETE FROM "t" WHERE "range" >= 2')
+        con.close()
+        return [], {}
+
+    monkeypatch.setattr(rw, "run_seeders", shrink_seeder)
+    return local
+
+
+def test_count_gate_failure_preserves_seeded_state(tmp_path, monkeypatch, capsys):
+    _gate_fail_setup(tmp_path, monkeypatch)
+    work = tmp_path / "work"
+    rc = rw.main(["--from-local", "--work-dir", str(work), "--skip-publish"])
+    assert rc == 4
+    out = capsys.readouterr().out
+    assert "vanished row" in out
+    assert "--continue-seeded" in out
+    seeded = rw.seeded_copy_path(work / "warehouse.duckdb")
+    assert seeded.is_file()
+    assert rw.snapshot_counts(seeded) == {"t": 2}
+    assert rw.snapshot_counts(work / "warehouse.duckdb") == {"t": 4}
+    checkpoint = rw.read_checkpoint(work)
+    assert checkpoint is not None
+    assert checkpoint["before"] == {"t": 4}
+
+
+def test_continue_seeded_requires_preserved_state(tmp_path, monkeypatch):
+    local = _make_db(tmp_path / "local.duckdb", {"t": 4})
+    monkeypatch.setattr(rw, "LOCAL_WAREHOUSE", local)
+    monkeypatch.setattr(rw, "preflight_upstream_hosts", lambda *a, **k: [])
+    work = tmp_path / "work"
+    work.mkdir()
+    rc = rw.main(["--from-local", "--work-dir", str(work), "--continue-seeded"])
+    assert rc == 7
+
+
+def test_continue_seeded_passes_gate_with_ledger(tmp_path, monkeypatch, capsys):
+    _gate_fail_setup(tmp_path, monkeypatch)
+    work = tmp_path / "work"
+    rc = rw.main(["--from-local", "--work-dir", str(work), "--skip-publish"])
+    assert rc == 4
+    ledger = rw.repair_ledger_path(work / "warehouse.duckdb")
+    import json as _json
+    ledger.write_text(_json.dumps({"t": 2}))
+    monkeypatch.setattr(rw, "check_freshness", lambda *a, **k: ([], []))
+    monkeypatch.setattr(rw, "check_currency", lambda *a, **k: ([], []))
+    monkeypatch.setattr(rw, "dedupe_unique_tables", lambda *a, **k: {})
+    monkeypatch.setattr(rw, "check_uniqueness", lambda *a, **k: [])
+    monkeypatch.setattr(rw, "declared_tables", lambda: [])
+    seeded_calls = []
+
+    def record_seeders(*a, **k):
+        seeded_calls.append(1)
+        return [], {}
+
+    monkeypatch.setattr(rw, "run_seeders", record_seeders)
+    rc = rw.main(["--from-local", "--work-dir", str(work),
+                  "--continue-seeded", "--skip-publish"])
+    assert rc == 0
+    assert seeded_calls == []
+    assert rw.snapshot_counts(work / "warehouse.duckdb")["t"] == 2
+    out = capsys.readouterr().out
+    assert "seeding skipped" in out
+    assert not rw.seeded_copy_path(work / "warehouse.duckdb").is_file()

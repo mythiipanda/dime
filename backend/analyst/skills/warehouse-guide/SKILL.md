@@ -9,6 +9,8 @@ Use this guide when a coverage gap, usage error, or schema question arises: find
 
 A requested metric or dataset may not exist in the warehouse at all (for example a proprietary tracking metric the warehouse never ingested). The correct answer then is the verdict itself: state that the metric does not exist in the warehouse, and back the verdict with the verification evidence — the tables and columns you checked via `warehouse_schema`/`sql_exec`, and the closest related tables that do exist. That verdict, with its evidence, is a complete honest answer. Never substitute proxies (nearest boxscore stats, invented composites) and never narrate the submission instead of writing the verdict.
 
+An empty result is never evidence of absence by itself. When a query returns zero rows for data this guide says the table holds, treat the query as wrong before the table as empty: check the season string encoding (`_season` is `'2025-26'` on most tables, a class year `'2027'` on draft/prospect/combine tables), the column spelling (uppercase API-shaped vs snake_case), and the exact name or abbreviation you filtered on (`warehouse_schema` + a small unfiltered sample settles all three in one step). Only after the corrected query still returns empty does absence become a verdict — and then it is stated with the evidence, per above. Concluding the table lacks rows from a single filtered miss is the most common way a confident-wrong answer happens.
+
 ## Canonical spelling and grain
 
 - `_season` is the season string (`'2025-26'`) on most `silver_*` tables; `silver_hist_*` uses `_season` too but some legacy columns use a start-year int. Confirm on the table itself via `warehouse_schema`.
@@ -41,7 +43,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 | Table | Can answer | Cannot answer |
 |---|---|---|
 | `silver_draft_boards` | Stored board orders (ESPN, etc.) with measurements per prospect; `_season` is the draft class year ('2027'), not a YYYY-YY season label. | "Consensus" beyond the boards actually ingested. |
-| `silver_prospect_stats` | Recent-class counting stats (PTS/REB/AST/TS/USG); `_season` is the class year ('2027'), not a YYYY-YY season label. | Full historical college data; defense/film traits. |
+| `silver_prospect_stats` | Recent-class counting stats; `_season` is the class year ('2027'), not a YYYY-YY season label. The table's ENTIRE column set is PLAYER_NAME, TEAM, GP, PTS, REB, AST, TS_PCT, USG — there are no fg_pct/three_p_pct/ft_pct/min/stl/blk columns and no school or draft_class aliases: write the query against exactly these uppercase names on the first attempt. | Full historical college data; defense/film traits. |
 | `silver_combine` | ~72-column anthropometrics, one row per measured prospect per `_season` — which here is the combine class year ('2025'), not a YYYY-YY season label. Key columns: PLAYER_NAME, POSITION, HEIGHT_WO_SHOES, HEIGHT_W_SHOES, WINGSPAN, STANDING_REACH, BODY_FAT_PCT, HAND_LENGTH, HAND_WIDTH. | Shooting drills context; position-group percentiles need computing in SQL. |
 | `silver_future_picks` | Traded picks: owner, protection, conditional status, summary text. | Pick odds before standings resolve; swap-conveyance needs scenario logic. |
 | `silver_draft_value_curve` | Expected value by slot for trade math. | Class-depth adjustment — pair with `silver_hist_draft` outcomes. |

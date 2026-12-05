@@ -193,7 +193,7 @@ export function parsePickId(id: string): Record<string, unknown> {
 const chipButton =
   "h-7 shrink-0 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2 hover:bg-hover disabled:opacity-40";
 const playerButton =
-  "w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left text-meta hover:bg-hover";
+  "w-full flex items-center justify-between gap-2 border-b border-line-soft px-3 py-[5.5px] text-left text-[12.5px] hover:bg-hover";
 
 type ScenarioSnapshot = {
   teams: string[];
@@ -296,6 +296,7 @@ export default function TradesView({
   const [manualEntry, setManualEntry] = useState<{
     side: number;
     amount: string;
+    error?: string;
   } | null>(null);
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
@@ -998,7 +999,7 @@ export default function TradesView({
       <div key={`${side}-${abbr}`} className="flex-1 min-w-0 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <label
-            className="shrink-0 text-meta font-bold tracking-wide text-ink-2"
+            className="shrink-0 font-head text-[14px] font-semibold tracking-[-0.01em] text-ink"
             htmlFor={`trade-team-${side}`}
           >
             {label}
@@ -1029,8 +1030,8 @@ export default function TradesView({
           </div>
         </div>
         {renderPackage(side)}
-        <div className="rounded-card border border-line bg-surface shadow-hairline">
-          <div className="px-3 py-2 text-ui font-bold text-ink">
+        <div className="rounded-card border border-line-soft bg-surface">
+          <div className="border-b border-line-soft px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
             {abbr} roster{" "}
             {roster?.state === "ready" ? `· ${roster.season}` : ""}
           </div>
@@ -1070,8 +1071,8 @@ export default function TradesView({
                         : addPlayer(side, player.name)
                     }
                 >
-                  <span className="truncate">{player.name}</span>
-                    <span className="shrink-0 text-meta text-ink-2">
+                  <span className="truncate font-medium">{player.name}</span>
+                    <span className="shrink-0 text-[11.5px] tabular-nums text-ink-2">
                       {money(player.salary)}
                     </span>
                 </button>
@@ -1080,7 +1081,7 @@ export default function TradesView({
           </div>
           {roster?.state === "ready" && roster.picks.length > 0 && (
             <div className=" px-3 py-2">
-              <div className="pb-1 text-meta font-bold text-ink-2">
+              <div className="pb-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
                 Draft picks (no salary value)
               </div>
               <div className="flex flex-wrap gap-1">
@@ -1104,12 +1105,12 @@ export default function TradesView({
                         }
                       title={pick.summary || pickLabel(pick)}
                     >
-                        <span className={picked ? "" : "text-ink"}>
+                        <span className={`tabular-nums ${picked ? "" : "text-ink"}`}>
                           {pick.year}
                         </span>
-                      <span className="text-ink-3">R{pick.round}</span>
+                      <span className={pick.round === 1 && !picked ? "font-bold text-ink" : "text-ink-3"}>R{pick.round}</span>
                         {pick.orig ? (
-                          <span className="text-meta text-ink-3">
+                          <span className="text-ink-3">
                             {pick.orig}
                           </span>
                         ) : null}
@@ -1121,7 +1122,7 @@ export default function TradesView({
           )}
         </div>
         {payroll && (
-          <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
+          <div className="rounded-card border border-line-soft bg-surface px-3 py-2 text-meta">
             <div className="flex items-baseline justify-between gap-2">
               <span className=" text-meta tracking-wider text-ink-3">
                 payroll
@@ -1273,21 +1274,23 @@ export default function TradesView({
               )}
               {manualEntry?.side === side ? (
                 <form
-                  className="flex items-center gap-1.5"
+                  className="flex flex-wrap items-center gap-1.5"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    const millions = parseFloat(manualEntry.amount);
-                    if (Number.isFinite(millions) && millions > 0) {
-                      setInventory((rows) => [
-                        ...rows,
-                        {
-                          team: abbr,
-                          amount: Math.round(millions * 1_000_000),
-                          kind: "ordinary",
-                          exactness: "user_declared",
-                        },
-                      ]);
+                    const millions = Number(manualEntry.amount);
+                    if (!Number.isFinite(millions) || millions <= 0) {
+                      setManualEntry({ side, amount: manualEntry.amount, error: "Enter a positive exception amount in millions." });
+                      return;
                     }
+                    setInventory((rows) => [
+                      ...rows,
+                      {
+                        team: abbr,
+                        amount: Math.round(millions * 1_000_000),
+                        kind: "ordinary",
+                        exactness: "user_declared",
+                      },
+                    ]);
                     setManualEntry(null);
                   }}
                 >
@@ -1300,6 +1303,8 @@ export default function TradesView({
                       setManualEntry({ side, amount: event.target.value })
                     }
                     aria-label={`${abbr} exception amount in millions`}
+                    aria-invalid={manualEntry.error ? true : undefined}
+                    aria-describedby={manualEntry.error ? `trade-exception-error-${side}` : undefined}
                   />
                   <span className="text-meta text-ink-3">$M</span>
                   <button
@@ -1315,6 +1320,11 @@ export default function TradesView({
                   >
                     cancel
                   </button>
+                  {manualEntry.error && (
+                    <div id={`trade-exception-error-${side}`} role="alert" className="w-full text-meta leading-[1.35] text-red">
+                      {manualEntry.error}
+                    </div>
+                  )}
                 </form>
               ) : (
                 <button
@@ -1366,7 +1376,7 @@ export default function TradesView({
       <div className="space-y-1">
         {needs > 0 && !active && (
           <button
-            className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover"
+            className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
             onClick={() => suggestFillers(side)}
           >
             Side {teams[side]} needs ${(needs / 1_000_000).toFixed(1)}M more
@@ -1418,7 +1428,7 @@ export default function TradesView({
     <div className="mx-auto w-full max-w-[1100px] space-y-3 px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <div>
-          <div className="text-body font-bold text-ink">Trade builder</div>
+          <h1 className="text-body font-bold text-ink">Trade builder</h1>
           <div className="text-meta text-ink-2">
             {TRADE_SEASON} · salary_records · salary-matching evaluation
             {multi
@@ -1429,7 +1439,7 @@ export default function TradesView({
         <div className="flex flex-wrap items-center gap-1.5">
           {teams.length < 4 && (
             <button
-              className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover"
+              className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
               onClick={addTeam}
             >
               Add team
@@ -1448,14 +1458,14 @@ export default function TradesView({
             </>
           )}
           <button
-            className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover"
+            className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
             onClick={loadScenario}
           >
             Load saved
           </button>
           {onAsk && (
             <button
-              className="h-7 rounded-full border border-line bg-surface px-2.5.5 text-meta font-bold text-ink-2 hover:bg-hover disabled:opacity-40"
+              className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover disabled:opacity-40"
               disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(), tradeContext())}
             >

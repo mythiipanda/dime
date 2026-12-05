@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   DimeStream,
   deriveArtifacts,
@@ -13,6 +14,7 @@ import {
   provenanceSource,
   reduceBackendEvent,
   thinkingLabelFor,
+  TOOL_NARRATION,
   toolLabelFor,
   verificationDisclosure,
   type DimeArtifact,
@@ -38,6 +40,24 @@ test("unknown tool names fall back to a generic label", () => {
   assert.equal(toolLabelFor("mystery_capability"), "Running a tool");
   assert.equal(toolLabelFor(undefined), "Running a tool");
   assert.equal(toolLabelFor("mystery_capability", "ok"), "Ran a tool");
+});
+
+test("every cataloged analyst tool maps to a specific honest label", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../../backend/analyst/tools/manifest.json", import.meta.url), "utf8")) as { tools: { name: string }[] };
+  const shared = ["codemode", "compile_report", "load_skill", "read_source", "run_status", "submit_answer", "verify_answer_numbers"];
+  const names = [...manifest.tools.map(tool => tool.name), ...shared];
+  assert.equal(new Set(names).size, names.length);
+  for (const name of names) {
+    const narration = TOOL_NARRATION[name];
+    assert.ok(narration, name);
+    for (const status of ["running", "ok"] as const) {
+      const label = toolLabelFor(name, status);
+      assert.notEqual(label, toolLabelFor("mystery_capability", status), name);
+      assert.ok(!label.includes("_"), label);
+      assert.ok(!/^[a-z][a-z0-9_]+$/.test(label), label);
+    }
+    assert.notEqual(narration.running, narration.done, name);
+  }
 });
 
 test("tool narration switches to past tense once the tool finishes", () => {
@@ -104,6 +124,21 @@ test("final_answer sets the authoritative text", () => {
     ["final_answer", { text: "verified final answer", carry: {} }],
   ]).snapshot();
   assert.equal(snap.text, "verified final answer");
+});
+
+test("guard-tagged tool results carry the guard kind onto the chip state", () => {
+  const stream = streamed([
+    ["tool_call", { name: "sql_exec", event_id: "g:1" }],
+    ["tool_result", { name: "sql_exec", event_id: "g:1", status: "fail", error: "This exact call already ran — reusing its result.", guard: "repeat" }],
+  ]);
+  const tool = stream.snapshot().tools[0];
+  assert.equal(tool.status, "fail");
+  assert.equal(tool.guard, "repeat");
+  const plain = streamed([
+    ["tool_call", { name: "sql_exec", event_id: "g:2" }],
+    ["tool_result", { name: "sql_exec", event_id: "g:2", status: "fail", error: "warehouse timeout" }],
+  ]);
+  assert.equal(plain.snapshot().tools[0].guard, undefined);
 });
 
 test("tool_call then tool_result updates one running chip", () => {
@@ -1564,7 +1599,7 @@ test("streamDimeChat passes the authoritative snapshot to onError on an EOF with
   }
 });
 
-test("streamDimeChat keeps a true connection failure when no typed failure arrived", async () => {
+test("streamDimeChat marks a non-terminal stream end as an interrupted failure", async () => {
   const { streamDimeChat } = await import("./dime-stream");
   const encoder = new TextEncoder();
   const chunks = [
@@ -1604,7 +1639,7 @@ test("streamDimeChat keeps a true connection failure when no typed failure arriv
         );
       },
     );
-    assert.equal(result.snap.failed?.kind, "connection");
+    assert.equal(result.snap.failed?.kind, "interrupted");
     assert.equal(result.snap.text, "partial answer");
   } finally {
     delete (globalThis as Record<string, unknown>).fetch;

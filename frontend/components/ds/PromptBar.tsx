@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, Check, ChevronsUpDown, Square } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, ChevronsUpDown, Plus, Square } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
@@ -12,6 +12,9 @@ export type ModelOption = {
   label?: string;
   engine?: string;
   available?: boolean;
+  custom?: boolean;
+  probeError?: string;
+  default?: boolean;
 };
 
 export type PromptBarProps = {
@@ -27,15 +30,22 @@ export type PromptBarProps = {
   modelError?: boolean;
   providers?: string[];
   modelsLoading?: boolean;
+  starters?: { text: string; detail?: string }[];
 };
 
-export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false }: PromptBarProps) {
+export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [] }: PromptBarProps) {
   const selected = models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
   const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
+  const availableModels = models.filter(item => item.available !== false);
+  const unavailableModels = models.filter(item => item.available === false);
+  const ordered = [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id));
   const [open, setOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  const [showUnavailable, setShowUnavailable] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -59,9 +69,9 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
 
   useEffect(() => {
     if (!open) return;
-    const selectedIndex = Math.max(0, models.findIndex(item => item.id === selected?.id));
+    const selectedIndex = Math.max(0, ordered.findIndex(item => item.id === selected?.id));
     setActiveIndex(selectedIndex);
-  }, [open, models, selected?.id]);
+  }, [open, ordered, selected?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -75,16 +85,16 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
       setActiveIndex(index => {
-        if (models.length === 0) return 0;
+        if (ordered.length === 0) return 0;
         if (event.key === "Home") return 0;
-        if (event.key === "End") return models.length - 1;
+        if (event.key === "End") return ordered.length - 1;
         const delta = event.key === "ArrowDown" ? 1 : -1;
-        return (index + delta + models.length) % models.length;
+        return (index + delta + ordered.length) % ordered.length;
       });
     };
     document.addEventListener("keydown", moveFocus);
     return () => document.removeEventListener("keydown", moveFocus);
-  }, [open, models.length]);
+  }, [open, ordered.length]);
 
   useEffect(() => () => {
     const el = inputRef.current;
@@ -96,7 +106,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (canSend) onSend(value);
+    if (canSend || (busy && value.trim().length > 0)) onSend(value);
   };
 
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -139,23 +149,56 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           rows={1}
           enterKeyHint="send"
           className="composer-input"
-          placeholder="Compare Celtics 5-man lineups with Kristaps Porzingis on vs off"
+          placeholder="Ask Dime"
           aria-label="Message Dime"
         />
         <div className="composer-actions">
-          <Popover open={open} onOpenChange={setOpen}>
+          <div className="composer-left-actions">
+            <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
+              <PopoverTrigger asChild>
+                <button type="button" className="composer-icon" aria-label="Composer actions" title="Composer actions">
+                  <Plus aria-hidden="true" className="size-4" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-72 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
+                <div className="grid gap-0.5" role="group" aria-label="Composer actions">
+                  {starters.slice(0, 3).map(starter => (
+                    <button key={starter.text} type="button" className="composer-menu-row" onClick={() => {
+                      onChange(starter.text);
+                      setActionsOpen(false);
+                      inputRef.current?.focus();
+                    }}>
+                      <span className="min-w-0 flex-1 text-left">
+                        <span className="block truncate font-medium text-ink">{starter.text}</span>
+                        {starter.detail ? <span className="mt-0.5 block text-meta text-ink-2">{starter.detail}</span> : null}
+                      </span>
+                    </button>
+                  ))}
+                  <button type="button" className="composer-menu-row" disabled={!value} onClick={() => {
+                    onChange("");
+                    setActionsOpen(false);
+                    inputRef.current?.focus();
+                  }}>
+                    <span className="min-w-0 flex-1 text-left font-medium text-ink">Clear draft</span>
+                  </button>
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+          <div className="composer-right-actions">
+            <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-              <button type="button" className="composer-model" aria-label="Choose model" disabled={models.length === 0} title={selected?.label ?? "Choose model"}>
+              <button type="button" className="composer-model" aria-label={`${selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")} — choose model`} disabled={models.length === 0} title={selected?.label ?? "Choose model"}>
                 <span className="composer-model-label">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")}</span>
                 <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
               </button>
             </PopoverTrigger>
-            <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-80 rounded-2xl border-line bg-surface p-2 shadow-overlay">
-              <div role="listbox" aria-label="Available models" className="grid gap-0.5">
-                {models.map((item, index) => {
-                  const unavailable = item.available === false;
+            <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-80 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
+              <div role="listbox" aria-label="Available models" className="grid max-h-[min(60dvh,22rem)] gap-0.5 overflow-y-auto overscroll-contain">
+                {ordered.map((item, index) => {
                   const provider = item.engine ?? item.id.split(":")[0] ?? "model";
                   const chosen = item.id === selected?.id;
+                  const title = item.label ?? item.id.replace(/^[^:]+:/, "");
                   return (
                     <button
                       key={item.id}
@@ -163,35 +206,99 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                       type="button"
                       role="option"
                       aria-selected={chosen}
-                      aria-disabled={unavailable || undefined}
                       tabIndex={index === activeIndex ? 0 : -1}
                       className="composer-model-option"
                       onClick={() => pick(item)}
                     >
                       <span className="min-w-0 flex-1 text-left">
-                        <span className="block truncate font-medium text-ink">{item.label ?? item.id}</span>
-                        <span className="mt-0.5 block text-meta text-ink-2">{provider}{unavailable ? " · unavailable" : ""}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="truncate font-medium text-ink">{title}</span>
+                          {item.default ? <span className="shrink-0 rounded border border-line px-1 py-px text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3">Recommended</span> : null}
+                        </span>
+                        <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}</span>
                       </span>
                       <Check aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !chosen && "invisible")} />
                     </button>
                   );
                 })}
               </div>
+              {unavailableModels.length > 0 ? (
+                <div className="mt-1 border-t border-line pt-1">
+                  <button type="button" className="composer-model-option w-full" aria-expanded={showUnavailable} onClick={() => setShowUnavailable(value => !value)}>
+                    <span className="min-w-0 flex-1 text-left text-meta text-ink-3">{showUnavailable ? "Hide" : "Show"} {unavailableModels.length} unavailable {unavailableModels.length === 1 ? "provider" : "providers"}</span>
+                    <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
+                  </button>
+                  {showUnavailable ? (
+                    <div className="grid gap-0.5">
+                      {unavailableModels.map(item => {
+                        const provider = item.engine ?? item.id.split(":")[0] ?? "model";
+                        return (
+                          <div key={item.id} className="composer-model-option opacity-50" aria-disabled="true">
+                            <span className="min-w-0 flex-1 text-left">
+                              <span className="block truncate font-medium text-ink">{item.label ?? item.id.replace(/^[^:]+:/, "")}</span>
+                              <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}{item.probeError ? ` · ${item.probeError}` : " · unavailable"}</span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                      <p className="px-2 pb-1 pt-1 text-meta text-ink-3">
+                        Unavailable providers activate in <code>backend/.env</code> (see <code>.env.example</code>) and a backend restart. Any OpenAI-compatible endpoint can join the list — set <code>DIME_CUSTOM_ENDPOINTS</code> with its label, base URL, API key, and model.
+                      </p>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </PopoverContent>
-          </Popover>
-          <button
-            type={busy ? "button" : "submit"}
-            className="composer-send"
-            disabled={!busy && !canSend}
-            aria-label={busy ? "Stop response" : "Send message"}
-            title={busy ? "Stop response" : disabledReason}
-            aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined}
-            onClick={busy ? onStop : undefined}
-          >
-            {busy ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
-          </button>
+            </Popover>
+          <div className="composer-send-cluster">
+            <button
+              type={busy ? "button" : "submit"}
+              className="composer-send"
+              disabled={!busy && !canSend}
+              aria-label={busy ? "Stop response" : "Send message"}
+              title={busy ? "Stop response" : disabledReason}
+              aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined}
+              onClick={busy ? onStop : undefined}
+            >
+              {busy ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
+            </button>
+            <Popover open={sendOpen} onOpenChange={setSendOpen}>
+              <PopoverTrigger asChild>
+                <button type="button" className="composer-send-menu" aria-label="Send options" title="Send options">
+                  <ChevronDown aria-hidden="true" className="size-4" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-64 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
+                <div className="grid gap-0.5" role="group" aria-label="Send options">
+                  <button type="button" className="composer-menu-row" disabled={!value.trim() || (!busy && !canSend)} onClick={() => {
+                    setSendOpen(false);
+                    submit();
+                  }}>
+                    <span className="min-w-0 flex-1 text-left">
+                      <span className="block font-medium text-ink">{busy ? "Queue follow-up" : "Send message"}</span>
+                      <span className="mt-0.5 block text-meta text-ink-2">Enter</span>
+                    </span>
+                  </button>
+                  <div className="composer-menu-hint">
+                    <span className="block font-medium text-ink">New line</span>
+                    <span className="mt-0.5 block text-meta text-ink-2">Shift + Enter</span>
+                  </div>
+                  {busy ? (
+                    <button type="button" className="composer-menu-row" onClick={() => {
+                      setSendOpen(false);
+                      onStop();
+                    }}>
+                      <span className="min-w-0 flex-1 text-left font-medium text-ink">Stop response</span>
+                    </button>
+                  ) : null}
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+          </div>
         </div>
       </form>
+      <p className="composer-disclaimer">Dime can make mistakes. Check important info.</p>
     </div>
   );
 }

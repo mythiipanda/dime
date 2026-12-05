@@ -163,6 +163,37 @@ test("Trades hydrates a seeded construction into the interactive builder and eva
   });
 });
 
+test("Trades keeps invalid manual exception input visible with honest validation", async () => {
+  await mount(<TradesView />, async input => {
+    const url = String(input);
+    if (url.includes("/trade/assets")) {
+      const abbr = new URL(url).searchParams.get("team");
+      return Response.json({ ok: true, team: abbr, season: "2026-27", players: [{ name: "Rotation Player", salary: 12.0 }], picks: [], meta: { source: "salary_records", season: "2026-27" } });
+    }
+    return Response.json({ ok: true });
+  }, async (host, dom) => {
+    const inputFor = () => host.querySelector<HTMLInputElement>('input[aria-label*="exception amount"]');
+    const typeAmount = async (value: string) => {
+      const input = inputFor()!;
+      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set! as (this: HTMLInputElement, next: string) => void;
+      await act(async () => {
+        setter.call(input, value);
+        input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      });
+    };
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add exception manually"))!.click());
+    await typeAmount("abc");
+    await act(async () => inputFor()!.closest("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
+    assert.ok(inputFor(), "invalid input keeps the manual-entry form open");
+    assert.match(host.textContent!, /positive exception amount/);
+    assert.doesNotMatch(host.textContent!, /ordinary exception/);
+    await typeAmount("4.5");
+    await act(async () => inputFor()!.closest("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
+    assert.equal(inputFor(), null);
+    assert.match(host.textContent!, /\$4\.5M ordinary exception/);
+  });
+});
+
 test("Morning page renders blocks with provenance and degrades missing tables", async () => {
   const morning = {
     ok: true, team: "NYK", season: "2025-26",
@@ -264,9 +295,11 @@ test("Compare view renders cited sections for two players", async () => {
   });
 });
 
-test("Compare view requires at least two players", async () => {
+test("Compare view empty state explains the read and offers examples", async () => {
   await mount(<CompareView initialPicks={[]} />, async () => Response.json({ ok: true }), async host => {
-    assert.match(host.textContent!, /Add at least two players to compare/);
+    assert.match(host.textContent!, /What the read includes/);
+    assert.match(host.textContent!, /Start with an example/);
+    assert.match(host.textContent!, /Jokić vs Embiid/);
   });
 });
 

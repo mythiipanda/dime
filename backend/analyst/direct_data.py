@@ -48,9 +48,9 @@ def product_save_chat(thread: str, role: str, content: str, owner: str) -> dict:
     return {"ok": True}
 
 @tool(description='Append an existing product run row to the state database.')
-def product_save_run(thread: str, question: str, answer: str, owner: str, run_id: str) -> dict:
+def product_save_run(thread: str, question: str, answer: str, owner: str, run_id: str, duration_ms: int = 0) -> dict:
     from shared import store
-    store.save_run(thread, question, answer, [], [], owner=owner, run_id=run_id)
+    store.save_run(thread, question, answer, [], [], owner=owner, run_id=run_id, duration_ms=duration_ms)
     return {"ok": True}
 
 @tool(description='List existing product state threads for one owner.')
@@ -338,6 +338,35 @@ def classify_pick_row(row: dict, abbr: str, canonical) -> dict | None:
     return base
 
 
+def _drop_dead_money_only_rows(con, records: list[dict], abbr: str) -> list[dict]:
+    from shared.contracts import canonical_team_abbr, normalize_name, normalized_row_kind, row_kind_column
+    try:
+        tables = {row[0] for row in con.execute('SHOW TABLES').fetchall()}
+        if 'silver_salaries' not in tables:
+            return records
+        scols = [r[1] for r in con.execute('PRAGMA table_info(silver_salaries)').fetchall()]
+        kind_column = row_kind_column(scols)
+        if not kind_column:
+            return records
+        rows = [dict(zip(scols, values)) for values in
+                con.execute('SELECT * FROM silver_salaries').fetchall()]
+        if rows and '_season' in scols:
+            latest = max(str(row.get('_season') or '') for row in rows)
+            rows = [row for row in rows if str(row.get('_season') or '') == latest]
+        live_keys = set()
+        dead_keys = set()
+        for row in rows:
+            key = (normalize_name(row.get('PLAYER_NAME')), canonical_team_abbr(row.get('TEAM')))
+            if normalized_row_kind(row.get(kind_column)) == 'dead_money':
+                dead_keys.add(key)
+            else:
+                live_keys.add(key)
+    except Exception:
+        return records
+    return [r for r in records
+            if (normalize_name(r.get('PLAYER_NAME')), abbr) not in dead_keys - live_keys]
+
+
 @tool(description='List one team\'s trade assets: roster salaries and owned draft picks.')
 
 def product_trade_assets(team: str, season: str = '2026-27') -> dict:
@@ -354,6 +383,7 @@ def product_trade_assets(team: str, season: str = '2026-27') -> dict:
         records = [r for r in salary_records(con, salary_season=season, include_fallback=True)
                    if canonical_team_abbr(r.get('TEAM')) == abbr
                    and isinstance(r.get('salary'), (int, float))]
+        records = _drop_dead_money_only_rows(con, records, abbr)
         records.sort(key=lambda r: -(r['salary'] or 0))
         players = [{'name': str(r.get('PLAYER_NAME') or ''), 'salary': round(float(r['salary']) / 1_000_000, 1)}
                    for r in records if r.get('PLAYER_NAME')]
@@ -1116,9 +1146,13 @@ def _draft_board(con, tables: set, season: str) -> dict:
                 "available_seasons": available, "coverage": {"rows": 0, "stats_matched": 0, "stats_missing": 0},
                 "error": f"no board rows for {use or 'the requested class'}", "provenance": cite,
                 **_draft_empty_extras(con, tables, use, available)}
+    board_cols = {row[0] for row in con.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = 'silver_draft_boards'").fetchall()}
+    board_has_key = "PLAYER_KEY" in board_cols
     base_rows = con.execute(
-        'SELECT "ORDER", PLAYER_NAME, POSITION, SCHOOL, PLAYER_SLUG, TEAM_ABBREVIATION, HEIGHT, WEIGHT_LBS, CLASS_YEAR, AGE '
-        'FROM silver_draft_boards WHERE _season = ? AND BOARD = ? ORDER BY "ORDER"', [use, board_kind]).fetchall()
+        'SELECT "ORDER", PLAYER_NAME, POSITION, SCHOOL, PLAYER_SLUG, TEAM_ABBREVIATION, HEIGHT, WEIGHT_LBS, CLASS_YEAR, AGE'
+        + (', PLAYER_KEY' if board_has_key else '') +
+        ' FROM silver_draft_boards WHERE _season = ? AND BOARD = ? ORDER BY "ORDER"', [use, board_kind]).fetchall()
     deduped_rows = []
     seen_keys = set()
     for index, row in enumerate(base_rows):
@@ -1131,13 +1165,24 @@ def _draft_board(con, tables: set, season: str) -> dict:
         if len(deduped_rows) == 60:
             break
     stats_by_name: dict = {}
+    stats_by_key: dict = {}
+    stats_has_key = False
     if "silver_prospect_stats" in tables:
+        stats_cols = {row[0] for row in con.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'silver_prospect_stats'").fetchall()}
+        stats_has_key = "PLAYER_KEY" in stats_cols
         for s in con.execute(
-                'SELECT PLAYER_NAME, TEAM, GP, PTS, REB, AST, TS_PCT, USG '
-                'FROM silver_prospect_stats WHERE _season = ?', [use]).fetchall():
+                'SELECT PLAYER_NAME, TEAM, GP, PTS, REB, AST, TS_PCT, USG'
+                + (', PLAYER_KEY' if stats_has_key else '') +
+                ' FROM silver_prospect_stats WHERE _season = ?', [use]).fetchall():
             stats_by_name.setdefault(str(s[0]).lower(), []).append(s)
-    def _match_stats(name: str, school: object):
-        candidates = stats_by_name.get(str(name).lower()) or []
+            if stats_has_key and s[8]:
+                stats_by_key.setdefault(str(s[8]), []).append(s)
+    def _match_stats(name: str, school: object, player_key: object = None):
+        key = str(player_key or "")
+        candidates = stats_by_key.get(key) or [] if key else []
+        if not candidates:
+            candidates = stats_by_name.get(str(name).lower()) or []
         if not candidates:
             return None
         if len(candidates) == 1:
@@ -1149,7 +1194,7 @@ def _draft_board(con, tables: set, season: str) -> dict:
         return None
     board = []
     for r in deduped_rows:
-        s = _match_stats(r[1], r[3])
+        s = _match_stats(r[1], r[3], r[10] if board_has_key and len(r) > 10 else None)
         stat_values = (s[2], s[3], s[4], s[5], s[6], s[7]) if s else (None,) * 6
         board.append({"board_order": int(r[0]), "pick": int(r[0]), "name": str(r[1]), "position": r[2], "school": r[3],
                       "team_abbr": r[5], "height": r[6], "weight_lbs": r[7], "class_year": r[8], "age": r[9],

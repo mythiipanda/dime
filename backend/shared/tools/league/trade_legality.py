@@ -161,7 +161,8 @@ def _parse_player_trade_terms(rows: Any) -> tuple[dict[str, dict[str, Any]], str
         rows = [rows]
     allowed = {"player", "trade_kicker_amount", "signed_date",
                "signed_as_free_agent", "acquired_date",
-               "acquired_via_exception"}
+               "acquired_via_exception", "signed_with_prior_team",
+               "raise_over_20_percent"}
     out: dict[str, dict[str, Any]] = {}
     for index, raw in enumerate(rows or [], 1):
         label = f"player_trade_terms row {index}"
@@ -199,12 +200,20 @@ def _parse_player_trade_terms(rows: Any) -> tuple[dict[str, dict[str, Any]], str
         key = _player_key(player)
         if key in out:
             return {}, f"player_trade_terms player {player} is declared twice"
+        prior_team = raw.get("signed_with_prior_team")
+        raise20 = raw.get("raise_over_20_percent")
+        for flag, fname in ((prior_team, "signed_with_prior_team"),
+                            (raise20, "raise_over_20_percent")):
+            if flag is not None and not isinstance(flag, bool):
+                return {}, f"{label} {fname} must be a boolean"
         out[key] = {"player": player.strip(),
                     "trade_kicker_amount": kicker,
                     "signed_date": signed_date,
                     "signed_as_free_agent": signed_flag,
                     "acquired_date": acquired_date,
-                    "acquired_via_exception": acquired_flag}
+                    "acquired_via_exception": acquired_flag,
+                    "signed_with_prior_team": prior_team,
+                    "raise_over_20_percent": raise20}
     return out, None
 
 
@@ -1497,6 +1506,8 @@ def _evaluate_team(team: str, side: dict[str, Any],
         "incoming": side["in_total"],
         "players_out": side["out_names"],
         "players_in": side["in_names"],
+        "outgoing_player_rows": side.get("out_rows", []),
+        "incoming_player_rows": side.get("in_rows", []),
         "picks_out": picks_out,
         "picks_in": picks_in,
         "cash_out": cash_out, "cash_in": cash_in,
@@ -1538,7 +1549,8 @@ def _term_move(term: dict[str, Any], moves: list[dict[str, Any]]
 def _player_timing_issues(terms: dict[str, dict[str, Any]],
                           moves: list[dict[str, Any]],
                           team_rows: dict[str, Any],
-                          evaluation_day: date | None) -> list[str]:
+                          evaluation_day: date | None,
+                          trade_deadline: date | None = None) -> list[str]:
     if evaluation_day is None:
         return []
     issues: list[str] = []
@@ -1550,12 +1562,18 @@ def _player_timing_issues(terms: dict[str, dict[str, Any]],
         if term["signed_as_free_agent"] and term["signed_date"]:
             signed = term["signed_date"]
             three_months = _add_months(signed, 3)
-            december15 = date(_league_year_start(signed), 12, 15)
-            eligible = max(three_months, december15)
+            league_start = _league_year_start(signed)
+            stricter = (term.get("signed_with_prior_team") is False
+                        or term.get("raise_over_20_percent") is True)
+            threshold = (date(league_start + 1, 1, 15) if stricter
+                         else date(league_start, 12, 15))
+            eligible = max(three_months, threshold)
+            variant = ("January 15 (new-team signing or raise over 20 "
+                       "percent)" if stricter else "December 15")
             if evaluation_day < eligible:
                 issues.append(
                     f"{player} cannot be traded before {eligible.isoformat()} "
-                    "(the later of three months after signing and December 15; "
+                    f"(the later of three months after signing and {variant}; "
                     "2023 CBA Art. VII sec. 8(d)(ii))")
         if term["acquired_via_exception"] and term["acquired_date"]:
             eligible = _add_months(term["acquired_date"], 2)
@@ -1564,7 +1582,9 @@ def _player_timing_issues(terms: dict[str, dict[str, Any]],
             multiple_outgoing = len(row.get("players_out") or []) > 1
             aggregation_in_use = multiple_outgoing and bool(
                 row.get("aggregates") or row.get("expanded_required"))
-            if aggregation_in_use and evaluation_day < eligible:
+            deadline_proviso = bool(
+                trade_deadline and evaluation_day == trade_deadline)
+            if aggregation_in_use and evaluation_day < eligible and not deadline_proviso:
                 issues.append(
                     f"{player} cannot be aggregated before the two-month "
                     f"anniversary {eligible.isoformat()} of acquisition by "
@@ -1703,9 +1723,10 @@ def _build_checks(team_rows: dict[str, Any],
                            "incoming salary includes declared trade_kicker_amount; "
                            "Art. VII sec. 8(d)(ii) signing timing and sec. "
                            "6(j)(4)(i) two-month aggregation timing checked "
-                           "from caller-declared dates; stricter Jan. 15 "
-                           "prior-team/raise timing and the aggregation "
-                           "trade-deadline proviso are not inferred"})
+                           "from caller-declared dates; Jan. 15 "
+                           "prior-team/raise timing applies when declared and "
+                           "the aggregation trade-deadline proviso applies "
+                           "when trade_deadline_date is declared"})
     return checks
 
 
@@ -1719,16 +1740,21 @@ def _build_checks(team_rows: dict[str, Any],
     '"origin_date":"YYYY-MM-DD","expiry_date":"YYYY-MM-DD"}] as declared uses, '
     'not inventory; "player_trade_terms"=[{"player":"exact leg player",'
     '"trade_kicker_amount":3000000,"signed_as_free_agent":true,'
-    '"signed_date":"YYYY-MM-DD","acquired_via_exception":true,'
+    '"signed_date":"YYYY-MM-DD","signed_with_prior_team":false,'
+    '"raise_over_20_percent":true,"acquired_via_exception":true,'
     '"acquired_date":"YYYY-MM-DD"}]; "cash_ledger"=[{"team":"BOS","sent":0,'
     '"received":0}] for prior same-league-year cash. Omit unused keys; present '
     'keys and nested object keys must be non-null and correctly spelled. '
     'Amounts and origin_year are strict JSON integers. "evaluation_date" is '
-    'YYYY-MM-DD and defaults to the league date in America/New_York.\n'
+    'YYYY-MM-DD and defaults to the league date in America/New_York. '
+    '"trade_deadline_date" declares the season trade deadline (YYYY-MM-DD); '
+    'when evaluation lands on it, the two-month aggregation restriction is '
+    'waived per the sec. 6(j)(4) deadline proviso.\n'
     'Declared kickers count in receiving-team incoming salary, not sending-team '
     'outgoing salary. Signing and aggregation timing use only declared dates: '
     'Art. VII sec. 8(d)(ii) and sec. 6(j)(4)(i); the stricter Jan. 15 '
-    'prior-team/raise variant and trade-deadline proviso are not inferred. '
+    'prior-team/raise variant applies when declared and the trade-deadline '
+    'proviso applies when trade_deadline_date is declared. '
     'Cash caps apply seasonally to each direction at 5.15% of the Salary Cap, '
     'rounded to $1,000; omitted prior ledger rows are treated as zero.\n'
     'TPE rows accept exact dates or conservative legacy season bins. Exact '
@@ -1751,7 +1777,8 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
                        cash: str = "", tpe: str = "",
                        player_trade_terms: str = "", cash_ledger: str = "",
                        season: str | None = None,
-                       evaluation_date: str = "") -> dict[str, Any]:
+                       evaluation_date: str = "",
+                       trade_deadline_date: str = "") -> dict[str, Any]:
     values, err = _parse_trade_args(
         legs, cash, tpe, sign_and_trade, player_trade_terms, cash_ledger)
     if err:
@@ -1795,12 +1822,18 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
     evaluation_day, evaluation_err = _parse_evaluation_date(evaluation_date)
     if evaluation_err:
         return _trade_error(evaluation_err)
+    trade_deadline = None
+    if trade_deadline_date.strip():
+        trade_deadline = _iso_date(trade_deadline_date.strip())
+        if trade_deadline is None:
+            return _trade_error("trade_deadline_date must be YYYY-MM-DD")
 
     with _owned_connection(None, read_only=True) as con:
         state, load_error = _load_trade_state(
             con, moves, season, snt, tpe_rows, evaluation_day, player_terms)
         if load_error or state is None:
             return load_error or _trade_error("could not load trade state")
+        state["trade_deadline"] = trade_deadline
 
     pick_error = _pick_ownership_error(
         moves, state["pick_held"], state["season_start"])
@@ -1830,7 +1863,8 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
         issues.extend(team_issues)
 
     issues.extend(_player_timing_issues(
-        player_terms, moves, team_rows, evaluation_day))
+        player_terms, moves, team_rows, evaluation_day,
+        trade_deadline=state.get("trade_deadline")))
     snt_issues, snt_check = _snt_result(
         canonical_snt, receiver, state["season"])
     issues.extend(snt_issues)

@@ -167,3 +167,75 @@ test("successful edits refresh the latest-season bootstrap marker", async () => 
     globalThis.fetch = previousFetch;
   }
 });
+
+test("a failed object update retains the draft identity instead of minting a duplicate", async () => {
+  freshDom();
+  window.localStorage.setItem("dime_cap_draft:BOS:2028-29", "obj-existing");
+  window.localStorage.setItem("dime_object_token:obj-existing", "ot");
+  const counts = { patch: 0, post: 0 };
+  const patches: { url: string; body: { payload?: { season?: string; moves?: unknown } } }[] = [];
+  let failPatch = true;
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const method = String(init?.method ?? "GET");
+    if (method === "PATCH") {
+      counts.patch += 1;
+      patches.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+      return failPatch ? new Response("x", { status: 503 }) : Response.json({ ok: true });
+    }
+    if (method === "POST") {
+      counts.post += 1;
+      return Response.json({ object_id: "obj-duplicate", read_token: "rt", owner_token: "ot" }, { status: 201 });
+    }
+    return Response.json({ ok: true, warehouse_revision: "rev" });
+  };
+  try {
+    const { syncCapDraft } = await import("./lib/cap-draft");
+    const moves = [{ kind: "option_decision" as const, player: "Future Option", season: "2028-29", exercise: false }];
+    assert.equal(await syncCapDraft("BOS", "2028-29", moves), false);
+    assert.equal(window.localStorage.getItem("dime_cap_draft:BOS:2028-29"), "obj-existing", "transient failure keeps the object mapping");
+    assert.deepEqual(counts, { patch: 1, post: 0 }, "no duplicate object is minted after a failed update");
+    assert.ok(patches[0].url.endsWith("/api/objects/obj-existing"), "the failed update targets the mapped object");
+    assert.equal(patches[0].body.payload?.season, "2028-29");
+    assert.deepEqual(patches[0].body.payload?.moves, moves, "the failed update carries the pending edits");
+    failPatch = false;
+    const retryMoves = [...moves, { kind: "option_decision" as const, player: "Second Future Option", season: "2028-29", exercise: false }];
+    assert.equal(await syncCapDraft("BOS", "2028-29", retryMoves), true);
+    assert.deepEqual(counts, { patch: 2, post: 0 }, "the retry updates the same object in place");
+    assert.ok(patches[1].url.endsWith("/api/objects/obj-existing"), "the retry still targets the mapped object");
+    assert.deepEqual(patches[1].body.payload?.moves, retryMoves, "the retry carries the latest pending edits to the same object");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+for (const status of [404, 403]) {
+  test(`a permanent ${status} object update failure drops the dead mapping and re-mints the draft cleanly`, async () => {
+    freshDom();
+    window.localStorage.setItem("dime_cap_draft:BOS:2028-29", "obj-missing");
+    window.localStorage.setItem("dime_object_token:obj-missing", "ot");
+    const counts = { patch: 0, post: 0 };
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const method = String(init?.method ?? "GET");
+      if (method === "PATCH") {
+        counts.patch += 1;
+        return new Response("gone", { status });
+      }
+      if (method === "POST") {
+        counts.post += 1;
+        return Response.json({ object_id: "obj-reminted", read_token: "rt", owner_token: "ot" }, { status: 201 });
+      }
+      return Response.json({ ok: true, warehouse_revision: "rev" });
+    };
+    try {
+      const { syncCapDraft } = await import("./lib/cap-draft");
+      const moves = [{ kind: "option_decision" as const, player: "Future Option", season: "2028-29", exercise: false }];
+      assert.equal(await syncCapDraft("BOS", "2028-29", moves), true);
+      assert.deepEqual(counts, { patch: 1, post: 1 }, "a dead object is replaced once, not retried in a loop");
+      assert.equal(window.localStorage.getItem("dime_cap_draft:BOS:2028-29"), "obj-reminted", "the clean object becomes the draft mapping");
+    } finally {
+      globalThis.fetch = previousFetch;
+    }
+  });
+}

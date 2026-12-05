@@ -8,17 +8,19 @@ import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigg
 import { getBoard, listBoards, newBoard, pinArtifact, saveBoard, type Board } from "@/lib/boards";
 import type { DimeArtifact } from "@/lib/dime-stream";
 
-export default function PinButton({ artifact }: { artifact: DimeArtifact }) {
+export default function PinButton({ artifact, shareContext }: { artifact: DimeArtifact; shareContext?: { run_id: string; thread: string; index: number } }) {
   const [open, setOpen] = useState(false);
   const [boards, setBoards] = useState<Board[]>([]);
   const [title, setTitle] = useState("");
   const [pinned, setPinned] = useState("");
+  const [pinnedId, setPinnedId] = useState("");
   const [failed, setFailed] = useState(false);
 
   function pinTo(board: Board) {
     try {
-      saveBoard(pinArtifact(board, artifact));
+      saveBoard(pinArtifact(board, artifact, shareContext ? { run_id: shareContext.run_id, thread: shareContext.thread, artifact_index: shareContext.index } : undefined));
       setPinned(board.title);
+      setPinnedId(board.id);
       setFailed(false);
       setBoards(listBoards());
     } catch {
@@ -41,7 +43,7 @@ export default function PinButton({ artifact }: { artifact: DimeArtifact }) {
     <PopoverContent align="end" aria-label="Pin artifact to a board" className="w-72 bg-surface text-ink">
       <PopoverTitle>Pin to board</PopoverTitle>
       <PopoverDescription>The artifact is stored with its provenance on a local board.</PopoverDescription>
-      {pinned ? <p role="status" className="mt-3 flex items-center gap-2 text-meta text-ink-2"><Check size={13} aria-hidden="true" />Pinned to {pinned}.</p> : null}
+      {pinned ? <p role="status" className="mt-3 flex items-center gap-2 text-meta text-ink-2"><Check size={13} aria-hidden="true" />Pinned to <a className="font-bold text-ink underline decoration-ink-3 underline-offset-2 hover:text-accent-ink" href={`/?tab=boards&board=${encodeURIComponent(pinnedId)}`}>{pinned}</a>.</p> : null}
       {failed ? <p role="alert" className="mt-3 text-meta text-red">This board is full or could not be saved.</p> : null}
       <div className="mt-3 max-h-48 space-y-1 overflow-auto">
         {boards.length ? boards.map(board => <button key={board.id} type="button" onClick={() => pinTo(board)} className="w-full rounded-md px-2 py-2 text-left text-meta hover:bg-inset">
