@@ -76,9 +76,9 @@ const TEAMS = [
 const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
 
 const fieldClass =
-  "h-8 rounded-full border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3";
+  "h-8 rounded-full border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3 max-md:min-h-11 max-md:text-base";
 const stickyPlayerCell =
-  "sticky left-0 z-10 border-line bg-page px-3 text-left transition-colors group-hover:bg-inset";
+  "sticky left-0 z-10 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
 
 function MoneyWithOption({
   salary,
@@ -290,7 +290,7 @@ function PayrollMathPopover({
     <Popover>
       <PopoverTrigger
         aria-label={`Payroll math for ${season}`}
-        className="w-full cursor-pointer rounded-full text-right font-bold tabular-nums text-current underline decoration-line decoration-dotted underline-offset-4 transition-colors hover:text-ink"
+        className="w-full cursor-pointer touch-manipulation rounded-full text-right font-bold tabular-nums text-current underline decoration-line decoration-dotted underline-offset-4 transition-colors hover:text-ink active:text-ink [-webkit-tap-highlight-color:transparent]"
       >
         {children}
       </PopoverTrigger>
@@ -1019,7 +1019,16 @@ export default function CapSheetView({
                 Count team-option salary
               </label>
             </div>
-            <div className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" tabIndex={0}>
+            <div
+              id="cap-grid-scroll-hint"
+              className="mt-3 flex min-h-8 items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-1.5 text-meta text-ink-2 sm:hidden"
+            >
+              <span>Swipe sideways for all seasons</span>
+              <span aria-hidden="true" className="text-ui text-ink">
+                →
+              </span>
+            </div>
+            <div className="mt-2 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[664px] table-fixed border-collapse text-meta sm:min-w-[766px]">
                 <colgroup>
                   <col className="w-[136px] sm:w-[190px]" />
@@ -1031,7 +1040,7 @@ export default function CapSheetView({
                   <tr>
                     <th
                       scope="col"
-                      className="sticky left-0 z-10 border-b border-line-strong bg-page px-3 pb-2 pt-3 text-left align-bottom text-meta font-bold text-ink-3"
+                      className="sticky left-0 z-10 border-b border-r border-line-strong bg-page px-3 pb-2 pt-3 text-left align-bottom text-meta font-bold text-ink-3"
                     >
                       Player
                     </th>
@@ -1124,7 +1133,7 @@ export default function CapSheetView({
                             {clickable ? (
                               <button
                                 type="button"
-                                className="block min-h-11 w-full cursor-pointer px-2 py-2 text-right tabular-nums transition-colors hover:bg-field"
+                                className="block min-h-11 w-full cursor-pointer touch-manipulation px-2 py-2 text-right tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
                                 title={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
                                 aria-label={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
                                 aria-pressed={decided}
@@ -1157,7 +1166,7 @@ export default function CapSheetView({
                   {(["committed", "payroll"] as const).map((row) => (
                     <tr key={row}>
                       <td
-                        className={`sticky left-0 z-10 bg-page px-3 py-2 text-meta ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
+                        className={`sticky left-0 z-10 border-r bg-page px-3 py-2 text-meta ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
                       >
                         {row === "payroll"
                           ? "Payroll estimate"
@@ -1219,7 +1228,7 @@ export default function CapSheetView({
                   ))}
                   {(["cap", "tax", "apron1", "apron2"] as const).map((line) => (
                     <tr key={line}>
-                      <td className="sticky left-0 z-10 border-t border-line bg-page px-3 py-1.5 text-meta text-ink-3">
+                      <td className="sticky left-0 z-10 border-t border-r border-line bg-page px-3 py-1.5 text-meta text-ink-3">
                         {line === "cap"
                           ? "Salary cap"
                           : line === "tax"
