@@ -28,17 +28,17 @@ function metric(label: string, value: string, tone = "text-ink") {
 
 function roomTone(value?: number) {
   if (value == null) return "text-ink";
-  return value < 0 ? "text-red" : "text-green";
+  return value < 0 ? "text-ink font-medium" : "text-ink";
 }
 
 function statusTone(team: LeagueCapTeam) {
   if (team.over_apron2 || team.over_apron1) return "text-red";
-  if (team.over_tax) return "text-amber";
+  if (team.over_tax) return "text-orange";
   return "text-ink";
 }
 
 function exceptionTone(status?: string) {
-  return status === "potentially_available" ? "text-green" : "text-ink-3";
+  return status === "potentially_available" ? "text-ink-2" : "text-ink-3";
 }
 
 function setUrlTeam(team: string | null) {

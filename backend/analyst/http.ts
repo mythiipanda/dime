@@ -13,6 +13,7 @@ import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object
 import { namespacedOwner } from "./product-store.js";
 import { providerPolicy, probeCustomEndpoints } from "./providers.js";
 import { objectValue, sourceResult } from "./python-tools.js";
+import { RUN_ID_PATTERN } from "./run-journal.js";
 import type { DirectData } from "./direct-data.js";
 import { simulateScenario } from "./scenario-simulator.js";
 export class HttpError extends Error {
@@ -252,6 +253,15 @@ export function createProductServer(options: {
             throw new HttpError(404, "not found");
         }
     });
+    route("GET", /^\/api\/v2\/runs\/([^/]+)\/trace$/, async ({ res, url, params }) => {
+        requireProjects();
+        if (!RUN_ID_PATTERN.test(params[0]))
+            throw new HttpError(422, [validationDetail("run_id_format", ["params", "run_id"], "Invalid run id", params[0])]);
+        const trace = await analyst.journal.trace(params[0], { sinceSeq: integer(url, "since_seq", 0, 0), limit: integer(url, "limit", 1000, 1, 5000) });
+        if (!trace)
+            throw new HttpError(404, "not found");
+        json(res, trace);
+    });
     route("POST", /^\/api\/projects$/, async ({ req, res }) => { requireProjects(); const input = parseBody(Type.Object({ goal: text() }, { additionalProperties: false }), await body(req)); json(res, projects.create(input.goal), 201); });
     route("GET", /^\/api\/projects$/, async ({ res }) => { requireProjects(); json(res, { projects: projects.list() }); });
     route("GET", /^\/api\/projects\/([^/]+)$/, async ({ res, params }) => {
@@ -448,6 +458,19 @@ export function createProductServer(options: {
     });
     route("GET", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         json(res, ownedObject(authorizedObject(req, params[0])));
+    });
+    route("POST", /^\/api\/objects\/([^/]+)\/regrant$/, async ({ req, res, params }) => {
+        objectWriteRate(req);
+        const owner = namespacedOwner(objectOwner(req));
+        const id = params[0];
+        if (!objectIdShape.test(id))
+            throw new HttpError(422, [validationDetail("object_id_format", ["params", "object_id"], "Invalid object id", id)]);
+        const value = objects.get(id);
+        if (!value)
+            throw new HttpError(404, "object not found");
+        if (value.owner !== owner)
+            throw new HttpError(403, "object owner mismatch");
+        json(res, { object_id: id, owner_token: objects.rotateOwner(value) });
     });
     route("PATCH", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         objectWriteRate(req);
@@ -895,7 +918,13 @@ export function createProductServer(options: {
         requireProjects();
         const run = newRunId(), controller = new AbortController();
         const abort = () => controller.abort();
-        res.on("close", abort);
+        let detached = false;
+        res.on("close", () => {
+            if (input.thread && input.client)
+                detached = true;
+            else
+                abort();
+        });
         const timeoutMs = runTimeoutMs(env);
         const timer = setTimeout(abort, timeoutMs);
         let heartbeat: ReturnType<typeof setTimeout> | undefined;
@@ -906,8 +935,10 @@ export function createProductServer(options: {
         try {
             try {
                 for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
-                    res.write(encodeEvent(event));
-                    resetHeartbeat();
+                    if (!detached) {
+                        res.write(encodeEvent(event));
+                        resetHeartbeat();
+                    }
                 }
             }
             catch (streamError) {
@@ -928,7 +959,6 @@ export function createProductServer(options: {
         finally {
             clearTimeout(timer);
             clearTimeout(heartbeat);
-            res.off("close", abort);
             res.end();
         }
     };

@@ -65,8 +65,8 @@ it("fills a workflow, previews its request and runs only when complete", async (
   try {
     await act(async () => root.render(<WorkflowsPanel onRun={(text) => requests.push(text)} />));
     const cards = [...host.querySelectorAll(".workflow-card")];
-    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player evaluation")!.textContent!, /5 sections.*1 required field\s*·/);
-    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player comparison")!.textContent!, /6 sections.*2 required fields\s*·/);
+    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player evaluation")!.textContent!, /5 sections · 1 required field/);
+    assert.match(cards.find(card => card.querySelector("h3")?.textContent === "Player comparison")!.textContent!, /6 sections · 2 required fields/);
     assert.match(host.textContent!, /6 workflows/);
     const card = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Opponent scouting report"))!;
     await act(async () => card.click());
@@ -265,7 +265,7 @@ for (const mode of ["available", "empty", "error", "retry", "leave-return"]) it(
     } else {
       assert.equal(requests.length, 0);
       assert.equal(host.querySelector("textarea")!.value, expected);
-      assert.match(host.textContent!, mode === "empty" ? /GEMINI_API_KEY/ : /Retry model loading/);
+      assert.match(host.textContent!, mode === "empty" ? /not connected to a model provider/ : /Retry model loading/);
       assert.equal(host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled, true);
       assert.equal(loadWorkflowDraft(url.searchParams.get("thread")!)!.text, expected);
       await act(async () => root.unmount());

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ArtifactBody, artifactToCopyText } from "./components/site/harness/ArtifactsView";
+import { ArtifactBody, artifactToCopyText, artifactDedupeKey, dedupeArtifacts, firstArtifactLocations } from "./components/site/harness/ArtifactsView";
+import { rollingAverageValues } from "./components/dime/ArtifactChart";
 import { AssistantTurn, LiveTurn } from "./components/shell/ChatView";
 import { DimeStream, type DimeArtifact, type StreamSnapshot } from "./lib/dime-stream";
 import { assistantMessageFromSnapshot } from "./components/site/harness/types";
@@ -205,7 +206,7 @@ test("streamed shot chart artifacts support court feet coordinates", () => {
   assert.ok(html.includes('cx="250"'), html);
 });
 
-test("streamed shot chart artifacts color zones by league delta and show makes", () => {
+test("streamed shot chart artifacts encode league delta without red-green data coloring and show makes", () => {
   const html = render({
     kind: "shot_chart",
     title: "Zone efficiency",
@@ -215,12 +216,14 @@ test("streamed shot chart artifacts color zones by league delta and show makes",
       { x: -14, y: 20, att: 45, pct: 40 },
     ],
   });
-  assert.ok(html.includes("var(--green)"), html);
-  assert.ok(html.includes("var(--orange)"), html);
+  assert.equal(html.includes("var(--green)"), false, html);
+  assert.equal(html.includes("var(--orange)"), false, html);
+  assert.ok(html.includes("color-mix(in oklch, var(--ink)"), html);
+  assert.ok(html.includes("printed sign is direction"), html);
   assert.ok(html.includes("77/120"), html);
   assert.ok(html.includes("+5.2 pp"), html);
   assert.ok(html.includes("-6.1 pp"), html);
-  assert.ok(html.includes("below / near / above league FG%"), html);
+  assert.ok(html.includes("FG% vs league average"), html);
 });
 
 test("chart and shot artifacts with no data render nothing", () => {
@@ -234,6 +237,10 @@ test("chart and shot artifacts with no data render nothing", () => {
   );
   assert.equal(
     render({ kind: "scatter", title: "empty", xLabel: "TS%", yLabel: "USG%", points: [] }),
+    "",
+  );
+  assert.equal(
+    render({ kind: "timeline", title: "empty", events: [] }),
     "",
   );
 });
@@ -261,6 +268,32 @@ test("streamed scatter artifacts expose the chart frame and full point data", ()
   assert.ok(html.includes("True Shooting %"), html);
   assert.ok(html.includes("Usage %"), html);
   assert.ok(html.includes("Minimum 500 minutes"), html);
+});
+
+
+test("timeline artifacts expose exact event enumeration, metric annotations and CSV copy", () => {
+  const artifact: DimeArtifact = {
+    kind: "timeline",
+    title: "Every 40+ point, 5+ block game since 2020",
+    xLabel: "Game date",
+    yLabel: "Points",
+    footnote: "Regular season; complete enumeration of 2 games.",
+    events: [
+      { date: "2022-11-13", label: "Joel Embiid", value: 59, valueLabel: "59 pts · 7 blk", detail: "PHI vs UTA", highlight: true },
+      { date: "2024-01-26", label: "Victor Wembanyama", value: 41, valueLabel: "41 pts · 6 blk", detail: "SAS vs POR" },
+    ],
+  };
+  const html = render(artifact);
+  assert.ok(html.includes("Game date"), html);
+  assert.ok(html.includes("Joel Embiid"), html);
+  assert.ok(html.includes("59 pts · 7 blk"), html);
+  assert.ok(html.includes("Victor Wembanyama"), html);
+  assert.ok(html.includes("View event data"), html);
+  assert.ok(html.includes("complete enumeration"), html);
+  const csv = artifactToCopyText(artifact);
+  assert.ok(csv.startsWith("Date,Player,Metric,Detail"), csv);
+  assert.ok(csv.includes("2022-11-13,Joel Embiid,59 pts · 7 blk,PHI vs UTA"), csv);
+  assert.ok(csv.includes("2024-01-26,Victor Wembanyama"), csv);
 });
 
 test("table and compare artifacts still render their rows", () => {
@@ -932,4 +965,31 @@ test("StreamArtifacts renders the share affordance only with a share context", a
   assert.ok(!without.includes("Share artifact"), "no share affordance without run context");
   const withContext = renderToStaticMarkup(<StreamArtifacts artifacts={[artifact]} shareContext={{ run_id: "run-abc", thread: "thread-1" }} />);
   assert.ok(withContext.includes("Share artifact"), "share affordance renders with run context");
+});
+
+test("rolling averages use complete trailing windows and preserve honest gaps", () => {
+  assert.deepEqual(rollingAverageValues([1, 2, 3, 4, 5], 3), [null, null, 2, 3, 4]);
+  assert.deepEqual(rollingAverageValues([1, null, 3, 4, 5], 3), [null, null, null, null, 4]);
+});
+
+test("artifact collections dedupe byte-identical artifact payloads", () => {
+  const first: DimeArtifact = { kind: "memo", title: "Fixture memo", text: "", sections: [{ heading: "One", body: "Same" }] };
+  const duplicate = JSON.parse(JSON.stringify(first)) as DimeArtifact;
+  const distinct: DimeArtifact = { kind: "memo", title: "Fixture memo", text: "", sections: [{ heading: "One", body: "Different" }] };
+  const deduped = dedupeArtifacts([first, duplicate, distinct]);
+  assert.equal(deduped.length, 2);
+  assert.equal(deduped[0], first);
+  assert.equal(deduped[1], distinct);
+});
+
+test("first artifact locations keep a rail artifact in its earliest message", () => {
+  const first: DimeArtifact = { kind: "memo", title: "Fixture memo", text: "", sections: [{ heading: "One", body: "Same" }] };
+  const duplicate = JSON.parse(JSON.stringify(first)) as DimeArtifact;
+  const distinct: DimeArtifact = { kind: "memo", title: "Fixture memo", text: "", sections: [{ heading: "One", body: "Different" }] };
+  const locations = firstArtifactLocations([
+    { location: 0, artifacts: [first] },
+    { location: 1, artifacts: [duplicate, distinct] },
+  ]);
+  assert.equal(locations.get(artifactDedupeKey(first)), 0);
+  assert.equal(locations.get(artifactDedupeKey(distinct)), 1);
 });

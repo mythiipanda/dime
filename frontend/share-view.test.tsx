@@ -409,13 +409,13 @@ test("shared shot chart preserves zone accuracy metadata without a fork affordan
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /Shared zone profile/);
-    assert.match(text, /rim-C/);
+    assert.match(text, /Rim/);
     assert.match(text, /260\/365/);
     assert.match(text, /71\.2%/);
     assert.match(text, /67\.1%/);
     assert.match(text, /\+4\.1 pp/);
     assert.doesNotMatch(text, /Fork this artifact/);
-    assert.ok(mounted.host.querySelector('[role="img"][aria-label*="rim-C"]'), text);
+    assert.ok(mounted.host.querySelector('[role="img"][aria-label*="Rim"]'), text);
   }
   finally {
     await mounted.cleanup();

@@ -9,8 +9,13 @@ import type {
   MemoAnchor,
   MemoArtifactPayload,
   ReportLinkArtifactPayload,
+  NotebookLinkArtifactPayload,
   TradeVerdictArtifactPayload,
   CapSummaryArtifactPayload,
+  TradeVerdictCapLinesPayload,
+  TradeVerdictDecisiveMarginPayload,
+  TradeVerdictHardCapLinePayload,
+  TradeVerdictPlayerSalaryPayload,
   TradeVerdictTeamPayload,
   MemoSectionPayload,
   PlayerCardArtifactPayload,
@@ -18,6 +23,7 @@ import type {
   TeamCardArtifactPayload,
   ScatterArtifactPayload,
   ShotChartArtifactPayload,
+  TimelineArtifactPayload,
   TableArtifactPayload,
 } from "./types";
 
@@ -54,6 +60,7 @@ function parseChartSeries(raw: unknown): ChartSeriesPayload[] {
     const record = line as Record<string, unknown>;
     const name = typeof record.name === "string" ? record.name : "";
     const tone = parseChartTone(record.tone);
+    const rollingAverageWindow = finiteNumber(record.rollingAverageWindow);
     const values = (Array.isArray(record.values) ? record.values : [])
       .map(value => finiteNumber(value) ?? null);
     const valueLabels = Array.isArray(record.valueLabels)
@@ -70,6 +77,7 @@ function parseChartSeries(raw: unknown): ChartSeriesPayload[] {
         values,
         ...(valueLabels && valueLabels.length === values.length ? { valueLabels } : {}),
         ...(tone ? { tone } : {}),
+        ...(rollingAverageWindow !== undefined && Number.isInteger(rollingAverageWindow) && rollingAverageWindow >= 2 ? { rollingAverageWindow } : {}),
       });
     }
   }
@@ -330,6 +338,47 @@ function resolveScatter(
   };
 }
 
+function parseTimelineEvent(line: unknown) {
+  if (typeof line !== "object" || line === null) return null;
+  const event = line as Record<string, unknown>;
+  const date = typeof event.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(event.date) ? event.date : "";
+  const label = typeof event.label === "string" ? event.label : "";
+  if (!date || !label) return null;
+  const value = finiteNumber(event.value);
+  return {
+    date,
+    label,
+    ...(value !== undefined ? { value } : {}),
+    ...(typeof event.valueLabel === "string" && event.valueLabel ? { valueLabel: event.valueLabel } : {}),
+    ...(typeof event.detail === "string" && event.detail ? { detail: event.detail } : {}),
+    ...(event.highlight === true ? { highlight: true } : {}),
+  };
+}
+
+function resolveTimeline(
+  entry: Record<string, unknown>,
+  title: string,
+  provenance: DimeProvenance | undefined,
+): TimelineArtifactPayload | null {
+  const events = (Array.isArray(entry.events) ? entry.events : [])
+    .map(parseTimelineEvent)
+    .filter((event): event is NonNullable<ReturnType<typeof parseTimelineEvent>> => event !== null)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (events.length === 0) return null;
+  const textField = (key: string) =>
+    typeof entry[key] === "string" && entry[key] ? (entry[key] as string) : undefined;
+  return {
+    kind: "timeline",
+    title,
+    events,
+    ...(textField("xLabel") ? { xLabel: textField("xLabel") } : {}),
+    ...(textField("yLabel") ? { yLabel: textField("yLabel") } : {}),
+    ...(textField("footnote") ? { footnote: textField("footnote") } : {}),
+    source: provenanceSource(provenance),
+    provenance,
+  };
+}
+
 type ArtifactResolver = (
   entry: Record<string, unknown>,
   title: string,
@@ -470,6 +519,89 @@ function resolveMemo(
 }
 
 
+function parseExactStringList(raw: unknown): string[] | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.some(item => typeof item !== "string" || item === "")) return null;
+  return raw as string[];
+}
+
+function parsePlayerSalaryRows(raw: unknown): TradeVerdictPlayerSalaryPayload[] | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) return null;
+  const rows: TradeVerdictPlayerSalaryPayload[] = [];
+  for (const rawRow of raw) {
+    if (!rawRow || typeof rawRow !== "object") return null;
+    const entry = rawRow as Record<string, unknown>;
+    const salary = finiteNumber(entry.salary);
+    if (typeof entry.player !== "string" || !entry.player || salary === undefined) return null;
+    const row: TradeVerdictPlayerSalaryPayload = { player: entry.player, salary };
+    for (const key of ["baseSalary", "tradeKickerAmount"] as const) {
+      if (entry[key] === undefined) continue;
+      const value = finiteNumber(entry[key]);
+      if (value === undefined) return null;
+      row[key] = value;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+function parseHardCapLines(raw: unknown): TradeVerdictHardCapLinePayload[] | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) return null;
+  const lines: TradeVerdictHardCapLinePayload[] = [];
+  for (const rawLine of raw) {
+    if (!rawLine || typeof rawLine !== "object") return null;
+    const entry = rawLine as Record<string, unknown>;
+    const amount = finiteNumber(entry.amount);
+    const room = finiteNumber(entry.room);
+    if (typeof entry.apron !== "string" || !entry.apron || amount === undefined || room === undefined || typeof entry.violated !== "boolean") return null;
+    const causes = parseExactStringList(entry.causes);
+    if (causes === null) return null;
+    lines.push({ apron: entry.apron, amount, room, violated: entry.violated, ...(causes?.length ? { causes } : {}) });
+  }
+  return lines;
+}
+
+function parseVerdictCapLines(raw: unknown): TradeVerdictCapLinesPayload | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as Record<string, unknown>;
+  const cap = finiteNumber(entry.cap);
+  const tax = finiteNumber(entry.tax);
+  const apron1 = finiteNumber(entry.apron1);
+  const apron2 = finiteNumber(entry.apron2);
+  if (cap === undefined || tax === undefined || apron1 === undefined || apron2 === undefined) return null;
+  if (entry.source !== undefined && typeof entry.source !== "string") return null;
+  if (entry.season !== undefined && typeof entry.season !== "string") return null;
+  if (entry.projected !== undefined && typeof entry.projected !== "boolean") return null;
+  return {
+    cap, tax, apron1, apron2,
+    ...(typeof entry.source === "string" && entry.source ? { source: entry.source } : {}),
+    ...(typeof entry.season === "string" && entry.season ? { season: entry.season } : {}),
+    ...(typeof entry.projected === "boolean" ? { projected: entry.projected } : {}),
+  };
+}
+
+function parseDecisiveMargin(raw: unknown): TradeVerdictDecisiveMarginPayload | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as Record<string, unknown>;
+  const margin = finiteNumber(entry.margin);
+  if (typeof entry.team !== "string" || !entry.team || typeof entry.rule !== "string" || !entry.rule || margin === undefined) return null;
+  const out: TradeVerdictDecisiveMarginPayload = { team: entry.team, rule: entry.rule, margin };
+  for (const key of ["incoming", "allowedIncoming", "payrollAfter", "line"] as const) {
+    if (entry[key] === undefined) continue;
+    const value = finiteNumber(entry[key]);
+    if (value === undefined) return null;
+    out[key] = value;
+  }
+  const causes = parseExactStringList(entry.causes);
+  if (causes === null) return null;
+  if (causes?.length) out.causes = causes;
+  return out;
+}
+
 function parseVerdictTeam(raw: unknown): TradeVerdictTeamPayload | null {
   if (!raw || typeof raw !== "object") return null;
   const entry = raw as Record<string, unknown>;
@@ -479,13 +611,21 @@ function parseVerdictTeam(raw: unknown): TradeVerdictTeamPayload | null {
   const playersIn = entry.playersIn.filter((p): p is string => typeof p === "string");
   if (playersOut.length !== entry.playersOut.length || playersIn.length !== entry.playersIn.length) return null;
   const team: TradeVerdictTeamPayload = { team: entry.team, playersOut, playersIn };
-  const numericKeys = ["outgoing", "incoming", "payrollBefore", "payrollAfter", "allowedIncoming"] as const;
+  const numericKeys = ["outgoing", "outgoingMatching", "incoming", "payrollBefore", "payrollAfter", "allowedIncoming", "matchingMargin", "capRoomAfter", "taxRoomAfter", "apron1Room", "apron2Room"] as const;
   for (const key of numericKeys) {
     if (entry[key] === undefined) continue;
     const value = finiteNumber(entry[key]);
     if (value === undefined) return null;
     team[key] = value;
   }
+  for (const key of ["playersOutDetail", "playersInDetail"] as const) {
+    const rows = parsePlayerSalaryRows(entry[key]);
+    if (rows === null) return null;
+    if (rows?.length) team[key] = rows;
+  }
+  const hardCapLines = parseHardCapLines(entry.hardCapLines);
+  if (hardCapLines === null) return null;
+  if (hardCapLines?.length) team.hardCapLines = hardCapLines;
   if (typeof entry.matchRule === "string" && entry.matchRule) team.matchRule = entry.matchRule;
   if (typeof entry.hardCap === "string" && entry.hardCap) team.hardCap = entry.hardCap;
   for (const flag of ["overApron1", "overApron2", "matchingFailed", "aggregates"] as const) {
@@ -569,9 +709,15 @@ function resolveTradeVerdict(entry: Record<string, unknown>, title: string, prov
       checks.push({ rule: check.rule, ...(typeof check.note === "string" && check.note ? { note: check.note } : {}) });
     }
   }
+  const capLines = parseVerdictCapLines(entry.capLines);
+  if (capLines === null) return null;
+  const decisiveMargin = parseDecisiveMargin(entry.decisiveMargin);
+  if (decisiveMargin === null) return null;
   return {
     kind: "trade_verdict", title, legal: entry.legal, teams,
     ...(issues.length ? { issues } : {}),
+    ...(capLines ? { capLines } : {}),
+    ...(decisiveMargin ? { decisiveMargin } : {}),
     ...(checks.length ? { checks } : {}),
     ...(typeof entry.evaluationTool === "string" && entry.evaluationTool ? { evaluationTool: entry.evaluationTool } : {}),
     sourceRef: entry.sourceRef,
@@ -650,13 +796,24 @@ function resolveReportLink(
   return { kind: "report_link", title, object_id: objectId };
 }
 
+function resolveNotebookLink(
+  entry: Record<string, unknown>,
+  title: string,
+): NotebookLinkArtifactPayload | null {
+  const objectId = typeof entry.object_id === "string" && entry.object_id ? entry.object_id : "";
+  if (!objectId) return null;
+  return { kind: "notebook_link", title, object_id: objectId };
+}
+
 const ARTIFACT_RESOLVERS: Record<string, ArtifactResolver> = {
   report_link: resolveReportLink,
+  notebook_link: resolveNotebookLink,
   chart: resolveChart,
   shot_chart: resolveShotChart,
   table: resolveTable,
   compare: resolveCompare,
   scatter: resolveScatter,
+  timeline: resolveTimeline,
   player_card: resolvePlayerCard,
   team_card: resolveTeamCard,
   memo: resolveMemo,

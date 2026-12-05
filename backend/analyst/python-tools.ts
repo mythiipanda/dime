@@ -156,6 +156,34 @@ const SCOPE_STATUSES = new Set(["ok", "partial", "unavailable"]);
 const SCOPE_TEXT_KEYS = ["where", "having", "limit_sql", "reason", "note"] as const;
 const SCOPE_NUMBER_KEYS = ["limit", "where_chars", "having_chars", "limit_sql_chars"] as const;
 const SCOPE_BOOLEAN_KEYS = ["where_truncated", "having_truncated", "limit_sql_truncated"] as const;
+const UNIFORM_SEASON_ENCODINGS = new Set(["canonical_label", "end_year_numeric", "nba_season_id_start_year"]);
+function validSeasonLabel(value: unknown): value is string {
+    if (typeof value !== "string")
+        return false;
+    const match = /^(\d{4})-(\d{2})$/.exec(value);
+    return match !== null && Number(match[2]) === (Number(match[1]) + 1) % 100;
+}
+function uniformSeasonEvidence(value: unknown): Record<string, JsonValue> | undefined {
+    const uniform = objectValue(value);
+    if (!uniform || uniform.basis !== "enforced_sql_filter" || !validSeasonLabel(uniform.season_label))
+        return undefined;
+    const out: Record<string, JsonValue> = {
+        season_label: uniform.season_label,
+        basis: "enforced_sql_filter"
+    };
+    for (const key of ["table", "column", "encoding", "operator"] as const) {
+        const item = uniform[key];
+        if (typeof item !== "string" || !item)
+            return undefined;
+        out[key] = clipText(item, 120);
+    }
+    if (!UNIFORM_SEASON_ENCODINGS.has(String(out.encoding)) || (out.operator !== "eq" && out.operator !== "in_single"))
+        return undefined;
+    const count = finiteNumber(uniform.constraint_count);
+    if (count !== undefined)
+        out.constraint_count = count;
+    return out;
+}
 function scopeEvidence(meta: Record<string, unknown> | undefined, state: { truncated: boolean }): Record<string, JsonValue> | undefined {
     const scope = objectValue(meta?.scope);
     if (!scope)
@@ -193,6 +221,9 @@ function scopeEvidence(meta: Record<string, unknown> | undefined, state: { trunc
         if (Array.isArray(raw) && raw.length > values.length)
             state.truncated = true;
     }
+    const uniform = uniformSeasonEvidence(scope.uniform_season);
+    if (uniform)
+        out.uniform_season = uniform;
     return out;
 }
 function queryEvidence(record: SourceRecord, data: Record<string, unknown> | undefined, meta: Record<string, unknown> | undefined, state: { truncated: boolean }): Record<string, JsonValue> | undefined {

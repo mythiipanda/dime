@@ -5,6 +5,7 @@ import type { ScenarioMove } from "@/lib/capsheet-fixture";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
+import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 import { initialTeamParam, NBA_TEAM_ABBRS } from "@/lib/open-in-view";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -300,7 +301,9 @@ export default function TradesView({
   } | null>(null);
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
+  const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
   const checkSeq = useRef(0);
+  const syncSeq = useRef(0);
 
   const multi = teams.length > 2;
 
@@ -396,7 +399,10 @@ export default function TradesView({
       (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
     ).length;
     if (populated === 0 || teams.length < 2) return;
+    setDraftSyncState("session-only");
     const handle = setTimeout(() => {
+      const seq = ++syncSeq.current;
+      setDraftSyncState("syncing");
       const legs = teams.map((team, index) => ({
         from: team,
         to: teams[(index + 1) % teams.length],
@@ -407,7 +413,9 @@ export default function TradesView({
         legs,
         TRADE_SEASON,
         inventory.length ? inventory : undefined,
-      );
+      ).then((ok) => {
+        if (syncSeq.current === seq) setDraftSyncState(ok ? "synced" : "save-failed");
+      });
     }, 700);
     return () => clearTimeout(handle);
   }, [teams, pkgs, inventory]);
@@ -1142,7 +1150,7 @@ export default function TradesView({
             <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
             {payroll.tpeCreation && (
               <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta tracking-wider text-accent">
+                <span className=" text-meta tracking-wider text-ink-3">
                   trade exception
                 </span>{" "}
                 {payroll.tpeCreation.copy}{" "}
@@ -1206,7 +1214,7 @@ export default function TradesView({
             )}
             {leg.tpe_creation && (
               <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta tracking-wider text-accent">
+                <span className=" text-meta tracking-wider text-ink-3">
                   trade exception
                 </span>{" "}
                 {leg.tpe_creation.copy}{" "}
@@ -1437,6 +1445,7 @@ export default function TradesView({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {pkgs.some((pkg) => pkg.players.length > 0 || pkg.picks.length > 0) && <SyncStatus state={draftSyncState} className="px-1" />}
           {teams.length < 4 && (
             <button
               className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"

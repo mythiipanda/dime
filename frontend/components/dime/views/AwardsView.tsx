@@ -71,7 +71,7 @@ function Board({ board }: { board: AwardBoard }) {
         {board.candidates.map((c, index) => (
           <div key={c.player} className={`border-b border-line px-1 py-3 last:border-b-0 ${c.rank === 1 ? "bg-field/40" : ""}`}>
             <div className="flex items-center gap-3">
-              <span className={`w-5 shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-accent-ink" : "text-ink-3"}`}>{c.rank}</span>
+              <span className={`w-5 shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-ink" : "text-ink-3"}`}>{c.rank}</span>
               <span className={`min-w-0 flex-1 leading-snug text-ui text-ink ${c.rank === 1 ? "font-bold" : ""}`} title={`${c.player} · ${c.team}`}>
                 {c.player}
                 <span className="ml-2 text-meta font-normal text-ink-3">{c.team}</span>

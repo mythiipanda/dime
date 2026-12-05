@@ -262,13 +262,6 @@ def _cache_entry(key, players: dict, event_count: int, game_count: int) -> tuple
     return entry
 
 
-def _season_players(fresh, label: str, rows: list) -> tuple[dict, int, int]:
-    key = (label, fresh) if fresh else None
-    if key is not None and key in _WPA_PLAYERS_CACHE:
-        return _WPA_PLAYERS_CACHE[key]
-    players = score_events(rows)
-    return _cache_entry(key, players, len(rows), len({str(r[0]) for r in rows}))
-
 
 def _players_from_aggregate(rows: list) -> dict[str, dict[str, Any]]:
     players: dict[str, dict[str, Any]] = {}

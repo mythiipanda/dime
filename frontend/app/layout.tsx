@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/ibm-plex-sans";
 import "./globals.css";
@@ -6,6 +6,16 @@ import "./dime.css";
 import "./system.css";
 import DimeToaster from "@/components/dime/DimeToaster";
 
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#2e2e2e" },
+  ],
+};
 
 export const metadata: Metadata = {
   title: "dime",

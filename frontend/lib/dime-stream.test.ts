@@ -126,6 +126,21 @@ test("final_answer sets the authoritative text", () => {
   assert.equal(snap.text, "verified final answer");
 });
 
+test("guard-tagged tool results carry the guard kind onto the chip state", () => {
+  const stream = streamed([
+    ["tool_call", { name: "sql_exec", event_id: "g:1" }],
+    ["tool_result", { name: "sql_exec", event_id: "g:1", status: "fail", error: "This exact call already ran — reusing its result.", guard: "repeat" }],
+  ]);
+  const tool = stream.snapshot().tools[0];
+  assert.equal(tool.status, "fail");
+  assert.equal(tool.guard, "repeat");
+  const plain = streamed([
+    ["tool_call", { name: "sql_exec", event_id: "g:2" }],
+    ["tool_result", { name: "sql_exec", event_id: "g:2", status: "fail", error: "warehouse timeout" }],
+  ]);
+  assert.equal(plain.snapshot().tools[0].guard, undefined);
+});
+
 test("tool_call then tool_result updates one running chip", () => {
   const stream = streamed([
     ["tool_call", { name: "sql_exec", event_id: "a:1" }],
@@ -1584,7 +1599,7 @@ test("streamDimeChat passes the authoritative snapshot to onError on an EOF with
   }
 });
 
-test("streamDimeChat keeps a true connection failure when no typed failure arrived", async () => {
+test("streamDimeChat marks a non-terminal stream end as an interrupted failure", async () => {
   const { streamDimeChat } = await import("./dime-stream");
   const encoder = new TextEncoder();
   const chunks = [
@@ -1624,7 +1639,7 @@ test("streamDimeChat keeps a true connection failure when no typed failure arriv
         );
       },
     );
-    assert.equal(result.snap.failed?.kind, "connection");
+    assert.equal(result.snap.failed?.kind, "interrupted");
     assert.equal(result.snap.text, "partial answer");
   } finally {
     delete (globalThis as Record<string, unknown>).fetch;

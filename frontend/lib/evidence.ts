@@ -180,6 +180,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
   get_rapm: "RAPM",
   get_rapm_prior: "RAPM priors",
   get_raptor_history: "RAPTOR history",
+  get_rarity_events: "Rarity events",
   get_ratings: "Team ratings",
   get_recap: "Recaps",
   get_regression_check: "Regression checks",
@@ -654,6 +655,7 @@ export interface PiSource {
   label: string;
   rows: Record<string, unknown>[];
   units: Record<string, string>;
+  args: Record<string, unknown>;
   data: unknown;
 }
 
@@ -675,8 +677,8 @@ export function parsePiSources(raw: unknown): PiSource[] {
           if (isRecord(semantics) && typeof semantics.unit === "string") units[column] = semantics.unit;
         }
       }
-      return [{ ref: record.ref, tool: record.tool, label: tables.join(", ") || record.tool, rows, units, data }];
-    } catch { return [{ ref: record.ref, tool: record.tool, label: record.tool, rows: [], units: {}, data: text.text }]; }
+      return [{ ref: record.ref, tool: record.tool, label: tables.join(", ") || record.tool, rows, units, args: isRecord(record.args) ? record.args : {}, data }];
+    } catch { return [{ ref: record.ref, tool: record.tool, label: record.tool, rows: [], units: {}, args: isRecord(record.args) ? record.args : {}, data: text.text }]; }
   });
 }
 

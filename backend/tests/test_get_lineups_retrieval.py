@@ -46,9 +46,9 @@ def _install_warehouse(monkeypatch, rows, limits):
 
 
 def test_get_lineups_retrieves_complete_cohort_before_minutes_ranking(monkeypatch):
-    rows = [_row(index, 120.0 - index) for index in range(25)]
-    rows.append(_row(25, 500.0, name="late best"))
-    rows.extend(_row(26 + offset, 90.0 - offset) for offset in range(4))
+    rows = [_row(index, 120.0 - index / 10) for index in range(320)]
+    rows.append(_row(320, 500.0, name="late best"))
+    rows.extend(_row(321 + offset, 90.0 - offset) for offset in range(4))
     limits = []
     hist_calls = []
     _install_warehouse(monkeypatch, rows, limits)
@@ -62,6 +62,32 @@ def test_get_lineups_retrieves_complete_cohort_before_minutes_ranking(monkeypatc
     assert len(result["rows"]) == len(rows)
     assert result["rows"][0]["GROUP_NAME"] == "late best"
     assert result["rows"][0]["MIN"] == 500.0
+
+
+def test_get_lineups_dedupes_mixed_measure_group_ids_before_ranking(monkeypatch):
+    rows = [_row(index, 120.0 - index / 10) for index in range(30)]
+    shared_gid = "1-2-3-4-5"
+    base = _row(100, 180.0, gid=shared_gid, name="shared base", ratings=False)
+    base["MEASURE"] = "base"
+    base["_fetched_at"] = "2026-01-01T00:00:00+00:00"
+    advanced = _row(101, 180.0, gid=shared_gid, name="shared advanced")
+    advanced["MEASURE"] = "advanced"
+    advanced["_fetched_at"] = "2026-01-02T00:00:00+00:00"
+    rows.extend([base, advanced])
+    limits = []
+    hist_calls = []
+    _install_warehouse(monkeypatch, rows, limits)
+    monkeypatch.setattr(team_pkg, "_hist_lineup_rows", lambda *args: hist_calls.append(args) or [])
+
+    result = get_lineups.invoke({"team_id": TEAM_ID, "season": SEASON})
+
+    assert result["ok"] is True
+    assert limits == [100_000]
+    assert hist_calls == []
+    matching = [row for row in result["rows"] if row["GROUP_ID"] == shared_gid]
+    assert len(matching) == 1
+    assert matching[0]["GROUP_NAME"] == "shared advanced"
+    assert result["rows"][0]["GROUP_ID"] == shared_gid
 
 
 def test_get_lineups_prefix_missing_ratings_does_not_trigger_historical_fallback(monkeypatch):

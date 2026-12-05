@@ -6,6 +6,7 @@ import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
+import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import ArtifactChart from "../ArtifactChart";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 
@@ -133,7 +134,7 @@ function ShapeChart({ target, comp, features, labels, compName, mode }: {
                 <div
                   data-z={cz.toFixed(1)}
                   data-side="comp"
-                  className="absolute top-[1px] h-[8px] rounded-[2px] bg-accent/70"
+                  className="absolute top-[1px] h-[8px] rounded-[2px] bg-ink"
                   style={{ width: width(cz), ...(cz >= 0 ? { left: "50%" } : { right: "50%" }), opacity: 0.75 }}
                   title={`comp z ${cz.toFixed(1)}`}
                 />
@@ -366,7 +367,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   const arc = career?.rows ?? [];
   const chartSeasons = arc.map((s) => s.season);
   const series = [
-    { name: "points per game", values: arc.map((s) => s.pts), tone: "accent" as const, unit: "ppg" },
+    { name: "points per game", values: arc.map((s) => s.pts), unit: "ppg" },
     { name: "raptor", values: arc.map((s) => s.raptor), tone: "muted" as const, unit: "raptor" },
   ];
 
@@ -459,7 +460,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 <thead>
                   <tr>
                     {["season", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h) => (
-                      <th key={h} className={`px-2 py-1 text-meta font-normal tracking-wide text-ink-3 ${h === "season" ? "text-left" : "text-right"}`}>{h}</th>
+                      <EvidenceTh numeric={h !== "season"} key={h} className="px-2 py-1 text-meta font-normal tracking-wide text-ink-3">{h}</EvidenceTh>
                     ))}
                   </tr>
                 </thead>
@@ -471,7 +472,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       onClick={() => setSelectedSeason(row.season)}
                       title="click for era comps of this season"
                     >
-                      <td className=" px-2 py-1 text-ink">
+                      <EvidenceTd className=" px-2 py-1 text-ink">
                         <button
                           type="button"
                           className=" text-ink underline-offset-2 hover:underline"
@@ -481,15 +482,15 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         >
                           {row.season}
                         </button>
-                      </td>
-                      <td className=" px-2 py-1 text-right tabular-nums text-ink-2">{row.gp ?? "-"}</td>
-                      <td className=" px-2 py-1 text-right tabular-nums text-ink-2">{fmt(row.min)}</td>
-                      <td className=" px-2 py-1 text-right tabular-nums text-ink">{fmt(row.pts)}</td>
-                      <td className=" px-2 py-1 text-right tabular-nums text-ink-2">{fmt(row.reb)}</td>
-                      <td className=" px-2 py-1 text-right tabular-nums text-ink-2">{fmt(row.ast)}</td>
-                      <td className=" px-2 py-1 text-right tabular-nums text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</td>
-                      <td className=" px-2 py-1 text-right tabular-nums text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</td>
-                      <td className=" px-2 py-1 text-right tabular-nums text-ink-2">{fmt(row.raptor)}</td>
+                      </EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink">{fmt(row.pts)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.reb)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.ast)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.raptor)}</EvidenceTd>
                     </tr>
                   ))}
                 </tbody>

@@ -131,7 +131,6 @@ test("suggested prompts prefill instead of going dead when no model can submit",
     await flush(80);
     const suggestion = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Nets create this summer"));
     assert.ok(suggestion, "suggested prompt renders");
-    assert.match(suggestion.textContent!, /Use question/);
     await act(async () => suggestion.click());
     await flush();
     const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement | null;
@@ -156,10 +155,10 @@ test("attached context stays inside the ordered composer stack in the empty stat
     });
     await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} onRunDone={() => {}} />));
     await flush();
-    const stack = session.host.querySelector(".chat-empty-main > .composer-stack");
+    const stack = session.host.querySelector(".chat-empty > .composer-stack");
     assert.ok(stack, "context and prompt bar share one direct flex item in the empty state");
     assert.deepEqual([...stack.children].map(child => child.className), ["composer-context", "prompt-bar"]);
-    assert.equal(session.host.querySelector(".chat-empty-main > .composer-context"), null, "context cannot leapfrog the ordered prompt stack");
+    assert.equal(session.host.querySelector(".chat-empty > .composer-context"), null, "context cannot leapfrog the ordered prompt stack");
   } finally {
     await act(async () => session.root.unmount());
     session.restore();

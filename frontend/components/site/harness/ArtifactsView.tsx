@@ -16,13 +16,18 @@ import ArtifactScatter from "@/components/dime/ArtifactScatter";
 import ArtifactShell from "@/components/dime/ArtifactShell";
 import ArtifactShotChart from "@/components/dime/ArtifactShotChart";
 import ArtifactTable from "@/components/dime/ArtifactTable";
+import ArtifactTimeline from "@/components/dime/ArtifactTimeline";
 import ArtifactMemo from "@/components/dime/ArtifactMemo";
 import ArtifactPlayerCard from "@/components/dime/ArtifactPlayerCard";
 import { ReportLinkCard } from "@/components/dime/ReportLinkCard";
+import { NotebookLinkCard } from "@/components/dime/NotebookLinkCard";
 import ArtifactTeamCard from "@/components/dime/ArtifactTeamCard";
 import OpenInViewButton from "@/components/dime/OpenInViewButton";
 import { WorkbenchOpenButton } from "@/components/dime/WorkbenchOpenButton";
 import PinButton from "@/components/dime/PinButton";
+import { KIND_ICONS } from "@/components/dime/ArtifactShell";
+import { openCapScenarioInWorkbench, openTradeInWorkbench } from "@/lib/workbench-navigation";
+import { ArrowUpRight, Check, ChevronRight, Copy, X } from "lucide-react";
 import {
   memoToMarkdown,
   originPhrase,
@@ -42,6 +47,7 @@ function toChartSeries(series: ChartSeriesPayload[]): ChartSeries[] {
       values: s.values,
       ...(s.valueLabels ? { valueLabels: s.valueLabels } : {}),
       ...(s.tone ? { tone: s.tone } : {}),
+      ...(s.rollingAverageWindow ? { rollingAverageWindow: s.rollingAverageWindow } : {}),
     }));
 }
 
@@ -91,6 +97,18 @@ export function ArtifactBody({ artifact }: { artifact: DimeArtifact }) {
   if (artifact.kind === "shot_chart") {
     if (!artifact.zones.length) return null;
     return <ArtifactShotChart zones={artifact.zones} footnote={artifact.footnote} />;
+  }
+  if (artifact.kind === "timeline") {
+    if (!artifact.events.length) return null;
+    return (
+      <ArtifactTimeline
+        title={artifact.title}
+        events={artifact.events}
+        xLabel={artifact.xLabel}
+        yLabel={artifact.yLabel}
+        footnote={artifact.footnote}
+      />
+    );
   }
   if (artifact.kind === "scatter") {
     if (!artifact.points.length) return null;
@@ -209,24 +227,41 @@ function escapeCsvCell(val: unknown): string {
 export function artifactToCopyText(artifact: DimeArtifact): string {
   if (artifact.kind === "trade_verdict") {
     const lines = [`Verdict,${artifact.legal ? "Legal" : "Illegal"}`];
-    lines.push("Team,Players Out,Outgoing,Players In,Incoming,Payroll Before,Payroll After,Allowed Incoming,Match Rule,Hard Cap");
+    if (artifact.capLines) {
+      lines.push(["Cap Lines", artifact.capLines.cap, artifact.capLines.tax, artifact.capLines.apron1, artifact.capLines.apron2, artifact.capLines.season ?? "", artifact.capLines.source ?? ""].map(escapeCsvCell).join(","));
+    }
+    if (artifact.decisiveMargin) {
+      const margin = artifact.decisiveMargin;
+      lines.push(["Decisive Margin", margin.team, margin.rule, margin.payrollAfter ?? margin.incoming ?? "", margin.line ?? margin.allowedIncoming ?? "", margin.margin, (margin.causes ?? []).join("; ")].map(escapeCsvCell).join(","));
+    }
+    lines.push("Team,Players Out,Outgoing,Outgoing Matching,Players In,Incoming,Payroll Before,Payroll After,Allowed Incoming,Matching Margin,Match Rule,Hard Cap");
     for (const team of artifact.teams) {
       const pickCell = (picks: { year: number; round: number; swap?: boolean; protection?: string }[] | undefined) =>
         (picks ?? []).map(p => `${p.year} ${p.round === 1 ? "1st" : p.round === 2 ? "2nd" : `R${p.round}`}${p.swap ? " swap" : ""}${p.protection ? ` (${p.protection})` : ""}`).join("; ");
-      const outAssets = [team.playersOut.join("; "), pickCell(team.picksOut)].filter(Boolean).join("; ");
-      const inAssets = [team.playersIn.join("; "), pickCell(team.picksIn)].filter(Boolean).join("; ");
+      const playerCell = (players: string[], details: typeof team.playersOutDetail) =>
+        players.map((player, index) => {
+          const detail = details?.length === players.length ? details[index] : details?.find(row => row.player.trim().toLowerCase() === player.trim().toLowerCase());
+          return detail ? `${player} (${detail.salary})` : player;
+        }).join("; ");
+      const outAssets = [playerCell(team.playersOut, team.playersOutDetail), pickCell(team.picksOut)].filter(Boolean).join("; ");
+      const inAssets = [playerCell(team.playersIn, team.playersInDetail), pickCell(team.picksIn)].filter(Boolean).join("; ");
       lines.push([
         team.team,
         outAssets,
         team.outgoing,
+        team.outgoingMatching,
         inAssets,
         team.incoming,
         team.payrollBefore,
         team.payrollAfter,
         team.allowedIncoming,
+        team.matchingMargin,
         team.matchRule,
         team.hardCap,
       ].map(escapeCsvCell).join(","));
+      for (const line of team.hardCapLines ?? []) {
+        lines.push(["Hard Cap", team.team, line.apron, line.amount, line.room, line.violated ? "violated" : "within line", (line.causes ?? []).join("; ")].map(escapeCsvCell).join(","));
+      }
     }
     for (const issue of artifact.issues ?? []) lines.push(["Issue", issue].map(escapeCsvCell).join(","));
     for (const check of artifact.checks ?? []) lines.push(["Check", check.rule, check.note ?? ""].map(escapeCsvCell).join(","));
@@ -303,6 +338,16 @@ export function artifactToCopyText(artifact: DimeArtifact): string {
     );
     return [header, ...rows].join("\n");
   }
+  if (artifact.kind === "timeline") {
+    const header = "Date,Player,Metric,Detail";
+    const rows = artifact.events.map((event) => [
+      event.date,
+      event.label,
+      event.valueLabel ?? event.value ?? "",
+      event.detail ?? "",
+    ].map(escapeCsvCell).join(","));
+    return [header, ...rows].join("\n");
+  }
   if (artifact.kind === "scatter") {
     const header = `Label,${escapeCsvCell(artifact.xLabel)},${escapeCsvCell(artifact.yLabel)}`;
     const rows = artifact.points.map((p) => `${escapeCsvCell(p.label)},${p.x},${p.y}`);
@@ -323,7 +368,7 @@ function workbenchTargetFor(artifact: DimeArtifact): "trade" | "cap_scenario" | 
   return null;
 }
 
-function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact; shareContext?: { run_id: string; thread: string; index: number } }) {
+export function useArtifactShare(artifact: DimeArtifact, shareContext?: { run_id: string; thread: string; index: number }) {
   const [share, setShare] = useState<SharePhase>({ phase: "idle" });
   const mint = () => {
     if (!shareContext || share.phase === "minting") return;
@@ -339,12 +384,18 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
   const copyLink = (link: string) => {
     copyToClipboard(link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current));
   };
+  return { share, mint, copyLink };
+}
+
+function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact; shareContext?: { run_id: string; thread: string; index: number } }) {
+  const { share, mint, copyLink } = useArtifactShare(artifact, shareContext);
   return (
     <div className="flex flex-col gap-2">
       <ArtifactShell
         title={artifact.title}
         kind={artifact.kind}
         source={artifact.source}
+        provenance={artifact.provenance ?? undeclaredProvenance()}
         copyText={artifactToCopyText(artifact)}
         footer={<WorkbenchOpenButton artifact={artifact} />}
         actions={<>
@@ -397,23 +448,244 @@ export function ArtifactShimmer() {
   );
 }
 
-export function StreamArtifacts({ artifacts, shareContext, excludeKinds, includeKinds }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string }; excludeKinds?: string[]; includeKinds?: string[] }) {
-  const indexed = artifacts.map((artifact, index) => ({ artifact, index }));
-  const visible = indexed.filter(({ artifact }) =>
-    excludeKinds?.length ? !excludeKinds.includes(artifact.kind) : includeKinds?.length ? includeKinds.includes(artifact.kind) : true
+function stableArtifactString(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "";
+  if (Array.isArray(value)) return `[${value.map(stableArtifactString).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${stableArtifactString(record[key])}`).join(",")}}`;
+}
+
+function dedupeIndexedArtifacts(artifacts: DimeArtifact[]) {
+  const seen = new Set<string>();
+  const out: { artifact: DimeArtifact; index: number }[] = [];
+  artifacts.forEach((artifact, index) => {
+    const key = stableArtifactString(artifact);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ artifact, index });
+  });
+  return out;
+}
+
+export function artifactDedupeKey(artifact: DimeArtifact) {
+  return stableArtifactString(artifact);
+}
+
+export function dedupeArtifacts(artifacts: DimeArtifact[]) {
+  return dedupeIndexedArtifacts(artifacts).map(entry => entry.artifact);
+}
+
+export function firstArtifactLocations<T>(groups: { location: T; artifacts: DimeArtifact[] }[]) {
+  const locations = new Map<string, T>();
+  groups.forEach(group => {
+    group.artifacts.forEach(artifact => {
+      const key = artifactDedupeKey(artifact);
+      if (!locations.has(key)) locations.set(key, group.location);
+    });
+  });
+  return locations;
+}
+
+export function StreamArtifacts({ artifacts, shareContext, excludeKinds, includeKinds, includeArtifact, anchorPrefix }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string }; excludeKinds?: string[]; includeKinds?: string[]; includeArtifact?: (artifact: DimeArtifact, index: number) => boolean; anchorPrefix?: string }) {
+  const indexed = dedupeIndexedArtifacts(artifacts);
+  const visible = indexed.filter(({ artifact, index }) =>
+    includeArtifact && !includeArtifact(artifact, index) ? false : excludeKinds?.length ? !excludeKinds.includes(artifact.kind) : includeKinds?.length ? includeKinds.includes(artifact.kind) : true
   );
   if (visible.length === 0) return null;
   return (
     <div className="mt-5 flex flex-col gap-4">
-      {visible.map(({ artifact, index }) => (
-        artifact.kind === "report_link"
-          ? <ReportLinkCard key={index} artifact={artifact} />
-          : <ShareableArtifact
-              key={index}
+      {visible.map(({ artifact, index }) => {
+        const card = artifact.kind === "report_link"
+          ? <ReportLinkCard artifact={artifact} />
+          : artifact.kind === "notebook_link"
+            ? <NotebookLinkCard artifact={artifact} />
+            : <ShareableArtifact
               artifact={artifact}
               shareContext={shareContext ? { ...shareContext, index } : undefined}
-            />
-      ))}
+            />;
+        return anchorPrefix
+          ? <div key={index} data-artifact-anchor={`${anchorPrefix}${index}`}>{card}</div>
+          : <div key={index}>{card}</div>;
+      })}
+    </div>
+  );
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function artifactFreshness(artifact: DimeArtifact): string | null {
+  const raw = artifact.provenance?.asOf ?? artifact.provenance?.as_of ?? "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw.trim());
+  if (!match) return null;
+  const month = MONTHS[Number(match[2]) - 1];
+  if (!month) return null;
+  const day = Number(match[3]);
+  const year = Number(match[1]);
+  return year === new Date().getFullYear() ? `as of ${month} ${day}` : `as of ${month} ${day}, ${year}`;
+}
+
+export type RailEntry = {
+  key: string;
+  artifact: DimeArtifact;
+  shareContext?: { run_id: string; thread: string; index: number };
+  anchorId: string;
+  inlineOnly: boolean;
+  defaultExpanded: boolean;
+};
+
+function RailCopyButton({ artifact }: { artifact: DimeArtifact }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <button
+      type="button"
+      className="icon-button rail-action"
+      aria-label={copied ? "Copied" : failed ? "Copy failed" : "Copy artifact data"}
+      title={copied ? "Copied" : failed ? "Could not copy the data" : "Copy artifact data"}
+      onClick={(event) => {
+        event.stopPropagation();
+        setFailed(false);
+        void navigator.clipboard.writeText(artifactToCopyText(artifact) || artifact.title).then(() => {
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1600);
+        }).catch(() => setFailed(true));
+      }}
+    >
+      {copied ? <Check width={13} height={13} aria-hidden="true" /> : <Copy width={13} height={13} aria-hidden="true" />}
+    </button>
+  );
+}
+
+function RailShareButton({ artifact, shareContext, share, mint }: { artifact: DimeArtifact; shareContext?: { run_id: string; thread: string; index: number }; share: SharePhase; mint: () => void }) {
+  if (!shareContext) return null;
+  return (
+    <button
+      type="button"
+      className="icon-button rail-action"
+      aria-label={share.phase === "minting" ? "Creating share link" : "Share artifact"}
+      title={share.phase === "error" ? "Could not create share link; try again" : "Share artifact"}
+      disabled={share.phase === "minting"}
+      onClick={(event) => { event.stopPropagation(); mint(); }}
+    >
+      <Share2 width={13} height={13} aria-hidden="true" />
+    </button>
+  );
+}
+
+function RailOpenButton({ artifact }: { artifact: DimeArtifact }) {
+  const target = workbenchTargetFor(artifact);
+  if (!target) return <OpenInViewButton artifact={artifact} />;
+  const label = target === "trade" ? "Open in war room" : "Open in cap sheet";
+  return (
+    <button
+      type="button"
+      className="icon-button rail-action"
+      aria-label={label}
+      title={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (artifact.kind === "trade_verdict" && artifact.construction) openTradeInWorkbench(artifact.construction);
+        else if (artifact.kind === "cap_summary" && artifact.construction) openCapScenarioInWorkbench(artifact.construction);
+      }}
+    >
+      <ArrowUpRight width={13} height={13} aria-hidden="true" />
+    </button>
+  );
+}
+
+function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }: {
+  entry: RailEntry;
+  expandable: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  onNavigate: (anchorId: string) => void;
+}) {
+  const { artifact } = entry;
+  const { share, mint, copyLink } = useArtifactShare(artifact, entry.shareContext);
+  const KindIcon = KIND_ICONS[artifact.kind] ?? KIND_ICONS.memo;
+  const freshness = artifactFreshness(artifact);
+  const activate = () => {
+    if (expandable) onToggle();
+    else onNavigate(entry.anchorId);
+  };
+  return (
+    <div className="rail-item" data-expanded={expanded || undefined}>
+      <div className="rail-item-row">
+        <button
+          type="button"
+          className="rail-item-main"
+          aria-expanded={expandable ? expanded : undefined}
+          title={artifact.title}
+          onClick={activate}
+        >
+          <ChevronRight width={12} height={12} aria-hidden="true" className="rail-chevron" visibility={expandable ? "visible" : "hidden"} />
+          <KindIcon width={14} height={14} aria-hidden="true" className="rail-item-icon" />
+          <span className="rail-item-title">{artifact.title}</span>
+          {freshness ? <span className="rail-chip">{freshness}</span> : null}
+        </button>
+        <div className="rail-item-actions">
+          <RailOpenButton artifact={artifact} />
+          <PinButton artifact={artifact} shareContext={entry.shareContext} />
+          <RailShareButton artifact={artifact} shareContext={entry.shareContext} share={share} mint={mint} />
+          <RailCopyButton artifact={artifact} />
+        </div>
+      </div>
+      {share.phase === "minted" ? (
+        <MintedLink
+          link={share.link}
+          copied={share.copied}
+          onCopy={copyLink}
+          note="Anyone with this link can view this artifact and its pinned evidence. The link is read-only, and the numbers stay fixed at capture time."
+        />
+      ) : null}
+      {share.phase === "error" ? <p role="status" className="px-2 pb-2 text-meta text-red">Could not create the share link. Try again.</p> : null}
+      {expandable && expanded ? (
+        <div className="rail-item-body" data-artifact-anchor={entry.anchorId}>
+          <ArtifactBody artifact={artifact} />
+          <div className="px-3 pb-3">
+            <ProvenancePanel provenance={artifact.provenance ?? undeclaredProvenance()} />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function ArtifactRail({ entries, mode, liveWorking, onClose, onNavigate }: {
+  entries: RailEntry[];
+  mode: "panel" | "overlay";
+  liveWorking?: boolean;
+  onClose: () => void;
+  onNavigate: (anchorId: string) => void;
+}) {
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  const panel = mode === "panel";
+  return (
+    <div className="rail-inner">
+      <div className="rail-head">
+        <span className="rail-title">Artifacts</span>
+        <span className="flex items-center gap-1">
+          <span className="rail-count">{entries.length > 0 ? entries.length : ""}</span>
+          <button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={onClose}>
+            <X size={14} aria-hidden="true" />
+          </button>
+        </span>
+      </div>
+      {entries.map((entry) => {
+        const expandable = panel && !entry.inlineOnly;
+        const expanded = expandable && (overrides[entry.key] ?? entry.defaultExpanded);
+        return (
+          <ArtifactRailItem
+            key={entry.key}
+            entry={entry}
+            expandable={expandable}
+            expanded={expanded}
+            onToggle={() => setOverrides((current) => ({ ...current, [entry.key]: !expanded }))}
+            onNavigate={onNavigate}
+          />
+        );
+      })}
+      {liveWorking ? <div className="mt-4"><ArtifactShimmer /></div> : null}
     </div>
   );
 }

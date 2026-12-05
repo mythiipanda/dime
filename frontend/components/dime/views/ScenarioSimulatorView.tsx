@@ -247,14 +247,14 @@ export default function ScenarioSimulatorView() {
           </div>
         </Panel>
         <Panel title="Ordered moves" description={moves.length ? `${unitCount} transaction${unitCount === 1 ? "" : "s"}; evaluation uses this exact order.` : "No moves yet."}>
-          {moves.length ? <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div> : <p className="text-meta leading-[1.5] text-ink-3">Add a move to create the durable workspace and start live evaluation.</p>}
+          {moves.length ? <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div> : <p className="text-meta leading-[1.5] text-ink-3">The first move creates the durable workspace and starts live evaluation.</p>}
         </Panel>
       </div>
       <div className="min-w-0 space-y-3">
         {simulationState === "loading" && <p role="status" className="rounded-[8px] bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating every ordered prefix through the league tools…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
-        {!moves.length && <Panel title="Live evaluation" description="Honest results appear here after each transaction."><p className="text-meta leading-[1.5] text-ink-3">Invalid sequences, hard-cap and apron restrictions, roster overflow, unavailable salary lines, and incomplete trade constructions are shown instead of hidden.</p></Panel>}
+        {!moves.length && <Panel title="Live evaluation" description="Roster, cap, luxury-tax and apron position after every move, with violations shown instead of hidden."><p className="text-meta leading-[1.5] text-ink-3">Add the first move in the sequence builder to start the evaluation.</p></Panel>}
         {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
         {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>

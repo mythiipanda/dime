@@ -1,11 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Database, MoreHorizontal, X } from "lucide-react";
 import { Button } from "./ds/Button";
-import { ValuePill } from "./ds/ValuePill";
+import { EvidenceTd, EvidenceTh } from "./ds/EvidenceTable";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { columnPercentiles, metricPresentation, type Board, type BoardCell, type BoardColumn, type BoardMetric, type BoardPresentation } from "../lib/boards";
+
+function BestAnnotation() {
+  return <span className="ml-1 inline-flex items-center gap-1 align-middle text-[10px] font-medium text-ink-2"><span aria-hidden="true" className="size-1.5 rotate-45 bg-ink-2" />Best</span>;
+}
 
 export function formatBoardValue(value: number, presentation?: BoardPresentation): string {
   if (!presentation) return value.toLocaleString("en-US", { maximumFractionDigits: 4 });
@@ -30,7 +34,7 @@ function BoardValue({ cell, metric, column, player }: { cell: BoardCell; metric?
   };
   const reason = cell.value == null ? (reasons[cell.reason || ""] || "This value is unavailable in the warehouse") : undefined;
   return <Popover>
-    <PopoverTrigger asChild><Button variant="quiet" size="sm" className="-mr-2 tabular-nums" aria-label={`Source: ${player} · ${label}${reason ? ` · ${reason}` : ""}`} title={reason}>
+    <PopoverTrigger asChild><Button variant="quiet" size="sm" className="justify-end pl-3 pr-0 tabular-nums" aria-label={`Source: ${player} · ${label}${reason ? ` · ${reason}` : ""}`} title={reason}>
       {cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}
     </Button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label={`${player} · ${label} evidence`} className="w-[min(370px,calc(100vw-32px))] gap-3 border border-line bg-surface p-4 text-ink shadow-overlay ring-0">
@@ -61,40 +65,47 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   const ranks = Object.fromEntries(metrics.map(metric => [metric.id, columnPercentiles(board, metric)]));
   const [selected, setSelected] = useState<number | null>(null);
   const selectedRow = board.rows.find(row => row.player_id === selected);
+  const detailRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!selectedRow || !detailRef.current || window.innerWidth >= 1024) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    detailRef.current.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [selectedRow]);
   return <div className="flex flex-col gap-6 lg:flex-row lg:gap-0">
   <div className="min-w-0 flex-1 overflow-x-auto border-t border-line-soft">
     <table className="w-full border-collapse text-left text-[12.5px]" aria-label={board.title} aria-busy={loading}>
-      <thead><tr><th scope="col" className="min-w-52 border-b border-line px-2 pb-[5px] pt-2 text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3 sm:px-3">Player</th>
+      <thead><tr><EvidenceTh scope="col" className="sticky left-0 z-20 min-w-52 border-b border-r border-line bg-page px-2 pb-[5px] pt-2 text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3 sm:px-3">Player</EvidenceTh>
         {board.columns.map(({ metric_id, presentation }, index) => {
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
           const unit = metric?.unit || presentation?.unit;
-          return <th scope="col" key={metric_id} className="min-w-36 border-b border-line px-2 pb-[5px] pt-2 text-right sm:px-3" aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
-            <div className="flex items-center justify-end gap-0.5"><Button size="xs" variant="quiet" className="text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{label}{sort?.id === metric_id && (metric?.higher_is_better === sort.best ? " ↓" : " ↑")}</Button>
+          return <EvidenceTh numeric scope="col" key={metric_id} className="min-w-36 border-b border-line px-2 pb-[5px] pt-2 sm:px-3" aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
+            <div className="flex items-center justify-end gap-0.5">
               {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
                 <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeft size={13} />Move left</Button>
                 <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRight size={13} />Move right</Button>
                 <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
               </PopoverContent></Popover>}
-            </div><p className="mt-0.5 text-[10px] font-normal normal-case tracking-normal text-ink-3">{unit === "usd" ? "2026-27 · USD" : unit === "per_game" ? "Per game" : unit === "pct" ? "Percent" : unit || "Unit not declared"}</p>
-          </th>;
+              <Button size="xs" variant="quiet" className="pl-2.5 pr-0 text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id && (metric?.higher_is_better === sort.best ? "↓ " : "↑ ")}{label}</Button>
+            </div><p className="mt-0.5 text-right text-[10px] font-normal normal-case tracking-normal text-ink-3">{unit === "usd" ? "2026-27 · USD" : unit === "per_game" ? "Per game" : unit === "pct" ? "Percent" : unit || "Unit not declared"}</p>
+          </EvidenceTh>;
         })}
       </tr></thead>
       <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`transition-colors duration-150 hover:bg-hover/60${selected === row.player_id ? " bg-hover" : ""}`}>
-        <th scope="row" className="border-b border-line-soft px-2 py-[5px] font-normal sm:px-3"><div className="flex items-center gap-3"><span className="w-5 text-meta tabular-nums text-ink-3">{index + 1}</span><div className="min-w-24 flex-1"><button type="button" className="block w-full text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><p className="text-[13px] font-medium leading-5 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</p><p className="mt-0.5 text-[11px] text-ink-3">{row.team || "Team not recorded"}</p></button></div>
+        <EvidenceTh scope="row" className="sticky left-0 z-10 border-b border-r border-line-soft bg-page px-2 py-[5px] font-normal sm:px-3"><div className="flex items-center gap-3"><span className="w-5 text-meta tabular-nums text-ink-3">{index + 1}</span><div className="min-w-24 flex-1"><button type="button" className="block w-full text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><p className="text-[13px] font-medium leading-5 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</p><p className="mt-0.5 text-[11px] text-ink-3">{row.team || "Team not recorded"}</p></button></div>
           {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Manage ${row.name}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
             <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUp size={13} />Move up</Button>
             <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDown size={13} />Move down</Button>
             <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><X size={13} />Remove player</Button>
           </PopoverContent></Popover>}
-        </div></th>
-        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <td key={metric_id} className="border-b border-line-soft px-2 py-[5px] text-right tabular-nums sm:px-3">
-          {cell ? <div className="flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <ValuePill tone="accent">Best</ValuePill>}</div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
-        </td>; })}
+        </div></EvidenceTh>
+        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <EvidenceTd numeric key={metric_id} className="border-b border-line-soft px-2 py-[5px] sm:px-3">
+          {cell ? <div className="flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <BestAnnotation />}</div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
+        </EvidenceTd>; })}
       </tr>)}</tbody>
     </table>
   </div>
-  {selectedRow && <aside aria-label={`${selectedRow.name} detail`} className="w-full shrink-0 border-t border-line-soft px-1 py-4 lg:w-[300px] lg:border-l lg:border-t-0 lg:py-0 lg:pl-5 lg:pr-1">
+  {selectedRow && <aside ref={detailRef} aria-label={`${selectedRow.name} detail`} className="w-full shrink-0 scroll-mt-4 border-t border-line-soft px-1 py-4 lg:w-[300px] lg:border-l lg:border-t-0 lg:py-0 lg:pl-5 lg:pr-1">
     <div className="mb-3 flex items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="font-head text-[16px] font-semibold tracking-[-0.01em] text-ink">{selectedRow.name}</p>
@@ -110,7 +121,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         const label = metric?.label || presentation?.label || column.metric_id;
         return <div key={column.metric_id} className="border-b border-line-soft py-[7px] pr-1.5 pb-[6px]">
           <p className="text-[10px] uppercase tracking-[0.04em] text-ink-3">{label}</p>
-          <p className="mt-0.5 text-[13.5px] font-medium tabular-nums text-ink">{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{ranks[column.metric_id]?.[selectedRow.player_id] === 1 && <span className="ml-1 text-[10px] font-semibold uppercase tracking-[0.04em] text-accent-ink">best</span>}</p>
+          <p className="mt-0.5 text-[13.5px] font-medium tabular-nums text-ink">{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{ranks[column.metric_id]?.[selectedRow.player_id] === 1 && <BestAnnotation />}</p>
         </div>;
       })}
     </div>

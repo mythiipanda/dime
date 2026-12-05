@@ -43,7 +43,7 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
       <div className="home-metric"><p className="home-metric-value">{snapshot.season || "—"}</p><p className="home-metric-label">Cached season</p></div>
     </section>
     <section className="home-chart" aria-label="Net rating chart">
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Net rating, top teams</h2><span className="text-meta text-ink-3">{snapshot.season || "Season unavailable"}</span></div>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-meta font-medium text-ink-3">Net rating, top teams</h2><span className="text-meta text-ink-3">{snapshot.season || "Season unavailable"}</span></div>
       {chartRows.length ? <ArtifactChart
         variant="bar"
         series={[{ name: "Net rating", values: chartRows.map(row => row.NET_RATING) }]}
@@ -54,15 +54,15 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
     </section>
     <div className="home-lower">
       <section aria-label="Team ratings table">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Team ratings</h2><span className="text-meta text-ink-3">{snapshot.table} · fetched {snapshot.last_fetch || "at an unrecorded time"}</span></div>
-        {rows.length ? <table className="w-full text-left text-[12.5px]"><thead><tr className="text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-meta font-medium text-ink-3">Team ratings</h2><span className="text-meta text-ink-3">{snapshot.table} · fetched {snapshot.last_fetch || "at an unrecorded time"}</span></div>
+        {rows.length ? <table className="w-full text-left text-[12.5px]"><thead><tr className="text-meta font-medium text-ink-3">
           <th className="pb-2 font-normal"><button type="button" className="home-sort" aria-label={`Sort by team, ${sortLabel("TEAM_NAME")}`} onClick={() => toggleSort("TEAM_NAME")}>Team{sortKey === "TEAM_NAME" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
           <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by games played, ${sortLabel("GP")}`} onClick={() => toggleSort("GP")}>GP{sortKey === "GP" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
           <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by net rating, ${sortLabel("NET_RATING")}`} onClick={() => toggleSort("NET_RATING")}>Net{sortKey === "NET_RATING" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
         </tr></thead><tbody>{rows.map(row => <tr key={row.TEAM_NAME} className="border-t border-line-soft"><td className="py-2.5 text-ink">{row.TEAM_NAME}</td><td className="py-2.5 text-right tabular-nums text-ink-2">{row.GP ?? "-"}</td><td className="py-2.5 text-right tabular-nums text-ink">{row.NET_RATING == null ? "-" : `${row.NET_RATING > 0 ? "+" : ""}${row.NET_RATING.toFixed(1)}`}</td></tr>)}</tbody></table> : <p className="py-8 text-ui text-ink-3">No team ratings are cached.</p>}
       </section>
       <section aria-label="Today's schedule">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Today’s schedule</h2><span className="text-meta text-ink-3">{schedule.table}</span></div>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-meta font-medium text-ink-3">Today’s schedule</h2><span className="text-meta text-ink-3">{schedule.table}</span></div>
         {schedule.games.length ? <ul>{schedule.games.map((game, index) => <li key={String(game.GAME_ID ?? game.id ?? index)} className="border-t border-line-soft px-0.5 py-2 first:border-t-0"><p className="text-[13px] font-medium text-ink">{game.name ? String(game.name) : `${game.VISITOR_TEAM_ABBREVIATION ?? game.VISITOR_TEAM_ID ?? "Away team unavailable"} at ${game.HOME_TEAM_ABBREVIATION ?? game.HOME_TEAM_ID ?? "Home team unavailable"}`}</p><p className="mt-0.5 text-[11.5px] tabular-nums text-ink-2">{String(game.GAME_STATUS_TEXT ?? (game.date && Number.isFinite(Date.parse(String(game.date))) ? `${new Date(String(game.date)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "Status unavailable"))}{game.HOME_TEAM_PTS != null && game.VISITOR_TEAM_PTS != null ? ` · ${game.VISITOR_TEAM_PTS}-${game.HOME_TEAM_PTS}` : ""}</p><p className="mt-1 text-[11px] text-ink-3">{schedule.table} · {String(game._season ?? "Season unavailable")}</p></li>)}</ul> : <div className="py-4"><h3 className="text-ui font-bold text-ink">No games today</h3><p className="mt-1 text-meta leading-relaxed text-ink-2">{!schedule.available ? "No schedule source is available in this warehouse." : "No games are cached for today; this is not a live schedule feed."}</p>{schedule.next_date ? <p className="mt-1 text-meta text-ink-3">Next scheduled date in the warehouse: {schedule.next_date}.</p> : null}</div>}
         <p className="mt-4 text-meta leading-relaxed text-ink-3">Source: {schedule.table} · {schedule.seasons.join(", ") || "No season rows for today"} · fetched {schedule.last_fetch || "at an unrecorded time"}</p>
       </section>
@@ -149,7 +149,7 @@ function WorkspaceArtifactDetail({ object, onClose }: { object: ObjectMetadata; 
   </section>;
 }
 
-export function LibraryView({ onThread, onBoard }: { onThread: (id: string) => void; onBoard?: (id: string) => void }) {
+export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: string) => void; onBoard?: (id: string) => void; onAsk?: () => void }) {
   const [boards, setBoards] = useState<Board[]>([]);
   useEffect(() => {
     const update = () => setBoards(listBoards());
@@ -217,15 +217,23 @@ export function LibraryView({ onThread, onBoard }: { onThread: (id: string) => v
   };
   const failed = error && !boards.length && !artifactItems.length;
   return <div className="workspace-page">
-    <PageHeader title="Library" description="Conversations, analyst projects, boards and durable artifacts saved in this workspace. Pick up where you left off." actions={<Chip>{allItems.length} saved</Chip>} />
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <PageHeader title="Library" description="Conversations, analyst projects, boards and durable artifacts saved in this workspace. Pick up where you left off." actions={allItems.length ? <Chip>{allItems.length} saved</Chip> : null} />
+    {allItems.length ? <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <SegmentedControl options={["all", "thread", "project", "board", "artifact"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: "All research", thread: "Conversations", project: "Projects", board: "Boards", artifact: "Artifacts" }} />
       <div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
-    </div>
+    </div> : null}
     {openArtifact && <WorkspaceArtifactDetail object={openArtifact} onClose={closeArtifact} />}
     {!loading && !failed && projectsError && <p role="status" className="mb-4 text-meta text-ink-3">Projects could not be loaded. Conversations are still available. <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry projects</button></p>}
     {!loading && !failed && threadsError && <p role="status" className="mb-4 text-meta text-ink-3">Conversations could not be loaded from the server.{cachedThreads ? " Showing cached conversations." : ""} <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry conversations</button></p>}
-    {loading && !boards.length ? <p role="status" className="py-16 text-center text-ui text-ink-3">Loading your library…</p> : failed ? <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Could not load your library.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : !visible.length ? <div className="rounded-xl border border-dashed border-line-strong bg-surface px-6 py-20 text-center"><Book width={24} height={24} className="mx-auto mb-4 text-ink-3" /><h2 className="mb-2 text-body font-bold">{allItems.length ? "No matching research" : "Your research starts here"}</h2><p className="text-ui text-ink-3">{allItems.length ? "Try a different search or filter." : "Conversations, projects and boards will appear here as you work with Dime."}</p></div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => <Surface key={`${item.kind}-${item.id}`} className="flex flex-col">
+    {loading && !boards.length ? <p role="status" className="py-16 text-center text-ui text-ink-3">Loading your library…</p> : failed ? <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Could not load your library.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : !visible.length ? <div className="py-16 text-center">{allItems.length ? <>
+      <h2 className="text-body font-bold">No matching research</h2>
+      <p className="mt-1 text-ui text-ink-3">{query ? `Nothing matches “${query}”.` : "Nothing matches this filter."}</p>
+      <Button variant="quiet" size="sm" className="mt-3" onClick={() => { setQuery(""); setFilter("all"); }}>Clear search and filters</Button>
+    </> : <>
+      <h2 className="text-body font-bold">Nothing saved yet</h2>
+      <p className="mx-auto mt-1 max-w-sm text-ui text-ink-3">Conversations, boards and artifacts you keep land here.</p>
+      {onAsk && <Button variant="primary" size="sm" className="mt-4" onClick={onAsk}>Ask a question</Button>}
+    </>}</div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => <Surface key={`${item.kind}-${item.id}`} className="flex flex-col">
       <div className="mb-5 flex items-center justify-between">{item.kind === "thread" ? <MessageCircle width={19} height={19} className="text-ink-3" /> : item.kind === "artifact" ? <BarChart3 width={19} height={19} className="text-ink-3" /> : <Book width={19} height={19} className="text-ink-3" />}<Chip>{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"}</Chip></div>
       <h2 className="mb-2 text-body font-bold leading-relaxed">{item.title}</h2><p className="mb-5 text-meta text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
       <div className="mt-auto flex items-center gap-1">

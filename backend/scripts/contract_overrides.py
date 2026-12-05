@@ -1,3 +1,4 @@
+import datetime
 import sys
 from pathlib import Path
 
@@ -61,7 +62,12 @@ def apply_overrides(con) -> dict:
         "player VARCHAR, team VARCHAR, season VARCHAR, kind VARCHAR, "
         "upstream_value BIGINT, corrected_value BIGINT, citation VARCHAR, "
         "proof VARCHAR, override_date VARCHAR, override_version INTEGER, "
-        "applied_status VARCHAR)")
+        "applied_status VARCHAR, _season VARCHAR, _source VARCHAR, "
+        "_fetched_at VARCHAR, _entity VARCHAR)")
+    present = {r[0] for r in con.execute(f'DESCRIBE "{TABLE}"').fetchall()}
+    for col in ("_season", "_source", "_fetched_at", "_entity"):
+        if col not in present:
+            con.execute(f'ALTER TABLE "{TABLE}" ADD COLUMN "{col}" VARCHAR')
     con.execute(f"DELETE FROM {TABLE}")
     results = []
     for row in OVERRIDES:
@@ -98,11 +104,15 @@ def apply_overrides(con) -> dict:
         con.execute(
             f"INSERT INTO {TABLE} (player, team, season, kind, "
             "upstream_value, corrected_value, citation, proof, "
-            "override_date, override_version, applied_status) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "override_date, override_version, applied_status, _season, "
+            "_source, _fetched_at, _entity) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [row["player"], row["team"], row["season"], row["kind"],
              row["upstream_value"], row["corrected_value"], row["citation"],
-             row["proof"], row["date"], OVERRIDE_VERSION, status])
+             row["proof"], row["date"], OVERRIDE_VERSION, status,
+             row["season"], "manual-override",
+             datetime.datetime.now(datetime.timezone.utc).isoformat(),
+             f"player:{row['player']}"])
         results.append((row["player"], row["kind"], status))
     return {"rows": len(OVERRIDES), "results": results}
 

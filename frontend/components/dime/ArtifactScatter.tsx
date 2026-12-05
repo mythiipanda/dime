@@ -96,16 +96,24 @@ function overlaps(a: LabelBox, b: LabelBox): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
-function labelBox(x: number, y: number, label: string, placement: LabelPlacement): LabelBox {
-  const width = label.length * 6.7 + 5;
+function fittedLabel(x: number, y: number, label: string, placement: LabelPlacement, plotWidth: number, plotHeight: number): { box: LabelBox; placement: LabelPlacement } | null {
+  const width = label.length * 6.4 + 6;
   const height = 19;
-  const left = placement.anchor === "start" ? x + placement.dx : placement.anchor === "end" ? x + placement.dx - width : x - width / 2 + placement.dx;
-  const top = y + placement.dy - height + 3;
-  return { left, right: left + width, top, bottom: top + height };
+  if (width > plotWidth - 4) return null;
+  const rawLeft = placement.anchor === "start" ? x + placement.dx : placement.anchor === "end" ? x + placement.dx - width : x - width / 2 + placement.dx;
+  const left = Math.max(2, Math.min(rawLeft, plotWidth - width - 2));
+  const rawTop = y + placement.dy - height + 3;
+  const top = Math.max(2, Math.min(rawTop, plotHeight - height - 2));
+  const dx = left - x + (placement.anchor === "end" ? width : placement.anchor === "middle" ? width / 2 : 0);
+  const dy = top - y + height - 3;
+  return {
+    box: { left, right: left + width, top, bottom: top + height },
+    placement: { ...placement, dx, dy },
+  };
 }
 
 export function planScatterLabelPlacements(points: ScatterPoint[], minX: number, maxX: number, minY: number, maxY: number, plotWidth: number, plotHeight: number) {
-  const cap = plotWidth < 380 ? 8 : 14;
+  const cap = plotWidth < 380 ? 10 : 18;
   const xSpan = maxX - minX || 1;
   const ySpan = maxY - minY || 1;
   const positioned = points.map((point, index) => {
@@ -131,6 +139,12 @@ export function planScatterLabelPlacements(points: ScatterPoint[], minX: number,
     { dx: 0, dy: 18, anchor: "middle" },
     { dx: 8, dy: 18, anchor: "start" },
     { dx: -8, dy: 18, anchor: "end" },
+    { dx: 14, dy: -16, anchor: "start" },
+    { dx: -14, dy: -16, anchor: "end" },
+    { dx: 14, dy: 12, anchor: "start" },
+    { dx: -14, dy: 12, anchor: "end" },
+    { dx: 0, dy: -24, anchor: "middle" },
+    { dx: 0, dy: 32, anchor: "middle" },
   ];
   const placements = new Map<number, LabelPlacement>();
   const boxes: LabelBox[] = [];
@@ -140,19 +154,19 @@ export function planScatterLabelPlacements(points: ScatterPoint[], minX: number,
     let fallback: LabelBox | null = null;
     let fallbackPlacement: LabelPlacement | null = null;
     for (const placement of directions) {
-      const box = labelBox(entry.x, entry.y, entry.point.label, placement);
-      const inside = box.left >= 0 && box.right <= plotWidth && box.top >= 0 && box.bottom <= plotHeight;
-      const clearOfLabels = boxes.every(existing => !overlaps(box, existing));
-      const clearOfPoints = positioned.every(other => other.index === entry.index || box.left > other.x + 3 || box.right < other.x - 3 || box.top > other.y + 3 || box.bottom < other.y - 3);
-      if (!inside || !clearOfLabels) continue;
+      const fitted = fittedLabel(entry.x, entry.y, entry.point.label, placement, plotWidth, plotHeight);
+      if (!fitted) continue;
+      const clearOfLabels = boxes.every(existing => !overlaps(fitted.box, existing));
+      const clearOfPoints = positioned.every(other => other.index === entry.index || fitted.box.left > other.x + 3 || fitted.box.right < other.x - 3 || fitted.box.top > other.y + 3 || fitted.box.bottom < other.y - 3);
+      if (!clearOfLabels) continue;
       if (clearOfPoints) {
-        chosen = box;
-        chosenPlacement = placement;
+        chosen = fitted.box;
+        chosenPlacement = fitted.placement;
         break;
       }
       if (!fallback) {
-        fallback = box;
-        fallbackPlacement = placement;
+        fallback = fitted.box;
+        fallbackPlacement = fitted.placement;
       }
     }
     const finalBox = chosen ?? fallback;
@@ -171,7 +185,7 @@ function renderScatterPoint(props: ScatterShapeRenderProps, placements: Map<numb
   if (!point || cx === undefined || cy === undefined) return <g />;
   const highlighted = Boolean(point.highlight);
   const radius = highlighted ? 4.5 : 3.5;
-  const fill = highlighted || point.tone === "accent" ? "var(--accent-ink)" : point.tone === "ink" ? "var(--ink)" : "var(--ink-3)";
+  const fill = highlighted || point.tone === "accent" || point.tone === "ink" ? "var(--ink)" : "var(--ink-3)";
   const placement = props.index !== undefined ? placements.get(props.index) : undefined;
   return <g>
     <circle cx={cx} cy={cy} r={radius} fill={fill} stroke="var(--surface)" strokeWidth={1.5} opacity={highlighted ? 1 : 0.82} />
@@ -236,14 +250,15 @@ export default function ArtifactScatter({
   const hiddenLabels = Math.max(0, points.length - placements.size);
   return <div ref={containerRef} className="min-w-0 px-4 py-3">
     {points.some(point => point.highlight) && <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
-      <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--accent-ink)" }} />Highlighted</span>
+      <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--ink)" }} />Highlighted</span>
       <span className="inline-flex items-center gap-2 text-ink-3"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--ink-3)" }} />Other points</span>
     </div>}
+    <p className="mb-1 text-meta text-ink-3">{yLabel}</p>
     <ResponsiveContainer width="100%" height={height} minWidth={0} initialDimension={{ width: 640, height }}>
-      <ScatterChart margin={{ top: 14, right: 18, bottom: 30, left: 4 }} accessibilityLayer>
+      <ScatterChart margin={{ top: 8, right: 18, bottom: 30, left: 4 }} accessibilityLayer>
         <CartesianGrid vertical={false} stroke="var(--line-soft)" />
         <XAxis type="number" dataKey="x" domain={[domain.minX, domain.maxX]} ticks={axisTicks.x} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={{ value: xLabel, position: "insideBottom", offset: -18, fill: "var(--ink-2)", fontSize: 12 }} />
-        <YAxis type="number" dataKey="y" domain={[domain.minY, domain.maxY]} ticks={axisTicks.y} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} width={44} label={{ value: yLabel, angle: -90, position: "insideLeft", fill: "var(--ink-2)", fontSize: 12 }} />
+        <YAxis type="number" dataKey="y" domain={[domain.minY, domain.maxY]} ticks={axisTicks.y} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} width={44} />
         <Tooltip content={<ScatterTooltip xLabel={xLabel} yLabel={yLabel} />} cursor={{ stroke: "var(--line-strong)", strokeDasharray: "3 3" }} isAnimationActive={false} />
         {xMid !== undefined && <ReferenceLine x={xMid} stroke="var(--ink-3)" strokeWidth={1.25} strokeDasharray="4 3" />}
         {yMid !== undefined && <ReferenceLine y={yMid} stroke="var(--ink-3)" strokeWidth={1.25} strokeDasharray="4 3" />}

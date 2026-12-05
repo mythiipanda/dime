@@ -4,7 +4,7 @@ import { Database } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { CardSection, CardSectionSources, cardSectionCitation } from "@/components/dime/ArtifactCardSections";
-import { formatHeadlineMetric, unitEmbeddedInline } from "@/lib/metric-format";
+import { displayUnit, formatHeadlineMetric, unitEmbeddedInline } from "@/lib/metric-format";
 import type { PlayerCardArtifactPayload } from "@/lib/dime-stream";
 
 export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardArtifactPayload }) {
@@ -21,7 +21,7 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
       {artifact.metrics.map((metric, i) => <div key={`${metric.column}-${i}`} className="min-w-0">
         <dt className="break-words text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-3">{metric.label}</dt>
         <dd className="mt-1 break-words font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
-        {!(unitEmbeddedInline(metric.unit)) && <dd className="mt-0.5 break-words text-[11px] text-ink-3">{metric.unit || "Unit not declared"}</dd>}
+        {!(unitEmbeddedInline(metric.unit)) && metric.value !== null && <dd className="mt-0.5 break-words text-[11px] text-ink-3">{displayUnit(metric.unit, metric.value)}</dd>}
       </div>)}
     </dl>
     {artifact.sections && artifact.sections.length > 0 && (() => {

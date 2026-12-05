@@ -80,12 +80,25 @@ test("Ask explains supported provider keys and prevents form and keyboard sends 
   let sent = 0;
   const props = { value: "Question", onChange() {}, onSend() { sent++; }, onStop() {}, busy: false, models: [], model: null, onModelChange() {}, onRetry() {}, providers: ["gemini", "nvidia", "openrouter", "mistral", "cerebras"] };
   await mount(<PromptBar {...props} />, async () => Response.json({}), async (host, dom) => {
-    for (const key of ["GEMINI_API_KEY", "GOOGLE_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"]) assert.match(host.textContent!, new RegExp(key));
-    assert.match(host.textContent!, /Restart the Node analyst backend/); assert.match(host.querySelector("a")!.href, /README.md#quickstart/);
+    assert.match(host.textContent!, /not connected to a model provider/);
+    assert.match(host.textContent!, /Ask your administrator/);
+    assert.doesNotMatch(host.textContent!, /backend\/\.env/);
+    assert.doesNotMatch(host.textContent!, /GEMINI_API_KEY/);
+    assert.match(host.querySelector("a")!.href, /README.md#quickstart/);
     assert.equal(host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled, true);
     await act(async () => { host.querySelector("textarea")!.focus(); host.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })); host.querySelector("textarea")!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
     assert.equal(sent, 0);
   });
+  const previousEnv = process.env.NODE_ENV;
+  Object.assign(process.env, { NODE_ENV: "development" });
+  try {
+    await mount(<PromptBar {...props} />, async () => Response.json({}), async (host) => {
+      assert.match(host.textContent!, /not connected to a model provider/);
+      assert.match(host.textContent!, /Operator setup/);
+      for (const key of ["GEMINI_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"]) assert.match(host.textContent!, new RegExp(key));
+      assert.match(host.textContent!, /Restart the Node analyst backend/);
+    });
+  } finally { Object.assign(process.env, { NODE_ENV: previousEnv }); }
   const enabled = renderToStaticMarkup(<PromptBar {...props} models={[{ id: "gemini:flash", label: "Flash", available: true }]} model="gemini:flash" />);
   assert.doesNotMatch(enabled, /no models are configured/);
   const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /Models are unavailable/); assert.doesNotMatch(error, /no models are configured/);
@@ -297,7 +310,7 @@ test("Compare view renders cited sections for two players", async () => {
 
 test("Compare view empty state explains the read and offers examples", async () => {
   await mount(<CompareView initialPicks={[]} />, async () => Response.json({ ok: true }), async host => {
-    assert.match(host.textContent!, /What the read includes/);
+    assert.match(host.textContent!, /season production, impact rank, shooting zones, contract context and the age curve/);
     assert.match(host.textContent!, /Start with an example/);
     assert.match(host.textContent!, /Jokić vs Embiid/);
   });

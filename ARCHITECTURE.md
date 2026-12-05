@@ -8,7 +8,7 @@ Dime's TypeScript application host (`backend/analyst`) owns HTTP, CLI, model pol
 2. `createAnalyst().stream()` in `backend/analyst/analyst.ts` resolves the model policy, loads prior conversation turns and source summaries from SQLite, and provisions a scoped workspace directory for the thread (`backend/data/pi-workspaces`).
 3. `backend/analyst/pi-execution.ts` and `backend/analyst/runtime.ts` start a Pi `AgentSession` with QuickJS Codemode (`mode: "on"`), semantic tool namespaces across the 96 Python MCP tools, progressive skill disclosure via `load_skill`, prior-run inspection via `read_source`, and structured deliverable submission via `submit_answer`.
 4. Python enforces DuckDB immutability at the `READ_ONLY` connection boundary, executes validated SQL and curated NBA domain tools, runs isolated subprocess Python (`duckdb`, `polars`, `numpy`, `scipy`, `scikit-learn`, `statsmodels`, `matplotlib`) inside the thread workspace, and returns structured results with actionable `recovery_hint` diagnostics on failure.
-5. The TypeScript host persists source records, full user/assistant turns, and optional provenance anchors, emitting SSE events (`token`, `tool_call`, `tool_result`, `custom_data`, `work_log`, `final_answer`, `graph_end`) consumed by the Next.js frontend and DAB evaluation harness.
+5. The TypeScript host persists source records, full user/assistant turns, optional provenance anchors, and an append-only JSONL run trace, emitting SSE events (`token`, `tool_call`, `tool_result`, `custom_data`, `work_log`, `final_answer`, `graph_end`) consumed by the Next.js frontend and DAB evaluation harness.
 
 ## Ownership
 
@@ -18,7 +18,12 @@ Dime's TypeScript application host (`backend/analyst`) owns HTTP, CLI, model pol
 | Provider catalog, credentials, and token-window policy | Curated NBA metrics, CBA/trade checks, spatial/shot tools, and ratings | QuickJS Codemode multi-tool batching and `store`/`load` |
 | SQLite conversations, projects, and workspace tokens | Subprocess `run_python` statistical modeling and artifact generation | Progressive context compaction |
 | Source ledger, thread workspace lifecycle, and `load_skill` | Explicit direct product endpoints (`direct_data.py`) | Skill prompt indexing |
-| `submit_answer` validation, CLI, and startup manifest | Season/unit metadata and structured error `recovery_hint` payloads | |
+| Warehouse evidence cache keyed by `(warehouse revision, tool, canonical args)` | Warehouse revision fingerprinted by file identity (device/inode/mtime/size) | |
+| `submit_answer` validation, plan ledger, CLI, and startup manifest | Season/unit metadata and structured error `recovery_hint` payloads | |
+
+## Evidence cache
+
+`backend/analyst/evidence-cache.ts` persists successful read-only warehouse tool results in a sidecar SQLite store (`backend/data/evidence-cache.sqlite3`, override with `DIME_EVIDENCE_CACHE_STORE`), keyed by the SHA-256 of the warehouse file fingerprint, tool name, and canonicalized arguments (SQL whitespace/case-normalized, object keys order-independent). Network-backed, live-fallback, wall-clock-relative, state-bearing, and freeform-compute tools are never cached; results carrying live-fetch markers are never stored. Entries are bounded by count and size with least-recently-hit eviction, and a warehouse mutation or replacement invalidates every key because the fingerprint changes. Cache hits are served as ordinary source records registered in the run ledger (refs `evc_*`), so `read_source` hydration, evidence cards, and the duplicate guard compose unchanged; the duplicate guard's repeat interception carries the evidence card and the hydration path for its reused ref.
 
 ## Quality gates
 
