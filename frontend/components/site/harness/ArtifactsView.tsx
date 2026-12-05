@@ -25,6 +25,9 @@ import ArtifactTeamCard from "@/components/dime/ArtifactTeamCard";
 import OpenInViewButton from "@/components/dime/OpenInViewButton";
 import { WorkbenchOpenButton } from "@/components/dime/WorkbenchOpenButton";
 import PinButton from "@/components/dime/PinButton";
+import { KIND_ICONS } from "@/components/dime/ArtifactShell";
+import { openCapScenarioInWorkbench, openTradeInWorkbench } from "@/lib/workbench-navigation";
+import { ArrowUpRight, Check, ChevronRight, Copy, X } from "lucide-react";
 import {
   memoToMarkdown,
   originPhrase,
@@ -365,7 +368,7 @@ function workbenchTargetFor(artifact: DimeArtifact): "trade" | "cap_scenario" | 
   return null;
 }
 
-function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact; shareContext?: { run_id: string; thread: string; index: number } }) {
+export function useArtifactShare(artifact: DimeArtifact, shareContext?: { run_id: string; thread: string; index: number }) {
   const [share, setShare] = useState<SharePhase>({ phase: "idle" });
   const mint = () => {
     if (!shareContext || share.phase === "minting") return;
@@ -381,6 +384,11 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
   const copyLink = (link: string) => {
     copyToClipboard(link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current));
   };
+  return { share, mint, copyLink };
+}
+
+function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact; shareContext?: { run_id: string; thread: string; index: number } }) {
+  const { share, mint, copyLink } = useArtifactShare(artifact, shareContext);
   return (
     <div className="flex flex-col gap-2">
       <ArtifactShell
@@ -478,7 +486,7 @@ export function firstArtifactLocations<T>(groups: { location: T; artifacts: Dime
   return locations;
 }
 
-export function StreamArtifacts({ artifacts, shareContext, excludeKinds, includeKinds, includeArtifact }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string }; excludeKinds?: string[]; includeKinds?: string[]; includeArtifact?: (artifact: DimeArtifact, index: number) => boolean }) {
+export function StreamArtifacts({ artifacts, shareContext, excludeKinds, includeKinds, includeArtifact, anchorPrefix }: { artifacts: DimeArtifact[]; shareContext?: { run_id: string; thread: string }; excludeKinds?: string[]; includeKinds?: string[]; includeArtifact?: (artifact: DimeArtifact, index: number) => boolean; anchorPrefix?: string }) {
   const indexed = dedupeIndexedArtifacts(artifacts);
   const visible = indexed.filter(({ artifact, index }) =>
     includeArtifact && !includeArtifact(artifact, index) ? false : excludeKinds?.length ? !excludeKinds.includes(artifact.kind) : includeKinds?.length ? includeKinds.includes(artifact.kind) : true
@@ -486,17 +494,198 @@ export function StreamArtifacts({ artifacts, shareContext, excludeKinds, include
   if (visible.length === 0) return null;
   return (
     <div className="mt-5 flex flex-col gap-4">
-      {visible.map(({ artifact, index }) => (
-        artifact.kind === "report_link"
-          ? <ReportLinkCard key={index} artifact={artifact} />
+      {visible.map(({ artifact, index }) => {
+        const card = artifact.kind === "report_link"
+          ? <ReportLinkCard artifact={artifact} />
           : artifact.kind === "notebook_link"
-            ? <NotebookLinkCard key={index} artifact={artifact} />
+            ? <NotebookLinkCard artifact={artifact} />
             : <ShareableArtifact
-              key={index}
               artifact={artifact}
               shareContext={shareContext ? { ...shareContext, index } : undefined}
-            />
-      ))}
+            />;
+        return anchorPrefix
+          ? <div key={index} data-artifact-anchor={`${anchorPrefix}${index}`}>{card}</div>
+          : <div key={index}>{card}</div>;
+      })}
+    </div>
+  );
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function artifactFreshness(artifact: DimeArtifact): string | null {
+  const raw = artifact.provenance?.asOf ?? artifact.provenance?.as_of ?? "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw.trim());
+  if (!match) return null;
+  const month = MONTHS[Number(match[2]) - 1];
+  if (!month) return null;
+  const day = Number(match[3]);
+  const year = Number(match[1]);
+  return year === new Date().getFullYear() ? `as of ${month} ${day}` : `as of ${month} ${day}, ${year}`;
+}
+
+export type RailEntry = {
+  key: string;
+  artifact: DimeArtifact;
+  shareContext?: { run_id: string; thread: string; index: number };
+  anchorId: string;
+  inlineOnly: boolean;
+  defaultExpanded: boolean;
+};
+
+function RailCopyButton({ artifact }: { artifact: DimeArtifact }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <button
+      type="button"
+      className="icon-button rail-action"
+      aria-label={copied ? "Copied" : failed ? "Copy failed" : "Copy artifact data"}
+      title={copied ? "Copied" : failed ? "Could not copy the data" : "Copy artifact data"}
+      onClick={(event) => {
+        event.stopPropagation();
+        setFailed(false);
+        void navigator.clipboard.writeText(artifactToCopyText(artifact) || artifact.title).then(() => {
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1600);
+        }).catch(() => setFailed(true));
+      }}
+    >
+      {copied ? <Check width={13} height={13} aria-hidden="true" /> : <Copy width={13} height={13} aria-hidden="true" />}
+    </button>
+  );
+}
+
+function RailShareButton({ artifact, shareContext, share, mint }: { artifact: DimeArtifact; shareContext?: { run_id: string; thread: string; index: number }; share: SharePhase; mint: () => void }) {
+  if (!shareContext) return null;
+  return (
+    <button
+      type="button"
+      className="icon-button rail-action"
+      aria-label={share.phase === "minting" ? "Creating share link" : "Share artifact"}
+      title={share.phase === "error" ? "Could not create share link; try again" : "Share artifact"}
+      disabled={share.phase === "minting"}
+      onClick={(event) => { event.stopPropagation(); mint(); }}
+    >
+      <Share2 width={13} height={13} aria-hidden="true" />
+    </button>
+  );
+}
+
+function RailOpenButton({ artifact }: { artifact: DimeArtifact }) {
+  const target = workbenchTargetFor(artifact);
+  if (!target) return <OpenInViewButton artifact={artifact} />;
+  const label = target === "trade" ? "Open in war room" : "Open in cap sheet";
+  return (
+    <button
+      type="button"
+      className="icon-button rail-action"
+      aria-label={label}
+      title={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (artifact.kind === "trade_verdict" && artifact.construction) openTradeInWorkbench(artifact.construction);
+        else if (artifact.kind === "cap_summary" && artifact.construction) openCapScenarioInWorkbench(artifact.construction);
+      }}
+    >
+      <ArrowUpRight width={13} height={13} aria-hidden="true" />
+    </button>
+  );
+}
+
+function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }: {
+  entry: RailEntry;
+  expandable: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  onNavigate: (anchorId: string) => void;
+}) {
+  const { artifact } = entry;
+  const { share, mint, copyLink } = useArtifactShare(artifact, entry.shareContext);
+  const KindIcon = KIND_ICONS[artifact.kind] ?? KIND_ICONS.memo;
+  const freshness = artifactFreshness(artifact);
+  const activate = () => {
+    if (expandable) onToggle();
+    else onNavigate(entry.anchorId);
+  };
+  return (
+    <div className="rail-item" data-expanded={expanded || undefined}>
+      <div className="rail-item-row">
+        <button
+          type="button"
+          className="rail-item-main"
+          aria-expanded={expandable ? expanded : undefined}
+          title={artifact.title}
+          onClick={activate}
+        >
+          <ChevronRight width={12} height={12} aria-hidden="true" className="rail-chevron" visibility={expandable ? "visible" : "hidden"} />
+          <KindIcon width={14} height={14} aria-hidden="true" className="rail-item-icon" />
+          <span className="rail-item-title">{artifact.title}</span>
+          {freshness ? <span className="rail-chip">{freshness}</span> : null}
+        </button>
+        <div className="rail-item-actions">
+          <RailOpenButton artifact={artifact} />
+          <PinButton artifact={artifact} shareContext={entry.shareContext} />
+          <RailShareButton artifact={artifact} shareContext={entry.shareContext} share={share} mint={mint} />
+          <RailCopyButton artifact={artifact} />
+        </div>
+      </div>
+      {share.phase === "minted" ? (
+        <MintedLink
+          link={share.link}
+          copied={share.copied}
+          onCopy={copyLink}
+          note="Anyone with this link can view this artifact and its pinned evidence. The link is read-only, and the numbers stay fixed at capture time."
+        />
+      ) : null}
+      {share.phase === "error" ? <p role="status" className="px-2 pb-2 text-meta text-red">Could not create the share link. Try again.</p> : null}
+      {expandable && expanded ? (
+        <div className="rail-item-body" data-artifact-anchor={entry.anchorId}>
+          <ArtifactBody artifact={artifact} />
+          <div className="px-3 pb-3">
+            <ProvenancePanel provenance={artifact.provenance ?? undeclaredProvenance()} />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function ArtifactRail({ entries, mode, liveWorking, onClose, onNavigate }: {
+  entries: RailEntry[];
+  mode: "panel" | "overlay";
+  liveWorking?: boolean;
+  onClose: () => void;
+  onNavigate: (anchorId: string) => void;
+}) {
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  const panel = mode === "panel";
+  return (
+    <div className="rail-inner">
+      <div className="rail-head">
+        <span className="rail-title">Artifacts</span>
+        <span className="flex items-center gap-1">
+          <span className="rail-count">{entries.length > 0 ? entries.length : ""}</span>
+          <button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={onClose}>
+            <X size={14} aria-hidden="true" />
+          </button>
+        </span>
+      </div>
+      {entries.map((entry) => {
+        const expandable = panel && !entry.inlineOnly;
+        const expanded = expandable && (overrides[entry.key] ?? entry.defaultExpanded);
+        return (
+          <ArtifactRailItem
+            key={entry.key}
+            entry={entry}
+            expandable={expandable}
+            expanded={expanded}
+            onToggle={() => setOverrides((current) => ({ ...current, [entry.key]: !expanded }))}
+            onNavigate={onNavigate}
+          />
+        );
+      })}
+      {liveWorking ? <div className="mt-4"><ArtifactShimmer /></div> : null}
     </div>
   );
 }
