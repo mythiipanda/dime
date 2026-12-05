@@ -149,7 +149,7 @@ function WorkspaceArtifactDetail({ object, onClose }: { object: ObjectMetadata; 
   </section>;
 }
 
-export function LibraryView({ onThread, onBoard }: { onThread: (id: string) => void; onBoard?: (id: string) => void }) {
+export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: string) => void; onBoard?: (id: string) => void; onAsk?: () => void }) {
   const [boards, setBoards] = useState<Board[]>([]);
   useEffect(() => {
     const update = () => setBoards(listBoards());
@@ -217,15 +217,23 @@ export function LibraryView({ onThread, onBoard }: { onThread: (id: string) => v
   };
   const failed = error && !boards.length && !artifactItems.length;
   return <div className="workspace-page">
-    <PageHeader title="Library" description="Conversations, analyst projects, boards and durable artifacts saved in this workspace. Pick up where you left off." actions={<Chip>{allItems.length} saved</Chip>} />
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <PageHeader title="Library" description="Conversations, analyst projects, boards and durable artifacts saved in this workspace. Pick up where you left off." actions={allItems.length ? <Chip>{allItems.length} saved</Chip> : null} />
+    {allItems.length ? <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <SegmentedControl options={["all", "thread", "project", "board", "artifact"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: "All research", thread: "Conversations", project: "Projects", board: "Boards", artifact: "Artifacts" }} />
       <div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
-    </div>
+    </div> : null}
     {openArtifact && <WorkspaceArtifactDetail object={openArtifact} onClose={closeArtifact} />}
     {!loading && !failed && projectsError && <p role="status" className="mb-4 text-meta text-ink-3">Projects could not be loaded. Conversations are still available. <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry projects</button></p>}
     {!loading && !failed && threadsError && <p role="status" className="mb-4 text-meta text-ink-3">Conversations could not be loaded from the server.{cachedThreads ? " Showing cached conversations." : ""} <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry conversations</button></p>}
-    {loading && !boards.length ? <p role="status" className="py-16 text-center text-ui text-ink-3">Loading your library…</p> : failed ? <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Could not load your library.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : !visible.length ? <div className="rounded-xl border border-dashed border-line-strong bg-surface px-6 py-20 text-center"><Book width={24} height={24} className="mx-auto mb-4 text-ink-3" /><h2 className="mb-2 text-body font-bold">{allItems.length ? "No matching research" : "Your research starts here"}</h2><p className="text-ui text-ink-3">{allItems.length ? "Try a different search or filter." : "Conversations, projects and boards will appear here as you work with Dime."}</p></div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => <Surface key={`${item.kind}-${item.id}`} className="flex flex-col">
+    {loading && !boards.length ? <p role="status" className="py-16 text-center text-ui text-ink-3">Loading your library…</p> : failed ? <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Could not load your library.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : !visible.length ? <div className="py-16 text-center">{allItems.length ? <>
+      <h2 className="text-body font-bold">No matching research</h2>
+      <p className="mt-1 text-ui text-ink-3">{query ? `Nothing matches “${query}”.` : "Nothing matches this filter."}</p>
+      <Button variant="quiet" size="sm" className="mt-3" onClick={() => { setQuery(""); setFilter("all"); }}>Clear search and filters</Button>
+    </> : <>
+      <h2 className="text-body font-bold">Nothing saved yet</h2>
+      <p className="mx-auto mt-1 max-w-sm text-ui text-ink-3">Conversations, boards and artifacts you keep land here.</p>
+      {onAsk && <Button variant="primary" size="sm" className="mt-4" onClick={onAsk}>Ask a question</Button>}
+    </>}</div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => <Surface key={`${item.kind}-${item.id}`} className="flex flex-col">
       <div className="mb-5 flex items-center justify-between">{item.kind === "thread" ? <MessageCircle width={19} height={19} className="text-ink-3" /> : item.kind === "artifact" ? <BarChart3 width={19} height={19} className="text-ink-3" /> : <Book width={19} height={19} className="text-ink-3" />}<Chip>{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"}</Chip></div>
       <h2 className="mb-2 text-body font-bold leading-relaxed">{item.title}</h2><p className="mb-5 text-meta text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
       <div className="mt-auto flex items-center gap-1">

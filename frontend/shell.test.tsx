@@ -66,16 +66,16 @@ for (const mode of ["http", "network", "cached"]) test(`Library exposes ${mode} 
     if (mode === "cached") { globalThis.fetch = async () => Response.json({ threads }); await getThreads(); }
     globalThis.fetch = async () => { if (mode === "network") throw new Error("offline"); return new Response("unavailable", { status: 503 }); };
     await act(async () => root.render(<LibraryView onThread={() => {}} />));
-    for (const label of ["All research", "Conversations", "Projects"]) {
-      await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === label)!.click());
-      if (mode === "cached") {
+    if (mode === "cached") {
+      for (const label of ["All research", "Conversations", "Projects"]) {
+        await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === label)!.click());
         assert.match(host.textContent!, /Showing cached conversations/);
         assert.ok([...host.querySelectorAll("button")].some(button => button.textContent === "Retry conversations"));
-      } else {
-        assert.match(host.querySelector('[role="alert"]')!.textContent!, /Could not load your library/);
-        assert.ok([...host.querySelectorAll("button")].some(button => button.textContent === "Try again"));
-        assert.doesNotMatch(host.textContent!, /Your research starts here/);
       }
+    } else {
+      assert.match(host.querySelector('[role="alert"]')!.textContent!, /Could not load your library/);
+      assert.ok([...host.querySelectorAll("button")].some(button => button.textContent === "Try again"));
+      assert.doesNotMatch(host.textContent!, /Nothing saved yet/);
     }
     globalThis.fetch = async input => Response.json(String(input).includes("/projects") ? { projects: [] } : { threads });
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === (mode === "cached" ? "Retry conversations" : "Try again"))!.click());
