@@ -66,6 +66,12 @@ export const generativeFixtures: DimeArtifact[] = [
     { label: "Quinn Example", x: 18.2, y: 62.0 }, { label: "Reese Example", x: 24.2, y: 54.9 },
     { label: "Sawyer Example", x: 27.1, y: 60.7 }, { label: "Taylor Example", x: 15.9, y: 57.9 },
   ], footnote: "Fictional values. Above-right is high usage and high efficiency. n=20 qualified players." },
+  { kind: "timeline", title: "Fictional 40+ point, 5+ block games since 2020", xLabel: "Game date", yLabel: "Points", events: [
+    { date: "2021-01-22", label: "Fictional Player A", value: 44, valueLabel: "44 pts · 5 blk", detail: "Fictional Team vs Fictional Opponent" },
+    { date: "2022-11-13", label: "Fictional Player B", value: 59, valueLabel: "59 pts · 7 blk", detail: "Fictional Team vs Fictional Opponent", highlight: true },
+    { date: "2024-01-26", label: "Fictional Player C", value: 41, valueLabel: "41 pts · 6 blk", detail: "Fictional Team vs Fictional Opponent" },
+    { date: "2025-03-08", label: "Fictional Player D", value: 46, valueLabel: "46 pts · 5 blk", detail: "Fictional Team vs Fictional Opponent" }
+  ], footnote: "Fictional example data: every game with 40+ points and 5+ blocks, regular season, Jan 1, 2020 onward." },
   { kind: "shot_chart", title: "Illustrative shot profile", zones: [
     { x: 0, y: 1.8, att: 120, makes: 79, pct: 65.8, zone: "rim", label: "rim-C", league_pct: 62.7, delta: 3.1 },
     { x: -4.2, y: 7.4, att: 44, makes: 18, pct: 40.9, zone: "short_mid", label: "short_mid-L", league_pct: 42.1, delta: -1.2 },

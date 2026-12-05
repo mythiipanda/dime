@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from analyst.python_tools import catalogue
+from analyst.python_tools import catalogue, slim_schema
 
 MAX_DESCRIPTION_CHARS = 56000
 MAX_SCHEMA_JSON_CHARS = 88000
@@ -22,7 +22,7 @@ def test_schema_payload_within_token_budget():
         if len(desc) > MAX_SINGLE_TOOL_DESCRIPTION:
             oversized.append((name, len(desc)))
         if item.args_schema is not None:
-            schema_total += len(json.dumps(item.args_schema.model_json_schema()))
+            schema_total += len(json.dumps(slim_schema(item.args_schema.model_json_schema())))
     assert desc_total <= MAX_DESCRIPTION_CHARS, (
         f"tool descriptions grew to {desc_total} chars — the per-turn schema payload is a fixed "
         f"token cost every model pays on every call; trim or justify before raising this budget"
