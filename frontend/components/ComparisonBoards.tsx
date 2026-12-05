@@ -117,7 +117,7 @@ export function ComparisonBoardsIndex({ onOpen }: { onOpen: (id: string) => void
         <span className="mt-0.5 block text-[11.5px] text-ink-3">{board.parent_id ? "Forked" : "Saved"} comparison · updated {new Date(board.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
       </button>
       <Button size="sm" variant="quiet" onClick={() => onOpen(comparisonBoardUrlSegment(board.object_id))}>Open <ArrowRight size={13} /></Button>
-    </div>)}</div> : <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3"><div className="flex min-w-0 items-center gap-3"><Columns3 className="shrink-0 text-ink-3" size={16} /><p className="text-meta leading-5 text-ink-3"><span className="font-bold text-ink-2">No comparison workspaces yet.</span> Start with players, lineups or saved trades — the comparison saves as you edit.</p></div></div>}
+    </div>)}</div> : <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] bg-inset px-4 py-2.5"><div className="flex min-w-0 items-center gap-3"><Columns3 className="shrink-0 text-ink-3" size={16} /><p className="text-meta leading-5 text-ink-3"><span className="font-bold text-ink-2">No comparison workspaces yet.</span> Start with players, lineups or saved trades — the comparison saves as you edit.</p></div></div>}
   </section>;
 }
 
