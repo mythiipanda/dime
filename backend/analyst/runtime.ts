@@ -10,11 +10,172 @@ import {
     SessionManager,
     SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
+import { createAssistantMessageEventStream, isRetryableAssistantError, type AssistantMessage, type AssistantMessageEvent, type Message } from "@earendil-works/pi-ai";
 import { compactAgedToolResults } from "./context-compaction.js";
 import { loadSkillTool } from "./pi-context.js";
 
 type SessionOptions = Pick<Parameters<typeof createAgentSession>[0] & {}, "cwd" | "agentDir" | "model" | "modelRuntime" | "customTools">;
+type GenerationStream = AsyncIterable<AssistantMessageEvent> & { result(): Promise<AssistantMessage> };
+type GenerationStreamFunction = (model: unknown, context: unknown, options?: Record<string, unknown>) => GenerationStream | Promise<GenerationStream>;
+
+const STREAM_TERMINAL_ERROR = "stream ended before a terminal response event";
+const STREAM_DAMAGE_RE = /(?:stream|response|generation)[^.\n]{0,120}(?:stall|ended|closed|truncat|premature|terminal)|\bno bytes\b|missing finish/i;
+const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 90_000;
+
+function emptyUsage(): AssistantMessage["usage"] {
+    return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+}
+
+function modelMeta(model: unknown): Pick<AssistantMessage, "api" | "provider" | "model"> {
+    const record = model !== null && typeof model === "object" ? model as Record<string, unknown> : {};
+    return {
+        api: typeof record.api === "string" ? record.api as AssistantMessage["api"] : "openai-completions" as AssistantMessage["api"],
+        provider: typeof record.provider === "string" ? record.provider as AssistantMessage["provider"] : "unknown" as AssistantMessage["provider"],
+        model: typeof record.id === "string" ? record.id : typeof record.model === "string" ? record.model as string : "unknown",
+    };
+}
+
+function assistantFailure(model: unknown, partial: AssistantMessage | undefined, errorMessage: string, stopReason: "error" | "aborted"): AssistantMessage {
+    const base = partial ? structuredClone(partial) : { ...modelMeta(model), role: "assistant" as const, content: [], usage: emptyUsage(), timestamp: Date.now() };
+    for (const block of base.content) {
+        const scratch = block as unknown as Record<string, unknown>;
+        delete scratch.partialArgs;
+        delete scratch.customInput;
+        delete scratch.streamIndex;
+        delete scratch.index;
+    }
+    return {
+        ...base,
+        usage: base.usage ?? emptyUsage(),
+        stopReason,
+        errorMessage,
+        timestamp: base.timestamp ?? Date.now(),
+    };
+}
+
+export function normalizeGenerationStreamError(message: AssistantMessage): AssistantMessage {
+    if (message.stopReason !== "error" || !message.errorMessage || isRetryableAssistantError(message) || !STREAM_DAMAGE_RE.test(message.errorMessage))
+        return message;
+    return { ...message, errorMessage: `${message.errorMessage} — ${STREAM_TERMINAL_ERROR} (retryable transport timeout)` };
+}
+
+export function generationStreamIdleTimeoutMs(): number {
+    const raw = Number(process.env.DIME_STREAM_IDLE_TIMEOUT_MS ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS);
+    return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_STREAM_IDLE_TIMEOUT_MS;
+}
+
+export function withGenerationStreamResiliency(
+    streamFunction: GenerationStreamFunction,
+    idleTimeoutMs: number = generationStreamIdleTimeoutMs()
+): GenerationStreamFunction {
+    return (model, context, options) => {
+        const downstream = createAssistantMessageEventStream();
+        const upstreamAbort = new AbortController();
+        const externalSignal = options?.signal !== null && typeof options?.signal === "object" && typeof (options.signal as AbortSignal).addEventListener === "function"
+            ? options.signal as AbortSignal
+            : undefined;
+        let externallyAborted = Boolean(externalSignal?.aborted);
+        let settled = false;
+        let latestPartial: AssistantMessage | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const clearIdleTimer = () => {
+            if (timer)
+                clearTimeout(timer);
+            timer = undefined;
+        };
+        const settleFailure = (detail: string, aborted = false) => {
+            if (settled)
+                return;
+            settled = true;
+            clearIdleTimer();
+            upstreamAbort.abort();
+            const errorMessage = aborted ? "Request was aborted" : detail;
+            const error = assistantFailure(model, latestPartial, errorMessage, aborted ? "aborted" : "error");
+            downstream.push({ type: "error", reason: aborted ? "aborted" : "error", error: aborted ? error : normalizeGenerationStreamError(error) });
+            downstream.end();
+        };
+        const abortFromCaller = () => {
+            externallyAborted = true;
+            upstreamAbort.abort();
+            settleFailure("Request was aborted", true);
+            externalSignal?.removeEventListener("abort", abortFromCaller);
+        };
+        if (externalSignal?.aborted) {
+            settleFailure("Request was aborted", true);
+            return downstream;
+        }
+        externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
+        const upstreamPromise = (() => {
+            try {
+                return Promise.resolve(streamFunction(model, context, { ...options, signal: upstreamAbort.signal }));
+            }
+            catch (error) {
+                return Promise.reject(error);
+            }
+        })();
+        const armIdleTimer = () => {
+            if (settled)
+                return;
+            clearIdleTimer();
+            timer = setTimeout(() => {
+                if (externallyAborted)
+                    settleFailure("Request was aborted", true);
+                else
+                    settleFailure(`provider generation stream idle timeout after ${idleTimeoutMs}ms — ${STREAM_TERMINAL_ERROR}`);
+            }, idleTimeoutMs);
+            timer.unref();
+        };
+        armIdleTimer();
+        void (async () => {
+            try {
+                const upstream = await upstreamPromise;
+                for await (const event of upstream) {
+                    if (settled)
+                        break;
+                    armIdleTimer();
+                    if ("partial" in event)
+                        latestPartial = event.partial;
+                    if (event.type === "done") {
+                        settled = true;
+                        clearIdleTimer();
+                        downstream.push(event);
+                        downstream.end();
+                        break;
+                    }
+                    if (event.type === "error") {
+                        settled = true;
+                        clearIdleTimer();
+                        downstream.push(event.reason === "error" ? { ...event, error: normalizeGenerationStreamError(event.error) } : event);
+                        downstream.end();
+                        break;
+                    }
+                    downstream.push(event);
+                }
+                if (!settled) {
+                    if (externallyAborted)
+                        settleFailure("Request was aborted", true);
+                    else
+                        settleFailure(`provider generation stream closed without a terminal event — ${STREAM_TERMINAL_ERROR}`);
+                }
+            }
+            catch (error) {
+                if (!settled) {
+                    if (externallyAborted)
+                        settleFailure("Request was aborted", true);
+                    else {
+                        const detail = error instanceof Error ? error.message : String(error);
+                        settleFailure(`provider stream failure: ${detail}`);
+                    }
+                }
+            }
+            finally {
+                clearIdleTimer();
+                externalSignal?.removeEventListener("abort", abortFromCaller);
+            }
+        })();
+        return downstream;
+    };
+}
 
 export function withStreamTimeout(
     streamFunction: (model: unknown, context: unknown, options?: Record<string, unknown>) => unknown,
@@ -191,7 +352,7 @@ export async function createAnalystSession({
             streamFunction?: (model: unknown, context: unknown, options?: Record<string, unknown>) => unknown;
         };
         if (streamAgent.streamFunction)
-            streamAgent.streamFunction = withStreamTimeout(streamAgent.streamFunction);
+            streamAgent.streamFunction = withStreamTimeout(withGenerationStreamResiliency(streamAgent.streamFunction as GenerationStreamFunction));
         const agentForCompaction = session.agent as unknown as {
             transformContext?: (messages: Message[], signal?: AbortSignal) => Promise<Message[]>;
         };
