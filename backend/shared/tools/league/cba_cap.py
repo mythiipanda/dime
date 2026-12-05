@@ -275,7 +275,8 @@ def _norm_trade_teams(team_a: str, team_b: str) -> tuple[str, str] | None:
 
 
 def _auto_correct_side(unks: list[str], old_team: str, plist: str,
-                       con: object, season: str | None = None):
+                       con: object, season: str | None = None,
+                       include_rows: bool = False):
     located = []
     for u in unks:
         base = u.split(" (suggestions")[0].strip()
@@ -289,7 +290,10 @@ def _auto_correct_side(unks: list[str], old_team: str, plist: str,
     new_team = new_teams.pop()
     if canonical_team_abbr(new_team) == canonical_team_abbr(old_team):
         return None
-    matched = _match_trade_players(new_team, plist, con, season)
+    if include_rows:
+        matched = _match_trade_players_with_rows(new_team, plist, con, season)
+    else:
+        matched = _match_trade_players(new_team, plist, con, season)
     salary_sheet_season = str(season or "current")
     corrections = [
         f"{cname} is on {t} per the {salary_sheet_season} salary sheet "
@@ -1090,12 +1094,21 @@ def _match_trade_player_rows(team: str, names: str,
     return matched, unknown
 
 
+def _match_trade_players_with_rows(team: str, names: str,
+                                   con: object = None,
+                                   season: str | None = None
+                                   ) -> tuple[int, list[str], list[str], list[dict[str, Any]]]:
+    rows, unknown = _match_trade_player_rows(team, names, con, season)
+    matched = [row["player"] for row in rows]
+    total = sum(int(row["salary"] or 0) for row in rows)
+    return total, matched, unknown, rows
+
+
 def _match_trade_players(team: str, names: str,
                          con: object = None,
                          season: str | None = None) -> tuple[int, list[str], list[str]]:
-    rows, unknown = _match_trade_player_rows(team, names, con, season)
-    matched = [row["player"] for row in rows]
-    return sum(int(row["salary"] or 0) for row in rows), matched, unknown
+    total, matched, unknown, _rows = _match_trade_players_with_rows(team, names, con, season)
+    return total, matched, unknown
 
 
 def _unknown_player_hints(unknown: list[str], con: object = None) -> list[str]:

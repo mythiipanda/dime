@@ -210,24 +210,41 @@ function escapeCsvCell(val: unknown): string {
 export function artifactToCopyText(artifact: DimeArtifact): string {
   if (artifact.kind === "trade_verdict") {
     const lines = [`Verdict,${artifact.legal ? "Legal" : "Illegal"}`];
-    lines.push("Team,Players Out,Outgoing,Players In,Incoming,Payroll Before,Payroll After,Allowed Incoming,Match Rule,Hard Cap");
+    if (artifact.capLines) {
+      lines.push(["Cap Lines", artifact.capLines.cap, artifact.capLines.tax, artifact.capLines.apron1, artifact.capLines.apron2, artifact.capLines.season ?? "", artifact.capLines.source ?? ""].map(escapeCsvCell).join(","));
+    }
+    if (artifact.decisiveMargin) {
+      const margin = artifact.decisiveMargin;
+      lines.push(["Decisive Margin", margin.team, margin.rule, margin.payrollAfter ?? margin.incoming ?? "", margin.line ?? margin.allowedIncoming ?? "", margin.margin, (margin.causes ?? []).join("; ")].map(escapeCsvCell).join(","));
+    }
+    lines.push("Team,Players Out,Outgoing,Outgoing Matching,Players In,Incoming,Payroll Before,Payroll After,Allowed Incoming,Matching Margin,Match Rule,Hard Cap");
     for (const team of artifact.teams) {
       const pickCell = (picks: { year: number; round: number; swap?: boolean; protection?: string }[] | undefined) =>
         (picks ?? []).map(p => `${p.year} ${p.round === 1 ? "1st" : p.round === 2 ? "2nd" : `R${p.round}`}${p.swap ? " swap" : ""}${p.protection ? ` (${p.protection})` : ""}`).join("; ");
-      const outAssets = [team.playersOut.join("; "), pickCell(team.picksOut)].filter(Boolean).join("; ");
-      const inAssets = [team.playersIn.join("; "), pickCell(team.picksIn)].filter(Boolean).join("; ");
+      const playerCell = (players: string[], details: typeof team.playersOutDetail) =>
+        players.map((player, index) => {
+          const detail = details?.length === players.length ? details[index] : details?.find(row => row.player.trim().toLowerCase() === player.trim().toLowerCase());
+          return detail ? `${player} (${detail.salary})` : player;
+        }).join("; ");
+      const outAssets = [playerCell(team.playersOut, team.playersOutDetail), pickCell(team.picksOut)].filter(Boolean).join("; ");
+      const inAssets = [playerCell(team.playersIn, team.playersInDetail), pickCell(team.picksIn)].filter(Boolean).join("; ");
       lines.push([
         team.team,
         outAssets,
         team.outgoing,
+        team.outgoingMatching,
         inAssets,
         team.incoming,
         team.payrollBefore,
         team.payrollAfter,
         team.allowedIncoming,
+        team.matchingMargin,
         team.matchRule,
         team.hardCap,
       ].map(escapeCsvCell).join(","));
+      for (const line of team.hardCapLines ?? []) {
+        lines.push(["Hard Cap", team.team, line.apron, line.amount, line.room, line.violated ? "violated" : "within line", (line.causes ?? []).join("; ")].map(escapeCsvCell).join(","));
+      }
     }
     for (const issue of artifact.issues ?? []) lines.push(["Issue", issue].map(escapeCsvCell).join(","));
     for (const check of artifact.checks ?? []) lines.push(["Check", check.rule, check.note ?? ""].map(escapeCsvCell).join(","));

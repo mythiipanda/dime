@@ -235,15 +235,60 @@ export interface TeamCardArtifactPayload {
 }
 
 
+export interface TradeVerdictCapLinesPayload {
+  cap: number;
+  tax: number;
+  apron1: number;
+  apron2: number;
+  source?: string;
+  projected?: boolean;
+  season?: string;
+}
+
+export interface TradeVerdictHardCapLinePayload {
+  apron: string;
+  amount: number;
+  room: number;
+  violated: boolean;
+  causes?: string[];
+}
+
+export interface TradeVerdictDecisiveMarginPayload {
+  team: string;
+  rule: string;
+  margin: number;
+  incoming?: number;
+  allowedIncoming?: number;
+  payrollAfter?: number;
+  line?: number;
+  causes?: string[];
+}
+
+export interface TradeVerdictPlayerSalaryPayload {
+  player: string;
+  salary: number;
+  baseSalary?: number;
+  tradeKickerAmount?: number;
+}
+
 export interface TradeVerdictTeamPayload {
   team: string;
   playersOut: string[];
   playersIn: string[];
+  playersOutDetail?: TradeVerdictPlayerSalaryPayload[];
+  playersInDetail?: TradeVerdictPlayerSalaryPayload[];
   outgoing?: number;
+  outgoingMatching?: number;
   incoming?: number;
   payrollBefore?: number;
   payrollAfter?: number;
   allowedIncoming?: number;
+  matchingMargin?: number;
+  capRoomAfter?: number;
+  taxRoomAfter?: number;
+  apron1Room?: number;
+  apron2Room?: number;
+  hardCapLines?: TradeVerdictHardCapLinePayload[];
   matchRule?: string;
   hardCap?: string;
   overApron1?: boolean;
@@ -264,6 +309,8 @@ export interface TradeVerdictArtifactPayload {
   legal: boolean;
   issues?: string[];
   teams: TradeVerdictTeamPayload[];
+  capLines?: TradeVerdictCapLinesPayload;
+  decisiveMargin?: TradeVerdictDecisiveMarginPayload;
   checks?: { rule: string; note?: string }[];
   evaluationTool?: string;
   sourceRef: string;
