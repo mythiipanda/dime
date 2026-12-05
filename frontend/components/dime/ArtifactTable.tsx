@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download } from "lucide-react";
 import { Button } from "@/components/ds/Button";
+import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 
 export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
 
@@ -186,7 +187,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       <thead className="sticky top-0 z-10 bg-surface">
         <tr className="">
           {columns.map((c, i) => (
-            <th key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}`}>
+            <EvidenceTh numeric={c.numeric} key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}`}>
               <Button
                 variant="quiet" size="sm"
                 onClick={() => toggle(i)}
@@ -194,10 +195,11 @@ export default function ArtifactTable<T extends (string | number | null | number
                   c.numeric ? "justify-end tabular-nums" : "justify-start"
                 } ${sort?.col === i ? "text-ink" : "text-ink-2"}`}
               >
+                {sort?.col === i && c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
                 <span className="min-w-0 break-words">{c.label}</span>
-                {sort?.col === i && (sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />)}
+                {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
               </Button>
-            </th>
+            </EvidenceTh>
           ))}
         </tr>
       </thead>
@@ -205,15 +207,14 @@ export default function ArtifactTable<T extends (string | number | null | number
         {sorted.map((row, ri) => (
           <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
             {columns.map((c, i) => (
-              <td
+              <EvidenceTd
+                numeric={c.numeric}
                 key={c.key}
-                className={`${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"} ${
-                  c.numeric ? "text-right tabular-nums" : ""
-                }`}
+                className={`${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}`}
                 style={{ overflowWrap: "break-word", minWidth: 64, maxWidth: 260 }}
               >
                 {cell(row, i)}
-              </td>
+              </EvidenceTd>
             ))}
           </tr>
         ))}

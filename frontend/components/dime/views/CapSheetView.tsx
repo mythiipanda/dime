@@ -1085,7 +1085,7 @@ export default function CapSheetView({
                               key={season}
                               className="border-b border-line px-2 py-2 text-right align-middle tabular-nums text-ink-3 transition-colors group-hover:bg-inset"
                             >
-                              <span className="inline-block w-full text-center">-</span>
+                              <span className="inline-block w-full text-right">-</span>
                             </td>
                           );
                         const decision = optionDecision(player, year.season);
