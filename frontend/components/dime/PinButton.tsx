@@ -5,7 +5,7 @@ import { Check, Pin } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { getBoard, listBoards, newBoard, pinArtifact, saveBoard, type Board } from "@/lib/boards";
+import { listBoards, newBoard, pinArtifact, saveBoard, type Board } from "@/lib/boards";
 import type { DimeArtifact } from "@/lib/dime-stream";
 
 export default function PinButton({ artifact, shareContext }: { artifact: DimeArtifact; shareContext?: { run_id: string; thread: string; index: number } }) {

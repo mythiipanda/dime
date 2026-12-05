@@ -15,7 +15,7 @@ import { OpenInDimeButton } from "@/components/dime/OpenInDimeButton";
 import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
-import { exactnessLabel, restrictionStatusLabel } from "@/lib/contract-labels";
+import { exactnessLabel } from "@/lib/contract-labels";
 
 function money(value: number | null | undefined): string {
   if (value == null) return "-";
@@ -558,7 +558,6 @@ export function SharedArtifactView({
   evidence,
   capturedAt,
   unavailable,
-  token,
 }: {
   object: SharedArtifactObject;
   artifact: Record<string, unknown> | null;

@@ -125,10 +125,6 @@ function deadMoneyHasUnknown(base: CapTotals | undefined): boolean {
   return (base?.dead_money_detail ?? []).some((row) => row.amount_unknown);
 }
 
-function shortSeason(season: string): string {
-  return `’${season.slice(5)}`;
-}
-
 type CapTotals = CapSheetResponse["totals"][string];
 
 type YearTotals = {
