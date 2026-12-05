@@ -8,6 +8,7 @@ import { Value } from "typebox/value";
 import { createPiExecution, type AnalystEvent } from "./pi-execution.js";
 import { ObjectStore } from "./object-store.js";
 import { ProductStore, formatCrossThreadDigest, type Identity } from "./product-store.js";
+import { extractEvidenceMemory, formatEvidenceMemory } from "./memory.js";
 import { providerPolicy } from "./providers.js";
 import type { SourceRecord } from "./python-tools.js";
 import type { AnswerSubmission } from "./submit-tool.js";
@@ -346,6 +347,19 @@ async function persistCompletedRun(
         await options.saveChat(identity.thread, "ai", state.answer, identity.owner.slice(0, 80));
         await options.saveRun(identity.thread, question.slice(0, MAX_TURN_CHARS), state.answer, identity.owner.slice(0, 80), run, Date.now() - state.startedAt);
         store.append(identity, question, state.answer, run, state.reasoning);
+        try {
+            const memoryRows = extractEvidenceMemory({
+                question,
+                submission: state.submission,
+                run_id: run,
+                thread_id: identity.thread,
+                fallback_source_refs: state.fresh.map(record => record.ref)
+            });
+            if (memoryRows.length > 0)
+                store.saveMemory(identity, memoryRows);
+        }
+        catch {
+        }
     }
 }
 
@@ -445,7 +459,8 @@ export function createAnalyst(options: AnalystOptions) {
             });
             try {
                 const history = identity ? store.read(identity) : input.history ?? [];
-                const memoryDigest = identity && history.length === 0 ? formatCrossThreadDigest(store.crossThreadDigest(identity)) : undefined;
+                const structuredMemory = identity ? formatEvidenceMemory(store.memoryMatches(identity, turnText)) : undefined;
+                const memoryDigest = structuredMemory ?? (identity && history.length === 0 ? formatCrossThreadDigest(store.crossThreadDigest(identity)) : undefined);
                 const submissions = identity ? store.priorSubmissions(identity).slice(-8) : undefined;
                 recorder = new RunTraceRecorder(journal, run, runTraceContext(turnText, history, state.records.length, submissions?.length ?? 0, memoryDigest, streamOptions.runTimeoutMs), state.records.map(record => record.ref));
                 recorder.start({ q: turnText, model: input.model ?? null, history, context: input.context ?? null }, { model: traceModelPayload(model), ...(identity ? { identity } : {}) });

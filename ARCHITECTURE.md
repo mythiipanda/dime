@@ -19,11 +19,16 @@ Dime's TypeScript application host (`backend/analyst`) owns HTTP, CLI, model pol
 | SQLite conversations, projects, and workspace tokens | Subprocess `run_python` statistical modeling and artifact generation | Progressive context compaction |
 | Source ledger, thread workspace lifecycle, and `load_skill` | Explicit direct product endpoints (`direct_data.py`) | Skill prompt indexing |
 | Warehouse evidence cache keyed by `(warehouse revision, tool, canonical args)` | Warehouse revision fingerprinted by file identity (device/inode/mtime/size) | |
-| `submit_answer` validation, plan ledger, CLI, and startup manifest | Season/unit metadata and structured error `recovery_hint` payloads | |
+| Owner-scoped evidence memory extraction, retrieval, and invalidation | Season/unit metadata and structured error `recovery_hint` payloads | |
+| `submit_answer` validation, plan ledger, CLI, and startup manifest | | |
 
 ## Evidence cache
 
 `backend/analyst/evidence-cache.ts` persists successful read-only warehouse tool results in a sidecar SQLite store (`backend/data/evidence-cache.sqlite3`, override with `DIME_EVIDENCE_CACHE_STORE`), keyed by the SHA-256 of the warehouse file fingerprint, tool name, and canonicalized arguments (SQL whitespace/case-normalized, object keys order-independent). Network-backed, live-fallback, wall-clock-relative, state-bearing, and freeform-compute tools are never cached; results carrying live-fetch markers are never stored. Entries are bounded by count and size with least-recently-hit eviction, and a warehouse mutation or replacement invalidates every key because the fingerprint changes. Cache hits are served as ordinary source records registered in the run ledger (refs `evc_*`), so `read_source` hydration, evidence cards, and the duplicate guard compose unchanged; the duplicate guard's repeat interception carries the evidence card and the hydration path for its reused ref.
+
+## Evidence memory
+
+Completed thread runs deterministically extract structured memory rows from resolved submission artifacts: entity, season, metric, bounded claim, source refs, run/thread identity and creation time. Rows live in the product SQLite store scoped by namespaced owner, capped per run, replaced when a newer row carries the same normalized entity/metric/season key, and dropped after 30 days. Retrieval requires an entity phrase or alias in the new ask, applies season narrowing when the ask declares a season, and injects at most five rows in the compact `entity — metric — season — claim (refs)` form. Structured matches replace the legacy raw cross-thread digest for that run; when no rows match, the legacy digest remains the fallback for a thread without history.
 
 ## Quality gates
 
