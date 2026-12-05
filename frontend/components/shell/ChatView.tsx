@@ -157,6 +157,15 @@ function InFlightNotice() {
   );
 }
 
+function PendingRunNotice({ checking, onRefresh }: { checking: boolean; onRefresh: () => void }) {
+  return (
+    <div className="pending-run-notice">
+      <span role="status">This run is still executing on the server — the answer will appear here when complete</span>
+      <button type="button" className="pending-run-refresh" disabled={checking} onClick={onRefresh}>{checking ? "Checking…" : "Check now"}</button>
+    </div>
+  );
+}
+
 function CopyAnswerButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -201,12 +210,12 @@ function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onF
   );
 }
 
-export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean }) {
+export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false, suppressInFlightNotice = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean; suppressInFlightNotice?: boolean }) {
   const turnMeta = formatTurnMeta(message.durationMs, message.tools?.length, message.artifacts.length);
   return <article className="assistant-turn">
     {turnMeta && <div className="turn-meta">{turnMeta}</div>}
     <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
-    {message.inFlight && <InFlightNotice />}
+    {message.inFlight && !suppressInFlightNotice && <InFlightNotice />}
     {message.failure && <FailureNotice failure={message.failure} partial={!!(message.text.trim() || message.artifacts.length)} onRetry={onRetry} />}
     <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
     {message.carry?.submission?.omitted?.length ? <OmittedNote omitted={message.carry.submission.omitted} /> : null}
@@ -289,7 +298,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     {pendingContext && <div className="composer-context"><span>{pendingContext.summary}</span></div>}
     <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={suggestedPrompts} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
   </div>;
-  const empty = chat.messages.length === 0 && !chat.live;
+  const empty = chat.messages.length === 0 && !chat.live && !chat.pendingServerRun;
   const [armedPrompt, setArmedPrompt] = useState<string | null>(null);
   const submitRef = useRef(submitWithContext);
   useEffect(() => {
@@ -331,12 +340,14 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [hoistLarge, railArtifacts.length]);
+  const pendingServerVisible = !!chat.pendingServerRun && !chat.live;
+  const pendingQuestionMissing = pendingServerVisible && !chat.messages.some(message => message.role === "user" && message.text === chat.pendingServerRun?.question);
   const conversationRows: ReactNode[] = [];
   for (let index = 0; index < chat.messages.length; index += 1) {
     const message = chat.messages[index];
     if (message.role === "assistant" && message.superseded) continue;
     if (message.role === "assistant") {
-      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} hoistLarge={hoistLarge} />);
+      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
       continue;
     }
     if (!message.superseded) {
@@ -347,7 +358,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     let end = index + 1;
     while (end < chat.messages.length && chat.messages[end].role !== "user") {
       const assistant = chat.messages[end];
-      if (assistant.role === "assistant") replaced.push(<AssistantTurn key={end} message={assistant} prefix={`${thread}-${end}-`} thread={thread} onFollowUp={chat.submit} hoistLarge={hoistLarge} />);
+      if (assistant.role === "assistant") replaced.push(<AssistantTurn key={end} message={assistant} prefix={`${thread}-${end}-`} thread={thread} onFollowUp={chat.submit} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
       end += 1;
     }
     conversationRows.push(<EditedTurn key={index} text={message.text}>{replaced}</EditedTurn>);
@@ -355,6 +366,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   }
   return <div className="chat-view">
     {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
+    {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
     {empty ? <section className="chat-empty" aria-label="Ask Dime">
       <h1 className="sr-only">Ask Dime</h1>
       {composer}
@@ -385,6 +397,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
           <div className="conversation-shell">
             <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll}>
               {conversationRows}
+              {pendingQuestionMissing && chat.pendingServerRun && <UserTurn text={chat.pendingServerRun.question} />}
               {chat.live && <LiveTurn live={chat.live} thread={thread} hoistLarge={hoistLarge} />}
               {chat.pending && <div className="opacity-55" aria-label="Queued message sends when the current answer finishes"><UserTurn text={chat.pending} /></div>}
             </div>
