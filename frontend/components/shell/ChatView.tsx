@@ -358,6 +358,11 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
           </div>
           <div className="composer-dock">{composer}<p className="mt-2 text-center text-meta text-ink-3">Dime can be wrong. Check the cited rows before relying on a number.</p></div>
         </div>
+        {!hoistLarge && railDismissed && wide && (
+          <button type="button" className="rail-reopen" aria-label={`Show artifacts panel (${railArtifacts.length})`} onClick={() => setRailDismissedAt(0)}>
+            Artifacts <span className="tabular-nums text-ink-3">{railArtifacts.length}</span>
+          </button>
+        )}
         {hoistLarge && <aside className="artifact-rail" aria-label="Artifacts">
           <div className="rail-head">
             <span className="rail-title">Artifacts</span>

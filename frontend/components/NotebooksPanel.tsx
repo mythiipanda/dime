@@ -224,7 +224,13 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   }, [refreshList]);
 
   useEffect(() => () => {
-    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    if (saveTimer.current) {
+      window.clearTimeout(saveTimer.current);
+      const target = pendingNotebook.current;
+      if (target?.id) {
+        saveQueue.current = saveQueue.current.then(() => saveStoredNotebook(target).then(() => undefined).catch(() => undefined));
+      }
+    }
     for (const controller of abortControllers.current.values()) controller.abort();
   }, []);
 
@@ -388,7 +394,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   return (
     <div className="workspace-page mx-auto px-6 py-8 max-md:px-4">
       <header className="ds-page-header">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[26rem]">
           <button type="button" className="mb-3 text-meta font-normal text-ink-2 underline underline-offset-4 hover:text-ink" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}>Back to notebooks</button>
           <textarea
             aria-label="Notebook title"
@@ -445,7 +451,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 <div className="flex gap-1 opacity-100 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0 md:flex-col md:items-start">
                 <Button variant="quiet" size="icon" aria-label="Move cell up" disabled={index === 0} onClick={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" /></Button>
                 <Button variant="quiet" size="icon" aria-label="Move cell down" disabled={index === notebook.cells.length - 1} onClick={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" /></Button>
-                <Button variant="quiet" size="icon" aria-label="Delete cell" onClick={() => mutate(current => removeCell(current, cell.id))}><Trash2 size={14} aria-hidden="true" /></Button>
+                <Button variant="quiet" size="icon" aria-label="Delete cell" onClick={() => { if (window.confirm("Delete this cell? This cannot be undone.")) mutate(current => removeCell(current, cell.id)); }}><Trash2 size={14} aria-hidden="true" /></Button>
                 </div>
               </div>
               <div className="grid min-w-0 gap-4 [&>*]:min-w-0">

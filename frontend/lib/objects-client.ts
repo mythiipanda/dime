@@ -102,6 +102,7 @@ export async function updateObjectDetailed(objectId: string, patch: { title?: st
   try {
     const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}`, {
       method: "PATCH",
+      keepalive: true,
       headers: { "content-type": "application/json", "x-dime-owner": getClientId(), "x-owner-token": token },
       body: JSON.stringify(patch),
     });
