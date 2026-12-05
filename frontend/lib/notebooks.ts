@@ -195,7 +195,8 @@ export function sqlCellChart(result: NotebookCellResult): { series: ChartSeriesP
     const values = rows.map(row => row[index]).filter(value => typeof value === "number") as number[];
     return values.length ? values.reduce((sum, value) => sum + Math.abs(value), 0) / values.length : 0;
   };
-  const allNumeric = columns.map((name, i) => ({ name, i, numeric: rows.some(row => typeof row[i] === "number") })).filter(col => col.numeric);
+  const idish = (name: string) => /(^|_)(player_?id|team_?id|game_?id|person_?id|id)$/i.test(name.trim());
+  const allNumeric = columns.map((name, i) => ({ name, i, numeric: !idish(name) && rows.some(row => typeof row[i] === "number") })).filter(col => col.numeric);
   if (!allNumeric.length) return null;
   const reference = meanAbs(allNumeric[0].i);
   const numeric = allNumeric.filter((col, index) => {
