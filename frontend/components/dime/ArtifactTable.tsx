@@ -153,7 +153,7 @@ export default function ArtifactTable<T extends (string | number | null | number
     const range = rangeByColumn[i];
     if (!range || !columns[i]?.numeric) return undefined;
     const t = (value - range.min) / (range.max - range.min);
-    const pct = Math.round(4 + t * 14);
+    const pct = Math.round(3 + t * 9);
     return `linear-gradient(color-mix(in srgb, var(--accent) ${pct}%, transparent), color-mix(in srgb, var(--accent) ${pct}%, transparent))`;
   };
 
