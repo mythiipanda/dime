@@ -155,6 +155,34 @@ test("PromptBar has a real ellipsis, clean model labels and disabled unavailable
   } finally { await act(async () => root.unmount()); dom.window.close(); }
 });
 
+test("PromptBar renders attachment chips, removal and the attach affordance", async () => {
+  const html = renderToStaticMarkup(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "fixture:model", label: "Example", available: true }]} model="fixture:model" onModelChange={() => {}} onRetry={() => {}} attachments={[{ id: "a1", name: "scout.csv", content: "x", truncated: true }]} onAttachmentsChange={() => {}} />);
+  assert.match(html, /scout\.csv/);
+  assert.match(html, /truncated/);
+  assert.match(html, /Remove scout\.csv/);
+  const bare = renderToStaticMarkup(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "fixture:model", label: "Example", available: true }]} model="fixture:model" onModelChange={() => {}} onRetry={() => {}} />);
+  assert.doesNotMatch(bare, /composer-chip/);
+
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = dom.window.document.getElementById("root")!, root = createRoot(host);
+  try {
+    let captured: { name: string; content: string }[] = [];
+    const attachments: import("@/lib/attachments").ComposerAttachment[] = [];
+    await act(async () => root.render(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "fixture:model", label: "Example", available: true }]} model="fixture:model" onModelChange={() => {}} onRetry={() => {}} attachments={attachments} onAttachmentsChange={next => { captured = next; }} />));
+    const textarea = host.querySelector("textarea")!;
+    const csv = "name,pts,reb\nJayson Tatum,30,8\nJaylen Brown,27,6";
+    const pasteEvent = new dom.window.Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(pasteEvent, "clipboardData", { value: { files: [], getData: () => csv } });
+    await act(async () => { textarea.dispatchEvent(pasteEvent); });
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0].name, "Pasted data");
+    assert.match(captured[0].content, /Tatum/);
+    await act(async () => [...document.querySelectorAll("button")].find(button => (button.getAttribute("aria-label") || "") === "Composer actions")!.click());
+    assert.match(document.body.textContent || "", /Attach CSV or text/);
+  } finally { await act(async () => root.unmount()); dom.window.close(); }
+});
+
 test("Pi citations retain exact rows, columns, units and prefixed expandable source targets", () => {
   const stream = new DimeStream();
   scoutingEvents.forEach(([type, data]) => stream.handle(type, data)); stream.finish();
