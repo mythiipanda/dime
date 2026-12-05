@@ -5,6 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download } from "lucide-reac
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
+import { teamColor } from "@/lib/team-colors";
 
 export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
 
@@ -131,6 +132,22 @@ export default function ArtifactTable<T extends (string | number | null | number
     return null;
   };
 
+  const rangeByColumn = useMemo(() => columns.map((column, i) => {
+    const values = rows.map(row => numericValue(row[i], column.numeric)).filter((value): value is number => value != null);
+    if (values.length < 3) return null;
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    return max > min ? { min, max } : null;
+  }), [columns, rows]);
+
+  const heatFor = (value: number, i: number): string | undefined => {
+    const range = rangeByColumn[i];
+    if (!range || !columns[i]?.numeric) return undefined;
+    const t = (value - range.min) / (range.max - range.min);
+    const pct = Math.round(4 + t * 14);
+    return `linear-gradient(color-mix(in srgb, var(--accent) ${pct}%, transparent), color-mix(in srgb, var(--accent) ${pct}%, transparent))`;
+  };
+
   const precisionByColumn = useMemo(() => columns.map((column, i) => {
     const values = rows.map(row => numericValue(row[i], column.numeric)).filter((value): value is number => value != null);
     if (!values.length) return null;
@@ -147,9 +164,18 @@ export default function ArtifactTable<T extends (string | number | null | number
     const label = columns[i]?.label?.toLowerCase() ?? "";
     const text = String(value);
     if (["player", "player_name"].includes(key) || label === "player")
-      return <a className="text-accent-ink underline decoration-line underline-offset-2 hover:decoration-current" href={`/?tab=history&player=${encodeURIComponent(text)}`}>{text}</a>;
-    if (key === "team" || key === "team_abbr" || label === "team")
-      return <a className="text-accent-ink underline decoration-line underline-offset-2 hover:decoration-current" href={`/cap?team=${encodeURIComponent(text)}`}>{text}</a>;
+      return <a className="font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors hover:text-accent-ink hover:decoration-current" href={`/?tab=history&player=${encodeURIComponent(text)}`}>{text}</a>;
+    if (key === "team" || key === "team_abbr" || label === "team") {
+      const color = teamColor(text);
+      return (
+        <a className="font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors hover:text-accent-ink hover:decoration-current" href={`/cap?team=${encodeURIComponent(text)}`}>
+          <span className="inline-flex items-center gap-1.5">
+            {color ? <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" /> : null}
+            <span>{text}</span>
+          </span>
+        </a>
+      );
+    }
     const asNumber = numericValue(value, columns[i]?.numeric);
     if (asNumber != null) {
       const precision = precisionByColumn[i] ?? (!Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0);
@@ -214,7 +240,10 @@ export default function ArtifactTable<T extends (string | number | null | number
                 numeric={c.numeric}
                 key={c.key}
                 className={`${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}`}
-                style={{ overflowWrap: "break-word", minWidth: 64, maxWidth: 260 }}
+                style={{
+                  overflowWrap: "break-word", minWidth: 64, maxWidth: 260,
+                  backgroundImage: typeof row[i] === "number" ? heatFor(row[i] as number, i) : undefined,
+                }}
               >
                 {cell(row, i)}
               </EvidenceTd>

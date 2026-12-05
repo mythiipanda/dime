@@ -140,10 +140,10 @@
   --text-body: var(--type-body);
   --text-title: var(--type-title);
 
-  --radius-chip: 6px;
-  --radius-control: 8px;
-  --radius-card: 10px;
-  --radius-window: 14px;
+  --radius-chip: 10px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-window: 20px;
 
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
