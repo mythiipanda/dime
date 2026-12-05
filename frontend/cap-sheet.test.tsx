@@ -673,6 +673,8 @@ test("cap grid labels millions and exposes its horizontal scroll region to keybo
     const region = mounted.host.querySelector('[role="region"][aria-label="Cap sheet season grid"]');
     assert.ok(region, "the overflowing cap grid is a named region");
     assert.equal((region as HTMLElement).tabIndex, 0, "the region is keyboard-focusable for horizontal scrolling");
+    assert.equal(region?.getAttribute("aria-describedby"), "cap-grid-scroll-hint");
+    assert.ok(mounted.host.querySelector("#cap-grid-scroll-hint"), "the mobile horizontal-scroll cue is present");
   } finally {
     await mounted.cleanup();
   }

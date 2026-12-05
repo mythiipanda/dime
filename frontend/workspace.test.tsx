@@ -145,6 +145,12 @@ test("Trades renders the backend's readable domain error on HTTP 422", async () 
     await act(async () => new Promise(resolve => setTimeout(resolve, 50)));
     assert.match(host.textContent!, /Salary data lists Luka with LAL, not DAL/);
     assert.doesNotMatch(host.textContent!, /Could not reach the backend/);
+    const roster = host.querySelector('[aria-label="DAL roster"]')!;
+    const selected = [...roster.querySelectorAll("button")].find(item => item.textContent?.includes("Luka"))!;
+    assert.equal(selected.getAttribute("aria-pressed"), "true");
+    assert.match(selected.getAttribute("title") ?? "", /Remove Luka Doncic/);
+    assert.match(host.querySelector('[aria-live="polite"]')?.getAttribute("class") ?? "", /max-md:sticky/);
+    assert.match(host.querySelector('[aria-label="DAL roster"]')?.getAttribute("class") ?? "", /max-h-32/);
   });
 });
 
