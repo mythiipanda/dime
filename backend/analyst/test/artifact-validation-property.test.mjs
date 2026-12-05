@@ -218,7 +218,7 @@ test("chart valueLabels align with values whenever supplied", () => {
 
 test("scatter labelFew is accepted as boolean density metadata", () => {
     const valid = { kind: "scatter", title: "S", xLabel: "X", yLabel: "Y", points: [{ label: "A", x: 1, y: 2, labelFew: true }] };
-    assert.deepEqual(validateAnswerArtifact(valid, 0), valid);
+    assert.deepEqual(validateAnswerArtifact(valid, 0), { ...valid, xMid: 1, yMid: 2 });
     const bad = { kind: "scatter", title: "S", xLabel: "X", yLabel: "Y", points: [{ label: "A", x: 1, y: 2, labelFew: "yes" }] };
     assert.throws(() => validateAnswerArtifact(bad, 0), /Invalid scatter artifact/);
 });
