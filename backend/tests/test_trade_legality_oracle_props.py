@@ -296,7 +296,9 @@ def test_public_snt_first_apron_hard_cap_exact_boundary_is_strict(
     assert row["hard_cap_causes"] == {"first apron": ["the sign-and-trade"]}, case
     assert row["hard_cap_violations"] == violations, case
     assert rows["BOS"]["players_out"] == ["Alpha One"], case
+    assert rows["BOS"]["outgoing_player_rows"] == [{"player": "Alpha One", "salary": 10_000_000}], case
     assert row["players_in"] == ["Alpha One"], case
+    assert row["incoming_player_rows"] == [{"player": "Alpha One", "salary": 20_000_000}], case
     assert rows["BOS"]["matching_ok"] is True, case
     assert rows["BOS"]["hard_cap"] == "", case
     assert rows["BOS"]["hard_cap_violations"] == [], case

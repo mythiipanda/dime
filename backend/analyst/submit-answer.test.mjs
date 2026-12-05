@@ -2727,7 +2727,7 @@ function tradeLegalitySource() {
     { team: "DAL", payroll_before: 183593937, payroll_after: 179322417, outgoing: 34270627, incoming: 30000000, players_out: ["Daniel Gafford", "Santi Aldama"], players_in: ["Jalen Johnson"], picks_out: [{ year: 2028, round: 1, protection: "top-3" }, { year: 2029, round: 2, swap: true }], allowed_incoming: 43522627, match_rule: "outgoing plus $9.096M", matching_ok: true, aggregates: true, hard_cap: "second apron", tpe_creation: { amount: 4270627, condition: "non-simultaneous only" } },
     { team: "ATL", payroll_before: 150000000, payroll_after: 154270627, outgoing: 30000000, incoming: 34270627, players_out: ["Jalen Johnson"], players_in: ["Daniel Gafford", "Santi Aldama"], allowed_incoming: 40000000, match_rule: "cap room", matching_ok: true, hard_cap: "first apron" }
   ];
-  const source = makeSourceRecord("legality-src", { rows, tool: "get_trade_legality", meta: { season: "2026-27" } });
+  const source = makeSourceRecord("legality-src", { rows, tool: "get_trade_legality", meta: { season: "2026-27", cap_lines: { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000 }, cap_lines_source: "silver_cap_room", cap_lines_projected: true } });
   source.response.structuredContent.legal = true;
   source.response.structuredContent.issues = [];
   source.response.structuredContent.checks = [{ rule: "salary matching", note: "fits" }];
@@ -2783,6 +2783,80 @@ test("trade_verdict resolves the multi-team get_trade_legality shape", () => {
   assert.deepEqual(verdict.teams[0].picksOut, [{ year: 2028, round: 1, protection: "top-3" }, { year: 2029, round: 2, swap: true }]);
   assert.equal(verdict.teams[1].picksOut, undefined);
   assert.equal(verdict.teams[1].hardCap, "first apron");
+  assert.deepEqual(verdict.decisiveMargin, { team: "ATL", rule: "salary matching", incoming: 34270627, allowedIncoming: 40000000, margin: 5729373 });
+});
+
+test("trade_verdict resolves exact cap lines, hard-cap chain and decisive dollar margin", () => {
+  const rows = [
+    {
+      team: "LAL", payroll_before: 201332759, payroll_after: 209989325,
+      outgoing: 49800000, outgoing_matching: 49800000, incoming: 58456566,
+      players_out: ["Luka Doncic"], players_in: ["Giannis Antetokounmpo"],
+      outgoing_player_rows: [{ player: "Luka Doncic", salary: 49800000 }],
+      incoming_player_rows: [{ player: "Giannis Antetokounmpo", salary: 58456566 }],
+      allowed_incoming: 49800000, match_rule: "100% (above the first apron)", matching_ok: false,
+      hard_cap: "first apron", hard_cap_causes: { "first apron": ["expanded salary matching"] },
+      hard_cap_violations: ["first apron"], expanded_required: true
+    },
+    {
+      team: "MIA", payroll_before: 206935956, payroll_after: 198279390,
+      outgoing: 58456566, incoming: 49800000,
+      players_out: ["Giannis Antetokounmpo"], players_in: ["Luka Doncic"],
+      outgoing_player_rows: [{ player: "Giannis Antetokounmpo", salary: 58456566 }],
+      incoming_player_rows: [{ player: "Luka Doncic", salary: 49800000 }],
+      allowed_incoming: 73320707, match_rule: "standard TPE matching: 100% of outgoing salary plus applicable cushion", matching_ok: true,
+      hard_cap: ""
+    }
+  ];
+  const meta = { season: "2026-27", cap_lines: { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000 }, cap_lines_source: "silver_cap_history", cap_lines_projected: false };
+  const source = makeSourceRecord("luka-giannis-src", { rows, tool: "get_trade_legality", meta });
+  source.response.structuredContent.legal = false;
+  source.response.structuredContent.issues = ["LAL cannot use expanded salary matching because post-trade payroll proxy ($209,989,325) would exceed the first apron ($209,015,000); the transaction is prohibited"];
+  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: "Luka-for-Giannis fails", ref: "luka-giannis-src" }] }, () => source);
+  const verdict = result.artifacts[0];
+  assert.equal(verdict.legal, false);
+  assert.deepEqual(verdict.capLines, { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000, source: "silver_cap_history", projected: false, season: "2026-27" });
+  const lal = verdict.teams.find(team => team.team === "LAL");
+  assert.equal(lal.apron1Room, -974325);
+  assert.equal(lal.matchingMargin, -8656566);
+  assert.deepEqual(lal.playersOutDetail, [{ player: "Luka Doncic", salary: 49800000 }]);
+  assert.deepEqual(lal.playersInDetail, [{ player: "Giannis Antetokounmpo", salary: 58456566 }]);
+  assert.deepEqual(lal.hardCapLines, [{ apron: "first apron", amount: 209015000, room: -974325, violated: true, causes: ["expanded salary matching"] }]);
+  assert.deepEqual(verdict.decisiveMargin, { team: "LAL", rule: "first apron hard cap", payrollAfter: 209989325, line: 209015000, margin: -974325, causes: ["expanded salary matching"] });
+});
+
+test("trade_verdict derives the same kill-shot margin from two-team check rows", () => {
+  const rows = {
+    team_a: {
+      team: "LAL", out: 49800000, players: ["Luka Doncic"], payroll: 201332759, payroll_after: 209989325,
+      outgoing_player_rows: [{ player: "Luka Doncic", salary: 49800000 }],
+      incoming_player_rows: [{ player: "Giannis Antetokounmpo", salary: 58456566 }],
+      allowed_in: 49800000, match_rule: "100% (above the first apron)", hard_cap: "first apron",
+      hard_cap_causes: { "first apron": ["expanded salary matching"] }, hard_cap_violations: ["first apron"],
+      expanded_required: true, over_apron1: true, over_apron2: false
+    },
+    team_b: {
+      team: "MIA", out: 58456566, players: ["Giannis Antetokounmpo"], payroll: 206935956, payroll_after: 198279390,
+      outgoing_player_rows: [{ player: "Giannis Antetokounmpo", salary: 58456566 }],
+      incoming_player_rows: [{ player: "Luka Doncic", salary: 49800000 }],
+      allowed_in: 73320707, match_rule: "standard TPE matching: 100% of outgoing salary plus applicable cushion", hard_cap: "",
+      expanded_required: false, over_apron1: false, over_apron2: false
+    },
+    legal: false,
+    issues: ["LAL cannot use the Expanded Traded Player Exception because post-trade payroll proxy ($209,989,325) would exceed the first apron ($209,015,000); the transaction is prohibited"],
+    checks: [{ rule: "salary matching", note: "LAL 100% (above the first apron)" }]
+  };
+  const meta = { season: "2026-27", cap_lines: { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000 }, cap_lines_source: "silver_cap_history", cap_lines_projected: false };
+  const source = makeSourceRecord("check-luka-src", { rows, tool: "get_trade_check", meta });
+  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: "Luka-for-Giannis fails", ref: "check-luka-src" }] }, () => source);
+  const verdict = result.artifacts[0];
+  const lal = verdict.teams.find(team => team.team === "LAL");
+  assert.equal(lal.payrollAfter, 209989325);
+  assert.equal(lal.apron1Room, -974325);
+  assert.deepEqual(lal.playersOutDetail, [{ player: "Luka Doncic", salary: 49800000 }]);
+  assert.deepEqual(lal.playersInDetail, [{ player: "Giannis Antetokounmpo", salary: 58456566 }]);
+  assert.deepEqual(lal.hardCapLines, [{ apron: "first apron", amount: 209015000, room: -974325, violated: true, causes: ["expanded salary matching"] }]);
+  assert.deepEqual(verdict.decisiveMargin, { team: "LAL", rule: "first apron hard cap", payrollAfter: 209989325, line: 209015000, margin: -974325, causes: ["expanded salary matching"] });
 });
 
 test("trade_verdict rejects illegal verdicts structure intact, not silently legal", () => {
