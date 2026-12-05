@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 import { initialTeamParam, NBA_TEAM_ABBRS } from "@/lib/open-in-view";
+import { teamColor } from "@/lib/team-colors";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
@@ -1012,9 +1013,10 @@ export default function TradesView({
       <div key={`${side}-${abbr}`} className="flex-1 min-w-0 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <label
-            className="shrink-0 font-head text-[14px] font-semibold tracking-[-0.01em] text-ink"
+            className="flex shrink-0 items-center gap-1.5 font-head text-[14px] font-semibold tracking-[-0.01em] text-ink"
             htmlFor={`trade-team-${side}`}
           >
+            {teamColor(abbr) ? <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
             {label}
           </label>
           <div className="flex items-center gap-1">
@@ -1044,7 +1046,8 @@ export default function TradesView({
         </div>
         {renderPackage(side)}
         <div className="rounded-card border border-line-soft bg-surface">
-          <div className="border-b border-line-soft px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
+          <div className="flex items-center gap-1.5 border-b border-line-soft px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
+            {teamColor(abbr) ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
             {abbr} roster{" "}
             {roster?.state === "ready" ? `· ${roster.season}` : ""}
           </div>
