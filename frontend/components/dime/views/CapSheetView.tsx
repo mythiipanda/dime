@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/popover";
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { DataState } from "@/components/ds/DataState";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { Button } from "@/components/ds/Button";
@@ -923,6 +924,13 @@ export default function CapSheetView({
           <label className="text-meta text-ink-3" htmlFor="cap-team">
             Team
           </label>
+          {teamColor(team) ? (
+            <span
+              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: teamColor(team) ?? undefined }}
+              aria-hidden="true"
+            />
+          ) : null}
           <select
             id="cap-team"
             value={team}
@@ -1029,7 +1037,7 @@ export default function CapSheetView({
             <div className="mt-2 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[664px] table-fixed border-collapse text-meta sm:min-w-[766px]">
                 <colgroup>
-                  <col className="w-[136px] sm:w-[190px]" />
+                  <col className="w-[164px] sm:w-[218px]" />
                   {seasons.map((season) => (
                     <col key={season} className="w-[88px] sm:w-[96px]" />
                   ))}
@@ -1069,17 +1077,34 @@ export default function CapSheetView({
                       className="group"
                     >
                       <td className={`${stickyPlayerCell} border-b py-1 align-middle`}>
-                        <span
-                          className="block truncate text-ui leading-5 text-ink"
-                          title={player.player}
-                        >
-                          {player.player}
-                        </span>
-                        <span
-                          className="block truncate text-meta leading-4 text-ink-3"
-                          title={contractLabel(player.contract_type)}
-                        >
-                          {contractLabel(player.contract_type)}
+                        <span className="flex items-center gap-2">
+                          {playerHeadshotUrl(player.player_id) ? (
+                            <img
+                              src={playerHeadshotUrl(player.player_id) ?? undefined}
+                              alt=""
+                              loading="lazy"
+                              width={30}
+                              height={22}
+                              className="h-[22px] w-[30px] shrink-0 rounded-[4px] object-cover object-top"
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).style.display = "none";
+                              }}
+                            />
+                          ) : null}
+                          <span className="min-w-0">
+                            <span
+                              className="block truncate text-ui leading-5 text-ink"
+                              title={player.player}
+                            >
+                              {player.player}
+                            </span>
+                            <span
+                              className="block truncate text-meta leading-4 text-ink-3"
+                              title={contractLabel(player.contract_type)}
+                            >
+                              {contractLabel(player.contract_type)}
+                            </span>
+                          </span>
                         </span>
                       </td>
                       {seasons.map((season) => {
