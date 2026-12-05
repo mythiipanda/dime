@@ -24,6 +24,10 @@ export type NumericAudit = {
     unevidenced_asks: string[];
     missing_entities: string[];
     season_misalignments: string[];
+    impossible_games_played_claims: string[];
+    evidence_season_violations: string[];
+    claim_season_violations: string[];
+    directional_inversions: string[];
 };
 
 const SEASON_RE = /\b(?:19|20)\d{2}\s*[-/–—]\s*\d{2,4}\b/g;
@@ -1180,6 +1184,99 @@ export function auditImpossibleGamesPlayed(question: string | undefined, sources
     return [`games-played figures up to ${worst} appear in the evidence, but no current-season player can have more than ~${ceiling} games by today's date — rows with no season label are not current-season data no matter how current they look; re-query the current-season source and verify the games-played column against the calendar before answering`];
 }
 
+const GP_CLAIM_TRAILING_RE = /(?<![\w.,])\d{1,3}(?![.\d])\s+(?:games|gp|appearances)\b/gi;
+const GP_CLAIM_LEADING_RE = /\b(?:games played|games|gp)\s*(?:of|:|=|at)\s*\d{1,3}(?![.\d])/gi;
+const GP_CLAIM_EXCLUSION_RE = /\bon\s+pace\b|\bpace[sd]?\b|\bproject(?:ed|ion|ing|s)?\b|\bprorat\w*\b|\blast\s+(?:season|year|postseason)\b|\bprevious\s+season\b|\bprior\s+season\b|\bpostseason\b|\bplayoffs?\b|\bcareer\b|\bregular\s+season\b|\bschedule[sd]?\b|\bfull\s+season\b|\b(?:each|every|all)\s+teams?\b|\bteams?\s+plays?\b|\bpreseason\b|\ball-star\b|\b(?:will|would|could)\s+(?:play|reach|hit)\b/i;
+const GP_DENOMINATOR_RE = /(?:out\s+of|of)\s*$/i;
+const WINDOW_SEASON_RE = /(?:19|20)\d{2}\s*[-/–—]\s*\d{2,4}/g;
+
+function windowHasNoncurrentSeason(window: string): boolean {
+    WINDOW_SEASON_RE.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = WINDOW_SEASON_RE.exec(window))) {
+        const normalized = normalizeSeasonLabel(match[0]);
+        if (normalized && normalized !== CURRENT_SEASON)
+            return true;
+    }
+    return false;
+}
+
+type ImpossibleGpHit = { value: number; index: number; source: string };
+
+function impossibleGpTextHits(text: string, ceiling: number, source: string, hits: ImpossibleGpHit[]) {
+    for (const re of [GP_CLAIM_TRAILING_RE, GP_CLAIM_LEADING_RE]) {
+        re.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = re.exec(text))) {
+            const digits = match[0].match(/\d{1,3}/);
+            if (!digits)
+                continue;
+            const value = Number(digits[0]);
+            if (!Number.isInteger(value) || value <= ceiling || value > 110)
+                continue;
+            const numberIndex = match.index + match[0].indexOf(digits[0]);
+            const before = text.slice(Math.max(0, numberIndex - 14), numberIndex);
+            if (GP_DENOMINATOR_RE.test(before))
+                continue;
+            const window = text.slice(Math.max(0, match.index - 90), Math.min(text.length, match.index + match[0].length + 90));
+            if (GP_CLAIM_EXCLUSION_RE.test(window))
+                continue;
+            if (windowHasNoncurrentSeason(window))
+                continue;
+            hits.push({ value, index: numberIndex, source });
+        }
+    }
+}
+
+function impossibleGpArtifactHits(value: unknown, ceiling: number, path: string, rowsSeasonNoncurrent: boolean, hits: ImpossibleGpHit[]) {
+    if (value === null || value === undefined)
+        return;
+    if (Array.isArray(value)) {
+        value.forEach((item, index) => impossibleGpArtifactHits(item, ceiling, `${path}[${index}]`, rowsSeasonNoncurrent, hits));
+        return;
+    }
+    if (typeof value !== "object")
+        return;
+    const record = value as Record<string, unknown>;
+    const rowSeason = Object.values(record).some(item => typeof item === "string" && windowHasNoncurrentSeason(String(item)));
+    const noncurrent = rowsSeasonNoncurrent || rowSeason;
+    for (const [key, item] of Object.entries(record)) {
+        if (!noncurrent && GAMES_PLAYED_KEY_RE.test(key) && typeof item === "number" && Number.isInteger(item) && item > ceiling && item <= 110)
+            hits.push({ value: item, index: 0, source: path ? `${path}.${key}` : key });
+        else
+            impossibleGpArtifactHits(item, ceiling, path ? `${path}.${key}` : key, noncurrent, hits);
+    }
+}
+
+export function auditImpossibleGamesPlayedClaims(question: string | undefined, input: Pick<AnswerSubmission, "blocks" | "artifacts">, now = new Date()): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const ceiling = currentSeasonGamesCeiling(now);
+    if (ceiling < 10)
+        return [];
+    const hits: ImpossibleGpHit[] = [];
+    input.blocks.forEach((block, blockIndex) => {
+        impossibleGpTextHits(block.text ?? "", ceiling, `block ${blockIndex + 1}`, hits);
+    });
+    (input.artifacts ?? []).forEach((artifact, artifactIndex) => {
+        const record = objectValue(artifact);
+        const titleText = [record?.title, record?.subtitle].filter(value => typeof value === "string").join(" ");
+        const artifactNoncurrent = titleText !== "" && windowHasNoncurrentSeason(titleText) && !titleText.includes(CURRENT_SEASON);
+        if (!artifactNoncurrent)
+            impossibleGpArtifactHits(artifact, ceiling, `artifacts[${artifactIndex}]`, false, hits);
+    });
+    const seen = new Set<string>();
+    const unique = hits.filter(hit => {
+        const key = `${hit.source}:${hit.value}`;
+        if (seen.has(key))
+            return false;
+        seen.add(key);
+        return true;
+    }).slice(0, 5);
+    return unique.map(hit =>
+        `games-played figure ${hit.value} in ${hit.source} is impossible on its face: no current-season player can have more than ~${ceiling} games by today's date, so the figure comes from wrong-season or season-mixed rows — re-query the current-season source (silver_player_season or the named tools with an explicit season filter, never the hist tables), restate the figure from those rows, or remove the games-played claim; if the figure is genuinely scoped to another season, name that season explicitly where the figure appears`);
+}
+
 export function auditSeasonAlignment(question: string | undefined, sources: readonly SourceRecord[], evidenceText?: string): string[] {
     if (!question || !questionScopeIsCurrent(question))
         return [];
@@ -1444,7 +1541,8 @@ export function auditAnswerNumbers(
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     sources: readonly SourceRecord[],
     question?: string,
-    extraEvidenceText?: string
+    extraEvidenceText?: string,
+    now?: Date
 ): NumericAudit {
     const proseClaims: NumericClaim[] = [];
     const proseSeen = new Set<string>();
@@ -1586,12 +1684,13 @@ export function auditAnswerNumbers(
     const directional_inversions: string[] = [];
     for (const block of input.blocks)
         directional_inversions.push(...auditDirectionalConsistency(block.text));
-    const season_misalignments = auditSeasonAlignment(question, numericEvidenceSources, extraEvidenceText)
-        .concat(auditClaimSeasonAlignment(question, claims, numericEvidenceSources));
-    const impossible_games_played = auditImpossibleGamesPlayed(question, numericEvidenceSources);
-    season_misalignments.push(...impossible_games_played);
-    season_misalignments.push(...directional_inversions);
-    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
+    const wrongSeasonEvidence = auditSeasonAlignment(question, numericEvidenceSources, extraEvidenceText);
+    const claim_season_violations = auditClaimSeasonAlignment(question, claims, numericEvidenceSources);
+    const impossibleGamesPlayedEvidence = auditImpossibleGamesPlayed(question, numericEvidenceSources, now);
+    const impossible_games_played_claims = auditImpossibleGamesPlayedClaims(question, input, now);
+    const evidence_season_violations = [...wrongSeasonEvidence, ...impossibleGamesPlayedEvidence];
+    const season_misalignments = [...evidence_season_violations, ...claim_season_violations, ...directional_inversions];
+    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments, impossible_games_played_claims, evidence_season_violations, claim_season_violations, directional_inversions };
 }
 
 export function unauditedGapDisclosures(
@@ -1615,6 +1714,15 @@ export function unauditedGapDisclosures(
     const entities = live(audit.missing_entities);
     if (entities.length > 0)
         disclosures.push(`closed-out audit: asked entities not named in the answer: ${entities.join(", ")}`);
+    const impossibleGp = live(audit.impossible_games_played_claims ?? []);
+    if (impossibleGp.length > 0)
+        disclosures.push(`closed-out audit: ${impossibleGp.length} games-played figure(s) in this answer are impossible by the current-season calendar and were never corrected — treat them as wrong-season data, not fact`);
+    const claimSeason = live(audit.claim_season_violations ?? []);
+    if (claimSeason.length > 0)
+        disclosures.push(`closed-out audit: ${claimSeason.length} figure(s) match only non-current-season evidence rows and were never corrected — treat them as unverified`);
+    const inversions = live(audit.directional_inversions ?? []);
+    if (inversions.length > 0)
+        disclosures.push(`closed-out audit: ${inversions.length} over/under cap comparison(s) contradict the answer's own figures and were never corrected`);
     return disclosures;
 }
 

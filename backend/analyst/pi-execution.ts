@@ -12,6 +12,7 @@ import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js
 import { namespacedOwner } from "./product-store.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
 import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSqlSeasonScope, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { buildHardGateFeedback, decideSubmitAuditGate, partitionHardViolations } from "./submit-audit-gate.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
@@ -1637,6 +1638,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 } catch { }
             };
             let acceptedSubmission: AnswerSubmission | undefined;
+            let hardClaimViolationsStand: (submission: AnswerSubmission) => boolean = () => false;
             let lastRejectedSubmission: AnswerSubmission | undefined;
             let answerEmitted = false;
             let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
@@ -1876,11 +1878,27 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     };
                     const compositionGate = createCompositionGate();
                     let submitAuditRejections = 0;
+                    let submitAuditHardRejections = 0;
                     let zeroEvidenceRepromptUsed = false;
                     let lastAuditRejectionKey = "";
                     const consultedTables = new Set<string>();
                     const toolArgsText: string[] = [];
                     let dataToolCalls = 0;
+                    hardClaimViolationsStand = (submission: AnswerSubmission): boolean => {
+                        try {
+                            const reaudit = auditAnswerNumbers(
+                                submission,
+                                [...(start.sources ?? []), ...connected.results.values()],
+                                start.q,
+                                toolArgsText.join(" ")
+                            );
+                            const repartitioned = partitionHardViolations(reaudit, flag => flagAcknowledgedByOmissions(flag, submission.omitted ?? []));
+                            return repartitioned.hardClaim.length > 0;
+                        }
+                        catch {
+                            return false;
+                        }
+                    };
                     const submitTool = createSubmitAnswerTool(
                         () => [...(start.sources ?? []), ...connected.results.values()],
                         (submission) => {
@@ -1892,7 +1910,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 const rejectedText = rejected.blocks.map(block => block.text).join("\n\n").trim().length;
                                 const acceptedArtifacts = submission.artifacts?.length ?? 0;
                                 const rejectedArtifacts = rejected.artifacts?.length ?? 0;
-                                if (rejectedArtifacts > acceptedArtifacts && rejectedText > acceptedText) {
+                                if (rejectedArtifacts > acceptedArtifacts && rejectedText > acceptedText && !hardClaimViolationsStand(rejected)) {
                                     submission = {
                                         ...rejected,
                                         host_notes: [...(rejected.host_notes ?? []), "restored the richer audit-rejected draft: the accepted submission was strictly smaller in both prose and artifacts"]
@@ -1907,8 +1925,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         },
                         (submission) => {
                             compositionGate.recordSubmitAttempt();
-                            if (submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS)
-                                return null;
                             const submissionKey = JSON.stringify([submission.blocks, submission.artifacts ?? [], submission.omitted ?? []]);
                             if (submissionKey === lastAuditRejectionKey) {
                                 submitAuditRejections += 1;
@@ -1968,8 +1984,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const missingEntities = audit.missing_entities
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-                            const seasonMisalignments = (audit.season_misalignments ?? [])
-                                .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const surrenderFlags = auditSurrenderClaims(
                                 submission,
                                 [...(start.sources ?? []), ...connected.results.values()]
@@ -1978,15 +1992,36 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 && (start.sources?.length ?? 0) === 0
                                 && connected.results.size === 0
                                 && isDataAsk(start.q);
-                            if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0 && seasonMisalignments.length === 0)
-                                return null;
+                            const isAcknowledged = (flag: string) => flagAcknowledgedByOmissions(flag, omitted);
+                            const { hardClaim, hardEvidence } = partitionHardViolations(audit, isAcknowledged);
+                            const hasSoftGaps = missingArtifacts.length > 0 || uncoveredAsks.length > 0 || noArtifacts.length > 0 || proseTables.length > 0 || metricGaps.length > 0 || missingTables.length > 0 || unsupportedClaims.length > 0 || unevidencedAsks.length > 0 || missingEntities.length > 0 || surrenderFlags.length > 0;
                             const budgetFraction = start.runTimeoutMs ? (Date.now() - startedAt) / start.runTimeoutMs : 0;
-                            if (!zeroEvidenceOnSubmit && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION) {
+                            const verdict = decideSubmitAuditGate({
+                                hardClaim,
+                                hardEvidence,
+                                hasSoftGaps,
+                                zeroEvidenceOnSubmit,
+                                rejections: submitAuditRejections,
+                                maxRejections: SUBMIT_AUDIT_MAX_REJECTIONS,
+                                budgetFraction,
+                                leniencyFraction: SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION
+                            });
+                            if (verdict.kind === "accept")
+                                return null;
+                            if (verdict.kind === "accept_leniency_rejections") {
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: `rejection-budget leniency after ${submitAuditRejections} rejections — advisory gaps noted but the submission stands; no deterministic evidence violation is present` });
+                                return null;
+                            }
+                            if (verdict.kind === "accept_leniency_budget") {
                                 emit({ type: "tool_call", name: "submit_answer_audit" });
                                 emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: `late-budget leniency at ${Math.round(budgetFraction * 100)}% of the run budget — gaps noted but the submission stands, since a rejection here leaves no room to correct and resubmit` });
                                 return null;
                             }
-                            submitAuditRejections += 1;
+                            if (verdict.kind === "reject_soft")
+                                submitAuditRejections += 1;
+                            else
+                                submitAuditHardRejections += 1;
                             lastAuditRejectionKey = submissionKey;
                             const capFlags = (flags: string[]) =>
                                 flags.length > 4 ? [...flags.slice(0, 4), `+${flags.length - 4} more of the same class`] : flags;
@@ -2022,8 +2057,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.unevidenced_asks = capFlags(unevidencedAsks);
                             if (missingEntities.length > 0)
                                 gaps.missing_entities = capFlags(missingEntities);
-                            if (seasonMisalignments.length > 0)
-                                gaps.season_misalignments = capFlags(seasonMisalignments);
                             if (surrenderFlags.length > 0)
                                 gaps.surrender_with_evidence = surrenderFlags;
                             if (zeroEvidenceOnSubmit)
@@ -2035,6 +2068,17 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 gaps.limitation_challenges = limitationAdvisories;
 
                             lastRejectedSubmission = submission;
+                            if (verdict.kind === "reject_hard") {
+                                const hardGaps: Record<string, unknown> = {};
+                                if (hardClaim.length > 0)
+                                    hardGaps.deterministic_violations_in_answer = capFlags(hardClaim);
+                                if (hardEvidence.length > 0)
+                                    hardGaps.deterministic_violations_in_evidence = capFlags(hardEvidence);
+                                const hardPayload = { ...hardGaps, hard_gate: true, advisory_gaps: Object.keys(gaps).length > 0 ? gaps : undefined };
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify(hardPayload) });
+                                return buildHardGateFeedback({ hardClaim, hardEvidence, gaps, hardRejections: submitAuditHardRejections });
+                            }
                             emit({ type: "tool_call", name: "submit_answer_audit" });
                             emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify(gaps) });
                             return `Not submitted — the honesty audit still finds unacknowledged gaps (rejection ${submitAuditRejections}/${SUBMIT_AUDIT_MAX_REJECTIONS}): ${JSON.stringify(gaps)}. Produce the requested artifact kinds, move prose-stated figures into artifact payloads, cover every flagged ask, query every table named in missing_required_tables, state every required metric value in prose or a payload, and correct or drop each unsupported figure that matches no tool output, back every narrated ask facet with at least one tool call or result, or record each one in the omitted field. A submission whose blocks only announce or confirm the analysis ("Submitted.", "Done", "see above") is never acceptable — copy the computed figures and tables into the blocks themselves even when gaps remain; when an artifact kind genuinely cannot be produced, deliver that content as a markdown table inside a block and name it in omitted. After ${SUBMIT_AUDIT_MAX_REJECTIONS} rejections the next submission is accepted as-is.`;
@@ -2426,7 +2470,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const replayReasoning = reasoning ? { reasoning } : {};
                     if (!acceptedSubmission && lastRejectedSubmission) {
                         const rejectedText = lastRejectedSubmission.blocks.map(block => block.text).join("\n\n");
-                        if (rejectedText.trim().length > text.trim().length * 1.5)
+                        if (rejectedText.trim().length > text.trim().length * 1.5 && !hardClaimViolationsStand(lastRejectedSubmission))
                             acceptedSubmission = lastRejectedSubmission;
                     }
                     if (!acceptedSubmission && session) {
@@ -2476,7 +2520,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 }
                 catch (error) {
                     emitAcceptedAnswer();
-                    if (!answerEmitted && !acceptedSubmission && lastRejectedSubmission) {
+                    if (!answerEmitted && !acceptedSubmission && lastRejectedSubmission && !hardClaimViolationsStand(lastRejectedSubmission)) {
                         acceptedSubmission = lastRejectedSubmission;
                         emitAcceptedAnswer();
                     }
