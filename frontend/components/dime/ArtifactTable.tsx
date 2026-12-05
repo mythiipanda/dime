@@ -53,10 +53,10 @@ export default function ArtifactTable<T extends (string | number | null | number
   const [cursor, setCursor] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
-  const [scroll, setScroll] = useState({ left: false, right: false });
+  const [scroll, setScroll] = useState({ left: false, right: false, x: false });
   const measureScroll = useCallback(() => {
     const region = regionRef.current;
-    if (region) setScroll({ left: region.scrollLeft > 1, right: region.scrollLeft + region.clientWidth < region.scrollWidth - 1 });
+    if (region) setScroll({ left: region.scrollLeft > 1, right: region.scrollLeft + region.clientWidth < region.scrollWidth - 1, x: region.scrollWidth > region.clientWidth + 1 });
   }, []);
   useEffect(() => {
     measureScroll();
@@ -170,7 +170,9 @@ export default function ArtifactTable<T extends (string | number | null | number
         <Button size="icon" variant="quiet" aria-label="Scroll table right" disabled={!scroll.right} onClick={() => scrollColumns(1)}><ArrowRight size={14} aria-hidden="true" /></Button>
       </div>
     </div>}
-    <div ref={regionRef} onScroll={measureScroll} role="region" aria-label={`${title} records`} aria-describedby={scroll.left || scroll.right ? hintId : undefined} tabIndex={0} onKeyDown={event => {
+    <div className="relative min-w-0">
+    {scroll.x && scroll.right ? <div className="table-edge-fade table-edge-right" aria-hidden="true" /> : null}
+    <div ref={regionRef} data-scroll-x={scroll.x || undefined} onScroll={measureScroll} role="region" aria-label={`${title} records`} aria-describedby={scroll.left || scroll.right ? hintId : undefined} tabIndex={0} onKeyDown={event => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       const rows = sorted.length;
       if (!rows) return;
@@ -181,7 +183,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         const delta = event.key === "ArrowDown" ? 1 : -1;
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
-    }} className="max-h-[420px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    }} className="artifact-table-region max-h-[420px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
     <table className="min-w-full text-ui">
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
@@ -205,7 +207,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       </thead>
       <tbody className="">
         {sorted.map((row, ri) => (
-          <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
+          <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} data-cursor={cursor === ri || undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
             {columns.map((c, i) => (
               <EvidenceTd
                 numeric={c.numeric}
@@ -220,6 +222,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         ))}
       </tbody>
     </table></div>
+    </div>
     <div className=" px-3 py-2 text-meta text-ink-3">
       {footnote && <p className="break-words leading-relaxed">{footnote}</p>}
       <p>{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
