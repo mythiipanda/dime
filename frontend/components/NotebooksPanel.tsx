@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CopyPlus, Download, Pin, Play, Plus, RefreshCw, Share2, Square, Trash2 } from "lucide-react";
 import { getWarehouseCatalog , postChatStream, rerunSql, SqlExecutionError, type WarehouseCatalogTable } from "@/lib/api";
-import { addCell, askCellPrompt, cellArtifact, cellLabel, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookErrorKind } from "@/lib/notebooks";
+import { addCell, askCellPrompt, cellArtifact, cellLabel, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookErrorKind } from "@/lib/notebooks";
 import { createStoredNotebook, deleteStoredNotebook, forkStoredNotebook, listStoredNotebooks, loadStoredNotebook, rotateStoredNotebookShare, saveStoredNotebook, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import ArtifactTable from "./dime/ArtifactTable";
@@ -497,7 +497,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 );
                   return hasOutput ? (
                     <>
-                      {cell.kind === "markdown" && <div className="max-w-[72ch] text-[13px] leading-[19px] text-ink"><AnswerMarkdown>{cell.source}</AnswerMarkdown></div>}
+                      {cell.kind === "markdown" && <div className="nb-md text-[13px] leading-[19px] text-ink"><AnswerMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</AnswerMarkdown></div>}
                       <details className="notebook-source">
                         <summary className="w-fit cursor-pointer select-none rounded-[var(--radius-chip)] px-2 py-1 text-meta font-bold text-ink-3 transition-colors hover:text-ink">{cell.kind === "markdown" ? "Edit note" : "Show source"}</summary>
                         <div className="mt-2">{editorBlock}</div>
