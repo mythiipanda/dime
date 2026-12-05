@@ -6,8 +6,17 @@ import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { teamColor } from "@/lib/team-colors";
+import { StatusPill } from "@/components/ds/StatusPill";
 
 export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
+
+function statusTone(text: string): "good" | "bad" | "neutral" | null {
+  const t = text.trim().toLowerCase();
+  if (/^(yes|legal|allowed|true|valid|approved|pass|passed|compliant|ok)$/.test(t)) return "good";
+  if (/^(no|illegal|blocked|false|invalid|rejected|fail|failed|prohibited|not allowed|non-compliant)$/.test(t)) return "bad";
+  if (/^(yes \(.*\)|no \(.*\))$/.test(t)) return t.startsWith("yes") ? "good" : "bad";
+  return null;
+}
 
 function Sparkline({ values }: { values: number[] }) {
   if (!Array.isArray(values) || values.length < 2) return <span aria-label="Not available" className="text-ink-3">-</span>;
@@ -176,6 +185,8 @@ export default function ArtifactTable<T extends (string | number | null | number
         </a>
       );
     }
+    const status = statusTone(text);
+    if (status) return <StatusPill tone={status === "bad" ? "red" : status === "good" ? "green" : "neutral"}>{text}</StatusPill>;
     const asNumber = numericValue(value, columns[i]?.numeric);
     if (asNumber != null) {
       const precision = precisionByColumn[i] ?? (!Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0);
