@@ -16,6 +16,7 @@ import { citationDetails } from "../../lib/citation-details";
 import { failureCopy } from "../../lib/stream/labels";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext } from "../../lib/view-context";
+import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
 
 const LARGE_ARTIFACT_KINDS = ["table", "cap_summary", "memo", "team_card", "player_card", "trade_verdict"];
 
@@ -44,7 +45,8 @@ const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
 function UserTurn({ text }: { text: string }) {
   const { context, text: prose } = splitViewContext(text);
   if (!context) return <div className="user-turn">{prose}</div>;
-  return <div className="user-turn"><span className="user-turn-context" title="View context attached from the surface you asked this in">{context.summary}</span>{prose}</div>;
+  const userData = context.kind === "user_data";
+  return <div className="user-turn"><span className={userData ? "user-turn-context user-turn-context-data" : "user-turn-context"} title={userData ? "User-supplied data pasted in as context — not warehouse evidence" : "View context attached from the surface you asked this in"}>{context.summary}</span>{prose}</div>;
 }
 
 function sourceSummary(source: import("../../lib/evidence").PiSource) {
@@ -180,6 +182,15 @@ function formatTurnMeta(durationMs?: number, tools?: number, artifacts?: number)
   return segments.length ? segments.join(" · ") : null;
 }
 
+function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onFollowUp: (text: string) => void }) {
+  if (!suggestions.length) return null;
+  return (
+    <div className="followup-pills" aria-label="Follow-up suggestions">
+      {suggestions.map(suggestion => <button key={suggestion} type="button" className="followup-pill" onClick={() => onFollowUp(suggestion)}>{suggestion}</button>)}
+    </div>
+  );
+}
+
 export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean }) {
   const turnMeta = formatTurnMeta(message.durationMs, message.tools?.length, message.artifacts.length);
   return <article className="assistant-turn">
@@ -195,7 +206,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, ho
       <div className="min-w-0 grow"><AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} /></div>
       {message.text && <CopyAnswerButton text={message.text} />}
     </div>
-    {(message.suggestions.length > 0 ? message.suggestions : (message.carry?.submission?.followups ?? [])).map(suggestion => <button key={suggestion} className="suggestion-row text-meta" onClick={() => onFollowUp(suggestion)}>{suggestion}</button>)}
+    <FollowUpPills suggestions={message.suggestions.length > 0 ? message.suggestions : (message.carry?.submission?.followups ?? [])} onFollowUp={onFollowUp} />
   </article>;
 }
 
@@ -254,13 +265,36 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     chat.submit(replayPrompt);
   }, [replay, chat.historyLoading, chat.submit]);
   const busy = !!chat.live;
-  const submitWithContext = (text?: string) => chat.submit(text, workflowDraft?.context);
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const submitWithContext = (text?: string) => {
+    const q = (text ?? chat.draft).trim();
+    if (!q) return;
+    chat.submit(text, mergeAttachments(workflowDraft?.context, attachments));
+    setAttachments([]);
+  };
   const pendingContext = workflowDraft?.context ?? null;
   const composer = <div className="composer-stack">
     {pendingContext && <div className="composer-context"><span>{pendingContext.summary}</span></div>}
-    <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={suggestedPrompts} />
+    <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={suggestedPrompts} attachments={attachments} onAttachmentsChange={setAttachments} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live;
+  const [armedPrompt, setArmedPrompt] = useState<string | null>(null);
+  const submitRef = useRef(submitWithContext);
+  useEffect(() => {
+    submitRef.current = submitWithContext;
+  });
+  useEffect(() => {
+    if (!armedPrompt) return;
+    if (chat.draft !== armedPrompt) {
+      setArmedPrompt(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setArmedPrompt(null);
+      if (chat.canSubmit) submitRef.current(armedPrompt);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [armedPrompt, chat.draft, chat.canSubmit]);
   const wide = useWideLayout();
   const streamArtifacts = [...chat.messages.flatMap(message => message.role === "assistant" ? message.artifacts : []), ...(chat.live?.artifacts ?? [])];
   const railArtifacts = streamArtifacts.filter(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind));
@@ -286,15 +320,22 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
       <h1 className="sr-only">Ask Dime</h1>
       {composer}
       <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading || busy} onClick={event => {
-        if (chat.canSubmit) {
-          chat.submit(prompt.text);
+        const surface = event.currentTarget.closest(".chat-empty");
+        if (!chat.canSubmit) {
+          changeDraft(prompt.text);
+          surface?.querySelector("textarea")?.focus();
           return;
         }
-        const surface = event.currentTarget.closest(".chat-empty");
+        if (armedPrompt === prompt.text) {
+          setArmedPrompt(null);
+          surface?.querySelector("textarea")?.focus();
+          return;
+        }
         changeDraft(prompt.text);
-        surface?.querySelector("textarea")?.focus();
+        setArmedPrompt(prompt.text);
       }}>
         <span className="chat-prompt-text">{prompt.text}</span>
+        {armedPrompt === prompt.text ? <span className="chat-prompt-arming" role="status">Sending — press again to edit</span> : null}
       </button>)}</div>
       {chat.historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
       {chat.historyError && <p role="alert" className="mt-4 text-meta text-red">{chat.historyError}</p>}
