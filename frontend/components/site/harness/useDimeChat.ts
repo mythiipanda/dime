@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PaletteEntry } from "@/components/site/DimeCommandPalette";
 import type { PickerModel } from "@/components/site/DimeModelPicker";
 import { getModels } from "@/lib/api";
-import { cacheChatRun, loadChatRuns } from "@/lib/chat-persistence";
+import { cacheChatRun, loadChatRuns, markChatTurnSuperseded } from "@/lib/chat-persistence";
 import { modelDisplayName } from "@/lib/modelNames";
 import { streamDimeChat } from "@/lib/dime-stream";
-import { serializeViewContext, splitViewContext } from "@/lib/view-context";
+import { serializeViewContext, splitViewContext, type ViewContext } from "@/lib/view-context";
 import { clearChatDraft, loadChatDraft, saveChatDraft } from "@/lib/chat-drafts";
 import { isAtBottom, scrolledUp } from "@/lib/scroll";
 import {
@@ -26,6 +26,19 @@ const VIEW_LABELS: { id: "chat" | ViewKey; label: string }[] = [
   { id: "awards", label: "Awards" },
   { id: "warehouse", label: "Warehouse" },
 ];
+
+type EditTarget = { text: string; occurrence: number; context: ViewContext | null; previousDraft: string };
+
+function resolveEditIndex(rows: ChatMsg[], target: EditTarget): number {
+  let seen = 0;
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    if (row.role !== "user" || row.text !== target.text) continue;
+    seen += 1;
+    if (seen === target.occurrence) return index;
+  }
+  return -1;
+}
 
 export function useDimeChat(options?: { thread: string; replay?: string | null; skipHistory?: boolean; onRunDone?: (question: string) => void; onSubmit?: (question: string) => void }) {
   const [tabs, setTabs] = useState<Tab[]>([{ id: REFERENCE_TAB, label: "New analysis" }]);
@@ -72,9 +85,10 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     let cancelled = false;
     if (historyLoaded.current !== thread) setHistoryLoading(true);
     setHistoryError(null);
-    const applyRuns = (runs: { question: string; snapshot: import("@/lib/dime-stream").StreamSnapshot; inFlight?: boolean }[]) =>
-      setMessagesByTab(current => ({ ...current, [thread]: runs.flatMap(({ question, snapshot, inFlight }): ChatMsg[] => [
-        { role: "user", text: question }, { ...assistantMessageFromSnapshot(snapshot, ""), ...(inFlight ? { inFlight: true, failure: null } : {}) },
+    const applyRuns = (runs: { question: string; snapshot: import("@/lib/dime-stream").StreamSnapshot; inFlight?: boolean; superseded?: boolean }[]) =>
+      setMessagesByTab(current => ({ ...current, [thread]: runs.flatMap(({ question, snapshot, inFlight, superseded }): ChatMsg[] => [
+        { role: "user", text: question, ...(superseded ? { superseded } : {}) },
+        { ...assistantMessageFromSnapshot(snapshot, ""), ...(superseded ? { superseded } : {}), ...(inFlight ? { inFlight: true, failure: null } : {}) },
       ]) }));
     let poll: ReturnType<typeof setTimeout> | undefined;
     const load = () => loadChatRuns(thread).then(runs => {
@@ -168,8 +182,72 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const canSubmit = () => !live && !historyLoading && (options?.replay || modelOptions.some(item => item.id === model && item.available !== false));
 
   const [pending, setPending] = useState<string | null>(null);
+  const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
 
-  const submit = (raw?: string, context?: import("@/lib/view-context").ViewContext) => {
+  const focusComposerEnd = () => {
+    window.setTimeout(() => {
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }, 0);
+  };
+
+  const beginEdit = (index: number) => {
+    const tabId = thread ?? activeTab;
+    const message = (messagesByTab[tabId] ?? [])[index];
+    if (!message || message.role !== "user" || message.superseded || live || historyLoading) return;
+    const { context, text } = splitViewContext(message.text);
+    const occurrence = (messagesByTab[tabId] ?? []).slice(0, index + 1).filter(row => row.role === "user" && row.text === message.text).length;
+    setEditTarget({ text: message.text, occurrence, context, previousDraft: editTarget?.previousDraft ?? draft });
+    setDraft(text);
+    focusComposerEnd();
+  };
+
+  const cancelEdit = () => {
+    const previousDraft = editTarget?.previousDraft ?? "";
+    setEditTarget(null);
+    setDraft(previousDraft);
+    focusComposerEnd();
+  };
+
+  useEffect(() => {
+    if (!editTarget) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.target !== inputRef.current) return;
+      event.preventDefault();
+      cancelEdit();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editTarget]);
+
+  const replaceAndResubmit = (index: number, q: string, context: ViewContext | undefined, tabId: string) => {
+    const msgs = messagesByTab[tabId] ?? [];
+    const target = msgs[index];
+    if (!target || target.role !== "user") return false;
+    const occurrence = msgs.slice(0, index + 1).filter(message => message.role === "user" && message.text === target.text).length;
+    const turnText = context ? serializeViewContext(context, q) : q;
+    setMessagesByTab(current => {
+      const rows = [...(current[tabId] ?? [])];
+      const nextUser = rows.findIndex((message, rowIndex) => rowIndex > index && message.role === "user");
+      const end = nextUser === -1 ? rows.length : nextUser;
+      return {
+        ...current,
+        [tabId]: rows.map((message, rowIndex) => {
+          if (rowIndex === index && message.role === "user") return { ...message, superseded: true };
+          if (rowIndex > index && rowIndex < end && message.role === "assistant") return { ...message, superseded: true };
+          return message;
+        }),
+      };
+    });
+    appendMessage(tabId, { role: "user", text: turnText });
+    if (thread && !options?.replay) markChatTurnSuperseded(thread, target.text, occurrence);
+    runSubmission(q, context, tabId);
+    return true;
+  };
+
+  const submit = (raw?: string, context?: ViewContext) => {
     const q = (raw ?? draft).trim();
     if (!q) return;
     if (!canSubmit()) {
@@ -182,12 +260,18 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     }
     options?.onSubmit?.(q);
     const tabId = thread ?? activeTab;
-    const turnText = context ? serializeViewContext(context, q) : q;
+    const effectiveContext = context ?? editTarget?.context ?? undefined;
+    const editIndex = editTarget ? resolveEditIndex(messagesByTab[tabId] ?? [], editTarget) : -1;
+    const replacing = editTarget && editIndex >= 0 ? replaceAndResubmit(editIndex, q, effectiveContext, tabId) : false;
+    if (!replacing) {
+      const turnText = effectiveContext ? serializeViewContext(effectiveContext, q) : q;
+      appendMessage(tabId, { role: "user", text: turnText });
+      runSubmission(q, effectiveContext, tabId);
+    }
+    setEditTarget(null);
     setFollowing(true);
-    appendMessage(tabId, { role: "user", text: turnText });
     setDraftState("");
     clearChatDraft(options?.thread ?? "");
-    runSubmission(q, context, tabId);
   };
 
   useEffect(() => {
@@ -407,6 +491,9 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     closeTab,
     submit,
     retry,
+    editing: editTarget,
+    beginEdit,
+    cancelEdit,
     canSubmit: canSubmit(),
   };
 }

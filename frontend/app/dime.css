@@ -98,8 +98,27 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .composer-context { margin: 0 auto 6px; max-width: 760px; padding: 0 4px; font-size: var(--type-meta); color: var(--ink-3); }
 .composer-context span { display: inline-block; padding: 3px 8px; border-radius: 6px; background: var(--inset); }
 .composer-context span::before { content: "context attached · "; font-weight: 700; color: var(--ink-2); }
+.composer-edit { display: flex; align-items: center; gap: 8px; margin: 0 auto 6px; max-width: 760px; padding: 0 4px; font-size: var(--type-meta); }
+.composer-edit span { color: var(--ink-2); font-weight: 700; }
+.composer-edit button { min-height: 28px; padding: 2px 8px; border-radius: 999px; color: var(--accent-ink); font-size: var(--type-meta); font-weight: 700; transition: background-color 120ms var(--ease-out-strong); }
+.composer-edit button:hover { background: var(--hover); }
+.user-turn-wrap { position: relative; padding-right: 40px; }
+.user-edit { position: absolute; top: -3px; right: 0; opacity: 0; transition: opacity 120ms var(--ease-out-strong), background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
+.user-turn-wrap:hover .user-edit, .user-turn-wrap:focus-within .user-edit { opacity: 1; }
 .user-turn { margin: 0 0 6px; width: auto; max-width: none; padding: 0; font-family: var(--font-head); font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.015em; white-space: pre-wrap; text-wrap: balance; }
-.assistant-turn + .user-turn, .user-turn + .user-turn { margin-top: 34px; }
+.edited-turn { margin-bottom: 6px; font-size: var(--type-meta); line-height: 1.5; }
+.edited-turn summary { display: flex; min-width: 0; min-height: 32px; align-items: center; gap: 5px; border-radius: 8px; color: var(--ink-3); transition: color 120ms var(--ease-out-strong); }
+.edited-turn summary:hover { color: var(--ink); }
+@media (pointer: coarse), (max-width: 760px) { .edited-turn summary { min-height: 44px; } }
+.edited-turn-caret { flex-shrink: 0; transition: transform 120ms var(--ease-out-strong); }
+.edited-turn[open] .edited-turn-caret { transform: rotate(90deg); }
+.edited-turn-label { flex-shrink: 0; color: var(--ink-2); font-weight: 700; }
+.edited-turn-question { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edited-turn-body { margin-top: 20px; }
+.edited-turn-body .user-turn-wrap { padding-right: 0; }
+.edited-turn-body .assistant-turn:last-child { margin-bottom: 0; }
+.assistant-turn + .user-turn-wrap, .user-turn-wrap + .user-turn-wrap, .edited-turn + .user-turn-wrap { margin-top: 34px; }
+@media (hover: none) { .user-edit { opacity: 1; } }
 .assistant-turn .answer-markdown.answer-verdict > p:first-of-type, .assistant-turn .answer-markdown.answer-verdict > div > p:first-of-type { font-size: 15px; line-height: 22px; margin-bottom: 14px; }
 .assistant-turn .answer-markdown.answer-verdict > p:first-of-type strong, .assistant-turn .answer-markdown.answer-verdict > div > p:first-of-type strong { font-weight: 650; letter-spacing: -0.005em; }
 .turn-meta { font-size: var(--type-meta); color: var(--ink-3); margin-bottom: 20px; font-variant-numeric: tabular-nums; }
@@ -236,6 +255,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 
 @media (prefers-reduced-motion: reduce) {
   .chat-prompt, .sidebar-row, .sidebar-search, .icon-button, .composer-shell, .composer-icon, .composer-model, .composer-model-option, .composer-menu-row, .composer-send-cluster, .composer-send, .composer-send-menu { transition-property: background-color, color, border-color, box-shadow; }
+  .edited-turn-caret { transition: none; }
   .sidebar-row:active, .icon-button:active, .composer-icon:active, .composer-model:active, .composer-send-cluster:active { transform: none; }
 }
 
