@@ -93,7 +93,7 @@ function MoneyWithOption({
   return (
     <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
       <span>{money(salary)}</span>
-      <span className="ml-1 inline-block w-[1ch] text-center text-meta font-normal text-ink-3">
+      <span className="ml-1 inline-block w-[1ch] text-center align-super text-[9px] font-bold uppercase leading-none text-ink-3">
         {option?.[0] ?? ""}
       </span>
     </span>
@@ -1464,7 +1464,7 @@ export default function CapSheetView({
                   <Button
                     type="submit"
                     size="sm"
-                    variant="accent"
+                    variant="secondary"
                     className="px-3 whitespace-nowrap"
                   >
                     Add signing
