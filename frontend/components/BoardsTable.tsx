@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Database, MoreHorizontal, X } from "lucide-react";
 import { Button } from "./ds/Button";
 import { ValuePill } from "./ds/ValuePill";
@@ -61,6 +61,12 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   const ranks = Object.fromEntries(metrics.map(metric => [metric.id, columnPercentiles(board, metric)]));
   const [selected, setSelected] = useState<number | null>(null);
   const selectedRow = board.rows.find(row => row.player_id === selected);
+  const detailRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!selectedRow || !detailRef.current || window.innerWidth >= 1024) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    detailRef.current.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [selectedRow]);
   return <div className="flex flex-col gap-6 lg:flex-row lg:gap-0">
   <div className="min-w-0 flex-1 overflow-x-auto border-t border-line-soft">
     <table className="w-full border-collapse text-left text-[12.5px]" aria-label={board.title} aria-busy={loading}>
@@ -94,7 +100,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
       </tr>)}</tbody>
     </table>
   </div>
-  {selectedRow && <aside aria-label={`${selectedRow.name} detail`} className="w-full shrink-0 border-t border-line-soft px-1 py-4 lg:w-[300px] lg:border-l lg:border-t-0 lg:py-0 lg:pl-5 lg:pr-1">
+  {selectedRow && <aside ref={detailRef} aria-label={`${selectedRow.name} detail`} className="w-full shrink-0 scroll-mt-4 border-t border-line-soft px-1 py-4 lg:w-[300px] lg:border-l lg:border-t-0 lg:py-0 lg:pl-5 lg:pr-1">
     <div className="mb-3 flex items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="font-head text-[16px] font-semibold tracking-[-0.01em] text-ink">{selectedRow.name}</p>
