@@ -37,6 +37,7 @@ export default function DesignSystemPage() {
   const [name, setName] = useState("");
   const [evidenceState, setEvidenceState] = useState("With records");
   const [prompt, setPrompt] = useState("");
+  const [composerFiles, setComposerFiles] = useState<import("@/lib/attachments").ComposerAttachment[]>([{ id: "fixture-att", name: "opposing-scout.csv", content: "name,pts,reb\nExample player,24,7", truncated: false }]);
   const [state, setState] = useState<"idle" | "error" | "saving" | "saved">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -104,7 +105,7 @@ export default function DesignSystemPage() {
             setState("saving");
             timer.current = setTimeout(() => setState("saved"), 700);
           }}><FormField name="research-name" label={<>Research name <span className="font-normal text-ink-3">(required)</span></>} description="Local example only. Nothing is sent or saved to your account." error={state === "error" ? "Use at least 3 characters for the research name." : undefined}><TextField id="research-name" required value={name} onChange={event => { setName(event.target.value); setState("idle"); }} readOnly={state === "saving"} placeholder="e.g. Rotation fits" /></FormField><div className="mt-5 flex flex-wrap items-center gap-3"><Button type="submit" variant="primary" loading={state === "saving"}>Save example</Button><span role="status" className="text-meta text-green">{state === "saved" && <span className="inline-flex items-center gap-1"><Check size={13} aria-hidden="true" /> Example saved locally</span>}</span></div></Form></Panel>
-          <Panel title="Composer" description="Component reference with a fixture model. Nothing is sent to a provider." className="md:col-span-2"><PromptBar value={prompt} onChange={setPrompt} onSend={() => setPrompt("")} onStop={() => {}} busy={false} models={[{ id: "fixture:model", label: "Example model", engine: "fixture", available: true, default: true }]} model="fixture:model" onModelChange={() => {}} onRetry={() => {}} starters={[{ text: "Which five-man units have the best net rating on the Hornets?", detail: "Fixture starter" }]} /></Panel>
+          <Panel title="Composer" description="Component reference with a fixture model. Nothing is sent to a provider." className="md:col-span-2"><PromptBar value={prompt} onChange={setPrompt} onSend={() => setPrompt("")} onStop={() => {}} busy={false} models={[{ id: "fixture:model", label: "Example model", engine: "fixture", available: true, default: true }]} model="fixture:model" onModelChange={() => {}} onRetry={() => {}} starters={[{ text: "Which five-man units have the best net rating on the Hornets?", detail: "Fixture starter" }]} attachments={composerFiles} onAttachmentsChange={setComposerFiles} /></Panel>
         </div>
       </section>
       <section id="evidence" tabIndex={-1} aria-label="Evidence" className="system-section mb-12">
