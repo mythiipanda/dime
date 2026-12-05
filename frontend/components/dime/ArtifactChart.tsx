@@ -409,7 +409,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
 
   const horizontalAnnotationMargin = annotationRows.length && containerWidth >= 430 ? Math.min(210, Math.max(120, containerWidth * 0.28)) : 56;
 
-  return <figure ref={containerRef} className="min-w-0 p-4" aria-label={title}>
+  return <figure ref={containerRef} className="min-w-0 p-3" aria-label={title}>
     <div className="flex items-start justify-end"><button type="button" className="icon-button -mt-1" aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={exportPng}><Download size={14} aria-hidden="true" /></button></div>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
     <figcaption className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">

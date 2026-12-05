@@ -211,7 +211,7 @@ function TeamPanel({ team }: { team: TradeVerdictTeamPayload }) {
 
 export default function ArtifactTradeVerdict({ artifact }: { artifact: TradeVerdictArtifactPayload }) {
   return (
-    <div className="p-4">
+    <div className="p-3">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <StatusPill tone={artifact.legal ? "green" : "red"}>
           {artifact.legal ? "Legal" : "Illegal"}

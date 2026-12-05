@@ -161,7 +161,7 @@ export default function ArtifactShotChart({
   const worst = reliable.length ? reliable.reduce((winner, z) => (z.delta ?? Infinity) < (winner.delta ?? Infinity) ? z : winner, reliable[0]) : null;
 
   return (
-    <div className="px-4 py-3">
+    <div className="px-3 py-2">
       {available.size > 1 && (
         <SegmentedControl
           className="mb-3"

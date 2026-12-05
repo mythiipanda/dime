@@ -40,7 +40,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
   ].filter(Boolean) as string[];
   const delta = artifact.delta ?? artifact.payrollAfter - artifact.payrollBefore;
   return (
-    <div className="p-4">
+    <div className="p-3">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h4 className="break-words text-body font-bold tracking-tight text-ink">
           {artifact.team}{artifact.season ? ` · ${artifact.season}` : ""}
