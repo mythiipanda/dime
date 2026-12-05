@@ -75,7 +75,6 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
     if (busy) setExpanded(true);
   }, [busy]);
   if (!busy && tools.length === 0) return null;
-  const running = tools.filter(tool => tool.status === "running").length;
   const errors = tools.filter(tool => tool.status === "fail" && !tool.guard).length;
   const active = tools.find(tool => tool.status === "running");
   const activeArgs = active?.args?.length ? `, ${active.args[0]}` : "";

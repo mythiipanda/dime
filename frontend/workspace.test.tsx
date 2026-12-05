@@ -16,7 +16,6 @@ import MatchupsView from "./components/dime/views/MatchupsView";
 import CompareView from "./components/dime/views/CompareView";
 import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
-import { clearEnvelopeCache } from "./lib/api";
 
 const snapshot: HomeSnapshot = { date: "2026-11-19", schedule: { available: false, table: "silver_scoreboard", games: [], next_date: null, seasons: [], last_fetch: null }, snapshot: { table: "silver_team_ratings", season: "2025-26", rows: [{ TEAM_NAME: "Boston", GP: 82, NET_RATING: 10.3 }], last_fetch: "2026-04-13" } };
 const warehouseFreshness = { state: "recorded" as const, last_fetch: "2026-04-13", data_through: "2026-04-12", sources: ["test"], metadata_columns: { fetched_at: true, source: true, season: true } };
@@ -448,7 +447,6 @@ test("Shots queries follow asynchronously loaded and subsequently selected seaso
 });
 
 test("Warehouse passes loaded seasons and table filter changes to Shots", async () => {
-  clearEnvelopeCache();
   let resolveDetail!: (response: Response) => void;
   let first = true;
   const detail = warehouseDetailFixture({ table: "silver_shots", seasons: ["2022-23", "2021-22"], count: 0, rows: [], returned: 0 });

@@ -21,14 +21,6 @@ const OVERRIDES: Record<string, string> = {
   "mercury-2.5": "Mercury 2.5",
 };
 
-const PROVIDERS: Record<string, string> = {
-  gemini: "Gemini",
-  nvidia: "NVIDIA",
-  openrouter: "OpenRouter",
-  mistral: "Mistral",
-  groq: "Groq",
-  inception: "Inception",
-};
 
 
 

@@ -1,5 +1,4 @@
-import type { DimeArtifact } from "./dime-stream";
-import { artifactBlocks, day, exportDocumentHtml, exportDocumentMarkdown, num, provenanceLines, type ExportBlock, type ExportDocument } from "./export-document";
+import { artifactBlocks, day, exportDocumentHtml, exportDocumentMarkdown, provenanceLines, type ExportBlock, type ExportDocument } from "./export-document";
 import { applyPinRerun, cardRequeries, updatePin, type Board, type BoardCell, type BoardMetric, type PinRequery } from "./boards";
 
 export type { ExportBlock as ReportBlock, ExportDocument as BoardReport } from "./export-document";

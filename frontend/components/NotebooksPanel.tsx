@@ -57,13 +57,12 @@ function sqlCompletions(value: string, caret: number, schema: WarehouseCatalogTa
   return [...tables, ...columns.values()].slice(0, 8);
 }
 
-function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
+function SqlEditor({ value, schema, running, onChange, onRun }: {
   value: string;
   schema: WarehouseCatalogTable[];
   running: boolean;
   onChange: (value: string) => void;
   onRun: () => void;
-  onCancel: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -485,7 +484,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 {(() => {
                   const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
                   const editorBlock = cell.kind === "sql" ? (
-                  <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} onCancel={() => cancelSql(cell.id)} />
+                  <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} />
                 ) : (
                   <textarea
                     aria-label={cell.kind === "markdown" ? "Note cell source" : "Question cell source"}
