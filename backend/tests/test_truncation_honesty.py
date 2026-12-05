@@ -11,7 +11,6 @@ JUSTIFIED_ALLOWLIST = {
     "award_results.py": "error-message string truncation only",
     "awards.py": "LIMIT 1 existence probes; scored[:5]/contribs[:3] are the award-race top-N product itself",
     "career_arc.py": "LIMIT 1 identity lookups and year-string slicing only",
-    "espn.py": "error-message string truncation only",
     "gamelog.py": "month-name and season-string slices; internal best-game pick",
     "headtohead.py": "LIMIT 40 feeds an internal matchup-string parse for team resolution, not returned rows",
     "history.py": "per-season top-N leaderboard boards by design; limit is a caller-visible parameter",
