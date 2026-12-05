@@ -1288,11 +1288,11 @@ test("consecutive tool failures trip a per-run circuit breaker", async () => {
       agentDir,
       bridge: { python: "fake", cwd, env: {} },
     })) events.push(event);
-    assert.equal(execCount, 5);
+    assert.equal(execCount, 3);
     const transcript = seenContexts.map((context) => context.messages.map((message) => messageText(message.content)).join("\n")).join("\n");
     assert.match(transcript, /circuit_open/);
-    assert.match(transcript, /blocked for the rest of this run/);
-    assert.ok(resultsMap.has("breaker_5_web_fetch"));
+    assert.match(transcript, /structurally disabled for the rest of this run/);
+    assert.ok(resultsMap.has("breaker_3_web_fetch"));
     const breakerSources = events.filter((e) => e.type === "source" && String(e.record.ref).startsWith("breaker_"));
     assert.ok(breakerSources.length >= 1);
   } finally {
