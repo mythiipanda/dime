@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, Check, ChevronRight, Copy, Pencil } from "lucide-react";
+import { ArrowDown, Check, ChevronRight, Copy, Pencil, RotateCcw } from "lucide-react";
 import { PromptBar } from "../ds/PromptBar";
+import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
@@ -168,7 +169,7 @@ function PendingRunNotice({ checking, onRefresh }: { checking: boolean; onRefres
   );
 }
 
-function CopyAnswerButton({ text }: { text: string }) {
+function CopyAnswerAction({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -176,17 +177,11 @@ function CopyAnswerButton({ text }: { text: string }) {
     return () => clearTimeout(timer);
   }, [copied]);
   return (
-    <div className="flex shrink-0 items-center">
-      <button
-        className="icon-button text-ink-3"
-        aria-label={copied ? "Copied" : "Copy answer"}
-        onClick={() => {
-          void navigator.clipboard.writeText(text).then(() => setCopied(true));
-        }}
-      >
-        {copied ? <Check width={13} height={13} /> : <Copy width={13} height={13} />}
-      </button>
-    </div>
+    <MessageAction label={copied ? "Copied" : "Copy answer"} onClick={() => {
+      void navigator.clipboard.writeText(text).then(() => setCopied(true));
+    }}>
+      {copied ? <Check width={13} height={13} aria-hidden="true" /> : <Copy width={13} height={13} aria-hidden="true" />}
+    </MessageAction>
   );
 }
 
@@ -225,7 +220,10 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, ho
     <StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
     <div className="flex items-baseline justify-between gap-3">
       <div className="min-w-0 grow"><AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} /></div>
-      {message.text && <CopyAnswerButton text={message.text} />}
+      <MessageActions>
+        {onRetry && message.failure ? <MessageAction label="Retry this answer" onClick={onRetry}><RotateCcw width={13} height={13} aria-hidden="true" /></MessageAction> : null}
+        {message.text ? <CopyAnswerAction text={message.text} /> : null}
+      </MessageActions>
     </div>
     <FollowUpPills suggestions={message.suggestions.length > 0 ? message.suggestions : (message.carry?.submission?.followups ?? [])} onFollowUp={onFollowUp} />
   </article>;
