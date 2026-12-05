@@ -29,6 +29,70 @@ export function markChatTurnSuperseded(thread: string, question: string, occurre
   }
 }
 
+export interface PendingChatRun {
+  question: string;
+  startedAt: string;
+}
+
+const PENDING_RUN_KEY = (thread: string) => `dime_pending_run_${getClientId()}_${thread}`;
+const SERVER_QUESTION_CHARS = 2000;
+const PENDING_RUN_START_SKEW_MS = 30_000;
+const IN_FLIGHT_WINDOW_MS = 12 * 60 * 1000;
+
+export function savePendingChatRun(thread: string, question: string): PendingChatRun {
+  const pending = { question, startedAt: new Date().toISOString() };
+  try {
+    localStorage.setItem(PENDING_RUN_KEY(thread), JSON.stringify(pending));
+  } catch {
+  }
+  return pending;
+}
+
+export function loadPendingChatRun(thread: string): PendingChatRun | null {
+  try {
+    const raw = localStorage.getItem(PENDING_RUN_KEY(thread));
+    if (!raw) return null;
+    const value = JSON.parse(raw) as Partial<PendingChatRun>;
+    if (typeof value.question !== "string" || !value.question || typeof value.startedAt !== "string" || !Date.parse(value.startedAt)) return null;
+    const pending = { question: value.question, startedAt: value.startedAt };
+    if (pendingRunExpired(pending)) {
+      localStorage.removeItem(PENDING_RUN_KEY(thread));
+      return null;
+    }
+    return pending;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingChatRun(thread: string, question?: string): void {
+  try {
+    if (question) {
+      const existing = loadPendingChatRun(thread);
+      if (existing && existing.question !== question) return;
+    }
+    localStorage.removeItem(PENDING_RUN_KEY(thread));
+  } catch {
+  }
+}
+
+export function pendingRunExpired(pending: PendingChatRun, now = Date.now()): boolean {
+  const started = Date.parse(pending.startedAt);
+  return !Number.isFinite(started) || now - started >= IN_FLIGHT_WINDOW_MS || started - now > IN_FLIGHT_WINDOW_MS;
+}
+
+export function pendingRunCompleted(run: RunInfo, pending: PendingChatRun): boolean {
+  if (!run.id) return false;
+  const serverQuestion = pending.question.slice(0, SERVER_QUESTION_CHARS);
+  const plainQuestion = splitViewContext(pending.question).text;
+  const contextFallback = plainQuestion.length >= 12 && (run.question.endsWith(plainQuestion) || run.question.startsWith(plainQuestion));
+  if (run.question !== pending.question && run.question !== serverQuestion && !contextFallback) return false;
+  const created = Date.parse(run.created_at);
+  const started = Date.parse(pending.startedAt);
+  if (!Number.isFinite(created) || !Number.isFinite(started)) return true;
+  return created >= started - PENDING_RUN_START_SKEW_MS;
+}
+
 export function cacheChatRun(thread: string, question: string, snapshot: StreamSnapshot): void {
   const run: PersistedRun = {
     id: snapshot.carry?.runId,
@@ -84,11 +148,9 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
   });
 }
 
-const IN_FLIGHT_WINDOW_MS = 12 * 60 * 1000;
-
 export function runIsInFlight(run: { created_at: string; answer: string; snapshot?: StreamSnapshot }): boolean {
   if (!run.snapshot) return false;
-  if (run.snapshot.failed?.kind !== "interrupted") return false;
+  if (!["interrupted", "timeout"].includes(run.snapshot.failed?.kind ?? "")) return false;
   const age = Date.now() - new Date(run.created_at).getTime();
   return age >= 0 && age < IN_FLIGHT_WINDOW_MS;
 }
