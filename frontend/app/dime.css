@@ -241,6 +241,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .nb-md .answer-markdown > :is(p, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, pre) { max-width: 72ch; }
 .answer-markdown div:has(> div > table) { border: 0 !important; border-radius: 0; padding: 0; background: transparent; }
 .nb-md .answer-markdown table { width: auto; }
+.nb-md .answer-markdown tbody tr:nth-child(even) { background: color-mix(in oklab, var(--inset) 55%, transparent); }
+.nb-md .answer-markdown tbody tr:hover { background: var(--inset); }
 .answer-markdown div:has(> table) { max-height: none !important; border: 0; border-radius: 0; padding: 0; }
 .answer-markdown blockquote { margin: 12px 0; padding-left: 12px; color: var(--ink-2); }
 .tool-chips { margin: 0 0 12px; }
