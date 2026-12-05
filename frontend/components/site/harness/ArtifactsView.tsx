@@ -197,13 +197,14 @@ function ProvenanceFields({ provenance }: { provenance: DimeProvenance }) {
   );
 }
 
-export function ProvenancePanel({ provenance }: { provenance: DimeProvenance }) {
+export function ProvenancePanel({ provenance, source }: { provenance: DimeProvenance; source?: string }) {
   const evidence: ProvenanceEvidence[] = provenance.evidence?.length
     ? provenance.evidence
     : [{ label: "", provenance }];
   return (
     <QuietDetails label={<>Provenance</>}>
       <dl className="mt-2 flex flex-col gap-2.5 text-meta leading-relaxed">
+        {source ? <ProvenanceRow label="Source text">{source}</ProvenanceRow> : null}
         {evidence.map((entry, i) => (
           <div key={i} className="flex flex-col gap-1">
             {entry.label && <div className="font-bold text-ink-2">{entry.label}</div>}
@@ -415,7 +416,7 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
         </>}
       >
         <ArtifactBody artifact={artifact} />
-        <ProvenancePanel provenance={artifact.provenance ?? undeclaredProvenance()} />
+        <ProvenancePanel provenance={artifact.provenance ?? undeclaredProvenance()} source={artifact.source} />
       </ArtifactShell>
       {share.phase === "minted" && (
         <MintedLink
@@ -643,7 +644,7 @@ function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }:
         <div className="rail-item-body" data-artifact-anchor={entry.anchorId}>
           <ArtifactBody artifact={artifact} />
           <div className="px-2 pb-2">
-            <ProvenancePanel provenance={artifact.provenance ?? undeclaredProvenance()} />
+            <ProvenancePanel provenance={artifact.provenance ?? undeclaredProvenance()} source={artifact.source} />
           </div>
         </div>
       ) : null}

@@ -5,6 +5,7 @@ import { Check, Copy, ChartColumnBig, Target, Table2, ArrowLeftRight, ChartScatt
 import { Button } from "@/components/ds/Button";
 import { Surface } from "@/components/ds/Panel";
 import { freshDateLabel } from "@/lib/freshness";
+import { hasMachineIdentifier, humanizeProvenanceText, humanizeSourceName } from "@/lib/provenance";
 import type { DimeProvenance } from "@/lib/dime-stream";
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -136,8 +137,16 @@ export const KIND_ICONS: Record<string, LucideIcon> = {
 
 function sourceLabel(source?: string) {
   if (!source || source === "source not declared") return null;
-  const head = source.split("·")[0].trim();
-  return SOURCE_LABELS[head] ?? source.trim();
+  const parts = source.split("·").map((part) => part.trim()).filter(Boolean);
+  for (const part of parts) {
+    const known = SOURCE_LABELS[part] ?? SOURCE_LABELS[part.toLowerCase()];
+    if (known) return known;
+  }
+  for (const part of parts) {
+    if (hasMachineIdentifier(part)) return humanizeSourceName(part);
+  }
+  if (parts[0]?.toLowerCase() === "dime warehouse") return "Dime warehouse";
+  return humanizeProvenanceText(source.trim());
 }
 
 function provenanceValues(provenance: DimeProvenance, key: "asOf" | "warehouseId"): string[] {

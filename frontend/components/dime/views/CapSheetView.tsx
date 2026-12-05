@@ -13,6 +13,7 @@ import {
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { Button } from "@/components/ds/Button";
 import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 import { listBoards, pinArtifact, saveBoard } from "@/lib/boards";
@@ -1260,9 +1261,7 @@ export default function CapSheetView({
               </table>
             </div>
             <div className="mt-3 max-w-[92ch] text-meta leading-5 text-ink-3">
-              <p>
-                {sheet.meta.source} · salaries as of {sheet.meta.salary_date}
-              </p>
+              <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-5 text-ink-3" />
               <p className="mt-1">
                 Committed salary is roster payroll plus dead money. Payroll adds
                 declared cap holds and minimum-roster charges. Amounts marked partial are

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 
 export type TimelineEvent = {
   date: string;
@@ -241,7 +242,7 @@ export default function ArtifactTimeline({
       })}
     </svg>
     {hiddenLabels > 0 && <p className="mt-1 break-words text-meta leading-relaxed text-ink-3">Showing {labels.length} of {events.length} event labels. Open event data for the complete enumeration.</p>}
-    {footnote && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">{footnote}</p>}
+    {footnote && <EvidenceFootnote text={footnote} />}
     <QuietDetails label="View event data">
       <ArtifactTable title={`${title} events`} columns={[
         { key: "date", label: "Date" },

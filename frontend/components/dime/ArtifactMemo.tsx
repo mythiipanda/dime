@@ -1,6 +1,7 @@
 "use client";
 
 import { memoToMarkdown, type MemoArtifactPayload } from "@/lib/dime-stream";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 
 function fileSlug(title: string): string {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -35,7 +36,7 @@ export default function ArtifactMemo({ artifact }: { artifact: MemoArtifactPaylo
       </section>)}
     </div>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2">
-      <p className="break-words text-meta text-ink-3">{artifact.footnote || "Section citations reference queried source rows."}</p>
+      <EvidenceFootnote text={artifact.footnote || "Section citations reference queried source rows."} className="min-w-0 flex-1 break-words text-meta text-ink-3" />
       <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
         <button type="button" aria-label={`Download ${artifact.title} as markdown`} onClick={downloadMd} className="text-meta text-ink-3 underline decoration-line underline-offset-2 transition-colors hover:text-ink">markdown</button>
         <button type="button" aria-label={`Download ${artifact.title} as PDF`} onClick={downloadPdf} className="text-meta text-ink-3 underline decoration-line underline-offset-2 transition-colors hover:text-ink">pdf</button>

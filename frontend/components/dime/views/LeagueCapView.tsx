@@ -4,8 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { Button } from "../../ds/Button";
 import { DataState } from "../../ds/DataState";
+import { EvidenceFootnote } from "../../ds/EvidenceFootnote";
+import { QuietDetails } from "../../ds/QuietDetails";
 import { Skeleton } from "../../ds/Skeleton";
 import { initialTeamParam, navigateToView } from "../../../lib/open-in-view";
+import { humanizeProvenanceText } from "../../../lib/provenance";
 import {
   capStatusLabel,
   exceptionShortLabel,
@@ -24,6 +27,13 @@ function metric(label: string, value: string, tone = "text-ink") {
     <div className="text-meta text-ink-3">{label}</div>
     <div className={`mt-1 truncate text-ui font-bold tabular-nums ${tone}`}>{value}</div>
   </div>;
+}
+
+function basisText(raw?: string) {
+  const text = humanizeProvenanceText(raw || "cap-sheet ledger per team").replace(/[.\s]+$/, "");
+  const prefix = "cap-sheet ledger per team; payroll uses";
+  if (text.startsWith(prefix)) return `Payroll uses${text.slice(prefix.length)}`.replace("as cap sheet", "as each team's cap sheet");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function roomTone(value?: number) {
@@ -143,7 +153,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
         {expiring.unknown_salary_count ? <p className="mt-2 text-meta text-ink-3">{expiring.unknown_salary_count} row(s) have missing prior-salary amounts.</p> : null}
       </section>
       <footer className="text-meta leading-relaxed text-ink-3">
-        <p>Source: {team.source || "warehouse cap-sheet composition"}.</p>
+        <EvidenceFootnote text={`Source: ${team.source || "warehouse cap-sheet composition"}.`} className="break-words text-meta leading-relaxed text-ink-3" />
         <p>Salary ledger as of {team.salary_date ? new Date(team.salary_date).toLocaleDateString("en-US", { timeZone: "UTC" }) : "unknown"} · units USD · exact apron-team-salary inputs are partial.</p>
       </footer>
     </div>
@@ -189,7 +199,7 @@ export default function LeagueCapView() {
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="max-w-3xl">
         <h1 className="text-[28px] font-medium leading-tight tracking-tight text-ink">Cap, apron and exceptions</h1>
-        <p className="mt-2 text-meta leading-relaxed text-ink-2">{data.season} league-wide screening. {data.meta.basis}. TPE inventory and exception usage ledgers are missing, so those states are disclosed rather than inferred.</p>
+        <p className="mt-2 text-meta leading-relaxed text-ink-2">{data.season} league-wide screening. {basisText(data.meta.basis)}. TPE inventory and exception usage ledgers are missing, so those states are disclosed rather than inferred.</p>
       </div>
       <div className="text-right text-meta leading-relaxed text-ink-3">
         <div>{rows.length} teams · USD</div>
@@ -254,7 +264,14 @@ export default function LeagueCapView() {
       <div ref={detailRef} className="min-w-0 scroll-mt-4"><TeamDetail team={selected} /></div>
     </div>
     <footer className="text-meta leading-relaxed text-ink-3">
-      Cap lines source: {data.lines?.source || "unavailable"}. Expiring contracts source: {data.meta.expiring_source}. This is a screening view; exact CBA legality requires reconciliation inputs not present in the warehouse.
+      Cap lines from {humanizeProvenanceText(data.lines?.source || "an unavailable source")}. Expiring contracts from {humanizeProvenanceText(data.meta.expiring_source || "an unavailable source")}. This is a screening view; exact CBA legality requires reconciliation inputs not present in the warehouse.
+      <QuietDetails label={<>Exact evidence references</>}>
+        <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+          <dt className="text-ink-3">Payroll basis</dt><dd className="break-all text-ink-2">{data.meta.basis || "Not recorded"}</dd>
+          <dt className="text-ink-3">Cap lines source</dt><dd className="break-all text-ink-2">{data.lines?.source || "Not recorded"}</dd>
+          <dt className="text-ink-3">Expiring source</dt><dd className="break-all text-ink-2">{data.meta.expiring_source || "Not recorded"}</dd>
+        </dl>
+      </QuietDetails>
     </footer>
   </div>;
 }

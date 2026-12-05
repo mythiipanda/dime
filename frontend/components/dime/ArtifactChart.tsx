@@ -7,6 +7,7 @@ import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot,
 import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone } from "@/lib/dime-stream";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 
 export type ChartSeries = ChartSeriesPayload;
 
@@ -480,7 +481,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
       {annotationRows.map((a, i) => <li key={i} className="flex items-start gap-2 break-words text-meta text-ink-2"><span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-md" style={{ background: "var(--ink-2)" }} /><span><span className="font-bold text-ink">{String(data[a.index]?.label ?? "")}:</span> {a.text}</span></li>)}
     </ul>}
     {missingCount > 0 && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">Missing observations stay open and are not interpolated.</p>}
-    {footnote && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">{footnote}</p>}
+    {footnote && <EvidenceFootnote text={footnote} />}
     <QuietDetails label="View chart data">
       <ArtifactTable title={`${title} data`} columns={dataColumns} rows={dataRows} />
     </QuietDetails>
