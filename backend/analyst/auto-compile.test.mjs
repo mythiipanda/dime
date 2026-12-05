@@ -134,7 +134,7 @@ test("auto-compile mints a notebook when the ask wants one and the model never c
   const root = await mkdtemp(join(tmpdir(), "pi-autocompile-store-"));
   try {
     const store = new ObjectStore(join(root, "objects.sqlite"));
-    const record = makeSourceRecord("src-nb", { rows: [{ pts: 33.9, player: "Luka" }], sql: "SELECT player, pts FROM silver_hist_player_seasons ORDER BY pts DESC" });
+    const record = makeSourceRecord("src-nb", { rows: [{ pts: 33.9, player: "Luka" }], sql: "SELECT player, pts FROM silver_hist_player_seasons WHERE season = 2026 ORDER BY pts DESC" });
     const events = await driveStream({
       question: "Who leads scoring? Put together a notebook I can rerun and build on.",
       compile: {
@@ -208,6 +208,32 @@ test("no auto-compile without compile context or without trigger words", async (
     const answerB = noTrigger.find((e) => e.type === "answer");
     assert.ok(!(answerB.submission?.artifacts ?? []).some((a) => a && a.kind === "notebook_link"));
     assert.equal(store.list("user").length + store.list("anon:user").length, 0, "nothing minted without triggers");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("auto-compile drops sql cells whose rerun population is the stale completed season", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pi-autocompile-stale-"));
+  try {
+    const store = new ObjectStore(join(root, "objects.sqlite"));
+    const record = makeSourceRecord("src-stale", { rows: [{ pts: 33.9, player: "Luka" }], sql: "select player, pts from silver_hist_player_seasons where season = (select max(season) from silver_hist_player_seasons) order by pts desc limit 10" });
+    const events = await driveStream({
+      question: "Who leads scoring this season? Put together a notebook I can rerun and build on.",
+      compile: {
+        identity: { owner: "anon:user", thread: "thread-stale" },
+        objects: store,
+        readRunArtifacts: () => null,
+      },
+      record,
+    });
+    const answer = events.find((e) => e.type === "answer");
+    assert.ok(answer, "answer emitted");
+    const link = (answer.submission?.artifacts ?? []).find((a) => a && a.kind === "notebook_link");
+    if (link) {
+      const notebook = store.get(link.object_id);
+      assert.ok(!notebook.payload.cells.some((c) => c.kind === "sql" && /max\(season\)/i.test(c.source)), "stale max-season query never reaches the durable notebook");
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

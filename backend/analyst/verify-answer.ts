@@ -1301,6 +1301,45 @@ export function auditClaimSeasonAlignment(question: string | undefined, claims: 
         `figure ${raw} matches only non-current-season evidence rows (${seasons}) but the ask is current-season — the figure is faithful to the WRONG season's rows; re-query the current-season source or state the season scope explicitly in prose (near "${raw.slice(0, 60)}")`);
 }
 
+const HIST_SEASON_TABLE_RE = /\bsilver_hist_(?:player_seasons|team_seasons)\b/i;
+const SNAPSHOT_SEASON_TABLE_RE = /\bsilver_player_season\b|\bsilver_leaders_[a-z]+\b|\bsilver_player_gamelogs\b/i;
+const LATEST_SEASON_RESOLUTION_RE = /\bmax\s*\(\s*(?:[a-z_][\w.]*\.)?_?season\b/i;
+const SEASON_FILTER_TOKEN_RE = /\b(?:_season|season|season_id)\s*(?:=|!=|<>|in\s*\(|between)/i;
+
+export function auditSqlSeasonScope(question: string | undefined, sql: string): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const text = typeof sql === "string" ? sql : "";
+    if (!text.trim())
+        return [];
+    const flags: string[] = [];
+    const usesHist = HIST_SEASON_TABLE_RE.test(text);
+    const usesSnapshot = SNAPSHOT_SEASON_TABLE_RE.test(text);
+    const hasSeasonFilter = SEASON_FILTER_TOKEN_RE.test(text);
+    const projection = text.slice(0, text.search(/\bfrom\b/i));
+    const seasonAwareProjection = /\b(?:_season|season|season_id)\b/i.test(projection) || /\bgroup\s+by\b[^)]*\bseason\b/i.test(text);
+    if (usesHist && LATEST_SEASON_RESOLUTION_RE.test(text))
+        flags.push("resolving the season through max(season) on silver_hist_player_seasons/silver_hist_team_seasons never returns the current season — those tables end at the last completed season, so the cell reruns to last season's rows (final games-played totals, last season's teams) no matter when the user runs it. A this-season read belongs on silver_player_season with an explicit _season filter or the named leaders tools, exactly as in the chat answer");
+    else if ((usesHist || usesSnapshot) && !hasSeasonFilter && !seasonAwareProjection)
+        flags.push("the query reads a season-multiplexed table with no season filter, so the cell returns rows from every stored season at once — the completed-season rows dominate and the user reruns a stale population. Pin the season explicitly (the _season label or season/season_id equality the chat evidence used) so the cell reruns to the same current-season rows");
+    return flags;
+}
+
+export function auditNotebookSqlSeasonScope(question: string | undefined, cells: readonly { kind: string; source: string }[]): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const flags: string[] = [];
+    cells.forEach((cell, index) => {
+        if (cell.kind !== "sql")
+            return;
+        for (const flag of auditSqlSeasonScope(question, cell.source))
+            flags.push(`sql cell ${index + 1}: ${flag}`);
+        if (flags.length >= 4)
+            return;
+    });
+    return flags.slice(0, 4);
+}
+
 
 const DIRECTION_OVER_RE = /\b(?:over|above|exceeds?|exceeding|crosses?|crossing|past|more than)\b/i;
 const DIRECTION_UNDER_RE = /\b(?:under|below|beneath|within|less than)\b/i;
