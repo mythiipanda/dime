@@ -194,6 +194,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           <a href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer" className="prompt-setup-action">Setup instructions</a>
         </div>
       ) : null}
+      <p className="composer-disclaimer">Dime can make mistakes. Check important info.</p>
       <form className={cn("composer-shell", dropActive && "composer-shell-drop")} onSubmit={submit} aria-label="Ask Dime" onDragOver={dragOver} onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropActive(false); }} onDrop={drop}>
         {dropActive ? <div className="composer-drop-hint" aria-hidden="true">Drop CSV or text to attach as context</div> : null}
         {attachments.length > 0 ? (
@@ -395,7 +396,6 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           </div>
         </div>
       </form>
-      <p className="composer-disclaimer">Dime can make mistakes. Check important info.</p>
     </div>
   );
 }
