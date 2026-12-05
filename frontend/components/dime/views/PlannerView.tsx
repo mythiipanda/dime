@@ -38,11 +38,6 @@ function hardCapLabel(hardCap: string): string {
   return normalized;
 }
 
-function cellTone(value: number, cap: number): string {
-  if (value > cap) return "text-red";
-  return "text-ink";
-}
-
 function SeasonSummary({ block }: { block: ProjectionSeason }) {
   const over = (block.cap_room ?? 0) < 0;
   const beyondCoverage = block.lines == null;
@@ -61,7 +56,7 @@ function SeasonSummary({ block }: { block: ProjectionSeason }) {
         <p className={`mt-0.5 text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
       )}
       <div className="mt-1.5 flex flex-wrap gap-1">
-        {block.hard_cap && <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-meta font-bold text-[var(--accent)]">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
+        {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
           <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
             {exceptionLabel(ex)}
@@ -351,7 +346,7 @@ export default function PlannerView() {
                   <tr key={row.player} className="group last:border-0">
                     <td className="px-4 py-2 font-bold text-ink">{row.player}</td>
                     {row.cells.map((cell, i) => (
-                      <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? cellTone(cell.salary, grid.seasons[i].lines?.cap ?? Number.POSITIVE_INFINITY) : "text-ink-3"}`}>
+                      <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
                         {cell ? formatMoney(cell.salary) : "-"}
                         {cell?.option && <span className="ml-1 text-meta text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                       </td>
@@ -560,7 +555,7 @@ export default function PlannerView() {
                           <td key={block.season} className="px-3 py-2 text-right">
                             <span className={`tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoney(row.remaining)} left` : formatMoney(row.amount)}</span>
                             {row.used > 0 && <span className="ml-1 text-meta text-ink-3">of {formatMoney(row.amount)}</span>}
-                            {row.hard_caps && <span className="ml-1 rounded bg-[var(--accent)]/10 px-1 py-0.5 text-meta font-bold text-[var(--accent)]">hard-caps</span>}
+                            {row.hard_caps && <span className="ml-1 rounded bg-orange-tint px-1 py-0.5 text-meta font-bold text-orange">hard-caps</span>}
                             {row.exceeds != null && <span className="ml-1 rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">exceeds exception</span>}
                             {row.unavailable && <span className="ml-1 rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">over-apron</span>}
                           </td>

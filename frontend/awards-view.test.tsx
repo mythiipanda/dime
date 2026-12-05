@@ -87,8 +87,8 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
     assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
     const leaderRank = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "1");
-    assert.ok(leaderRank?.className.includes("text-accent-ink"), "the leader rank uses the higher-contrast accent ink");
-    assert.equal(leaderRank?.classList.contains("text-accent"), false, "the leader rank does not use the low-contrast accent text token");
+    assert.ok(leaderRank?.className.includes("text-ink"), "the leader rank uses neutral ink emphasis");
+    assert.equal(leaderRank?.classList.contains("text-accent-ink"), false, "the leader rank does not use accent as data");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');

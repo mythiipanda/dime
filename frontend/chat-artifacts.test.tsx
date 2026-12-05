@@ -206,7 +206,7 @@ test("streamed shot chart artifacts support court feet coordinates", () => {
   assert.ok(html.includes('cx="250"'), html);
 });
 
-test("streamed shot chart artifacts color zones by league delta and show makes", () => {
+test("streamed shot chart artifacts encode league delta without red-green data coloring and show makes", () => {
   const html = render({
     kind: "shot_chart",
     title: "Zone efficiency",
@@ -216,8 +216,10 @@ test("streamed shot chart artifacts color zones by league delta and show makes",
       { x: -14, y: 20, att: 45, pct: 40 },
     ],
   });
-  assert.ok(html.includes("var(--green)"), html);
-  assert.ok(html.includes("var(--orange)"), html);
+  assert.equal(html.includes("var(--green)"), false, html);
+  assert.equal(html.includes("var(--orange)"), false, html);
+  assert.ok(html.includes("color-mix(in oklch, var(--ink)"), html);
+  assert.ok(html.includes("printed sign is direction"), html);
   assert.ok(html.includes("77/120"), html);
   assert.ok(html.includes("+5.2 pp"), html);
   assert.ok(html.includes("-6.1 pp"), html);
