@@ -16,7 +16,7 @@ Dime empowers analysts to generate rich, interactive visual artifacts directly r
 | **Court Location & Shooting Profiles** | `shot_chart` | Court zones with attempt counts (`att`) and shooting percentages (`pct`). |
 | **Head-to-Head Showdowns** (2 players or 2 teams) | `compare` | Visual bars comparing normalized metrics between entity `a` and entity `b`. |
 | **Rankings, Rosters, Ledgers, Multi-Metric Lists** | `table` | Sortable columns with typed numeric formatting, source footnotes, CSV copy. |
-| **Time-Series, Trajectories, Multi-Game Trends, Percentile Profiles** | `chart` | Line/bar series over ordered games, months, or seasons with `unit`, `xLabels`, and semantic `tone`. `variant:"bar"` renders a ranked leaderboard; `variant:"percentile"` renders one player's horizontal percentile ladder with exact raw values. `marks`, `annotations`, `labelValues`, `xLabel`/`yLabel`, `subtitle` cover threshold lines, callouts and axis labels. |
+| **Time-Series, Trajectories, Multi-Game Trends, Percentile Profiles** | `chart` | Line/bar series over ordered games, months, or seasons with `unit`, `xLabels`, and semantic `tone`. `variant:"bar"` renders a ranked leaderboard; `variant:"percentile"` renders one player's horizontal percentile ladder with exact raw values. `marks`, `annotations`, `labelValues`, `xLabel`/`yLabel`, `subtitle` cover threshold lines, in-chart callouts and axis labels. On ordered game/month trends, set `rollingAverageWindow` on a series (typically 3 or 5) to overlay a trailing rolling average; gaps stay unsmoothed rather than interpolated. |
 | **Trade Legality Verdicts** (does-this-deal-work, matching math, apron consequences) | `trade_verdict` | Ref-only emission: `title` + the evaluation result's `ref`; the host resolves verdict, salary math, issues and TPE from the evaluator — never model-written. |
 | **Cap Scenario Positions** (can-they-afford, signing/trade cap impact, room-under-apron asks) | `cap_summary` | Ref-only emission: `title` + the scenario result's `ref`; the host resolves payroll movement, cap room, apron distances, roster counts and issues from the evaluator — never model-written. |
 | **Executive Briefings, GM/Owner Deliverables, Multi-Section Reports** | `memo` | Titled document with headed `sections`, per-section citation `anchors`, and markdown export. |
@@ -274,7 +274,7 @@ value on the bars/points, and `xLabel`/`yLabel` name the axes.
   xLabel: "Month",
   yLabel: "Catch & shoot eFG%",
   series: [
-    { name: "Franz Wagner", values: [0.512, 0.498, 0.451, 0.432, 0.418, 0.407, 0.396], tone: "accent" },
+    { name: "Franz Wagner", values: [0.512, 0.498, 0.451, 0.432, 0.418, 0.407, 0.396], tone: "accent", rollingAverageWindow: 3 },
     { name: "Team wings avg", values: [0.481, 0.479, 0.476, 0.474, 0.473, 0.471, 0.470], tone: "muted" }
   ],
   marks: [{ value: 0.466, label: "Wing floor (league median)" }],
@@ -444,6 +444,8 @@ Every quantitative claim and artifact must be anchored in queried evidence withi
 Pass `artifacts` beside `blocks` in `submit_answer({ blocks: [...], artifacts: [...] })`,
 not inside a prose block. Selectors validate traceability to actual rows/columns;
 they do not prove the prose, metric label, scope or basketball conclusion correct.
+
+Within one answer, one entity + metric + scope carries one exact value across every artifact. Reuse the value from the same source row instead of retranscribing or rounding it differently in a card, table, compare, scatter or chart. If two numbers legitimately differ because the season, career scope, denominator or metric definition differs, say that scope in the artifact title, label or footnote; otherwise the host rejects the submission as internally inconsistent.
 
 ---
 

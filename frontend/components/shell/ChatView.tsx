@@ -8,7 +8,7 @@ import { CitationChip } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { StreamingText } from "../ds/StreamingText";
 import { AnswerVerification, OmittedNote, StoppedNote } from "../site/harness/AnswerView";
-import { StreamArtifacts, ArtifactShimmer } from "../site/harness/ArtifactsView";
+import { StreamArtifacts, ArtifactShimmer, artifactDedupeKey, dedupeArtifacts, firstArtifactLocations } from "../site/harness/ArtifactsView";
 import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
@@ -263,7 +263,12 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const empty = chat.messages.length === 0 && !chat.live;
   const wide = useWideLayout();
   const streamArtifacts = [...chat.messages.flatMap(message => message.role === "assistant" ? message.artifacts : []), ...(chat.live?.artifacts ?? [])];
-  const railArtifacts = streamArtifacts.filter(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind));
+  const railArtifacts = dedupeArtifacts(streamArtifacts.filter(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind)));
+  const railFirstLocation = firstArtifactLocations<number | "live">([
+    ...chat.messages.map((message, index) => ({ location: index, artifacts: message.role === "assistant" ? message.artifacts : [] })),
+    ...(chat.live ? [{ location: "live" as const, artifacts: chat.live.artifacts }] : []),
+  ]);
+  const railArtifactVisibleAt = (artifact: DimeArtifact, location: number | "live") => railFirstLocation.get(artifactDedupeKey(artifact)) === location;
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const railDismissed = railDismissedAt >= railArtifacts.length && railArtifacts.length > 0;
   const liveWorking = !!chat.live && !chat.live.done;
@@ -323,9 +328,9 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
             <span className="flex items-center gap-1"><span className="rail-count">{railArtifacts.length > 0 ? railArtifacts.length : ""}</span><button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={() => setRailDismissedAt(railArtifacts.length)}><X size={14} aria-hidden="true" /></button></span>
           </div>
           {chat.messages.map((message, index) => message.role === "assistant" && message.artifacts.some(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind)) ? (
-            <StreamArtifacts key={index} artifacts={message.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
+            <StreamArtifacts key={index} artifacts={message.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} includeArtifact={artifact => railArtifactVisibleAt(artifact, index)} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
           ) : null)}
-          {chat.live && <StreamArtifacts artifacts={chat.live.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} shareContext={chat.live.carry?.runId ? { run_id: chat.live.carry.runId, thread } : undefined} />}
+          {chat.live && <StreamArtifacts artifacts={chat.live.artifacts} includeKinds={LARGE_ARTIFACT_KINDS} includeArtifact={artifact => railArtifactVisibleAt(artifact, "live")} shareContext={chat.live.carry?.runId ? { run_id: chat.live.carry.runId, thread } : undefined} />}
           {liveWorking && <div className="mt-4"><ArtifactShimmer /></div>}
         </aside>}
       </div>

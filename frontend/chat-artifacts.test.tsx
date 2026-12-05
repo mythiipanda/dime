@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ArtifactBody, artifactToCopyText } from "./components/site/harness/ArtifactsView";
+import { ArtifactBody, artifactToCopyText, artifactDedupeKey, dedupeArtifacts, firstArtifactLocations } from "./components/site/harness/ArtifactsView";
+import { rollingAverageValues } from "./components/dime/ArtifactChart";
 import { AssistantTurn, LiveTurn } from "./components/shell/ChatView";
 import { DimeStream, type DimeArtifact, type StreamSnapshot } from "./lib/dime-stream";
 import { assistantMessageFromSnapshot } from "./components/site/harness/types";
@@ -220,7 +221,7 @@ test("streamed shot chart artifacts color zones by league delta and show makes",
   assert.ok(html.includes("77/120"), html);
   assert.ok(html.includes("+5.2 pp"), html);
   assert.ok(html.includes("-6.1 pp"), html);
-  assert.ok(html.includes("below / near / above league FG%"), html);
+  assert.ok(html.includes("FG% vs league average"), html);
 });
 
 test("chart and shot artifacts with no data render nothing", () => {
@@ -932,4 +933,31 @@ test("StreamArtifacts renders the share affordance only with a share context", a
   assert.ok(!without.includes("Share artifact"), "no share affordance without run context");
   const withContext = renderToStaticMarkup(<StreamArtifacts artifacts={[artifact]} shareContext={{ run_id: "run-abc", thread: "thread-1" }} />);
   assert.ok(withContext.includes("Share artifact"), "share affordance renders with run context");
+});
+
+test("rolling averages use complete trailing windows and preserve honest gaps", () => {
+  assert.deepEqual(rollingAverageValues([1, 2, 3, 4, 5], 3), [null, null, 2, 3, 4]);
+  assert.deepEqual(rollingAverageValues([1, null, 3, 4, 5], 3), [null, null, null, null, 4]);
+});
+
+test("artifact collections dedupe byte-identical artifact payloads", () => {
+  const first: DimeArtifact = { kind: "memo", title: "Fixture memo", text: "", sections: [{ heading: "One", body: "Same" }] };
+  const duplicate = JSON.parse(JSON.stringify(first)) as DimeArtifact;
+  const distinct: DimeArtifact = { kind: "memo", title: "Fixture memo", text: "", sections: [{ heading: "One", body: "Different" }] };
+  const deduped = dedupeArtifacts([first, duplicate, distinct]);
+  assert.equal(deduped.length, 2);
+  assert.equal(deduped[0], first);
+  assert.equal(deduped[1], distinct);
+});
+
+test("first artifact locations keep a rail artifact in its earliest message", () => {
+  const first: DimeArtifact = { kind: "memo", title: "Fixture memo", text: "", sections: [{ heading: "One", body: "Same" }] };
+  const duplicate = JSON.parse(JSON.stringify(first)) as DimeArtifact;
+  const distinct: DimeArtifact = { kind: "memo", title: "Fixture memo", text: "", sections: [{ heading: "One", body: "Different" }] };
+  const locations = firstArtifactLocations([
+    { location: 0, artifacts: [first] },
+    { location: 1, artifacts: [duplicate, distinct] },
+  ]);
+  assert.equal(locations.get(artifactDedupeKey(first)), 0);
+  assert.equal(locations.get(artifactDedupeKey(distinct)), 1);
 });
