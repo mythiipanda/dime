@@ -9,6 +9,7 @@ import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBloc
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
 import { Button } from "../../ds/Button";
+import { OverflowMenu, OverflowMenuItem } from "../../ds/OverflowMenu";
 import { DraftBoardPanel } from "../DraftBoardPanel";
 import type { DraftBoardRow } from "@/lib/draft-board";
 import { initialTeamParam } from "@/lib/open-in-view";
@@ -220,9 +221,11 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2">
-            {onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
-            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(false)}>Report (.md)</Button>
-            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(true)}>Report (PDF)</Button>
+            {onAsk && <Button size="sm" variant="accent" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+            <OverflowMenu label="Export report actions">
+              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
+              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
+            </OverflowMenu>
           </div>
         )}
       </div>

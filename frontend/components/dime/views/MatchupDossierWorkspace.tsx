@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ds/Button";
+import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { DataState } from "@/components/ds/DataState";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import { MatchupDossierSections } from "./MatchupDossierSections";
@@ -215,10 +216,12 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="quiet" onClick={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save workspace"}</Button>
-          <Button size="sm" variant="quiet" onClick={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</Button>
-          <Button size="sm" variant="quiet" onClick={exportPrint} disabled={!data}>Print / PDF</Button>
-          <Button size="sm" variant="quiet" onClick={exportMarkdown} disabled={!data}>Markdown</Button>
           <Button size="sm" variant="accent" onClick={askDime} disabled={!data}>Ask Dime</Button>
+          <OverflowMenu label="Export and share actions">
+            <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
+            <OverflowMenuItem onSelect={exportPrint} disabled={!data}>Print / PDF</OverflowMenuItem>
+            <OverflowMenuItem onSelect={exportMarkdown} disabled={!data}>Markdown</OverflowMenuItem>
+          </OverflowMenu>
         </div>
       </div>
       <div className="mt-4 flex flex-wrap gap-3">

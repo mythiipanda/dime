@@ -1,0 +1,51 @@
+"use client";
+
+import { MoreHorizontal } from "lucide-react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import { Button } from "./Button";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+
+const CloseContext = createContext<() => void>(() => {});
+
+export function OverflowMenu({ label = "More actions", align = "end", children }: {
+  label?: string;
+  align?: "start" | "center" | "end";
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="quiet" aria-label={label} className="text-ink-2"><MoreHorizontal size={15} aria-hidden="true" /></Button>
+      </PopoverTrigger>
+      <PopoverContent align={align} aria-label={label} className="w-56 gap-0.5 p-1.5">
+        <CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function OverflowMenuItem({ children, onSelect, disabled, destructive = false }: {
+  children: ReactNode;
+  onSelect: () => void;
+  disabled?: boolean;
+  destructive?: boolean;
+}) {
+  const close = useContext(CloseContext);
+  return (
+    <Button
+      variant="quiet"
+      size="sm"
+      disabled={disabled}
+      className={cn("w-full justify-start", destructive && "text-red hover:bg-red-tint")}
+      onClick={() => { close(); onSelect(); }}
+    >
+      {children}
+    </Button>
+  );
+}
+
+export function OverflowMenuSeparator() {
+  return <div role="separator" className="mx-1 my-1 border-t border-line-soft" />;
+}

@@ -232,7 +232,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
     </> : <>
       <h2 className="text-body font-bold">Nothing saved yet</h2>
       <p className="mx-auto mt-1 max-w-sm text-ui text-ink-3">Conversations, boards and artifacts you keep land here.</p>
-      {onAsk && <Button variant="primary" size="sm" className="mt-4" onClick={onAsk}>Ask a question</Button>}
+      {onAsk && <Button variant="accent" size="sm" className="mt-4" onClick={onAsk}>Ask a question</Button>}
     </>}</div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => <Surface key={`${item.kind}-${item.id}`} className="flex flex-col">
       <div className="mb-5 flex items-center justify-between">{item.kind === "thread" ? <MessageCircle width={19} height={19} className="text-ink-3" /> : item.kind === "artifact" ? <BarChart3 width={19} height={19} className="text-ink-3" /> : <Book width={19} height={19} className="text-ink-3" />}<Chip>{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"}</Chip></div>
       <h2 className="mb-2 text-body font-bold leading-relaxed">{item.title}</h2><p className="mb-5 text-meta text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
