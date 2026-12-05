@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { ShotZone } from "@/lib/dime-data";
 import { SegmentedControl } from "../ds/SegmentedControl";
+import { EvidenceFootnote } from "../ds/EvidenceFootnote";
 
 type MappedZone = ShotZone & { cx: number; cy: number; family: ZoneFamily; side: "L" | "R" | "C" };
 type ZoneFamily = "rim" | "paint" | "midrange" | "threes" | "other";
@@ -282,7 +283,7 @@ export default function ArtifactShotChart({
           </tbody>
         </table>
       </div>
-      {footnote && <div className="mt-2 break-words text-meta leading-relaxed text-ink-3">{footnote}</div>}
+      {footnote && <EvidenceFootnote text={footnote} />}
     </div>
   );
 }

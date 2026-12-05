@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 
 export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
 
@@ -224,7 +225,7 @@ export default function ArtifactTable<T extends (string | number | null | number
     </table></div>
     </div>
     <div className=" px-3 py-2 text-meta text-ink-3">
-      {footnote && <p className="break-words leading-relaxed">{footnote}</p>}
+      {footnote && <EvidenceFootnote text={footnote} className="break-words text-meta leading-relaxed text-ink-3" />}
       <p>{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
     </div>
     </div>

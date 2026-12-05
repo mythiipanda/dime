@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CartesianGrid, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 
 export type ScatterPoint = {
   label: string;
@@ -266,7 +267,7 @@ export default function ArtifactScatter({
       </ScatterChart>
     </ResponsiveContainer>
     {hiddenLabels > 0 && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">Showing {placements.size} of {points.length} labels. Inspect points or open chart data for the full set.</p>}
-    {footnote && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">{footnote}</p>}
+    {footnote && <EvidenceFootnote text={footnote} />}
     <QuietDetails label="View chart data">
       <ArtifactTable title={`${title} data`} columns={[{ key: "label", label: "Label" }, { key: "x", label: xLabel, numeric: true }, { key: "y", label: yLabel, numeric: true }]} rows={points.map(point => [point.label, point.x, point.y])} />
     </QuietDetails>
