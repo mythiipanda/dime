@@ -413,7 +413,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     <div className="workspace-page mx-auto px-6 py-8 max-md:px-4">
       <header className="ds-page-header">
         <div className="min-w-0 flex-1 basis-[26rem]">
-          <button type="button" className="mb-3 text-meta font-normal text-ink-2 underline underline-offset-4 hover:text-ink" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}>Back to notebooks</button>
+          <button type="button" className="mb-4 block text-meta font-normal text-ink-3 underline-offset-4 transition-colors hover:text-ink hover:underline" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}>Back to notebooks</button>
           <textarea
             aria-label="Notebook title"
             value={notebook.title}
