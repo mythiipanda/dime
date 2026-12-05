@@ -38,8 +38,10 @@ export function OmittedNote({ omitted }: { omitted: string[] }) {
 }
 
 export function SourceRefDetails({ carry, prefix = "" }: { carry: VerificationCarry; prefix?: string }) {
+  const count = carry.sources?.length ?? 0;
+  const label = count === 1 ? "1 source" : `${count} sources`;
   return (
-    <QuietDetails label={<>Sources</>}>
+    <QuietDetails label={<>{label}</>}>
       {carry.sources?.map((source) => (
         <details key={source.ref} id={`${prefix}source-${source.ref}`} className="mt-2 text-meta">
           <summary>{source.label}</summary>
