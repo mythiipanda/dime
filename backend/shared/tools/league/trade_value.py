@@ -29,6 +29,7 @@ from .cba_cap import (
     _hard_cap_consequences,
     _locate_player_team,
     _match_trade_players,
+    _match_trade_players_with_rows,
     _matching_election,
     _norm_trade_teams,
     _operative_match_rule,
@@ -183,7 +184,7 @@ def _trade_autocorrect_side(unknown: list[str], team: str, plist: str,
                             season: str | None = None) -> tuple:
     if not unknown:
         return team, matched, []
-    fix = _auto_correct_side(unknown, team, plist, con, season)
+    fix = _auto_correct_side(unknown, team, plist, con, season, include_rows=True)
     if not fix:
         return team, matched, []
     return fix
@@ -192,8 +193,8 @@ def _trade_autocorrect_side(unknown: list[str], team: str, plist: str,
 def _trade_match_sides(team_a: str, players_a: str, team_b: str,
                        players_b: str, con: object,
                        season: str | None = None):
-    side_a = _match_trade_players(team_a, players_a, con, season)
-    side_b = _match_trade_players(team_b, players_b, con, season)
+    side_a = _match_trade_players_with_rows(team_a, players_a, con, season)
+    side_b = _match_trade_players_with_rows(team_b, players_b, con, season)
     corrections: list[str] = []
     team_a, side_a, corr_a = _trade_autocorrect_side(
         side_a[2], team_a, players_a, con, side_a, season)
@@ -208,7 +209,9 @@ def _trade_side_rows(team: str, side: tuple, payroll: int, state: dict,
                      allow: int, rule: str, needed: int,
                      hard_cap: str,
                      election: dict[str, Any] | None = None) -> dict[str, Any]:
+    player_rows = side[3] if len(side) > 3 else []
     return {"team": team.upper(), "out": side[0], "players": side[1],
+            "outgoing_player_rows": player_rows,
             "payroll": payroll, "allowed_in": allow, "match_rule": rule,
             "outgoing_needed": needed, "hard_cap": hard_cap,
             **(election or {}),
@@ -309,8 +312,8 @@ def get_trade_check(
         except SalaryColumnError as exc:
             return {"tool": "get_trade_check", "ok": False,
                     "reason": exc.reason, "error": str(exc)}
-        out_a, names_a, unk_a = side_a
-        out_b, names_b, unk_b = side_b
+        out_a, names_a, unk_a = side_a[:3]
+        out_b, names_b, unk_b = side_b[:3]
         if unk_a or unk_b:
             return {"tool": "get_trade_check", "ok": False, "legal": None,
                     "error": _trade_unknown_message(
@@ -385,6 +388,14 @@ def get_trade_check(
     rows_b = _trade_side_rows(
         team_b, side_b, pay_b, state_b, allow_b, rule_b,
         need_b, hard_cap_b["hard_cap"], election_b)
+    rows_a["payroll_after"] = pay_after_a
+    rows_b["payroll_after"] = pay_after_b
+    rows_a["incoming_player_rows"] = side_b[3]
+    rows_b["incoming_player_rows"] = side_a[3]
+    rows_a["hard_cap_causes"] = hard_cap_a["causes"]
+    rows_b["hard_cap_causes"] = hard_cap_b["causes"]
+    rows_a["hard_cap_violations"] = hard_cap_a["violations"]
+    rows_b["hard_cap_violations"] = hard_cap_b["violations"]
     rows_a["tpe_creation"] = _tpe_creation_block(
         out_a, out_b, pay_a, pay_after_a, bool(state_a["over_apron1"]), lines)
     rows_b["tpe_creation"] = _tpe_creation_block(
@@ -410,7 +421,7 @@ def get_trade_check(
                      "cap_lines_source": cap_resolution["source"],
                      "cap_lines_projected": cap_resolution["projected"],
                      **_payroll_proxy_meta()}}
-    return declare_money(out, ["amount", "salary", "incoming", "outgoing", "allowed_incoming", "capacity", "payroll", "cap_room", "player_salary", "max_return_salary"])
+    return declare_money(out, ["amount", "salary", "incoming", "outgoing", "allowed_incoming", "capacity", "payroll", "payroll_after", "cap_room", "player_salary", "max_return_salary"])
 
 
 _TRADE_PARTNER_PACKAGE_MAX = 3

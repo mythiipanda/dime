@@ -62,6 +62,13 @@ def test_under_cap_absorption_and_minimum_outgoing_are_tool_visible(
     assert side["match_rule"] == (
         "cap room plus outgoing salary plus $250k (under the cap)")
     assert side["outgoing_needed"] == 20_000_000
+    assert side["payroll_after"] == 165_211_000
+    assert rows["team_b"]["payroll_after"] == 164_750_000
+    assert side["hard_cap_causes"] == {}
+    assert side["hard_cap_violations"] == []
+    assert side["outgoing_player_rows"] == [{"player": "Alpha One", "salary": 20_000_000}]
+    assert side["incoming_player_rows"] == [{"player": "Beta Two", "salary": 35_250_000}]
+    assert out["declared_column_semantics"]["payroll_after"]["unit"] == "usd_dollars"
 
 
 def test_mid_band_minimum_outgoing_is_inverted_exactly(monkeypatch, tmp_path):

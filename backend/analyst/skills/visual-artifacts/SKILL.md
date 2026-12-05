@@ -358,7 +358,7 @@ where `ref` is the source reference of THIS run's `get_trade_check` or
 `get_trade_legality` result. The host resolves the verdict, per-team salary
 math, apron status, hard-cap consequences, TPE creation, issues and checks
 from the evaluator's actual output — never write outcomes, salaries, issues or
-a `legal` field yourself; the schema rejects them. If no evaluation ran, the
+a `legal` field yourself; the schema rejects them. The resolved artifact carries exact per-player salaries, dollar payrolls, cap/tax/apron lines, matching margins and the decisive violation or clearance margin, so the rendering does not depend on transcription. If no evaluation ran, the
 artifact cannot exist: do not emit one from memory, from sql_exec salary rows,
 or as a paraphrase of an earlier run — the submission is rejected and you must
 run the evaluation first.
