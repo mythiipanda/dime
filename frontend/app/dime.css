@@ -34,28 +34,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .icon-button:hover { background: var(--hover); color: var(--ink); }
 .icon-button:active { transform: scale(0.96); }
 .chat-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.chat-empty { width: min(840px, calc(100% - 48px)); margin: clamp(40px, 8vh, 88px) auto 64px; }
-.chat-empty-layout { display: block; }
-.chat-empty-main { min-width: 0; }
-.chat-empty h1 { max-width: 24ch; margin: 0 auto; font-size: 28px; font-weight: 700; letter-spacing: -0.025em; line-height: 34px; text-align: center; text-wrap: balance; }
-.chat-empty-intro { max-width: 62ch; margin: 12px auto 0; color: var(--ink-2); font-size: var(--type-body); line-height: 21px; text-align: center; }
-.chat-empty-main .composer-stack { margin-top: 32px; }
-.chat-prompts { margin-top: 40px; }
-.chat-prompts h2, .chat-orientation h2 { color: var(--ink-3); font-size: var(--type-meta); font-weight: 600; letter-spacing: 0; line-height: 1.5; }
-.chat-prompt-list { margin-top: 10px; border-bottom: 1px solid var(--line); }
-.chat-prompt { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; min-height: 44px; padding: 10px 2px; border-top: 1px solid var(--line-soft); color: var(--ink); text-align: left; transition: color 150ms, border-color 150ms; }
-.chat-prompt:hover:not(:disabled) { color: var(--accent-ink); border-color: var(--line-soft); }
+.chat-empty { width: min(680px, calc(100% - 48px)); margin: clamp(96px, 24vh, 240px) auto 64px; }
+.chat-prompt-list { margin-top: 32px; border-bottom: 1px solid var(--line); }
+.chat-prompt { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 10px 2px; border-top: 1px solid var(--line-soft); color: var(--ink-2); text-align: left; transition: color 150ms var(--ease-out-strong); }
+.chat-prompt:hover:not(:disabled) { color: var(--ink); }
 .chat-prompt:disabled { opacity: 0.55; }
 .chat-prompt-text { display: block; color: inherit; font-size: var(--type-ui); line-height: 1.5; overflow-wrap: anywhere; }
-.chat-prompt-detail { display: block; margin-top: 2px; color: var(--ink-3); font-size: var(--type-meta); line-height: 1.45; }
-.chat-prompt-action { flex-shrink: 0; color: var(--ink-3); font-size: var(--type-meta); transition: color 150ms; }
-.chat-prompt:hover:not(:disabled) .chat-prompt-action, .chat-prompt:focus-visible .chat-prompt-action { color: var(--accent-ink); }
-.chat-orientation { min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 24px; margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }
-.chat-orientation h2 { grid-column: 1 / -1; }
-.orientation-fact { padding: 0; }
-.orientation-fact h3 { color: var(--ink); font-size: var(--type-ui); font-weight: 700; line-height: 1.5; }
-.orientation-fact p { margin-top: 4px; color: var(--ink-2); font-size: var(--type-meta); line-height: 1.6; }
-.chat-orientation-actions { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; }
 .prompt-bar, .composer-stack { min-width: 0; }
 .prompt-setup { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; padding: 10px 12px; border-radius: 10px; background: var(--inset); color: var(--ink-2); font-size: var(--type-meta); line-height: 1.55; }
 .prompt-setup-copy { margin: 0; overflow-wrap: anywhere; }
@@ -63,7 +47,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .prompt-setup-copy code { color: var(--ink); font-family: inherit; font-weight: 700; }
 .prompt-setup-action { flex-shrink: 0; color: var(--accent-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 540px) { .prompt-setup { flex-direction: column; align-items: flex-start; gap: 8px; } }
-.composer-disclaimer { margin: 0 0 8px; color: var(--ink-3); font-size: var(--type-meta); line-height: 16px; text-align: center; }
+.composer-disclaimer { margin: 8px 0 0; color: var(--ink-3); font-size: var(--type-meta); line-height: 16px; text-align: center; }
 .composer-shell { padding: 16px 16px 12px; border: 1px solid var(--line-strong); border-radius: 24px; background: var(--surface); transition: border-color 140ms var(--ease-out-strong), background-color 140ms var(--ease-out-strong); }
 .composer-shell:focus-within { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
 .composer-input { display: block; width: 100%; min-height: 56px; max-height: 180px; resize: none; border: 0; outline: none; background: transparent; color: var(--ink); font-size: var(--type-body); line-height: 1.55; caret-color: var(--accent-ink); }
@@ -202,19 +186,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .workflow-field { display: grid; gap: 8px; font-size: var(--type-meta); color: var(--ink); }
 .workflow-field option { background: var(--surface); }
 
-@media (max-width: 1040px) {
-  .chat-empty-layout { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-  .chat-orientation { max-width: 560px; }
-}
-
 @media (max-height: 560px) {
   .chat-empty { margin-top: 20px; margin-bottom: 24px; }
-  .chat-empty h1 { font-size: var(--type-title); }
-  .chat-empty-main { display: flex; flex-direction: column; }
-  .chat-empty-main > h1 { order: 1; }
-  .chat-empty-main .composer-stack { order: 2; margin-top: 16px; }
-  .chat-empty-intro { order: 3; margin-top: 14px; }
-  .chat-prompts { order: 4; margin-top: 20px; }
 }
 
 @media (min-width: 641px) and (max-width: 760px) {
@@ -223,8 +196,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 
 @media (max-width: 760px) {
-  .chat-orientation { grid-template-columns: minmax(0, 1fr); margin-top: 36px; }
-  .chat-orientation-actions { justify-content: flex-start; flex-wrap: wrap; }
   .user-turn { font-size: 15.5px; line-height: 21px; letter-spacing: -0.01em; }
   .answer-markdown { font-size: 13px; line-height: 18.5px; }
   .assistant-turn .answer-markdown.answer-verdict > p:first-of-type, .assistant-turn .answer-markdown.answer-verdict > div > p:first-of-type { font-size: 13px; line-height: 18.5px; margin-bottom: 8px; }
@@ -237,13 +208,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .workflow-page { padding: 28px 20px; }
   .dime-sidebar .sidebar-row { min-height: 44px; }
   .conversation { width: calc(100% - 32px); }
-  .chat-empty { width: calc(100% - 40px); margin-top: clamp(24px, 6vh, 48px); }
-  .chat-empty h1 { max-width: 17ch; }
-  .chat-empty-title-break { display: none; }
-  .chat-empty-intro { font-size: var(--type-ui); }
-  .chat-prompt { gap: 12px; }
-  .chat-prompt-action { display: none; }
-  .chat-orientation-actions { flex-direction: row; flex-wrap: wrap; }
+  .chat-empty { width: calc(100% - 40px); margin-top: clamp(64px, 14vh, 120px); }
   .workspace-page { padding: 28px 20px; }
 }
 
@@ -258,7 +223,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-prompt, .chat-prompt-action, .sidebar-row, .sidebar-search, .icon-button, .composer-shell, .composer-icon, .composer-model, .composer-model-option, .composer-menu-row, .composer-send-cluster, .composer-send, .composer-send-menu { transition-property: background-color, color, border-color, box-shadow; }
+  .chat-prompt, .sidebar-row, .sidebar-search, .icon-button, .composer-shell, .composer-icon, .composer-model, .composer-model-option, .composer-menu-row, .composer-send-cluster, .composer-send, .composer-send-menu { transition-property: background-color, color, border-color, box-shadow; }
   .sidebar-row:active, .icon-button:active, .composer-icon:active, .composer-model:active, .composer-send-cluster:active { transform: none; }
 }
 

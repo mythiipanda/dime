@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { X, ArrowDown, Check, Copy } from "lucide-react";
-import { Button } from "../ds/Button";
 import { PromptBar } from "../ds/PromptBar";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip } from "../ds/CitationChip";
@@ -34,19 +33,13 @@ function useWideLayout() {
 }
 
 const suggestedPrompts = [
-  { text: "Where do the Celtics' shots come from, and how does that compare to league average?", detail: "Cited answer with shot profile" },
-  { text: "Which five-man units have the best net rating on the Hornets?", detail: "Cited answer from real lineup data" },
-  { text: "How much cap space can the Nets create this summer?", detail: "Cited answer with cap-sheet artifacts" },
-  { text: "Can the Lakers aggregate salaries in a trade for Giannis Antetokounmpo?", detail: "Cited answer with a trade-legality verdict" },
+  { text: "Where do the Celtics' shots come from, and how does that compare to league average?" },
+  { text: "Which five-man units have the best net rating on the Hornets?" },
+  { text: "How much cap space can the Nets create this summer?" },
+  { text: "Can the Lakers aggregate salaries in a trade for Giannis Antetokounmpo?" },
 ];
 
 const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
-
-const demoScenarios = [
-  { href: "/trades?team=MIA", title: "Trade deadline war room", detail: "Build a Miami star trade and check it against the apron" },
-  { href: "/draft", title: "Draft night board", detail: "Rank and compare this class with real measurements" },
-  { href: "/cap?team=BOS", title: "Cap sheet planning", detail: "Walk Boston's second-apron ledger year by year" },
-];
 
 function UserTurn({ text }: { text: string }) {
   const { context, text: prose } = splitViewContext(text);
@@ -216,7 +209,7 @@ export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinkin
   );
 }
 
-export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed, onNavigate }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; onRunStart?: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void; onNavigate?: (tab: "today" | "workflows") => void }) {
+export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; onRunStart?: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void }) {
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(() => replay ? null : loadWorkflowDraft(thread) ?? (workflowRequest?.thread === thread ? createWorkflowDraft(thread, workflowRequest.text) : null));
   const chat = useDimeChat({ thread, replay, skipHistory, onRunDone, onSubmit: (question) => {
     onRunStart?.(question);
@@ -268,10 +261,6 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={suggestedPrompts} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live;
-  const openSurface = (tab: "today" | "workflows") => {
-    if (onNavigate) onNavigate(tab);
-    else window.dispatchEvent(new CustomEvent("dime:navigate", { detail: { tab } }));
-  };
   const wide = useWideLayout();
   const streamArtifacts = [...chat.messages.flatMap(message => message.role === "assistant" ? message.artifacts : []), ...(chat.live?.artifacts ?? [])];
   const railArtifacts = streamArtifacts.filter(artifact => LARGE_ARTIFACT_KINDS.includes(artifact.kind));
@@ -293,55 +282,20 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   }, [hoistLarge, railArtifacts.length]);
   return <div className="chat-view">
     {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
-    {empty ? <section className="chat-empty" aria-labelledby="chat-empty-title">
-      <div className="chat-empty-layout">
-        <div className="chat-empty-main">
-          <h1 id="chat-empty-title">Ask the basketball question. <br className="chat-empty-title-break" />Judge the evidence.</h1>
-          <p className="chat-empty-intro">Dime answers NBA roster, matchup and player questions from its basketball data warehouse. Open the citations to inspect the rows behind a claim; when coverage is missing, the answer says so.</p>
-          {composer}
-          <div className="chat-prompts">
-            <h2>Start with a real question</h2>
-            <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading || busy} onClick={event => {
-              if (chat.canSubmit) {
-                chat.submit(prompt.text);
-                return;
-              }
-              const surface = event.currentTarget.closest(".chat-empty");
-              changeDraft(prompt.text);
-              surface?.querySelector("textarea")?.focus();
-            }}>
-              <span className="min-w-0"><span className="chat-prompt-text">{prompt.text}</span><span className="chat-prompt-detail">{prompt.detail}</span></span>
-              <span className="chat-prompt-action">{chat.canSubmit ? "Ask this" : "Use question"}</span>
-            </button>)}</div>
-          </div>
-          <div className="chat-prompts">
-            <h2>Or walk into a live war room</h2>
-            <div className="chat-prompt-list">{demoScenarios.map(scenario => <a key={scenario.href} className="chat-prompt" href={scenario.href}>
-              <span className="min-w-0"><span className="chat-prompt-text">{scenario.title}</span><span className="chat-prompt-detail">{scenario.detail}</span></span>
-              <span className="chat-prompt-action">Open</span>
-            </a>)}</div>
-          </div>
-        </div>
-        <aside className="chat-orientation" aria-labelledby="chat-orientation-title">
-          <h2 id="chat-orientation-title">What a good answer includes</h2>
-          <div className="orientation-fact">
-            <h3>Cited claims</h3>
-            <p>Citations open the source rows behind the analysis, so a number can be checked where it came from.</p>
-          </div>
-          <div className="orientation-fact">
-            <h3>Honest coverage</h3>
-            <p>Missing or stale data is labeled. Dime does not substitute sample rows or pretend the warehouse is a live feed.</p>
-          </div>
-          <div className="orientation-fact">
-            <h3>A clear next step</h3>
-            <p>Follow up in chat, move into a guided workflow, or inspect the warehouse view when the question changes.</p>
-          </div>
-          <div className="chat-orientation-actions">
-            <Button size="sm" variant="secondary" onClick={() => openSurface("workflows")}>Browse guided workflows</Button>
-            <Button size="sm" variant="quiet" onClick={() => openSurface("today")}>See today’s league snapshot</Button>
-          </div>
-        </aside>
-      </div>
+    {empty ? <section className="chat-empty" aria-label="Ask Dime">
+      <h1 className="sr-only">Ask Dime</h1>
+      {composer}
+      <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <button key={prompt.text} className="chat-prompt" disabled={chat.historyLoading || busy} onClick={event => {
+        if (chat.canSubmit) {
+          chat.submit(prompt.text);
+          return;
+        }
+        const surface = event.currentTarget.closest(".chat-empty");
+        changeDraft(prompt.text);
+        surface?.querySelector("textarea")?.focus();
+      }}>
+        <span className="chat-prompt-text">{prompt.text}</span>
+      </button>)}</div>
       {chat.historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
       {chat.historyError && <p role="alert" className="mt-4 text-meta text-red">{chat.historyError}</p>}
     </section> : <>
