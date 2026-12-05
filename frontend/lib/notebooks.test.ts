@@ -75,6 +75,18 @@ test("sqlCellChart picks numeric columns with a label column", () => {
   assert.equal(sqlCellChart({ columns: ["A"], rows: [["x"]] }), null);
 });
 
+test("sqlCellChart excludes id columns from the numeric series", () => {
+  const withIds = {
+    columns: ["PLAYER_ID", "PLAYER", "PPG", "TEAM_ID"],
+    rows: [[1628983, "Shai", 31.4, 1610612760], [203999, "Jokic", 29.0, 1610612743]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  const chart = sqlCellChart(withIds)!;
+  assert.equal(chart.series.length, 1);
+  assert.equal(chart.series[0].name, "PPG");
+  assert.deepEqual(chart.xLabels, ["Shai", "Jokic"]);
+});
+
 test("sqlCellChart drops magnitude-incompatible numeric columns", () => {
   const mixed = {
     columns: ["PLAYER", "PPG", "USG", "GP"],
