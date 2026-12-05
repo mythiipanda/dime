@@ -338,6 +338,35 @@ def classify_pick_row(row: dict, abbr: str, canonical) -> dict | None:
     return base
 
 
+def _drop_dead_money_only_rows(con, records: list[dict], abbr: str) -> list[dict]:
+    from shared.contracts import canonical_team_abbr, normalize_name, normalized_row_kind, row_kind_column
+    try:
+        tables = {row[0] for row in con.execute('SHOW TABLES').fetchall()}
+        if 'silver_salaries' not in tables:
+            return records
+        scols = [r[1] for r in con.execute('PRAGMA table_info(silver_salaries)').fetchall()]
+        kind_column = row_kind_column(scols)
+        if not kind_column:
+            return records
+        rows = [dict(zip(scols, values)) for values in
+                con.execute('SELECT * FROM silver_salaries').fetchall()]
+        if rows and '_season' in scols:
+            latest = max(str(row.get('_season') or '') for row in rows)
+            rows = [row for row in rows if str(row.get('_season') or '') == latest]
+        live_keys = set()
+        dead_keys = set()
+        for row in rows:
+            key = (normalize_name(row.get('PLAYER_NAME')), canonical_team_abbr(row.get('TEAM')))
+            if normalized_row_kind(row.get(kind_column)) == 'dead_money':
+                dead_keys.add(key)
+            else:
+                live_keys.add(key)
+    except Exception:
+        return records
+    return [r for r in records
+            if (normalize_name(r.get('PLAYER_NAME')), abbr) not in dead_keys - live_keys]
+
+
 @tool(description='List one team\'s trade assets: roster salaries and owned draft picks.')
 
 def product_trade_assets(team: str, season: str = '2026-27') -> dict:
@@ -354,6 +383,7 @@ def product_trade_assets(team: str, season: str = '2026-27') -> dict:
         records = [r for r in salary_records(con, salary_season=season, include_fallback=True)
                    if canonical_team_abbr(r.get('TEAM')) == abbr
                    and isinstance(r.get('salary'), (int, float))]
+        records = _drop_dead_money_only_rows(con, records, abbr)
         records.sort(key=lambda r: -(r['salary'] or 0))
         players = [{'name': str(r.get('PLAYER_NAME') or ''), 'salary': round(float(r['salary']) / 1_000_000, 1)}
                    for r in records if r.get('PLAYER_NAME')]

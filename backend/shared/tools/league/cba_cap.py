@@ -11,6 +11,7 @@ from ...contracts import (
     dead_money_row_predicate,
     is_dead_money_row,
     normalize_name,
+    normalized_row_kind,
     resolve_salary_column,
     row_kind_column,
     salary_records,
@@ -148,6 +149,32 @@ def _first_name_compatible(want: str, cand: str) -> bool:
     return _dl.SequenceMatcher(None, a, b).ratio() >= 0.9
 
 
+def _dead_money_only_keys(con: object) -> set[tuple[str, str]]:
+    try:
+        scols = [r[1] for r in con.execute(
+            "PRAGMA table_info(silver_salaries)").fetchall()]
+    except Exception:
+        return set()
+    kind_column = row_kind_column(scols)
+    if not scols or not kind_column:
+        return set()
+    rows = [dict(zip(scols, values)) for values in
+            con.execute("SELECT * FROM silver_salaries").fetchall()]
+    if rows and "_season" in scols:
+        latest = max(str(row.get("_season") or "") for row in rows)
+        rows = [row for row in rows if str(row.get("_season") or "") == latest]
+    live: set[tuple[str, str]] = set()
+    dead: set[tuple[str, str]] = set()
+    for row in rows:
+        key = (normalize_name(row.get("PLAYER_NAME")),
+               canonical_team_abbr(row.get("TEAM")))
+        if normalized_row_kind(row.get(kind_column)) == "dead_money":
+            dead.add(key)
+        else:
+            live.add(key)
+    return dead - live
+
+
 def _salary_sheet_rows(con: object, season: str | None = None) -> list | None:
     try:
         if "silver_salaries" not in _warehouse_tables(con):
@@ -155,7 +182,11 @@ def _salary_sheet_rows(con: object, season: str | None = None) -> list | None:
         columns = {r[1] for r in con.execute('PRAGMA table_info(silver_salaries)').fetchall()}
         if season is None and '_season' in columns:
             season = con.execute('SELECT MAX(_season) FROM silver_salaries').fetchone()[0]
-        return [(r['PLAYER_NAME'], r['salary'], r['TEAM']) for r in salary_records(con, salary_season=season)]
+        records = salary_records(con, salary_season=season, include_fallback=True)
+        dead_only = _dead_money_only_keys(con)
+        return [(r['PLAYER_NAME'], r['salary'], r['TEAM']) for r in records
+                if (normalize_name(r.get('PLAYER_NAME')),
+                    canonical_team_abbr(r.get('TEAM'))) not in dead_only]
     except Exception:
         return None
 
@@ -965,12 +996,86 @@ def _unknown_trade_name(orig: str, index: _RosterIndex) -> str:
     return f"{orig} (suggestions: {', '.join(sug)})" if sug else orig
 
 
+def _two_way_trade_rows(team: str, con: object, season: str | None,
+                        tables: set[str]) -> list[dict[str, Any]]:
+    team_code = canonical_team_abbr(team)
+    found: dict[str, dict[str, Any]] = {}
+    dead_keys = _dead_money_only_keys(con)
+    if "silver_salaries" in tables:
+        try:
+            scols = [r[1] for r in con.execute(
+                "PRAGMA table_info(silver_salaries)").fetchall()]
+        except Exception:
+            scols = []
+        scol = resolve_salary_column(set(scols), season)
+        kind_column = row_kind_column(scols)
+        if scols and kind_column:
+            rows = [dict(zip(scols, values)) for values in
+                    con.execute("SELECT * FROM silver_salaries").fetchall()]
+            if rows and "_season" in scols:
+                latest = max(str(row.get("_season") or "") for row in rows)
+                rows = [row for row in rows
+                        if str(row.get("_season") or "") == latest]
+            for row in rows:
+                row_team = canonical_team_abbr(row.get("TEAM"))
+                kind = normalized_row_kind(row.get(kind_column))
+                name_key = normalize_name(row.get("PLAYER_NAME"))
+                if kind != "two_way" or row_team != team_code:
+                    continue
+                name = str(row.get("PLAYER_NAME") or "")
+                if name:
+                    found[name_key] = {"player": name,
+                                       "salary": row.get(scol) if scol else None}
+    if "silver_contracts" in tables:
+        try:
+            ccols = [r[1] for r in con.execute(
+                "PRAGMA table_info(silver_contracts)").fetchall()]
+        except Exception:
+            ccols = []
+        if ccols and "TWO_WAY" in ccols and "SALARY" in ccols:
+            filters = []
+            params = []
+            if season and "_season" in ccols:
+                filters.append("_season = ?")
+                params = [season]
+            where = " WHERE " + " AND ".join(filters) if filters else ""
+            rows = [dict(zip(ccols, values)) for values in
+                    con.execute(f"SELECT * FROM silver_contracts{where}",
+                                params).fetchall()]
+            for row in rows:
+                if not row.get("TWO_WAY"):
+                    continue
+                row_team = canonical_team_abbr(row.get("TEAM"))
+                if row_team != team_code:
+                    continue
+                name = str(row.get("PLAYER_NAME") or "")
+                if not name:
+                    continue
+                name_key = normalize_name(name)
+                if (name_key, row_team) in dead_keys:
+                    continue
+                existing = found.get(name_key)
+                if existing is not None:
+                    if existing["salary"] is None and row.get("SALARY") is not None:
+                        existing["salary"] = row.get("SALARY")
+                    continue
+                found[name_key] = {"player": name, "salary": row.get("SALARY")}
+    return sorted(found.values(), key=lambda r: str(r["player"]))
+
+
 def _match_trade_player_rows(team: str, names: str,
                              con: object = None,
                              season: str | None = None
                              ) -> tuple[list[dict[str, Any]], list[str]]:
     with _owned_connection(con) as live:
         _, roster, _dead = _payroll(team, live, season)
+        roster = list(roster)
+        covered = {normalize_name(p.get("player")) for p in roster}
+        for extra in _two_way_trade_rows(team, live, season,
+                                         _warehouse_tables(live)):
+            if normalize_name(extra["player"]) not in covered:
+                roster.append(extra)
+                covered.add(normalize_name(extra["player"]))
         index = _RosterIndex(roster)
         matched: list[dict[str, Any]] = []
         unknown: list[str] = []
