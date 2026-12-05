@@ -4,6 +4,98 @@ import { DimeStream, type StreamSnapshot } from "./dime-stream";
 import { splitViewContext } from "./view-context";
 
 type PersistedRun = RunInfo & { snapshot?: StreamSnapshot };
+type SupersededTurn = { question: string; occurrence: number };
+
+const SUPERSEDED_KEY = (thread: string) => `dime_superseded_${getClientId()}_${thread}`;
+
+function loadSupersededTurns(thread: string): SupersededTurn[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(SUPERSEDED_KEY(thread));
+    const rows = raw ? JSON.parse(raw) : [];
+    return Array.isArray(rows) ? rows.filter((row): row is SupersededTurn => typeof row?.question === "string" && Number.isInteger(row?.occurrence)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markChatTurnSuperseded(thread: string, question: string, occurrence: number): void {
+  if (typeof window === "undefined" || occurrence < 1) return;
+  const rows = loadSupersededTurns(thread);
+  if (!rows.some(row => row.question === question && row.occurrence === occurrence)) rows.push({ question, occurrence });
+  try {
+    window.localStorage.setItem(SUPERSEDED_KEY(thread), JSON.stringify(rows.slice(-80)));
+  } catch {
+  }
+}
+
+export interface PendingChatRun {
+  question: string;
+  startedAt: string;
+}
+
+const PENDING_RUN_KEY = (thread: string) => `dime_pending_run_${getClientId()}_${thread}`;
+const SERVER_QUESTION_CHARS = 2000;
+const PENDING_RUN_START_SKEW_MS = 30_000;
+const IN_FLIGHT_WINDOW_MS = 12 * 60 * 1000;
+
+export function savePendingChatRun(thread: string, question: string): PendingChatRun {
+  const pending = { question, startedAt: new Date().toISOString() };
+  try {
+    localStorage.setItem(PENDING_RUN_KEY(thread), JSON.stringify(pending));
+  } catch {
+  }
+  return pending;
+}
+
+export function loadPendingChatRun(thread: string): PendingChatRun | null {
+  try {
+    const raw = localStorage.getItem(PENDING_RUN_KEY(thread));
+    if (!raw) return null;
+    const value = JSON.parse(raw) as Partial<PendingChatRun>;
+    if (typeof value.question !== "string" || !value.question || typeof value.startedAt !== "string" || !Date.parse(value.startedAt)) return null;
+    const pending = { question: value.question, startedAt: value.startedAt };
+    if (pendingRunExpired(pending)) {
+      localStorage.removeItem(PENDING_RUN_KEY(thread));
+      return null;
+    }
+    return pending;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingChatRun(thread: string, question?: string): void {
+  try {
+    if (question) {
+      const existing = loadPendingChatRun(thread);
+      if (existing && existing.question !== question) return;
+    }
+    localStorage.removeItem(PENDING_RUN_KEY(thread));
+  } catch {
+  }
+}
+
+export function pendingRunExpired(pending: PendingChatRun, now = Date.now()): boolean {
+  const started = Date.parse(pending.startedAt);
+  return !Number.isFinite(started) || now - started >= IN_FLIGHT_WINDOW_MS || started - now > IN_FLIGHT_WINDOW_MS;
+}
+
+function serverQuestionMatches(serverQuestion: string, clientQuestion: string): boolean {
+  const serverTruncation = clientQuestion.slice(0, SERVER_QUESTION_CHARS);
+  const split = splitViewContext(clientQuestion);
+  const contextFallback = !!split.context && split.text.length >= 12 && (serverQuestion.endsWith(split.text) || serverQuestion.startsWith(split.text));
+  return serverQuestion === clientQuestion || serverQuestion === serverTruncation || contextFallback;
+}
+
+export function pendingRunCompleted(run: RunInfo, pending: PendingChatRun): boolean {
+  if (!run.id) return false;
+  if (!serverQuestionMatches(run.question, pending.question)) return false;
+  const created = Date.parse(run.created_at);
+  const started = Date.parse(pending.startedAt);
+  if (!Number.isFinite(created) || !Number.isFinite(started)) return true;
+  return created >= started - PENDING_RUN_START_SKEW_MS;
+}
 
 export function cacheChatRun(thread: string, question: string, snapshot: StreamSnapshot): void {
   const run: PersistedRun = {
@@ -21,13 +113,14 @@ export function reconcileRetryRuns<T extends { question: string; snapshot: Strea
     const next = runs[index + 1];
     if (!next) return true;
     if (!run.snapshot.failed) return true;
-    return next.question !== run.question;
+    return !serverQuestionMatches(next.question, run.question);
   });
 }
 
-export async function loadChatRuns(thread: string): Promise<{ question: string; snapshot: StreamSnapshot; inFlight?: boolean }[]> {
+export async function loadChatRuns(thread: string): Promise<{ question: string; snapshot: StreamSnapshot; inFlight?: boolean; superseded?: boolean }[]> {
   const runs = await getRuns(thread);
-  return reconcileRetryRuns(await Promise.all(runs.map(async (run: PersistedRun) => {
+  const marks = loadSupersededTurns(thread);
+  const hydrated = await Promise.all(runs.map(async (run: PersistedRun) => {
     if (run.snapshot) return { question: run.question, snapshot: run.snapshot, ...(runIsInFlight(run) ? { inFlight: true } : {}) };
     let carry: unknown;
     if (run.id) {
@@ -50,14 +143,18 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
     const snap = stream.snapshot();
     if (typeof run.duration_ms === "number" && run.duration_ms > 0) snap.durationMs = run.duration_ms;
     return { question: run.question, snapshot: snap };
-  })));
+  }));
+  const occurrences = new Map<string, number>();
+  return reconcileRetryRuns(hydrated).map(run => {
+    const occurrence = (occurrences.get(run.question) ?? 0) + 1;
+    occurrences.set(run.question, occurrence);
+    return { ...run, superseded: marks.some(mark => mark.question === run.question && mark.occurrence === occurrence) };
+  });
 }
 
-const IN_FLIGHT_WINDOW_MS = 12 * 60 * 1000;
-
 export function runIsInFlight(run: { created_at: string; answer: string; snapshot?: StreamSnapshot }): boolean {
-  if (!run.snapshot || run.answer?.trim()) return false;
-  if (run.snapshot.failed?.kind !== "connection") return false;
+  if (!run.snapshot) return false;
+  if (!["interrupted", "timeout"].includes(run.snapshot.failed?.kind ?? "")) return false;
   const age = Date.now() - new Date(run.created_at).getTime();
   return age >= 0 && age < IN_FLIGHT_WINDOW_MS;
 }

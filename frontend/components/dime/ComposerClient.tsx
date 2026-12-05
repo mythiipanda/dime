@@ -9,6 +9,7 @@ import { copyToClipboard } from "@/components/dime/MintedLink";
 import { ComposerSections } from "@/components/dime/ComposerSections";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ds/Button";
+import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 
 type LoadState =
   | { phase: "loading" }
@@ -23,11 +24,14 @@ export function ComposerClient() {
   const [title, setTitle] = useState("");
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; rotating?: boolean } | { phase: "error" }>({ phase: "idle" });
   const [syncNote, setSyncNote] = useState("");
+  const [syncState, setSyncState] = useState<SyncStatusState>("synced");
   const [stalePins, setStalePins] = useState<Record<number, boolean>>({});
   const [pinTitles, setPinTitles] = useState<Record<number, string>>({});
   const dirty = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const titleRef = useRef(title);
+  titleRef.current = title;
 
   useEffect(() => {
     if (!objectId) {
@@ -49,13 +53,20 @@ export function ComposerClient() {
     const handle = setTimeout(() => {
       const current = stateRef.current;
       if (current.phase !== "ready") return;
-      void syncReport(objectId, current.payload).then((ok) => {
-        setSyncNote(ok ? "" : "sync failed. Your edits are in this browser but did not reach the server");
-        if (ok) dirty.current = false;
+      const payloadAtStart = current.payload;
+      const titleAtStart = titleRef.current;
+      setSyncState("syncing");
+      void syncReport(objectId, payloadAtStart, titleAtStart).then((ok) => {
+        const latest = stateRef.current;
+        const unchanged = latest.phase === "ready" && latest.payload === payloadAtStart && titleRef.current === titleAtStart;
+        if (ok && unchanged) dirty.current = false;
+        setSyncNote(ok ? "" : "Your edits are in this browser but did not reach the server");
+        if (!ok) setSyncState("save-failed");
+        else setSyncState(unchanged ? "synced" : "session-only");
       });
     }, 600);
     return () => clearTimeout(handle);
-  }, [state, objectId]);
+  }, [state, objectId, title]);
 
   useEffect(() => {
     if (state.phase !== "ready") return;
@@ -80,6 +91,7 @@ export function ComposerClient() {
   function commit(next: ReportPayload) {
     if (state.phase !== "ready") return;
     dirty.current = true;
+    setSyncState("session-only");
     setShare((current) => current.phase === "minted" ? { phase: "idle" } : current);
     setState({ phase: "ready", title, payload: next });
   }
@@ -101,7 +113,9 @@ export function ComposerClient() {
   async function shareReport() {
     if (state.phase !== "ready" || share.phase === "minting") return;
     setShare({ phase: "minting" });
-    const synced = await syncReport(objectId, state.payload);
+    const synced = await syncReport(objectId, state.payload, title);
+    setSyncState(synced ? "synced" : "save-failed");
+    if (synced) dirty.current = false;
     if (!synced) {
       setShare({ phase: "error" });
       return;
@@ -140,7 +154,7 @@ export function ComposerClient() {
     <main className="mx-auto max-w-[760px] px-5 py-10">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <a href="/" className="text-meta text-ink-3 transition-colors hover:text-ink">Back to the workbench</a>
-        <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Compose report</span>
+        <span className="text-meta font-medium text-ink-3">Compose report</span>
       </header>
 
       {skipped > 0 && (
@@ -149,7 +163,7 @@ export function ComposerClient() {
         </p>
       )}
       <div className="mt-6">
-        <label htmlFor="report-title" className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Report title</label>
+        <label htmlFor="report-title" className="mb-1.5 block text-meta font-medium text-ink-3">Report title</label>
         <input
           id="report-title"
           className="w-full max-w-xl border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
@@ -158,17 +172,17 @@ export function ComposerClient() {
           onChange={(event) => {
             setTitle(event.target.value);
             dirty.current = true;
+            setSyncState("session-only");
           }}
           onBlur={() => {
             const trimmed = title.trim() || "Untitled report";
             setTitle(trimmed);
-            void fetchOwnedObject(objectId).then(() => {});
           }}
         />
       </div>
 
       <div className="mt-4">
-        <label htmlFor="report-intro" className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Introduction</label>
+        <label htmlFor="report-intro" className="mb-1.5 block text-meta font-medium text-ink-3">Introduction</label>
         <textarea
           id="report-intro"
           className="w-full resize-y rounded-[7px] border border-line-soft bg-transparent px-2.5 py-1.5 text-[13px] leading-[19px] text-ink-2 outline-none focus-visible:border-line"
@@ -183,6 +197,7 @@ export function ComposerClient() {
       <ComposerSections sections={sections} payload={payload} pinTitles={pinTitles} stalePins={stalePins} commit={commit} />
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
+        <SyncStatus state={syncState} />
         <Button variant="accent" size="sm" disabled={!composeReady(sections) || share.phase === "minting"} onClick={shareReport}>
           {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share report"}
         </Button>

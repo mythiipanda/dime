@@ -128,7 +128,10 @@ test("Library opens a forked durable artifact from the artifact query with human
 
 test("PromptBar has a real ellipsis, clean model labels and disabled unavailable models", async () => {
   const html = renderToStaticMarkup(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "gemini:flash", label: "Gemini Flash", available: false }]} model={null} onModelChange={() => {}} onRetry={() => {}} />);
-  assert.match(html, /Compare Celtics five-man lineups/); assert.doesNotMatch(html, /\\u2026/);
+  assert.match(html, /Ask Dime/); assert.doesNotMatch(html, /\\u2026/);
+  assert.match(html, /Dime can make mistakes\. Check important info\./);
+  assert.match(html, /aria-label="Composer actions"/);
+  assert.match(html, /aria-label="Send options"/);
   assert.match(html, /choose model/);
   assert.doesNotMatch(html, /<select/);
   assert.match(html, /disabled=""[^>]*aria-label="Send message"/);
@@ -149,6 +152,34 @@ test("PromptBar has a real ellipsis, clean model labels and disabled unavailable
     const unavailableCopy = document.body.textContent || "";
     assert.match(unavailableCopy, /Gemini Flash/);
     assert.match(unavailableCopy, /gemini · unavailable/);
+  } finally { await act(async () => root.unmount()); dom.window.close(); }
+});
+
+test("PromptBar renders attachment chips, removal and the attach affordance", async () => {
+  const html = renderToStaticMarkup(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "fixture:model", label: "Example", available: true }]} model="fixture:model" onModelChange={() => {}} onRetry={() => {}} attachments={[{ id: "a1", name: "scout.csv", content: "x", truncated: true }]} onAttachmentsChange={() => {}} />);
+  assert.match(html, /scout\.csv/);
+  assert.match(html, /truncated/);
+  assert.match(html, /Remove scout\.csv/);
+  const bare = renderToStaticMarkup(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "fixture:model", label: "Example", available: true }]} model="fixture:model" onModelChange={() => {}} onRetry={() => {}} />);
+  assert.doesNotMatch(bare, /composer-chip/);
+
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = dom.window.document.getElementById("root")!, root = createRoot(host);
+  try {
+    let captured: { name: string; content: string }[] = [];
+    const attachments: import("@/lib/attachments").ComposerAttachment[] = [];
+    await act(async () => root.render(<PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[{ id: "fixture:model", label: "Example", available: true }]} model="fixture:model" onModelChange={() => {}} onRetry={() => {}} attachments={attachments} onAttachmentsChange={next => { captured = next; }} />));
+    const textarea = host.querySelector("textarea")!;
+    const csv = "name,pts,reb\nJayson Tatum,30,8\nJaylen Brown,27,6";
+    const pasteEvent = new dom.window.Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(pasteEvent, "clipboardData", { value: { files: [], getData: () => csv } });
+    await act(async () => { textarea.dispatchEvent(pasteEvent); });
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0].name, "Pasted data");
+    assert.match(captured[0].content, /Tatum/);
+    await act(async () => [...document.querySelectorAll("button")].find(button => (button.getAttribute("aria-label") || "") === "Composer actions")!.click());
+    assert.match(document.body.textContent || "", /Attach CSV or text/);
   } finally { await act(async () => root.unmount()); dom.window.close(); }
 });
 
@@ -196,8 +227,8 @@ test("shell reads URL/history, real threads, library, theme and sends the select
   const click = async (label: string) => act(async () => { const button = [...host.querySelectorAll("button")].find(item => item.textContent?.trim() === label || item.getAttribute("aria-label") === label); assert.ok(button, label); button.click(); });
   try {
     await act(async () => root.render(<DimeShell />));
-    assert.match(host.textContent!, /Ask the basketball question\. Judge the evidence\./); assert.match(host.textContent!, /Real saved research/);
-    await click("Browse guided workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
+    assert.match(host.textContent!, /Nets create this summer/); assert.match(host.textContent!, /Real saved research/);
+    await click("Workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
     await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");
     await click("Collapse sidebar"); assert.ok(host.querySelector(".is-collapsed")); await click("Expand sidebar");
     await click("Toggle theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");

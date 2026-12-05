@@ -15,7 +15,7 @@ export type ViewKey =
 type AssistantFailure = { kind: string; message: string };
 
 export type ChatMsg =
-  | { role: "user"; text: string }
+  | { role: "user"; text: string; superseded?: boolean }
   | {
       role: "assistant";
       text: string;
@@ -25,6 +25,7 @@ export type ChatMsg =
       failure: AssistantFailure | null;
       inFlight?: boolean;
       stopped?: boolean;
+      superseded?: boolean;
       thinking?: ThinkingRow[];
       tools?: ToolState[];
       durationMs?: number;

@@ -282,6 +282,7 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_risers",
       "get_team_four_factors",
       "get_streaks",
+      "get_rarity_events",
       "get_playtype_profile",
       "get_defensive_matchups",
       "get_head_to_head",
@@ -414,7 +415,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
   const pid = bridge.pid;
   try {
     const toolMap = new Map(bridge.tools.map(t => [t.name, t]));
-    assert.equal(bridge.tools.length, 120);
+    assert.equal(bridge.tools.length, 121);
     assert.equal(bridge.tools.length, ANALYST_TOOL_NAMES.length);
     assert.deepEqual(new Set(bridge.tools.map(t => t.name)), new Set(ANALYST_TOOL_NAMES));
 
@@ -1311,6 +1312,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_risers: { season: "2023-24", weeks: 4 },
       get_team_four_factors: { team: "BOS", season: "2023-24" },
       get_streaks: { stat: "points" },
+      get_rarity_events: { min_points: 50, min_blocks: 5, start_date: "2023-01-01", end_date: "2023-12-31" },
       get_playtype_profile: { subject: "LeBron James" },
       get_defensive_matchups: { player: "LeBron James" },
       get_head_to_head: { player: "LeBron James", opponent: "BOS" },

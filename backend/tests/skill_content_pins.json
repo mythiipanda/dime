@@ -1,12 +1,12 @@
 {
   "files": {
     "backend/analyst/skills/cba-trade-analysis/SKILL.md": {
-      "bytes": 7677,
-      "sha256": "183316b08f8be05d5db8d152f9d5d0ac44fcc5b189e97a1502f3d258b83ad794"
+      "bytes": 9211,
+      "sha256": "ac590a0b0b2ddc615250b0363d80b45c010d6bb188c4c56cb17706455fcf365f"
     },
     "backend/analyst/skills/draft-and-prospects/SKILL.md": {
-      "bytes": 6452,
-      "sha256": "d466fb4775c10153c754a7cd19437a9665607544ef546b4eb7f8c0cc38b8f8ff"
+      "bytes": 6665,
+      "sha256": "d43a5cc8a580cda0dd0bbde99faa7f4c6287ef00b15bd9ec82b1efb4f1236bbb"
     },
     "backend/analyst/skills/factual-accuracy-and-exactness/SKILL.md": {
       "bytes": 10879,
@@ -49,8 +49,8 @@
       "sha256": "0f3da8843e5af1f24717b7149bb31b2a6f3125836a61b96734117dc043dd32c3"
     },
     "backend/analyst/skills/tool-routing-detail/SKILL.md": {
-      "bytes": 16685,
-      "sha256": "60dc32ec98e9fa00eadc05d61362ee01142548efd2d3cb42f48c0d13942d15a6"
+      "bytes": 17466,
+      "sha256": "3e442b2d0aa23bba43f1f2f2bf498003884d515c03b8db76fbff7b74eabcb9a4"
     },
     "backend/analyst/skills/tracking-and-synergy/SKILL.md": {
       "bytes": 2537,
@@ -61,12 +61,12 @@
       "sha256": "f35dd188e05dcfcf27c04de459101e62a62ad10cf71fca0b822fd8a288186d94"
     },
     "backend/analyst/skills/visual-artifacts/SKILL.md": {
-      "bytes": 24479,
-      "sha256": "19269ebc28f26d30e8f6580f4dcb53df804acef77a6848b74db8c6e4c2b0f665"
+      "bytes": 27026,
+      "sha256": "58dd9d03ca86521b73a40ee7f63f13fc57978b760a40733a950027a503134e8a"
     },
     "backend/analyst/skills/warehouse-guide/SKILL.md": {
-      "bytes": 28028,
-      "sha256": "eba787c91468ed2a81329b84d56c19e34415b8647a1c613b7d9133c33991031d"
+      "bytes": 28267,
+      "sha256": "98ab7dc4846990312ebc889f301b587375baeabfbef060576be6580e0eb9228a"
     },
     "backend/analyst/skills/warehouse-reconciliation/SKILL.md": {
       "bytes": 11255,

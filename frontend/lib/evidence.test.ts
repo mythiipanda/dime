@@ -603,6 +603,7 @@ test("anchor resolvability logic distinguishes hydrated sources from unhydrated/
       label: "Season Totals",
       units: { PTS: "points" },
       rows: [{ PTS: 30, PLAYER: "Luka" }],
+      args: {},
       data: { origin: "warehouse", sources: [] },
     },
   ];

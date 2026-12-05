@@ -56,10 +56,6 @@ def migrate_db(db_path, table: str = "silver_hist_shots") -> dict:
         con.close()
 
 
-def zone_label_expression() -> str:
-    return ZONE_CASE_SQL
-
-
 def patch_zero_distances(frame):
     import polars as pl
     if "shot_distance" not in frame.columns or "x_legacy" not in frame.columns:

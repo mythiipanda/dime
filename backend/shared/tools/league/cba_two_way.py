@@ -328,11 +328,6 @@ def _contract_state_transaction(row: dict) -> bool:
         return True
     return "two-way contract" in str(row.get("detail") or "").lower()
 
-def _transaction_two_way_rows(rows: list[dict], season: str | None) -> list[dict]:
-    ordered = _trade_before_waive_order(sorted(rows, key=_transaction_sort_key))
-    return _filter_ordered_transaction_rows(ordered, season)
-
-
 def _filter_ordered_transaction_rows(rows: list[dict], season: str | None) -> list[dict]:
     evidence_years = _evidence_league_years(season)
     if evidence_years is None:

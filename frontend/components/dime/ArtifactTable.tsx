@@ -116,6 +116,26 @@ export default function ArtifactTable<T extends (string | number | null | number
         : { col: i, dir: columns[i].numeric ? -1 : 1 }
     );
 
+  const numericValue = (value: unknown, numericFlag?: boolean): number | null => {
+    if (typeof value === "number") return Number.isFinite(value) ? value : null;
+    if (typeof value === "string") {
+      const noisy = /^-?\d+\.\d{4,}$/.test(value.trim());
+      const flagged = numericFlag && value.trim() !== "" && !Number.isNaN(Number(value));
+      if (noisy || flagged) {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : null;
+      }
+    }
+    return null;
+  };
+
+  const precisionByColumn = useMemo(() => columns.map((column, i) => {
+    const values = rows.map(row => numericValue(row[i], column.numeric)).filter((value): value is number => value != null);
+    if (!values.length) return null;
+    if (values.every(value => Number.isInteger(value))) return 0;
+    return values.every(value => Math.abs(value) < 1) ? 3 : 2;
+  }), [columns, rows]);
+
   const cell = (row: T, i: number): ReactNode => {
     if (renderCell) return renderCell(row, i);
     const value = row[i];
@@ -128,15 +148,9 @@ export default function ArtifactTable<T extends (string | number | null | number
       return <a className="text-accent-ink underline decoration-line underline-offset-2 hover:decoration-current" href={`/?tab=history&player=${encodeURIComponent(text)}`}>{text}</a>;
     if (key === "team" || key === "team_abbr" || label === "team")
       return <a className="text-accent-ink underline decoration-line underline-offset-2 hover:decoration-current" href={`/cap?team=${encodeURIComponent(text)}`}>{text}</a>;
-    let asNumber: number | null = null;
-    if (typeof value === "number") asNumber = value;
-    else if (typeof value === "string") {
-      const noisy = /^-?\d+\.\d{4,}$/.test(value.trim());
-      const flagged = columns[i]?.numeric && value.trim() !== "" && !Number.isNaN(Number(value));
-      if (noisy || flagged) asNumber = Number(value);
-    }
-    if (asNumber != null && Number.isFinite(asNumber)) {
-      const precision = !Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0;
+    const asNumber = numericValue(value, columns[i]?.numeric);
+    if (asNumber != null) {
+      const precision = precisionByColumn[i] ?? (!Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0);
       const rounded = Math.round(asNumber * 10 ** precision) / 10 ** precision;
       return <span className="tabular-nums">{rounded.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision })}</span>;
     }
@@ -167,7 +181,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
     }} className="max-h-[420px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-full text-ui">
+    <table className="min-w-full text-ui">
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
         <tr className="">
@@ -196,7 +210,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                 className={`${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"} ${
                   c.numeric ? "text-right tabular-nums" : ""
                 }`}
-                style={{ overflowWrap: "break-word", minWidth: 64 }}
+                style={{ overflowWrap: "break-word", minWidth: 64, maxWidth: 260 }}
               >
                 {cell(row, i)}
               </td>

@@ -11,7 +11,7 @@ import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmiss
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { namespacedOwner } from "./product-store.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
-import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSqlSeasonScope, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
@@ -633,6 +633,7 @@ export type AnalystEvent = {
     name: string;
     status: "ok" | "fail";
     error?: string;
+    guard?: string;
     rows?: number;
     result?: string;
     result_sha256?: string;
@@ -1317,7 +1318,7 @@ function wrapBridgeTools(
                 const { record, payload } = buildCompositionGateRecord(tool.name, callId);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("gate"), ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("gate"), guard: "gate", ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             const ceiling = callCeilingLimits();
@@ -1325,7 +1326,7 @@ function wrapBridgeTools(
                 const { record, payload } = buildCallCeilingStopRecord(tool.name, callId, tracker.toolCalls);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling_stop"), ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling_stop"), guard: "ceiling_stop", ...(traceResults ? tracedResult(payload) : {}) });
                 stopRun(payload.error);
                 return sourceResult(record);
             }
@@ -1333,14 +1334,14 @@ function wrapBridgeTools(
                 const { record, payload } = buildCallCeilingRecord(tool.name, callId, tracker.toolCalls);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling"), ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("ceiling"), guard: "ceiling", ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             if (tripped.has(tool.name)) {
                 const { record, payload } = buildBreakerRecord(tool.name, callId, failStreaks.get(tool.name) ?? 0, lastErrors.get(tool.name)?.error);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), guard: "breaker", ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             const key = loopArgsKey(tool.name, args[1]);
@@ -1372,7 +1373,7 @@ function wrapBridgeTools(
                             const { record, payload } = buildLoopStopRecord(tool.name, callId, entry.count);
                             results.set(record.ref, record);
                             emit({ type: "source", record });
-                            emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat_stop"), ...(traceResults ? tracedResult(payload) : {}) });
+                            emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat_stop"), guard: "repeat_stop", ...(traceResults ? tracedResult(payload) : {}) });
                             stopRun(payload.error);
                             return sourceResult(record);
                         }
@@ -1402,7 +1403,7 @@ function wrapBridgeTools(
                         };
                         results.set(record.ref, record);
                         emit({ type: "source", record });
-                        emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat"), ...(traceResults ? tracedResult(payload) : {}) });
+                        emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat"), guard: "repeat", ...(traceResults ? tracedResult(payload) : {}) });
                         return sourceResult(record);
                     }
                 }
@@ -1411,14 +1412,14 @@ function wrapBridgeTools(
                     const { record, payload } = buildLoopStopRecord(tool.name, callId, entry.count);
                     results.set(record.ref, record);
                     emit({ type: "source", record });
-                    emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat_stop"), ...(traceResults ? tracedResult(payload) : {}) });
+                    emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat_stop"), guard: "repeat_stop", ...(traceResults ? tracedResult(payload) : {}) });
                     stopRun(payload.error);
                     return sourceResult(record);
                 }
                 const { record, payload } = buildLoopRecord(tool.name, callId, entry.count, args[1], entry.lastRef, entry.lastError);
                 results.set(record.ref, record);
                 emit({ type: "source", record });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat"), ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat"), guard: "repeat", ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             const fanout = fanoutGuard.check(tool.name);
@@ -1453,7 +1454,7 @@ function wrapBridgeTools(
                 results.set(record.ref, record);
                 emit({ type: "source", record });
                 emit({ type: "tool_call", name: "fanout_block", args: { tool: tool.name, count: fanout.count } });
-                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("fanout"), ...(traceResults ? tracedResult(payload) : {}) });
+                emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("fanout"), guard: "fanout", ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
             try {
@@ -1522,7 +1523,7 @@ function wrapBridgeTools(
                         const { record, payload } = buildBreakerRecord(tool.name, callId, streak, typeof error === "string" ? error : undefined);
                         results.set(record.ref, record);
                         emit({ type: "source", record });
-                        emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), ...(traceResults ? tracedResult(payload) : {}) });
+                        emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("breaker"), guard: "breaker", ...(traceResults ? tracedResult(payload) : {}) });
                         return sourceResult(record);
                     }
                 }
@@ -1661,9 +1662,12 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     artifacts.push({ kind: "report_link", title: compiledReportLink.title, object_id: compiledReportLink.object_id } as (typeof artifacts)[number]);
                 if (compiledNotebookLink && !artifacts.some(artifact => objectValue(artifact)?.kind === "notebook_link"))
                     artifacts.push({ kind: "notebook_link", title: compiledNotebookLink.title, object_id: compiledNotebookLink.object_id } as (typeof artifacts)[number]);
-                if (artifacts.length === (out.artifacts ?? []).length)
+                const omitted = (out.omitted ?? []).filter(clause => !deliverableCoveredByCompile(clause));
+                const artifactsChanged = artifacts.length !== (out.artifacts ?? []).length;
+                const omittedChanged = omitted.length !== (out.omitted ?? []).length;
+                if (!artifactsChanged && !omittedChanged)
                     return out;
-                return { ...out, artifacts };
+                return { ...out, artifacts, omitted };
             };
             const emitAcceptedAnswer = () => {
                 if (answerEmitted || !acceptedSubmission)
@@ -1820,6 +1824,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     if (!sql || seenSql.has(key))
                                         continue;
                                     seenSql.add(key);
+                                    if (auditSqlSeasonScope(question, sql).length > 0)
+                                        continue;
                                     sqlCells.push({ kind: "sql", source: sql.slice(0, 8000) });
                                     if (sqlCells.length >= 8)
                                         break;

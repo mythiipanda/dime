@@ -323,14 +323,15 @@ const ASK_FORMAT_DIRECTIVE_RE = /\bone[- ]line\b|\bbottom[ -]line\b|\bsingle\s+s
 const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|applying|use|using|exclude|excluding|include|including|count|counting|weight|weighting|prorate|prorating|blend|blending|cap|capping|limit|limiting|restrict|restricting|filter|filtering|normalize|normalizing|scale|scaling|regress|shrink|smooth|project|projecting|stipulate|stipulating)\b/i;
 const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
 const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;
-const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?|scatters?|shot_?charts?|memos?|cards?|visualizations?|visualisations?|deliverables?|dashboards?|payloads?|artifacts?|artefacts?|specs?)\b/gi;
-const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
+const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?|scatters?|timelines?|shot_?charts?|memos?|cards?|visualizations?|visualisations?|deliverables?|dashboards?|payloads?|artifacts?|artefacts?|specs?)\b/gi;
+const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", timeline: "timeline", timelines: "timeline", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
 
 const ARTIFACT_KIND_SKELETONS: Record<string, string> = {
     table: '{"kind":"table","title":"<takeaway>","columns":[{"key":"player","label":"Player"},{"key":"value","label":"Net","numeric":true}],"rows":[{"player":"First Last","value":4.8}]}',
     compare: '{"kind":"compare","title":"<takeaway>","aName":"<A full name>","bName":"<B full name>","rows":[{"label":"Net rating","a":12.1,"b":8.4}]}',
     chart: '{"kind":"chart","title":"<takeaway>","variant":"bar","series":[{"name":"<metric>","values":[32.7,31.2]}],"xLabels":["<first>","<second>"]}',
     scatter: '{"kind":"scatter","title":"<takeaway>","xLabel":"<x metric>","yLabel":"<y metric>","points":[{"label":"First Last","x":30.1,"y":61.2}]}',
+    timeline: '{"kind":"timeline","title":"<takeaway>","events":[{"date":"2022-11-13","label":"First Last","value":59,"valueLabel":"59 pts · 7 blk"}]}',
     shot_chart: '{"kind":"shot_chart","title":"<takeaway>","zones":[{"x":0,"y":0,"att":120,"pct":64.2}]}',
     memo: '{"kind":"memo","title":"<takeaway>","sections":[{"heading":"<section>","body":"<text with the figures>"}]}',
     card: '{"kind":"player_card","title":"<takeaway>","sources":[{"ref":"<evidence ref>","rows":[0]}]}'
@@ -1180,6 +1181,69 @@ export function auditImpossibleGamesPlayed(question: string | undefined, sources
     return [`games-played figures up to ${worst} appear in the evidence, but no current-season player can have more than ~${ceiling} games by today's date — rows with no season label are not current-season data no matter how current they look; re-query the current-season source and verify the games-played column against the calendar before answering`];
 }
 
+const TEAM_WINS_KEY_RE = /^(?:w|wins)$/i;
+const TEAM_LOSSES_KEY_RE = /^(?:l|losses)$/i;
+const TEAM_RECORD_KEY_RE = /^(?:record|season_record|overall_record)$/i;
+const RECORD_STRING_RE = /^\s*(\d{1,3})\s*-\s*(\d{1,3})\s*$/;
+
+function teamRecordImpossible(wins: number, losses: number, ceiling: number): boolean {
+    for (const value of [wins, losses]) {
+        if (value > ceiling && value <= 82)
+            return true;
+    }
+    return false;
+}
+
+export function auditImpossibleTeamRecord(question: string | undefined, sources: readonly SourceRecord[], now = new Date()): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const ceiling = currentSeasonGamesCeiling(now);
+    if (ceiling < 10 || ceiling >= 82)
+        return [];
+    let impossible = 0;
+    let worst = 0;
+    for (const record of sources) {
+        if (record.tool === "web_search" || record.tool === "web_fetch")
+            continue;
+        try {
+            const result = sourceResult(record);
+            if (result.isError)
+                continue;
+            const rawRows: Record<string, unknown>[] = [];
+            collectEvidenceRows(result.structuredContent.result, rawRows);
+            const resolveSeason = rowSeasonResolver(result.structuredContent);
+            for (const row of rawRows) {
+                const rowSeasons = resolveSeason(row).seasons;
+                if (rowSeasons.some(season => season !== CURRENT_SEASON))
+                    continue;
+                let rowHit = 0;
+                for (const [key, item] of Object.entries(row)) {
+                    if (typeof item === "number" && (TEAM_WINS_KEY_RE.test(key) || TEAM_LOSSES_KEY_RE.test(key))) {
+                        if (item > ceiling && item <= 82)
+                            rowHit = Math.max(rowHit, item);
+                        continue;
+                    }
+                    if (typeof item === "string" && TEAM_RECORD_KEY_RE.test(key)) {
+                        const parsed = RECORD_STRING_RE.exec(item);
+                        if (parsed && teamRecordImpossible(parseInt(parsed[1], 10), parseInt(parsed[2], 10), ceiling))
+                            rowHit = Math.max(rowHit, parseInt(parsed[1], 10), parseInt(parsed[2], 10));
+                    }
+                }
+                if (rowHit > 0) {
+                    impossible += 1;
+                    worst = Math.max(worst, rowHit);
+                }
+            }
+        } catch {
+        }
+        if (impossible > 40)
+            break;
+    }
+    if (impossible === 0)
+        return [];
+    return [`team win/loss figures up to ${worst} appear in the evidence, but no current-season team can have played more than ~${ceiling} games by today's date — a 53-29 or 68-14 style line is a completed-season or projected record, never the current one; re-query the current-season standings source (or label the figure explicitly as a prior-season final or a projection) before answering`];
+}
+
 export function auditSeasonAlignment(question: string | undefined, sources: readonly SourceRecord[], evidenceText?: string): string[] {
     if (!question || !questionScopeIsCurrent(question))
         return [];
@@ -1299,6 +1363,45 @@ export function auditClaimSeasonAlignment(question: string | undefined, claims: 
     }
     return [...flagged.entries()].map(([raw, seasons]) =>
         `figure ${raw} matches only non-current-season evidence rows (${seasons}) but the ask is current-season — the figure is faithful to the WRONG season's rows; re-query the current-season source or state the season scope explicitly in prose (near "${raw.slice(0, 60)}")`);
+}
+
+const HIST_SEASON_TABLE_RE = /\bsilver_hist_(?:player_seasons|team_seasons)\b/i;
+const SNAPSHOT_SEASON_TABLE_RE = /\bsilver_player_season\b|\bsilver_leaders_[a-z]+\b|\bsilver_player_gamelogs\b/i;
+const LATEST_SEASON_RESOLUTION_RE = /\bmax\s*\(\s*(?:[a-z_][\w.]*\.)?_?season\b/i;
+const SEASON_FILTER_TOKEN_RE = /\b(?:_season|season|season_id)\s*(?:=|!=|<>|in\s*\(|between)/i;
+
+export function auditSqlSeasonScope(question: string | undefined, sql: string): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const text = typeof sql === "string" ? sql : "";
+    if (!text.trim())
+        return [];
+    const flags: string[] = [];
+    const usesHist = HIST_SEASON_TABLE_RE.test(text);
+    const usesSnapshot = SNAPSHOT_SEASON_TABLE_RE.test(text);
+    const hasSeasonFilter = SEASON_FILTER_TOKEN_RE.test(text);
+    const projection = text.slice(0, text.search(/\bfrom\b/i));
+    const seasonAwareProjection = /\b(?:_season|season|season_id)\b/i.test(projection) || /\bgroup\s+by\b[^)]*\bseason\b/i.test(text);
+    if (usesHist && LATEST_SEASON_RESOLUTION_RE.test(text))
+        flags.push("resolving the season through max(season) on silver_hist_player_seasons/silver_hist_team_seasons never returns the current season — those tables end at the last completed season, so the cell reruns to last season's rows (final games-played totals, last season's teams) no matter when the user runs it. A this-season read belongs on silver_player_season with an explicit _season filter or the named leaders tools, exactly as in the chat answer");
+    else if ((usesHist || usesSnapshot) && !hasSeasonFilter && !seasonAwareProjection)
+        flags.push("the query reads a season-multiplexed table with no season filter, so the cell returns rows from every stored season at once — the completed-season rows dominate and the user reruns a stale population. Pin the season explicitly (the _season label or season/season_id equality the chat evidence used) so the cell reruns to the same current-season rows");
+    return flags;
+}
+
+export function auditNotebookSqlSeasonScope(question: string | undefined, cells: readonly { kind: string; source: string }[]): string[] {
+    if (!question || !questionScopeIsCurrent(question))
+        return [];
+    const flags: string[] = [];
+    cells.forEach((cell, index) => {
+        if (cell.kind !== "sql")
+            return;
+        for (const flag of auditSqlSeasonScope(question, cell.source))
+            flags.push(`sql cell ${index + 1}: ${flag}`);
+        if (flags.length >= 4)
+            return;
+    });
+    return flags.slice(0, 4);
 }
 
 
@@ -1551,6 +1654,7 @@ export function auditAnswerNumbers(
         .concat(auditClaimSeasonAlignment(question, claims, numericEvidenceSources));
     const impossible_games_played = auditImpossibleGamesPlayed(question, numericEvidenceSources);
     season_misalignments.push(...impossible_games_played);
+    season_misalignments.push(...auditImpossibleTeamRecord(question, numericEvidenceSources));
     season_misalignments.push(...directional_inversions);
     return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
 }

@@ -117,3 +117,106 @@ test("compile_notebook is unavailable without a thread identity", async () => {
     const text = await runTool(tool, { title: "t", cells: [{ kind: "markdown", source: "x" }] });
     assert.match(text, /unavailable/);
 });
+
+const currentSeasonQuestion = "compile a notebook analyzing the top 10 scorers this season";
+const staleMaxSeasonSql = "select player_name, team_abbreviation, gp, pts from silver_hist_player_seasons where season = (select max(season) from silver_hist_player_seasons) order by pts desc limit 10";
+const staleUnfilteredSql = "SELECT PLAYER, TEAM, GP, PPG FROM silver_player_season ORDER BY PPG DESC LIMIT 10";
+const currentPinnedSql = "SELECT PLAYER, TEAM, GP, PPG FROM silver_player_season WHERE _season = '2026-27' ORDER BY PPG DESC LIMIT 10";
+
+test("compile_notebook rejects sql cells resolving the season through max(season) on hist tables for a this-season ask", async () => {
+    const store = makeStore();
+    const tool = createCompileNotebookTool(
+        () => ({ owner: "user-1", thread: "thread-1" }),
+        store,
+        () => [sqlRecord(staleMaxSeasonSql, { columns: ["player_name"], rows: [["Luka"]] })],
+        currentSeasonQuestion
+    );
+    const text = await runTool(tool, {
+        title: "t",
+        cells: [
+            { kind: "markdown", source: "Luka leads the scoring race." },
+            { kind: "sql", source: staleMaxSeasonSql }
+        ]
+    });
+    assert.match(text, /Compile rejected/);
+    assert.match(text, /max\(season\)/);
+    assert.equal(store.created.length, 0);
+});
+
+test("compile_notebook rejects unfiltered season-multiplexed snapshot queries for a this-season ask", async () => {
+    const store = makeStore();
+    const tool = createCompileNotebookTool(
+        () => ({ owner: "user-1", thread: "thread-1" }),
+        store,
+        () => [sqlRecord(staleUnfilteredSql, { columns: ["PLAYER"], rows: [["Luka"]] })],
+        currentSeasonQuestion
+    );
+    const text = await runTool(tool, {
+        title: "t",
+        cells: [
+            { kind: "markdown", source: "Luka leads the scoring race." },
+            { kind: "sql", source: staleUnfilteredSql }
+        ]
+    });
+    assert.match(text, /Compile rejected/);
+    assert.match(text, /no season filter/);
+    assert.equal(store.created.length, 0);
+});
+
+test("compile_notebook accepts season-pinned current-season sql cells for a this-season ask", async () => {
+    const store = makeStore();
+    const tool = createCompileNotebookTool(
+        () => ({ owner: "user-1", thread: "thread-1" }),
+        store,
+        () => [sqlRecord(currentPinnedSql, { columns: ["PLAYER", "PPG"], rows: [["Shai Gilgeous-Alexander", 31.4]] })],
+        currentSeasonQuestion
+    );
+    const text = await runTool(tool, {
+        title: "t",
+        cells: [
+            { kind: "markdown", source: "Shai Gilgeous-Alexander leads at 31.4 points per game." },
+            { kind: "sql", source: currentPinnedSql }
+        ]
+    });
+    assert.match(text, /Notebook draft compiled/);
+    assert.equal(store.created.length, 1);
+});
+
+test("compile_notebook does not season-audit sql cells when the ask is not current-season scoped", async () => {
+    const store = makeStore();
+    const tool = createCompileNotebookTool(
+        () => ({ owner: "user-1", thread: "thread-1" }),
+        store,
+        () => [sqlRecord(staleMaxSeasonSql, { columns: ["player_name"], rows: [["Luka"]] })],
+        "compile a notebook analyzing the top 10 scorers in the 2018-19 season"
+    );
+    const text = await runTool(tool, {
+        title: "t",
+        cells: [
+            { kind: "markdown", source: "Luka leads the scoring race." },
+            { kind: "sql", source: staleMaxSeasonSql }
+        ]
+    });
+    assert.match(text, /Notebook draft compiled/);
+    assert.equal(store.created.length, 1);
+});
+
+test("compile_notebook accepts season-aware cross-season sweeps for a this-season ask", async () => {
+    const store = makeStore();
+    const sweepSql = "select _season, player_name, pts from silver_hist_player_seasons group by _season, player_name, pts order by pts desc limit 40";
+    const tool = createCompileNotebookTool(
+        () => ({ owner: "user-1", thread: "thread-1" }),
+        store,
+        () => [sqlRecord(sweepSql, { columns: ["_season", "player_name", "pts"], rows: [["2026-27", "Luka", 35.8]] })],
+        currentSeasonQuestion
+    );
+    const text = await runTool(tool, {
+        title: "t",
+        cells: [
+            { kind: "markdown", source: "Luka scores 35.8 per game this season against history." },
+            { kind: "sql", source: sweepSql }
+        ]
+    });
+    assert.match(text, /Notebook draft compiled/);
+    assert.equal(store.created.length, 1);
+});

@@ -2560,6 +2560,197 @@
         "type": "object"
       }
     },
+    "get_rarity_events": {
+      "name": "get_rarity_events",
+      "description": "Enumerate exact player rarity/record events league-wide from warehouse box scores. mode 'game': every player-game crossing ALL supplied stat floors; 'season': player-seasons whose per-game means cross all floors. Floors: min_points/rebounds/assists/steals/blocks/threes/plus_minus (at least one, inclusive >=). Era: inclusive start_date/end_date (ISO) or start_season/end_season — use start_date=2020-01-01 for 'since 2020'. season_type regular-season/playoffs/all. player narrows to one player; min_games only for mode='season'. max_events is a completeness guard — errors rather than truncate. Rows include date, player, team, game id, matchup, result, full box line. Coverage 2015-16 forward; no birthdates, so age/youngest claims unsupported.",
+      "args_schema": {
+        "description": "Exact enumeration of every player-game or player-season crossing a combination of stat thresholds inside a declared era.",
+        "properties": {
+          "mode": {
+            "default": "game",
+            "description": "'game' for player-game events or 'season' for per-game season averages. Default: game.",
+            "title": "Mode",
+            "type": "string"
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Full player name, e.g. 'Jayson Tatum' (not a numeric id). Default: None.",
+            "title": "Player"
+          },
+          "min_points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum points filter. Default: None.",
+            "title": "Min Points"
+          },
+          "min_rebounds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum rebounds filter. Default: None.",
+            "title": "Min Rebounds"
+          },
+          "min_assists": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum assists filter. Default: None.",
+            "title": "Min Assists"
+          },
+          "min_steals": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum steals filter. Default: None.",
+            "title": "Min Steals"
+          },
+          "min_blocks": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum blocks filter. Default: None.",
+            "title": "Min Blocks"
+          },
+          "min_threes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum made three-pointers filter. Default: None.",
+            "title": "Min Threes"
+          },
+          "min_plus_minus": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum plus-minus filter; may be negative. Default: None.",
+            "title": "Min Plus Minus"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Start date filter ISO YYYY-MM-DD; omit for unbounded. Default: None.",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "End date filter ISO YYYY-MM-DD; omit for unbounded. Default: None.",
+            "title": "End Date"
+          },
+          "start_season": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "First season year, e.g. 2015. Default: None.",
+            "title": "Start Season"
+          },
+          "end_season": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Last season year, e.g. 2026. Default: None.",
+            "title": "End Season"
+          },
+          "season_type": {
+            "default": "regular-season",
+            "description": "'regular-season', 'playoffs', or 'all'. Default: regular-season.",
+            "title": "Season Type",
+            "type": "string"
+          },
+          "min_games": {
+            "default": 1,
+            "description": "Minimum games-played floor. Default: 1.",
+            "title": "Min Games",
+            "type": "integer"
+          },
+          "max_events": {
+            "default": 1000,
+            "description": "Completeness guard; matching sets above this size error instead of truncating. Default: 1000.",
+            "title": "Max Events",
+            "type": "integer"
+          }
+        },
+        "title": "get_rarity_events",
+        "type": "object"
+      }
+    },
     "get_playtype_profile": {
       "name": "get_playtype_profile",
       "description": "Synergy play-type profile for one player or team and season: frequency share, PPP, and percentile per play type on offense or defense. If Synergy playtypes are absent, team offense returns warehouse possession start-type PPP proxies without live endpoints. Warehouse-backed with live fallback.",

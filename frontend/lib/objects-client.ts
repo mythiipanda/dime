@@ -42,8 +42,24 @@ function retainReadToken(objectId: string, readToken: string) {
   } catch {}
 }
 
+async function regrantOwnerToken(objectId: string): Promise<string | null> {
+  try {
+    const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}/regrant`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dime-owner": getClientId() },
+      body: "{}",
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.owner_token) return null;
+    retainOwnerToken(objectId, body.owner_token);
+    return body.owner_token as string;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchOwnedObject(objectId: string): Promise<OwnedObjectDetails | null> {
-  const token = ownerTokenFor(objectId);
+  const token = ownerTokenFor(objectId) ?? await regrantOwnerToken(objectId);
   if (!token) return null;
   try {
     const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}`, {
@@ -86,6 +102,7 @@ export async function updateObjectDetailed(objectId: string, patch: { title?: st
   try {
     const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}`, {
       method: "PATCH",
+      keepalive: true,
       headers: { "content-type": "application/json", "x-dime-owner": getClientId(), "x-owner-token": token },
       body: JSON.stringify(patch),
     });

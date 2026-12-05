@@ -19,6 +19,7 @@ import { comparisonObjectIdFromSegment } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
 import { PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
+import { SyncStatus } from "./ds/SyncStatus";
 import { TextField } from "./ds/TextField";
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogClose } from "./ui/dialog";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
@@ -201,7 +202,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   if (!boardId) return <div className="workspace-page">
     <header className="ds-page-header"><div className="min-w-0"><h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Boards</h1><p className="ds-page-description">Warehouse-backed player boards. Every value keeps its source close.</p></div><Button variant="primary" onClick={() => create(boardTemplates[4])}><Plus size={14} />New board</Button></header>
     <section aria-labelledby="board-templates-heading" className="mb-2">
-      <div className="mb-1"><h2 id="board-templates-heading" className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Start with a template</h2></div>
+      <div className="mb-1"><h2 id="board-templates-heading" className="text-meta font-medium text-ink-3">Start with a template</h2></div>
       <div className="mt-3 border-t border-line-soft">{boardTemplates.map(template => <button key={template.id} type="button" onClick={() => create(template)} className="group grid w-full gap-1 border-b border-line-soft px-1 py-2.5 text-left transition-colors duration-150 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4">
         <span className="min-w-0"><span className="block text-[13.5px] font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span><span className="mt-0.5 block max-w-2xl text-[11.5px] leading-5 text-ink-2">{template.summary}</span><span className="mt-0.5 block text-[11.5px] tabular-nums text-ink-3">{template.seed ? `${template.seed.n} players · ${template.columns.length} metrics` : "A blank board"}</span></span>
         <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink md:justify-self-end">Use template<ArrowRight size={13} aria-hidden="true" /></span>
@@ -214,7 +215,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   </div>;
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
   return <div className="workspace-page">
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><p className="text-meta text-ink-3">{boardsArePersistent() ? "Synced" : "Storage unavailable. Session only."}</p></div>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><SyncStatus state={boardsArePersistent() ? "synced" : "session-only"} /></div>
     <header className="ds-page-header max-sm:flex-col max-sm:items-start">
       <div className="min-w-0 flex-1 max-sm:w-full">
         <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="font-head w-full max-w-3xl border-0 bg-transparent p-0 text-[19px] font-semibold tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />

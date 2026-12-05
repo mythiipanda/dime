@@ -213,7 +213,12 @@ test("generative replay is development-only and completes through the real strea
     assert.ok(toolLabels.includes("Inspected warehouse schema"));
     assert.ok(toolLabels.includes("Analyzed results in Python"));
     assert.ok(!toolLabels.includes("Ran a tool"));
-    assert.deepEqual(stream.snapshot().artifacts.map(a => a.kind), ["player_card", "chart", "chart", "chart", "table", "compare", "scatter", "shot_chart", "team_card", "memo", "trade_verdict", "cap_summary", "report_link", "notebook_link"]);
+    assert.deepEqual(stream.snapshot().artifacts.map(a => a.kind), ["player_card", "chart", "chart", "chart", "table", "compare", "scatter", "timeline", "shot_chart", "team_card", "memo", "trade_verdict", "cap_summary", "report_link", "notebook_link"]);
+    const verdict = stream.snapshot().artifacts.find(a => a.kind === "trade_verdict");
+    assert.ok(verdict && verdict.kind === "trade_verdict");
+    assert.equal(verdict.capLines?.apron1, 198000000);
+    assert.equal(verdict.decisiveMargin?.margin, -1400000);
+    assert.equal(verdict.teams[0].hardCapLines?.[0]?.violated, true);
   } finally { Object.assign(process.env, { NODE_ENV: previous }); }
 });
 
@@ -354,9 +359,11 @@ test("trade_verdict resolver accepts evaluator-shaped payloads and rejects malfo
   const valid = {
     kind: "trade_verdict", title: "Washington-for-Poeltl works", legal: true, sourceRef: "trade-src",
     teams: [
-      { team: "DAL", playersOut: ["P.J. Washington"], playersIn: ["Jakob Poeltl"], outgoing: 19813044, incoming: 19500000, payrollBefore: 183593937, allowedIncoming: 28909044, matchRule: "standard TPE matching", tpeCreation: { amount: 313044, condition: "non-simultaneous only" } },
-      { team: "TOR", playersOut: ["Jakob Poeltl"], playersIn: ["P.J. Washington"], outgoing: 19500000, incoming: 19813044, hardCap: "first apron" },
+      { team: "DAL", playersOut: ["P.J. Washington"], playersIn: ["Jakob Poeltl"], playersOutDetail: [{ player: "P.J. Washington", salary: 19813044 }], playersInDetail: [{ player: "Jakob Poeltl", salary: 19500000 }], outgoing: 19813044, incoming: 19500000, payrollBefore: 183593937, payrollAfter: 183280893, allowedIncoming: 28909044, matchingMargin: 9404044, matchRule: "standard TPE matching", tpeCreation: { amount: 313044, condition: "non-simultaneous only" } },
+      { team: "TOR", playersOut: ["Jakob Poeltl"], playersIn: ["P.J. Washington"], playersOutDetail: [{ player: "Jakob Poeltl", salary: 19500000 }], playersInDetail: [{ player: "P.J. Washington", salary: 19813044 }], outgoing: 19500000, incoming: 19813044, payrollBefore: 201188888, payrollAfter: 201501932, allowedIncoming: 28596000, matchingMargin: 8782956, hardCap: "first apron", hardCapLines: [{ apron: "first apron", amount: 209015000, room: 7513068, violated: false, causes: ["expanded salary matching"] }] },
     ],
+    capLines: { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000, source: "silver_cap_history", projected: false, season: "2026-27" },
+    decisiveMargin: { team: "TOR", rule: "first apron hard cap", payrollAfter: 201501932, line: 209015000, margin: 7513068, causes: ["expanded salary matching"] },
     checks: [{ rule: "salary matching", note: "both sides within band" }],
     evaluationTool: "get_trade_check",
   };
@@ -366,6 +373,10 @@ test("trade_verdict resolver accepts evaluator-shaped payloads and rejects malfo
   assert.equal(resolved.legal, true);
   assert.equal(resolved.teams.length, 2);
   assert.equal(resolved.teams[0].tpeCreation?.amount, 313044);
+  assert.equal(resolved.capLines?.apron1, 209015000);
+  assert.equal(resolved.decisiveMargin?.margin, 7513068);
+  assert.equal(resolved.teams[1].hardCapLines?.[0]?.room, 7513068);
+  assert.equal(resolved.teams[0].playersOutDetail?.[0]?.salary, 19813044);
   for (const malformed of [
     { ...valid, legal: "yes" },
     { ...valid, legal: undefined },
@@ -374,6 +385,10 @@ test("trade_verdict resolver accepts evaluator-shaped payloads and rejects malfo
     { ...valid, teams: [{ team: "DAL" }] },
     { ...valid, teams: [{ ...valid.teams[0], outgoing: "big" }, valid.teams[1]] },
     { ...valid, teams: [{ ...valid.teams[0], playersOut: "P.J. Washington" }, valid.teams[1]] },
+    { ...valid, teams: [{ ...valid.teams[0], playersOutDetail: [{ player: "P.J. Washington", salary: "19813044" }] }, valid.teams[1]] },
+    { ...valid, capLines: { ...valid.capLines, apron1: "209015000" } },
+    { ...valid, decisiveMargin: { ...valid.decisiveMargin, margin: "close" } },
+    { ...valid, teams: [valid.teams[0], { ...valid.teams[1], hardCapLines: [{ apron: "first apron", amount: "209015000", room: 7513068, violated: false }] }] },
   ]) assert.deepEqual(asResolvedArtifacts([malformed]), []);
 });
 
@@ -384,8 +399,8 @@ test("trade_verdict markup renders the verdict, salary math, issues and evaluato
   const html = renderToStaticMarkup(<ArtifactTradeVerdict artifact={worstcase} />);
   assert.match(html, /Illegal/);
   assert.match(html, /Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo/);
-  assert.match(html, /\$18\.1M/);
-  assert.match(html, /\$57\.1M/);
+  assert.match(html, /\$18,125,000/);
+  assert.match(html, /\$57,078,728/);
   assert.match(html, /takes back too much/);
   assert.match(html, /trade exception/);
   assert.match(html, /hard-cap/);
@@ -394,16 +409,38 @@ test("trade_verdict markup renders the verdict, salary math, issues and evaluato
   assert.match(legal, /Legal/);
 });
 
+test("trade_verdict markup renders exact kill-shot arithmetic and the hard-cap chain", async () => {
+  const { default: ArtifactTradeVerdict } = await import("./components/dime/ArtifactTradeVerdict");
+  const { tradeVerdictFixture } = await import("./lib/generative-fixture");
+  const html = renderToStaticMarkup(<ArtifactTradeVerdict artifact={tradeVerdictFixture} />);
+  assert.match(html, /DAL is \$1,400,000 over first apron hard cap/);
+  assert.match(html, /Post-trade payroll/);
+  assert.match(html, /\$199,400,000/);
+  assert.match(html, /First apron/);
+  assert.match(html, /\$198,000,000/);
+  assert.match(html, /Luxury tax/);
+  assert.match(html, /\$172,000,000/);
+  assert.match(html, /Hard-cap chain: expanded salary matching → first apron/);
+  assert.match(html, /Alex Example \(\$24,600,000\)/);
+  assert.match(html, /Blake Example \(\$31,200,000\)/);
+  assert.match(html, /\$2,496,000 room/);
+});
+
 test("trade_verdict copy text carries the verdict and per-team salary rows", () => {
   const artifact = {
     kind: "trade_verdict" as const, title: "t", legal: false, sourceRef: "s",
     issues: ["takes back too much"],
-    teams: [{ team: "CHA", playersOut: ["Grayson Allen"], playersIn: ["Devin Booker"], outgoing: 18125000, incoming: 57078728, matchRule: "outgoing plus $9.096M" }],
+    capLines: { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000, season: "2026-27", source: "silver_cap_history" },
+    decisiveMargin: { team: "CHA", rule: "salary matching", incoming: 57078728, allowedIncoming: 27128000, margin: -29950728 },
+    teams: [{ team: "CHA", playersOut: ["Grayson Allen"], playersIn: ["Devin Booker"], playersOutDetail: [{ player: "Grayson Allen", salary: 18125000 }], playersInDetail: [{ player: "Devin Booker", salary: 57078728 }], outgoing: 18125000, outgoingMatching: 18125000, incoming: 57078728, matchingMargin: -29950728, matchRule: "outgoing plus $9.096M", hardCapLines: [{ apron: "first apron", amount: 209015000, room: -1400000, violated: true, causes: ["expanded salary matching"] }] }],
     checks: [{ rule: "salary matching", note: "exceeds band" }],
   };
   const csv = artifactToCopyText(artifact);
   assert.match(csv, /Verdict,Illegal/);
-  assert.match(csv, /CHA,Grayson Allen,18125000,Devin Booker,57078728/);
+  assert.match(csv, /Cap Lines,164961000,200428000,209015000,221686000,2026-27,silver_cap_history/);
+  assert.match(csv, /Decisive Margin,CHA,salary matching,57078728,27128000,-29950728/);
+  assert.match(csv, /CHA,Grayson Allen \(18125000\),18125000,18125000,Devin Booker \(57078728\),57078728/);
+  assert.match(csv, /Hard Cap,CHA,first apron,209015000,-1400000,violated,expanded salary matching/);
   assert.match(csv, /Issue,takes back too much/);
   assert.match(csv, /Check,salary matching,exceeds band/);
 });

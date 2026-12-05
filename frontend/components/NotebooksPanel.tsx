@@ -10,6 +10,7 @@ import ArtifactTable from "./dime/ArtifactTable";
 import ArtifactChart from "./dime/ArtifactChart";
 import { AnswerMarkdown } from "./ds/AnswerMarkdown";
 import { Button } from "./ds/Button";
+import { SyncStatus } from "./ds/SyncStatus";
 
 const PAGE_SIZE = 25;
 const ACTIVE_KEY = "dime_active_notebook";
@@ -112,7 +113,7 @@ function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
         }}
         className="min-h-28 w-full resize-y rounded-[var(--radius-control)] border border-line bg-transparent px-3 py-2 text-ui leading-6 text-ink outline-none transition-colors duration-150 focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait disabled:opacity-70"
       />
-      <p id="sql-editor-help" className="mt-1 text-meta text-ink-3">Ctrl+Enter runs the cell. Completion uses available warehouse tables and columns.</p>
+      <p id="sql-editor-help" className="mt-1 text-meta text-ink-3"><span className="hidden [@media(pointer:fine)]:inline">Ctrl+Enter runs the cell. </span>Completion uses available warehouse tables and columns.</p>
       {suggestions.length > 0 && (
         <div role="listbox" aria-label="SQL completions" className="z-20 mt-1 max-h-56 w-full overflow-auto rounded-[var(--radius-control)] border border-line-strong bg-surface p-1 shadow-[var(--shadow-overlay)]">
           {suggestions.map((completion, index) => (
@@ -149,6 +150,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   const [loadingNotebook, setLoadingNotebook] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingSave, setPendingSave] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [panelError, setPanelError] = useState("");
   const [schema, setSchema] = useState<WarehouseCatalogTable[]>([]);
   const [schemaError, setSchemaError] = useState("");
@@ -179,6 +182,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   useEffect(() => {
     if (!notebookId) {
       setNotebook(null);
+      setPendingSave(false);
+      setSaveFailed(false);
       return;
     }
     let cancelled = false;
@@ -187,6 +192,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       .then(loaded => {
         if (cancelled) return;
         setNotebook(loaded);
+        setPendingSave(false);
+        setSaveFailed(false);
         setPanelError("");
         window.localStorage.setItem(ACTIVE_KEY, notebookId);
       })
@@ -201,18 +208,27 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
   const persist = useCallback((next: Notebook, immediate = false) => {
     pendingNotebook.current = next;
+    setPendingSave(true);
+    setSaveFailed(false);
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     const schedule = () => {
       saveQueue.current = saveQueue.current.then(async () => {
         const target = pendingNotebook.current;
-        if (!target?.id) return;
+        if (!target?.id) {
+          setPendingSave(false);
+          return;
+        }
         setSaving(true);
         try {
           const saved = await saveStoredNotebook(target);
-          if (pendingNotebook.current === target) setNotebook(saved);
+          if (pendingNotebook.current === target) {
+            setNotebook(saved);
+            setPendingSave(false);
+          }
           setPanelError("");
           void refreshList();
         } catch (error) {
+          setSaveFailed(true);
           setPanelError(error instanceof Error ? error.message : "The notebook could not be saved.");
         } finally {
           setSaving(false);
@@ -224,7 +240,13 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   }, [refreshList]);
 
   useEffect(() => () => {
-    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    if (saveTimer.current) {
+      window.clearTimeout(saveTimer.current);
+      const target = pendingNotebook.current;
+      if (target?.id) {
+        saveQueue.current = saveQueue.current.then(() => saveStoredNotebook(target).then(() => undefined).catch(() => undefined));
+      }
+    }
     for (const controller of abortControllers.current.values()) controller.abort();
   }, []);
 
@@ -340,6 +362,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     URL.revokeObjectURL(url);
   }, [notebook]);
 
+  const notebookSyncState = saveFailed ? "save-failed" : saving ? "syncing" : pendingSave ? "session-only" : "synced";
+
   if (!notebookId) {
     return (
       <div className="workspace-page mx-auto px-6 py-8 max-md:px-4">
@@ -352,7 +376,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
         </header>
         {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
         <section aria-labelledby="saved-notebooks-heading">
-          <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Saved notebooks</h2><span className="text-meta tabular-nums text-ink-3">{list.length}</span></div>
+          <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-meta font-medium text-ink-3">Saved notebooks</h2><span className="text-meta tabular-nums text-ink-3">{list.length}</span></div>
           {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : list.length === 0 ? (
             <div className="mt-4 border-y border-line px-2 py-12 text-center">
               <p className="text-ui font-bold text-ink">No notebooks yet</p>
@@ -364,8 +388,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
               {list.map(item => (
                 <li key={item.object_id} className="grid gap-3 border-b border-line-soft px-1 py-2.5 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                   <button type="button" className="min-w-0 text-left" onClick={() => onOpen(item.object_id)}>
-                    <span className="block truncate text-[13.5px] font-medium text-ink">{item.title}</span>
-                    <span className="mt-0.5 block text-[11.5px] text-ink-3">Updated {new Date(item.updated_at).toLocaleString()}</span>
+                    <span className="block truncate text-ui font-medium text-ink">{item.title}</span>
+                    <span className="mt-0.5 block text-meta text-ink-3">Updated {new Date(item.updated_at).toLocaleString()}</span>
                   </button>
                   <Button variant="quiet" size="sm" onClick={() => onOpen(item.object_id)}>Open</Button>
                 </li>
@@ -388,20 +412,33 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   return (
     <div className="workspace-page mx-auto px-6 py-8 max-md:px-4">
       <header className="ds-page-header">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[26rem]">
           <button type="button" className="mb-3 text-meta font-normal text-ink-2 underline underline-offset-4 hover:text-ink" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}>Back to notebooks</button>
-          <input
+          <textarea
             aria-label="Notebook title"
             value={notebook.title}
-            onChange={event => mutate(current => ({ ...current, title: event.target.value.slice(0, 160) }))}
-            className="w-full max-w-xl border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
+            rows={1}
+            ref={el => {
+              if (!el) return;
+              el.style.height = "0px";
+              el.style.height = `${el.scrollHeight}px`;
+            }}
+            onChange={event => {
+              mutate(current => ({ ...current, title: event.target.value.replace(/\n+/g, " ").slice(0, 160) }));
+              const el = event.target;
+              requestAnimationFrame(() => {
+                el.style.height = "0px";
+                el.style.height = `${el.scrollHeight}px`;
+              });
+            }}
+            className="w-full max-w-xl resize-none overflow-hidden border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
           />
-          <p className="mt-2 text-meta text-ink-3">{saving ? "Saving…" : `Saved ${new Date(notebook.updated_at).toLocaleString()}`} · {schema.length ? `${schema.length} warehouse tables available for completion` : schemaError ? "Completion unavailable" : "Loading schema"}</p>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-3"><SyncStatus state={notebookSyncState} /><span aria-hidden="true">·</span><span>{schema.length ? `${schema.length} warehouse tables available for completion` : schemaError ? "Completion unavailable" : "Loading schema"}</span></p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="quiet" size="sm" onClick={exportMarkdown}><Download size={14} aria-hidden="true" />Export Markdown</Button>
           <Button variant="quiet" size="sm" disabled={shareBusy} onClick={() => { if (shareBusy) return; setShareBusy(true); void flushPendingSave().then(() => shareStoredNotebook(notebook)).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><Share2 size={14} aria-hidden="true" />Share</Button>
-          <Button variant="quiet" size="sm" title="Retire the current share link and copy a new one" disabled={shareBusy} onClick={() => { if (shareBusy) return; setShareBusy(true); void flushPendingSave().then(() => rotateStoredNotebookShare(notebook)).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><RefreshCw size={14} aria-hidden="true" />{shareBusy ? "Working…" : "Rotate link"}</Button>
+          <Button variant="quiet" size="sm" title="Retire the current share link and copy a new one" disabled={shareBusy} onClick={() => { if (shareBusy) return; if (!window.confirm("Rotate the share link? The current link stops working for anyone who has it.")) return; setShareBusy(true); void flushPendingSave().then(() => rotateStoredNotebookShare(notebook)).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><RefreshCw size={14} aria-hidden="true" />{shareBusy ? "Working…" : "Rotate link"}</Button>
           <Button variant="quiet" size="sm" onClick={() => { void flushPendingSave().then(() => forkStoredNotebook(notebook.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyPlus size={14} aria-hidden="true" />Duplicate</Button>
           <Button variant="quiet" size="sm" onClick={() => { if (window.confirm("Delete this notebook? This cannot be undone.")) void deleteStoredNotebook(notebook.id).then(() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); void refreshList(); }).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be deleted.")); }}><Trash2 size={14} aria-hidden="true" />Delete</Button>
         </div>
@@ -428,14 +465,14 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           return (
             <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-4 border-t border-line py-5 first:border-t-0 first:pt-0 md:grid-cols-[4.5rem_minmax(0,1fr)]">
               <div className="flex items-start justify-between gap-2 md:flex-col md:justify-start">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{cellLabel(index, cell.kind)}</span>
+                <span className="text-meta font-medium text-ink-3">{cellLabel(index, cell.kind)}</span>
                 <div className="flex gap-1 opacity-100 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0 md:flex-col md:items-start">
                 <Button variant="quiet" size="icon" aria-label="Move cell up" disabled={index === 0} onClick={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" /></Button>
                 <Button variant="quiet" size="icon" aria-label="Move cell down" disabled={index === notebook.cells.length - 1} onClick={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" /></Button>
-                <Button variant="quiet" size="icon" aria-label="Delete cell" onClick={() => mutate(current => removeCell(current, cell.id))}><Trash2 size={14} aria-hidden="true" /></Button>
+                <Button variant="quiet" size="icon" aria-label="Delete cell" onClick={() => { if (window.confirm("Delete this cell? This cannot be undone.")) mutate(current => removeCell(current, cell.id)); }}><Trash2 size={14} aria-hidden="true" /></Button>
                 </div>
               </div>
-              <div className="grid min-w-0 gap-4">
+              <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
                 {(() => {
                   const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
                   const editorBlock = cell.kind === "sql" ? (

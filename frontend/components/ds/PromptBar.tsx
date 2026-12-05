@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, Check, ChevronsUpDown, Square } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowUp, Check, ChevronDown, ChevronsUpDown, FileText, Paperclip, Plus, Square, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { isTextLikeFile, looksTabular, makeAttachment, MAX_ATTACHMENTS, PASTE_AS_ATTACHMENT_CHARS, type ComposerAttachment } from "@/lib/attachments";
 
 const providerKeys: Record<string, string> = { gemini: "GEMINI_API_KEY (or GOOGLE_API_KEY)", nvidia: "NVIDIA_NIM_API_KEY", openrouter: "OPENROUTER_API_KEY", mistral: "MISTRAL_API_KEY", cerebras: "CEREBRAS_API_KEY", groq: "GROQ_API_KEY", agnes: "AGNES_API_KEY", reflection: "REFLECTION_API_KEY", inception: "INCEPTION_API_KEY" };
 
@@ -30,9 +31,13 @@ export type PromptBarProps = {
   modelError?: boolean;
   providers?: string[];
   modelsLoading?: boolean;
+  starters?: { text: string; detail?: string }[];
+  attachments?: ComposerAttachment[];
+  onAttachmentsChange?: (attachments: ComposerAttachment[]) => void;
+  inputRef?: { current: HTMLTextAreaElement | null };
 };
 
-export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false }: PromptBarProps) {
+export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
   const selected = models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
   const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
@@ -42,11 +47,68 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
   const unavailableModels = models.filter(item => item.available === false);
   const ordered = [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id));
   const [open, setOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
   const [showUnavailable, setShowUnavailable] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const attachmentSeq = useRef(0);
+  const [dropActive, setDropActive] = useState(false);
+  const bindInputRef = useCallback((node: HTMLTextAreaElement | null) => {
+    inputRef.current = node;
+    if (externalInputRef) externalInputRef.current = node;
+  }, [externalInputRef]);
+
+  const addAttachments = useCallback((incoming: { name: string; content: string }[]) => {
+    if (!onAttachmentsChange) return;
+    const room = Math.max(0, MAX_ATTACHMENTS - attachments.length);
+    if (!room) return;
+    const additions = incoming.filter(item => item.content.trim().length > 0).slice(0, room).map(item => {
+      attachmentSeq.current += 1;
+      return makeAttachment(`att${Date.now()}-${attachmentSeq.current}`, item.name, item.content);
+    });
+    if (additions.length) onAttachmentsChange([...attachments, ...additions]);
+  }, [attachments, onAttachmentsChange]);
+
+  const addFiles = useCallback((files: { name: string; type: string; text: () => Promise<string> }[]) => {
+    const textFiles = files.filter(isTextLikeFile);
+    if (!textFiles.length) return;
+    void Promise.all(textFiles.map(async file => ({ name: file.name, content: await file.text() }))).then(addAttachments);
+  }, [addAttachments]);
+
+  const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!onAttachmentsChange) return;
+    const files = Array.from(event.clipboardData?.files ?? []).filter(isTextLikeFile);
+    if (files.length) {
+      event.preventDefault();
+      addFiles(files);
+      return;
+    }
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    if (!text) return;
+    if (looksTabular(text) || text.length > PASTE_AS_ATTACHMENT_CHARS) {
+      event.preventDefault();
+      addAttachments([{ name: looksTabular(text) ? "Pasted data" : "Pasted text", content: text }]);
+    }
+  };
+
+  const dragOver = (event: DragEvent) => {
+    if (!onAttachmentsChange || !Array.from(event.dataTransfer?.types ?? []).includes("Files")) return;
+    event.preventDefault();
+    setDropActive(true);
+  };
+
+  const drop = (event: DragEvent) => {
+    if (!onAttachmentsChange) return;
+    const files = Array.from(event.dataTransfer?.files ?? []).filter(isTextLikeFile);
+    setDropActive(false);
+    if (!files.length) return;
+    event.preventDefault();
+    addFiles(files);
+  };
 
   const autosize = useCallback(() => {
     const el = inputRef.current;
@@ -137,27 +199,104 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
           <a href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer" className="prompt-setup-action">Setup instructions</a>
         </div>
       ) : null}
-      <form className="composer-shell" onSubmit={submit} aria-label="Ask Dime">
+      <p className="composer-disclaimer">Dime can make mistakes. Check important info.</p>
+      <form className={cn("composer-shell", dropActive && "composer-shell-drop")} onSubmit={submit} aria-label="Ask Dime" onDragOver={dragOver} onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropActive(false); }} onDrop={drop}>
+        {dropActive ? <div className="composer-drop-hint" aria-hidden="true">Drop CSV or text to attach as context</div> : null}
+        {attachments.length > 0 ? (
+          <div className="composer-chips" aria-label="Attached context">
+            {attachments.map(file => (
+              <span key={file.id} className="composer-chip" title={`${file.name} — pasted as context, not warehouse evidence${file.truncated ? " (truncated)" : ""}`}>
+                <FileText aria-hidden="true" className="size-3 shrink-0" />
+                <span className="composer-chip-name">{file.name}</span>
+                {file.truncated ? <span className="composer-chip-flag">truncated</span> : null}
+                <button type="button" className="composer-chip-remove" aria-label={`Remove ${file.name}`} onClick={() => onAttachmentsChange?.(attachments.filter(item => item.id !== file.id))}>
+                  <X aria-hidden="true" className="size-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
         <textarea
-          ref={inputRef}
+          ref={bindInputRef}
           value={value}
           onChange={event => onChange(event.target.value)}
           onKeyDown={keyDown}
+          onPaste={paste}
           rows={1}
           enterKeyHint="send"
           className="composer-input"
-          placeholder="Compare Celtics five-man lineups with Porziņģis on and off the floor"
+          placeholder="Ask Dime"
           aria-label="Message Dime"
         />
+        {onAttachmentsChange ? (
+          <input
+            ref={fileInputRef}
+            type="file"
+            hidden
+            multiple
+            accept=".csv,.tsv,.txt,.md,text/csv,text/plain"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={event => {
+              addFiles(Array.from(event.target.files ?? []));
+              event.target.value = "";
+            }}
+          />
+        ) : null}
         <div className="composer-actions">
-          <Popover open={open} onOpenChange={setOpen}>
+          <div className="composer-left-actions">
+            <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
+              <PopoverTrigger asChild>
+                <button type="button" className="composer-icon" aria-label="Composer actions" title="Composer actions">
+                  <Plus aria-hidden="true" className="size-4" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-72 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
+                <div className="grid gap-0.5" role="group" aria-label="Composer actions">
+                  {onAttachmentsChange ? (
+                    <button type="button" className="composer-menu-row" disabled={attachments.length >= MAX_ATTACHMENTS} onClick={() => {
+                      setActionsOpen(false);
+                      fileInputRef.current?.click();
+                    }}>
+                      <Paperclip aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
+                      <span className="min-w-0 flex-1 text-left">
+                        <span className="block font-medium text-ink">Attach CSV or text</span>
+                        {attachments.length >= MAX_ATTACHMENTS ? <span className="mt-0.5 block text-meta text-ink-2">Attachment limit reached</span> : null}
+                      </span>
+                    </button>
+                  ) : null}
+                  {starters.slice(0, 3).map(starter => (
+                    <button key={starter.text} type="button" className="composer-menu-row" onClick={() => {
+                      onChange(starter.text);
+                      setActionsOpen(false);
+                      inputRef.current?.focus();
+                    }}>
+                      <span className="min-w-0 flex-1 text-left">
+                        <span className="block truncate font-medium text-ink">{starter.text}</span>
+                        {starter.detail ? <span className="mt-0.5 block text-meta text-ink-2">{starter.detail}</span> : null}
+                      </span>
+                    </button>
+                  ))}
+                  <button type="button" className="composer-menu-row" disabled={!value} onClick={() => {
+                    onChange("");
+                    setActionsOpen(false);
+                    inputRef.current?.focus();
+                  }}>
+                    <span className="min-w-0 flex-1 text-left font-medium text-ink">Clear draft</span>
+                  </button>
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+          <div className="composer-right-actions">
+            <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
               <button type="button" className="composer-model" aria-label={`${selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")} — choose model`} disabled={models.length === 0} title={selected?.label ?? "Choose model"}>
                 <span className="composer-model-label">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")}</span>
                 <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
               </button>
             </PopoverTrigger>
-            <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-80 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
+            <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-80 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
               <div role="listbox" aria-label="Available models" className="grid max-h-[min(60dvh,22rem)] gap-0.5 overflow-y-auto overscroll-contain">
                 {ordered.map((item, index) => {
                   const provider = item.engine ?? item.id.split(":")[0] ?? "model";
@@ -213,18 +352,53 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                 </div>
               ) : null}
             </PopoverContent>
-          </Popover>
-          <button
-            type={busy ? "button" : "submit"}
-            className="composer-send"
-            disabled={!busy && !canSend}
-            aria-label={busy ? "Stop response" : "Send message"}
-            title={busy ? "Stop response" : disabledReason}
-            aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined}
-            onClick={busy ? onStop : undefined}
-          >
-            {busy ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
-          </button>
+            </Popover>
+          <div className="composer-send-cluster">
+            <button
+              type={busy ? "button" : "submit"}
+              className="composer-send"
+              disabled={!busy && !canSend}
+              aria-label={busy ? "Stop response" : "Send message"}
+              title={busy ? "Stop response" : disabledReason}
+              aria-describedby={!busy && !selected && !modelsLoading && !modelError ? "provider-setup" : undefined}
+              onClick={busy ? onStop : undefined}
+            >
+              {busy ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
+            </button>
+            <Popover open={sendOpen} onOpenChange={setSendOpen}>
+              <PopoverTrigger asChild>
+                <button type="button" className="composer-send-menu" aria-label="Send options" title="Send options">
+                  <ChevronDown aria-hidden="true" className="size-4" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-64 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
+                <div className="grid gap-0.5" role="group" aria-label="Send options">
+                  <button type="button" className="composer-menu-row" disabled={!value.trim() || (!busy && !canSend)} onClick={() => {
+                    setSendOpen(false);
+                    submit();
+                  }}>
+                    <span className="min-w-0 flex-1 text-left">
+                      <span className="block font-medium text-ink">{busy ? "Queue follow-up" : "Send message"}</span>
+                      <span className="mt-0.5 block text-meta text-ink-2">Enter</span>
+                    </span>
+                  </button>
+                  <div className="composer-menu-hint">
+                    <span className="block font-medium text-ink">New line</span>
+                    <span className="mt-0.5 block text-meta text-ink-2">Shift + Enter</span>
+                  </div>
+                  {busy ? (
+                    <button type="button" className="composer-menu-row" onClick={() => {
+                      setSendOpen(false);
+                      onStop();
+                    }}>
+                      <span className="min-w-0 flex-1 text-left font-medium text-ink">Stop response</span>
+                    </button>
+                  ) : null}
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+          </div>
         </div>
       </form>
     </div>

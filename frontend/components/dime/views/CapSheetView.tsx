@@ -14,6 +14,7 @@ import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
+import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 import { listBoards, pinArtifact, saveBoard } from "@/lib/boards";
 import { consumeCapHandoff } from "@/lib/cap-handoff";
 import {
@@ -297,7 +298,7 @@ function PayrollMathPopover({
         side="top"
         align="end"
         aria-label={`Payroll components for ${season}`}
-        className="w-80 bg-surface text-ink"
+        className="scrollcue w-80 bg-surface text-ink"
       >
         <PopoverTitle>
           {team} payroll · {season}
@@ -478,6 +479,8 @@ export default function CapSheetView({
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const [evaluating, setEvaluating] = useState(false);
   const [saveState, setSaveState] = useState<string | null>(null);
+  const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
+  const syncSeq = useRef(0);
   const [share, setShare] = useState<
     | { phase: "idle" }
     | { phase: "minting" }
@@ -587,13 +590,17 @@ export default function CapSheetView({
   useEffect(() => {
     if (!settledDrafts.current.has(draftKey)) return;
     const currentSeason = scenarioSeason ?? DEFAULT_SCENARIO_SEASON;
+    setDraftSyncState("session-only");
     const timer = setTimeout(() => {
+      const seq = ++syncSeq.current;
+      setDraftSyncState("syncing");
       void syncCapDraft(
         team,
         currentSeason,
         moves,
         pruneGroups(moves, groups),
       ).then((ok) => {
+        if (syncSeq.current === seq) setDraftSyncState(ok ? "synced" : "save-failed");
         if (
           ok &&
           moves.length === 0 &&
@@ -1260,11 +1267,14 @@ export default function CapSheetView({
             <section className="border-t border-line pt-5 first:border-t-0 first:pt-0">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
-                {moves.length > 0 && (
-                  <span className="text-meta tabular-nums text-ink-3">
-                    {moves.length} move{moves.length === 1 ? "" : "s"}
-                  </span>
-                )}
+                <span className="flex items-center gap-3">
+                  {(moves.length > 0 || draftSyncState !== "synced") && <SyncStatus state={draftSyncState} />}
+                  {moves.length > 0 && (
+                    <span className="text-meta tabular-nums text-ink-3">
+                      {moves.length} move{moves.length === 1 ? "" : "s"}
+                    </span>
+                  )}
+                </span>
               </div>
               {moves.length > 0 && (
                 <p className="mt-1 text-meta text-ink-2">
