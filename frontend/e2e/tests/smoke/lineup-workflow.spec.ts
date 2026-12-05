@@ -4,7 +4,7 @@ test("lineup audit workflow builds a provider-free request draft", async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
   await page.goto("/?tab=workflows");
-  await expect(page.getByRole("heading", { name: "Guided analysis for roster decisions." })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Opponent scouting report/ })).toBeVisible();
   await page.getByRole("button", { name: /Lineup audit/ }).click();
   await expect(page.getByRole("heading", { name: "Lineup audit" })).toBeVisible();
   await page.getByLabel(/^Team/).selectOption("LAL");
