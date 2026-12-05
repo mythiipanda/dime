@@ -112,7 +112,7 @@ function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
         }}
         className="min-h-28 w-full resize-y rounded-[var(--radius-control)] border border-line bg-transparent px-3 py-2 text-ui leading-6 text-ink outline-none transition-colors duration-150 focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait disabled:opacity-70"
       />
-      <p id="sql-editor-help" className="mt-1 text-meta text-ink-3">Ctrl+Enter runs the cell. Completion uses available warehouse tables and columns.</p>
+      <p id="sql-editor-help" className="mt-1 text-meta text-ink-3"><span className="hidden [@media(pointer:fine)]:inline">Ctrl+Enter runs the cell. </span>Completion uses available warehouse tables and columns.</p>
       {suggestions.length > 0 && (
         <div role="listbox" aria-label="SQL completions" className="z-20 mt-1 max-h-56 w-full overflow-auto rounded-[var(--radius-control)] border border-line-strong bg-surface p-1 shadow-[var(--shadow-overlay)]">
           {suggestions.map((completion, index) => (
