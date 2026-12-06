@@ -278,7 +278,7 @@ export default function WarehouseView() {
           const active = table.name === selected;
           return <li key={table.name}>
             <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`relative flex min-h-14 w-full touch-manipulation flex-col justify-center border-t border-line px-3 py-2.5 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
-              {listMaxRows > 0 && table.row_count > 0 ? <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/10" style={{ width: `${Math.max(2, (table.row_count / listMaxRows) * 100)}%` }} /> : null}
+              {listMaxRows > 0 && table.row_count > 0 ? <span aria-hidden="true" className="absolute bottom-0 right-0 h-[2px] bg-accent/60" style={{ width: `${Math.max(2, (table.row_count / listMaxRows) * 100)}%` }} /> : null}
               <span className="relative flex min-w-0 items-baseline justify-between gap-3"><span className="min-w-0 break-all font-mono text-ui font-bold leading-snug text-ink" title={table.name}>{table.name}</span><span className="shrink-0 text-meta tabular-nums text-ink-2">{fmtRows(table.row_count)}</span></span>
               <span className="relative mt-0.5 truncate text-meta text-ink-2">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span>
             </button>
