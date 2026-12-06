@@ -371,10 +371,8 @@ def check_shot_geometry_invariants(con) -> list[str]:
     return problems
 
 
-def check_shot_combine_contract_invariants(con) -> list[str]:
+def check_hist_shot_contract_invariants(con, present) -> list[str]:
     problems: list[str] = []
-    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-
     if "silver_hist_shots" in present:
         cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_shots"').fetchall()}
         if "team_id" in cols:
@@ -432,7 +430,11 @@ def check_shot_combine_contract_invariants(con) -> list[str]:
                     f" (game_id, period, clock, person_id, description) exceeds"
                     f" legacy ceiling {SHOTS_DUPE_LEGACY_CEILING} —"
                     f" double-seeded play-by-play events")
+    return problems
 
+
+def check_combine_contract_invariants(con, present) -> list[str]:
+    problems: list[str] = []
     if "silver_combine" in present:
         cols = {r[0] for r in con.execute('DESCRIBE "silver_combine"').fetchall()}
         pairs = sorted({c[:-len("_MADE")] for c in cols if c.endswith("_MADE")
@@ -469,7 +471,11 @@ def check_shot_combine_contract_invariants(con) -> list[str]:
                 problems.append(
                     f"silver_combine: every shooting-drill percentage column"
                     f" entirely NULL — derived percentages never seeded")
+    return problems
 
+
+def check_hist_draft_contract_invariants(con, present) -> list[str]:
+    problems: list[str] = []
     if "silver_hist_draft" in present:
         cols = {r[0] for r in con.execute('DESCRIBE "silver_hist_draft"').fetchall()}
         if "ROUND_NUMBER" in cols:
@@ -509,7 +515,11 @@ def check_shot_combine_contract_invariants(con) -> list[str]:
                 problems.append(
                     f"silver_hist_draft: TEAM_ID values outside the 30"
                     f" franchise ids: {bad[:6]}")
+    return problems
 
+
+def check_contracts_contract_invariants(con, present) -> list[str]:
+    problems: list[str] = []
     if "silver_contracts" in present:
         cols = {r[0] for r in con.execute('DESCRIBE "silver_contracts"').fetchall()}
         if {"PLAYER_NAME", "TEAM", "SEASON_YEAR", "SALARY"} <= cols:
@@ -526,7 +536,11 @@ def check_shot_combine_contract_invariants(con) -> list[str]:
                     f"silver_contracts: {n} exact-duplicate rows on"
                     f" (PLAYER_NAME, TEAM, SEASON_YEAR, SALARY,"
                     f" CONTRACT_SOURCE) — double-seeded contract rows")
+    return problems
 
+
+def check_transactions_contract_invariants(con, present) -> list[str]:
+    problems: list[str] = []
     if "silver_transactions" in present:
         cols = {r[0] for r in con.execute('DESCRIBE "silver_transactions"').fetchall()}
         if "team" in cols:
@@ -538,4 +552,15 @@ def check_shot_combine_contract_invariants(con) -> list[str]:
                 problems.append(
                     f"silver_transactions: team values outside the canonical"
                     f" 30-team tricodes: {bad[:6]}")
+    return problems
+
+
+def check_shot_combine_contract_invariants(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    problems.extend(check_hist_shot_contract_invariants(con, present))
+    problems.extend(check_combine_contract_invariants(con, present))
+    problems.extend(check_hist_draft_contract_invariants(con, present))
+    problems.extend(check_contracts_contract_invariants(con, present))
+    problems.extend(check_transactions_contract_invariants(con, present))
     return problems
