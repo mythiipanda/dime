@@ -73,6 +73,15 @@ function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { c
   </div>;
 }
 
+function PayrollRow({ name, amount, max, fill, note }: { name: string; amount: number | null; max: number; fill: string; note?: string }) {
+  const width = amount != null && max > 0 ? Math.max(2, Math.min(100, (amount / max) * 100)) : 0;
+  return <div className="flex items-center gap-3 border-b border-line-soft py-[7px] last:border-b-0">
+    <span className="min-w-0 flex-1 truncate text-meta font-semibold text-ink">{name}{note ? <span className="ml-1.5 rounded-[var(--radius-chip)] border border-line-soft px-1 py-px text-[10px] font-bold uppercase tracking-wide text-ink-3">{note}</span> : null}</span>
+    <span aria-hidden="true" className="relative hidden h-[6px] w-36 shrink-0 bg-inset sm:block"><span className="absolute inset-y-0 right-0" style={{ width: `${width}%`, backgroundColor: fill }} /></span>
+    <span className="w-16 shrink-0 text-right text-meta font-semibold tabular-nums text-ink-2">{amount != null ? formatMoney(amount) : "–"}</span>
+  </div>;
+}
+
 function PlayerChip({ name, id, onRemove }: { name: string; id?: number; onRemove: () => void }) {
   const headshot = id != null ? playerHeadshotUrl(id) : null;
   return <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-0.5 pl-1 pr-2 text-meta text-ink">
@@ -293,6 +302,11 @@ export default function ScenarioSimulatorView() {
   const baseTax = basePayroll != null ? thresholdWords(basePayroll, baseLines?.tax) : null;
   const baseApron = basePayroll != null ? thresholdWords(basePayroll, baseLines?.apron1) : null;
   const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
+  const rosterPlayers = baseline && Array.isArray(baseline.players) ? baseline.players.filter(entry => entry && Number.isFinite(entry.salary)).slice().sort((a, b) => b.salary - a.salary) : [];
+  const rosterMax = rosterPlayers.length ? rosterPlayers[0].salary : 0;
+  const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
+  const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
+  const payrollFill = teamColor(team) ?? "var(--accent)";
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
     <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Pinning…" : "Share"}</Button></div>} />
     {loadError && <p role="alert" className="mb-3 rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
@@ -351,7 +365,16 @@ export default function ScenarioSimulatorView() {
         {simulationState === "loading" && <p role="status" className="rounded-[8px] bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
-        {!moves.length && <Panel title="Cap position after each move"><div className="rounded-[10px] bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot code={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className={`tabular-nums ${baseTax.over ? "text-red" : ""}`}>{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-red" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel>}
+        {!moves.length && <>
+          <Panel title="Baseline cap position"><div className="rounded-[10px] bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot code={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className={`tabular-nums ${baseTax.over ? "text-red" : ""}`}>{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-red" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel>
+          {rosterPlayers.length ? <Panel title="Committed salaries">
+            <div>{rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} fill={payrollFill} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}</div>
+          </Panel> : null}
+          {capHolds.length || deadMoneyPlayers.length ? <Panel title="Holds and dead money">
+            {capHolds.length ? <div><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Cap holds</p>{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} fill={payrollFill} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</div> : null}
+            {deadMoneyPlayers.length ? <div className={capHolds.length ? "mt-3" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Dead money</p>{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} fill={payrollFill} />)}</div> : null}
+          </Panel> : null}
+        </>}
         {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
         {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
