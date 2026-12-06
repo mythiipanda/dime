@@ -93,7 +93,7 @@ test("notebooks create, edit, run SQL, page results and persist through object s
   const editor = mounted.host.querySelector("textarea[aria-label='SQL cell source']");
   assert.ok(editor);
   await type(editor, "select player, pts from gold_player_game order by pts desc");
-  await click(buttonByLabel(mounted.host, "Run cell (Ctrl+Enter)"), 180);
+  await click(buttonByLabel(mounted.host, "Run SQL cell"), 180);
   assert.match(mounted.host.textContent ?? "", /Showing rows 1 to 25 of 30/);
   assert.match(mounted.host.textContent ?? "", /Player 0/);
   assert.ok(requests.some(request => request.path === "/api/sql/rerun" && request.body.offset === 0 && request.body.limit === 25));
@@ -112,11 +112,11 @@ test("SQL errors are typed and read-only mutations stay visible", async () => {
   const editor = mounted.host.querySelector("textarea[aria-label='SQL cell source']");
   assert.ok(editor);
   await type(editor, "DELETE FROM gold_player_game");
-  await click(buttonByLabel(mounted.host, "Run cell (Ctrl+Enter)"), 180);
+  await click(buttonByLabel(mounted.host, "Run SQL cell"), 180);
   assert.match(mounted.host.textContent ?? "", /Only read-only SQL can run/);
   assert.match(mounted.host.textContent ?? "", /write operations are not allowed/);
   await type(editor, "select FAIL");
-  await click(buttonByLabel(mounted.host, "Run cell (Ctrl+Enter)"), 180);
+  await click(buttonByLabel(mounted.host, "Run SQL cell"), 180);
   assert.match(mounted.host.textContent ?? "", /Line 1, column 7/);
   await mounted.cleanup();
 });
@@ -152,7 +152,7 @@ test("running SQL cells expose cancel and dim the editor shell", async () => {
   const editor = mounted.host.querySelector("textarea[aria-label='SQL cell source']");
   assert.ok(editor);
   await type(editor, "select player from gold_player_game SLOW");
-  await click(buttonByLabel(mounted.host, "Run cell (Ctrl+Enter)"), 20);
+  await click(buttonByLabel(mounted.host, "Run SQL cell"), 20);
   assert.ok(buttonByLabel(mounted.host, "Cancel query"));
   assert.equal((editor as HTMLTextAreaElement).disabled, true);
   assert.match(mounted.host.querySelector(".nb-sql-shell")?.className ?? "", /opacity-70/);

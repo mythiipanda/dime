@@ -161,16 +161,8 @@ function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
     setOpen(false);
   };
   return (
-    <div className={`nb-sql-shell relative ${running ? "opacity-70" : ""}`}>
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <span className="text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">SQL</span>
-        <div className="flex items-center gap-2">
-          <span id={helpId} className="hidden text-meta tabular-nums text-ink-3 [@media(pointer:fine)]:inline">Ctrl+Enter</span>
-          <Button variant="quiet" size="icon" aria-label={running ? "Cancel query" : "Run cell (Ctrl+Enter)"} onClick={running ? onCancel : onRun}>
-            {running ? <Square size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
-          </Button>
-        </div>
-      </div>
+    <div className={`nb-sql-shell relative rounded-[var(--radius-control)] bg-inset px-3 py-2 ${running ? "opacity-70" : ""}`}>
+      <span id={helpId} className="sr-only">Ctrl+Enter runs the cell</span>
       <div className="nb-sql-editor">
         {highlighted && <div ref={highlightRef} aria-hidden="true" className="nb-sql-highlight pointer-events-none" dangerouslySetInnerHTML={{ __html: highlighted }} />}
         <textarea
@@ -598,10 +590,24 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           const canBack = offset > 0;
           const canForward = typeof total === "number" && offset + returned < total;
           return (
-            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-3 rounded-[var(--radius-control)] border border-line-soft bg-surface px-5 py-4 max-md:px-4">
+            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className={`group grid grid-cols-[2.5rem_minmax(0,1fr)] border-l-2 py-3 ${isRunning ? "border-l-accent" : cell.error ? "border-l-red" : "border-l-line-soft"}`}>
+              <div className="flex flex-col items-center gap-1 pt-0.5">
+                <span aria-hidden="true" className="font-mono text-meta tabular-nums text-ink-3">{index + 1}</span>
+                {cell.kind === "sql" && (
+                  <Button variant="quiet" size="icon" aria-label={isRunning ? "Cancel query" : "Run SQL cell"} onClick={() => { if (isRunning) cancelSql(cell.id); else void runSql(cell.id, 0); }}>
+                    {isRunning ? <Square size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+                  </Button>
+                )}
+                {cell.kind === "ask" && (
+                  <Button variant="quiet" size="icon" aria-label={isRunning ? "Ask cell running" : "Run ask cell"} loading={isRunning} onClick={() => void runAsk(cell.id)}>
+                    <Play size={14} aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+              <div className="grid min-w-0 gap-3 pr-1 max-md:pr-0">
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <div className="flex min-w-0 items-baseline gap-2.5">
-                  <span className="whitespace-nowrap text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">{cellLabel(index, cell.kind)}</span>
+                  <span className="whitespace-nowrap text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">{cell.kind === "sql" ? "SQL" : cell.kind === "markdown" ? "Note" : "Ask"}</span>
                   {isRunning && <span className="flex items-center gap-1.5 text-meta font-medium text-accent-ink"><span className="size-1.5 rounded-full bg-accent-ink" aria-hidden="true" />Running</span>}
                   {!isRunning && cell.ran_at && <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">Ran {compactRanAt(cell.ran_at)}</span>}
                 </div>
@@ -629,15 +635,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                   const editorBlock = cell.kind === "sql" ? (
                     <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} onCancel={() => cancelSql(cell.id)} />
                   ) : (
-                    <div className={`nb-source-shell ${isRunning ? "opacity-70" : ""}`}>
-                      <div className="mb-1 flex items-center justify-between gap-3">
-                        <span className="text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">{cell.kind === "markdown" ? "Note" : "Ask"}</span>
-                        {cell.kind === "ask" && (
-                          <Button variant="quiet" size="icon" aria-label={isRunning ? "Ask cell running" : "Run ask cell"} loading={isRunning} onClick={() => void runAsk(cell.id)}>
-                            <Play size={14} aria-hidden="true" />
-                          </Button>
-                        )}
-                      </div>
+                    <div className={`nb-source-shell rounded-[var(--radius-control)] bg-inset px-3 py-2 ${isRunning ? "opacity-70" : ""}`}>
                       <textarea
                         aria-label={cell.kind === "markdown" ? "Note cell source" : "Question cell source"}
                         value={cell.source}
@@ -666,6 +664,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
 
                 {artifact && onPinArtifact && <div className="flex flex-wrap items-center gap-2 pt-1"><Button variant="quiet" size="sm" onClick={() => onPinArtifact(artifact)}><Pin size={13} aria-hidden="true" />Pin artifact</Button></div>}
+              </div>
               </div>
             </section>
           );
