@@ -433,24 +433,26 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start xl:gap-4">
       <div>
       <section className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
-        <form
-          className="flex flex-wrap items-center gap-1.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (query.trim()) setPlayer(query.trim());
-          }}
-        >
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="player name"
-            aria-label="player name"
-            className="h-8 w-0 min-w-[140px] flex-1 rounded-full border border-line bg-field px-3.5 text-ui text-ink placeholder:text-ink-3"
-          />
-          <Button type="submit" variant="secondary" size="sm">
-            career arc
-          </Button>
-        </form>
+        {arc.length === 0 && (
+          <form
+            className="flex flex-wrap items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (query.trim()) setPlayer(query.trim());
+            }}
+          >
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="player name"
+              aria-label="player name"
+              className="h-8 w-0 min-w-[140px] flex-1 rounded-full border border-line bg-field px-3.5 text-ui text-ink placeholder:text-ink-3"
+            />
+            <Button type="submit" variant="secondary" size="sm">
+              career arc
+            </Button>
+          </form>
+        )}
 
         {careerLoading && (
           <div className="mt-3" role="status" aria-label="Loading the arc">
@@ -524,6 +526,24 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         <span className={chipValue}>{fmt(peakRaptor.raptor)}<span className="ml-1 text-meta font-normal text-ink-3">{peakRaptor.season}</span></span>
                       </span>
                     )}
+                    <form
+                      className="flex items-center gap-1"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (query.trim()) setPlayer(query.trim());
+                      }}
+                    >
+                      <input
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder="player name"
+                        aria-label="player name"
+                        className="h-7 w-[120px] rounded-full border border-line bg-field px-2.5 text-meta text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+                      />
+                      <Button type="submit" variant="secondary" size="sm">
+                        go
+                      </Button>
+                    </form>
                   </div>
                 </div>
               );
