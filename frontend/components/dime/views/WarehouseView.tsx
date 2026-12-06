@@ -79,17 +79,8 @@ function coverageText(detail: TableDetail): string {
 const PLAYER_ID_RE = /^player_?id$/i;
 const PLAYER_NAME_RE = /^(player|player_name|name|full_name)$/i;
 const TEAM_RE = /^(team|team_abbrev|team_abbreviation|team_abbr|team_tricode|orig_team)$/i;
-const TEAM_ID_RE = /^team_?id$/i;
 const ID_RE = /(^id$|_id$)/i;
 const NO_BAR_RE = /(^|_)(id|season|year)$/i;
-
-function resolveRowTeam(row: Record<string, unknown>, teamCols: Set<string>): string | null {
-  for (const name of teamCols) {
-    const value = row[name];
-    if (typeof value === "string" && teamColor(value)) return value;
-  }
-  return null;
-}
 
 function columnNumericMax(rows: Record<string, unknown>[], name: string): number {
   let max = 0;
@@ -303,10 +294,6 @@ export default function WarehouseView() {
                     let content: React.ReactNode = raw == null ? <span className="text-ink-3">-</span> : fmtCell(raw);
                     if (raw != null && numeric && typeof raw === "number" && max > 0) content = <BarValue magnitude={Math.abs(raw)} max={max}>{fmtCell(raw)}</BarValue>;
                     if (raw != null && numeric && typeof raw === "number" && ID_RE.test(column.name)) content = <span className="font-mono text-ink-3">{String(raw)}</span>;
-                    if (raw != null && TEAM_ID_RE.test(column.name)) {
-                      const abbrev = resolveRowTeam(row, sampleShape.teamCols);
-                      if (abbrev) content = <TeamCell value={abbrev} />;
-                    }
                     if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
                     if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
                     return <td key={column.name} className={`max-w-72 truncate whitespace-nowrap border-b border-line px-3 py-2 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-[5] bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`} title={fmtCell(raw)}>{content}</td>;
