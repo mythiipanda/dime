@@ -267,6 +267,7 @@ export interface ThreadInfo {
   title: string;
   updated: string;
   turns: number;
+  preview?: string;
 }
 
 const THREADS_KEY = () => `dime_threads_${getClientId()}`;

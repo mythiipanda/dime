@@ -1,4 +1,5 @@
 import json as _json
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -54,6 +55,17 @@ def strip_view_context(text: str) -> str:
         return text
     return text[close + len("</dime-context>"):].lstrip()
 
+
+def preview_text(text: str) -> str:
+    plain = re.sub(r"\[([^\]]*)\]\([^)]+\)", r"\1", strip_view_context(text))
+    plain = re.sub(r"^\s{0,3}#{1,6}\s*", "", plain, flags=re.M)
+    plain = re.sub(r"[*`>]", "", plain)
+    plain = " ".join(plain.split())
+    if len(plain) > 140:
+        cut = plain[:140].rsplit(" ", 1)[0].rstrip(" ,;:.–—-")
+        return (cut if len(cut) >= 40 else plain[:140].rstrip(" ,;:.–—-")) + "…"
+    return plain
+
 def list_threads(owner: str = "") -> list[dict[str, str]]:
     con = _pkg().state_connect()
     try:
@@ -89,7 +101,16 @@ def list_threads(owner: str = "") -> list[dict[str, str]]:
                 title = (cut if len(cut) >= 30 else raw_title[:90].rstrip(" ,;:.–—-")) + "…"
             if not title.strip():
                 continue
-            out.append({"id": r[0], "title": title, "updated": r[1], "turns": r[2]})
+            last = con.execute(
+                """SELECT text FROM chat_history
+                WHERE thread = ? AND role = 'ai'
+                ORDER BY created_at DESC LIMIT 1""",
+                [r[0]],
+            ).fetchone()
+            preview = ""
+            if last and last[0]:
+                preview = preview_text(last[0])
+            out.append({"id": r[0], "title": title, "updated": r[1], "turns": r[2], "preview": preview})
         return out
     finally:
         con.close()
