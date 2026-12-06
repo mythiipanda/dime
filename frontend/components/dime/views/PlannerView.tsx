@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCapDraft, syncCapDraft } from "@/lib/cap-draft";
+import { teamColor } from "@/lib/team-colors";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
@@ -38,16 +39,20 @@ function hardCapLabel(hardCap: string): string {
   return normalized;
 }
 
-function SeasonSummary({ block }: { block: ProjectionSeason }) {
+function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: number }) {
   const over = (block.cap_room ?? 0) < 0;
   const beyondCoverage = block.lines == null;
+  const payShare = maxPay > 0 ? Math.max(0.04, Math.min(1, block.pay_after / maxPay)) : 0;
   return (
     <div className="rounded-[10px] bg-surface p-3 shadow-hairline">
       <p className=" text-meta text-ink-3">
         {block.season}
         {beyondCoverage ? " · beyond coverage" : block.lines_projected ? " · projected" : ""}
       </p>
-      <p className="mt-1 text-body font-bold text-ink">{formatMoney(block.pay_after)}</p>
+      <p className="mt-1 text-body font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
+      <div className="mt-1.5 h-[3px] w-full bg-surface-2" aria-hidden="true">
+        <div className={`h-full ${over ? "bg-red" : "bg-ink/70"}`} style={{ width: `${Math.round(payShare * 100)}%` }} />
+      </div>
       {beyondCoverage ? (
         <p className="mt-0.5 text-meta font-bold text-ink-3" title={block.coverage_disclosure}>
           Line math unavailable beyond projection coverage
@@ -259,9 +264,9 @@ export default function PlannerView() {
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner</h1>
-          <p className="mt-1 text-ui text-ink-3">Multi-year projection of the working scenario. Every number derives server-side from warehouse contract schedules.</p>
+        <div className="flex items-center gap-2.5">
+          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} aria-hidden="true" />
+          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner · {team}</h1>
         </div>
         <select aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)} className="rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-ui text-ink">
           {TEAMS.map((t) => (
@@ -303,7 +308,10 @@ export default function PlannerView() {
       {projection && grid && !loading && (
         <>
           {moves.length === 0 && (
-            <p className="mt-6 rounded-[10px] bg-surface px-4 py-2.5 text-ui text-ink-2 shadow-hairline">Baseline projection. No scenario moves yet. Add moves here or in the cap sheet; they write through to the shared draft.</p>
+            <p className="mt-6 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-ink-2 shadow-hairline">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} />
+              Baseline projection · no scenario moves yet
+            </p>
           )}
 
           {syncFailed && (
@@ -324,7 +332,7 @@ export default function PlannerView() {
 
           <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {projection.seasons.map((block) => (
-              <SeasonSummary key={block.season} block={block} />
+              <SeasonSummary key={block.season} block={block} maxPay={Math.max(...projection.seasons.map((s) => s.pay_after))} />
             ))}
           </div>
 
@@ -343,17 +351,17 @@ export default function PlannerView() {
               </thead>
               <tbody>
                 {grid.rows.map((row) => (
-                  <tr key={row.player} className="group last:border-0">
+                  <tr key={row.player} className="group border-b border-line/60 transition-colors last:border-0 hover:bg-surface-2/50">
                     <td className="px-4 py-2 font-bold text-ink">{row.player}</td>
                     {row.cells.map((cell, i) => (
                       <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
                         {cell ? formatMoney(cell.salary) : "-"}
-                        {cell?.option && <span className="ml-1 text-meta text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
+                        {cell?.option && <span className="ml-1 rounded-full bg-surface-2 px-1.5 text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                       </td>
                     ))}
                     {editing && (
                       <td className="px-3 py-2 text-right whitespace-nowrap">
-                        <div className="opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                        <div className="opacity-40 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
                         <button type="button" className={actionButton} onClick={() => addMove({ kind: "waive", player: row.player })}>
                           Waive
                         </button>
@@ -571,7 +579,6 @@ export default function PlannerView() {
           {editing && projection.seasons.some((block) => (block.cap_hold_details ?? []).length > 0) && (
             <div className="mt-4 rounded-[10px] bg-surface p-4 shadow-hairline">
               <h2 className="text-ui font-bold text-ink">Cap holds</h2>
-              <p className="mt-1 text-meta leading-[1.5] text-ink-3">Expired contracts with retained rights count against the cap until renounced or re-signed. Renouncing frees the room but forfeits the rights.</p>
               <div className="mt-2 space-y-2">
                 {projection.seasons
                   .filter((block) => (block.cap_hold_details ?? []).length > 0)
