@@ -81,14 +81,14 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
   );
 }
 
-function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: number }) {
+function SeasonSummary({ block, maxPay, team }: { block: ProjectionSeason; maxPay: number; team: string }) {
   const over = (block.cap_room ?? 0) < 0;
   const beyondCoverage = block.lines == null;
   if (beyondCoverage) {
     return (
-      <div className="flex flex-col justify-center rounded-[10px] border border-dashed border-line px-3 py-2" title={block.coverage_disclosure}>
+      <div className="flex flex-col justify-center rounded-[10px] border border-dashed border-line/70 px-3 py-2" title={block.coverage_disclosure}>
         <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{block.season} · beyond coverage</p>
-        <p className="mt-0.5 text-ui font-semibold tabular-nums text-ink-2">{formatMoney(block.pay_after)}</p>
+        <p className="mt-0.5 text-ui font-semibold tabular-nums text-ink-3">{formatMoney(block.pay_after)}</p>
         <p className="mt-0.5 text-meta text-ink-3">Line math unavailable beyond projection coverage</p>
       </div>
     );
@@ -104,7 +104,7 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
         {over && <span className="rounded bg-red/10 px-1 py-px text-[9px] font-bold uppercase tracking-[0.05em] text-red">over</span>}
         {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
       </p>
-      <DataBar value={maxPay > 0 ? block.pay_after : null} domain={[0, maxPay]} tone="ink" size="dense" barClassName="opacity-60" className="mt-1.5" />
+      <DataBar value={maxPay > 0 ? block.pay_after : null} domain={[0, maxPay]} tone="team" team={team} size="dense" trackClassName="h-[5px]" className="mt-1.5" />
       <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
@@ -408,7 +408,7 @@ export default function PlannerView() {
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {projection.seasons.map((block) => (
-              <SeasonSummary key={block.season} block={block} maxPay={Math.max(...projection.seasons.map((s) => s.pay_after))} />
+              <SeasonSummary key={block.season} block={block} team={team} maxPay={Math.max(...projection.seasons.map((s) => s.pay_after))} />
             ))}
           </div>
 
@@ -418,7 +418,7 @@ export default function PlannerView() {
                 <tr className=" text-left">
                   <th className="px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
                   {grid.seasons.map((block) => (
-                    <th key={block.season} className="px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
+                    <th key={block.season} className="min-w-[132px] px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
                       {block.season}
                     </th>
                   ))}
@@ -433,12 +433,12 @@ export default function PlannerView() {
                     </td>
                     {row.cells.map((cell, i) => (
                       <td key={i} className={`px-3 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
-                        <span>
+                        <span className={cell ? "font-semibold" : undefined}>
                           {cell ? formatMoney(cell.salary) : "-"}
                           {cell?.option && <span className="ml-1 rounded bg-surface-2 px-1 py-px text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                         </span>
                         {cell && grid.maxSalary > 0 && (
-                          <DataBar value={cell.salary} domain={[0, grid.maxSalary]} anchor="right" tone="team" team={team} size="dense" className="mt-1" />
+                          <DataBar value={cell.salary} domain={[0, grid.maxSalary]} anchor="right" tone="team" team={team} size="dense" trackClassName="h-[5px]" className="mt-1" />
                         )}
                       </td>
                     ))}
