@@ -206,6 +206,36 @@ function compactRanAt(value: string): string {
   return date.toLocaleDateString([], { month: "short", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 }
 
+function SqlResultBlock({ result, isRunning, onPage }: {
+  result: NonNullable<NotebookCell["result"]>;
+  isRunning: boolean;
+  onPage: (offset: number) => void;
+}) {
+  const exportRef = useRef<(() => void) | null>(null);
+  const total = result.total_rows;
+  const offset = result.offset ?? 0;
+  const returned = result.rows?.length ?? 0;
+  const canBack = offset > 0;
+  const canForward = typeof total === "number" && offset + returned < total;
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-meta text-ink-2">
+        <span className="tabular-nums">
+          {returned === 0 ? "0 rows returned" : `Showing rows ${offset + 1} to ${offset + returned}${typeof total === "number" ? ` of ${total}` : ""}`}
+          {result.ms !== undefined ? ` · ${result.ms}ms` : ""}
+          {result.bytes_capped ? " · response reduced by the size limit" : result.capped ? " · truncated" : ""}
+        </span>
+        <div className="flex gap-1">
+          <Button variant="quiet" size="icon" aria-label="Previous result page" disabled={!canBack || isRunning} onClick={() => onPage(Math.max(0, offset - PAGE_SIZE))}><ChevronLeft size={14} aria-hidden="true" /></Button>
+          <Button variant="quiet" size="icon" aria-label="Next result page" disabled={!canForward || isRunning} onClick={() => onPage(offset + PAGE_SIZE)}><ChevronRight size={14} aria-hidden="true" /></Button>
+          <Button variant="quiet" size="icon" aria-label="Download SQL result as CSV" title="Download CSV" onClick={() => exportRef.current?.()}><Download size={14} aria-hidden="true" /></Button>
+        </div>
+      </div>
+      {returned > 0 ? <ArtifactTable registerExport={fn => { exportRef.current = fn; }} columns={result.columns!.map(name => ({ key: name, label: name, numeric: result.rows?.some(row => typeof row[result.columns!.indexOf(name)] === "number") || undefined }))} rows={(result.rows ?? []).map(row => row.map(value => value === null ? null : typeof value === "boolean" ? String(value) : value)) as (string | number | null)[][]} title="SQL result" /> : <p className="px-3 py-4 text-ui text-ink-2">The query ran successfully and returned no rows.</p>}
+    </div>
+  );
+}
+
 export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebookId: string | null; onOpen: (id: string | null) => void; onPinArtifact?: (artifact: DimeArtifact) => void }) {
   const [notebook, setNotebook] = useState<Notebook | null>(null);
   const [list, setList] = useState<StoredNotebookRef[]>([]);
@@ -512,7 +542,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       </header>
       {panelError && <p role="status" className={`mb-4 rounded-[var(--radius-control)] border px-3 py-2 text-ui ${panelError.includes("copied") ? "border-line bg-inset text-ink-2" : "border-red bg-red-tint text-red"}`}>{panelError}</p>}
 
-      <div>
+      <div className="grid gap-4">
         {notebook.cells.length === 0 && (
           <div className="border-y border-line py-10">
             <h2 className="font-head text-body font-bold text-ink">Start with SQL or a question</h2>
@@ -535,12 +565,12 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           const canBack = offset > 0;
           const canForward = typeof total === "number" && offset + returned < total;
           return (
-            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-4 border-t border-line py-6 first:border-t-0 first:pt-0 md:grid-cols-[6rem_minmax(0,1fr)]">
-              <div className="flex min-w-0 items-start justify-between gap-2 md:flex-col md:justify-start">
-                <div className="min-w-0">
-                  <span className="block whitespace-nowrap text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">{cellLabel(index, cell.kind)}</span>
-                  {isRunning && <span className="mt-1 flex items-center gap-1.5 text-meta font-medium text-accent-ink"><span className="size-1.5 rounded-full bg-accent-ink" aria-hidden="true" />Running</span>}
-                  {!isRunning && cell.ran_at && <span className="mt-1 block whitespace-nowrap text-meta tabular-nums text-ink-3">Ran {compactRanAt(cell.ran_at)}</span>}
+            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-3 rounded-[var(--radius-control)] border border-line-soft bg-surface px-5 py-4 max-md:px-4">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="flex min-w-0 items-baseline gap-2.5">
+                  <span className="whitespace-nowrap text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">{cellLabel(index, cell.kind)}</span>
+                  {isRunning && <span className="flex items-center gap-1.5 text-meta font-medium text-accent-ink"><span className="size-1.5 rounded-full bg-accent-ink" aria-hidden="true" />Running</span>}
+                  {!isRunning && cell.ran_at && <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">Ran {compactRanAt(cell.ran_at)}</span>}
                 </div>
                 <div className="shrink-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
                   <OverflowMenu label={`${cellLabel(index, cell.kind)} actions`} align="start">
@@ -560,26 +590,6 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                     {cell.error_kind === "read_only" && <p className="mt-2 text-meta text-ink-2">SQL cells are read-only. Use SELECT or WITH and rerun the cell.</p>}
                   </div>
                 )}
-
-                {cell.kind === "markdown" && cell.source.trim() && <div className="nb-md text-ink"><AnswerMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</AnswerMarkdown></div>}
-                {cell.kind === "ask" && result?.answer && <div className="nb-md max-w-[72ch] text-ink"><AnswerMarkdown>{result.answer}</AnswerMarkdown></div>}
-                {cell.kind === "sql" && result?.columns && (
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-meta text-ink-2">
-                      <span className="tabular-nums">
-                        {returned === 0 ? "0 rows returned" : `Showing rows ${offset + 1} to ${offset + returned}${typeof total === "number" ? ` of ${total}` : ""}`}
-                        {result.ms !== undefined ? ` · ${result.ms}ms` : ""}
-                        {result.bytes_capped ? " · response reduced by the size limit" : result.capped ? " · truncated" : ""}
-                      </span>
-                      <div className="flex gap-1">
-                        <Button variant="quiet" size="icon" aria-label="Previous result page" disabled={!canBack || isRunning} onClick={() => void runSql(cell.id, Math.max(0, offset - PAGE_SIZE))}><ChevronLeft size={14} aria-hidden="true" /></Button>
-                        <Button variant="quiet" size="icon" aria-label="Next result page" disabled={!canForward || isRunning} onClick={() => void runSql(cell.id, offset + PAGE_SIZE)}><ChevronRight size={14} aria-hidden="true" /></Button>
-                      </div>
-                    </div>
-                    {returned > 0 ? <ArtifactTable columns={result.columns.map(name => ({ key: name, label: name, numeric: result.rows?.some(row => typeof row[result.columns!.indexOf(name)] === "number") || undefined }))} rows={(result.rows ?? []).map(row => row.map(value => value === null ? null : typeof value === "boolean" ? String(value) : value)) as (string | number | null)[][]} title="SQL result" /> : <p className="px-3 py-4 text-ui text-ink-2">The query ran successfully and returned no rows.</p>}
-                  </div>
-                )}
-                {chart && <ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" />}
 
                 {(() => {
                   const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
@@ -615,6 +625,12 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                     </details>
                   ) : editorBlock;
                 })()}
+
+                {cell.kind === "markdown" && cell.source.trim() && <div className="nb-md text-ink"><AnswerMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</AnswerMarkdown></div>}
+                {cell.kind === "ask" && result?.answer && <div className="nb-md max-w-[72ch] text-ink"><AnswerMarkdown>{result.answer}</AnswerMarkdown></div>}
+                {cell.kind === "sql" && result?.columns && <SqlResultBlock result={result} isRunning={isRunning} onPage={nextOffset => void runSql(cell.id, nextOffset)} />}
+                {chart && <ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" />}
+
 
                 {artifact && onPinArtifact && <div className="flex flex-wrap items-center gap-2 pt-1"><Button variant="quiet" size="sm" onClick={() => onPinArtifact(artifact)}><Pin size={13} aria-hidden="true" />Pin artifact</Button></div>}
               </div>
