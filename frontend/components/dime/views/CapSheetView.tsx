@@ -1071,37 +1071,14 @@ export default function CapSheetView({
           aria-busy={loading}
         >
           <section className="min-w-0 flex-1" aria-labelledby="cap-grid-title">
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-line-strong pb-3">
-              <div>
-                <h2 id="cap-grid-title" className="font-head text-body font-bold text-ink">
-                  {sheet.team} payroll estimate by season
-                </h2>
-              </div>
-              <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta tabular-nums">
-                {(() => {
-                  const cur = sheet.season;
-                  const totals = yearTotals(cur);
-                  const lines = sheet.lines[cur];
-                  if (!totals || !lines) return null;
-                  const chip = (label: string, value: string, tone: "good" | "bad" | "neutral") => (
-                    <span key={label} className="inline-flex items-baseline gap-1.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface px-2.5 py-1">
-                      <span className="text-ink-3">{label}</span>
-                      <span className={`font-bold ${tone === "good" ? "text-green" : tone === "bad" ? "text-red" : "text-ink"}`}>{value}</span>
-                    </span>
-                  );
-                  const capRoomVal = lines.cap - totals.payroll;
-                  const a1 = lines.apron1 - totals.payroll;
-                  const fmtDelta = (v: number) => `${v >= 0 ? "+" : "−"}${money(Math.abs(v)).replace("$", "$")}`;
-                  return (
-                    <>
-                      {chip(`${cur} payroll`, money(totals.payroll), "neutral")}
-                      {chip("cap room", fmtDelta(capRoomVal), capRoomVal >= 0 ? "good" : "bad")}
-                      {chip("1st-apron room", fmtDelta(a1), a1 >= 0 ? "good" : "bad")}
-                    </>
-                  );
-                })()}
-              </span>
-              <label className="flex min-h-8 items-center gap-2 text-ui text-ink-2 max-md:relative max-md:min-h-11">
+            <div className="border-b border-line-strong pb-4">
+              <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+                <div>
+                  <h2 id="cap-grid-title" className="font-head text-body font-bold text-ink">
+                    {sheet.team} payroll estimate by season
+                  </h2>
+                </div>
+                <label className="flex min-h-8 items-center gap-2 text-ui text-ink-2 max-md:relative max-md:min-h-11">
                 <input
                   type="checkbox"
                   checked={includePending}
@@ -1113,6 +1090,38 @@ export default function CapSheetView({
                 </span>
                 Count team-option salary
               </label>
+              </div>
+              {(() => {
+                const cur = sheet.season;
+                const totals = yearTotals(cur);
+                const lines = sheet.lines[cur];
+                if (!totals || !lines) return null;
+                const fmtDelta = (v: number) => `${v >= 0 ? "+" : "−"}${money(Math.abs(v))}`;
+                const roomTone = (v: number) => (v >= 0 ? "text-green" : "text-red");
+                const capRoomVal = lines.cap - totals.payroll;
+                const a1 = lines.apron1 - totals.payroll;
+                const a2 = lines.apron2 - totals.payroll;
+                const stats: { label: string; value: string; tone: string }[] = [
+                  { label: `${cur} payroll`, value: money(totals.payroll), tone: "text-ink" },
+                  { label: "Cap room", value: fmtDelta(capRoomVal), tone: roomTone(capRoomVal) },
+                  { label: "1st-apron room", value: fmtDelta(a1), tone: roomTone(a1) },
+                  { label: "2nd-apron room", value: fmtDelta(a2), tone: roomTone(a2) },
+                ];
+                return (
+                  <dl aria-label={`${sheet.team} cap orientation for ${cur}`} className="mt-4 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-4">
+                    {stats.map((stat) => (
+                      <div key={stat.label} className="min-w-0">
+                        <dt className="text-meta font-bold uppercase tracking-wide text-ink-3">
+                          {stat.label}
+                        </dt>
+                        <dd className={`mt-1 font-head text-[26px] font-bold leading-none tabular-nums sm:text-[30px] ${stat.tone}`}>
+                          {stat.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                );
+              })()}
             </div>
             <div
               id="cap-grid-scroll-hint"
