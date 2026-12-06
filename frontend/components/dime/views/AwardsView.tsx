@@ -99,8 +99,23 @@ function DriverStat({ driver }: { driver: Driver }) {
   );
 }
 
+function TeamTag({ team }: { team: string }) {
+  const color = teamColor(team);
+  return (
+    <span className="ml-2 inline-flex items-center gap-1.5 align-middle text-meta font-normal text-ink-2">
+      {color ? (
+        <span
+          className="inline-block h-2 w-2 shrink-0 rounded-full"
+          style={{ backgroundColor: `color-mix(in srgb, ${color} 62%, var(--ink))` }}
+          aria-hidden="true"
+        />
+      ) : null}
+      {team}
+    </span>
+  );
+}
+
 function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; leader?: boolean }) {
-  const color = teamColor(candidate.team);
   return (
     <span
       className={leader
@@ -109,10 +124,7 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
       title={`${candidate.player} · ${candidate.team}`}
     >
       {candidate.player}
-      <span className="ml-2 inline-flex items-center gap-1 align-middle text-meta font-normal text-ink-2">
-        {color ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" /> : null}
-        {candidate.team}
-      </span>
+      <TeamTag team={candidate.team} />
     </span>
   );
 }
@@ -226,7 +238,10 @@ function EvidenceProfile({ board }: { board: AwardBoard }) {
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="w-5 shrink-0 text-meta tabular-nums text-ink-3">{candidate.rank}</span>
                 <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={28} />
-                <span className="min-w-0 truncate text-ui text-ink">{candidate.player}</span>
+                <span className="min-w-0 truncate text-ui text-ink" title={`${candidate.player} · ${candidate.team}`}>
+                  {candidate.player}
+                  <TeamTag team={candidate.team} />
+                </span>
               </div>
               <div className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
                 {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} maxZ={maxZ} />)}
