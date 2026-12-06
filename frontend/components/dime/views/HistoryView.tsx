@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath, resolvePlayers } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -191,7 +192,7 @@ function ShapeChart({ target, comp, features, labels, compName, mode }: {
 export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void }) {
   const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const initialPlayer = initialParams?.get("player") || "Jayson Tatum";
-  const [query, setQuery] = useState(initialPlayer);
+  const [query, setQuery] = useState("");
   const [player, setPlayer] = useState(initialPlayer);
   const [career, setCareer] = useState<CareerResponse | null>(null);
   const [careerError, setCareerError] = useState<string | null>(null);
@@ -359,7 +360,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       params.set("season", season);
       window.history.pushState(null, "", `${window.location.pathname}?${params.toString()}`);
     }
-    setQuery(name);
+    setQuery("");
     setPendingSeason({ player: name, season });
     setPlayer(name);
   };
@@ -377,7 +378,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       setWinStart(w[0] ?? "");
       setWinEnd(w[1] ?? "");
       if (urlPlayer && urlPlayer !== player) {
-        setQuery(urlPlayer);
+        setQuery("");
         setPendingSeason(urlSeason ? { player: urlPlayer, season: urlSeason } : null);
         setPlayer(urlPlayer);
       } else if (urlSeason && urlSeason !== selectedSeason) {
@@ -444,8 +445,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="player name"
-              aria-label="player name"
+              placeholder="search players"
+              aria-label="search players"
               className="h-8 w-0 min-w-[140px] flex-1 rounded-full border border-line bg-field px-3.5 text-ui text-ink placeholder:text-ink-3"
             />
             <Button type="submit" variant="secondary" size="sm">
@@ -527,22 +528,24 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       </span>
                     )}
                     <form
-                      className="flex items-center gap-1"
+                      role="search"
+                      className="relative flex items-center"
                       onSubmit={(e) => {
                         e.preventDefault();
-                        if (query.trim()) setPlayer(query.trim());
+                        if (query.trim()) {
+                          setPlayer(query.trim());
+                          setQuery("");
+                        }
                       }}
                     >
+                      <Search size={13} className="pointer-events-none absolute left-2.5 text-ink-3" aria-hidden="true" />
                       <input
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="player name"
-                        aria-label="player name"
-                        className="h-7 w-[120px] rounded-full border border-line bg-field px-2.5 text-meta text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+                        placeholder="search players"
+                        aria-label="search players"
+                        className="h-7 w-[148px] rounded-full border border-line bg-field pl-7 pr-2.5 text-meta text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
                       />
-                      <Button type="submit" variant="secondary" size="sm">
-                        go
-                      </Button>
                     </form>
                   </div>
                 </div>
