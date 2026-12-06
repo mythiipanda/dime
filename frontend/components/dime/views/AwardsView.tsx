@@ -174,7 +174,7 @@ function DriverEvidence({ driver, stat, maxZ }: { driver?: Driver; stat: string;
         barClassName="opacity-75"
         trackClassName="h-1.5"
         labelPosition="hidden"
-        className="mt-1 w-full"
+        className="mt-0.5 w-full"
       />
     </div>
   );
@@ -210,22 +210,22 @@ function LadderRow({ candidate, columns, maxZ, scoreScale, leaderScore, leader, 
   const hasCase = Boolean(candidate.case_for || candidate.case_against);
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(0,12rem)_repeat(3,minmax(0,1fr))_7rem] ${leader ? "py-3.5" : "py-3"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(11rem,1.4fr)_repeat(3,minmax(0,1fr))_7rem] ${leader ? "py-2.5" : "py-2"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
-      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 48 : 32} />
+      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 40 : 28} />
       <div className="min-w-0">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
-      <div className="col-span-full grid gap-x-6 gap-y-2 pt-1.5 sm:grid-cols-3 lg:col-span-3 lg:col-start-4 lg:row-start-1 lg:pt-0">
+      <div className="col-span-full grid gap-x-6 gap-y-1.5 pt-1 sm:grid-cols-3 lg:col-span-3 lg:col-start-4 lg:row-start-1 lg:pt-0">
         {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} maxZ={maxZ} />)}
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-7">
         <ScoreBar score={candidate.score} maxScore={scoreScale} delta={delta} lead={leader} />
       </div>
       {hasCase ? (
-        <div className="col-span-full grid gap-x-8 gap-y-1.5 pb-0.5 pl-9 pt-2 sm:grid-cols-2 lg:pl-[4.25rem]">
+        <div className="col-span-full grid gap-x-8 gap-y-1 pb-0.5 pl-9 pt-1 sm:grid-cols-2 lg:pl-[4.25rem]">
           {candidate.case_for ? (
             <p className="min-w-0 break-words text-meta leading-4 text-ink-2">
               <span className="mr-1.5 font-bold uppercase tracking-wide text-ink-3">Case for</span>
@@ -265,7 +265,7 @@ function Board({ board }: { board: AwardBoard }) {
     <div className="flex flex-col gap-4">
       {leader ? (
         <section aria-label="Award race ladder" className="min-w-0 border-y border-line pt-2">
-          <div className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line-strong px-1 pb-2 pt-2 lg:grid-cols-[1.25rem_2.5rem_minmax(0,12rem)_repeat(3,minmax(0,1fr))_7rem]">
+          <div className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-1.5 lg:grid-cols-[1.25rem_2.5rem_minmax(11rem,1.4fr)_repeat(3,minmax(0,1fr))_7rem]">
             <span />
             <span />
             <span className="flex min-w-0 items-baseline gap-x-2 text-meta font-bold text-ink-3">
