@@ -72,11 +72,11 @@ function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
       rows.push({ label, away: a, home: h, fmt, lowerBetter, domain, signed: signedDomain, scaleUnit, deltaUnit });
   };
   add("Net rating", away.net_rating, home.net_rating, signed, false, [-15, 15], "pts/100", "pts/100", true);
-  add("Offensive rating", away.off_rating, home.off_rating, f1, false, [0, 130]);
-  add("Defensive rating", away.def_rating, home.def_rating, f1, true, [0, 130]);
-  add("Pace", away.pace, home.pace, f1, false, [0, 110], "poss/48", "poss/48");
-  add("3P%", away.fg3_pct, home.fg3_pct, pct1, false, [0, 100], "%", "pp");
-  add("TS%", away.ts_pct, home.ts_pct, pct1, false, [0, 100], "%", "pp");
+  add("Offensive rating", away.off_rating, home.off_rating, f1, false, [100, 125]);
+  add("Defensive rating", away.def_rating, home.def_rating, f1, true, [100, 125]);
+  add("Pace", away.pace, home.pace, f1, false, [94, 106], "poss/48", "poss/48");
+  add("3P%", away.fg3_pct, home.fg3_pct, pct1, false, [30, 42], "%", "pp");
+  add("TS%", away.ts_pct, home.ts_pct, pct1, false, [50, 64], "%", "pp");
   return rows;
 }
 
