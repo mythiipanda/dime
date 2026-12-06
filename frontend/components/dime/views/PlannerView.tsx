@@ -79,6 +79,7 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
       <div className="flex flex-col justify-center rounded-[10px] border border-dashed border-line px-3 py-2.5" title={block.coverage_disclosure}>
         <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{block.season} · beyond coverage</p>
         <p className="mt-1 text-ui font-semibold tabular-nums text-ink-2">{formatMoney(block.pay_after)}</p>
+        <p className="mt-1 text-meta text-ink-3">Line math unavailable beyond projection coverage</p>
       </div>
     );
   }
