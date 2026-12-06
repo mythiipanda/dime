@@ -371,6 +371,7 @@ class ProjectionMoveProcessor:
         self.waiver_allocations: dict[str, list[dict[str, Any]]] = {}
         self.setoff_applied: dict[tuple[int, str], int] = {}
         self._waiver_record_sequence = 0
+        self._processing_season: str | None = None
 
     def register_waiver_record(self, player_key: str, record: dict[str, Any]) -> dict[str, Any]:
         self._waiver_record_sequence += 1
@@ -384,7 +385,10 @@ class ProjectionMoveProcessor:
 
     def add_effect(self, season: str, effect: dict[str, Any]) -> None:
         if season in self.carried:
-            self.carried[season].append(effect)
+            stored = dict(effect)
+            if self._processing_season is not None:
+                stored.setdefault("_origin_season", self._processing_season)
+            self.carried[season].append(stored)
 
     def add_roster_row(self, season: str, row: dict[str, Any]) -> None:
         if season in self.row_additions:
@@ -426,7 +430,11 @@ class ProjectionMoveProcessor:
             for effect in self.holds.generated_effects(season):
                 self.add_effect(season, effect)
             for index, raw in moves_by_season.get(season, []):
-                self.process_move(index, raw, season)
+                self._processing_season = season
+                try:
+                    self.process_move(index, raw, season)
+                finally:
+                    self._processing_season = None
             self.holds.finish_season(season)
 
     def process_move(self, index: int, raw: dict[str, Any], target: str) -> None:
@@ -480,7 +488,6 @@ class ProjectionMoveProcessor:
             continuation = {k: v for k, v in effect.items() if k not in ("season", "exception")}
             continuation["detail"] = f"{effect['detail']}, year {year_index} of {term_years}"
             continuation["roster_delta"] = 0
-            continuation["continuation"] = True
             self.add_effect(season, continuation)
         if term_years - 1 > len(forward):
             self.warnings.append(f"{effect['detail']} continues beyond the projection horizon")
@@ -503,7 +510,7 @@ class ProjectionMoveProcessor:
         signed_name = str(effect.get("player") or effect["detail"])
         end = shift_season(target, term_len - 1) or target
         hold_effect = self.holds.sign(signed_name, target, end, int(effect["delta"]),
-                                      index, "signing")
+                                      index, "signing", origin_season=target)
         if hold_effect is not None:
             self.add_effect(target, hold_effect)
         contract = self.contracts.add_signing(
@@ -533,7 +540,7 @@ class ProjectionMoveProcessor:
             protection_schedule=(raw.get("protection_schedule") or raw.get("protection")
                                  or raw.get("guarantee_schedule")))
         self.holds.sign(extended_player, extension_start, extension_end, amount,
-                        index, "extension")
+                        index, "extension", origin_season=target)
         if extension_start not in self.seasons:
             self.warnings.append(f"{extended_player} extension begins beyond the projection horizon")
         elif extension_end not in self.seasons:
