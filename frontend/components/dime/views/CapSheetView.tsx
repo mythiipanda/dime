@@ -761,20 +761,19 @@ export default function CapSheetView({
     return all.filter((season) => season >= current);
   }, [sheet]);
 
-  const seasonMaxSalary = useMemo(() => {
-    const maxes: Record<string, number> = {};
+  const playerMaxSalaries = useMemo(() => {
+    const maxes = new Map<string, number>();
     if (!sheet?.players?.length) return maxes;
-    for (const season of seasons) {
+    for (const player of sheet.players) {
       let max = 0;
-      for (const player of sheet.players) {
-        const year = player.years.find((y) => y.season === season);
-        if (year?.salary && year.counts_as_standard !== false && year.salary > max)
+      for (const year of player.years) {
+        if (year.salary && year.counts_as_standard !== false && year.salary > max)
           max = year.salary;
       }
-      maxes[season] = max;
+      maxes.set(player.player_id != null ? String(player.player_id) : `unsigned-${player.player}`, max);
     }
     return maxes;
-  }, [sheet, seasons]);
+  }, [sheet]);
 
   function optionToggled(player: CapPlayer, season: string) {
     setMoves((current) => {
@@ -1156,7 +1155,7 @@ export default function CapSheetView({
                       key={player.player_id ?? `unsigned-${player.player}`}
                       className="group"
                     >
-                      <td className={`${stickyPlayerCell} border-b py-1 align-middle`}>
+                      <td className={`${stickyPlayerCell} border-b border-line-soft py-1 align-middle`}>
                         <span className="flex items-center gap-2.5">
                           <PlayerHeadshot
                             id={player.player_id}
@@ -1186,7 +1185,7 @@ export default function CapSheetView({
                           return (
                             <td
                               key={season}
-                              className="border-b border-line px-2 py-2 text-right align-middle tabular-nums text-ink-3 transition-colors group-hover:bg-inset"
+                              className="border-b border-line-soft px-2 py-2 text-right align-middle tabular-nums text-ink-3 transition-colors group-hover:bg-inset"
                             >
                               <span className="inline-block w-full text-right">-</span>
                             </td>
@@ -1204,28 +1203,29 @@ export default function CapSheetView({
                           year.salary != null &&
                           !removed &&
                           !nonStandard;
-                        const columnMax = seasonMaxSalary[season] ?? 0;
+                        const playerKey = player.player_id != null ? String(player.player_id) : `unsigned-${player.player}`;
+                        const playerMax = playerMaxSalaries.get(playerKey) ?? 0;
                         const showBar =
                           year.salary != null &&
-                          columnMax > 0 &&
+                          playerMax > 0 &&
                           !removed &&
                           !nonStandard &&
                           !declined;
                         const salaryBar = showBar ? (
                           <DataBar
                             value={year.salary}
-                            domain={[0, columnMax]}
+                            domain={[0, playerMax]}
                             anchor="right"
                             tone="ink"
                             size="dense"
-                            barClassName="opacity-60"
+                            barClassName="opacity-40"
                             className="mt-1 w-full"
                           />
                         ) : null;
                         return (
                           <td
                             key={season}
-                            className={`relative border-b border-line text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
+                            className={`relative border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
                               clickable ? "p-0" : "px-2 py-2"
                             } ${
                               nonStandard
