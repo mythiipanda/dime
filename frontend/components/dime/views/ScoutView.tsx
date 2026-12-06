@@ -250,28 +250,42 @@ function EdgeNetRow({ side, scaleMin, scaleMax }: { side: EdgeSide; scaleMin: nu
   const endPct = net == null ? zeroPct : edgeScalePosition(net, scaleMin, scaleMax);
   const left = Math.min(zeroPct, endPct);
   const width = Math.abs(endPct - zeroPct);
+  const positive = (net ?? 0) >= 0;
+  const labelOutside = positive ? endPct <= 82 : endPct >= 18;
   return (
-    <div className="grid grid-cols-1 items-center gap-x-4 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)_9rem]">
+    <div className="grid grid-cols-1 items-center gap-x-4 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)]">
       <div className="flex min-w-0 items-center gap-2.5">
         <TeamColorDot abbrev={side.abbrev} />
         <span className="text-ui font-bold text-ink">{side.abbrev}</span>
-        <span className="text-meta tabular-nums text-ink-3">{side.record}</span>
+        <span className="text-meta tabular-nums text-ink-3">
+          {side.record}{side.net_rank != null ? ` · net #${side.net_rank}` : ""}
+        </span>
       </div>
-      <div className="relative order-3 h-5 sm:order-none" aria-hidden="true">
+      <div className="relative h-6" aria-hidden="true">
         <div className="absolute inset-y-0 left-0 w-px bg-line" />
         <div className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPct}%` }} />
         <div className="absolute inset-y-0 right-0 w-px bg-line" />
         {net != null ? (
-          <div
-            className={cn("absolute top-1.5 h-2", color ? "" : "bg-ink")}
-            style={{ width: `${width}%`, left: `${left}%`, backgroundColor: color ?? undefined }}
-          />
+          <>
+            <div
+              className={cn("absolute top-2 h-2", color ? "" : "bg-ink")}
+              style={{ width: `${width}%`, left: `${left}%`, backgroundColor: color ?? undefined }}
+            />
+            <span
+              className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap font-head text-lg font-bold tracking-tight tabular-nums text-ink"
+              style={labelOutside
+                ? positive
+                  ? { left: `${endPct}%`, marginLeft: 8 }
+                  : { right: `${100 - endPct}%`, marginRight: 8 }
+                : positive
+                  ? { right: 0 }
+                  : { left: 0 }}
+            >
+              {formatSigned(net)}
+            </span>
+          </>
         ) : null}
       </div>
-      <p className="order-2 font-head text-xl font-bold tracking-tight tabular-nums text-ink sm:order-none sm:text-right">
-        {net == null ? "—" : formatSigned(net)}
-        <span className="ml-2 text-meta font-normal tracking-normal text-ink-3">net{side.net_rank != null ? ` · #${side.net_rank}` : ""}</span>
-      </p>
     </div>
   );
 }
@@ -629,8 +643,9 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                     ) : null}
                   </div>
                   <div className="mt-4">
-                    <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-[7rem_minmax(0,1fr)_9rem]">
-                      <div className="relative h-5 border-b border-line text-meta tabular-nums text-ink-3 sm:col-start-2" aria-hidden="true">
+                    <div className="grid grid-cols-1 items-end gap-x-4 sm:grid-cols-[7rem_minmax(0,1fr)]">
+                      <p className="hidden text-meta font-bold uppercase tracking-wide text-ink-3 sm:block">Net rating</p>
+                      <div className="relative h-5 border-b border-line text-meta tabular-nums text-ink-3" aria-hidden="true">
                         <span className="absolute left-0">{edgeScaleMin}</span>
                         {edgeZeroPct > 0 && edgeZeroPct < 100 ? <span className="absolute -translate-x-1/2" style={{ left: `${edgeZeroPct}%` }}>0</span> : null}
                         <span className="absolute right-0">{edgeScaleMax > 0 ? `+${edgeScaleMax}` : edgeScaleMax}</span>
