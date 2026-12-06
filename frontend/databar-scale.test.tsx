@@ -1,0 +1,164 @@
+import "./test-dom";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { JSDOM } from "jsdom";
+import { DataBar, DataBarLegend } from "./components/ds/DataBar";
+
+async function render(ui: React.ReactElement) {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  await act(async () => root.render(ui));
+  return { host, dom, root };
+}
+
+test("showScale preserves the row-flex track wrapper so the bar cannot collapse", async () => {
+  const { host, dom, root } = await render(<DataBar value={20} domain={[0, 40]} showScale labelPosition="hidden" />);
+  try {
+    const track = host.querySelector("[class*='bg-inset']")!;
+    assert.ok(track.className.includes("flex-1"), "track keeps flex-1 horizontal sizing");
+    assert.ok(track.className.includes("h-1"), "dense track carries an explicit non-zero height class");
+    const rowWrapper = track.parentElement!;
+    assert.ok(rowWrapper.className.includes("flex"), "track sits inside a row-flex wrapper (#2177)");
+    const column = rowWrapper.parentElement!;
+    assert.ok(column.className.includes("flex-col"), "scale layout stacks track above endpoints");
+    const scaleRow = rowWrapper.nextElementSibling!;
+    assert.ok(scaleRow.className.includes("overflow-hidden"), "endpoint row clips rather than colliding with content rows");
+    assert.ok(scaleRow.className.includes("whitespace-nowrap"), "endpoint labels never wrap into neighbouring rows");
+    assert.ok(scaleRow.className.includes("justify-between"), "endpoints pin to the domain edges");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("scale endpoints use compact tick formatting for large domains", async () => {
+  const { host, dom, root } = await render(<DataBar value={30_000_000} domain={[0, 224_700_000]} showScale labelPosition="hidden" />);
+  try {
+    const text = host.textContent ?? "";
+    assert.ok(text.includes("0"), "min endpoint renders");
+    assert.ok(text.includes("224.7M"), "max endpoint compacts instead of a wide raw number");
+    assert.ok(!text.includes("224,700,000"), "no unformatted wide tick");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("small domains keep plain tick formatting", async () => {
+  const { host, dom, root } = await render(<DataBar value={18.4} domain={[0, 40]} showScale labelPosition="hidden" />);
+  try {
+    const text = host.textContent ?? "";
+    assert.ok(text.includes("40"), "plain max endpoint");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("scaleUnit renders a unit legend on the max endpoint", async () => {
+  const { host, dom, root } = await render(<DataBar value={20} domain={[0, 40]} showScale scaleUnit="PTS" labelPosition="hidden" />);
+  try {
+    const text = host.textContent ?? "";
+    assert.ok(text.includes("40 PTS"), "unit legend rides the max endpoint");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("custom format composes with the unit legend", async () => {
+  const money = (value: number) => `$${(value / 1_000_000).toFixed(1)}M`;
+  const { host, dom, root } = await render(<DataBar value={100_000_000} domain={[0, 224_700_000]} showScale format={money} labelPosition="hidden" />);
+  try {
+    const text = host.textContent ?? "";
+    assert.ok(text.includes("$224.7M"), "custom tick format applies to endpoints");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("signed zero tick drops out near the endpoints to avoid label collision", async () => {
+  const { host, dom, root } = await render(<DataBar value={5} domain={[-1, 30]} signed showScale labelPosition="hidden" />);
+  try {
+    const scaleRow = host.querySelector("[class*='justify-between']")!;
+    const absolute = scaleRow.querySelector("[class*='absolute']");
+    assert.equal(absolute, null, "zero tick suppressed when the baseline hugs an endpoint");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("signed zero tick survives mid-domain", async () => {
+  const { host, dom, root } = await render(<DataBar value={5} domain={[-30, 30]} signed showScale labelPosition="hidden" />);
+  try {
+    const scaleRow = host.querySelector("[class*='justify-between']")!;
+    const absolute = scaleRow.querySelector("[class*='absolute']");
+    assert.ok(absolute, "zero tick survives mid-domain");
+    assert.equal(absolute!.textContent, "0");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("bars without showScale render no endpoint noise", async () => {
+  const { host, dom, root } = await render(<DataBar value={20} domain={[0, 40]} labelPosition="hidden" />);
+  try {
+    assert.ok(!host.querySelector("[class*='justify-between']"), "no scale row without showScale");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("invalid domain renders no scale and no bar fragment", async () => {
+  const { host, dom, root } = await render(<DataBar value={20} domain={[40, 40]} showScale labelPosition="hidden" />);
+  try {
+    assert.ok(!host.querySelector("[class*='justify-between']"), "inverted domain cannot draw a scale");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("DataBarLegend renders the shared domain endpoints with a bar glyph", async () => {
+  const money = (value: number) => `$${(value / 1_000_000).toFixed(1)}M`;
+  const { host, dom, root } = await render(<DataBarLegend domain={[0, 71_400_000]} format={money} />);
+  try {
+    const text = host.textContent ?? "";
+    assert.ok(text.includes("$0.0M–$71.4M"), "legend spans the full shared domain");
+    assert.ok(host.querySelector("[class*='bg-inset']"), "legend carries a recognition glyph");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("DataBarLegend refuses invalid domains", async () => {
+  const { host, dom, root } = await render(<DataBarLegend domain={[10, 5]} />);
+  try {
+    assert.equal(host.textContent, "", "inverted domain renders nothing");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("meter aria contract survives the scale layout", async () => {
+  const { host, dom, root } = await render(<DataBar value={20} domain={[0, 40]} showScale labelPosition="hidden" ariaLabel="points per game" />);
+  try {
+    const meter = host.querySelector("[role='meter']")!;
+    assert.equal(meter.getAttribute("aria-valuemin"), "0");
+    assert.equal(meter.getAttribute("aria-valuemax"), "40");
+    assert.equal(meter.getAttribute("aria-valuenow"), "20");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});

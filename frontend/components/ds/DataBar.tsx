@@ -47,7 +47,10 @@ function geometryFor(value: number, domain: DataBarDomain, signed: boolean): Geo
 
 export type DataBarScaleFormat = (value: number) => string;
 
-const defaultScaleFormat: DataBarScaleFormat = (value) => value.toLocaleString("en-US", { maximumFractionDigits: 1 });
+const compactTickFormat = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+const defaultScaleFormat: DataBarScaleFormat = (value) =>
+  Math.abs(value) >= 1000 ? compactTickFormat.format(value) : value.toLocaleString("en-US", { maximumFractionDigits: 1 });
 
 function fillColor(tone: DataBarTone, team: string | null | undefined): { className: string; style?: CSSProperties } {
   if (tone === "team") {
@@ -69,6 +72,7 @@ export function DataBar({
   label,
   labelPosition = "beside",
   showScale = false,
+  scaleUnit,
   format,
   baseline,
   className,
@@ -86,6 +90,7 @@ export function DataBar({
   label?: ReactNode;
   labelPosition?: "beside" | "inside" | "hidden";
   showScale?: boolean;
+  scaleUnit?: string;
   format?: DataBarScaleFormat;
   baseline?: boolean;
   className?: string;
@@ -112,7 +117,8 @@ export function DataBar({
   const showBaseline = (baseline ?? signed) && validDomain(domain);
   const scaleFormat = format ?? defaultScaleFormat;
   const scaleVisible = showScale && validDomain(domain);
-  const zeroLabelVisible = scaleVisible && signed && zero > 8 && zero < 92;
+  const zeroLabelVisible = scaleVisible && signed && zero > 15 && zero < 85;
+  const maxEndpoint = scaleUnit ? `${scaleFormat(domain[1])} ${scaleUnit}` : scaleFormat(domain[1]);
   const track = (
     <span
       className={cn("relative block min-w-8 flex-1 overflow-hidden bg-inset", sizeClasses[size], trackClassName)}
@@ -133,14 +139,42 @@ export function DataBar({
       {scaleVisible ? (
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0">{track}</span>
-          <span aria-hidden className="relative flex items-start justify-between text-meta tabular-nums leading-none text-ink-3">
+          <span aria-hidden className="relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap text-meta tabular-nums leading-none text-ink-3">
             <span className="shrink-0">{scaleFormat(domain[0])}</span>
             {zeroLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
-            <span className="shrink-0">{scaleFormat(domain[1])}</span>
+            <span className="shrink-0">{maxEndpoint}</span>
           </span>
         </span>
       ) : track}
       {labelPosition === "beside" && label != null ? <span className="shrink-0 text-meta tabular-nums leading-none text-ink-2">{label}</span> : null}
+    </span>
+  );
+}
+
+export function DataBarLegend({
+  domain,
+  format,
+  unit,
+  tone = "ink",
+  className,
+}: {
+  domain: DataBarDomain;
+  format?: DataBarScaleFormat;
+  unit?: string;
+  tone?: Exclude<DataBarTone, "team">;
+  className?: string;
+}) {
+  if (!validDomain(domain)) return null;
+  const scaleFormat = format ?? defaultScaleFormat;
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-meta tabular-nums leading-none text-ink-3", className)}>
+      <span aria-hidden className="relative inline-block h-1 w-8 overflow-hidden bg-inset">
+        <span className={cn("absolute inset-y-0 left-0 w-3/5 opacity-60", toneClasses[tone])} />
+      </span>
+      <span className="whitespace-nowrap">
+        {scaleFormat(domain[0])}–{scaleFormat(domain[1])}
+        {unit ? ` ${unit}` : ""}
+      </span>
     </span>
   );
 }
