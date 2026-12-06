@@ -247,18 +247,20 @@ function EdgeNetRow({ side, scaleMin, scaleMax }: { side: EdgeSide; scaleMin: nu
 }
 
 function rotationTable(players: RotationPlayer[]) {
+  const shown = players.slice(0, 10);
+  const maxPts = Math.max(...shown.map((player) => rotationValue(player, ["ppg", "PPG"]) ?? 0), 0.01);
   return (
     <DataTable label={`${players.length} player rotation rows`}>
       <thead>
         <tr>
           <th scope="col" className={tableHeadCell}>Player</th>
           <th scope="col" className={tableHeadNumeric}>MPG</th>
-          <th scope="col" className={tableHeadNumeric}>PPG</th>
+          <th scope="col" className={cn(tableHeadNumeric, "w-32")}>PPG</th>
           <th scope="col" className={tableHeadNumeric}>On/off</th>
         </tr>
       </thead>
       <tbody>
-        {players.slice(0, 10).map((player, index) => {
+        {shown.map((player, index) => {
           const name = String(player.player ?? player.player_name ?? player.PLAYER ?? "?");
           const mpg = rotationValue(player, ["mpg", "MPG"]);
           const pts = rotationValue(player, ["ppg", "PPG"]);
@@ -273,7 +275,12 @@ function rotationTable(players: RotationPlayer[]) {
                 </span>
               </th>
               <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
-              <td className={tableNumeric}>{pts == null ? "-" : pts.toFixed(1)}</td>
+              <td className={cn(tableNumeric, "relative")}>
+                {pts != null && (
+                  <span className="absolute inset-y-[3px] right-1 bg-accent/25" style={{ width: `${(pts / maxPts) * 88}%` }} aria-hidden="true" />
+                )}
+                <span className="relative">{pts == null ? "-" : pts.toFixed(1)}</span>
+              </td>
               <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
             </tr>
           );
@@ -313,27 +320,28 @@ function lineupTable(lineups: LineupRow[]) {
   );
 }
 
-function shotProfile(zones: ShotZone[]) {
+function shotProfile(zones: ShotZone[], opponent?: string) {
   const maxShare = Math.max(...zones.map((zone) => zone.share), 0.01);
+  const color = teamColor(opponent);
   return (
-    <>
-      <div className="space-y-3">
-        {zones.map((zone) => (
-          <div key={zone.zone}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <span className="min-w-0 text-ui font-bold text-ink">{zone.zone}</span>
-              <span className="text-meta tabular-nums text-ink-3">{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG</span>
-            </div>
-            <div className="mt-1.5 grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-2">
-              <span className="text-meta tabular-nums text-ink">{pct1(zone.share)}</span>
-              <div className="h-1 overflow-hidden rounded-sm bg-field" aria-hidden>
-                <div className="h-full rounded-sm bg-ink" style={{ width: `${Math.max(3, (zone.share / maxShare) * 100)}%` }} />
-              </div>
-            </div>
+    <div className="grid gap-y-2.5">
+      {zones.map((zone) => (
+        <div key={zone.zone} className="grid grid-cols-[minmax(7rem,auto)_minmax(0,1fr)_auto] items-center gap-x-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto]">
+          <span className="min-w-0 truncate text-ui font-bold text-ink">{zone.zone}</span>
+          <div className="relative flex h-4 items-center" aria-hidden>
+            <div className="absolute inset-y-0 left-0 right-0 bg-field" />
+            <div
+              className={cn("absolute inset-y-0 left-0", color ? "" : "bg-ink")}
+              style={{ width: `${Math.max(2, (zone.share / maxShare) * 100)}%`, backgroundColor: color ?? undefined }}
+            />
           </div>
-        ))}
-      </div>
-    </>
+          <span className="whitespace-nowrap text-right text-meta tabular-nums text-ink-3">
+            <span className="text-ui font-bold tabular-nums text-ink">{pct1(zone.share)}</span>
+            {" · "}{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -643,7 +651,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             </SectionShell>
 
             <SectionShell className="xl:col-span-7" title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
-              {shotProfile(zones)}
+              {shotProfile(zones, shownOpponent)}
             </SectionShell>
 
             <SectionShell className="xl:col-span-6" title={`${shownOpponent} recent form`} source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !form)}>
