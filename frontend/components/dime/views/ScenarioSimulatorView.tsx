@@ -73,7 +73,7 @@ function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { c
     <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2">
       {positioned.map(marker => <div key={marker.label} className="flex items-center gap-1.5 whitespace-nowrap">
         <span aria-hidden="true" className="h-2.5 w-px shrink-0 bg-ink-3" />
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">{marker.label}</span>
+        <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{marker.label}</span>
         <span className="text-meta font-semibold tabular-nums text-ink">{formatMoney(marker.value)}</span>
       </div>)}
     </div>
@@ -84,22 +84,22 @@ const payrollGrid = "grid grid-cols-[minmax(0,1fr)_72px] items-center gap-x-3 sm
 
 function PayrollHeader() {
   return <div className={`${payrollGrid} border-b border-line pb-1.5`} aria-hidden="true">
-    <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">Player</span>
+    <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Player</span>
     <span className="hidden sm:block" />
-    <span className="hidden text-right text-[10px] font-semibold uppercase tracking-wide text-ink-3 sm:block">Option</span>
-    <span className="text-right text-[10px] font-semibold uppercase tracking-wide text-ink-3">Salary</span>
+    <span className="hidden text-right text-meta font-semibold uppercase tracking-wide text-ink-3 sm:block">Option</span>
+    <span className="text-right text-meta font-semibold uppercase tracking-wide text-ink-3">Salary</span>
   </div>;
 }
 
 function PayrollSection({ label }: { label: string }) {
-  return <div className="border-b border-line-soft pb-1 pt-2.5"><span className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">{label}</span></div>;
+  return <div className="border-b border-line-soft pb-1 pt-2.5"><span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</span></div>;
 }
 
 function PayrollRow({ name, amount, max, team, note }: { name: string; amount: number | null; max: number; team: string; note?: string }) {
   return <div className={`${payrollGrid} border-b border-line-soft py-[7px] last:border-b-0`}>
-    <span className="flex min-w-0 items-baseline gap-1.5 text-meta text-ink"><span className="truncate">{name}</span>{note ? <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-ink-3 sm:hidden">{note}</span> : null}</span>
+    <span className="flex min-w-0 items-baseline gap-1.5 text-meta text-ink"><span className="truncate">{name}</span>{note ? <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3 sm:hidden">{note}</span> : null}</span>
     <DataBar value={amount} domain={[0, max > 0 ? max : 1]} anchor="right" tone="team" team={team} size="dense" className="hidden min-w-0 self-center sm:flex" trackClassName="h-[5px]" ariaLabel={amount != null ? `${name} salary ${formatMoney(amount)}` : undefined} />
-    <span className="hidden truncate text-right text-[10px] font-semibold uppercase tracking-wide text-ink-3 sm:block">{note ?? ""}</span>
+    <span className="hidden truncate text-right text-meta font-semibold uppercase tracking-wide text-ink-3 sm:block">{note ?? ""}</span>
     <span className="text-right text-ui font-semibold tabular-nums text-ink">{amount != null ? formatMoney(amount) : "–"}</span>
   </div>;
 }
@@ -124,7 +124,7 @@ function SequenceTrack({ moves, unitCount }: { moves: ScenarioMove[]; unitCount:
       const kind = unit ? KIND_LABELS[unit[0].kind] ?? unit[0].kind : null;
       const name = unit?.[0]?.player?.split(" ").pop() ?? null;
       return <div key={index} className={`flex h-9 min-w-0 items-center gap-2 rounded-[6px] px-2.5 ${unit ? "bg-surface shadow-hairline" : "bg-inset"}`}>
-        <span className={`text-[10px] font-bold tabular-nums ${isNext ? "text-accent" : unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
+        <span className={`text-meta font-bold tabular-nums ${isNext ? "text-accent" : unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
         {unit ? <span className="truncate text-meta font-semibold text-ink">{kind}{name ? ` · ${name}` : ""}{unit.length > 1 ? ` +${unit.length - 1}` : ""}</span> : null}
         {isNext ? <span aria-hidden="true" className="ml-auto size-1.5 shrink-0 rounded-full bg-accent" /> : null}
       </div>;
