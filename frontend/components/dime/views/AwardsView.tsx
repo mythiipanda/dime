@@ -92,7 +92,7 @@ function PlayerAvatar({ playerId, name, team, size }: { playerId?: number | null
 function TeamTag({ team }: { team: string }) {
   const color = teamColor(team);
   return (
-    <span className="ml-2 inline-flex items-center gap-1.5 align-middle text-meta font-normal text-ink-2">
+    <span className="inline-flex shrink-0 items-center gap-1.5 align-middle text-meta font-normal text-ink-2">
       {color ? (
         <span
           className="inline-block h-2 w-2 shrink-0 rounded-full"
@@ -108,12 +108,16 @@ function TeamTag({ team }: { team: string }) {
 function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; leader?: boolean }) {
   return (
     <span
-      className={leader
-        ? "min-w-0 break-words font-head text-body font-bold leading-tight tracking-tight text-ink"
-        : "min-w-0 break-words leading-snug text-ui text-ink"}
+      className="flex min-w-0 items-baseline gap-x-1.5 whitespace-nowrap"
       title={`${candidate.player} · ${candidate.team}`}
     >
-      {candidate.player}
+      <span
+        className={leader
+          ? "truncate font-head text-body font-bold leading-tight tracking-tight text-ink"
+          : "truncate font-medium leading-snug text-ui text-ink"}
+      >
+        {candidate.player}
+      </span>
       <TeamTag team={candidate.team} />
     </span>
   );
@@ -123,7 +127,7 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
   return (
     <div className="w-full min-w-20 text-right">
       <div className="flex items-baseline justify-end gap-x-1.5">
-        <span className="text-body font-bold leading-none tabular-nums text-ink">{score.toFixed(2)}</span>
+        <span className={lead ? "text-lg font-bold leading-none tabular-nums text-ink" : "text-body font-bold leading-none tabular-nums text-ink"}>{score.toFixed(2)}</span>
         {delta !== undefined && delta !== 0 ? (
           <span className="whitespace-nowrap text-meta font-normal tabular-nums text-ink-2">{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
         ) : null}
@@ -206,12 +210,12 @@ function LadderRow({ candidate, columns, maxZ, scoreScale, leaderScore, leader, 
   const hasCase = Boolean(candidate.case_for || candidate.case_against);
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(0,11rem)_repeat(3,minmax(0,1fr))_7rem] ${leader ? "py-3.5" : "py-3"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(0,12rem)_repeat(3,minmax(0,1fr))_7rem] ${leader ? "py-3.5" : "py-3"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
       <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 48 : 32} />
-      <div className="min-w-0 self-start pt-0.5">
+      <div className="min-w-0">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-span-full grid gap-x-6 gap-y-2 pt-1.5 sm:grid-cols-3 lg:col-span-3 lg:col-start-4 lg:row-start-1 lg:pt-0">
@@ -261,7 +265,7 @@ function Board({ board }: { board: AwardBoard }) {
     <div className="flex flex-col gap-4">
       {leader ? (
         <section aria-label="Award race ladder" className="min-w-0 border-y border-line pt-2">
-          <div className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line-strong px-1 pb-2 pt-2 lg:grid-cols-[1.25rem_2.5rem_minmax(0,11rem)_repeat(3,minmax(0,1fr))_7rem]">
+          <div className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line-strong px-1 pb-2 pt-2 lg:grid-cols-[1.25rem_2.5rem_minmax(0,12rem)_repeat(3,minmax(0,1fr))_7rem]">
             <span />
             <span />
             <span className="flex min-w-0 items-baseline gap-x-2 text-meta font-bold text-ink-3">
