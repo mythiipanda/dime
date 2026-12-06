@@ -6,7 +6,7 @@ import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
-import { playerHeadshotUrl } from "../lib/team-colors";
+import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
 import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, metricPresentation, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
@@ -121,8 +121,8 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
           {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
           <span className="min-w-0 flex-1 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
-          {row.team ? <span className="shrink-0 text-meta tabular-nums text-ink-3">{row.team}</span> : null}
-          <DataBar value={row.value} domain={domain} anchor="right" size="dense" tone="team" team={row.team} labelPosition="hidden" format={scaleFormat} className="w-24 shrink-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
+          {row.team ? <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3">{teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team}</span> : null}
+          <DataBar value={row.value} domain={domain} anchor="right" size="dense" labelPosition="hidden" format={scaleFormat} className="w-24 shrink-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
           <span className="w-11 shrink-0 whitespace-nowrap text-right text-meta font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
         </div>;
       })}
