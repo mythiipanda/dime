@@ -176,7 +176,7 @@ function FadeScrollRegion({ label, className, children }: { label: string; class
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
-const CHART_LEGIBILITY = "[&_figure]:relative [&_figure>div:first-child]:absolute [&_figure>div:first-child]:right-2 [&_figure>div:first-child]:top-0 [&_figure>div:first-child]:z-10 [&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_.recharts-cartesian-axis-tick_text]:[font-size:12.5px] [&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)] [&_figcaption]:pr-8 [&_figcaption_span]:text-ink-2 [&_figcaption_span]:text-[13px] [&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]";
+const CHART_LEGIBILITY = "[&_figure]:relative [&_figure>div:first-child]:absolute [&_figure>div:first-child]:right-2 [&_figure>div:first-child]:top-0 [&_figure>div:first-child]:z-10 [&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_.recharts-cartesian-axis-tick_text]:[font-size:var(--type-meta)] [&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)] [&_figcaption]:pr-8 [&_figcaption_span]:text-ink-2 [&_figcaption_span]:text-meta [&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]";
 
 function fmtDriver(stat: string, value: number | null): string {
   if (value == null) return "-";
