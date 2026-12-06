@@ -35,6 +35,15 @@ Scope qualifiers are WHERE clauses, not prose decoration. When the request names
 - Never compress or round a figure in prose: write "$4,446,789" or whatever the tool result shows verbatim, never "$4.447M", "$750M-ish", "about $290M" or "exceeding $290M". The submission audit compares numbers with tolerance and scale normalization rather than matching prose verbatim, so a compressed rendering can still pass numeric backing; exact rendering remains a submission requirement, and "exceeding X" phrases an approximation as a comparison the evidence never made.
 - Keep units attached to every number: attempts vs makes, games vs possessions, per-game vs per-100, percentage points vs percent.
 
+## 3b. Name Every Entity — Never Report Raw IDs
+
+A figure keyed to a raw id is not an answer: "Team ID 1610612759, 764 possessions, 1.403 PPP" is unreadable and unverifiable to the reader, where "San Antonio Spurs, 764 possessions, 1.403 PPP" is the deliverable. Fact tables (`silver_hist_possessions`, `silver_hist_shots`, `silver_stints`, `silver_hist_pbp`) carry only id columns (`offense_team_id`, player ids in lineup columns); the display names live in dimension tables (`silver_team_ratings.TEAM_NAME` keyed on `TEAM_ID`; player names in `silver_boxscores` as `firstName`/`familyName` keyed on `PLAYER_ID`, `silver_wowy_derived.player_name` keyed on `player_id`, or `silver_salaries.PLAYER_NAME` keyed on `PLAYER_ID`).
+
+- Resolve ids to names INSIDE the query that produces the numbers: `SELECT t.TEAM_NAME, COUNT(*) ... FROM silver_hist_possessions p JOIN silver_team_ratings t ON t.TEAM_ID = p.offense_team_id ...` — one query, names attached to every row, no second lookup pass.
+- This applies equally to player ids: any aggregation grouped by a player id column joins a name-carrying table on that id before the result leaves sql_exec.
+- If a handful of ids fail to join (no matching dimension row), name the ones that resolve and disclose the unresolved count — never submit a column of raw ids as the answer.
+- Every entity the answer discusses appears under its full display name at least once in prose AND in artifact rows; abbreviations alone ("Spurs", "SGA") do not establish the entity.
+
 ## 4. Recompute Rankings and Deltas From Raw Rows
 
 For "strongest", "smallest", "largest", "best", "worst", or delta questions:
