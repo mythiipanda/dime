@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath, resolvePlayers } from "@/lib/api";
@@ -132,6 +132,47 @@ function DataBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accen
   );
 }
 
+
+function FadeScrollRegion({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const next = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+      setOverflowing((prev) => (prev === next ? prev : next));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    resize?.observe(el);
+    const mutations = typeof MutationObserver !== "undefined" ? new MutationObserver(update) : null;
+    mutations?.observe(el, { childList: true, subtree: true });
+    return () => {
+      el.removeEventListener("scroll", update);
+      resize?.disconnect();
+      mutations?.disconnect();
+    };
+  }, []);
+  return (
+    <div className="relative">
+      <div
+        ref={ref}
+        className={`${className ?? ""} [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent]`}
+        role="region"
+        aria-label={label}
+        tabIndex={0}
+      >
+        {children}
+      </div>
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-9 bg-gradient-to-t from-surface via-surface/80 to-transparent transition-opacity duration-200 ${overflowing ? "opacity-100" : "opacity-0"}`}
+      />
+    </div>
+  );
+}
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
@@ -601,12 +642,12 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 );
               })()}
             </div>
-            <div role="region" aria-label={`${player} career season table`} tabIndex={0} className="mt-2 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+            <FadeScrollRegion label={`${player} career season table`} className="mt-2 max-h-[340px] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
                     {["season", "team", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h) => (
-                      <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className="px-2 py-1 text-meta font-normal tracking-wide text-ink-3">{h}</EvidenceTh>
+                      <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className="sticky top-0 z-[5] bg-surface px-2 py-1 text-meta font-normal tracking-wide text-ink-3 shadow-[inset_0_-1px_0_0_var(--line)]">{h}</EvidenceTh>
                     ))}
                   </tr>
                 </thead>
@@ -654,7 +695,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   ))}
                 </tbody>
               </table>
-            </div>
+            </FadeScrollRegion>
             {(() => {
               const lastCovered = [...arc].reverse().find((row) => row.raptor != null);
               const hasGap = lastCovered && arc.some((row) => row.season > lastCovered.season);
