@@ -447,34 +447,9 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             aria-label="player name"
             className="h-8 w-0 min-w-[140px] flex-1 rounded-full border border-line bg-field px-3.5 text-ui text-ink placeholder:text-ink-3"
           />
-          <Button type="submit" variant="accent" size="sm">
+          <Button type="submit" variant="secondary" size="sm">
             career arc
           </Button>
-          {career && (
-            <span className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" variant="secondary" onClick={() => navigateToWarehouseShotChart(player)}>Shot chart</Button>
-              {onAsk && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => onAsk(
-                    `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
-                    {
-                      kind: "career_arc",
-                      summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
-                      entities: {
-                        player,
-                        ...(selectedSeason ? { season: selectedSeason } : {}),
-                        seasons: (career.rows ?? []).map((row: Record<string, unknown>) => row.season).filter(Boolean),
-                      },
-                    },
-                  )}
-                >
-                  Ask Dime about this arc
-                </Button>
-              )}
-            </span>
-          )}
         </form>
 
         {careerLoading && (
@@ -506,6 +481,35 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
                     </p>
                     <p className="text-meta text-ink-3">{arc.length} seasons · {arc[0]?.season} → {arc[arc.length - 1]?.season}</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <button
+                        type="button"
+                        className="text-meta text-accent underline-offset-2 hover:underline"
+                        onClick={() => navigateToWarehouseShotChart(player)}
+                      >
+                        shot chart
+                      </button>
+                      {onAsk && (
+                        <button
+                          type="button"
+                          className="text-meta text-accent underline-offset-2 hover:underline"
+                          onClick={() => onAsk(
+                            `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
+                            {
+                              kind: "career_arc",
+                              summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
+                              entities: {
+                                player,
+                                ...(selectedSeason ? { season: selectedSeason } : {}),
+                                seasons: (career?.rows ?? []).map((row: Record<string, unknown>) => row.season).filter(Boolean),
+                              },
+                            },
+                          )}
+                        >
+                          ask Dime about this arc
+                        </button>
+                      )}
+                    </p>
                   </div>
                   <div className="ml-auto flex flex-wrap items-center gap-1.5">
                     {peakPts?.pts != null && (
@@ -529,7 +533,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 <ArtifactChart
                   series={[{ name: "points per game", values: ptsRows.map((s) => s.pts), unit: "ppg" }]}
                   xLabels={ptsRows.map((s) => s.season)}
-                  title={`${player} scoring trajectory`}
+                  title="scoring trajectory"
                   subtitle="Points per game by season"
                   height={200}
                   marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
@@ -540,7 +544,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   <ArtifactChart
                     series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)), unit: "raptor" }]}
                     xLabels={raptorRows.map((s) => s.season)}
-                    title={`${player} impact trajectory`}
+                    title="impact trajectory"
                     subtitle="RAPTOR impact by season"
                     height={200}
                     marks={[
