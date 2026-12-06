@@ -74,10 +74,10 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /2026-27/);
-    assert.match(text, /78\.0 team win%/);
-    assert.match(text, /62\.0 ts%/);
+    assert.match(text, /78\.0\s*team win%/);
+    assert.match(text, /62\.0\s*ts%/);
     assert.match(text, /team win% at 78\.0/);
-    assert.doesNotMatch(text, /0\.78 team win%/);
+    assert.doesNotMatch(text, /0\.78\s*team win%/);
     const playerLine = host.querySelector<HTMLElement>("[title='Giannis Antetokounmpo · MIL']");
     assert.ok(playerLine);
     assert.equal(playerLine.classList.contains("truncate"), false);

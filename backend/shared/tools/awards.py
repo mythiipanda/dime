@@ -418,5 +418,6 @@ def _candidate_row(rank: int, total: float, row: dict[str, Any], contribs: list[
         case_against = (f"weakest edge is {weak_label} "
                         f"({weak_val} vs pool avg {weak_avg})")
     return {"rank": rank, "player": row["player"], "team": row["team"],
+            "player_id": row.get("player_id"),
             "score": round(total, 2), "drivers": drivers,
             "case_for": case_for, "case_against": case_against}
