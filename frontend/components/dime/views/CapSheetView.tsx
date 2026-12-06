@@ -140,9 +140,11 @@ function MoneyWithOption({
   return (
     <span className="relative inline-flex w-full items-baseline justify-end whitespace-nowrap">
       <span>{money(salary)}</span>
-      <span className="ml-1 inline-block w-[1ch] text-center align-super text-[9px] font-bold uppercase leading-none text-ink-3">
-        {option?.[0] ?? ""}
-      </span>
+      {option?.[0] && (
+        <span className="absolute left-full top-0 ml-0.5 text-[9px] font-bold uppercase leading-none text-ink-3">
+          {option[0]}
+        </span>
+      )}
     </span>
   );
 }
@@ -1237,9 +1239,10 @@ export default function CapSheetView({
                             value={year.salary}
                             domain={[0, playerMax]}
                             anchor="right"
-                            tone="ink"
+                            tone="team"
+                            team={sheet.team ?? team}
                             size="dense"
-                            barClassName="opacity-40"
+                            barClassName="opacity-50"
                             className="mt-1 w-full"
                           />
                         ) : null;
