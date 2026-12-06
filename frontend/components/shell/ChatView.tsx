@@ -19,6 +19,8 @@ import { failureCopy } from "../../lib/stream/labels";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
+import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter, MessageHeader } from "../motion/agents/message";
+import { StreamingResponse } from "../motion/agents/streaming-response";
 
 const INLINE_ONLY_KINDS = ["report_link", "notebook_link"];
 const HOISTED_KINDS = ["table", "cap_summary", "memo", "team_card", "player_card", "trade_verdict", "chart", "compare", "scatter", "shot_chart"];
@@ -48,10 +50,14 @@ const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
 function UserTurn({ text, onEdit }: { text: string; onEdit?: () => void }) {
   const { context, text: prose } = splitViewContext(text);
   const userData = context?.kind === "user_data";
-  return <div className="user-turn-wrap">
-    <div className="user-turn">{context ? <span className={userData ? "user-turn-context user-turn-context-data" : "user-turn-context"} title={userData ? "User-supplied data pasted in as context, not warehouse evidence" : "View context attached from the surface you asked this in"}>{context.summary}</span> : null}{prose}</div>
+  return <Message from="user" animateIn className="user-turn-wrap">
+    <MessageContent>
+      <MessageBubble variant="soft" align="end" animateIn>
+        <MessageBubbleContent className="user-turn">{context ? <span className={userData ? "user-turn-context user-turn-context-data" : "user-turn-context"} title={userData ? "User-supplied data pasted in as context, not warehouse evidence" : "View context attached from the surface you asked this in"}>{context.summary}</span> : null}{prose}</MessageBubbleContent>
+      </MessageBubble>
+    </MessageContent>
     {onEdit ? <button type="button" className="icon-button user-edit" aria-label="Edit question" title="Edit question" onClick={onEdit}><Pencil className="size-3.5" aria-hidden="true" /></button> : null}
-  </div>;
+  </Message>;
 }
 
 function EditedTurn({ text, children }: { text: string; children: ReactNode }) {
@@ -152,33 +158,41 @@ function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onF
 
 export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false, suppressInFlightNotice = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean; suppressInFlightNotice?: boolean }) {
   const turnMeta = formatTurnMeta(message.durationMs, message.tools?.length, message.artifacts.length);
-  return <article className="assistant-turn">
-    {turnMeta && <div className="turn-meta">{turnMeta}</div>}
-    <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
-    {message.inFlight && !suppressInFlightNotice && <InFlightNotice />}
-    {message.failure && <FailureNotice failure={message.failure} partial={!!(message.text.trim() || message.artifacts.length)} onRetry={onRetry} />}
-    <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
-    {message.carry?.submission?.omitted?.length ? <OmittedNote omitted={message.carry.submission.omitted} /> : null}
-    {message.stopped ? <StoppedNote /> : null}
-    <StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
-    <div className="flex items-baseline justify-between gap-3">
-      <div className="min-w-0 grow"><AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} /></div>
-      <MessageActions>
-        {onRetry && message.failure ? <MessageAction label="Retry this answer" onClick={onRetry}><RotateCcw width={13} height={13} aria-hidden="true" /></MessageAction> : null}
-        {message.text ? <CopyAnswerAction text={message.text} /> : null}
-      </MessageActions>
-    </div>
-    <FollowUpPills suggestions={message.suggestions.length > 0 ? message.suggestions : (message.carry?.submission?.followups ?? [])} onFollowUp={onFollowUp} />
-  </article>;
+  return <Message from="assistant" className="assistant-turn">
+    <MessageContent className="gap-0">
+      {turnMeta && <MessageHeader className="turn-meta">{turnMeta}</MessageHeader>}
+      <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
+      {message.inFlight && !suppressInFlightNotice && <InFlightNotice />}
+      {message.failure && <FailureNotice failure={message.failure} partial={!!(message.text.trim() || message.artifacts.length)} onRetry={onRetry} />}
+      <StreamingResponse status={message.failure ? "error" : "complete"} showActions={false} announce={false} contentClassName="agent-response-content">
+        <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
+      </StreamingResponse>
+      {message.carry?.submission?.omitted?.length ? <OmittedNote omitted={message.carry.submission.omitted} /> : null}
+      {message.stopped ? <StoppedNote /> : null}
+      <StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
+      <MessageFooter className="min-h-0 items-baseline justify-between gap-3 text-ui">
+        <div className="min-w-0 grow"><AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} /></div>
+        <MessageActions>
+          {onRetry && message.failure ? <MessageAction label="Retry this answer" onClick={onRetry}><RotateCcw width={13} height={13} aria-hidden="true" /></MessageAction> : null}
+          {message.text ? <CopyAnswerAction text={message.text} /> : null}
+        </MessageActions>
+      </MessageFooter>
+      <MessageFooter className="block min-h-0"><FollowUpPills suggestions={message.suggestions.length > 0 ? message.suggestions : (message.carry?.submission?.followups ?? [])} onFollowUp={onFollowUp} /></MessageFooter>
+    </MessageContent>
+  </Message>;
 }
 
 export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; hoistLarge?: boolean }) {
   return (
-    <article className="assistant-turn" aria-label="Dime response">
-      <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} />
-      <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>
-      <StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${thread}-live-`} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} />
-    </article>
+    <Message from="assistant" className="assistant-turn" aria-label="Dime response">
+      <MessageContent className="gap-0">
+        <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} />
+        <StreamingResponse status="streaming" showActions={false} announce={false} contentClassName="agent-response-content">
+          <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>
+        </StreamingResponse>
+        <StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${thread}-live-`} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} />
+      </MessageContent>
+    </Message>
   );
 }
 

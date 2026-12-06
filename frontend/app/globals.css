@@ -51,6 +51,8 @@
   --shadow-card: 0 0 0 1px var(--line), var(--shadow-sm);
   --shadow-raised: 0 0 0 1px var(--line), var(--shadow-md);
   --shadow-overlay: 0 0 0 1px var(--line), var(--shadow-lg);
+  --shadow-metallic-drop: 0 8px 22px rgba(0, 0, 0, 0.16);
+  --shadow-metallic-inset: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.16);
   --shadow-inset-field: inset 0 1px 2px oklch(0 0 0 / 0.12);
 
   --shiki-foreground: var(--ink);
@@ -157,6 +159,24 @@
   --color-orange-tint: var(--orange-tint);
   --color-red: var(--red);
   --color-red-tint: var(--red-tint);
+
+  --color-background: var(--page);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--page);
+  --color-secondary: var(--field);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--inset);
+  --color-muted-foreground: var(--ink-2);
+  --color-accent-foreground: var(--page);
+  --color-destructive: var(--red);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--accent);
 
   --shadow-hairline: var(--shadow-hairline);
   --shadow-btn: var(--shadow-btn);

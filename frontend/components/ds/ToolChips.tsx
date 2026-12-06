@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { CheckCircle2, ChevronDown, CircleAlert, CircleMinus } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useEffect, useState } from "react";
+import { CheckCircle2, CircleAlert, CircleMinus } from "lucide-react";
 import type { ToolState } from "@/lib/dime-stream";
+import { ToolResult } from "@/components/motion/agents/tool-result";
 
 function formatElapsed(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -68,12 +68,7 @@ function StatusIcon({ status, guard }: { status: ToolState["status"]; guard?: st
 }
 
 export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; startedAt?: number }) {
-  const [expanded, setExpanded] = useState(busy);
   const elapsed = useElapsedSeconds(startedAt, busy);
-  const panelId = useId();
-  useEffect(() => {
-    if (busy) setExpanded(true);
-  }, [busy]);
   if (!busy && tools.length === 0) return null;
   const errors = tools.filter(tool => tool.status === "fail" && !tool.guard).length;
   const active = tools.find(tool => tool.status === "running");
@@ -87,53 +82,51 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
         : `Used ${tools.length} ${tools.length === 1 ? "source" : "sources"}`;
   return (
     <section className="tool-chips" aria-label="Tool activity">
-      <button type="button" className="tool-chips-summary" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(value => !value)}>
-        <span className={cn("tool-chips-live", busy && "is-running")} aria-hidden="true" />
-        <span className="tool-chips-title">{summary}</span>
-        {elapsed !== null && <span className="ml-auto shrink-0 tabular-nums text-meta text-ink-3" aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span>}
-        {busy && <span className="sr-only" role="status">Tool activity is in progress</span>}
-        <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform duration-150", expanded && "rotate-180")} />
-      </button>
-      {expanded && (
-        <div id={panelId} className="tool-chips-panel" role="region" aria-label="Tool details" tabIndex={0} onKeyDown={event => {
-          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-          event.preventDefault();
-          event.currentTarget.scrollBy({ top: event.key === "ArrowDown" ? 44 : -44, behavior: "smooth" });
-        }}>
-          {tools.length === 0 && thinking.length === 0 ? (
-            <p className="tool-chips-empty">Dime is choosing the data tools it needs.</p>
-          ) : (
-            <ol className="tool-chips-list">
-              {(tools.length === 0 ? thinking : []).map((row, index) => (
-                <li key={`thinking-${index}`} className="tool-chip-row" data-status="running">
-                  <span className="tool-chip-icon"><span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none" /></span>
-                  <span className="tool-chip-copy">
-                    <span className="tool-chip-name">{row.label}</span>
-                    {row.detail && <span className="tool-chip-args">{row.detail}</span>}
-                  </span>
-                  <span className="tool-chip-status">Working</span>
-                </li>
-              ))}
-              {tools.map(tool => (
-                <li key={tool.key} className="tool-chip-row" data-status={tool.status === "fail" && tool.guard ? "guard" : tool.status}>
-                  <span className="tool-chip-icon"><StatusIcon status={tool.status} guard={tool.guard} /></span>
-                  <span className="tool-chip-copy">
-                    <span className="tool-chip-name">{tool.label ?? tool.name}</span>
-                    {(tool.args?.length || tool.rows != null || tool.error) && <span className="tool-chip-args">{[...(tool.args ?? []).filter(line => !isCodeLine(tool.name, line)), tool.rows != null ? `${tool.rows} ${tool.rows === 1 ? "row" : "rows"}` : null, tool.error].filter(Boolean).join(" · ")}</span>}
-                    {(tool.args ?? []).filter(line => isCodeLine(tool.name, line)).map((line, sqlIndex) => (
-                      <code key={`${tool.key}-sql-${sqlIndex}`} className="tool-chip-sql">{stripSqlPrefix(line)}</code>
-                    ))}
-                  </span>
-                  <span className="tool-chip-status">
-                    <span className="tool-chip-status-label">{labelForStatus(tool.status, tool.guard)}</span>
-                    {tool.ms != null && tool.status !== "running" ? <span className="tool-chip-ms">{formatStepMs(tool.ms)}</span> : null}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-      )}
+      <ToolResult
+        tool={null}
+        title={summary}
+        status={busy ? "running" : errors > 0 ? "error" : "success"}
+        meta={elapsed !== null ? <span aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span> : undefined}
+        defaultOpen={busy}
+        collapseOnComplete
+        maxHeight={180}
+        labels={{ success: "Done", error: "Error" }}
+        contentClassName="p-1"
+      >
+        {tools.length === 0 && thinking.length === 0 ? (
+          <p className="tool-chips-empty">Dime is choosing the data tools it needs.</p>
+        ) : (
+          <ol className="tool-chips-list">
+            {(tools.length === 0 ? thinking : []).map((row, index) => (
+              <li key={`thinking-${index}`} className="tool-chip-row" data-status="running">
+                <span className="tool-chip-icon"><span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none" /></span>
+                <span className="tool-chip-copy">
+                  <span className="tool-chip-name">{row.label}</span>
+                  {row.detail && <span className="tool-chip-args">{row.detail}</span>}
+                </span>
+                <span className="tool-chip-status">Working</span>
+              </li>
+            ))}
+            {tools.map(tool => (
+              <li key={tool.key} className="tool-chip-row" data-status={tool.status === "fail" && tool.guard ? "guard" : tool.status}>
+                <span className="tool-chip-icon"><StatusIcon status={tool.status} guard={tool.guard} /></span>
+                <span className="tool-chip-copy">
+                  <span className="tool-chip-name">{tool.label ?? tool.name}</span>
+                  {(tool.args?.length || tool.rows != null || tool.error) && <span className="tool-chip-args">{[...(tool.args ?? []).filter(line => !isCodeLine(tool.name, line)), tool.rows != null ? `${tool.rows} ${tool.rows === 1 ? "row" : "rows"}` : null, tool.error].filter(Boolean).join(" · ")}</span>}
+                  {(tool.args ?? []).filter(line => isCodeLine(tool.name, line)).map((line, sqlIndex) => (
+                    <code key={`${tool.key}-sql-${sqlIndex}`} className="tool-chip-sql">{stripSqlPrefix(line)}</code>
+                  ))}
+                </span>
+                <span className="tool-chip-status">
+                  <span className="tool-chip-status-label">{labelForStatus(tool.status, tool.guard)}</span>
+                  {tool.ms != null && tool.status !== "running" ? <span className="tool-chip-ms">{formatStepMs(tool.ms)}</span> : null}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </ToolResult>
+      {busy && <span className="sr-only" role="status">Tool activity is in progress</span>}
     </section>
   );
 }
