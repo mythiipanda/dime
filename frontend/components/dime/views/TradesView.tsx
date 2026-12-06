@@ -1039,6 +1039,34 @@ export default function TradesView({
       if (player.salary > sharedMaxSalary) sharedMaxSalary = player.salary;
   }
 
+  const allEmpty = pkgs.every(
+    (pkg) => pkg.players.length === 0 && pkg.picks.length === 0,
+  );
+  const exampleReady =
+    !multi &&
+    allEmpty &&
+    assets[teams[0]]?.state === "ready" &&
+    assets[teams[1]]?.state === "ready";
+
+  const loadExample = () => {
+    const rosterA = assets[teams[0]];
+    const rosterB = assets[teams[1]];
+    if (rosterA?.state !== "ready" || rosterB?.state !== "ready") return;
+    const poolA = rosterA.players.slice(1, 9);
+    const poolB = rosterB.players.slice(1, 9);
+    let best: { a: string; b: string; diff: number } | null = null;
+    for (const playerA of poolA) {
+      for (const playerB of poolB) {
+        const diff = Math.abs(playerA.salary - playerB.salary);
+        if (!best || diff < best.diff)
+          best = { a: playerA.name, b: playerB.name, diff };
+      }
+    }
+    if (!best) return;
+    addPlayer(0, best.a);
+    addPlayer(1, best.b);
+  };
+
   const renderPackage = (side: number) => {
     const pkg = pkgs[side] ?? emptyPackage();
     const abbr = teams[side];
@@ -1046,7 +1074,9 @@ export default function TradesView({
     const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
     return (
       <div
-        className={`min-h-[52px] rounded-xl border px-2 py-1.5 transition-colors ${
+        className={`rounded-xl border px-2 transition-colors ${
+          isEmpty ? "py-1" : "min-h-[52px] py-1.5"
+        } ${
           dragOver === side
             ? "border-accent bg-field"
             : isEmpty
@@ -1070,12 +1100,12 @@ export default function TradesView({
       >
         {isEmpty ? (
           <div
-            className={`flex min-h-[40px] items-center justify-center gap-1.5 select-none ${
+            className={`flex h-6 items-center justify-center gap-1.5 select-none ${
               dragOver === side ? "text-accent-ink" : "text-ink-3"
             }`}
             aria-hidden="true"
           >
-            <ArrowDownToLine className="size-3.5" />
+            <ArrowDownToLine className="size-3" />
             <span className="text-meta">Drop players or picks here</span>
           </div>
         ) : (
@@ -1607,6 +1637,14 @@ export default function TradesView({
                 <PinButton artifact={scenarioArtifact()} />
               </span>
             </>
+          )}
+          {exampleReady && (
+            <button
+              className={`h-7 rounded-full border border-accent bg-accent px-3 text-meta font-bold text-page hover:opacity-90 ${tapFeedback}`}
+              onClick={loadExample}
+            >
+              Try an example trade
+            </button>
           )}
           <button
             className={actionButton}
