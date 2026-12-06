@@ -32,8 +32,9 @@ Completed thread runs deterministically extract structured memory rows from reso
 
 ## Quality gates
 
-All changes on `dev` enforce `scripts/gate.py`:
-- `cccc` cognitive and cyclomatic complexity `<= 40` across every function (`cccc.toml`).
-- Tracked non-test source file length `<= 1,000` LOC (`<= 800` LOC target).
+All changes on `dev` enforce static and test gates in CI:
+- `scripts/gate.py` ratchets oversized files/functions toward the `<= 1,000` LOC file and `<= 150` line function limits, rejects duplicated team arrays/local `DataBar` implementations, and keeps warehouse-guide table contracts unique.
 - `backend/scripts/no_comments.py` zero restating comments rule.
+- `backend/scripts/deadcode_scan.py` rejects provably dead shared functions.
+- `scripts/pr_hygiene.py` rejects cleanup diffs that repeat deletions already absent on `dev`.
 - Full backend `pytest` suite, `backend/analyst` TypeScript build and test suite, and `frontend` TypeScript typecheck and test suite.

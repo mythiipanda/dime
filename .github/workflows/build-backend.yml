@@ -11,6 +11,7 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
+      - 'scripts/**'
       - '.github/workflows/build-backend.yml'
       - '.github/actions/**'
   push:
@@ -18,6 +19,7 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
+      - 'scripts/**'
       - '.github/workflows/build-backend.yml'
       - '.github/actions/**'
 permissions:
@@ -85,6 +87,12 @@ jobs:
         run: python backend/scripts/no_comments.py --self-test
       - name: Reject leftover merge-conflict markers
         run: python backend/scripts/no_conflict_markers.py
+      - name: Enforce repo hygiene gates
+        run: python scripts/gate.py
+      - name: Reject stale repeated cleanup diffs
+        run: python scripts/pr_hygiene.py
+      - name: Reject provably dead shared functions
+        run: python backend/scripts/deadcode_scan.py
       - name: Prove the marker scanner still detects violations
         run: python backend/scripts/no_conflict_markers.py --self-test
       - uses: ./.github/actions/fetch-warehouse

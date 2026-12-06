@@ -17,6 +17,7 @@ import { Skeleton } from "../../ds/Skeleton";
 import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
 import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 import { teamColor } from "@/lib/team-colors";
+import { moneyMillions } from "@/lib/money";
 
 function TeamDot({ team }: { team: string }) {
   const color = teamColor(team);
@@ -49,7 +50,7 @@ function CapStat({ label, value, negative }: { label: string; value: string; neg
   );
 }
 
-const money = (v: number | null | undefined) => v == null ? "-" : `${v < 0 ? "-" : ""}$${(Math.abs(v) / 1_000_000).toFixed(1)}M`;
+const money = moneyMillions;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
 const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
 const oneDecimal = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);

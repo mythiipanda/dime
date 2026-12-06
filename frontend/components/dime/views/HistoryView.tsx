@@ -13,6 +13,8 @@ import ArtifactChart from "../ArtifactChart";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { humanizeSourceName } from "@/lib/provenance";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { DataBar as SharedDataBar } from "@/components/ds/DataBar";
+import { ScrollRegion } from "@/components/ds/ScrollRegion";
 
 type ArcSeason = {
   season: string;
@@ -120,58 +122,13 @@ function TeamDot({ team }: { team: string | null | undefined }) {
   return <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function DataBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accent" }) {
-  const pct = Math.max(0, Math.min(1, ratio)) * 100;
-  return (
-    <span className="relative block h-[8px] w-full" aria-hidden="true">
-      <span
-        className={`absolute right-0 top-0 h-full ${tone === "accent" ? "bg-accent/30" : "bg-ink/15"}`}
-        style={{ width: `${pct}%` }}
-      />
-    </span>
-  );
+function TinyRatioBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accent" }) {
+  return <SharedDataBar value={Math.max(0, Math.min(1, ratio))} domain={[0, 1]} anchor="right" tone={tone} labelPosition="hidden" className="w-full" trackClassName="h-[8px] bg-transparent" barClassName={tone === "accent" ? "bg-accent/30" : "bg-ink/15"} />;
 }
 
 
 function FadeScrollRegion({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [overflowing, setOverflowing] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const update = () => {
-      const next = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
-      setOverflowing((prev) => (prev === next ? prev : next));
-    };
-    update();
-    el.addEventListener("scroll", update, { passive: true });
-    const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
-    resize?.observe(el);
-    const mutations = typeof MutationObserver !== "undefined" ? new MutationObserver(update) : null;
-    mutations?.observe(el, { childList: true, subtree: true });
-    return () => {
-      el.removeEventListener("scroll", update);
-      resize?.disconnect();
-      mutations?.disconnect();
-    };
-  }, []);
-  return (
-    <div className="relative">
-      <div
-        ref={ref}
-        className={`${className ?? ""} [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent]`}
-        role="region"
-        aria-label={label}
-        tabIndex={0}
-      >
-        {children}
-      </div>
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-9 bg-gradient-to-t from-surface via-surface/80 to-transparent transition-opacity duration-200 ${overflowing ? "opacity-100" : "opacity-0"}`}
-      />
-    </div>
-  );
+  return <ScrollRegion label={label} className={className}>{children}</ScrollRegion>;
 }
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
@@ -869,7 +826,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         )}
                       </button>
                       <span className="flex w-[72px] shrink-0 items-center justify-end gap-1.5 tabular-nums text-ink">
-                        <span className="w-7" aria-hidden="true"><DataBar ratio={(comp.similarity ?? 0) / 100} tone="accent" /></span>
+                        <span className="w-7" aria-hidden="true"><TinyRatioBar ratio={(comp.similarity ?? 0) / 100} tone="accent" /></span>
                         {comp.similarity?.toFixed(1)}
                       </span>
                       <button
