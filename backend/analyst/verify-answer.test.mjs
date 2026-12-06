@@ -652,6 +652,66 @@ test("entity recall does not treat the minutes stat MIN as the Minnesota tricode
   );
 });
 
+test("entity recall flags a dropped central player named in the ask", async () => {
+  const { auditEntityRecall, extractQuestionPersonNames } = await import("./dist/verify-answer.js");
+  const evidence = "luka doncic lal 30.2 ppg austin reaves 22.1";
+  const question = "What is Luka Doncic's PPG this season?";
+  const dropped = { blocks: [{ text: "Austin Reaves is averaging 22.1 points per game this season." }], artifacts: [] };
+  const flags = auditEntityRecall(question, dropped, evidence);
+  assert.equal(flags.length, 1, "dropped central player is flagged");
+  assert.ok(flags[0].includes("Luka Doncic"), "flag names the missing player");
+  const covered = { blocks: [{ text: "Luka Doncic is averaging 30.2 points per game this season." }], artifacts: [] };
+  assert.deepEqual(auditEntityRecall(question, covered, evidence), []);
+  const surnameOnly = { blocks: [{ text: "Doncic averages 30.2 per game." }], artifacts: [] };
+  assert.deepEqual(auditEntityRecall(question, surnameOnly, evidence), [], "surname mention counts");
+  const artifactOnly = { blocks: [{ text: "The card below carries the figure." }], artifacts: [{ kind: "table", title: "Luka Doncic scoring", columns: [], rows: [] }] };
+  assert.deepEqual(auditEntityRecall(question, artifactOnly, evidence), [], "artifact payload mention counts");
+});
+
+test("entity recall passes pronoun follow-ups and heuristic-uncertain cases", async () => {
+  const { auditEntityRecall, extractQuestionPersonNames } = await import("./dist/verify-answer.js");
+  const pronounAnswer = { blocks: [{ text: "He grabs 8.1 rebounds per game." }], artifacts: [] };
+  assert.deepEqual(auditEntityRecall("And what about his rebounds?", pronounAnswer, "luka doncic 8.1"), [], "pronoun follow-up never flags");
+  assert.deepEqual(extractQuestionPersonNames("And what about his rebounds?"), []);
+  const question = "What is Luka Doncic's PPG this season?";
+  const dropped = { blocks: [{ text: "Austin Reaves is averaging 22.1 points per game." }], artifacts: [] };
+  assert.deepEqual(
+    auditEntityRecall(question, dropped, "rows about entirely other players"),
+    [],
+    "no evidence mention means uncertain extraction, no flag"
+  );
+});
+
+test("person name extraction skips teams, seasons, months and concept phrases", async () => {
+  const { extractQuestionPersonNames } = await import("./dist/verify-answer.js");
+  const negatives = [
+    "What is the Lakers defensive rating since the All-Star break?",
+    "Rank the top 10 scorers in the Western Conference.",
+    "Compute the naive inflated MIN leaderboard for 2024-25.",
+    "Compare Minnesota and Denver defensive ratings.",
+    "What was the score of the NBA Cup final?",
+    "How does the Heat offense look in January?",
+  ];
+  for (const q of negatives)
+    assert.deepEqual(extractQuestionPersonNames(q), [], `false entity in: ${q}`);
+  const positives = [
+    ["Compare Luka Dončić and Austin Reaves in true shooting.", ["Luka Dončić", "Austin Reaves"]],
+    ["Is LeBron's usage rate higher than league average?", ["LeBron"]],
+    ["How many points does Doncic average per game?", ["Doncic"]],
+  ];
+  for (const [q, expected] of positives)
+    assert.deepEqual(extractQuestionPersonNames(q), expected, `missed entity in: ${q}`);
+});
+
+test("auditAnswerNumbers surfaces dropped players through missing_entities", async () => {
+  const { auditAnswerNumbers } = await import("./dist/verify-answer.js");
+  const input = { blocks: [{ text: "Austin Reaves is averaging 22.1 points per game this season." }], artifacts: [] };
+  const audit = auditAnswerNumbers(input, [], "What is Luka Doncic's PPG this season?", "select ppg from silver_player_season where player_name = 'Luka Doncic'");
+  assert.ok(audit.missing_entities.some(flag => flag.includes("Luka Doncic")), "missing_entities carries the dropped player");
+  const pronounAudit = auditAnswerNumbers(input, [], "And what about his scoring?", "");
+  assert.deepEqual(pronounAudit.missing_entities, [], "pronoun follow-up stays clean");
+});
+
 test("ask coverage ignores declarative stipulations, injunctions and pool labels", async () => {
   const { auditAskCoverage } = await import("./dist/verify-answer.js");
   const input = { blocks: [{ text: "The answer discusses nothing relevant at all, plain filler." }], artifacts: [] };

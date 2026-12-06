@@ -815,9 +815,88 @@ const TEAM_ENTITIES: Record<string, string[]> = {
     WAS: ["was", "washington", "wizards"],
 };
 
+const ENTITY_QUESTION_STOPWORDS = new Set([
+    "who", "whom", "whose", "what", "which", "when", "where", "why", "how", "is", "are", "was", "were",
+    "do", "does", "did", "has", "have", "had", "can", "could", "will", "would", "should", "shall", "may", "might", "must",
+    "compare", "contrast", "rank", "list", "show", "give", "tell", "compute", "calculate", "determine", "find",
+    "summarize", "summarise", "explain", "describe", "evaluate", "assess", "analyze", "analyse", "project", "estimate",
+    "identify", "name", "report", "build", "create", "provide", "return", "output", "write", "break", "run", "query",
+    "cite", "verify", "submit", "answer", "use", "using", "treat", "assume", "apply", "ignore", "count", "weight",
+    "filter", "exclude", "include", "consider", "drop", "keep", "remove", "add", "pick", "select", "choose", "pull",
+    "in", "on", "for", "from", "of", "to", "and", "or", "the", "a", "an", "as", "at", "by", "per", "vs", "versus",
+    "than", "then", "now", "here", "there", "this", "that", "these", "those", "it", "its", "he", "his", "she", "her",
+    "they", "their", "we", "our", "you", "your", "if", "with", "without", "within", "between", "among", "during",
+    "before", "after", "since", "until", "while", "throughout", "despite", "except", "besides", "including", "excluding",
+    "across", "over", "under", "into", "onto", "upon", "out", "off", "up", "down", "away", "back", "again", "once",
+    "about", "against", "along", "amongst", "around", "via", "nor", "but", "so", "yet", "not", "no", "yes", "all",
+    "any", "every", "each", "both", "neither", "either", "some", "many", "much", "most", "least", "more", "less",
+    "few", "several", "enough", "own", "same", "other", "another", "next", "previous", "following", "above", "below",
+    "best", "worst", "first", "last", "only", "just", "also", "even", "still", "already", "always", "never", "often",
+    "let", "make", "take", "get", "put", "look", "see", "check", "try", "note", "say", "given", "suppose", "hang",
+    "didn", "doesn", "don", "isn", "aren", "wasn", "weren", "won", "wouldn", "couldn", "shouldn", "hasn", "haven", "hadn"
+]);
+
+const ENTITY_NON_PLAYER_RE = /^(?:january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|nba|wnba|nbpa|cup|playoff|playoffs|finals|conference|conferences|division|divisions|star|all|mvp|dpoy|roy|championship|title|season|seasons|draft|drafts|lottery|summer|league|tournament|emirates|christmas|thanksgiving|opening|deadline|game|games|matchup|slate|regular|postseason|preseason|quarter|half|overtime|clutch|garbage|offensive|defensive|true|shooting|effective|advanced|traditional|per|pace|net|off|rating|ratings|total|combined|average|median|mean|regex)$/i;
+
+const ENTITY_NAME_RUN_RE = /\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*)*/gu;
+const ENTITY_POSSESSIVE_RE = /['’]s$/i;
+const ENTITY_SEASON_MASK_RE = /\b(?:19|20)\d{2}\s*[-/–—]\s*\d{2,4}\b/g;
+
+function entityTokenBoundary(token: string): RegExp {
+    return new RegExp(`\\b${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+}
+
+export function extractQuestionPersonNames(question: string): string[] {
+    let masked = question.replace(ENTITY_SEASON_MASK_RE, " ");
+    for (const variants of Object.values(TEAM_ENTITIES))
+        for (const variant of variants.slice(1))
+            masked = masked.replace(new RegExp(`\\b${variant.replace(/ /g, "\\s+")}\\b`, "gi"), " ");
+    const names: string[] = [];
+    const seen = new Set<string>();
+    for (const match of masked.matchAll(ENTITY_NAME_RUN_RE)) {
+        let tokens = match[0].trim().split(/\s+/).filter(token => token.length > 0);
+        tokens = tokens.map(token => token.replace(ENTITY_POSSESSIVE_RE, "").replace(/^['’.\-]+|['’.\-]+$/g, ""));
+        while (tokens.length > 0 && ENTITY_QUESTION_STOPWORDS.has(tokens[0].toLowerCase()))
+            tokens = tokens.slice(1);
+        while (tokens.length > 0 && ENTITY_QUESTION_STOPWORDS.has(tokens[tokens.length - 1].toLowerCase()))
+            tokens = tokens.slice(0, -1);
+        tokens = tokens.filter(token => !/^[\p{Lu}]{1,4}$/u.test(token) || tokens.length === 1 && token.length >= 4);
+        if (tokens.length === 0)
+            continue;
+        if (tokens.some(token => ENTITY_NON_PLAYER_RE.test(token) || token.split(/[-–—]/).some(part => part !== token && ENTITY_NON_PLAYER_RE.test(part))))
+            continue;
+        if (tokens.some(token => ENTITY_QUESTION_STOPWORDS.has(token.toLowerCase())))
+            continue;
+        if (tokens.length === 1 && tokens[0].length < 4)
+            continue;
+        if (tokens.length === 1 && !/[\p{Ll}]/u.test(tokens[0]))
+            continue;
+        const name = tokens.join(" ");
+        const key = name.toLowerCase();
+        if (seen.has(key))
+            continue;
+        seen.add(key);
+        names.push(name);
+    }
+    return names;
+}
+
+function foldEntityText(text: string): string {
+    return text.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function entityMentionedInText(name: string, loweredText: string): boolean {
+    const foldedText = foldEntityText(loweredText);
+    const foldedName = foldEntityText(name);
+    if (foldedText.includes(foldedName))
+        return true;
+    return foldedName.split(/\s+/).some(token => token.length >= 3 && entityTokenBoundary(token).test(foldedText));
+}
+
 export function auditEntityRecall(
     question: string,
-    input: Pick<AnswerSubmission, "blocks" | "artifacts">
+    input: Pick<AnswerSubmission, "blocks" | "artifacts">,
+    evidenceText?: string
 ): string[] {
     const haystack = (
         input.blocks.map(block => block.text).join(" ") + " " +
@@ -830,6 +909,12 @@ export function auditEntityRecall(
             || variants.slice(1).some(variant => new RegExp(`\\b${variant.replace(/ /g, "\\s+")}\\b`, "i").test(question));
         if (named && !variants.some(variant => new RegExp(`\\b${variant.replace(/ /g, "\\s+")}\\b`).test(haystack)))
             missing.push(code);
+    }
+    for (const name of extractQuestionPersonNames(question)) {
+        if (evidenceText !== undefined && !entityMentionedInText(name, evidenceText))
+            continue;
+        if (!entityMentionedInText(name, haystack))
+            missing.push(`${name} — the ask names this player but the answer never mentions them, so the reader cannot tell whose figures these are; name the player next to their figures, or record in omitted why the named entity is not addressed`);
     }
     return missing;
 }
@@ -1635,10 +1720,11 @@ export function auditAnswerNumbers(
                 return `${claim.raw} | deficit:wrong-value-candidate | fix:recompute-in-sql — evidence rows contain ${candidate} in this metric family (unverified candidate, not confirmed); verify with sql_exec and correct or drop this figure (near "${near}")`;
             return `${claim.raw} | deficit:not-in-tool-results | fix:drop-claim — no tool output contains this figure; recompute it in sql_exec or delete it from the text (near "${near}")`;
         });
+    const evidenceText = (collectEvidenceText(sources) + " " + (extraEvidenceText ?? "")).toLowerCase();
     const unevidenced_asks = question
-        ? auditEvidenceCoverage(question, input, (collectEvidenceText(sources) + " " + (extraEvidenceText ?? "")).toLowerCase()).slice(0, 10)
+        ? auditEvidenceCoverage(question, input, evidenceText).slice(0, 10)
         : [];
-    const missing_entities = question ? auditEntityRecall(question, input) : [];
+    const missing_entities = question ? auditEntityRecall(question, input, evidenceText) : [];
     const blocksTextForTables = (input.blocks ?? []).map(block => block.text ?? "").join("\n");
     const prose_table_without_artifact = (() => {
         const tableRows = blocksTextForTables.split("\n").filter(line => /^\s*\|.*\|.*\|/.test(line));
