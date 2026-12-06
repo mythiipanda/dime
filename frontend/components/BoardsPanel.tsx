@@ -9,11 +9,11 @@ import { boardShareToken, startBoardSync } from "../lib/board-objects";
 import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
 import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
-import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
+import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, metricPresentation, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
 import { capDraftObjectFor } from "../lib/cap-draft";
 import { mintReport } from "../lib/report-client";
 import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "../lib/board-report";
-import { BoardsTable } from "./BoardsTable";
+import { BoardsTable, formatBoardValue } from "./BoardsTable";
 import { SavedBoards } from "./SavedBoards";
 import BoardPins from "./BoardPins";
 import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
@@ -79,17 +79,18 @@ function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): str
   return [`${template.seed.n} players by ${seedLabel}${seedUnit}`, template.seed.min_mpg ? `${template.seed.min_mpg}+ MPG` : "", template.seed.min_gp ? `${template.seed.min_gp}+ games` : ""].filter(Boolean);
 }
 
-interface TemplatePreviewRow { id: number; name: string; team: string }
+interface TemplatePreviewRow { id: number; name: string; team: string; value: number | null }
 const templatePreviewCache = new Map<string, TemplatePreviewRow[]>();
 
 function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | null {
   const [preview, setPreview] = useState<TemplatePreviewRow[] | null>(() => templatePreviewCache.get(template.id) ?? null);
   useEffect(() => {
     if (!template.seed || templatePreviewCache.has(template.id)) return;
+    const metricId = template.seed.metric_id;
     const ctrl = new AbortController();
-    seedBoardRows("2025-26", { ...template.seed, n: 4 }, ctrl.signal)
+    seedBoardRows("2025-26", { ...template.seed, n: 6 }, ctrl.signal)
       .then(result => {
-        const rows = result.player_ids.slice(0, 4).map(id => ({ id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "" }));
+        const rows = result.player_ids.slice(0, 6).map(id => ({ id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "", value: result.cells?.[id]?.[metricId]?.value ?? null }));
         templatePreviewCache.set(template.id, rows);
         setPreview(rows);
       })
@@ -105,16 +106,26 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
     <span className="block text-body font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
     <span className="mt-1 block text-meta text-ink-3">{template.tag}</span>
     <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-meta text-ink-3">{templatePoolParts(template, metrics).map(part => <span key={part} className="whitespace-nowrap">{part}</span>)}</span>
-    {preview?.length ? <span className="mt-3 block border-t border-line-soft">{preview.map((row, index) => {
-      const shot = playerHeadshotUrl(row.id);
-      const color = teamColor(row.team);
-      return <span key={row.id} className="flex items-center gap-2 border-b border-line-soft py-1.5">
-        <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
-        {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
-        <span className="min-w-0 flex-1 truncate text-meta font-medium text-ink">{row.name}</span>
-        {row.team ? <span className="flex shrink-0 items-center gap-1.5 text-meta tabular-nums text-ink-3"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-line-strong" style={color ? { backgroundColor: color } : undefined} />{row.team}</span> : null}
-      </span>;
-    })}</span> : null}
+    {preview?.length ? (() => {
+      const seedMetric = template.seed ? metrics.find(metric => metric.id === template.seed?.metric_id) : undefined;
+      const presentation = seedMetric ? metricPresentation(seedMetric) : undefined;
+      const max = Math.max(...preview.map(row => row.value ?? 0), 0);
+      return <span className="mt-3 block border-t border-line-soft">{preview.map((row, index) => {
+        const shot = playerHeadshotUrl(row.id);
+        const color = teamColor(row.team);
+        const width = row.value != null && max > 0 ? Math.max(4, Math.round((row.value / max) * 100)) : 0;
+        return <span key={row.id} className="flex items-center gap-2 border-b border-line-soft py-2">
+          <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
+          {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
+          <span className="min-w-0 flex-1 truncate text-meta font-medium text-ink">{row.name}</span>
+          {row.team ? <span className="flex shrink-0 items-center gap-1.5 text-meta tabular-nums text-ink-3"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-line-strong" style={color ? { backgroundColor: color } : undefined} />{row.team}</span> : null}
+          <span className="flex w-20 shrink-0 flex-col items-end gap-1">
+            <span className="text-meta tabular-nums font-medium text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
+            {width > 0 ? <span aria-hidden="true" className="block h-[3px] self-end" style={{ width: `${width}%`, backgroundColor: color || "var(--line-strong)" }} /> : null}
+          </span>
+        </span>;
+      })}</span>;
+    })() : null}
     <span className="mt-auto flex items-center justify-between gap-3 pt-3 text-meta"><span className="tabular-nums text-ink-3">{template.columns.length} metrics</span><span className="flex items-center gap-1 whitespace-nowrap font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Use template<ArrowRight size={13} aria-hidden="true" /></span></span>
   </button>;
 }
