@@ -1351,7 +1351,7 @@ export default function TradesView({
                     <span className="truncate font-medium">{player.name}</span>
                   </span>
                     <span className="flex shrink-0 items-center gap-2">
-                      <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="right" tone="team" team={abbr} className="w-12" />
+                      <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="right" tone="team" team={abbr} className="w-16" />
                       <span className="text-[11.5px] tabular-nums text-ink-2">
                         {money(player.salary)}
                       </span>
@@ -1670,7 +1670,11 @@ export default function TradesView({
       )}
 
       <div
-        className="rounded-card border border-line bg-surface px-3 py-2 shadow-hairline max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain"
+        className={
+          check.state === "idle"
+            ? "px-1"
+            : "rounded-card border border-line bg-surface px-3 py-2 shadow-hairline max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain"
+        }
         aria-live="polite"
         role="region"
         aria-label="Trade salary evaluation"
@@ -1678,56 +1682,7 @@ export default function TradesView({
       >
 
         {check.state === "idle" && (
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 text-meta">
-            <span className="text-body font-bold text-ink-3">
-              No salary in motion
-            </span>
-            {teams.map((abbr, index) => {
-              const roster = assets[abbr];
-              const out =
-                roster?.state === "ready"
-                  ? (pkgs[index]?.players ?? []).reduce(
-                      (sum, name) =>
-                        sum +
-                        (roster.players.find((player) => player.name === name)
-                          ?.salary ?? 0),
-                      0,
-                    )
-                  : 0;
-              const incomingIndex =
-                (index + teams.length - 1) % teams.length;
-              const incomingRoster = assets[teams[incomingIndex]];
-              const incoming =
-                incomingRoster?.state === "ready"
-                  ? (pkgs[incomingIndex]?.players ?? []).reduce(
-                      (sum, name) =>
-                        sum +
-                        (incomingRoster.players.find(
-                          (player) => player.name === name,
-                        )?.salary ?? 0),
-                      0,
-                    )
-                  : 0;
-              return (
-                <span
-                  key={abbr}
-                  className="inline-flex items-baseline gap-1.5 text-ink-2"
-                >
-                  {teamColor(abbr) ? (
-                    <span
-                      className="inline-block h-1.5 w-1.5 self-center rounded-full"
-                      style={{ backgroundColor: teamColor(abbr) ?? undefined }}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <span className="font-semibold text-ink">{abbr}</span>
-                  <span className="tabular-nums">
-                    out {money(out)} · in {money(incoming)}
-                  </span>
-                </span>
-              );
-            })}
-          </div>
+          <div className="text-meta text-ink-3">No salary in motion</div>
         )}
         {check.state === "loading" && (
           <div className="text-meta text-ink-3">
