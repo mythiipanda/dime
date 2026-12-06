@@ -53,6 +53,7 @@ type StatRow = {
   home: number;
   fmt: (v: number) => string;
   lowerBetter?: boolean;
+  domain: number;
 };
 
 const f1 = (v: number) => v.toFixed(1);
@@ -61,23 +62,23 @@ const signed = (v: number) => (v > 0 ? "+" : "") + v.toFixed(1);
 
 function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   const rows: StatRow[] = [];
-  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false) => {
+  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false, domain = 100) => {
     if (a !== null && h !== null && Number.isFinite(a) && Number.isFinite(h))
-      rows.push({ label, away: a, home: h, fmt, lowerBetter });
+      rows.push({ label, away: a, home: h, fmt, lowerBetter, domain });
   };
-  add("Net rating", away.net_rating, home.net_rating, signed);
-  add("Offensive rating", away.off_rating, home.off_rating, f1);
-  add("Defensive rating", away.def_rating, home.def_rating, f1, true);
-  add("Pace", away.pace, home.pace, f1);
+  add("Net rating", away.net_rating, home.net_rating, signed, false, 15);
+  add("Offensive rating", away.off_rating, home.off_rating, f1, false, 130);
+  add("Defensive rating", away.def_rating, home.def_rating, f1, true, 130);
+  add("Pace", away.pace, home.pace, f1, false, 110);
   add("3P%", away.fg3_pct, home.fg3_pct, pct1);
   add("TS%", away.ts_pct, home.ts_pct, pct1);
   return rows;
 }
 
-function barWidth(value: number, max: number): number {
+function barWidth(value: number, domain: number): number {
   const magnitude = Math.abs(value);
   if (magnitude === 0) return 0;
-  return Math.max(4, (magnitude / max) * 100);
+  return Math.max(2, Math.min(100, (magnitude / domain) * 100));
 }
 
 function TeamDot({ abbr }: { abbr: string }) {
@@ -92,36 +93,35 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   return (
     <div>
       {rows.map((r) => {
-        const max = Math.max(Math.abs(r.away), Math.abs(r.home)) || 1;
         const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
         return (
           <div key={r.label} className="py-1.5">
-            <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-x-3 text-ui tabular-nums">
-              <span className="flex items-baseline gap-1.5">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 text-ui tabular-nums">
+              <span className="flex w-[84px] items-baseline justify-end gap-1.5">
                 <span className="text-meta font-bold" style={aColor ? { color: aColor } : undefined}>{aName}</span>
                 <span className={aLead ? "font-bold text-ink" : "text-ink-2"}>{r.fmt(r.away)}</span>
               </span>
-              <span className="px-2 text-center text-meta uppercase tracking-[0.08em] text-ink-2">{r.label}</span>
-              <span className="flex items-baseline justify-end gap-1.5">
+              <div className="relative grid grid-cols-2" aria-hidden>
+                <div className="h-[6px] bg-field">
+                  <div
+                    className={`ml-auto h-full ${aColor ? "" : "bg-ink-2"} ${aLead ? "" : "opacity-40"}`}
+                    style={{ width: `${barWidth(r.away, r.domain)}%`, backgroundColor: aColor ?? undefined }}
+                  />
+                </div>
+                <div className="h-[6px] bg-field">
+                  <div
+                    className={`h-full ${bColor ? "" : "bg-ink-2"} ${!aLead ? "" : "opacity-40"}`}
+                    style={{ width: `${barWidth(r.home, r.domain)}%`, backgroundColor: bColor ?? undefined }}
+                  />
+                </div>
+                <div className="absolute inset-y-[-3px] left-1/2 w-[2px] -translate-x-1/2 bg-line-strong" />
+              </div>
+              <span className="flex w-[84px] items-baseline gap-1.5">
                 <span className={!aLead ? "font-bold text-ink" : "text-ink-2"}>{r.fmt(r.home)}</span>
                 <span className="text-meta font-bold" style={bColor ? { color: bColor } : undefined}>{bName}</span>
               </span>
             </div>
-            <div className="relative mt-1 grid grid-cols-2" aria-hidden>
-              <div className="h-[5px] bg-field">
-                <div
-                  className={`ml-auto h-full ${aColor ? "" : "bg-ink-2"}`}
-                  style={{ width: `${barWidth(r.away, max)}%`, backgroundColor: aColor ?? undefined }}
-                />
-              </div>
-              <div className="h-[5px] bg-field">
-                <div
-                  className={`h-full ${bColor ? "" : "bg-ink-2"}`}
-                  style={{ width: `${barWidth(r.home, max)}%`, backgroundColor: bColor ?? undefined }}
-                />
-              </div>
-              <div className="absolute inset-y-[-2px] left-1/2 w-px bg-line-strong" />
-            </div>
+            <div className="mt-1 text-center text-meta uppercase tracking-[0.08em] text-ink-3">{r.label}</div>
           </div>
         );
       })}

@@ -263,7 +263,8 @@ test("Matchup bars keep zero-magnitude ratings at zero width", async () => {
   }, async host => {
     assert.match(host.textContent!, /Net rating/);
     const widths = [...host.querySelectorAll<HTMLElement>("div[style]")].map(element => element.style.width).filter(Boolean);
-    assert.deepEqual(widths.slice(0, 2), ["0%", "100%"]);
+    assert.equal(widths[0], "0%");
+    assert.match(widths[1], /^66\.6/);
   });
 });
 
