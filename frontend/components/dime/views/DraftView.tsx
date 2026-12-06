@@ -245,20 +245,22 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   return (
     <div className="workspace-page">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="text-body font-bold">Draft & free agency</h1>
+          <h1 className="ds-page-title">Draft & free agency</h1>
           <div className="flex items-center gap-2">
             <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
-            <TeamDot team={team} />
-            <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-7 rounded-lg border border-line bg-surface px-2 text-meta text-ink">
-              {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
-            </select>
+            <span className="flex items-center gap-1.5 rounded-lg border border-line bg-surface pl-2">
+              <TeamDot team={team} />
+              <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-7 rounded-r-lg bg-transparent pr-2 text-meta text-ink">
+                {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
+              </select>
+            </span>
           </div>
         </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2">
-            {onAsk && <Button size="sm" variant="accent" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+            {onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
             <OverflowMenu label="Export report actions">
               <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
               <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
@@ -275,10 +277,12 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Skeleton className="h-[280px] rounded-xl" />
         </div>
       )}
-      <div aria-live="polite" className="min-h-[18px] text-meta">
-        {loading && blocks && <span role="status" className="text-ink-3">Updating to {team}…</span>}
-        {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
-      </div>
+      {((loading && blocks) || (error && blocks && !loading)) && (
+        <div aria-live="polite" className="mb-2 text-meta">
+          {loading && blocks && <span role="status" className="text-ink-3">Updating to {team}…</span>}
+          {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+        </div>
+      )}
       {error && !loading && !blocks && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button></div>}
 
       {blocks && (
