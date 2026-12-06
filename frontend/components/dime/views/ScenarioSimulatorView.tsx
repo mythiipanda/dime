@@ -250,28 +250,27 @@ function ScenarioEvaluationCard({ step }: { step: SimulationStep }) {
       </div>
       <span className={`rounded px-2 py-1 text-meta font-bold ${badge.className}`}>{badge.label}</span>
     </div>
-    {stepNotes(step).map(note => <p key={note} className="mt-2 text-meta leading-[1.45] text-ink-3">{note}</p>)}
+    {(trade || step.kind === "trade") && <div className={`mt-3 flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 ${trade && tradeClean ? "border-green/30 bg-green-tint" : "border-red/30 bg-red-tint"}`}>
+      <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${trade && tradeClean ? "bg-green" : "bg-red"}`} />
+      <p className={`font-head text-ui font-semibold tracking-[-0.01em] ${trade && tradeClean ? "text-green" : "text-red"}`}>{trade ? `Trade evaluator: ${tradeClean ? "legal at the league baseline" : "prohibited or incomplete at the league baseline"}` : "Trade legality is unavailable for this transaction, so the move is not fully evaluated."}</p>
+    </div>}
+    {tradeError && <p className="mt-2 text-meta leading-[1.45] text-red">{tradeError}</p>}
+    {issues.map(issue => <p key={issue} className="mt-2 text-meta font-semibold leading-[1.45] text-red">{issue}</p>)}
     {errors.map(error => <p key={error} role="alert" className="mt-2 rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{error}</p>)}
     {restrictions.map(restriction => <p key={`${restriction.threshold}-${restriction.rule}`} className="mt-2 text-meta leading-[1.45] text-orange">{restriction.threshold}: {restriction.rule}</p>)}
+    {stepNotes(step).map(note => <p key={note} className="mt-2 text-meta leading-[1.45] text-ink-3">{note}</p>)}
     {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
-    {(trade || step.kind === "trade") && <div className="mt-3 rounded-control bg-inset p-2">
-      <p className="text-meta font-bold text-ink-2">Two-team trade legality</p>
-      {!trade && <p className="mt-1 text-meta text-red">Trade legality is unavailable for this transaction, so the move is not fully evaluated.</p>}
-      {trade && <>
-        <p className={`mt-1 text-meta font-bold ${tradeClean ? "text-green" : "text-red"}`}>Trade evaluator: {tradeClean ? "legal at the league baseline" : "prohibited or incomplete at the league baseline"}</p>
-        <p className="mt-1 text-meta leading-[1.45] text-ink-3">Baseline check: earlier scenario moves are not included in this two-team legality result. The ordered cap validation and projection do carry them.</p>
-        {evaluationDate && <p className="mt-1 text-meta text-ink-3">Evaluation date: {evaluationDate}</p>}
-        {tradeError && <p className="mt-1 text-meta text-red">{tradeError}</p>}
-        {issues.map(issue => <p key={issue} className="mt-1 text-meta leading-[1.45] text-red">{issue}</p>)}
-        <div className="mt-1 space-y-1">
-          {rows.map((row, index) => {
-            const rowIssues = Array.isArray(row.issues) ? row.issues.filter(issue => typeof issue === "string") : [];
-            const hardCap = typeof row.hard_cap === "string" && row.hard_cap ? ` · hard-capped at ${row.hard_cap}` : "";
-            return <p key={`${row.team}-${index}`} className="text-meta text-ink-2">{row.team}: {row.matching_ok ? "salary matching passes" : "salary matching fails"}{hardCap}{rowIssues.length ? ` · ${rowIssues.join("; ")}` : ""}</p>;
-          })}
-        </div>
-      </>}
-    </div>}
+    {trade && rows.length ? <details className="mt-3 rounded-control bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3 font-bold text-ink-2">Two-team legality detail</summary><div className="pb-3">
+      <p className="leading-[1.45]">Baseline check: earlier scenario moves are not included in this two-team legality result. The ordered cap validation and projection do carry them.</p>
+      {evaluationDate && <p className="mt-1">Evaluation date: {evaluationDate}</p>}
+      <div className="mt-2 space-y-1">
+        {rows.map((row, index) => {
+          const rowIssues = Array.isArray(row.issues) ? row.issues.filter(issue => typeof issue === "string") : [];
+          const hardCap = typeof row.hard_cap === "string" && row.hard_cap ? ` · hard-capped at ${row.hard_cap}` : "";
+          return <p key={`${row.team}-${index}`} className="text-ink-2">{row.team}: {row.matching_ok ? "salary matching passes" : "salary matching fails"}{hardCap}{rowIssues.length ? ` · ${rowIssues.join("; ")}` : ""}</p>;
+        })}
+      </div>
+    </div></details> : null}
     {truncatedSeasons.length ? <p className="mt-2 text-meta font-bold leading-[1.45] text-orange">Projection is partial: warehouse salary coverage omits {truncatedSeasons.join(", ")}.</p> : null}
     {malformedSeasonRows ? <p role="alert" className="mt-2 text-meta font-bold leading-[1.45] text-red">Projection response contains malformed season rows; this step is not fully evaluated.</p> : null}
     {warnings.map(warning => <p key={warning} className="mt-2 text-meta leading-[1.45] text-orange">{warning}</p>)}
