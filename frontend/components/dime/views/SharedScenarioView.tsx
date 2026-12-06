@@ -88,7 +88,7 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
     },
     unavailable: {
       title: `This ${noun} can't be loaded right now`,
-      body: "Dime is unreachable. This is usually temporary. Try again in a moment.",
+      body: "Dime is unreachable. Try again in a moment.",
     },
   };
   const { title, body } = copy[tone];
