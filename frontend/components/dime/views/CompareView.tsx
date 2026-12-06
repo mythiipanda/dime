@@ -490,53 +490,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             <h2 className="text-meta font-bold text-ink-3">Start with an example</h2>
             <span className="text-meta text-ink-3">2025-26 season</span>
           </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            {EXAMPLES.map(example => (
-              <button
-                key={example.key}
-                type="button"
-                aria-label={`Compare ${example.players.map(player => player.name).join(" vs ")}`}
-                disabled={starterLoading != null}
-                onClick={() => void loadExample(example.key, example.names)}
-                className="group flex items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 text-left transition-colors duration-150 hover:border-line-strong hover:bg-hover/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
-              >
-                <span className="relative h-9 w-[58px] shrink-0" aria-hidden="true">
-                  {example.players.map((player, index) => (
-                    <CompareHeadshot
-                      key={player.id}
-                      id={player.id}
-                      name={player.name}
-                      team={player.team}
-                      className={`absolute top-0 h-9 w-12 rounded-md ${index === 0 ? "left-0" : "left-[22px]"}`}
-                    />
-                  ))}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-meta font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
-                  <span className="mt-0.5 block truncate text-meta tabular-nums text-ink-3">
-                    {example.players.map((player, index) => {
-                      const line = exampleData[example.key]?.find(candidate => candidate.player_id === player.id)?.season_line.row;
-                      const team = line?.team ?? player.team;
-                      return (
-                        <span key={player.id}>
-                          {index > 0 && " · "}
-                          {team}{line ? ` ${line.ppg.toFixed(1)} PTS` : ""}
-                        </span>
-                      );
-                    })}
-                  </span>
-                </span>
-                {starterLoading === example.key ? (
-                  <span className="shrink-0 text-meta text-ink-3">Loading…</span>
-                ) : (
-                  <ArrowRight size={13} aria-hidden="true" className="shrink-0 text-ink-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
-                )}
-              </button>
-            ))}
-          </div>
-          {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
-
-          <div className="mt-8 min-w-0 border-t border-line pt-6">
+          <div className="mt-4 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{featuredExample.label}</h2>
                 <Button size="sm" variant="secondary" loading={starterLoading === featuredExample.key} onClick={() => void loadExample(featuredExample.key, featuredExample.names)}>Run comparison</Button>
@@ -622,6 +576,52 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 </>
               )}
           </div>
+          <div className="mt-5 grid gap-3 border-t border-line pt-5 sm:grid-cols-2">
+            {EXAMPLES.filter(example => example.key !== featuredExample.key).map(example => (
+              <button
+                key={example.key}
+                type="button"
+                aria-label={`Compare ${example.players.map(player => player.name).join(" vs ")}`}
+                disabled={starterLoading != null}
+                onClick={() => void loadExample(example.key, example.names)}
+                className="group flex items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 text-left transition-colors duration-150 hover:border-line-strong hover:bg-hover/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
+              >
+                <span className="relative h-9 w-[58px] shrink-0" aria-hidden="true">
+                  {example.players.map((player, index) => (
+                    <CompareHeadshot
+                      key={player.id}
+                      id={player.id}
+                      name={player.name}
+                      team={player.team}
+                      className={`absolute top-0 h-9 w-12 rounded-md ${index === 0 ? "left-0" : "left-[22px]"}`}
+                    />
+                  ))}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-meta font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
+                  <span className="mt-0.5 block truncate text-meta tabular-nums text-ink-3">
+                    {example.players.map((player, index) => {
+                      const line = exampleData[example.key]?.find(candidate => candidate.player_id === player.id)?.season_line.row;
+                      const team = line?.team ?? player.team;
+                      return (
+                        <span key={player.id}>
+                          {index > 0 && " · "}
+                          {team}{line ? ` ${line.ppg.toFixed(1)} PTS` : ""}
+                        </span>
+                      );
+                    })}
+                  </span>
+                </span>
+                {starterLoading === example.key ? (
+                  <span className="shrink-0 text-meta text-ink-3">Loading…</span>
+                ) : (
+                  <ArrowRight size={13} aria-hidden="true" className="shrink-0 text-ink-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
+                )}
+              </button>
+            ))}
+          </div>
+          {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
+
         </div>
       )}
       {loading && picks.length >= 2 && !data && (
