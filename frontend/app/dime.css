@@ -53,14 +53,14 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .prompt-setup-action { flex-shrink: 0; color: var(--accent-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 540px) { .prompt-setup { flex-direction: column; align-items: flex-start; gap: 8px; } }
 
-.composer-shell { padding: 12px 12px 8px; border: 1px solid var(--line-strong); border-radius: 24px; background: var(--surface); transition: border-color 140ms var(--ease-out-strong), background-color 140ms var(--ease-out-strong); }
+.composer-shell { padding: 8px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); transition: border-color 140ms var(--ease-out-strong), background-color 140ms var(--ease-out-strong); }
 .composer-shell:focus-within { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
-.composer-input { display: block; width: 100%; min-height: 24px; max-height: 180px; resize: none; border: 0; outline: none; background: transparent; color: var(--ink); font-size: var(--type-body); line-height: 1.5; caret-color: var(--accent-ink); }
+.composer-input { display: block; width: 100%; min-height: 30px; max-height: 180px; padding: 6px 8px 0; resize: none; border: 0; outline: none; background: transparent; color: var(--ink); font-size: var(--type-body); line-height: 1.5rem; caret-color: var(--accent-ink); }
 .composer-input:focus-visible { outline: none; }
 .composer-input:disabled { opacity: 0.45; cursor: not-allowed; }
 .composer-input::placeholder { color: var(--ink-3); }
 .composer-input::selection, .answer-markdown ::selection { background: var(--accent-tint); color: var(--ink); }
-.composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.composer-actions { display: flex; min-height: 32px; align-items: center; justify-content: space-between; gap: 4px; margin-top: 4px; }
 .composer-left-actions, .composer-right-actions { display: flex; min-width: 0; align-items: center; gap: 6px; }
 .composer-right-actions { justify-content: flex-end; }
 .composer-icon { display: inline-flex; width: 32px; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; color: var(--ink-2); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
@@ -79,7 +79,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .model-tier-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--line); }
 .model-tier-dot-on { background: var(--ink-3); }
 .composer-menu-hint { padding: 8px 10px; font-size: var(--type-ui); opacity: 0.72; }
-.composer-send-cluster { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; overflow: hidden; border-radius: 999px; background: var(--ink); color: var(--page); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
+.composer-send-cluster { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; overflow: visible; border-radius: 999px; background: var(--ink); color: var(--page); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .composer-send-cluster:active { transform: scale(0.98); }
 .composer-send-cluster:has(.composer-send:disabled) { background: var(--hover-2); color: var(--ink-3); }
 .composer-send, .composer-send-menu { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; color: inherit; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), opacity 120ms var(--ease-out-strong); }
@@ -119,7 +119,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .user-turn-wrap { position: relative; min-width: 0; padding-right: 40px; }
 .user-edit { position: absolute; top: -3px; right: 0; opacity: 0; transition: opacity 120ms var(--ease-out-strong), background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .user-turn-wrap:hover .user-edit, .user-turn-wrap:focus-within .user-edit { opacity: 1; }
-.user-turn { margin: 0 0 6px auto; width: fit-content; max-width: min(560px, 86%); padding: 8px 12px; border-radius: var(--radius-panel); background: var(--canvas); font-size: var(--type-body); line-height: 1.45; font-weight: 400; white-space: pre-wrap; text-wrap: pretty;  overflow-wrap: anywhere; }
+.user-turn { margin: 0 0 6px auto; width: fit-content; max-width: min(560px, 86%); padding: 8px 12px; border-radius: var(--radius-panel); font-size: var(--type-body); line-height: 1.45; font-weight: 400; white-space: pre-wrap; text-wrap: pretty;  overflow-wrap: anywhere; }
 .edited-turn { margin-bottom: 6px; font-size: var(--type-meta); line-height: 1.5; }
 .edited-turn summary { display: flex; min-width: 0; min-height: 32px; align-items: center; gap: 5px; border-radius: 8px; color: var(--ink-3); transition: color 120ms var(--ease-out-strong); }
 .edited-turn summary:hover { color: var(--ink); }
@@ -142,8 +142,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .assistant-turn p { margin: 10px 0; }
 .assistant-turn ul { list-style: disc; padding-left: 18px; }
 .assistant-turn strong { font-weight: 700; }
-.citation-chip { display: inline-flex; align-items: center; vertical-align: middle; gap: 4px; margin: 0 3px; border-radius: 6px; padding: 1px 5px; background: var(--field); color: var(--ink-2); font-size: var(--type-meta); line-height: 1.5; font-weight: 400; cursor: pointer; }
-.citation-chip:hover, .citation-chip[aria-expanded=true] { background: var(--hover-2); border-color: var(--line-strong); color: var(--ink); }
+.citation-chip { display: inline-flex; min-width: 1rem; align-items: center; justify-content: center; vertical-align: middle; margin: 0 2px; translate: 0 -1px; border-radius: 999px; padding: 2px 4px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink-2); font-size: 11px; line-height: 1; font-weight: 500; cursor: pointer; transition: background-color 140ms var(--ease-out-strong), color 140ms var(--ease-out-strong); }
+.citation-chip:hover, .citation-chip[aria-expanded=true] { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
 .citation-card { max-width: calc(100vw - 32px); }
 .failure-retry { flex-shrink: 0; padding: 5px 12px; border: 1px solid var(--red); border-radius: 7px; background: var(--surface); color: var(--red); font-size: var(--type-meta); font-weight: 700; transition: background 150ms, color 150ms; }
 .failure-retry:hover { background: var(--red); color: var(--surface); }

@@ -13,6 +13,7 @@ function domBoot() {
     window: dom.window,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
+  SVGElement: dom.window.SVGElement,
     Element: dom.window.Element,
     Node: dom.window.Node,
     localStorage: dom.window.localStorage,
