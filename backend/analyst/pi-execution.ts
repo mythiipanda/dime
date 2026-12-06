@@ -1197,6 +1197,7 @@ export function createFanoutGuard() {
         }
     };
 }
+const FORCED_SYNTHESIS_FRACTION = 0.1;
 const SQL_STEER_SKIP_TOOLS = new Set(["sql_exec", "run_python", "web_search", "web_fetch", "warehouse_schema", "get_warehouse_freshness", "load_skill", "run_status"]);
 const DATA_PULL_TOOLS = new Set(["sql_exec", "run_python"]);
 const DATA_PULL_SYNTH_AT = 12;
@@ -1514,8 +1515,20 @@ function wrapBridgeTools(
                     throw new Error("Tool result has no source record");
                 emit({ type: "source", record });
                 const domain = objectValue(result.structuredContent.result);
-                if (domain && tracker.budgetMs !== undefined)
-                    domain.budget_remaining_ms = Math.max(0, Math.round(tracker.budgetMs - (Date.now() - tracker.startedAt)));
+                if (domain && tracker.budgetMs !== undefined) {
+                    const remainingMs = Math.max(0, Math.round(tracker.budgetMs - (Date.now() - tracker.startedAt)));
+                    domain.budget_remaining_ms = remainingMs;
+                    if (!tracker.submitted && tool.name !== "submit_answer" && remainingMs / tracker.budgetMs <= FORCED_SYNTHESIS_FRACTION) {
+                        const directive = {
+                            terminal_synthesis_directive: "Under 10% of the run budget remains and no answer has been submitted. Do not call further data tools — every subsequent tool result will be replaced by this directive. Call submit_answer NOW with the best answer the evidence already gathered supports; a partial answer with stated gaps is required over no answer.",
+                            budget_remaining_ms: remainingMs,
+                            intercepted_tool: tool.name
+                        };
+                        result.content = [{ type: "text", text: JSON.stringify(directive) }];
+                        emit({ type: "tool_call", name: "forced_synthesis_intercept", args: { tool: tool.name, remaining_ms: remainingMs } });
+                        emit({ type: "tool_result", name: "forced_synthesis_intercept", status: "ok" });
+                    }
+                }
                 if (tool.name === "sql_exec" && domain && typeof domain.schema_hint === "object" && domain.schema_hint !== null) {
                     if (slimSchemaHint(domain.schema_hint as Record<string, unknown>, hintedSchemaTables))
                         result.content = [{ type: "text", text: slimSqlExecContextText(tool.name, domain) }];
