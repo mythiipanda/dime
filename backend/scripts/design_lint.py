@@ -60,6 +60,11 @@ def repository_files():
     return names
 
 
+def issue_reference(line, match):
+    digits = match.group(0)[1:]
+    return digits.isdigit() and match.start() > 0 and match.end() < len(line) and line[match.start() - 1] == "(" and line[match.end()] == ")"
+
+
 def scan_file(name):
     text = (ROOT / name).read_text(encoding="utf-8", errors="replace")
     findings = []
@@ -68,6 +73,8 @@ def scan_file(name):
             if rule == "raw-hex-color" and name in FOUNDATION_FILES:
                 continue
             for match in pattern.finditer(line):
+                if rule == "raw-hex-color" and issue_reference(line, match):
+                    continue
                 findings.append({
                     "file": name,
                     "line": line_no,

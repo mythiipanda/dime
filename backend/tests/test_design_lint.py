@@ -28,3 +28,15 @@ def test_every_rule_names_a_fix():
     spec.loader.exec_module(module)
     assert {name for name, _ in module.RULES} == set(module.RULE_FIXES)
     assert all("use" in fix or "do not" in fix for fix in module.RULE_FIXES.values())
+
+
+def test_parenthesized_issue_numbers_are_not_hex_colors():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("design_lint", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    pattern = dict(module.RULES)["raw-hex-color"]
+    line = 'assert.ok(rowWrapper.className.includes("flex"), "track sits inside a row-flex wrapper (#2177)")'
+    match = pattern.search(line)
+    assert match is not None
+    assert module.issue_reference(line, match)
