@@ -52,7 +52,7 @@ async function searchAndPick(host: Element, inputId: string, query: string, resu
   await type(input, query);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 320)); });
   await act(async () => {
-    [...host.querySelectorAll("button")].find(button => button.getAttribute("role") === "option" && button.textContent?.includes(resultText))!.click();
+    [...document.querySelectorAll("button")].find(button => button.getAttribute("role") === "option" && button.textContent?.includes(resultText))!.click();
     await new Promise(resolve => setTimeout(resolve, 30));
   });
 }
