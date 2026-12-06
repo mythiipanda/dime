@@ -1,10 +1,7 @@
 import type { DimeArtifact } from "@/lib/dime-stream";
+import { NBA_TEAM_ABBRS as SHARED_NBA_TEAM_ABBRS } from "@/lib/teams";
 
-export const NBA_TEAM_ABBRS = [
-  "ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW",
-  "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK",
-  "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS",
-] as const;
+export const NBA_TEAM_ABBRS = SHARED_NBA_TEAM_ABBRS;
 
 const CAP_TOOLS = new Set(["get_cap_table", "get_cap_ledger", "get_cap_scenario"]);
 const TRADE_TOOLS = new Set(["get_trade_check", "get_trade_value", "get_trade_legality"]);
@@ -23,7 +20,7 @@ function sourceTool(source?: string): string {
 function scanTeams(text: string): string[] {
   const found: string[] = [];
   for (const match of text.matchAll(/\b[A-Z]{3}\b/g)) {
-    if ((NBA_TEAM_ABBRS as readonly string[]).includes(match[0]) && !found.includes(match[0])) {
+    if (NBA_TEAM_ABBRS.includes(match[0]) && !found.includes(match[0])) {
       found.push(match[0]);
     }
   }
