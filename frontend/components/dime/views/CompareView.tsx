@@ -485,13 +485,13 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
       {picks.length < 2 && (
         <div className="border-y border-line py-7">
-          <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(19rem,0.82fr)_minmax(0,1.18fr)]">
+          <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(14rem,19rem)_minmax(0,1fr)]">
             <div className="min-w-0">
               <div className="flex items-baseline justify-between gap-3">
-                <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">Start with an example</h2>
+                <h2 className="text-meta font-bold text-ink-3">Start with an example</h2>
                 <span className="text-meta text-ink-3">2025-26 season</span>
               </div>
-              <div className="mt-3 divide-y divide-line border-y border-line">
+              <div className="mt-2 divide-y divide-line/70 border-y border-line">
                 {EXAMPLES.map(example => (
                   <button
                     key={example.key}
@@ -499,38 +499,39 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                     aria-label={`Compare ${example.players.map(player => player.name).join(" vs ")}`}
                     disabled={starterLoading != null}
                     onClick={() => void loadExample(example.key, example.names)}
-                    className="group flex min-h-[84px] w-full items-center gap-4 py-4 text-left transition-colors duration-150 hover:bg-hover/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
+                    className="group flex w-full items-center gap-2.5 py-2.5 text-left transition-colors duration-150 hover:bg-hover/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
                   >
-                    <span className="relative h-[45px] w-[100px] shrink-0" aria-hidden="true">
+                    <span className="relative h-7 w-[46px] shrink-0" aria-hidden="true">
                       {example.players.map((player, index) => (
                         <CompareHeadshot
                           key={player.id}
                           id={player.id}
                           name={player.name}
                           team={player.team}
-                          className={`absolute top-0 h-[45px] w-[62px] ${index === 0 ? "left-0" : "left-10"}`}
+                          className={`absolute top-0 h-7 w-[38px] rounded-md ${index === 0 ? "left-0" : "left-[18px]"}`}
                         />
                       ))}
                     </span>
-                    <span className="min-w-0 flex-1 space-y-2.5">
-                      {example.players.map(player => {
-                        const line = exampleData[example.key]?.find(candidate => candidate.player_id === player.id)?.season_line.row;
-                        const team = line?.team ?? player.team;
-                        return (
-                          <span key={player.id} className="block min-w-0">
-                            <span className="block truncate text-ui font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{player.name}</span>
-                            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-meta tabular-nums text-ink-3">
-                              <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: teamColor(team) ?? undefined }} />
-                              {team}{line ? ` · ${line.ppg.toFixed(1)} PTS · ${pct(line.ts_pct)} TS` : ""}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-meta font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
+                      <span className="mt-0.5 block truncate text-meta tabular-nums text-ink-3">
+                        {example.players.map((player, index) => {
+                          const line = exampleData[example.key]?.find(candidate => candidate.player_id === player.id)?.season_line.row;
+                          const team = line?.team ?? player.team;
+                          return (
+                            <span key={player.id}>
+                              {index > 0 && " · "}
+                              {team}{line ? ` ${line.ppg.toFixed(1)} PTS` : ""}
                             </span>
-                          </span>
-                        );
-                      })}
+                          );
+                        })}
+                      </span>
                     </span>
-                    <span className="flex shrink-0 items-center gap-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">
-                      <span className="hidden sm:inline">{starterLoading === example.key ? "Loading…" : "Compare"}</span>
-                      <ArrowRight size={13} aria-hidden="true" />
-                    </span>
+                    {starterLoading === example.key ? (
+                      <span className="shrink-0 text-meta text-ink-3">Loading…</span>
+                    ) : (
+                      <ArrowRight size={13} aria-hidden="true" className="shrink-0 text-ink-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
+                    )}
                   </button>
                 ))}
               </div>
