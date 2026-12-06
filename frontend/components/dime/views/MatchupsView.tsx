@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import FormChips from "@/components/dime/views/FormChips";
 import { DataState } from "@/components/ds/DataState";
+import { DataBarComparison } from "@/components/ds/DataBar";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { Button } from "@/components/ds/Button";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
@@ -53,7 +54,8 @@ type StatRow = {
   home: number;
   fmt: (v: number) => string;
   lowerBetter?: boolean;
-  domain: number;
+  domain: readonly [number, number];
+  signed?: boolean;
 };
 
 const f1 = (v: number) => v.toFixed(1);
@@ -62,23 +64,17 @@ const signed = (v: number) => (v > 0 ? "+" : "") + v.toFixed(1);
 
 function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   const rows: StatRow[] = [];
-  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false, domain = 100) => {
+  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false, domain: readonly [number, number] = [0, 100], signedDomain = false) => {
     if (a !== null && h !== null && Number.isFinite(a) && Number.isFinite(h))
-      rows.push({ label, away: a, home: h, fmt, lowerBetter, domain });
+      rows.push({ label, away: a, home: h, fmt, lowerBetter, domain, signed: signedDomain });
   };
-  add("Net rating", away.net_rating, home.net_rating, signed, false, 15);
-  add("Offensive rating", away.off_rating, home.off_rating, f1, false, 130);
-  add("Defensive rating", away.def_rating, home.def_rating, f1, true, 130);
-  add("Pace", away.pace, home.pace, f1, false, 110);
-  add("3P%", away.fg3_pct, home.fg3_pct, pct1);
-  add("TS%", away.ts_pct, home.ts_pct, pct1);
+  add("Net rating", away.net_rating, home.net_rating, signed, false, [-15, 15], true);
+  add("Offensive rating", away.off_rating, home.off_rating, f1, false, [100, 130]);
+  add("Defensive rating", away.def_rating, home.def_rating, f1, true, [100, 130]);
+  add("Pace", away.pace, home.pace, f1, false, [92, 108]);
+  add("3P%", away.fg3_pct, home.fg3_pct, pct1, false, [30, 42]);
+  add("TS%", away.ts_pct, home.ts_pct, pct1, false, [50, 65]);
   return rows;
-}
-
-function barWidth(value: number, domain: number): number {
-  const magnitude = Math.abs(value);
-  if (magnitude === 0) return 0;
-  return Math.max(2, Math.min(100, (magnitude / domain) * 100));
 }
 
 function TeamDot({ abbr }: { abbr: string }) {
@@ -87,41 +83,32 @@ function TeamDot({ abbr }: { abbr: string }) {
   return <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color }} />;
 }
 
-function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
-  const aColor = teamColor(aName);
-  const bColor = teamColor(bName);
+function teamTag(abbr: string) {
+  const color = teamColor(abbr);
   return (
-    <div className="space-y-1">
+    <span className="font-bold" style={color ? { color } : undefined}>{abbr}</span>
+  );
+}
+
+function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
+  return (
+    <div className="space-y-2.5">
       {rows.map((r) => {
         const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
+        const valueTag = (v: number, lead: boolean) => (
+          <span className={lead ? "font-bold text-ink" : "text-ink-2"}>{r.fmt(v)}</span>
+        );
         return (
-          <div key={r.label} className="py-1.5 sm:grid sm:grid-cols-[132px_minmax(0,1fr)] sm:items-center sm:gap-x-4">
-            <span className="mb-1.5 block text-ui text-ink-2 sm:mb-0">{r.label}</span>
-            <div className="grid grid-cols-[80px_minmax(0,1fr)_80px] items-center gap-x-2.5 text-ui tabular-nums">
-              <span className="flex min-w-0 items-baseline justify-end gap-1.5 whitespace-nowrap">
-                <span className="text-meta font-bold" style={aColor ? { color: aColor } : undefined}>{aName}</span>
-                <span className={aLead ? "font-bold text-ink" : "text-ink-2"}>{r.fmt(r.away)}</span>
-              </span>
-              <div className="relative grid grid-cols-2" aria-hidden>
-                <div className="h-2 bg-field">
-                  <div
-                    className={`ml-auto h-full ${aColor ? "" : "bg-ink-2"} ${aLead ? "" : "opacity-40"}`}
-                    style={{ width: `${barWidth(r.away, r.domain)}%`, backgroundColor: aColor ?? undefined }}
-                  />
-                </div>
-                <div className="h-2 bg-field">
-                  <div
-                    className={`h-full ${bColor ? "" : "bg-ink-2"} ${!aLead ? "" : "opacity-40"}`}
-                    style={{ width: `${barWidth(r.home, r.domain)}%`, backgroundColor: bColor ?? undefined }}
-                  />
-                </div>
-                <div className="absolute inset-y-[-2px] left-1/2 w-[2px] -translate-x-1/2 bg-line-strong" />
-              </div>
-              <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
-                <span className={!aLead ? "font-bold text-ink" : "text-ink-2"}>{r.fmt(r.home)}</span>
-                <span className="text-meta font-bold" style={bColor ? { color: bColor } : undefined}>{bName}</span>
-              </span>
-            </div>
+          <div key={r.label} className="sm:grid sm:grid-cols-[132px_minmax(0,1fr)] sm:items-center sm:gap-x-4">
+            <span className="mb-1 block text-ui text-ink-2 sm:mb-0">{r.label}</span>
+            <DataBarComparison
+              domain={r.domain}
+              signed={r.signed}
+              series={[
+                { value: r.away, label: teamTag(aName), valueLabel: valueTag(r.away, aLead), tone: "team", team: aName },
+                { value: r.home, label: teamTag(bName), valueLabel: valueTag(r.home, !aLead), tone: "team", team: bName },
+              ]}
+            />
           </div>
         );
       })}
