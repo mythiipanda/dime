@@ -461,6 +461,28 @@ test("limitation challenge stays silent on sufficiency hedges and proxy-delivere
   assert.equal(auditLimitationClaims(proxy, inventory).length, 0);
 });
 
+test("payroll provenance rejects team-total claims sourced only from silver_cap_players", async () => {
+  const { auditPayrollProvenance } = await import("./dist/verify-answer.js");
+  const capPlayersSrc = [{ ref: "r1", callId: "c1", tool: "sql_exec", args: { sql: "SELECT team, SUM(salary) FROM silver_cap_players GROUP BY team" }, response: { content: [] } }];
+  const trap = "The Warriors payroll totals $207,678,610 for 2026-27, putting them below the first apron.";
+  assert.equal(auditPayrollProvenance(trap, capPlayersSrc).length, 1);
+});
+
+test("payroll provenance stays silent on canonical evidence, partial-scope claims, and player salaries", async () => {
+  const { auditPayrollProvenance } = await import("./dist/verify-answer.js");
+  const trap = "The Warriors payroll totals $207,678,610 for 2026-27.";
+  const mixed = [
+    { ref: "r1", callId: "c1", tool: "sql_exec", args: { sql: "SELECT team, SUM(salary) FROM silver_cap_players GROUP BY team" }, response: { content: [] } },
+    { ref: "r2", callId: "c2", tool: "sql_exec", args: { sql: "SELECT TEAM, SUM(SALARY_2025_26) FROM silver_salaries GROUP BY TEAM" }, response: { content: [] } },
+  ];
+  assert.equal(auditPayrollProvenance(trap, mixed).length, 0);
+  const capPlayersSrc = [mixed[0]];
+  assert.equal(auditPayrollProvenance("Their top-5 highest-paid players total $150,000,000.", capPlayersSrc).length, 0);
+  assert.equal(auditPayrollProvenance("Stephen Curry earns $62,587,158 this season.", capPlayersSrc).length, 0);
+  const canonicalOnly = [mixed[1]];
+  assert.equal(auditPayrollProvenance(trap, canonicalOnly).length, 0);
+});
+
 test("limitation challenge fires on narrow-coverage claims contradicted by other seasons", async () => {
   const { auditLimitationClaims } = await import("./dist/verify-answer.js");
   const inventory = {

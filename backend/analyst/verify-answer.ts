@@ -1504,6 +1504,50 @@ export function auditDirectionalConsistency(text: string): string[] {
     return flags;
 }
 
+const PARTIAL_SCOPE_RE = /\btop[\s-]?\d|\btop\s+five\b|\bhighest[\s-]paid\b|\bstarters\b|\bsubset\b|\bpartial\b/i;
+
+export function auditPayrollProvenance(text: string, sources: readonly SourceRecord[]): string[] {
+    const sentences = text.split(/(?<=[.!?\n])\s+|\n+/);
+    let hasPayrollScaleClaim = false;
+    const moneyGlobal = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([MBKmbk](?:illion)?)?/g;
+    for (const sentence of sentences) {
+        if (!PAYROLL_LABEL_RE.test(sentence) || PARTIAL_SCOPE_RE.test(sentence))
+            continue;
+        let match: RegExpExecArray | null;
+        moneyGlobal.lastIndex = 0;
+        while ((match = moneyGlobal.exec(sentence)) !== null) {
+            const value = parseMoneyToken(match[1], match[2]);
+            if (value !== null && value >= 100_000_000) {
+                hasPayrollScaleClaim = true;
+                break;
+            }
+        }
+        if (hasPayrollScaleClaim)
+            break;
+    }
+    if (!hasPayrollScaleClaim)
+        return [];
+    let capPlayersEvidence = false;
+    let canonicalEvidence = false;
+    for (const record of sources) {
+        if (record.tool !== "sql_exec") {
+            if (/cap_sheet|cap_sheet_team|team_card|payroll/i.test(record.tool))
+                canonicalEvidence = true;
+            continue;
+        }
+        const sql = typeof record.args?.sql === "string" ? record.args.sql : "";
+        if (/silver_cap_players/i.test(sql))
+            capPlayersEvidence = true;
+        if (/silver_salaries|silver_cap_room|silver_hist_salaries/i.test(sql))
+            canonicalEvidence = true;
+    }
+    if (!capPlayersEvidence || canonicalEvidence)
+        return [];
+    return [
+        "wrong-source provenance: team payroll totals in this answer trace only to silver_cap_players aggregations — that table carries partial rosters (~10 rows/team, end-of-roster players missing), so sums over it are internally consistent but externally wrong; query the full-roster salary source (silver_salaries) or the named cap tools for team payroll totals, and recompute"
+    ];
+}
+
 export function auditAnswerNumbers(
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     sources: readonly SourceRecord[],
@@ -1656,6 +1700,8 @@ export function auditAnswerNumbers(
     season_misalignments.push(...impossible_games_played);
     season_misalignments.push(...auditImpossibleTeamRecord(question, numericEvidenceSources));
     season_misalignments.push(...directional_inversions);
+    for (const block of input.blocks)
+        season_misalignments.push(...auditPayrollProvenance(block.text, numericEvidenceSources));
     return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
 }
 
