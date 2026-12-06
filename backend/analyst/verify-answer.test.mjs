@@ -461,6 +461,55 @@ test("limitation challenge stays silent on sufficiency hedges and proxy-delivere
   assert.equal(auditLimitationClaims(proxy, inventory).length, 0);
 });
 
+test("limitation challenge fires on generic warehouse-coverage absence claims", async () => {
+  const { auditLimitationClaims } = await import("./dist/verify-answer.js");
+  const inventory = {
+    tables: {
+      silver_player_gamelogs: { seasons: { "2026-27": 9500, "2025-26": 40000 } },
+      silver_player_season: { seasons: { "2026-27": 530 } },
+      silver_hist_player_seasons: { seasons: { "2026-27": 530 } },
+    },
+  };
+  const verbatim = {
+    blocks: [{
+      text: "The warehouse currently has no full-season rows for 2026-27, so the comparison cannot be completed.",
+    }],
+  };
+  const challenges = auditLimitationClaims(verbatim, inventory);
+  assert.equal(challenges.length, 1);
+  assert.equal(challenges[0].kind, "absence");
+  assert.equal(challenges[0].season, "2026-27");
+  assert.ok(challenges[0].rows > 0);
+  const variant = {
+    blocks: [{
+      text: "No data exists in the warehouse for the 2026-27 season.",
+    }],
+  };
+  assert.ok(auditLimitationClaims(variant, inventory).length >= 1);
+});
+
+test("generic-coverage path stays silent on true absence, sufficiency hedges, and ordinary answers", async () => {
+  const { auditLimitationClaims } = await import("./dist/verify-answer.js");
+  const inventory = {
+    tables: {
+      silver_player_gamelogs: { seasons: { "2026-27": 9500 } },
+      silver_player_season: { seasons: { "2026-27": 530 } },
+    },
+  };
+  const trueAbsence = {
+    blocks: [{ text: "The warehouse currently has no rows for 1990-91." }],
+  };
+  assert.equal(auditLimitationClaims(trueAbsence, inventory).length, 0);
+  const hedge = {
+    blocks: [{ text: "Only 19 games have been played in 2026-27, a small sample." }],
+  };
+  assert.equal(auditLimitationClaims(hedge, inventory).length, 0);
+  const normal = {
+    blocks: [{ text: "Luka Doncic leads the league at 35.8 points per game in 2026-27." }],
+  };
+  assert.equal(auditLimitationClaims(normal, inventory).length, 0);
+});
+
 test("limitation challenge fires on narrow-coverage claims contradicted by other seasons", async () => {
   const { auditLimitationClaims } = await import("./dist/verify-answer.js");
   const inventory = {
