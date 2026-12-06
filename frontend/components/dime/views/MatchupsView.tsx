@@ -380,26 +380,28 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
 
   return (
     <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-body font-bold text-ink">
-          Matchups
-          {data?.season && (
-            <span className="ml-2 align-middle text-meta font-normal text-ink-3">
-              {data.season}
-            </span>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="text-meta text-ink-3">
+          {data?.season && <span>{data.season}</span>}
+          {data?.date && <span>{data?.season ? " · " : ""}Slate date {data.date}</span>}
+          {data?.live && data.fetched_at
+            ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
+            : ""}
+          {data?.date && !data?.live && slateStaleness(data.date) && (
+            <span className="text-orange"> · {slateStaleness(data.date)}</span>
           )}
-        </h1>
+        </p>
         <span className="text-meta tabular-nums text-ink-3">
           {loading ? "" : `${games.length} ${games.length === 1 ? "game" : "games"}`}
         </span>
       </div>
 
       {loading && (
-        <div className="mt-4 grid items-start gap-3 xl:grid-cols-[208px_1fr]" role="status" aria-label="Loading tonight's slate">
-          <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
-            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
+        <div className="mt-4" role="status" aria-label="Loading tonight's slate">
+          <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
           </div>
-          <Skeleton className="h-[420px] min-w-0 rounded-[10px]" />
+          <Skeleton className="mt-3 h-[420px] min-w-0 rounded-[10px]" />
         </div>
       )}
 
@@ -418,21 +420,8 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
 
       {!loading && !error && active && (
         <>
-          {data?.date && (
-            <p className="mt-1 text-meta text-ink-3">
-              Slate date {data.date}
-              {data?.live && data.fetched_at
-                ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
-                : ""}
-            </p>
-          )}
-          {data?.date && !data?.live && slateStaleness(data.date) && (
-            <p className="mt-1 text-meta text-orange">
-              {slateStaleness(data.date)}
-            </p>
-          )}
-          <div className="mt-4 grid items-start gap-3 xl:grid-cols-[208px_1fr]">
-            <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
+          <div className="mt-4">
+            <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
               {games.map((m) => {
                 const selected = m.id === active.id;
                 return (
@@ -466,11 +455,17 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                       </span>
                       {m.network ? ` · ${m.network}` : ""}
                     </div>
+                    <div className="mt-1 flex items-baseline justify-between gap-2 text-meta tabular-nums text-ink-3">
+                      <span className="truncate">{m.away.record} · {m.home.record}</span>
+                      {m.away.net_rating !== null && m.home.net_rating !== null && (
+                        <span className="shrink-0 whitespace-nowrap">net {signed(m.away.net_rating)} / {signed(m.home.net_rating)}</span>
+                      )}
+                    </div>
                   </button>
                 );
               })}
             </div>
-            <div className="min-w-0 xl:sticky xl:top-6">
+            <div className="mt-3 min-w-0">
               <MatchupDetail key={active.id} game={active} onAsk={onAsk} />
             </div>
           </div>
