@@ -85,7 +85,7 @@ type ResolvePlayer = { id: number; full_name: string; is_active?: boolean };
 function Section({ title, cite, artifact, children, wide }: { title: string; cite?: Cite; artifact?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
     <section className={`min-w-0 border-t border-line pt-5 ${wide ? "xl:col-span-2" : ""}`}>
-      <div className="mb-5 flex items-baseline justify-between gap-3">
+      <div className="mb-4 flex items-baseline justify-between gap-3">
         <h3 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{title}</h3>
         {artifact && <PinButton artifact={artifact} />}
       </div>
@@ -374,15 +374,17 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         )}
       </div>
 
-      <div className="mb-8 flex flex-wrap items-end gap-2">
-        {!data && picks.map(pick => (
-          <span key={pick.id} className="flex min-h-8 items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
-            {pick.name}
-            <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
-          </span>
-        ))}
-        <PlayerSearch id="compare-player-search" label="Add player" onPick={addPick} disabled={picks.length >= 4} wide={picks.length === 0} />
-      </div>
+      {!data && (
+        <div className="mb-8 flex flex-wrap items-end gap-2">
+          {picks.map(pick => (
+            <span key={pick.id} className="flex min-h-8 items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
+              {pick.name}
+              <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
+            </span>
+          ))}
+          <PlayerSearch id="compare-player-search" label="Add player" onPick={addPick} disabled={picks.length >= 4} wide={picks.length === 0} />
+        </div>
+      )}
 
       {picks.length < 2 && (
         <div className="border-y border-line py-7">
@@ -485,11 +487,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           const max = Math.max(0, ...magnitudes);
                           return (
                             <tr key={metric.key} className="border-b border-line/70 last:border-b-0">
-                              <td className="py-2.5 pr-4 font-bold text-ink">{metric.label}</td>
+                              <td className="py-2 pr-4 font-bold text-ink">{metric.label}</td>
                               {featuredExample.players.map((player, index) => {
                                 const width = max > 0 && magnitudes[index] > 0 ? Math.max(4, (magnitudes[index] / max) * 100) : 0;
                                 return (
-                                  <td key={player.id} className="py-2.5 pl-4 text-right tabular-nums text-ink">
+                                  <td key={player.id} className="py-2 pl-4 text-right tabular-nums text-ink">
                                     <span className="relative block">
                                       {width > 0 ? <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/12" style={{ width: `${width}%` }} /> : null}
                                       <span className="relative pr-1.5">{previewValue(player.id, metric)}</span>
@@ -540,35 +542,36 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
       {data && (
         <div>
-          <div className={`mb-10 grid gap-x-8 gap-y-6 border-y border-line py-5 ${players.length === 2 ? "sm:grid-cols-2" : players.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
+          <div className="mb-6 flex flex-wrap items-center gap-x-7 gap-y-2.5 border-y border-line py-2.5">
             {players.map(player => {
               const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
               const color = player.season_line.row ? teamColor(player.season_line.row.team) : null;
               return (
-                <div key={player.player_id} className="min-w-0">
-                  <div className="flex items-center gap-3">
-                    <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-[52px] w-[72px]" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-head text-body font-bold leading-snug tracking-[-0.015em] text-ink">{player.name}</p>
-                      {player.season_line.row && (
-                        <p className="mt-1 flex items-center gap-1.5 text-meta text-ink-3">
-                          {color && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
-                          {player.season_line.row.team} · age {player.season_line.row.age}
-                        </p>
-                      )}
-                    </div>
-                    <button type="button" aria-label={`Remove ${player.name}`} className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(player.player_id)}><X size={14} aria-hidden="true" /></button>
+                <div key={player.player_id} className="flex min-w-0 items-center gap-2.5">
+                  <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-[42px] w-[58px]" />
+                  <div className="min-w-0">
+                    <p className="truncate font-head text-ui font-bold leading-snug tracking-[-0.01em] text-ink">{player.name}</p>
+                    {player.season_line.row && (
+                      <p className="mt-0.5 flex items-center gap-1.5 text-meta text-ink-3">
+                        {color && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
+                        {player.season_line.row.team} · age {player.season_line.row.age}
+                      </p>
+                    )}
                   </div>
-                  <div className="relative mt-3">
-                    <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="ds-field h-8 appearance-none pr-9 text-meta">
+                  <div className="relative w-[5.5rem] shrink-0">
+                    <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="ds-field h-7 appearance-none pl-2 pr-6 text-meta">
                       {!seasons.includes(player.season) && <option value={player.season}>{player.season}</option>}
                       {seasons.map(label => <option key={label} value={label}>{label}</option>)}
                     </select>
-                    <ChevronDown aria-hidden="true" size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-3" />
+                    <ChevronDown aria-hidden="true" size={12} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-3" />
                   </div>
+                  <button type="button" aria-label={`Remove ${player.name}`} className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(player.player_id)}><X size={14} aria-hidden="true" /></button>
                 </div>
               );
             })}
+            <div className="w-44 min-w-[10rem]">
+              <PlayerSearch id="compare-player-search" onPick={addPick} disabled={picks.length >= 4} placeholder="Add player…" />
+            </div>
           </div>
 
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
@@ -587,11 +590,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                     const max = Math.max(0, ...magnitudes);
                     return (
                     <tr key={metric.key} className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
-                      <td className="py-2.5 pr-4 font-bold text-ink">{metric.label}</td>
+                      <td className="py-2 pr-4 font-bold text-ink">{metric.label}</td>
                       {players.map((player, index) => {
                         const width = max > 0 && magnitudes[index] > 0 ? Math.max(4, (magnitudes[index] / max) * 100) : 0;
                         return (
-                          <td key={player.player_id} className="py-2.5 pl-4 text-right tabular-nums text-ink">
+                          <td key={player.player_id} className="py-2 pl-4 text-right tabular-nums text-ink">
                             <span className="relative block">
                               {width > 0 ? <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/12" style={{ width: `${width}%` }} /> : null}
                               <span className="relative pr-1.5">{metricValue(player, metric)}</span>
