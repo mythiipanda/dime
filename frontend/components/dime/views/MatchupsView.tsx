@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
-import { DataBar, DataBarLegend } from "@/components/ds/DataBar";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { Button } from "@/components/ds/Button";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
@@ -110,11 +109,6 @@ function surfaceTeamColor(abbr: string): string | null {
   return `hsl(${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
 }
 
-function teamColorVar(abbr: string): React.CSSProperties | undefined {
-  const color = surfaceTeamColor(abbr);
-  return color ? ({ "--mu-team": color } as CSSProperties) : undefined;
-}
-
 function TeamDot({ abbr }: { abbr: string }) {
   const color = surfaceTeamColor(abbr);
   if (!color) return null;
@@ -128,20 +122,30 @@ function teamTag(abbr: string) {
   );
 }
 
+function scalePosition(value: number, domain: readonly [number, number]): number {
+  const [min, max] = domain;
+  if (!(max > min) || !Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
+}
+
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
-  const teamHeader = (abbr: string) => (
-    <div className="flex items-center justify-end gap-1.5 text-meta font-bold text-ink">
-      {teamTag(abbr)}
-      <TeamDot abbr={abbr} />
-    </div>
-  );
+  const awayColor = surfaceTeamColor(aName);
+  const homeColor = surfaceTeamColor(bName);
+  const gridCols = "grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] sm:grid-cols-[132px_3.5rem_minmax(0,1fr)_3.5rem_8rem]";
   return (
     <div>
-      <div className="grid grid-cols-2 gap-x-4 border-b border-line pb-2 sm:grid-cols-[132px_minmax(0,1fr)_minmax(0,1fr)_8rem]">
-        <span className="hidden sm:block" />
-        {teamHeader(aName)}
-        {teamHeader(bName)}
-        <span className="hidden text-right text-meta text-ink-3 sm:block">Edge</span>
+      <div className={`hidden grid-cols-[132px_3.5rem_minmax(0,1fr)_3.5rem_8rem] gap-x-3 border-b border-line pb-2 sm:grid`}>
+        <span />
+        <div className="flex items-center justify-end gap-1.5 text-meta font-bold text-ink">
+          {teamTag(aName)}
+          <TeamDot abbr={aName} />
+        </div>
+        <span />
+        <div className="flex items-center gap-1.5 text-meta font-bold text-ink">
+          <TeamDot abbr={bName} />
+          {teamTag(bName)}
+        </div>
+        <span className="text-right text-meta text-ink-3">Edge</span>
       </div>
       <div className="space-y-3">
         {rows.map((r) => {
@@ -151,46 +155,60 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
           const lead = edge > 0.000001 ? "away" : edge < -0.000001 ? "home" : "even";
           const leaderAbbr = lead === "away" ? aName : bName;
           const leaderColor = lead === "even" ? undefined : surfaceTeamColor(leaderAbbr);
-          const series = [
-            { abbr: aName, value: r.away, lead: awayLead },
-            { abbr: bName, value: r.home, lead: homeLead },
-          ];
+          const awayPos = scalePosition(r.away, r.domain);
+          const homePos = scalePosition(r.home, r.domain);
+          const zeroPos = scalePosition(0, r.domain);
+          const spanLeft = Math.min(awayPos, homePos);
+          const spanWidth = Math.abs(awayPos - homePos);
+          const tickFmt = (v: number) => (r.signed && v > 0 ? "+" : "") + compact1(v);
+          const marker = (pos: number, color: string | null, label: string, value: number) => (
+            <span
+              key={label}
+              role="meter"
+              aria-label={label}
+              aria-valuemin={r.domain[0]}
+              aria-valuemax={r.domain[1]}
+              aria-valuenow={value}
+              className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
+              style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
+            />
+          );
           return (
-            <div key={r.label} className="grid grid-cols-2 items-center gap-x-4 gap-y-2 border-t border-line pt-3 first:border-0 first:pt-0 sm:grid-cols-[132px_minmax(0,1fr)_minmax(0,1fr)_8rem]">
-              <div className="col-span-2 min-w-0 sm:col-span-1">
+            <div key={r.label} className={`grid ${gridCols} items-center gap-x-3 gap-y-2 border-t border-line pt-3 first:border-0 first:pt-0`}>
+              <div className="col-span-3 min-w-0 sm:col-span-1">
                 <span className="block text-ui text-ink-2">{r.label}</span>
-                <DataBarLegend
-                  domain={r.domain}
-                  unit={r.scaleUnit}
-                  format={(v) => (r.signed && v > 0 ? "+" : "") + compact1(v)}
-                  className="mt-1"
-                />
               </div>
-              {series.map((entry) => (
-                <div key={entry.abbr} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3rem] items-start gap-x-2" style={teamColorVar(entry.abbr)}>
-                  <div className="min-w-0">
-                    <div className="relative">
-                      <DataBar
-                        value={entry.value}
-                        domain={r.domain}
-                        signed={r.signed}
-                        anchor={r.signed ? "left" : "right"}
-                        tone="team"
-                        team={entry.abbr}
-                        size="dense"
-                        labelPosition="hidden"
-                        format={(v) => (r.signed && v > 0 ? "+" : "") + compact1(v)}
-                        trackClassName="h-2.5 border border-line-strong bg-inset"
-                        barClassName={surfaceTeamColor(entry.abbr) ? "bg-(--mu-team)!" : undefined}
-                        ariaLabel={`${entry.abbr} ${r.label}`}
-                        className="w-full"
-                      />
-                    </div>
-                  </div>
-                  <span className={`pt-0.5 text-right text-ui tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>
+              <span className={`flex items-center justify-end gap-1.5 text-right text-ui tabular-nums leading-none ${awayLead ? "font-bold text-ink" : "text-ink-2"}`}>
+                <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full sm:hidden" style={{ backgroundColor: awayColor ?? undefined }} />
+                {r.fmt(r.away)}
+              </span>
+              <div className="relative h-9 min-w-0">
+                <div className="absolute inset-x-0 top-1 h-4">
+                  <span aria-hidden className="absolute inset-x-0 top-1/2 -mt-px h-[3px] bg-inset" />
+                  {r.signed && <span aria-hidden className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPos}%` }} />}
+                  {spanWidth > 0.5 && (
+                    <span
+                      aria-hidden
+                      className="absolute top-1/2 -mt-px h-[3px] bg-line-strong"
+                      style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
+                    />
+                  )}
+                  {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
+                  {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
                 </div>
-              ))}
-              <div className="col-span-2 min-w-0 text-ui tabular-nums sm:col-span-1 sm:text-right">
+                <div aria-hidden className="absolute inset-x-0 bottom-0 flex items-start justify-between text-meta tabular-nums leading-none text-ink-3">
+                  <span className="shrink-0">{tickFmt(r.domain[0])}</span>
+                  {r.signed && zeroPos > 15 && zeroPos < 85 && (
+                    <span className="absolute -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>
+                  )}
+                  <span className="shrink-0">{tickFmt(r.domain[1])} {r.scaleUnit}</span>
+                </div>
+              </div>
+              <span className={`flex items-center gap-1.5 text-ui tabular-nums leading-none ${homeLead ? "font-bold text-ink" : "text-ink-2"}`}>
+                {r.fmt(r.home)}
+                <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full sm:hidden" style={{ backgroundColor: homeColor ?? undefined }} />
+              </span>
+              <div className="col-span-3 min-w-0 text-ui tabular-nums sm:col-span-1 sm:text-right">
                 {lead === "even" ? <span className="text-ink-3">Even</span> : (
                   <>
                     <span className="font-bold" style={leaderColor ? { color: leaderColor } : undefined}>{leaderAbbr}</span>
