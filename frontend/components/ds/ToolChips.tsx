@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { CheckCircle2, ChevronDown, CircleAlert, LoaderCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, CircleAlert, CircleMinus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ToolState } from "@/lib/dime-stream";
 
@@ -37,15 +37,33 @@ function stripSqlPrefix(line: string): string {
   return line.replace(/^\w+[:=]\s*/, "");
 }
 
-function labelForStatus(status: ToolState["status"]): string {
+const GUARD_LABELS: Record<string, string> = {
+  repeat: "Deduped",
+  gate: "Deduped",
+  fanout: "Blocked",
+  breaker: "Skipped",
+  ceiling: "Paused",
+  ceiling_stop: "Stopped",
+  repeat_stop: "Stopped",
+};
+
+function labelForStatus(status: ToolState["status"], guard?: string): string {
   if (status === "running") return "Running";
   if (status === "ok") return "Done";
+  if (guard && GUARD_LABELS[guard]) return GUARD_LABELS[guard];
   return "Error";
 }
 
-function StatusIcon({ status }: { status: ToolState["status"] }) {
-  if (status === "running") return <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />;
+function formatStepMs(ms: number): string {
+  if (ms < 1000) return `${ms} ms`;
+  const seconds = ms / 1000;
+  return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`;
+}
+
+function StatusIcon({ status, guard }: { status: ToolState["status"]; guard?: string }) {
+  if (status === "running") return <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none" />;
   if (status === "ok") return <CheckCircle2 aria-hidden="true" className="size-3.5" />;
+  if (guard) return <CircleMinus aria-hidden="true" className="size-3.5" />;
   return <CircleAlert aria-hidden="true" className="size-3.5" />;
 }
 
@@ -57,8 +75,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
     if (busy) setExpanded(true);
   }, [busy]);
   if (!busy && tools.length === 0) return null;
-  const running = tools.filter(tool => tool.status === "running").length;
-  const errors = tools.filter(tool => tool.status === "fail").length;
+  const errors = tools.filter(tool => tool.status === "fail" && !tool.guard).length;
   const active = tools.find(tool => tool.status === "running");
   const activeArgs = active?.args?.length ? `, ${active.args[0]}` : "";
   const summary = active
@@ -89,7 +106,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
             <ol className="tool-chips-list">
               {(tools.length === 0 ? thinking : []).map((row, index) => (
                 <li key={`thinking-${index}`} className="tool-chip-row" data-status="running">
-                  <span className="tool-chip-icon"><LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" /></span>
+                  <span className="tool-chip-icon"><span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none" /></span>
                   <span className="tool-chip-copy">
                     <span className="tool-chip-name">{row.label}</span>
                     {row.detail && <span className="tool-chip-args">{row.detail}</span>}
@@ -98,16 +115,19 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
                 </li>
               ))}
               {tools.map(tool => (
-                <li key={tool.key} className="tool-chip-row" data-status={tool.status}>
-                  <span className="tool-chip-icon"><StatusIcon status={tool.status} /></span>
+                <li key={tool.key} className="tool-chip-row" data-status={tool.status === "fail" && tool.guard ? "guard" : tool.status}>
+                  <span className="tool-chip-icon"><StatusIcon status={tool.status} guard={tool.guard} /></span>
                   <span className="tool-chip-copy">
                     <span className="tool-chip-name">{tool.label ?? tool.name}</span>
-                    {(tool.args?.length || tool.rows != null || tool.ms != null || tool.error) && <span className="tool-chip-args">{[...(tool.args ?? []).filter(line => !isCodeLine(tool.name, line)), tool.rows != null ? `${tool.rows} ${tool.rows === 1 ? "row" : "rows"}` : null, tool.ms != null ? `${tool.ms} ms` : null, tool.error].filter(Boolean).join(" · ")}</span>}
+                    {(tool.args?.length || tool.rows != null || tool.error) && <span className="tool-chip-args">{[...(tool.args ?? []).filter(line => !isCodeLine(tool.name, line)), tool.rows != null ? `${tool.rows} ${tool.rows === 1 ? "row" : "rows"}` : null, tool.error].filter(Boolean).join(" · ")}</span>}
                     {(tool.args ?? []).filter(line => isCodeLine(tool.name, line)).map((line, sqlIndex) => (
                       <code key={`${tool.key}-sql-${sqlIndex}`} className="tool-chip-sql">{stripSqlPrefix(line)}</code>
                     ))}
                   </span>
-                  <span className="tool-chip-status">{labelForStatus(tool.status)}</span>
+                  <span className="tool-chip-status">
+                    <span className="tool-chip-status-label">{labelForStatus(tool.status, tool.guard)}</span>
+                    {tool.ms != null && tool.status !== "running" ? <span className="tool-chip-ms">{formatStepMs(tool.ms)}</span> : null}
+                  </span>
                 </li>
               ))}
             </ol>

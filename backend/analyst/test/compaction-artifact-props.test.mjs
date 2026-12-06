@@ -96,7 +96,7 @@ test("prop: never-compact tools keep verbatim results no matter how old or large
 test("prop: compactedResultText carries the original length and a real head substring", () => {
     fc.assert(fc.property(toolNameArb, fc.string({ minLength: 300, maxLength: 4000 }), fc.integer({ min: 10, max: 300 }), (tool, text, head) => {
         const out = compactedResultText(tool, text, head);
-        assert.ok(out.includes(`${text.length} chars`));
+        assert.ok(out.includes(`"original_chars":${text.length}`));
         const headPart = out.split("head: ").slice(1).join("head: ");
         assert.equal(headPart, text.slice(0, head));
     }), { numRuns: 60 });
@@ -193,5 +193,36 @@ test("prop: scatter missing labels or non-finite coords always throw", () => {
     for (const bad of [NaN, Infinity, -Infinity]) {
         const artifact = { kind: "scatter", title: "S", xLabel: "x", yLabel: "y", points: [{ label: "p", x: bad, y: 1 }] };
         assert.throws(() => validateAnswerArtifact(artifact, 0), /Invalid scatter artifact/);
+    }
+});
+
+function validTimeline(rand) {
+    const count = 1 + Math.floor(rand() * 8);
+    const events = Array.from({ length: count }, (_, i) => {
+        const time = Date.UTC(2020, Math.floor(rand() * 12), 1 + Math.floor(rand() * 28));
+        return {
+            date: new Date(time).toISOString().slice(0, 10),
+            label: "p" + i,
+            value: Math.round(rand() * 1000) / 10,
+        };
+    });
+    return { kind: "timeline", title: "T", events };
+}
+
+test("prop: well-formed timeline artifacts sort chronologically and never throw", () => {
+    for (let seed = 141; seed <= 180; seed++) {
+        const artifact = validTimeline(rng(seed));
+        const out = validateAnswerArtifact(artifact, 0);
+        assert.equal(out.kind, "timeline");
+        const dates = out.events.map((event) => event.date);
+        assert.deepEqual(dates, [...dates].sort());
+    }
+});
+
+test("prop: timeline events without metric annotation always throw", () => {
+    for (let seed = 181; seed <= 200; seed++) {
+        const artifact = validTimeline(rng(seed));
+        for (const event of artifact.events) delete event.value;
+        assert.throws(() => validateAnswerArtifact(artifact, 0), /metric annotation/);
     }
 });

@@ -8,27 +8,27 @@ import { formatHeadlineMetric, unitEmbeddedInline } from "@/lib/metric-format";
 import type { TeamCardArtifactPayload } from "@/lib/dime-stream";
 
 export default function ArtifactTeamCard({ artifact }: { artifact: TeamCardArtifactPayload }) {
-  return <div className="p-4">
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex-1"><h3 className="mb-1 break-words font-head text-[17px] font-semibold tracking-[-0.01em] text-ink">{artifact.teamName}</h3><p className="mt-1 break-words text-[11.5px] text-ink-2">{artifact.provenance?.season}</p></div>
+  return <div className="p-3">
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1"><h3 className="mb-1 break-words font-head text-body font-semibold tracking-tight text-ink">{artifact.teamName}</h3><p className="mt-1 break-words text-meta text-ink-2">{artifact.provenance?.season}</p></div>
       <span className="text-meta text-ink-3">Source values</span>
     </div>
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
+    <dl className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
       {artifact.metrics.map((metric, i) => <div key={`${metric.column}-${i}`} className="min-w-0">
-        <dt className="break-words text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-3">{metric.label}</dt>
-        <dd className="mt-1 break-words font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
-        {!(unitEmbeddedInline(metric.unit)) && <dd className="mt-0.5 break-words text-[11px] text-ink-3">{metric.unit || "Unit not declared"}</dd>}
+        <dt className="break-words text-meta font-medium text-ink-3">{metric.label}</dt>
+        <dd className="mt-1 break-words font-head text-body font-semibold tabular-nums tracking-[-0.01em] text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
+        {!(unitEmbeddedInline(metric.unit)) && <dd className="mt-0.5 break-words text-meta text-ink-3">{metric.unit || "Unit not declared"}</dd>}
       </div>)}
     </dl>
     {artifact.sections && artifact.sections.length > 0 && (() => {
       const citations = [...new Set(artifact.sections.map(cardSectionCitation).filter(Boolean))];
       const sharedCitation = citations.length === 1 ? citations[0] : undefined;
-      return <div className="mt-5 space-y-4">
+      return <div className="mt-4 space-y-3">
         {sharedCitation && <p className="text-meta text-ink-3">{sharedCitation}</p>}
         {artifact.sections.map((section, i) => <CardSection key={`${section.label}-${i}`} section={section} sharedCitation={sharedCitation} />)}
       </div>;
     })()}
-    <div className="mt-5 flex flex-wrap items-center justify-between gap-2 pt-3">
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2">
       <p className="text-meta text-ink-3">Selected from source rows. Not a verification.</p>
       <Popover><PopoverTrigger asChild><Button size="sm" variant="quiet"><Database size={14} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Source values for ${artifact.teamName}`} className="w-80 bg-surface text-ink">

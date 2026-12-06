@@ -3,8 +3,20 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download } from "lucide-react";
 import { Button } from "@/components/ds/Button";
+import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { StatusPill } from "@/components/ds/StatusPill";
 
 export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
+
+function statusTone(text: string): "good" | "bad" | "neutral" | null {
+  const t = text.trim().toLowerCase();
+  if (/^(yes|legal|allowed|true|valid|approved|pass|passed|compliant|ok)$/.test(t)) return "good";
+  if (/^(no|illegal|blocked|false|invalid|rejected|fail|failed|prohibited|not allowed|non-compliant)$/.test(t)) return "bad";
+  if (/^(yes \(.*\)|no \(.*\))$/.test(t)) return t.startsWith("yes") ? "good" : "bad";
+  return null;
+}
 
 function Sparkline({ values }: { values: number[] }) {
   if (!Array.isArray(values) || values.length < 2) return <span aria-label="Not available" className="text-ink-3">-</span>;
@@ -52,10 +64,10 @@ export default function ArtifactTable<T extends (string | number | null | number
   const [cursor, setCursor] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
-  const [scroll, setScroll] = useState({ left: false, right: false });
+  const [scroll, setScroll] = useState({ left: false, right: false, x: false });
   const measureScroll = useCallback(() => {
     const region = regionRef.current;
-    if (region) setScroll({ left: region.scrollLeft > 1, right: region.scrollLeft + region.clientWidth < region.scrollWidth - 1 });
+    if (region) setScroll({ left: region.scrollLeft > 1, right: region.scrollLeft + region.clientWidth < region.scrollWidth - 1, x: region.scrollWidth > region.clientWidth + 1 });
   }, []);
   useEffect(() => {
     measureScroll();
@@ -116,6 +128,42 @@ export default function ArtifactTable<T extends (string | number | null | number
         : { col: i, dir: columns[i].numeric ? -1 : 1 }
     );
 
+  const numericValue = (value: unknown, numericFlag?: boolean): number | null => {
+    if (typeof value === "number") return Number.isFinite(value) ? value : null;
+    if (typeof value === "string") {
+      const noisy = /^-?\d+\.\d{4,}$/.test(value.trim());
+      const flagged = numericFlag && value.trim() !== "" && !Number.isNaN(Number(value));
+      if (noisy || flagged) {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : null;
+      }
+    }
+    return null;
+  };
+
+  const rangeByColumn = useMemo(() => columns.map((column, i) => {
+    const values = rows.map(row => numericValue(row[i], column.numeric)).filter((value): value is number => value != null);
+    if (values.length < 3) return null;
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    return max > min ? { min, max } : null;
+  }), [columns, rows]);
+
+  const barT = (value: number, i: number): number | null => {
+    const range = rangeByColumn[i];
+    if (!range || !columns[i]?.numeric) return null;
+    return (value - range.min) / (range.max - range.min);
+  };
+
+  const precisionByColumn = useMemo(() => columns.map((column, i) => {
+    const values = rows.map(row => numericValue(row[i], column.numeric)).filter((value): value is number => value != null);
+    if (!values.length) return null;
+    if (values.every(value => Number.isInteger(value))) return 0;
+    return values.every(value => Math.abs(value) < 1) ? 3 : 2;
+  }), [columns, rows]);
+
+  const playerIdIdx = useMemo(() => columns.findIndex(c => /^player_?id$/i.test(c.key ?? "")), [columns]);
+
   const cell = (row: T, i: number): ReactNode => {
     if (renderCell) return renderCell(row, i);
     const value = row[i];
@@ -124,20 +172,36 @@ export default function ArtifactTable<T extends (string | number | null | number
     const key = columns[i]?.key?.toLowerCase() ?? "";
     const label = columns[i]?.label?.toLowerCase() ?? "";
     const text = String(value);
-    if (["player", "player_name"].includes(key) || label === "player")
-      return <a className="text-accent-ink underline decoration-line underline-offset-2 hover:decoration-current" href={`/?tab=history&player=${encodeURIComponent(text)}`}>{text}</a>;
-    if (key === "team" || key === "team_abbr" || label === "team")
-      return <a className="text-accent-ink underline decoration-line underline-offset-2 hover:decoration-current" href={`/cap?team=${encodeURIComponent(text)}`}>{text}</a>;
-    let asNumber: number | null = null;
-    if (typeof value === "number") asNumber = value;
-    else if (typeof value === "string") {
-      const noisy = /^-?\d+\.\d{4,}$/.test(value.trim());
-      const flagged = columns[i]?.numeric && value.trim() !== "" && !Number.isNaN(Number(value));
-      if (noisy || flagged) asNumber = Number(value);
+    if (["player", "player_name"].includes(key) || label === "player") {
+      const shot = playerIdIdx >= 0 ? playerHeadshotUrl(row[playerIdIdx]) : null;
+      return (
+        <a className="font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors hover:text-accent-ink hover:decoration-current" href={`/?tab=history&player=${encodeURIComponent(text)}`}>
+          <span className="inline-flex items-center gap-2">
+            {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> : null}
+            <span>{text}</span>
+          </span>
+        </a>
+      );
     }
-    if (asNumber != null && Number.isFinite(asNumber)) {
-      const precision = !Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0;
+    if (key === "team" || key === "team_abbr" || label === "team") {
+      const color = teamColor(text);
+      return (
+        <a className="font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors hover:text-accent-ink hover:decoration-current" href={`/cap?team=${encodeURIComponent(text)}`}>
+          <span className="inline-flex items-center gap-1.5">
+            {color ? <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" /> : null}
+            <span>{text}</span>
+          </span>
+        </a>
+      );
+    }
+    const status = statusTone(text);
+    if (status) return <StatusPill tone={status === "bad" ? "red" : status === "good" ? "green" : "neutral"}>{text}</StatusPill>;
+    const asNumber = numericValue(value, columns[i]?.numeric);
+    if (asNumber != null) {
+      const precision = precisionByColumn[i] ?? (!Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0);
       const rounded = Math.round(asNumber * 10 ** precision) / 10 ** precision;
+      const yearish = /season|year/.test(key) || /season|year/.test(label) || (Number.isInteger(asNumber) && asNumber >= 1900 && asNumber <= 2100);
+      if (yearish) return <span className="tabular-nums">{String(rounded)}</span>;
       return <span className="tabular-nums">{rounded.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision })}</span>;
     }
     return text;
@@ -155,7 +219,9 @@ export default function ArtifactTable<T extends (string | number | null | number
         <Button size="icon" variant="quiet" aria-label="Scroll table right" disabled={!scroll.right} onClick={() => scrollColumns(1)}><ArrowRight size={14} aria-hidden="true" /></Button>
       </div>
     </div>}
-    <div ref={regionRef} onScroll={measureScroll} role="region" aria-label={`${title} records`} aria-describedby={scroll.left || scroll.right ? hintId : undefined} tabIndex={0} onKeyDown={event => {
+    <div className="relative min-w-0">
+    {scroll.x && scroll.right ? <div className="table-edge-fade table-edge-right" aria-hidden="true" /> : null}
+    <div ref={regionRef} data-scroll-x={scroll.x || undefined} onScroll={measureScroll} role="region" aria-label={`${title} records`} aria-describedby={scroll.left || scroll.right ? hintId : undefined} tabIndex={0} onKeyDown={event => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       const rows = sorted.length;
       if (!rows) return;
@@ -166,13 +232,13 @@ export default function ArtifactTable<T extends (string | number | null | number
         const delta = event.key === "ArrowDown" ? 1 : -1;
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
-    }} className="max-h-[420px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-full text-ui">
+    }} className="artifact-table-region max-h-[420px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    <table className="min-w-full text-ui">
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
         <tr className="">
           {columns.map((c, i) => (
-            <th key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}`}>
+            <EvidenceTh numeric={c.numeric} key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}`}>
               <Button
                 variant="quiet" size="sm"
                 onClick={() => toggle(i)}
@@ -180,33 +246,40 @@ export default function ArtifactTable<T extends (string | number | null | number
                   c.numeric ? "justify-end tabular-nums" : "justify-start"
                 } ${sort?.col === i ? "text-ink" : "text-ink-2"}`}
               >
+                {sort?.col === i && c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
                 <span className="min-w-0 break-words">{c.label}</span>
-                {sort?.col === i && (sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />)}
+                {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
               </Button>
-            </th>
+            </EvidenceTh>
           ))}
         </tr>
       </thead>
       <tbody className="">
         {sorted.map((row, ri) => (
-          <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
-            {columns.map((c, i) => (
-              <td
+          <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} data-cursor={cursor === ri || undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
+            {columns.map((c, i) => {
+              const t = typeof row[i] === "number" ? barT(row[i] as number, i) : null;
+              return (
+              <EvidenceTd
+                numeric={c.numeric}
                 key={c.key}
-                className={`${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"} ${
-                  c.numeric ? "text-right tabular-nums" : ""
-                }`}
-                style={{ overflowWrap: "break-word", minWidth: 64 }}
+                className={`${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}${t != null ? " relative" : ""}`}
+                style={{
+                  overflowWrap: "break-word", minWidth: 64, maxWidth: 260,
+                }}
               >
-                {cell(row, i)}
-              </td>
-            ))}
+                {t != null && t > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 bg-accent" style={{ width: `${(t * 100).toFixed(1)}%`, opacity: 0.1 }} /> : null}
+                <span className="relative">{cell(row, i)}</span>
+              </EvidenceTd>
+              );
+            })}
           </tr>
         ))}
       </tbody>
     </table></div>
-    <div className=" px-4 py-2 text-meta text-ink-3">
-      {footnote && <p className="break-words leading-relaxed">{footnote}</p>}
+    </div>
+    <div className=" px-3 py-2 text-meta text-ink-3">
+      {footnote && <EvidenceFootnote text={footnote} className="break-words text-meta leading-relaxed text-ink-3" />}
       <p>{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
     </div>
     </div>

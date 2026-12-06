@@ -56,12 +56,15 @@ otherwise it is template noise.
 | Family | Role | Token |
 |---|---|---|
 | Plus Jakarta Sans (variable) | Headings, display | `--font-head` |
-| IBM Plex Sans (variable) | UI, body, tables | `--font-ui` |
+| Inter (variable) | UI, body, tables | `--font-ui` |
+| JetBrains Mono (variable) | Code, changing numbers | `--font-mono` |
 
-Loaded from `@fontsource-variable/plus-jakarta-sans` and
-`@fontsource-variable/ibm-plex-sans`, exposed as `font-display` and
-`font-sans`. Weights: 400 body, 600/700 headings and emphasis only. Nothing
-else. **No Inter, no Geist, no Instrument Serif, no monospace anywhere** —
+Loaded from `@fontsource-variable/plus-jakarta-sans`,
+`@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono`,
+exposed as `font-display`, `font-sans` and the mono role. Weights: 400 body,
+600/700 headings and emphasis only. Type matches the beui brand spec exactly —
+Jakarta / Inter / JetBrains Mono — one consistent system across product and
+landing. **No Geist, no Instrument Serif** —
 SQL, code, identifiers and changing numbers all set in IBM Plex Sans with
 `tabular-nums`.
 
@@ -201,7 +204,9 @@ Tables are evidence, not decoration:
 - Missing is a dash, not zero. Zero is zero. An undeclared unit is labeled.
 - Tables keep their title, count, units, and source. Overflow scrolls inside
   a keyboard-focusable named region; never shrink the page or clip the last
-  column.
+  column. When a table scrolls horizontally, its first identity column stays
+  pinned and unwrapped, and the open scroll edge carries a fade, so a scrolled
+  row never reads as anonymous numbers.
 - Do not spend a column repeating the same category for a run of rows; group
   or restructure instead.
 - Reorder columns around the reader's lookup task before shrinking or
@@ -293,12 +298,56 @@ contract, no guessing.
   dialog, field or motion system.
 - The generative-answer surface uses the allowlisted artifact catalog —
   `player_card`, `team_card`, `table`, `chart`, `shot_chart`, `scatter`,
-  `memo`, `trade_verdict`, `cap_summary` — never generated JSX or a second
+  `timeline`, `memo`, `trade_verdict`, `cap_summary` — never generated JSX or a second
   chat runtime. Artifact rendering follows this document's type, radius,
   color, density, and evidence rules exactly like hand-built UI.
 - Agent-authored prose follows the same voice rules: exact figures with exact
   margins, qualifiers preserved, no hype. A verdict states the arithmetic
   ("$209,989,325 exceeds the first apron by $974,325"), never just the verdict.
+
+## Product-wide quality gates
+
+These gates apply to every surface — product UI, landing pages, agent-authored
+prose, notebooks, artifact copy, docs — not only to the screen that prompted
+them. A standard noted once is a standard everywhere, permanently.
+
+- **Writing is designed, not generated.** Interface copy and agent prose pass
+  a writing review before merge: every sentence pulls weight, the density is
+  neither too much nor too little, the register is human and confident rather
+  than corporate. No filler orientation copy inside the product; the interface
+  explains itself through structure.
+- **Slop indicators are reject-on-sight.** Hype adjectives (revolutionary,
+  game-changer, cutting-edge, seamless, powerful), marketing exclamation,
+  decorative cards with no function, unimplemented controls, fictional data
+  outside labeled fixtures, stock imagery, AI-artifact visual styles, and
+  walls of explanatory text where the design should carry the meaning. Any of
+  these in a diff blocks the PR regardless of where they appear.
+- **Minimal like the reference products.** The bar is the calm density of the
+  best agent interfaces: generous whitespace, hairline borders, muted
+  metadata, content as the interface. When in doubt, delete words and add
+  whitespace. Cobalt blue is the brand accent in the product and stays
+  present; restraint never means neutralizing identity. Marketing surfaces
+  (the landing page) follow their own system — currently monochrome,
+  Notion-referenced — rather than the product palette.
+- **The interface should feel expensive.** Weight, restraint, precision:
+  nothing cheap-looking anywhere. Typography is calibrated, spacing is
+  rhythmic, borders are hairline and exact, motion is restrained and
+  purposeful, and every element looks deliberate. If a surface would look at
+  home in a template marketplace, it fails this gate.
+- **Micro-interactions carry the feel.** Press, hover, focus and popover
+  behavior follow the emil-design-eng checklist on every control, product-wide,
+  not only on surfaces currently being redesigned.
+- **Name the concept when citing a gate.** Reviews and lane briefs use the
+  shared craft vocabulary instead of re-deriving principles ad hoc: async
+  states (optimistic vs honest-pending, rollback), input forgiveness
+  (edit-and-resend, undo over confirm), copy clarity (action labels, concise
+  interface language), truth and evidence (claims traceable to measurement),
+  layout stability (no content jump on load or stream). Reference: the
+  software-craft glossary (github.com/Learnmore-smart/software-craft-glossary)
+  sections ux/async-states-and-feedback, ux/copy-and-content-clarity,
+  ux/input-forgiveness-and-errors, logic-and-measurement/truth-evidence-and-metrics,
+  ux/layout-stability. A finding tagged with the named concept is actionable;
+  an untagged vibe is not.
 
 ## Contrast
 
@@ -328,7 +377,9 @@ child. Elements that truncate inside a flex row need `min-w-0`.
    ultrawide screen.
 4. **Inspect:** source overlays preserve the user's place. Every claim keeps
    one evidence home; a second summary must not restate the same answer at
-   equal prominence.
+   equal prominence. The artifact rail is a compact list at rest; expanding
+   an artifact widens the rail within a cap instead of squeezing evidence
+   into list width, and collapsing returns it to the narrow strip.
 5. **Continue:** name the next action precisely. Saving, exporting and
    sharing are different operations. Never show fictional success for a
    missing endpoint.
@@ -339,6 +390,52 @@ are persistent; placeholders are examples, not labels. A loading button keeps
 its label and geometry and blocks repeat activation. Status uses words as
 well as color. On touch layouts, text inputs are at least 16px so iOS does
 not zoom the page on focus. Check 390px, dark mode, and keyboard.
+
+## Agent reference: depth ladder, accent scarcity, type targets
+
+Distilled from the awesome-design-md catalog analyses (Linear, Notion, OpenAI).
+Hard constraints when generating or reviewing UI.
+
+### Depth ladder
+
+Depth is carried by the surface ladder plus hairlines — never decorative
+shadows.
+
+| Level | Treatment | Use |
+|---|---|---|
+| 0 flat | No shadow, no border | Body type, page canvas |
+| 1 hairline | 1px soft line border, no shadow | Cards, table frames |
+| 2 raised | Hairline + hairline shadow | Sticky toolbars, active panels |
+| 3 overlay | Overlay shadow + border | Menus, popovers, drawers |
+| 4 focus | 2px accent outline | Focus-visible only |
+
+### Accent scarcity
+
+The accent appears ONLY on: primary actions, focus rings, active/selected
+state, link emphasis. Never as section background, card fill, decorative
+wash, or a second chromatic accent in the same surface. Semantic color
+(verdict green/red, apron state) is the only other chromatic presence and
+always carries meaning — never decoration.
+
+### Touch and type targets
+
+- Interactive controls hold >= 32px tap height on desktop, >= 44px on touch
+  viewports (the `max-md:min-h-11` pattern).
+- Display type pairs weight 600-700 with body 400 — never 700+ display over
+  bold body text.
+- Negative letter-spacing on display sizes only; body and metadata run at
+  natural tracking.
+- Numeric columns: `tabular-nums`, right-aligned, unit-bearing headers.
+
+### Iteration guide for agents
+
+1. Change one component at a time and name the token you use; a literal
+   color or ad-hoc radius in a screen file is a violation.
+2. Hierarchy through typography first, surfaces second, color last.
+3. If you add a shadow, name its depth-ladder level and why the surface
+   ladder was insufficient.
+4. Empty, loading and error states are part of the component — show them in
+   `/design-system` when changing shared pieces.
 
 ## Off-system today
 

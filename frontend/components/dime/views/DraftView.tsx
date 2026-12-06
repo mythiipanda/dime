@@ -9,10 +9,39 @@ import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBloc
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
 import { Button } from "../../ds/Button";
+import { OverflowMenu, OverflowMenuItem } from "../../ds/OverflowMenu";
 import { DraftBoardPanel } from "../DraftBoardPanel";
 import type { DraftBoardRow } from "@/lib/draft-board";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { Skeleton } from "../../ds/Skeleton";
+import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
+import { teamColor } from "@/lib/team-colors";
+
+function TeamDot({ team }: { team: string }) {
+  const color = teamColor(team);
+  if (!color) return null;
+  return <span aria-hidden="true" className="mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle" style={{ backgroundColor: color }} />;
+}
+
+function BarCell({ value, max, children }: { value: number | null | undefined; max: number; children: React.ReactNode }) {
+  const magnitude = value == null ? 0 : Math.abs(value);
+  const width = max > 0 && magnitude > 0 ? Math.max(6, (magnitude / max) * 100) : 0;
+  return (
+    <span className="relative block">
+      {width > 0 && <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/12" style={{ width: `${width}%` }} />}
+      <span className="relative pr-1.5">{children}</span>
+    </span>
+  );
+}
+
+function CapStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{label}</div>
+      <div className="mt-0.5 text-ui font-bold tabular-nums text-ink">{value}</div>
+    </div>
+  );
+}
 
 const money = (v: number | null | undefined) => v == null ? "-" : `$${(v / 1_000_000).toFixed(1)}M`;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
@@ -134,6 +163,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const capSeason = blocks?.cap_room.cap_season ?? fit?.cap_season ?? fit?.cap?.cap_season ?? null;
   const capRoomTitle = capSeason ? `${capSeason} cap room` : "Cap room";
   const fitCapSeason = fit?.cap_season ?? fit?.cap?.cap_season ?? capSeason;
+  const maxSalary = Math.max(0, ...agentRows.map(row => Math.abs(row.prior_salary ?? 0)));
+  const maxRoom = Math.max(0, ...roomRows.map(row => Math.abs(row.projected_room ?? 0)));
+  const maxPpg = Math.max(0, ...(fit?.targets ?? []).map(row => Math.abs(row.ppg ?? 0)));
 
   const boardPin = () => artifact(
     `${boardTitle} ${blocks?.board.season ?? ""}`,
@@ -222,15 +254,18 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2">
-            {onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
-            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(false)}>Report (.md)</Button>
-            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(true)}>Report (PDF)</Button>
+            {onAsk && <Button size="sm" variant="accent" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+            <OverflowMenu label="Export report actions">
+              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
+              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
+            </OverflowMenu>
           </div>
         )}
       </div>
 
       <div className="mb-5 flex items-center gap-2">
         <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
+        <TeamDot team={team} />
         <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2.5 text-meta text-ink">
           {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
         </select>
@@ -274,23 +309,38 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                     {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta">{gap.label} · #{gap.rank} of {gap.of}</span>)}
                   </div>
                 )}
-                {fit?.cap && <p className="text-meta text-ink-2">{money(fit.cap.projected_room)} projected room{fitCapSeason ? ` for ${fitCapSeason}` : ""} · {money(fit.cap.committed)} committed{fit.cap.option_salary ? ` · ${money(fit.cap.option_salary)} options` : ""}</p>}
+                {fit?.cap && (
+                  <div className="flex flex-wrap items-start gap-x-8 gap-y-3 rounded-xl border border-line px-4 py-3">
+                    <CapStat label={`projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}`} value={money(fit.cap.projected_room)} />
+                    <CapStat label="Committed" value={money(fit.cap.committed)} />
+                    {fit.cap.option_salary ? <CapStat label="Options" value={money(fit.cap.option_salary)} /> : null}
+                    {fit.cap.fa_holds != null ? <CapStat label="FA holds" value={money(fit.cap.fa_holds)} /> : null}
+                  </div>
+                )}
                 {fit?.targets.length ? (
                   <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                     <table className="w-full text-left text-meta">
                       <thead className=" text-meta text-ink-3">
-                        <tr>{["Player", "Team", "Type", "Prior", "PPG", "RPG", "APG"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
+                        <tr>{[
+                          { label: "Player" },
+                          { label: "Team" },
+                          { label: "Type" },
+                          { label: "Prior", numeric: true },
+                          { label: "PPG", numeric: true },
+                          { label: "RPG", numeric: true },
+                          { label: "APG", numeric: true },
+                        ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
                       </thead>
                       <tbody className="">
                         {fit!.targets.map(row => (
                           <tr key={row.name}>
-                            <td className="py-2 pr-3 text-ink">{row.name}</td>
-                            <td className="py-2 pr-3 text-ink-2">{row.team}</td>
-                            <td className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</td>
-                            <td className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</td>
-                            <td className="py-2 pr-3 tabular-nums">{row.ppg ?? "-"}</td>
-                            <td className="py-2 pr-3 tabular-nums">{row.rpg ?? "-"}</td>
-                            <td className="py-2 text-right tabular-nums">{row.apg ?? "-"}</td>
+                            <EvidenceTd className="py-2 pr-3 text-ink">{row.name}</EvidenceTd>
+                            <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                            <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3">{money(row.prior_salary)}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} max={maxPpg}>{row.ppg ?? "-"}</BarCell></EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3">{row.rpg ?? "-"}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3">{row.apg ?? "-"}</EvidenceTd>
                           </tr>
                         ))}
                       </tbody>
@@ -307,16 +357,22 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               <div role="region" aria-label="2027 free agents" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
-                    <tr>{["Player", "Team", "Type", "Prior salary", "Cap hold"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
+                    <tr>{[
+                      { label: "Player" },
+                      { label: "Team" },
+                      { label: "Type" },
+                      { label: "Prior salary", numeric: true },
+                      { label: "Cap hold", numeric: true },
+                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
                   </thead>
                   <tbody className="">
                     {agentRows.map(row => (
                       <tr key={`${row.name}-${row.team}`}>
-                        <td className="py-2 pr-3 text-ink">{row.name}</td>
-                        <td className="py-2 pr-3 text-ink-2">{row.team}</td>
-                        <td className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</td>
-                        <td className="py-2 text-right tabular-nums">{money(row.cap_hold)}</td>
+                        <EvidenceTd className="py-2 pr-3 text-ink">{row.name}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} max={maxSalary}>{money(row.prior_salary)}</BarCell></EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3">{money(row.cap_hold)}</EvidenceTd>
                       </tr>
                     ))}
                   </tbody>
@@ -330,17 +386,24 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               <div role="region" aria-label={capRoomTitle} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
-                    <tr>{["Team", "Committed", "Options", "Holds", "Charges", "Room"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
+                    <tr>{[
+                      { label: "Team" },
+                      { label: "Committed", numeric: true },
+                      { label: "Options", numeric: true },
+                      { label: "Holds", numeric: true },
+                      { label: "Charges", numeric: true },
+                      { label: "Room", numeric: true },
+                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
                   </thead>
                   <tbody className="">
                     {roomRows.map(row => (
                       <tr key={row.team} className={row.team === shownTeam ? "bg-inset" : ""}>
-                        <td className="py-2 pr-3 text-meta text-ink">{row.team}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.committed)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.roster_charges)}</td>
-                        <td className="py-2 text-right tabular-nums">{money(row.projected_room)}</td>
+                        <EvidenceTd className="py-2 pr-3 text-meta text-ink"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3">{money(row.committed)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3">{money(row.option_salary)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3">{money(row.fa_holds)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3">{money(row.roster_charges)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.projected_room} max={maxRoom}>{money(row.projected_room)}</BarCell></EvidenceTd>
                       </tr>
                     ))}
                   </tbody>

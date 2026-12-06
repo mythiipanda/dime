@@ -1,122 +1,7 @@
 import { BACKEND, ModelsResponse } from "./chat";
-import { humanDate } from "./provenance";
-
-const SEASON = "2025-26";
-
 export function apiPath(p: string): string {
   return `/api${p}`;
 }
-
-interface GameRow {
-  HOME_TEAM_ABBREVIATION?: string;
-  VISITOR_TEAM_ABBREVIATION?: string;
-  HOME_TEAM_PTS?: number | null;
-  VISITOR_TEAM_PTS?: number | null;
-  GAME_STATUS_TEXT?: string;
-}
-
-interface TodayMover {
-  PLAYER?: string;
-  TEAM?: string;
-  RANK_CHANGE?: string;
-  PTS_CHANGE?: number;
-  note?: string;
-}
-
-interface TeamStreak {
-  TEAM?: string;
-  W?: number;
-  L?: number;
-  STREAK?: string;
-  GAMES?: number;
-}
-
-interface TodayRows {
-  last_night: GameRow[];
-  tonight: GameRow[];
-  movers: TodayMover[];
-  streaks: TeamStreak[];
-}
-
-interface WatchSnapshot {
-  found?: boolean;
-  player?: string;
-  team?: string;
-  name?: string;
-  gp?: number;
-  ppg?: number | null;
-  rpg?: number | null;
-  apg?: number | null;
-  wins?: number;
-  losses?: number;
-  record?: string | null;
-}
-
-interface WatchItem {
-  entity_type: "player" | "team";
-  entity_id: string;
-  added_at?: string;
-  snapshot: WatchSnapshot;
-}
-
-interface Mover {
-  player?: string;
-  team?: string;
-  rank_base?: number;
-  rank_now?: number;
-  rank_change?: number;
-  pts_base?: number;
-  pts_now?: number;
-  pts_change?: number;
-}
-
-interface NewEntry {
-  player?: string;
-  team?: string;
-  pts?: number;
-  rank?: number;
-}
-
-interface MoversRows {
-  climbers: Mover[];
-  fallers: Mover[];
-  new_entries: NewEntry[];
-}
-
-const ENVELOPE_TTL_MS = 60_000;
-const envelopeCache = new Map<string, { at: number; data: unknown }>();
-
-function bustEnvelopeCache(fragment: string) {
-  for (const key of [...envelopeCache.keys()]) {
-    if (key.includes(fragment)) envelopeCache.delete(key);
-  }
-}
-
-export function clearEnvelopeCache() {
-  envelopeCache.clear();
-}
-
-async function getEnvelope<T>(path: string): Promise<T> {
-  const url = `${BACKEND}${path}`;
-  const hit = envelopeCache.get(url);
-  if (hit && Date.now() - hit.at < ENVELOPE_TTL_MS) return hit.data as T;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`request failed: ${res.status}`);
-  const data = (await res.json()) as {
-    ok?: boolean;
-    rows?: T;
-    error?: string;
-  };
-  if (data && data.ok === false) throw new Error(data.error || "request failed");
-  const rows = (data.rows ?? []) as T;
-  envelopeCache.set(url, { at: Date.now(), data: rows });
-  return rows;
-}
-
-
-
-
-
 
 export interface FreshRow {
   table: string;
@@ -340,7 +225,7 @@ export async function postChatStream(
       } else if (cause === "ceiling") {
         handlers.onError("This run is taking longer than the live window, but it continues on the server - reload this thread in a few minutes to see the completed answer.");
       } else if ((e as Error)?.name !== "AbortError") {
-        handlers.onError("Connection to the backend dropped. Try again.");
+        handlers.onError("The live connection dropped before the run completed.");
       }
       return;
     }
@@ -369,21 +254,13 @@ export async function postChatStream(
   }
   if (!terminal) {
     handlers.onError(
-      "Connection to the backend ended before the run completed. Try again.",
+      "The live connection ended before the run completed.",
     );
     return;
   }
   handlers.onDone();
 }
 
-function datasetUrl(
-  name: string,
-  params: Record<string, string>,
-  fmt: string,
-): string {
-  const q = new URLSearchParams({ ...params, fmt });
-  return `${BACKEND}${apiPath(`/datasets/${name}?${q.toString()}`)}`;
-}
 
 export interface ThreadInfo {
   id: string;
@@ -547,31 +424,33 @@ export interface RunInfo {
   duration_ms?: number;
 }
 
-export async function getRuns(thread: string): Promise<RunInfo[]> {
+export interface ThreadRunStatus {
+  runs: RunInfo[];
+  serverReachable: boolean;
+}
+
+export async function getThreadRunStatus(thread: string): Promise<ThreadRunStatus> {
   try {
     const res = await fetch(
       `${BACKEND}${apiPath(`/threads/${thread}/runs?client=${encodeURIComponent(getClientId())}`)}`,
     );
-    if (!res.ok) return loadCachedRuns(thread);
+    if (!res.ok) return { runs: loadCachedRuns(thread), serverReachable: false };
     const server = ((await res.json()).runs || []) as RunInfo[];
     const runs = [...server].reverse();
-    return mergeRuns(thread, runs);
+    return { runs: mergeRuns(thread, runs), serverReachable: true };
   } catch {
-    return loadCachedRuns(thread);
+    return { runs: loadCachedRuns(thread), serverReachable: false };
   }
+}
+
+export async function getRuns(thread: string): Promise<RunInfo[]> {
+  return (await getThreadRunStatus(thread)).runs;
 }
 
 export interface PlayerHit {
   id: number;
   name: string;
 }
-
-interface DebateCardRows {
-  path: string;
-  players: string[];
-  url: string;
-}
-
 
 
 export async function resolvePlayers(q: string, limit = 4): Promise<PlayerHit[]> {
@@ -618,14 +497,4 @@ export async function resolveEntities(q: string, limit = 4): Promise<{ players: 
     players: (rows?.players || []).slice(0, limit).map((v) => ({ id: v.id, name: v.full_name })),
     teams: (rows?.teams || []).slice(0, limit).map((v) => ({ id: v.id, name: v.full_name, abbreviation: v.abbreviation || v.full_name })),
   };
-}
-
-interface CitationInput {
-  title?: string;
-  source?: string;
-  fetchedAt?: string;
-  season?: string;
-  qualification?: string;
-  coverage?: string;
-  warnings?: string[];
 }

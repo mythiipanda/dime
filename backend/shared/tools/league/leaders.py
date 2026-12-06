@@ -423,8 +423,19 @@ def _leaders_fg3_board(season: str, order: str, direction: str,
                                    stat_category)
 
 
+_TEAM_CONFERENCE = {
+    **{t: "East" for t in (
+        "ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA",
+        "MIL", "NYK", "ORL", "PHI", "TOR", "WAS", "NJN", "CHO")},
+    **{t: "West" for t in (
+        "DAL", "DEN", "GSW", "HOU", "LAC", "LAL", "MEM", "MIN", "NOP",
+        "OKC", "PHX", "POR", "SAC", "SAS", "UTA", "NOH", "NOK", "SEA",
+        "VAN", "PHO", "SDC")},
+}
+
+
 def _leaders_pin_columns(stat_category: str) -> list[str]:
-    pin = ["RANK", "PLAYER", "TEAM", stat_category]
+    pin = ["RANK", "PLAYER", "TEAM", "CONFERENCE", stat_category]
     if stat_category == "FG3_PCT":
         pin.extend(["FG3M", "FG3A"])
     pin.extend(["GP", "MIN", "MPG", "TOTAL_MINUTES"])
@@ -434,6 +445,11 @@ def _leaders_pin_columns(stat_category: str) -> list[str]:
 def _pin_leader_row(r: Any, pin: list[str]) -> Any:
     if not isinstance(r, dict):
         return r
+    team = r.get("TEAM")
+    if isinstance(team, str) and "CONFERENCE" not in r:
+        conference = _TEAM_CONFERENCE.get(team.strip().upper())
+        if conference:
+            r = {**r, "CONFERENCE": conference}
     slim = {k: r[k] for k in pin if k in r}
     for metric in COUNTING_METRICS:
         rate = per_game_value(slim.get(metric), slim.get("GP"))

@@ -16,7 +16,6 @@ import MatchupsView from "./components/dime/views/MatchupsView";
 import CompareView from "./components/dime/views/CompareView";
 import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
-import { clearEnvelopeCache } from "./lib/api";
 
 const snapshot: HomeSnapshot = { date: "2026-11-19", schedule: { available: false, table: "silver_scoreboard", games: [], next_date: null, seasons: [], last_fetch: null }, snapshot: { table: "silver_team_ratings", season: "2025-26", rows: [{ TEAM_NAME: "Boston", GP: 82, NET_RATING: 10.3 }], last_fetch: "2026-04-13" } };
 const warehouseFreshness = { state: "recorded" as const, last_fetch: "2026-04-13", data_through: "2026-04-12", sources: ["test"], metadata_columns: { fetched_at: true, source: true, season: true } };
@@ -80,15 +79,28 @@ test("Ask explains supported provider keys and prevents form and keyboard sends 
   let sent = 0;
   const props = { value: "Question", onChange() {}, onSend() { sent++; }, onStop() {}, busy: false, models: [], model: null, onModelChange() {}, onRetry() {}, providers: ["gemini", "nvidia", "openrouter", "mistral", "cerebras"] };
   await mount(<PromptBar {...props} />, async () => Response.json({}), async (host, dom) => {
-    for (const key of ["GEMINI_API_KEY", "GOOGLE_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"]) assert.match(host.textContent!, new RegExp(key));
-    assert.match(host.textContent!, /Restart the Node analyst backend/); assert.match(host.querySelector("a")!.href, /README.md#quickstart/);
+    assert.match(host.textContent!, /until a model provider is connected/);
+    assert.match(host.textContent!, /Ask your administrator/);
+    assert.doesNotMatch(host.textContent!, /backend\/\.env/);
+    assert.doesNotMatch(host.textContent!, /GEMINI_API_KEY/);
+    assert.match(host.querySelector("a")!.href, /README.md#quickstart/);
     assert.equal(host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled, true);
     await act(async () => { host.querySelector("textarea")!.focus(); host.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })); host.querySelector("textarea")!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
     assert.equal(sent, 0);
   });
+  const previousEnv = process.env.NODE_ENV;
+  Object.assign(process.env, { NODE_ENV: "development" });
+  try {
+    await mount(<PromptBar {...props} />, async () => Response.json({}), async (host) => {
+      assert.match(host.textContent!, /until a model provider is connected/);
+      assert.match(host.textContent!, /Operator setup/);
+      for (const key of ["GEMINI_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"]) assert.match(host.textContent!, new RegExp(key));
+      assert.match(host.textContent!, /Restart the Node analyst backend/);
+    });
+  } finally { Object.assign(process.env, { NODE_ENV: previousEnv }); }
   const enabled = renderToStaticMarkup(<PromptBar {...props} models={[{ id: "gemini:flash", label: "Flash", available: true }]} model="gemini:flash" />);
   assert.doesNotMatch(enabled, /no models are configured/);
-  const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /Models are unavailable/); assert.doesNotMatch(error, /no models are configured/);
+  const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /didn(?:&#x27;|')t load, so Dime can(?:&#x27;|')t answer yet/); assert.doesNotMatch(error, /no models are configured/);
 });
 
 test("Shots explorer renders exact zone accuracy and league deltas", async () => {
@@ -132,6 +144,12 @@ test("Trades renders the backend's readable domain error on HTTP 422", async () 
     await act(async () => new Promise(resolve => setTimeout(resolve, 50)));
     assert.match(host.textContent!, /Salary data lists Luka with LAL, not DAL/);
     assert.doesNotMatch(host.textContent!, /Could not reach the backend/);
+    const roster = host.querySelector('[aria-label="DAL roster"]')!;
+    const selected = [...roster.querySelectorAll("button")].find(item => item.textContent?.includes("Luka"))!;
+    assert.equal(selected.getAttribute("aria-pressed"), "true");
+    assert.match(selected.getAttribute("title") ?? "", /Remove Luka Doncic/);
+    assert.match(host.querySelector('[aria-live="polite"]')?.getAttribute("class") ?? "", /max-md:sticky/);
+    assert.match(host.querySelector('[aria-label="DAL roster"]')?.getAttribute("class") ?? "", /max-h-32/);
   });
 });
 
@@ -221,8 +239,10 @@ test("Morning page renders blocks with provenance and degrades missing tables", 
     assert.match(host.textContent!, /Day-To-Day/);
     assert.doesNotMatch(host.textContent!, /player\s*listed/);
     assert.match(host.textContent!, /silver_news not in warehouse/);
-    assert.match(host.textContent!, /silver_scoreboard · as of Sep 11, 2026/);
-    assert.match(host.textContent!, /salary|silver_salaries/);
+    assert.match(host.textContent!, /Scoreboard · as of Sep 11, 2026/);
+    assert.match(host.textContent!, /Exact sourcesilver_scoreboard/);
+    assert.match(host.textContent!, /Salary records/);
+    assert.match(host.textContent!, /Exact sourcesilver_salaries/);
     assert.ok(host.querySelectorAll("button").length > 3);
   });
 });
@@ -297,7 +317,7 @@ test("Compare view renders cited sections for two players", async () => {
 
 test("Compare view empty state explains the read and offers examples", async () => {
   await mount(<CompareView initialPicks={[]} />, async () => Response.json({ ok: true }), async host => {
-    assert.match(host.textContent!, /What the read includes/);
+    assert.match(host.textContent!, /season production, impact rank, shooting zones, contract context and the age curve/);
     assert.match(host.textContent!, /Start with an example/);
     assert.match(host.textContent!, /Jokić vs Embiid/);
   });
@@ -379,7 +399,9 @@ test("Draft markdown report uses the exact projected cap season", async () => {
     Object.defineProperty(globalThis.URL, "revokeObjectURL", { configurable: true, value: () => undefined });
     Object.defineProperty(dom.window.HTMLAnchorElement.prototype, "click", { configurable: true, value: () => undefined });
     try {
-      const button = [...host.querySelectorAll("button")].find(item => item.textContent === "Report (.md)")!;
+      const trigger = [...host.querySelectorAll("button")].find(item => item.getAttribute("aria-label") === "Export report actions")!;
+      await act(async () => { trigger.click(); });
+      const button = [...dom.window.document.querySelectorAll("button")].find(item => item.textContent === "Report (.md)")!;
       await act(async () => { button.click(); });
       assert.equal(blobs.length, 1);
       const markdown = await blobs[0].text();
@@ -476,7 +498,6 @@ test("Shots queries follow asynchronously loaded and subsequently selected seaso
 });
 
 test("Warehouse passes loaded seasons and table filter changes to Shots", async () => {
-  clearEnvelopeCache();
   let resolveDetail!: (response: Response) => void;
   let first = true;
   const detail = warehouseDetailFixture({ table: "silver_shots", seasons: ["2022-23", "2021-22"], count: 0, rows: [], returned: 0 });

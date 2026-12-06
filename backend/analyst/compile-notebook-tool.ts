@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import type { SourceRecord } from "./python-tools.js";
-import { auditAnswerNumbers } from "./verify-answer.js";
+import { auditAnswerNumbers, auditNotebookSqlSeasonScope } from "./verify-answer.js";
 import type { ObjectStore } from "./object-store.js";
 import type { CompileIdentity } from "./compile-tool.js";
 import { namespacedOwner } from "./product-store.js";
@@ -24,7 +24,7 @@ export function createCompileNotebookTool(
     return defineTool({
         name: "compile_notebook",
         label: "Compile notebook",
-        description: "Compose the analysis into a durable notebook — narrative markdown cells interleaved with executable sql cells the user can rerun, edit, fork and share. Use when the user asks for a notebook, a reproducible analysis, or a write-up they can rerun and build on. markdown cells carry your narrative prose (grounded in this thread's evidence exactly as in submit_answer — ungrounded figures reject the compile). sql cells carry real queries: reuse the exact SQL from your successful sql_exec calls in this thread whenever it produced the evidence — a query that already ran correctly is the reproducible cell. Cells execute when the user runs them, so unverified fresh SQL risks errors in their hands. The compile never replaces your answer: always submit_answer as well, since the chat answer is the analysis and the notebook is its durable form. The output is a draft the user edits — you never share it.",
+        description: "Compose the analysis into a durable notebook — narrative markdown cells interleaved with executable sql cells the user can rerun, edit, fork and share. Use when the user asks for a notebook, a reproducible analysis, or a write-up they can rerun and build on. markdown cells carry your narrative prose (grounded in this thread's evidence exactly as in submit_answer — ungrounded figures reject the compile). sql cells carry real queries: reuse the exact SQL from your successful sql_exec calls in this thread whenever it produced the evidence — a query that already ran correctly is the reproducible cell. Cells execute when the user runs them, so unverified fresh SQL risks errors in their hands. Every sql cell must pin its season scope explicitly — a this-season cell carries the exact season filter the chat evidence used; resolving 'latest' through max(season) on the hist tables or filtering nothing at all reruns to the completed-season population and the compile rejects it. The compile never replaces your answer: always submit_answer as well, since the chat answer is the analysis and the notebook is its durable form. The output is a draft the user edits — you never share it.",
         parameters: compileNotebookSchema,
         async execute(_callId, args) {
             const identity = getIdentity();
@@ -52,6 +52,9 @@ export function createCompileNotebookTool(
             const freshSql = sqlCells.filter(cell => !priorSql.has(cell.source.trim().replace(/\s+/g, " ").toLowerCase()));
             if (sqlCells.length > 0 && freshSql.length === sqlCells.length && priorSql.size > 0)
                 return { content: [{ type: "text", text: "Compile rejected — none of the sql cells reuse a query that actually ran in this thread. Reproducible cells should be the exact SQL from your successful sql_exec calls; write fresh SQL only when no ran query covers the evidence, and mix it with the verified ones." }], details: undefined };
+            const seasonScopeFlags = auditNotebookSqlSeasonScope(question, input.cells);
+            if (seasonScopeFlags.length > 0)
+                return { content: [{ type: "text", text: `Compile rejected — ${seasonScopeFlags.join(" ")}. Fix the cell SQL so rerunning it resolves the same current-season population the answer used, then compile again.` }], details: undefined };
             const title = input.title.trim().slice(0, 160);
             const notebook = objects.create({
                 kind: "notebook",

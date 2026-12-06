@@ -33,7 +33,8 @@ const chartSeriesSchema = Type.Object({
     name: label,
     values: Type.Array(nullableNumber, { minItems: 1 }),
     valueLabels: Type.Optional(Type.Array(Type.Union([exactValueLabel, Type.Number(), Type.Null()]), { minItems: 1 })),
-    tone: Type.Optional(chartToneSchema)
+    tone: Type.Optional(chartToneSchema),
+    rollingAverageWindow: Type.Optional(Type.Integer({ minimum: 2, maximum: 20 }))
 }, { additionalProperties: false });
 
 const shotZoneSchema = Type.Object({
@@ -55,6 +56,15 @@ const scatterPointSchema = Type.Object({
     y: numberValue,
     highlight: Type.Optional(Type.Boolean()),
     labelFew: Type.Optional(Type.Boolean())
+}, { additionalProperties: false });
+
+const timelineEventSchema = Type.Object({
+    date: Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+    label: label,
+    value: Type.Optional(numberValue),
+    valueLabel: Type.Optional(label),
+    detail: Type.Optional(label),
+    highlight: Type.Optional(Type.Boolean())
 }, { additionalProperties: false });
 
 const chartMarkSchema = Type.Object({
@@ -123,6 +133,15 @@ const artifactSchemas = {
         xMid: Type.Optional(numberValue),
         yMid: Type.Optional(numberValue),
         points: Type.Array(scatterPointSchema, { minItems: 1 }),
+        footnote: optionalLabel,
+        sources: optionalSources
+    }, { additionalProperties: false }),
+    timeline: Type.Object({
+        kind: Type.Literal("timeline"),
+        title: label,
+        xLabel: optionalLabel,
+        yLabel: optionalLabel,
+        events: Type.Array(timelineEventSchema, { minItems: 1 }),
         footnote: optionalLabel,
         sources: optionalSources
     }, { additionalProperties: false })
@@ -206,6 +225,8 @@ function validateChartValues(artifact: Record<string, unknown>, index: number) {
         if (entry.valueLabels && entry.valueLabels.length !== entry.values.length)
             throw new Error(`Invalid chart artifact at artifacts[${index}]: valueLabels must align one-to-one with the values in each series. Use null for an unavailable exact value.${retryHint("chart")}`);
     }
+    if ((artifact.variant ?? "line") !== "line" && series.some(entry => (entry as { rollingAverageWindow?: number }).rollingAverageWindow !== undefined))
+        throw new Error(`Invalid chart artifact at artifacts[${index}]: rollingAverageWindow applies only to line charts, where the renderer can overlay the trailing mean without confusing ranked bars or percentile ladders.${retryHint("chart")}`);
     if ((artifact.variant ?? "line") !== "percentile") return;
     if (series.length !== 1)
         throw new Error(`Invalid chart artifact at artifacts[${index}]: percentile profiles use exactly one series so the ladder stays legible. Use a compare artifact for a second player.${retryHint("chart")}`);
@@ -218,6 +239,25 @@ function validateChartValues(artifact: Record<string, unknown>, index: number) {
     const marks = artifact.marks as { value: number }[] | undefined;
     if (marks?.some(mark => mark.value < 0 || mark.value > 100))
         throw new Error(`Invalid chart artifact at artifacts[${index}]: percentile reference marks must stay within 0 to 100.${retryHint("chart")}`);
+}
+
+function normalizeTimeline(artifact: Record<string, unknown>, index: number): Record<string, unknown> {
+    if (artifact.kind !== "timeline" || !Array.isArray(artifact.events))
+        return artifact;
+    const events = artifact.events.map((raw, eventIndex) => {
+        const event = objectValue(raw);
+        if (!event)
+            throw new Error(`Invalid timeline artifact at artifacts[${index}].events[${eventIndex}]: each event must be an object.${retryHint("timeline")}`);
+        const date = String(event.date ?? "");
+        const parsed = new Date(`${date}T00:00:00Z`);
+        if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date)
+            throw new Error(`Invalid timeline artifact at artifacts[${index}].events[${eventIndex}]: date must be a real ISO calendar date.${retryHint("timeline")}`);
+        if (event.value === undefined && event.valueLabel === undefined)
+            throw new Error(`Invalid timeline artifact at artifacts[${index}].events[${eventIndex}]: carry value or valueLabel as the metric annotation.${retryHint("timeline")}`);
+        return event;
+    });
+    events.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    return { ...artifact, events };
 }
 
 function normalizeShotChart(artifact: Record<string, unknown>): Record<string, unknown> {
@@ -250,5 +290,7 @@ export function validateAnswerArtifact(artifact: Record<string, unknown>, index:
         validateTableRows(artifact, index);
     if (kind === "chart")
         validateChartValues(artifact, index);
+    if (kind === "timeline")
+        return normalizeTimeline(artifact, index);
     return kind === "shot_chart" ? normalizeShotChart(artifact) : artifact;
 }

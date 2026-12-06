@@ -141,7 +141,7 @@ test("Library opens local boards even when server research fails", async () => {
     const { LibraryView } = await import("./components/shell/WorkspaceViews");
     await act(async () => m.root.render(<LibraryView onThread={() => {}} onBoard={id => opened.push(id)} />));
     assert.match(m.host.textContent!, /Blank board/);
-    await click(button(m.host, "Open board"));
+    await click(button(m.host, "Blank board"));
     assert.deepEqual(opened, [saved.id]);
     assert.match(m.host.textContent!, /Conversations could not be loaded/);
   } finally { await m.cleanup(); }

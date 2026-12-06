@@ -74,10 +74,10 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /2026-27/);
-    assert.match(text, /78\.0 team win%/);
-    assert.match(text, /62\.0 ts%/);
+    assert.match(text, /78\.0\s*team win%/);
+    assert.match(text, /62\.0\s*ts%/);
     assert.match(text, /team win% at 78\.0/);
-    assert.doesNotMatch(text, /0\.78 team win%/);
+    assert.doesNotMatch(text, /0\.78\s*team win%/);
     const playerLine = host.querySelector<HTMLElement>("[title='Giannis Antetokounmpo · MIL']");
     assert.ok(playerLine);
     assert.equal(playerLine.classList.contains("truncate"), false);
@@ -87,8 +87,8 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
     assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
     const leaderRank = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "1");
-    assert.ok(leaderRank?.className.includes("text-accent-ink"), "the leader rank uses the higher-contrast accent ink");
-    assert.equal(leaderRank?.classList.contains("text-accent"), false, "the leader rank does not use the low-contrast accent text token");
+    assert.ok(leaderRank?.className.includes("text-ink"), "the leader rank uses neutral ink emphasis");
+    assert.equal(leaderRank?.classList.contains("text-accent-ink"), false, "the leader rank does not use accent as data");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');

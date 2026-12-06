@@ -43,13 +43,13 @@ export function BoardClient() {
     const handle = setTimeout(() => {
       const current = stateRef.current;
       if (current.phase !== "ready") return;
-      void syncRankedBoard(current.objectId, current.payload).then((ok) => {
+      void syncRankedBoard(current.objectId, current.payload, title).then((ok) => {
         setSyncNote(ok ? "" : "sync failed. Your edits are in this browser but did not reach the server");
         if (ok) dirty.current = false;
       });
     }, 600);
     return () => clearTimeout(handle);
-  }, [state]);
+  }, [state, title]);
 
   function commit(next: RankedBoardPayload) {
     if (state.phase !== "ready") return;
@@ -139,7 +139,7 @@ export function BoardClient() {
             <input
               value={entry.name}
               onChange={(event) => updateEntry(index, { name: event.target.value })}
-              className="min-w-0 flex-1 bg-transparent text-ui font-bold text-ink outline-none"
+              className="min-w-[8rem] flex-1 basis-44 bg-transparent text-ui font-bold text-ink outline-none"
               aria-label={`Player at rank ${index + 1}`}
             />
             <input
@@ -269,7 +269,7 @@ function CreateBoard({ onCreated }: { onCreated: (objectId: string, title: strin
           <input value={boardTitle} onChange={(event) => setBoardTitle(event.target.value)} placeholder={`${POPULATION_LABELS[population]} ${season}`} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none placeholder:text-ink-3" />
         </label>
         {error ? <p className="text-meta text-red">{error}</p> : null}
-        <Button onClick={() => void create()} disabled={busy}>{busy ? "Creating…" : "Create the board"}</Button>
+        <Button variant="accent" onClick={() => void create()} disabled={busy}>{busy ? "Creating…" : "Create the board"}</Button>
       </div>
     </main>
   );

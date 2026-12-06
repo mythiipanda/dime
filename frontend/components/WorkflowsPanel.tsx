@@ -77,20 +77,16 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
 
   return <div className="workflow-page">
     {!selected ? <>
-      <div className="mb-8 flex items-start justify-between gap-6">
-        <div>
-          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Guided analysis for roster decisions.</h1>
-          <p className="mt-3 max-w-md text-ui leading-relaxed text-ink-2">Choose a task, enter the teams or players, and Dime builds a cited analysis from the warehouse.</p>
-        </div>
-        <span className="mt-9 hidden text-meta text-ink-3 sm:block">{countLabel(workflows.length, "workflow")}</span>
+      <div className="mb-6 flex items-baseline justify-end gap-6">
+        <h1 className="sr-only">Workflows</h1>
+        <span className="hidden text-meta text-ink-3 sm:block">{countLabel(workflows.length, "workflow")}</span>
       </div>
       <SavedWorkflowTemplates refreshToken={refreshToken} onInstantiate={instantiate} />
       <div className="mb-8 overflow-x-auto pb-1"><SegmentedControl options={categories} value={category} onChange={setCategory} /></div>
-      {categories.slice(1).filter((c) => category === "All tasks" || category === c).map((c) => <section key={c} className="mb-8"><h2 className="mb-3 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{c}</h2><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{workflows.filter((w) => w.category === c).map((w) => { const Icon = categoryIcons[w.category]; return <button key={w.id} className="workflow-card group" onClick={() => chooseWorkflow(w)}>
+      {categories.slice(1).filter((c) => category === "All tasks" || category === c).map((c) => <section key={c} className="mb-8"><h2 className="mb-3 text-meta font-medium text-ink-3">{c}</h2><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{workflows.filter((w) => w.category === c).map((w) => { const Icon = categoryIcons[w.category]; return <button key={w.id} className="workflow-card group" onClick={() => chooseWorkflow(w)}>
         <div className="mb-4 flex w-full items-center justify-between"><Icon width={17} height={17} className="text-ink-3" /><ArrowRight width={15} height={15} className="text-ink-3 group-hover:text-ink" /></div>
-        <h3 className="text-[13px] font-semibold text-ink">{w.title}</h3><p className="mt-1.5 mb-5 text-[11.5px] leading-[16.5px] text-ink-2">{w.summary}</p><span className="mt-auto text-[11px] text-ink-3">{countLabel(w.deliverable.length, "section")} <span className="mx-1.5">·</span> {countLabel(w.fields.filter((f) => f.required).length, "required field")} <span className="mx-1.5">·</span> cited analysis</span>
+        <h3 className="text-ui font-semibold text-ink">{w.title}</h3><p className="mt-1.5 mb-5 text-meta leading-5 text-ink-2">{w.summary}</p><span className="mt-auto text-meta text-ink-3">{countLabel(w.deliverable.length, "section")} <span className="mx-1.5">·</span> {countLabel(w.fields.filter((f) => f.required).length, "required field")}</span>
       </button>; })}</div></section>)}
-      <div className="mt-10 pt-5 text-meta text-ink-3">Workflows use warehouse sources and label missing data.</div>
     </> : <>
       <Button size="xs" variant="quiet" onClick={() => setSelected(null)}><ArrowLeft width={13} height={13} />All workflows</Button>
       <div className="mt-7 mb-8"><h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{selected.title}</h1><p className="mt-2 text-ui text-ink-2">{selected.summary}</p></div>
@@ -102,7 +98,7 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
           </div>
           <div className="pt-1"><h2 className="mb-4 text-ui font-bold">What you’ll get</h2><ol className="grid gap-4">{selected.deliverable.map((section, i) => <li key={section} className="flex items-center gap-3 text-meta text-ink-2"><span className="shrink-0 font-bold tabular-nums text-ink">{i + 1}.</span>{section}</li>)}</ol><div className="mt-6 pt-5"><p className="flex items-center gap-2 text-meta text-ink-2"><Check width={13} height={13} />Warehouse sources and citations</p><p className="mt-2 text-meta leading-relaxed text-ink-3">Dime labels missing data. You can continue the analysis in chat.</p></div></div>
         </div>
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 pt-6"><span className="text-meta text-ink-3">{missing.length ? `${missing.length} required ${missing.length === 1 ? "field" : "fields"} left` : issues.length ? "Choose different teams" : "Ready to start"}</span><div className="flex flex-wrap gap-2"><Button variant="secondary" size="md" disabled={issues.length > 0} onClick={() => { setSaveOpen(value => !value); setSaveError(""); setSaveStatus(""); }}>Save as template</Button><Button type="submit" variant="primary" size="md" disabled={issues.length > 0}>Start analysis<ArrowRight width={14} height={14} /></Button></div></div>
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 pt-6"><span className="text-meta text-ink-3">{missing.length ? `${missing.length} required ${missing.length === 1 ? "field" : "fields"} left` : issues.length ? "Choose different teams" : "Ready to start"}</span><div className="flex flex-wrap gap-2"><Button variant="secondary" size="md" disabled={issues.length > 0} onClick={() => { setSaveOpen(value => !value); setSaveError(""); setSaveStatus(""); }}>Save as template</Button><Button type="submit" variant="accent" size="md" disabled={issues.length > 0}>Start analysis<ArrowRight width={14} height={14} /></Button></div></div>
       </form>
       {saveOpen ? <div className="mt-5 max-w-xl rounded-xl bg-surface p-5"><form className="grid gap-4" onSubmit={saveTemplate}>
         <div className="grid gap-2"><label className="text-meta font-bold text-ink" htmlFor="workflow-template-name">Template name</label><TextField id="workflow-template-name" value={saveName} maxLength={160} onChange={event => setSaveName(event.target.value)} placeholder="BOS opponent scouting packet" autoFocus /></div>

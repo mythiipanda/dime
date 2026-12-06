@@ -15,6 +15,7 @@ const expectedArtifacts = [
   "Illustrative shortlist",
   "Illustrative head-to-head",
   "Illustrative usage vs efficiency",
+  "Fictional 40+ point, 5+ block games since 2020",
   "Illustrative shot profile",
   "Illustrative team snapshot",
   "Illustrative scouting memo",

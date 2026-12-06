@@ -74,15 +74,18 @@ DISALLOWED_TABLES = [
 ]
 
 NON_SELECT = [
-    "-- hi\nSELECT WINS FROM silver_standings",
-    "/*x*/SELECT WINS FROM silver_standings",
     "SEL/**/ECT WINS FROM silver_standings",
     "\u200bSELECT WINS FROM silver_standings",
     "",
     "   ",
+    "-- hi\nDROP TABLE silver_standings",
 ]
 
 LEGIT = [
+    "-- hi\nSELECT WINS FROM silver_standings",
+    "/*x*/SELECT WINS FROM silver_standings",
+    "-- Query: team splits\n-- second line\nSELECT WINS FROM silver_standings",
+    "/* multi\nline */ WITH a AS (SELECT 1) SELECT * FROM silver_standings",
     "SELECT WINS FROM silver_standings",
     "SeLeCt WINS FrOm silver_standings",
     "SELECT WINS FROM silver_standings WHERE TEAM='Oct''s team'",

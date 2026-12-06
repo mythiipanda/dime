@@ -3,16 +3,12 @@
 import type { ReactNode } from "react";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import {
-  failureCopy,
   gapSentence,
   mergeArtifactProvenance,
   verificationDisclosure,
   type DimeArtifact,
-  type ToolState,
   type VerificationCarry,
 } from "@/lib/dime-stream";
-import type { AnswerBlock, PiSource } from "@/lib/evidence";
-import { StreamArtifacts } from "./ArtifactsView";
 
 
 export function Ico({ d, size = 15 }: { d: ReactNode; size?: number }) {
@@ -42,8 +38,10 @@ export function OmittedNote({ omitted }: { omitted: string[] }) {
 }
 
 export function SourceRefDetails({ carry, prefix = "" }: { carry: VerificationCarry; prefix?: string }) {
+  const count = carry.sources?.length ?? 0;
+  const label = count === 1 ? "1 source" : `${count} sources`;
   return (
-    <QuietDetails label={<>Sources</>}>
+    <QuietDetails label={<>{label}</>}>
       {carry.sources?.map((source) => (
         <details key={source.ref} id={`${prefix}source-${source.ref}`} className="mt-2 text-meta">
           <summary>{source.label}</summary>
@@ -146,30 +144,6 @@ export function AnswerVerification({
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function FollowUpPills({
-  items,
-  onPick,
-}: {
-  items: string[];
-  onPick: (s: string) => void;
-}) {
-  if (!items.length) return null;
-  return (
-    <div className="mt-3 flex flex-wrap gap-1.5">
-      {items.map((s) => (
-        <button
-          key={s}
-          type="button"
-          onClick={() => onPick(s)}
-          className="rounded-md bg-surface px-3 py-1.5 text-left text-meta text-ink shadow-btn transition-[background-color,transform] duration-150 hover:bg-hover active:scale-[0.97]"
-        >
-          {s}
-        </button>
-      ))}
     </div>
   );
 }

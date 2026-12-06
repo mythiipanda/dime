@@ -6,23 +6,16 @@ import { apiPath } from "@/lib/api";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
+import { QuietDetails } from "@/components/ds/QuietDetails";
 import { BACKEND } from "@/lib/chat";
 import { cn } from "@/lib/utils";
+import { humanizeSourceName } from "@/lib/provenance";
 
 const TEAMS = [
   "ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW",
   "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK",
   "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS",
 ];
-
-const SOURCE_LABELS: Record<string, string> = {
-  silver_team_games: "team game logs",
-  silver_shots: "shot events",
-  silver_lineups: "lineup data",
-  silver_player_season: "season player stats",
-  silver_injury_entries: "structured injury entries",
-  silver_injuries: "ESPN injury report",
-};
 
 const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left text-meta font-bold text-ink-3 last:pr-0";
 const tableHeadNumeric = cn(tableHeadCell, "text-right tabular-nums");
@@ -72,7 +65,7 @@ function compactDate(value?: string) {
 
 function sourceLabel(name?: string) {
   if (!name) return "source unavailable";
-  return SOURCE_LABELS[name] ?? name.replaceAll("_", " ");
+  return humanizeSourceName(name);
 }
 
 function compactMatchup(matchup: string, team: string) {
@@ -92,7 +85,7 @@ function Source({ name, asOf }: { name?: string; asOf?: string }) {
   if (!name) return null;
   return (
     <span className="max-w-full text-meta leading-5 text-ink-3">
-      {sourceLabel(name)}{asOf ? ` · fetched ${compactDate(asOf)}` : ""}
+      {sourceLabel(name)}{asOf ? ` · updated ${compactDate(asOf)}` : ""}
     </span>
   );
 }
@@ -283,7 +276,7 @@ function shotProfile(zones: ShotZone[]) {
             <div className="mt-1.5 grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-2">
               <span className="text-meta tabular-nums text-ink">{pct1(zone.share)}</span>
               <div className="h-1 overflow-hidden rounded-sm bg-field" aria-hidden>
-                <div className="h-full rounded-sm bg-accent" style={{ width: `${Math.max(3, (zone.share / maxShare) * 100)}%` }} />
+                <div className="h-full rounded-sm bg-ink" style={{ width: `${Math.max(3, (zone.share / maxShare) * 100)}%` }} />
               </div>
             </div>
           </div>
@@ -409,7 +402,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{shownOpponent} opponent prep</h1>
-          <p className="mt-2 max-w-2xl text-ui leading-6 text-ink-2">For {shownTeam}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · latest source fetch ${compactDate(freshness)}` : ""}</p>
+          <p className="mt-2 max-w-2xl text-ui leading-6 text-ink-2">For {shownTeam}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · sources updated ${compactDate(freshness)}` : ""}</p>
         </div>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
           {onAsk && data && (
@@ -493,9 +486,20 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                 <h2 className="font-head text-body font-bold text-ink">Edge</h2>
                 <p className="text-meta leading-5 text-ink-3">
-                  {data.season ? `Season ${data.season}` : "Season unavailable"}{data.provenance?.warehouse_id ? ` · ${data.provenance.warehouse_id.replaceAll("-", " ")}` : ""}{freshness ? ` · latest section fetch ${compactDate(freshness)}` : ""}
+                  {data.season ? `Season ${data.season}` : "Season unavailable"}{data.provenance?.warehouse_id ? ` · ${humanizeSourceName(data.provenance.warehouse_id)}` : ""}{freshness ? ` · sources updated ${compactDate(freshness)}` : ""}
                 </p>
               </div>
+              {data.provenance ? (
+                <QuietDetails className="mt-2 text-meta text-ink-3" label={<>Inspect exact sources</>}>
+                  <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+                    {data.provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{data.provenance.warehouse_id}</dd></> : null}
+                    {(data.provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
+                      <dt className="text-ink-3">{source.section || `Source ${index + 1}`}</dt>
+                      <dd className="break-all text-ink-2">{source.table || "Not recorded"}{source.as_of ? ` · ${source.as_of}` : ""}{source.note ? ` · ${source.note}` : ""}</dd>
+                    </div>)}
+                  </dl>
+                </QuietDetails>
+              ) : null}
               {edgeTeams ? (
                 <div className="mt-5">
                   <div className="grid gap-y-6 sm:grid-cols-[1fr_auto_1fr] sm:gap-x-8">
@@ -511,13 +515,21 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         </p>
                       </div>
                     ))}
-                    <div className="hidden items-center justify-center self-start pt-1 text-meta font-bold text-ink-3 sm:flex sm:col-start-2 sm:row-start-1">vs</div>
+                    <div className="hidden flex-col items-center justify-center self-start pt-1 sm:flex sm:col-start-2 sm:row-start-1">
+                      <span className="text-meta font-bold text-ink-3">vs</span>
+                      {edgeGap != null && edgeGap !== 0 ? (
+                        <span className="mt-1 whitespace-nowrap text-center">
+                          <span className="block font-head text-xl font-bold tracking-tight tabular-nums text-ink">{edgeGap >= 0 ? "+" : ""}{edgeGap.toFixed(1)}</span>
+                          <span className="block text-meta text-ink-3">{edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} edge</span>
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 border-t border-line/70 pt-4">
-                    {edgeGap != null && (
-                      <p className="text-ui text-ink">
+                    {edgeGap != null && edgeGap !== 0 && (
+                      <p className="text-ui text-ink sm:hidden">
                         <span className="font-bold tabular-nums">{edgeGap >= 0 ? "+" : ""}{edgeGap.toFixed(1)}</span>
-                        <span className="ml-1.5 text-meta text-ink-3">net-rating gap{edgeGap !== 0 ? `, ${edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}` : ""}</span>
+                        <span className="ml-1.5 text-meta text-ink-3">net-rating gap, {edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}</span>
                       </p>
                     )}
                     {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null && (

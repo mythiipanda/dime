@@ -123,21 +123,44 @@ test("history loading re-engages when the first-run allowance clears", async () 
   }
 });
 
-test("suggested prompts prefill instead of going dead when no model can submit", async () => {
+test("blocked composer and prompts communicate why when no model can submit", async () => {
   sharedStorage?.removeItem("dime.chat-draft:thread-offline");
   const session = await boot("thread-offline", { modelAvailable: false });
   try {
     await act(async () => session.root.render(<session.ChatView thread="thread-offline" replay={null} onRunDone={() => {}} />));
     await flush(80);
+    assert.match(session.host.textContent!, /until a model provider is connected/);
     const suggestion = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Nets create this summer"));
     assert.ok(suggestion, "suggested prompt renders");
-    assert.match(suggestion.textContent!, /Use question/);
-    await act(async () => suggestion.click());
-    await flush();
+    assert.equal((suggestion as HTMLButtonElement).disabled, true, "prompt is visibly disabled while no provider is connected");
+    assert.equal(suggestion.getAttribute("title"), "Connect a model provider to use example questions");
     const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement | null;
     assert.ok(textarea, "composer renders");
-    assert.ok(textarea.value.includes("Nets create this summer"), `prompt prefilled the composer, got "${textarea.value}"`);
+    assert.equal(textarea.disabled, true, "composer input is visibly disabled while blocked");
+    assert.equal(textarea.getAttribute("aria-describedby"), "provider-setup");
+    assert.equal(session.host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled, true);
+  } finally {
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("suggested prompt click fills the draft and its arrow sends explicitly", async () => {
+  sharedStorage?.removeItem("dime.chat-draft:thread-explicit");
+  const session = await boot("thread-explicit");
+  try {
+    await act(async () => session.root.render(<session.ChatView thread="thread-explicit" replay={null} onRunDone={() => {}} />));
+    await flush(80);
+    const fill = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Nets create this summer"));
+    assert.ok(fill, "suggested prompt renders");
+    await act(async () => fill.click());
+    await flush();
+    const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement;
+    assert.ok(textarea.value.includes("Nets create this summer"), `click fills the draft, got "${textarea.value}"`);
     assert.equal(session.dom.window.document.activeElement, textarea);
+    await act(async () => { Object.getOwnPropertyDescriptor(session.dom.window.HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, ""); textarea.dispatchEvent(new session.dom.window.Event("input", { bubbles: true })); });
+    const send = [...session.host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Send this question" && !(button as HTMLButtonElement).disabled);
+    assert.ok(send, "each prompt row carries an explicit send control");
   } finally {
     await act(async () => session.root.unmount());
     session.restore();
@@ -156,10 +179,10 @@ test("attached context stays inside the ordered composer stack in the empty stat
     });
     await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} onRunDone={() => {}} />));
     await flush();
-    const stack = session.host.querySelector(".chat-empty-main > .composer-stack");
+    const stack = session.host.querySelector(".chat-empty > .composer-stack");
     assert.ok(stack, "context and prompt bar share one direct flex item in the empty state");
     assert.deepEqual([...stack.children].map(child => child.className), ["composer-context", "prompt-bar"]);
-    assert.equal(session.host.querySelector(".chat-empty-main > .composer-context"), null, "context cannot leapfrog the ordered prompt stack");
+    assert.equal(session.host.querySelector(".chat-empty > .composer-context"), null, "context cannot leapfrog the ordered prompt stack");
   } finally {
     await act(async () => session.root.unmount());
     session.restore();

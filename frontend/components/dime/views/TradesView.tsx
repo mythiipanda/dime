@@ -5,7 +5,9 @@ import type { ScenarioMove } from "@/lib/capsheet-fixture";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
+import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 import { initialTeamParam, NBA_TEAM_ABBRS } from "@/lib/open-in-view";
+import { teamColor } from "@/lib/team-colors";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
@@ -15,6 +17,7 @@ import PinButton from "../PinButton";
 import { syncTradeDraft, loadLastTradeDraft } from "@/lib/trade-draft";
 import { fetchWarehouseBasis } from "@/lib/cap-draft";
 import { exactnessLabel } from "@/lib/contract-labels";
+import { Check, Plus } from "lucide-react";
 
 const money = (v: number) => `$${v.toFixed(1)}M`;
 
@@ -190,10 +193,14 @@ export function parsePickId(id: string): Record<string, unknown> {
   };
 }
 
+const tapFeedback =
+  "touch-manipulation transition-colors active:bg-field [-webkit-tap-highlight-color:transparent]";
 const chipButton =
-  "h-7 shrink-0 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2 hover:bg-hover disabled:opacity-40";
+  `h-7 shrink-0 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2 hover:bg-hover disabled:opacity-40 ${tapFeedback}`;
 const playerButton =
-  "w-full flex items-center justify-between gap-2 border-b border-line-soft px-3 py-[5.5px] text-left text-[12.5px] hover:bg-hover";
+  `w-full flex items-center justify-between gap-2 border-b border-line-soft px-3 py-[5.5px] text-left text-[12.5px] hover:bg-hover ${tapFeedback}`;
+const actionButton =
+  `h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover ${tapFeedback}`;
 
 type ScenarioSnapshot = {
   teams: string[];
@@ -300,7 +307,9 @@ export default function TradesView({
   } | null>(null);
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
+  const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
   const checkSeq = useRef(0);
+  const syncSeq = useRef(0);
 
   const multi = teams.length > 2;
 
@@ -396,7 +405,10 @@ export default function TradesView({
       (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
     ).length;
     if (populated === 0 || teams.length < 2) return;
+    setDraftSyncState("session-only");
     const handle = setTimeout(() => {
+      const seq = ++syncSeq.current;
+      setDraftSyncState("syncing");
       const legs = teams.map((team, index) => ({
         from: team,
         to: teams[(index + 1) % teams.length],
@@ -407,7 +419,9 @@ export default function TradesView({
         legs,
         TRADE_SEASON,
         inventory.length ? inventory : undefined,
-      );
+      ).then((ok) => {
+        if (syncSeq.current === seq) setDraftSyncState(ok ? "synced" : "save-failed");
+      });
     }, 700);
     return () => clearTimeout(handle);
   }, [teams, pkgs, inventory]);
@@ -932,8 +946,8 @@ export default function TradesView({
     const roster = assets[abbr];
     return (
       <div
-        className={`min-h-[52px] rounded-xl border border-dashed px-2 py-1.5 transition-colors ${
-          dragOver === side ? "border-accent bg-field" : "border-line"
+        className={`min-h-[52px] rounded-xl border px-2 py-1.5 transition-colors ${
+          dragOver === side ? "border-accent bg-field" : "border-line-soft bg-inset"
         }`}
         onDragOver={(event) => {
           event.preventDefault();
@@ -952,7 +966,7 @@ export default function TradesView({
       >
         {pkg.players.length === 0 && pkg.picks.length === 0 ? (
           <span className="px-1 text-meta text-ink-2">
-            Drag players or picks here, or click to add
+            Drag players or picks here, or select them below
           </span>
         ) : (
           <div className="flex flex-wrap gap-1">
@@ -996,12 +1010,13 @@ export default function TradesView({
       ? `${abbr} → ${teams[(side + 1) % teams.length]}`
       : `Team ${side === 0 ? "A" : "B"} sends`;
     return (
-      <div key={`${side}-${abbr}`} className="flex-1 min-w-0 space-y-2">
+      <div key={`${side}-${abbr}`} className="flex-1 min-w-0 flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <label
-            className="shrink-0 font-head text-[14px] font-semibold tracking-[-0.01em] text-ink"
+            className="flex shrink-0 items-center gap-1.5 font-head text-[14px] font-semibold tracking-[-0.01em] text-ink"
             htmlFor={`trade-team-${side}`}
           >
+            {teamColor(abbr) ? <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
             {label}
           </label>
           <div className="flex items-center gap-1">
@@ -1009,7 +1024,7 @@ export default function TradesView({
               id={`trade-team-${side}`}
               value={abbr}
               onChange={(event) => setTeamAt(side, event.target.value)}
-              className="h-7 max-w-full rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
+              className="h-7 max-w-full touch-manipulation rounded-full border border-line bg-surface px-2.5 text-meta text-ink max-md:text-base [-webkit-tap-highlight-color:transparent]"
               aria-label={`Team ${side + 1}`}
             >
               {nbaTeams.map((team) => (
@@ -1020,7 +1035,7 @@ export default function TradesView({
             </select>
             {teams.length > 2 && (
               <button
-                className="h-7 rounded-full border border-line px-2.5 text-meta text-ink-3 hover:bg-hover"
+                className={`h-7 rounded-full border border-line px-2.5 text-meta text-ink-3 hover:bg-hover ${tapFeedback}`}
                 onClick={() => removeTeam(side)}
                 title="Remove team"
               >
@@ -1031,11 +1046,12 @@ export default function TradesView({
         </div>
         {renderPackage(side)}
         <div className="rounded-card border border-line-soft bg-surface">
-          <div className="border-b border-line-soft px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
+          <div className="flex items-center gap-1.5 border-b border-line-soft px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
+            {teamColor(abbr) ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
             {abbr} roster{" "}
             {roster?.state === "ready" ? `· ${roster.season}` : ""}
           </div>
-          <div className="max-h-[max(18rem,52vh)] overflow-y-auto" role="region" aria-label={`${abbr} roster`} tabIndex={0}>
+          <div className="max-h-32 overflow-y-auto md:max-h-[max(18rem,52vh)]" role="region" aria-label={`${abbr} roster`} tabIndex={0}>
             {roster?.state === "loading" && (
               <div className="space-y-2 px-3 py-2" role="status" aria-label="Loading roster">
                 {Array.from({ length: 8 }).map((_, i) => (
@@ -1062,7 +1078,9 @@ export default function TradesView({
               return (
                 <button
                   key={player.name}
-                  className={`${playerButton} ${picked ? "bg-hover text-ink-3" : "text-ink"}`}
+                  className={`${playerButton} ${picked ? "bg-accent-tint text-ink" : "text-ink"}`}
+                  aria-pressed={picked}
+                  title={picked ? `Remove ${player.name} from the package` : `Add ${player.name} to the package`}
                   draggable
                     onDragStart={(event) => onAssetDrag(event, player.name)}
                     onClick={() =>
@@ -1072,8 +1090,15 @@ export default function TradesView({
                     }
                 >
                   <span className="truncate font-medium">{player.name}</span>
-                    <span className="shrink-0 text-[11.5px] tabular-nums text-ink-2">
-                      {money(player.salary)}
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="text-[11.5px] tabular-nums text-ink-2">
+                        {money(player.salary)}
+                      </span>
+                      {picked ? (
+                        <Check aria-hidden="true" className="size-4 text-accent-ink" />
+                      ) : (
+                        <Plus aria-hidden="true" className="size-4 text-ink-2" />
+                      )}
                     </span>
                 </button>
               );
@@ -1093,7 +1118,8 @@ export default function TradesView({
                   return (
                     <button
                       key={id}
-                      className={`${chipButton} inline-flex items-baseline gap-1 ${picked ? "bg-hover text-ink-3" : ""}`}
+                      className={`${chipButton} inline-flex items-baseline gap-1 ${picked ? "bg-accent-tint text-ink" : ""}`}
+                      aria-pressed={picked}
                       draggable
                         onDragStart={(event) =>
                           onAssetDrag(event, `pick:${id}`)
@@ -1142,7 +1168,7 @@ export default function TradesView({
             <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
             {payroll.tpeCreation && (
               <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta tracking-wider text-accent">
+                <span className=" text-meta tracking-wider text-ink-3">
                   trade exception
                 </span>{" "}
                 {payroll.tpeCreation.copy}{" "}
@@ -1206,7 +1232,7 @@ export default function TradesView({
             )}
             {leg.tpe_creation && (
               <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta tracking-wider text-accent">
+                <span className=" text-meta tracking-wider text-ink-3">
                   trade exception
                 </span>{" "}
                 {leg.tpe_creation.copy}{" "}
@@ -1230,6 +1256,7 @@ export default function TradesView({
             )}
           </div>
         )}
+        <div className="mt-auto space-y-2">
         {(inventory.some((row) => row.team === abbr) ||
           manualEntry?.side === side) && (
           <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
@@ -1296,7 +1323,7 @@ export default function TradesView({
                 >
                   <input
                     autoFocus
-                    className="h-6 w-20 rounded-full border border-line bg-field px-1.5 text-meta text-ink"
+                    className="h-6 w-20 rounded-full border border-line bg-field px-1.5 text-meta text-ink max-md:min-h-11 max-md:text-base"
                     placeholder="0.0"
                     value={manualEntry.amount}
                     onChange={(event) =>
@@ -1355,6 +1382,7 @@ export default function TradesView({
             Send {abbr} to the working scenario → cap sheet & planner
           </button>
         )}
+        </div>
       </div>
     );
   };
@@ -1425,21 +1453,22 @@ export default function TradesView({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] space-y-3 px-4 py-4">
+    <div className="mx-auto w-full max-w-[1100px] space-y-3 px-4 py-4 max-md:flex-none! max-md:pb-20">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <div>
           <h1 className="text-body font-bold text-ink">Trade builder</h1>
           <div className="text-meta text-ink-2">
-            {TRADE_SEASON} · salary_records · salary-matching evaluation
+            {TRADE_SEASON} · salary-matching evaluation
             {multi
               ? " · rotational construction: each team's outgoing goes to the next team"
               : ""}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {pkgs.some((pkg) => pkg.players.length > 0 || pkg.picks.length > 0) && <SyncStatus state={draftSyncState} className="px-1" />}
           {teams.length < 4 && (
             <button
-              className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
+              className={actionButton}
               onClick={addTeam}
             >
               Add team
@@ -1458,14 +1487,14 @@ export default function TradesView({
             </>
           )}
           <button
-            className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
+            className={actionButton}
             onClick={loadScenario}
           >
             Load saved
           </button>
           {onAsk && (
             <button
-              className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover disabled:opacity-40"
+              className={`${actionButton} disabled:opacity-40`}
               disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(), tradeContext())}
             >
@@ -1480,20 +1509,20 @@ export default function TradesView({
         <p className="text-meta leading-[1.45] text-ink-3">{basisNote}</p>
       )}
 
-      <div className="flex flex-col gap-3 md:flex-row">
-        {teams.map((_, index) => renderColumn(index))}
-      </div>
-
+      {check.state === "idle" && (
+        <p className="text-meta leading-[1.45] text-ink-3">
+          Add players to at least two sides and the salary check runs automatically.
+        </p>
+      )}
+{check.state !== "idle" && (
       <div
-        className="rounded-card border border-line bg-surface px-3 py-2 shadow-hairline"
+        className="rounded-card border border-line bg-surface px-3 py-2 shadow-hairline max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain"
         aria-live="polite"
+        role="region"
+        aria-label="Trade salary evaluation"
+        tabIndex={0}
       >
-        {check.state === "idle" && (
-          <div className="text-meta text-ink-3">
-            Add players to at least two sides and the salary check runs
-            automatically.
-          </div>
-        )}
+
         {check.state === "loading" && (
           <div className="text-meta text-ink-3">
             Checking salary match and apron rules…
@@ -1564,10 +1593,15 @@ export default function TradesView({
             {currentVerdict ? "legal" : "not legal"} on current salaries.
           </div>
         )}
-        <div className="mt-2 space-y-1">
-          {renderFillers(0)}
-          {renderFillers(1)}
-        </div>
+      </div>
+      )}
+      <div className="space-y-1">
+        {renderFillers(0)}
+        {renderFillers(1)}
+      </div>
+
+      <div className="flex flex-col gap-3 md:flex-row">
+        {teams.map((_, index) => renderColumn(index))}
       </div>
     </div>
   );

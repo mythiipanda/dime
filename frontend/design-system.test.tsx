@@ -59,6 +59,26 @@ test("dialogs keep their bounded scroll area inside the Radix scroll-lock shard"
   assert.doesNotMatch(palette, /className="overflow-hidden"/);
 });
 
+test("chat layout keeps horizontal containment so only vertical scrolling exists", () => {
+  const dime = readFileSync(new URL("./app/dime.css", import.meta.url), "utf8");
+  const rule = (selector: string) => {
+    const match = dime.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{([^}]+)\\}"));
+    assert.ok(match, `missing rule for ${selector}`);
+    return match[1];
+  };
+  assert.match(rule(".user-turn"), /overflow-wrap:\s*anywhere/);
+  assert.match(rule(".user-turn-wrap"), /min-width:\s*0/);
+  assert.match(rule(".assistant-turn"), /min-width:\s*0/);
+  assert.match(rule(".chat-split"), /min-width:\s*0/);
+  assert.match(rule(".chat-main"), /min-width:\s*0/);
+  assert.match(rule(".chat-view"), /min-width:\s*0/);
+  assert.match(rule(".followup-pill"), /overflow-wrap:\s*anywhere/);
+  assert.match(rule(".artifact-rail"), /overflow-x:\s*(clip|hidden)/);
+  assert.match(rule(".rail-overlay"), /overflow-x:\s*(clip|hidden)/);
+  assert.match(rule(".rail-item-body"), /min-width:\s*0/);
+  assert.match(rule(".answer-markdown"), /overflow-wrap:\s*anywhere/);
+});
+
 test("non-modal dialogs render independently of the optional overlay and close", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost", pretendToBeVisual: true });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement, Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter, MutationObserver: dom.window.MutationObserver, CustomEvent: dom.window.CustomEvent, Event: dom.window.Event, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true });
@@ -103,6 +123,10 @@ test("evidence tables distinguish zero from missing values and keep numeric alig
   assert.equal(region.getAttribute("tabindex"), "0");
   assert.equal(region.querySelector("caption")!.textContent, "Player evidence");
   assert.equal(region.querySelectorAll('th[scope="col"]').length, 2);
+  const headings = region.querySelectorAll('th[scope="col"]');
+  assert.match(headings[0].className, /text-left/);
+  assert.match(headings[1].className, /text-right/);
+  assert.match(headings[1].className, /tabular-nums/);
   assert.equal(region.querySelector("td.is-numeric")!.textContent, "0");
   assert.equal(region.querySelector('[aria-label="Not available"]')!.textContent, "-");
   assert.match(dom.window.document.body.textContent!, /2 records/);

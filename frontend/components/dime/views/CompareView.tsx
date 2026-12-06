@@ -9,6 +9,7 @@ import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBlock } from "@/lib/board-report";
 import PinButton from "../PinButton";
+import PlayerSearch from "../PlayerSearch";
 import ArtifactShotChart from "../ArtifactShotChart";
 import ArtifactChart from "../ArtifactChart";
 import { Button } from "../../ds/Button";
@@ -58,78 +59,6 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
   );
 }
 
-function PlayerSearch({ onPick, disabled }: { onPick: (player: ResolvePlayer) => void; disabled?: boolean }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<ResolvePlayer[]>([]);
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  const search = (value: string) => {
-    setQuery(value);
-    if (timer.current) clearTimeout(timer.current);
-    setActive(0);
-    if (value.trim().length < 2) { setResults([]); setOpen(false); return; }
-    timer.current = setTimeout(() => {
-      fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(value.trim())}`)}`)
-        .then(response => response.json())
-        .then(value => { setResults((value?.rows?.players ?? []).slice(0, 8)); setActive(0); setOpen(true); })
-        .catch(() => setResults([]));
-    }, 250);
-  };
-  return (
-    <div className="grid gap-1">
-      <label htmlFor="compare-player-search" className="text-meta font-bold text-ink">Add player</label>
-      <div className="relative">
-      <input
-        id="compare-player-search"
-        type="search"
-        value={query}
-        disabled={disabled}
-        onChange={event => search(event.target.value)}
-        onFocus={() => results.length && setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={event => {
-          if (!open || results.length === 0) return;
-          if (event.key === "ArrowDown") {
-            event.preventDefault();
-            setActive(current => (current + 1) % results.length);
-          } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            setActive(current => (current - 1 + results.length) % results.length);
-          } else if (event.key === "Enter") {
-            event.preventDefault();
-            const player = results[active] ?? results[0];
-            onPick(player); setQuery(""); setResults([]); setOpen(false);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            setOpen(false);
-          }
-        }}
-        role="combobox"
-        aria-expanded={open}
-        aria-controls="compare-player-results"
-        aria-activedescendant={open && results.length ? `compare-player-result-${active}` : undefined}
-        placeholder="Search a player to add…"
-        aria-label="Search players"
-        className="ds-field w-full sm:w-80"
-      />
-      {open && results.length > 0 && (
-        <ul id="compare-player-results" role="listbox" className="absolute left-0 right-0 top-11 z-10 max-h-64 overflow-auto rounded-2xl border border-line-strong bg-surface p-1 shadow-overlay sm:w-80">
-          {results.map((player, index) => (
-            <li key={player.id}>
-              <button id={`compare-player-result-${index}`} type="button" role="option" aria-selected={index === active} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-ui [@media(pointer:coarse)]:min-h-[44px] ${index === active ? "bg-inset" : "hover:bg-inset"}`} onMouseMove={() => setActive(index)} onMouseDown={event => event.preventDefault()} onClick={() => { onPick(player); setQuery(""); setResults([]); setOpen(false); }}>
-                <span>{player.full_name}</span>
-                {player.is_active === false && <span className="text-meta text-ink-2">retired</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      </div>
-    </div>
-  );
-}
 
 export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialPicks?: Pick[]; onOpenBoard?: (id: string) => void }) {
   const [picks, setPicks] = useState<Pick[]>(initialPicks ?? []);
@@ -335,8 +264,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       <div className="ds-page-header">
         <div>
           <h1 className="ds-page-title font-head">Compare players</h1>
-          <p className="ds-page-description">Season production, impact, shooting, contract context and career shape in one cited read.</p>
-        </div>
+                  </div>
         {data && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {onAsk && <Button size="sm" variant="accent" onClick={() => onAsk(askText(), { kind: "compare", summary: `compare ${players.map(p => p.name).join(" vs ")}`, entities: { players: players.map(p => ({ name: p.name, season: p.season })) } })}>Ask Dime to compare</Button>}
@@ -359,32 +287,14 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
           </span>
         ))}
-        <PlayerSearch onPick={addPick} disabled={picks.length >= 4} />
+        <PlayerSearch id="compare-player-search" label="Add player" onPick={addPick} disabled={picks.length >= 4} wide={picks.length === 0} />
       </div>
 
       {picks.length < 2 && (
-        <div className="grid gap-x-10 gap-y-8 border-y border-line py-8 lg:grid-cols-2">
-          <div>
-            <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">What the read includes</h2>
-            <dl className="mt-4 divide-y divide-line/70">
-              {[
-                ["Season production", "Minutes, counting stats, efficiency and usage for the season you pick."],
-                ["Impact and rank", "RAPTOR, WAR and on/off standing against the league."],
-                ["Shooting zones", "Attempt and make rates by zone, measured against league average."],
-                ["Contract context", "Current salary, deal type, options and guarantee status."],
-                ["Career shape", "The age curve: scoring, efficiency and usage across seasons."],
-              ].map(([term, detail]) => (
-                <div key={term} className="grid gap-0.5 py-2.5 sm:grid-cols-[11rem_1fr] sm:gap-4">
-                  <dt className="text-ui font-bold text-ink">{term}</dt>
-                  <dd className="text-meta text-ink-3">{detail}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-3 text-meta text-ink-3">Search above to add two to four players. Every figure is cited to its warehouse table.</p>
-          </div>
-          <div>
+        <div className="border-y border-line py-8">
+          <div className="max-w-2xl">
             <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">Start with an example</h2>
-            <div className="mt-4 divide-y divide-line/70 border-t border-line/70">
+            <div className="mt-4 grid gap-2">
               {[
                 { key: "jokic-embiid", names: ["Nikola Jokic", "Joel Embiid"], label: "Jokić vs Embiid", hook: "The center question: scoring efficiency, impact rank and the age curve." },
                 { key: "wemby-chet", names: ["Victor Wembanyama", "Chet Holmgren"], label: "Wembanyama vs Holmgren", hook: "Young bigs side by side — zones, defensive impact and contract context." },
@@ -395,7 +305,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   type="button"
                   disabled={starterLoading != null}
                   onClick={() => void loadExample(example.key, example.names)}
-                  className="group flex w-full items-center justify-between gap-4 py-3 text-left transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
+                  className="group flex w-full items-center justify-between gap-4 rounded-[var(--radius-control)] border border-line px-4 py-3 text-left transition-colors duration-150 hover:border-line-strong hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
                 >
                   <span className="min-w-0">
                     <span className="block text-ui font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
@@ -410,6 +320,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             </div>
             {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
           </div>
+          <p className="mt-8 max-w-xl text-meta leading-relaxed text-ink-3">Add two to four players with the search above. The read covers season production, impact rank, shooting zones, contract context and the age curve — every figure cited to its warehouse table.</p>
         </div>
       )}
       {loading && picks.length >= 2 && !data && (
