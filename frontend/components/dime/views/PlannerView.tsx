@@ -173,6 +173,31 @@ export default function PlannerView() {
   const [groups, setGroups] = useState<MoveGroupsMap>({});
   const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" }>({ phase: "idle" });
+  const payrollScrollRef = useRef<HTMLDivElement>(null);
+  const [payrollEdges, setPayrollEdges] = useState({ up: false, down: false });
+
+  useEffect(() => {
+    const el = payrollScrollRef.current;
+    if (!el) return;
+    const update = () => {
+      const next = {
+        up: el.scrollTop > 2,
+        down: el.scrollTop + el.clientHeight < el.scrollHeight - 2,
+      };
+      setPayrollEdges((prev) => (prev.up === next.up && prev.down === next.down ? prev : next));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    resize?.observe(el);
+    const mutations = typeof MutationObserver === "undefined" ? null : new MutationObserver(update);
+    mutations?.observe(el, { childList: true, subtree: true });
+    return () => {
+      el.removeEventListener("scroll", update);
+      resize?.disconnect();
+      mutations?.disconnect();
+    };
+  }, [projection, loading]);
 
   const project = useCallback(async (teamCode: string, scenarioMoves: ScenarioMove[], refresh = false) => {
     const seq = ++projectSeq.current;
@@ -421,19 +446,26 @@ export default function PlannerView() {
             ))}
           </div>
 
-          <div role="region" aria-label="Cap planner payroll projection" tabIndex={0} className="mt-4 overflow-x-auto rounded-[10px] bg-surface shadow-hairline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-            <table className="w-full min-w-[820px] table-fixed border-collapse text-ui">
-              <thead>
-                <tr className=" text-left">
-                  <th className="w-[220px] px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
-                  {grid.seasons.map((block) => (
-                    <th key={block.season} className="px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
-                      {block.season}
-                    </th>
-                  ))}
-                  {editing && <th className="w-10 px-2 py-2" aria-label="Row actions" />}
-                </tr>
-              </thead>
+          <div className="relative mt-4 overflow-hidden rounded-[10px] bg-surface shadow-hairline">
+            <div
+              ref={payrollScrollRef}
+              role="region"
+              aria-label="Cap planner payroll projection"
+              tabIndex={0}
+              className="max-h-[min(560px,64vh)] overflow-auto rounded-[10px] [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+            >
+              <table className="w-full min-w-[820px] table-fixed border-collapse text-ui">
+                <thead>
+                  <tr className=" text-left">
+                    <th className="sticky top-0 z-10 w-[220px] border-b border-line/70 bg-surface px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
+                    {grid.seasons.map((block) => (
+                      <th key={block.season} className="sticky top-0 z-10 border-b border-line/70 bg-surface px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
+                        {block.season}
+                      </th>
+                    ))}
+                    {editing && <th className="sticky top-0 z-10 w-10 border-b border-line/70 bg-surface px-2 py-2" aria-label="Row actions" />}
+                  </tr>
+                </thead>
               <tbody>
                 {grid.rows.map((row) => (
                   <tr key={row.player} className="group border-b border-line/60 transition-colors last:border-0 hover:bg-surface-2/50">
@@ -494,7 +526,16 @@ export default function PlannerView() {
                   {editing && <td />}
                 </tr>
               </tfoot>
-            </table>
+              </table>
+            </div>
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-x-0 top-0 z-20 h-7 bg-gradient-to-b from-surface via-surface/80 to-transparent transition-opacity duration-200 ${payrollEdges.up ? "opacity-100" : "opacity-0"}`}
+            />
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 h-9 bg-gradient-to-t from-surface via-surface/80 to-transparent transition-opacity duration-200 ${payrollEdges.down ? "opacity-100" : "opacity-0"}`}
+            />
           </div>
 
           {extendTarget && (
