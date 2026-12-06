@@ -264,7 +264,7 @@ STREAKS = {
     "arguments": {"stat": "points"},
     "description": "Longest or currently-active streaks, ranked league-wide.",
     "default_columns": ["holder", "streak", "start_date", "end_date", "active"],
-    "emitted_columns": ["holder", "holder_id", "streak", "start_date", "end_date", "active"],
+    "emitted_columns": ["holder", "holder_id", "streak", "start_date", "end_date", "active", "player", "player_id"],
     "streak_rows": [
         {"holder": "LeBron James", "holder_id": 2544, "streak": 12,
          "start_date": "2026-01-02", "end_date": "2026-01-20", "active": True},
