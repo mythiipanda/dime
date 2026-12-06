@@ -103,9 +103,9 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
 
 function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate; metrics: BoardMetric[]; onCreate: () => void }) {
   const preview = useTemplatePreview(template);
-  return <button type="button" onClick={onCreate} className="group flex min-h-40 flex-col rounded-2xl border border-line-soft bg-surface px-4 py-4 text-left transition-colors duration-150 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
-    <span className="block text-body font-semibold text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
-    <span className="mt-1 block truncate text-meta text-ink-3">{[template.tag, ...templatePoolParts(template, metrics)].join(" · ")}</span>
+  return <article className="flex min-h-40 flex-col rounded-2xl border border-line-soft bg-surface px-4 py-4">
+    <h3 className="text-body font-semibold text-ink">{template.title}</h3>
+    <p className="mt-1 truncate text-meta text-ink-3">{[template.tag, ...templatePoolParts(template, metrics)].join(" · ")}</p>
     {preview?.length ? (() => {
       const seedMetric = template.seed ? metrics.find(metric => metric.id === template.seed?.metric_id) : undefined;
       const presentation = seedMetric ? metricPresentation(seedMetric) : undefined;
@@ -114,20 +114,23 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       const lo = Math.min(...values, hi);
       const span = hi - lo;
       const domain: readonly [number, number] = span > 0 ? [lo - span * 0.35, hi] : [0, hi > 0 ? hi : 1];
-      return <span className="mt-3 block border-t border-line-soft">{preview.map((row, index) => {
+      return <div className="mt-3 border-t border-line-soft">{preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
-        return <span key={row.id} className="flex items-center gap-2 border-b border-line-soft py-1.5">
+        return <div key={row.id} className="flex items-center gap-2 border-b border-line-soft py-1.5 last:border-b-0">
           <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
           {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
           <span className="min-w-0 flex-1 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
           {row.team ? <span className="shrink-0 text-meta tabular-nums text-ink-3">{row.team}</span> : null}
           <DataBar value={row.value} domain={domain} anchor="right" size="dense" labelPosition="hidden" className="w-20 shrink-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
           <span className="w-11 shrink-0 whitespace-nowrap text-right text-meta font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
-        </span>;
-      })}</span>;
+        </div>;
+      })}</div>;
     })() : null}
-    <span className="mt-auto flex items-center justify-between gap-3 pt-3 text-meta"><span className="tabular-nums text-ink-3">{template.columns.length} metrics</span><span className="flex items-center gap-1 whitespace-nowrap font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Use template<ArrowRight size={13} aria-hidden="true" /></span></span>
-  </button>;
+    <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-3 text-meta">
+      <span className="tabular-nums text-ink-3">{template.columns.length} metrics</span>
+      <Button size="sm" variant="secondary" aria-label={`Use ${template.title} template`} onClick={onCreate}>Use template<ArrowRight size={14} aria-hidden="true" /></Button>
+    </div>
+  </article>;
 }
 
 function AddPlayer({ board, onAdd }: { board: Board; onAdd: (player: PlayerHit) => void }) {
