@@ -50,7 +50,7 @@ test("Library keeps conversations available when projects returns 404", async ()
     assert.match(host.textContent!, /Available conversation/); assert.match(host.textContent!, /Projects could not be loaded/); assert.doesNotMatch(host.textContent!, /Could not load your library/);
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Available conversation"))!.click());
     assert.equal(opened, "conversation");
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Conversations")!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.startsWith("Conversations"))!.click());
     assert.match(host.textContent!, /Available conversation/); assert.match(host.textContent!, /Projects could not be loaded/);
   } finally { await act(async () => root.unmount()); globalThis.fetch = previous; dom.window.close(); }
 });
@@ -79,7 +79,7 @@ for (const mode of ["http", "network", "cached"]) test(`Library exposes ${mode} 
     }
     globalThis.fetch = async input => Response.json(String(input).includes("/projects") ? { projects: [] } : { threads });
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === (mode === "cached" ? "Retry conversations" : "Try again"))!.click());
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Conversations")!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.startsWith("Conversations"))!.click());
     assert.match(host.textContent!, /Cached conversation/); assert.doesNotMatch(host.textContent!, /could not be loaded|Could not load your library/);
   } finally { await act(async () => root.unmount()); globalThis.fetch = previous; globalThis.localStorage = previousStorage; dom.window.close(); }
 });
