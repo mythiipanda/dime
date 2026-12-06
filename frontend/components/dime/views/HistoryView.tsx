@@ -12,9 +12,10 @@ import { QuietDetails } from "@/components/ds/QuietDetails";
 import ArtifactChart from "../ArtifactChart";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { humanizeSourceName } from "@/lib/provenance";
-import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { playerHeadshotUrl } from "@/lib/team-colors";
 import { DataBar as SharedDataBar } from "@/components/ds/DataBar";
 import { ScrollRegion } from "@/components/ds/ScrollRegion";
+import { TeamDot } from "../TeamDot";
 
 type ArcSeason = {
   season: string;
@@ -116,11 +117,6 @@ function Headshot({ id, size = 30 }: { id: number | null | undefined; size?: num
   );
 }
 
-function TeamDot({ team }: { team: string | null | undefined }) {
-  const color = teamColor(team);
-  if (!color) return null;
-  return <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />;
-}
 
 function TinyRatioBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accent" }) {
   return <SharedDataBar value={Math.max(0, Math.min(1, ratio))} domain={[0, 1]} anchor="right" tone={tone} labelPosition="hidden" className="w-full" trackClassName="h-[8px] bg-transparent" barClassName={tone === "accent" ? "bg-accent/30" : "bg-ink/15"} />;

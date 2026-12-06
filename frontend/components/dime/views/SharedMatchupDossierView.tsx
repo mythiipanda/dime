@@ -3,11 +3,7 @@ import type { SharedMatchupDossierObject } from "@/lib/shared";
 import { captureDisclosureText } from "@/lib/shared";
 import { MatchupDossierSections } from "./MatchupDossierSections";
 import { SharedFrame } from "./SharedScenarioView";
-
-function sharedDate(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-}
+import { sharedDate } from "@/lib/shared-date";
 
 function disclosure(object: SharedMatchupDossierObject) {
   const text = captureDisclosureText(object);

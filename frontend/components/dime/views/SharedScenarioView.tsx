@@ -16,17 +16,12 @@ import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
 import { exactnessLabel } from "@/lib/contract-labels";
+import { sharedDate } from "@/lib/shared-date";
 
 function money(value: number | null | undefined): string {
   if (value == null) return "-";
   const sign = value < 0 ? "−" : "";
   return `${sign}$${(Math.abs(value) / 1e6).toFixed(1)}M`;
-}
-
-function sharedDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
 export function SharedFrame({ children, label, fork, disclosure, narrow }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "notebook" | "comparison_board" | "matchup_dossier" | "workflow_template"; payload: Record<string, unknown> }; disclosure?: ReactNode; narrow?: boolean }) {

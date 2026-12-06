@@ -45,6 +45,7 @@ import {
   type ScenarioMove,
   type ScenarioResponse,
 } from "@/lib/capsheet-fixture";
+import { playerInitials } from "@/lib/player-initials";
 
 const TEAMS = NBA_TEAM_ABBRS;
 
@@ -54,15 +55,6 @@ const fieldClass =
   "h-8 rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3 max-md:min-h-11 max-md:text-base";
 const stickyPlayerCell =
   "sticky left-0 z-10 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
-
-function playerInitials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 function PlayerHeadshot({
   id,

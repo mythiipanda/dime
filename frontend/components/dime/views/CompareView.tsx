@@ -20,6 +20,7 @@ import { Skeleton } from "../../ds/Skeleton";
 import { DataBar, type DataBarDomain, type DataBarTone } from "../../ds/DataBar";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { playerInitials } from "@/lib/player-initials";
 
 const PICKS_KEY = "dime_compare_v1";
 const DEFAULT_SEASON = "2025-26";
@@ -95,13 +96,6 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
       <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} className="border-t border-line/70" />
     </section>
   );
-}
-
-function playerInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "";
-  const last = parts.length > 1 ? parts.at(-1)?.[0] ?? "" : "";
-  return `${first}${last}`.toUpperCase() || "?";
 }
 
 const SEASON_METRIC_DOMAINS: Partial<Record<keyof SeasonLine, DataBarDomain>> = {
