@@ -231,15 +231,12 @@ export function DraftBoardPanel({
             {sortedRows.map(row => {
               const checked = selected.includes(row.name);
               const disabled = !checked && selected.length >= 4;
-              const reveal = !checked && !selectionActive;
-              const inputReveal = reveal ? "md:opacity-0 md:transition-opacity md:duration-150 md:group-hover:opacity-100 md:group-focus-within:opacity-100" : "";
-              const spanReveal = reveal ? "md:opacity-0 md:transition-opacity md:duration-150 md:group-hover:opacity-100 md:group-focus-within:opacity-100" : "";
               return (
                 <tr key={row.name} className={`group transition-colors duration-150 hover:bg-inset/70 ${checked ? "bg-accent/5" : ""}`}>
                   <EvidenceTd className="px-3 py-1.5 align-middle">
                     <label className="relative -my-1.5 flex size-11 cursor-pointer items-center justify-center md:size-7">
-                      <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className={`peer size-4 rounded-sm accent-accent focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 dark:[color-scheme:dark] max-md:absolute max-md:inset-0 max-md:size-full max-md:opacity-0 ${inputReveal}`} />
-                      <span aria-hidden="true" className={`pointer-events-none hidden size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-checked:opacity-100 peer-focus-visible:opacity-100 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40 max-md:flex ${spanReveal}`}>
+                      <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className={`peer size-4 rounded-sm accent-accent focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 dark:[color-scheme:dark] max-md:absolute max-md:inset-0 max-md:size-full max-md:opacity-0`} />
+                      <span aria-hidden="true" className={`pointer-events-none hidden size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-checked:opacity-100 peer-focus-visible:opacity-100 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40 max-md:flex`}>
                         <Check className="size-3" strokeWidth={3} />
                       </span>
                     </label>
