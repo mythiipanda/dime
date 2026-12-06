@@ -9,6 +9,12 @@ export async function listStoredNotebooks(): Promise<StoredNotebookRef[]> {
   return objects.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
+export async function searchStoredNotebooks(search: string, limit = 8): Promise<StoredNotebookRef[]> {
+  const { objects, error } = await listObjectsDetailed("notebook", { search, limit });
+  if (error) throw new Error("Saved notebooks could not be loaded.");
+  return objects.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+}
+
 export async function createStoredNotebook(title = "Untitled notebook"): Promise<Notebook> {
   const minted = await mintObject("notebook", title, { cells: [] });
   const notebook = await loadStoredNotebook(minted.object_id);
