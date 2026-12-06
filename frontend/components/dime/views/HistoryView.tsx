@@ -425,41 +425,11 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-body font-bold text-ink">History</h1>
-        <span className="text-meta text-ink-2">{`1996-97 → ${SEASONS[0]} · era-relative throughout`}</span>
-        {career && (
-          <span className="ml-auto flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => navigateToWarehouseShotChart(player)}>Shot chart</Button>
-            {onAsk && (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => onAsk(
-                  `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
-                  {
-                    kind: "career_arc",
-                    summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
-                    entities: {
-                      player,
-                      ...(selectedSeason ? { season: selectedSeason } : {}),
-                      seasons: (career.rows ?? []).map((row: Record<string, unknown>) => row.season).filter(Boolean),
-                    },
-                  },
-                )}
-              >
-                Ask Dime about this arc
-              </Button>
-            )}
-          </span>
-        )}
-      </div>
-
-      <div className="mt-4 xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start xl:gap-4">
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start xl:gap-4">
       <div>
       <section className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
         <form
-          className="flex items-center gap-1.5"
+          className="flex flex-wrap items-center gap-1.5"
           onSubmit={(e) => {
             e.preventDefault();
             if (query.trim()) setPlayer(query.trim());
@@ -470,11 +440,36 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             onChange={(e) => setQuery(e.target.value)}
             placeholder="player name"
             aria-label="player name"
-            className="h-8 w-0 flex-1 rounded-full border border-line bg-surface px-3.5 text-ui text-ink placeholder:text-ink-3"
+            className="h-8 w-0 min-w-[140px] flex-1 rounded-full border border-line bg-field px-3.5 text-ui text-ink placeholder:text-ink-3"
           />
           <Button type="submit" variant="accent" size="sm">
             career arc
           </Button>
+          {career && (
+            <span className="flex flex-wrap items-center gap-1.5">
+              <Button size="sm" variant="secondary" onClick={() => navigateToWarehouseShotChart(player)}>Shot chart</Button>
+              {onAsk && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => onAsk(
+                    `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
+                    {
+                      kind: "career_arc",
+                      summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
+                      entities: {
+                        player,
+                        ...(selectedSeason ? { season: selectedSeason } : {}),
+                        seasons: (career.rows ?? []).map((row: Record<string, unknown>) => row.season).filter(Boolean),
+                      },
+                    },
+                  )}
+                >
+                  Ask Dime about this arc
+                </Button>
+              )}
+            </span>
+          )}
         </form>
 
         {careerLoading && (
@@ -499,9 +494,9 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               const chipValue = "text-ui font-medium tabular-nums text-ink";
               return (
                 <div className="flex flex-wrap items-center gap-3">
-                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={56} />
+                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={64} />
                   <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 truncate text-body font-bold text-ink">
+                    <p className="flex items-center gap-1.5 truncate font-head text-title font-bold leading-tight tracking-tight text-ink">
                       {career?.meta?.player ?? player}
                       <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
                     </p>
