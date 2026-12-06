@@ -141,7 +141,10 @@ function MoneyWithOption({
     <span className="relative inline-flex w-full items-baseline justify-end whitespace-nowrap">
       <span>{money(salary)}</span>
       {option?.[0] && (
-        <span className="absolute left-full top-0 ml-0.5 text-[9px] font-bold uppercase leading-none text-ink-3">
+        <span
+          title={`${option} option`}
+          className="absolute left-full top-0 ml-0.5 text-[9px] font-bold uppercase leading-none text-ink-3"
+        >
           {option[0]}
         </span>
       )}
@@ -1149,6 +1152,12 @@ export default function CapSheetView({
                       className="sticky left-0 z-10 border-b border-r border-line-strong bg-page px-3 pb-2 pt-3 text-left align-bottom text-meta font-bold text-ink-3"
                     >
                       Player
+                      <span className="mt-1 block whitespace-nowrap text-meta font-normal normal-case tracking-normal text-ink-3">
+                        <span className="text-[9px] font-bold uppercase leading-none text-ink-3">P</span>
+                        {" player option · "}
+                        <span className="text-[9px] font-bold uppercase leading-none text-ink-3">T</span>
+                        {" team option"}
+                      </span>
                     </th>
                     {seasons.map((season) => (
                       <th
