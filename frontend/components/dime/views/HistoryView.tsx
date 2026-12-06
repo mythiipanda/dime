@@ -476,9 +476,10 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               const chipLabel = "text-meta text-ink-3";
               const chipValue = "text-ui font-medium tabular-nums text-ink";
               return (
+                <div>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={52} />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-1.5 truncate font-head text-title font-bold leading-tight tracking-tight text-ink">
                       {career?.meta?.player ?? player}
                       <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
@@ -514,7 +515,29 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       )}
                     </p>
                   </div>
-                  <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                  <form
+                    role="search"
+                    className="relative ml-auto flex shrink-0 items-center"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (query.trim()) {
+                        setPlayer(query.trim());
+                        setQuery("");
+                      }
+                    }}
+                  >
+                    <Search size={13} className="pointer-events-none absolute left-3 text-ink-3" aria-hidden="true" />
+                    <input
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="search players"
+                      aria-label="search players"
+                      className="h-8 w-[168px] rounded-full border border-line bg-field pl-8 pr-3 text-meta text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+                    />
+                  </form>
+                </div>
+                {(peakPts?.pts != null || peakRaptor?.raptor != null) && (
+                  <div className="mt-3 flex flex-wrap items-stretch gap-1.5 border-t border-line/60 pt-3">
                     {peakPts?.pts != null && (
                       <span className={chip}>
                         <span className={chipLabel}>peak pts</span>
@@ -527,27 +550,20 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         <span className={chipValue}>{fmt(peakRaptor.raptor)}<span className="ml-1 text-meta font-normal text-ink-3">{peakRaptor.season}</span></span>
                       </span>
                     )}
-                    <form
-                      role="search"
-                      className="relative flex items-center"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (query.trim()) {
-                          setPlayer(query.trim());
-                          setQuery("");
-                        }
-                      }}
-                    >
-                      <Search size={13} className="pointer-events-none absolute left-2.5 text-ink-3" aria-hidden="true" />
-                      <input
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="search players"
-                        aria-label="search players"
-                        className="h-7 w-[148px] rounded-full border border-line bg-field pl-7 pr-2.5 text-meta text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
-                      />
-                    </form>
+                    {avgPts != null && (
+                      <span className={chip}>
+                        <span className={chipLabel}>career pts</span>
+                        <span className={chipValue}>{fmt(avgPts)}</span>
+                      </span>
+                    )}
+                    {avgRaptor != null && (
+                      <span className={chip}>
+                        <span className={chipLabel}>career raptor</span>
+                        <span className={chipValue}>{fmt(avgRaptor)}</span>
+                      </span>
+                    )}
                   </div>
+                )}
                 </div>
               );
             })()}
