@@ -736,7 +736,7 @@ export default function CapSheetView({
 
   const salaryBarColor = useMemo(() => {
     const color = teamColor(sheet?.team ?? team);
-    return color ? `color-mix(in srgb, ${color} 22%, transparent)` : null;
+    return color ? `color-mix(in srgb, ${color} 11%, transparent)` : null;
   }, [sheet, team]);
 
   function optionToggled(player: CapPlayer, season: string) {
@@ -1078,9 +1078,9 @@ export default function CapSheetView({
             <div className="mt-2 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[664px] table-fixed border-collapse text-meta sm:min-w-[766px]">
                 <colgroup>
-                  <col className="w-[164px] sm:w-[218px]" />
+                  <col className="w-[164px] sm:w-[196px]" />
                   {seasons.map((season) => (
-                    <col key={season} className="w-[88px] sm:w-[96px]" />
+                    <col key={season} className="w-[92px] sm:w-[104px]" />
                   ))}
                 </colgroup>
                 <thead>
@@ -1175,13 +1175,18 @@ export default function CapSheetView({
                           !removed &&
                           !nonStandard;
                         const columnMax = seasonMaxSalary[season] ?? 0;
+                        const barShare =
+                          year.salary != null && columnMax > 0
+                            ? year.salary / columnMax
+                            : 0;
                         const barPct =
                           year.salary != null &&
                           columnMax > 0 &&
+                          barShare >= 0.15 &&
                           !removed &&
                           !nonStandard &&
                           !declined
-                            ? Math.max(3, (year.salary / columnMax) * 100)
+                            ? Math.max(3, barShare * 100)
                             : null;
                         return (
                           <td
@@ -1344,12 +1349,6 @@ export default function CapSheetView({
             </div>
             <div className="mt-3 max-w-[92ch] text-meta leading-5 text-ink-3">
               <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-5 text-ink-3" />
-              <p className="mt-1">
-                Committed salary is roster payroll plus dead money. Payroll adds
-                declared cap holds and minimum-roster charges. Amounts marked partial are
-                known sums from incomplete inputs, not exact team salary. Team-option salary is counted only when enabled. Lines
-                beyond 2027-28 use a 7% growth assumption. P and T mark player and team options.
-              </p>
             </div>
           </section>
 
