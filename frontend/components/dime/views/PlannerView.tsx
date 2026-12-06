@@ -99,11 +99,12 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
         {block.season}
         {block.lines_projected ? " · projected" : ""}
       </p>
-      <div className="mt-1 flex items-baseline justify-between gap-2">
-        <p className="text-[17px] font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
-        <p className={`text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
-      </div>
-      <div className="mt-1 h-[3px] w-full bg-surface-2" aria-hidden="true">
+      <p className="mt-1 text-[17px] font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
+      <p className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-meta font-semibold tabular-nums text-ink-2">
+        {over && <span className="rounded bg-red/10 px-1 py-px text-[9px] font-bold uppercase tracking-[0.05em] text-red">over</span>}
+        {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
+      </p>
+      <div className="mt-1.5 h-[3px] w-full bg-surface-2" aria-hidden="true">
         <div className="h-full bg-ink/60" style={{ width: `${Math.round(payShare * 100)}%` }} />
       </div>
       <div className="mt-1 flex flex-wrap gap-1">
