@@ -16,6 +16,7 @@ import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
+import { DataBar } from "@/components/ds/DataBar";
 
 const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
 
@@ -83,7 +84,6 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
 function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: number }) {
   const over = (block.cap_room ?? 0) < 0;
   const beyondCoverage = block.lines == null;
-  const payShare = maxPay > 0 ? Math.max(0.04, Math.min(1, block.pay_after / maxPay)) : 0;
   if (beyondCoverage) {
     return (
       <div className="flex flex-col justify-center rounded-[10px] border border-dashed border-line px-3 py-2" title={block.coverage_disclosure}>
@@ -104,9 +104,7 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
         {over && <span className="rounded bg-red/10 px-1 py-px text-[9px] font-bold uppercase tracking-[0.05em] text-red">over</span>}
         {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
       </p>
-      <div className="mt-1.5 h-[3px] w-full bg-surface-2" aria-hidden="true">
-        <div className="h-full bg-ink/60" style={{ width: `${Math.round(payShare * 100)}%` }} />
-      </div>
+      <DataBar value={maxPay > 0 ? block.pay_after : null} domain={[0, maxPay]} tone="ink" size="dense" barClassName="opacity-60" className="mt-1.5" />
       <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
@@ -434,14 +432,14 @@ export default function PlannerView() {
                       <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
                     </td>
                     {row.cells.map((cell, i) => (
-                      <td key={i} className={`relative px-3 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
-                        {cell && grid.maxSalary > 0 && (
-                          <span className="pointer-events-none absolute inset-y-0 right-0 bg-ink/[0.07]" style={{ width: `${Math.max(2, Math.round((cell.salary / grid.maxSalary) * 100))}%` }} aria-hidden="true" />
-                        )}
-                        <span className="relative">
+                      <td key={i} className={`px-3 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
+                        <span>
                           {cell ? formatMoney(cell.salary) : "-"}
                           {cell?.option && <span className="ml-1 rounded bg-surface-2 px-1 py-px text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                         </span>
+                        {cell && grid.maxSalary > 0 && (
+                          <DataBar value={cell.salary} domain={[0, grid.maxSalary]} anchor="right" tone="team" team={team} size="dense" className="mt-1" />
+                        )}
                       </td>
                     ))}
                     {editing && (
