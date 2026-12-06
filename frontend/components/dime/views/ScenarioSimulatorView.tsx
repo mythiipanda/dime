@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ds/Button";
 import { PageHeader, Panel } from "@/components/ds/Panel";
 import { TextField } from "@/components/ds/TextField";
+import PlayerSearch from "@/components/dime/PlayerSearch";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import ScenarioStepResult from "@/components/dime/ScenarioStepResult";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
@@ -12,7 +13,8 @@ import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { mintGroupId, pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { formatMoney } from "@/lib/planner";
 import { initialTeamParam } from "@/lib/open-in-view";
-import { scenarioUnitCount, simulateScenario, splitNames, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
+import { X } from "lucide-react";
+import { scenarioUnitCount, simulateScenario, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 
 const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
@@ -51,8 +53,8 @@ export default function ScenarioSimulatorView() {
   const [moveType, setMoveType] = useState<MoveType>("trade");
   const [formError, setFormError] = useState<string | null>(null);
   const [partner, setPartner] = useState(() => team === "DEN" ? "ATL" : "DEN");
-  const [outgoing, setOutgoing] = useState("");
-  const [incoming, setIncoming] = useState("");
+  const [outgoing, setOutgoing] = useState<string[]>([]);
+  const [incoming, setIncoming] = useState<string[]>([]);
   const [player, setPlayer] = useState("");
   const [amount, setAmount] = useState("");
   const [years, setYears] = useState("1");
@@ -155,8 +157,8 @@ export default function ScenarioSimulatorView() {
       return;
     }
     if (moveType === "trade") {
-      const out = splitNames(outgoing);
-      const inn = splitNames(incoming);
+      const out = outgoing;
+      const inn = incoming;
       if (!out.length || !inn.length) {
         setFormError("A trade needs at least one outgoing and one incoming player so the existing legality tools can evaluate both sides.");
         return;
@@ -172,8 +174,8 @@ export default function ScenarioSimulatorView() {
       ];
       const nextGroups = { ...groups, [group]: { partner } };
       applyMoves([...moves, ...tradeMoves], nextGroups);
-      setOutgoing("");
-      setIncoming("");
+      setOutgoing([]);
+      setIncoming([]);
       return;
     }
     const name = player.trim();
@@ -229,11 +231,23 @@ export default function ScenarioSimulatorView() {
             <label className="block text-meta font-bold text-ink-2">Move type<select className="ds-field mt-1 w-full" value={moveType} onChange={event => setMoveType(event.target.value as MoveType)}><option value="trade">Trade</option><option value="signing">Free-agent signing</option><option value="extension">Extension</option><option value="waive">Waive</option></select></label>
             {moveType === "trade" && <div className="space-y-3">
               <label className="block text-meta font-bold text-ink-2">Partner<select className="ds-field mt-1 w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>
-              <label className="block text-meta font-bold text-ink-2">Players {team} sends<TextField className="mt-1 w-full" value={outgoing} onChange={event => setOutgoing(event.target.value)} placeholder="Names separated by commas" /></label>
-              <label className="block text-meta font-bold text-ink-2">Players {team} receives<TextField className="mt-1 w-full" value={incoming} onChange={event => setIncoming(event.target.value)} placeholder="Names separated by commas" /></label>
+              <div>
+                <span className="block text-meta font-bold text-ink-2">Players {team} sends</span>
+                {outgoing.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <span key={name} className="inline-flex items-center gap-1 rounded-[var(--radius-chip)] border border-line-soft bg-surface px-2 py-0.5 text-meta text-ink">{name}<button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={() => setOutgoing(current => current.filter(item => item !== name))}><X size={12} aria-hidden="true" /></button></span>)}</div> : null}
+                <PlayerSearch id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name])} />
+              </div>
+              <div>
+                <span className="block text-meta font-bold text-ink-2">Players {team} receives</span>
+                {incoming.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <span key={name} className="inline-flex items-center gap-1 rounded-[var(--radius-chip)] border border-line-soft bg-surface px-2 py-0.5 text-meta text-ink">{name}<button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={() => setIncoming(current => current.filter(item => item !== name))}><X size={12} aria-hidden="true" /></button></span>)}</div> : null}
+                <PlayerSearch id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name])} />
+              </div>
             </div>}
             {moveType !== "trade" && <div className="space-y-3">
-              <label className="block text-meta font-bold text-ink-2">Player<TextField className="mt-1 w-full" value={player} onChange={event => setPlayer(event.target.value)} placeholder="Exact player name" /></label>
+              <div>
+                <span className="block text-meta font-bold text-ink-2">Player</span>
+                {player ? <div className="mt-1.5 flex flex-wrap gap-1.5"><span className="inline-flex items-center gap-1 rounded-[var(--radius-chip)] border border-line-soft bg-surface px-2 py-0.5 text-meta text-ink">{player}<button type="button" aria-label={`Remove ${player}`} className="text-ink-3 hover:text-ink" onClick={() => setPlayer("")}><X size={12} aria-hidden="true" /></button></span></div> : null}
+                {!player ? <PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" onPick={picked => setPlayer(picked.full_name)} /> : null}
+              </div>
               {moveType !== "waive" && <div className="grid grid-cols-2 gap-2">
                 <label className="block text-meta font-bold text-ink-2">{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}<TextField className="mt-1 w-full" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="30.0" /></label>
                 <label className="block text-meta font-bold text-ink-2">Years<select className="ds-field mt-1 w-full" value={years} onChange={event => setYears(event.target.value)}>{[1, 2, 3, 4, 5].map(year => <option key={year} value={year}>{year}</option>)}</select></label>
@@ -254,7 +268,7 @@ export default function ScenarioSimulatorView() {
         {simulationState === "loading" && <p role="status" className="rounded-[8px] bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating every ordered prefix through the league tools…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
-        {!moves.length && <Panel title="Live evaluation" description="Roster, cap, luxury-tax and apron position after every move, with violations shown instead of hidden."><p className="text-meta leading-[1.5] text-ink-3">Add the first move in the sequence builder to start the evaluation.</p></Panel>}
+        {!moves.length && <Panel title="Live evaluation" description="Roster, cap, luxury-tax and apron position after every move, with violations shown instead of hidden."><div className="rounded-[10px] border border-dashed border-line px-4 py-6 text-center"><p className="text-body font-bold text-ink-2">Nothing to evaluate yet</p><p className="mt-1 text-meta leading-[1.5] text-ink-3">Add the first move in the sequence builder and the cap position after every step renders here.</p></div></Panel>}
         {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
         {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>

@@ -9,6 +9,7 @@ import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBlock } from "@/lib/board-report";
 import PinButton from "../PinButton";
+import PlayerSearch from "../PlayerSearch";
 import ArtifactShotChart from "../ArtifactShotChart";
 import ArtifactChart from "../ArtifactChart";
 import { Button } from "../../ds/Button";
@@ -58,78 +59,6 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
   );
 }
 
-function PlayerSearch({ onPick, disabled, wide }: { onPick: (player: ResolvePlayer) => void; disabled?: boolean; wide?: boolean }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<ResolvePlayer[]>([]);
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  const search = (value: string) => {
-    setQuery(value);
-    if (timer.current) clearTimeout(timer.current);
-    setActive(0);
-    if (value.trim().length < 2) { setResults([]); setOpen(false); return; }
-    timer.current = setTimeout(() => {
-      fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(value.trim())}`)}`)
-        .then(response => response.json())
-        .then(value => { setResults((value?.rows?.players ?? []).slice(0, 8)); setActive(0); setOpen(true); })
-        .catch(() => setResults([]));
-    }, 250);
-  };
-  return (
-    <div className={`grid gap-1 ${wide ? "w-full max-w-xl" : ""}`}>
-      <label htmlFor="compare-player-search" className="text-meta font-bold text-ink">Add player</label>
-      <div className="relative">
-      <input
-        id="compare-player-search"
-        type="search"
-        value={query}
-        disabled={disabled}
-        onChange={event => search(event.target.value)}
-        onFocus={() => results.length && setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={event => {
-          if (!open || results.length === 0) return;
-          if (event.key === "ArrowDown") {
-            event.preventDefault();
-            setActive(current => (current + 1) % results.length);
-          } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            setActive(current => (current - 1 + results.length) % results.length);
-          } else if (event.key === "Enter") {
-            event.preventDefault();
-            const player = results[active] ?? results[0];
-            onPick(player); setQuery(""); setResults([]); setOpen(false);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            setOpen(false);
-          }
-        }}
-        role="combobox"
-        aria-expanded={open}
-        aria-controls="compare-player-results"
-        aria-activedescendant={open && results.length ? `compare-player-result-${active}` : undefined}
-        placeholder="Search a player to add…"
-        aria-label="Search players"
-        className={`ds-field w-full ${wide ? "" : "sm:w-80"}`}
-      />
-      {open && results.length > 0 && (
-        <ul id="compare-player-results" role="listbox" className={`absolute left-0 right-0 top-11 z-10 max-h-64 overflow-auto rounded-2xl border border-line-strong bg-surface p-1 shadow-overlay ${wide ? "" : "sm:w-80"}`}>
-          {results.map((player, index) => (
-            <li key={player.id}>
-              <button id={`compare-player-result-${index}`} type="button" role="option" aria-selected={index === active} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-ui [@media(pointer:coarse)]:min-h-[44px] ${index === active ? "bg-inset" : "hover:bg-inset"}`} onMouseMove={() => setActive(index)} onMouseDown={event => event.preventDefault()} onClick={() => { onPick(player); setQuery(""); setResults([]); setOpen(false); }}>
-                <span>{player.full_name}</span>
-                {player.is_active === false && <span className="text-meta text-ink-2">retired</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      </div>
-    </div>
-  );
-}
 
 export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialPicks?: Pick[]; onOpenBoard?: (id: string) => void }) {
   const [picks, setPicks] = useState<Pick[]>(initialPicks ?? []);
@@ -359,7 +288,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
           </span>
         ))}
-        <PlayerSearch onPick={addPick} disabled={picks.length >= 4} wide={picks.length === 0} />
+        <PlayerSearch id="compare-player-search" label="Add player" onPick={addPick} disabled={picks.length >= 4} wide={picks.length === 0} />
       </div>
 
       {picks.length < 2 && (
