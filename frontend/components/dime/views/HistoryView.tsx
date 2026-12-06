@@ -499,9 +499,9 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               const chipValue = "text-ui font-medium tabular-nums text-ink";
               return (
                 <div className="flex flex-wrap items-center gap-3">
-                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={48} />
+                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={56} />
                   <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 truncate text-ui font-bold text-ink">
+                    <p className="flex items-center gap-1.5 truncate text-body font-bold text-ink">
                       {career?.meta?.player ?? player}
                       <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
                     </p>
@@ -524,7 +524,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 </div>
               );
             })()}
-            <div className="mt-3 grid gap-2">
+            <div className="mt-3 grid gap-2 lg:grid-cols-2">
               <ArtifactChart
                 series={series.slice(0, 1)}
                 xLabels={chartSeasons}
@@ -572,7 +572,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
                       <EvidenceTd numeric className="relative px-2 py-1 text-ink">
                         {row.pts != null && maxPts > 0 && (
-                          <span className="absolute inset-y-[3px] right-1 bg-accent/25" style={{ width: `${(row.pts / maxPts) * 88}%` }} aria-hidden="true" />
+                          <span className="absolute inset-y-[3px] right-1 bg-accent/15" style={{ width: `${(row.pts / maxPts) * 88}%` }} aria-hidden="true" />
                         )}
                         <span className="relative">{fmt(row.pts)}</span>
                       </EvidenceTd>
