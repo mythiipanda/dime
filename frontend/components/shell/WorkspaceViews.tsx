@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, BarChart3, Book, MessageCircle, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, BarChart3, Book, LayoutGrid, List, MessageCircle, Search, Trash2, X } from "lucide-react";
 import WarehouseView from "../dime/views/WarehouseView";
 import MorningPage from "../dime/views/MorningPage";
 import ArtifactChart from "../dime/ArtifactChart";
@@ -90,7 +90,7 @@ export function HomeView({ onAsk, onMorningAsk }: { onAsk: () => void; onMorning
   </div>;
 }
 
-type LibraryItem = { id: string; title: string; updated: string; meta: string; kind: "thread" | "project" | "board" | "artifact" };
+type LibraryItem = { id: string; title: string; updated: string; meta: string; kind: "thread" | "project" | "board" | "artifact"; preview?: string };
 type Project = { id: string; goal: string; status: string; updated_at: string };
 
 type WorkspaceArtifactState =
@@ -170,6 +170,8 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
   const [threadsError, setThreadsError] = useState(false);
   const [cachedThreads, setCachedThreads] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [view, setView] = useState<"grid" | "list">(() => (typeof window !== "undefined" && window.localStorage.getItem("dime_library_view") === "list" ? "list" : "grid"));
+  const changeView = (next: "grid" | "list") => { setView(next); window.localStorage.setItem("dime_library_view", next); };
   useEffect(() => {
     const artifact = new URLSearchParams(window.location.search).get("artifact");
     if (artifact) setOpenArtifactId(artifact);
@@ -189,7 +191,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
         setCachedThreads(threadResult.status === "fulfilled" && threadResult.value.fromCache && threads.length > 0);
         setError((threadsFailed || projectResult.status === "rejected") && !threads.length && !projects.length);
         setItems([
-          ...threads.map((item: ThreadInfo): LibraryItem => ({ id: item.id, title: item.title || "Untitled conversation", updated: item.updated, meta: `${item.turns} ${item.turns === 1 ? "turn" : "turns"}`, kind: "thread" })),
+          ...threads.map((item: ThreadInfo): LibraryItem => ({ id: item.id, title: item.title || "Untitled conversation", updated: item.updated, meta: `${item.turns} ${item.turns === 1 ? "turn" : "turns"}`, kind: "thread", preview: item.preview })),
           ...projects.map((item): LibraryItem => ({ id: item.id, title: item.goal || "Untitled project", updated: item.updated_at, meta: item.status, kind: "project" })),
         ].sort((a, b) => b.updated.localeCompare(a.updated)));
       }).catch(() => { if (!cancelled) setError(true); }).finally(() => { if (!cancelled) setLoading(false); });
@@ -220,10 +222,14 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
   };
   const failed = error && !boards.length && !artifactItems.length;
   return <div className="workspace-page">
-    <PageHeader title="Library" description="Conversations, analyst projects, boards and durable artifacts saved in this workspace. Pick up where you left off." actions={allItems.length ? <Chip>{allItems.length} saved</Chip> : null} />
+    <PageHeader title="Library" description="Conversations, analyst projects, boards and durable artifacts saved in this workspace. Pick up where you left off." />
     {allItems.length ? <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <SegmentedControl options={["all", "thread", "project", "board", "artifact"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: "All research", thread: "Conversations", project: "Projects", board: "Boards", artifact: "Artifacts" }} />
-      <div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
+      <div className="flex items-center gap-3"><SegmentedControl options={["all", "thread", "project", "board", "artifact"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: `All research (${allItems.length})`, thread: "Conversations", project: "Projects", board: "Boards", artifact: "Artifacts" }} /></div>
+      <div className="flex items-center gap-1"><div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
+      <div role="group" aria-label="Library view" className="flex">
+        <Button variant="quiet" size="icon" aria-label="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "text-ink" : "text-ink-3"} onClick={() => changeView("grid")}><LayoutGrid width={14} height={14} aria-hidden="true" /></Button>
+        <Button variant="quiet" size="icon" aria-label="List view" aria-pressed={view === "list"} className={view === "list" ? "text-ink" : "text-ink-3"} onClick={() => changeView("list")}><List width={14} height={14} aria-hidden="true" /></Button>
+      </div></div>
     </div> : null}
     {openArtifact && <WorkspaceArtifactDetail object={openArtifact} onClose={closeArtifact} />}
     {!loading && !failed && projectsError && <p role="status" className="mb-4 text-meta text-ink-3">Projects could not be loaded. Conversations are still available. <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry projects</button></p>}
@@ -236,12 +242,31 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
       <h2 className="text-body font-bold">Nothing saved yet</h2>
       <p className="mx-auto mt-1 max-w-sm text-ui text-ink-3">Conversations, boards and artifacts you keep land here.</p>
       {onAsk && <Button variant="accent" size="sm" className="mt-4" onClick={onAsk}>Ask a question</Button>}
-    </>}</div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => {
+    </>}</div> : view === "list" ? <div className="grid gap-px overflow-hidden rounded-[var(--radius-panel)] border border-line bg-line-soft">{visible.map(item => {
       const open = item.kind === "board" ? () => onBoard?.(item.id) : item.kind === "artifact" ? () => setOpenArtifactId(item.id) : item.kind === "thread" ? () => onThread(item.id) : null;
-      return <Surface key={`${item.kind}-${item.id}`} className={`flex flex-col${open ? " relative transition-all duration-150 hover:-translate-y-px hover:border-line-strong hover:shadow-[0_4px_12px_rgb(0_0_0/0.06)]" : ""}`}>
-      <div className="mb-5 flex items-center justify-between">{item.kind === "thread" ? <MessageCircle width={19} height={19} className="text-ink-3" /> : item.kind === "artifact" ? <BarChart3 width={19} height={19} className="text-ink-3" /> : <Book width={19} height={19} className="text-ink-3" />}<Chip>{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"}</Chip></div>
-      {open ? <h2 className="mb-2 text-body font-bold leading-snug"><button type="button" onClick={open} className="line-clamp-2 break-words rounded-[var(--radius-chip)] text-left transition-colors duration-150 after:absolute after:inset-0 after:content-[''] hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">{item.title}</button></h2> : <h2 className="mb-2 line-clamp-2 break-words text-body font-bold leading-snug">{item.title}</h2>}
-      <p className="text-meta text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
+      const kindLabel = item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project";
+      const row = <div className="flex min-w-0 flex-1 items-center gap-4 px-4 py-2.5 text-left">
+        <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-md bg-accent-tint text-accent-ink">{item.kind === "thread" ? <MessageCircle width={13} height={13} /> : item.kind === "artifact" ? <BarChart3 width={13} height={13} /> : <Book width={13} height={13} />}</span>
+        <span className="w-56 shrink-0 truncate text-ui font-bold text-ink max-md:w-36">{item.title}</span>
+        {item.preview ? <span className="min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 max-lg:hidden">{item.preview}</span> : <span className="min-w-0 flex-1 basis-0 max-lg:hidden" />}
+        <span className="hidden shrink-0 text-meta text-ink-3 sm:inline">{kindLabel}</span>
+        <span className="shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+      </div>;
+      return <div key={`${item.kind}-${item.id}`} className="flex items-center overflow-hidden bg-surface transition-colors duration-150 hover:bg-hover">{open ? <button type="button" onClick={open} className="flex min-w-0 flex-1 basis-0 items-center overflow-hidden rounded-none text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink">{row}</button> : row}
+        {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="mr-2" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><Trash2 width={13} height={13} aria-hidden="true" /></Button>}
+      </div>;
+    })}</div>
+    : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => {
+      const open = item.kind === "board" ? () => onBoard?.(item.id) : item.kind === "artifact" ? () => setOpenArtifactId(item.id) : item.kind === "thread" ? () => onThread(item.id) : null;
+      return <Surface key={`${item.kind}-${item.id}`} className={`flex flex-col${open ? " relative transition-all duration-150 border-line-strong hover:-translate-y-px hover:shadow-[0_4px_12px_rgb(0_0_0/0.06)]" : ""}`}>
+      <div className="flex flex-1 items-start gap-3.5">
+        <span aria-hidden="true" className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-accent-tint text-accent-ink">{item.kind === "thread" ? <MessageCircle width={17} height={17} /> : item.kind === "artifact" ? <BarChart3 width={17} height={17} /> : <Book width={17} height={17} />}</span>
+        <div className="flex min-w-0 flex-1 flex-col">
+      {open ? <h2 className="mb-1.5 text-body font-bold leading-snug"><button type="button" onClick={open} className="line-clamp-2 break-words rounded-[var(--radius-chip)] text-left transition-colors duration-150 after:absolute after:inset-0 after:content-[''] hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">{item.title}</button></h2> : <h2 className="mb-1.5 line-clamp-2 break-words text-body font-bold leading-snug">{item.title}</h2>}
+      {item.preview ? <p className="mb-2 line-clamp-2 text-meta leading-5 text-ink-2">{item.preview}</p> : null}
+      <p className="mt-auto pt-1 text-meta text-ink-3">{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"} · {item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
+        </div>
+      </div>
       {item.kind === "board" && <div className="mt-auto flex items-center justify-end gap-1 pt-3">
         <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="relative z-10" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><Trash2 width={13} height={13} aria-hidden="true" /></Button>
       </div>}

@@ -262,8 +262,9 @@ test("Matchup bars keep zero-magnitude ratings at zero width", async () => {
     return Response.json({ ok: true });
   }, async host => {
     assert.match(host.textContent!, /Net rating/);
-    const widths = [...host.querySelectorAll<HTMLElement>("div[style]")].map(element => element.style.width).filter(Boolean);
-    assert.deepEqual(widths.slice(0, 2), ["0%", "100%"]);
+    const widths = [...host.querySelectorAll<HTMLElement>("span[style]")].map(element => element.style.width).filter(w => w.endsWith("%"));
+    assert.equal(widths.length, 11, `zero-magnitude net rating must render no fill, got ${widths.join(",")}`);
+    assert.ok(widths.some(w => /^33\.3/.test(w)), `+10 net on the signed [-15,15] domain fills a third of the half-track, got ${widths.join(",")}`);
   });
 });
 
@@ -315,9 +316,8 @@ test("Compare view renders cited sections for two players", async () => {
   });
 });
 
-test("Compare view empty state explains the read and offers examples", async () => {
+test("Compare view empty state offers examples", async () => {
   await mount(<CompareView initialPicks={[]} />, async () => Response.json({ ok: true }), async host => {
-    assert.match(host.textContent!, /season production, impact rank, shooting zones, contract context and the age curve/);
     assert.match(host.textContent!, /Start with an example/);
     assert.match(host.textContent!, /Jokić vs Embiid/);
   });
@@ -368,7 +368,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     return Response.json({ ok: true });
   }, async host => {
     assert.match(host.textContent!, /Big board · 2027-28/);
-    assert.match(host.textContent!, /Big board order is a talent rank\. 2 of 2 prospects have matched college production/);
+    assert.match(host.textContent!, /2 of 2 stats matched/);
     assert.ok(host.querySelector("button[aria-label='Sort by Rank']"));
     assert.match(host.textContent!, /AJ Dybantsa/);
     assert.match(host.textContent!, /BYU/);
@@ -453,7 +453,6 @@ test("Draft view labels a mock draft as team-placement picks", async () => {
     board: { ...draftFixture.blocks.board, board: "mock_draft" as const, order_semantics: "pick" as const } } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(mockFixture), async host => {
     assert.match(host.textContent!, /Mock draft · 2027-28/);
-    assert.match(host.textContent!, /Mock draft order is a projected team placement/);
     assert.ok(host.querySelector("button[aria-label='Sort by Pick']"));
   });
 });

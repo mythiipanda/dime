@@ -52,7 +52,14 @@ async function searchAndPick(host: Element, inputId: string, query: string, resu
   await type(input, query);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 320)); });
   await act(async () => {
-    [...host.querySelectorAll("button")].find(button => button.getAttribute("role") === "option" && button.textContent?.includes(resultText))!.click();
+    [...document.querySelectorAll("button")].find(button => button.getAttribute("role") === "option" && button.textContent?.includes(resultText))!.click();
+    await new Promise(resolve => setTimeout(resolve, 30));
+  });
+}
+
+async function chooseMoveType(host: Element, label: string) {
+  await act(async () => {
+    [...host.querySelectorAll("button")].find(button => button.getAttribute("role") === "radio" && button.textContent === label)!.click();
     await new Promise(resolve => setTimeout(resolve, 30));
   });
 }
@@ -83,7 +90,7 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
     assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
     assert.match(host.textContent!, /send Nikola Jokic/);
-    assert.equal(host.querySelectorAll("select")[2].value, "ATL");
+    assert.equal(host.querySelectorAll("select")[1].value, "ATL");
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
@@ -98,8 +105,8 @@ test("scenario simulator initializes partner away from the team URL parameter", 
     await act(async () => root.render(<ScenarioSimulatorView />));
     const selects = host.querySelectorAll("select");
     assert.equal(selects[0].value, "DEN");
-    assert.equal(selects[2].value, "ATL");
-    assert.equal([...selects[2].options].some(option => option.value === "DEN"), false);
+    assert.equal(selects[1].value, "ATL");
+    assert.equal([...selects[1].options].some(option => option.value === "DEN"), false);
   } finally {
     await act(async () => root.unmount());
     dom.window.document.body.innerHTML = "";
@@ -118,8 +125,8 @@ test("scenario simulator realigns partner after hydrating an object team", async
     });
     const selects = host.querySelectorAll("select");
     assert.equal(selects[0].value, "DEN");
-    assert.equal(selects[2].value, "ATL");
-    assert.equal([...selects[2].options].some(option => option.value === "DEN"), false);
+    assert.equal(selects[1].value, "ATL");
+    assert.equal([...selects[1].options].some(option => option.value === "DEN"), false);
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
@@ -137,12 +144,7 @@ test("scenario simulator rejects non-numeric years of service instead of seriali
   const root = createRoot(host);
   try {
     await act(async () => root.render(<ScenarioSimulatorView />));
-    const selects = host.querySelectorAll("select");
-    await act(async () => {
-      selects[1].value = "signing";
-      selects[1].dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise(resolve => setTimeout(resolve, 30));
-    });
+    await chooseMoveType(host, "Sign");
     const inputFor = (label: string) => [...host.querySelectorAll("label")].find(candidate => candidate.textContent?.includes(label))?.querySelector("input");
     await searchAndPick(host, "scenario-player-search", "veteran", "Veteran Minimum");
     await type(inputFor("Year-one salary")!, "4.0");

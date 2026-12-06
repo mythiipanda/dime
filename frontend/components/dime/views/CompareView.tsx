@@ -8,6 +8,7 @@ import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBlock } from "@/lib/board-report";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import PinButton from "../PinButton";
 import PlayerSearch from "../PlayerSearch";
 import ArtifactShotChart from "../ArtifactShotChart";
@@ -15,6 +16,7 @@ import ArtifactChart from "../ArtifactChart";
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
+import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
@@ -43,13 +45,48 @@ type ComparePlayer = {
 };
 type CompareData = { ok: boolean; season: string; players: ComparePlayer[]; error?: string };
 
+type ExamplePlayer = { id: number; name: string; team: string };
+type ExampleMatchup = { key: string; names: string[]; label: string; players: ExamplePlayer[] };
+
+const EXAMPLES: ExampleMatchup[] = [
+  {
+    key: "jokic-embiid",
+    names: ["Nikola Jokic", "Joel Embiid"],
+    label: "Jokić vs Embiid",
+    players: [
+      { id: 203999, name: "Nikola Jokić", team: "DEN" },
+      { id: 203954, name: "Joel Embiid", team: "PHI" },
+    ],
+  },
+  {
+    key: "wemby-chet",
+    names: ["Victor Wembanyama", "Chet Holmgren"],
+    label: "Wembanyama vs Holmgren",
+    players: [
+      { id: 1641705, name: "Victor Wembanyama", team: "SAS" },
+      { id: 1631096, name: "Chet Holmgren", team: "OKC" },
+    ],
+  },
+  {
+    key: "ant-sga",
+    names: ["Anthony Edwards", "Shai Gilgeous-Alexander"],
+    label: "Edwards vs Gilgeous-Alexander",
+    players: [
+      { id: 1630162, name: "Anthony Edwards", team: "MIN" },
+      { id: 1628983, name: "Shai Gilgeous-Alexander", team: "OKC" },
+    ],
+  },
+];
+
+const PREVIEW_METRIC_KEYS: (keyof SeasonLine)[] = ["ppg", "rpg", "apg", "spg", "bpg", "ts_pct", "usg_pct", "net_rating"];
+
 type Pick = { id: number; name: string; season: string };
 type ResolvePlayer = { id: number; full_name: string; is_active?: boolean };
 
 function Section({ title, cite, artifact, children, wide }: { title: string; cite?: Cite; artifact?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
     <section className={`min-w-0 border-t border-line pt-5 ${wide ? "xl:col-span-2" : ""}`}>
-      <div className="mb-5 flex items-baseline justify-between gap-3">
+      <div className="mb-4 flex items-baseline justify-between gap-3">
         <h3 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{title}</h3>
         {artifact && <PinButton artifact={artifact} />}
       </div>
@@ -57,6 +94,82 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
       <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} className="border-t border-line/70" />
     </section>
   );
+}
+
+function playerInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? "";
+  const last = parts.length > 1 ? parts.at(-1)?.[0] ?? "" : "";
+  return `${first}${last}`.toUpperCase() || "?";
+}
+
+const SEASON_METRIC_DOMAINS: Partial<Record<keyof SeasonLine, DataBarDomain>> = {
+  gp: [0, 82],
+  mpg: [0, 48],
+  ppg: [0, 40],
+  rpg: [0, 20],
+  apg: [0, 15],
+  spg: [0, 4],
+  bpg: [0, 4],
+  fg_pct: [0, 1],
+  fg3_pct: [0, 1],
+  ft_pct: [0, 1],
+  ts_pct: [0, 1],
+  usg_pct: [0, 1],
+  off_rating: [0, 140],
+  def_rating: [0, 140],
+  net_rating: [-30, 30],
+};
+
+function metricDomain(key: keyof SeasonLine): DataBarDomain {
+  return SEASON_METRIC_DOMAINS[key] ?? [0, 1];
+}
+
+function shortPlayerName(name: string) {
+  return name.trim().split(/\s+/).filter(Boolean).at(-1) ?? name;
+}
+
+function metricComparison(values: unknown[], direction: "higher" | "lower" = "higher") {
+  const numeric = values
+    .map((value, index) => ({ value: typeof value === "number" ? value : Number.NaN, index }))
+    .filter(entry => Number.isFinite(entry.value));
+  if (numeric.length < 2) return null;
+  numeric.sort((a, b) => direction === "lower" ? a.value - b.value : b.value - a.value);
+  const [best, next] = numeric;
+  const margin = Math.abs(best.value - next.value);
+  return { leaderIndex: best.index, margin, tied: margin < 0.000001 };
+}
+
+function metricMarginLabel(key: keyof SeasonLine, margin: number) {
+  if (key.endsWith("_pct")) return `${(margin * 100).toFixed(1)} pp`;
+  if (key === "gp") return margin.toFixed(0);
+  return margin.toFixed(1);
+}
+
+function metricEdgeLabel(key: keyof SeasonLine, values: unknown[], names: string[], direction: "higher" | "lower" = "higher") {
+  const comparison = metricComparison(values, direction);
+  if (!comparison) return "-";
+  if (comparison.tied) return "Even";
+  return `${shortPlayerName(names[comparison.leaderIndex] ?? "")} by ${metricMarginLabel(key, comparison.margin)}`;
+}
+
+function CompareHeadshot({ id, name, team, className }: { id: number; name: string; team: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  const url = playerHeadshotUrl(id);
+  const color = teamColor(team);
+  const frameClass = `shrink-0 overflow-hidden rounded-lg border bg-inset ${className}`;
+  if (!url || failed) {
+    return (
+      <span
+        aria-hidden="true"
+        className={`${frameClass} flex items-center justify-center border-line font-head text-meta font-bold leading-none text-ink`}
+        style={color ? { backgroundColor: `${color}24`, borderColor: `${color}66` } : undefined}
+      >
+        {playerInitials(name)}
+      </span>
+    );
+  }
+  return <img src={url} alt="" loading="lazy" width={104} height={76} className={`${frameClass} border-canvas object-cover object-top`} onError={() => setFailed(true)} />;
 }
 
 
@@ -70,6 +183,8 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const [exportOpen, setExportOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [savingBoard, setSavingBoard] = useState(false);
+  const [exampleData, setExampleData] = useState<Record<string, ComparePlayer[]>>({});
+  const [previewReady, setPreviewReady] = useState(false);
 
   useEffect(() => {
     if (!initialPicks) {
@@ -100,6 +215,26 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [picks, hydrated, attempt]);
+
+  useEffect(() => {
+    if (!hydrated || picks.length >= 2) return;
+    let active = true;
+    void Promise.all(EXAMPLES.map(async example => {
+      const playersParam = example.players.map(player => `${player.id}:${DEFAULT_SEASON}`).join(",");
+      try {
+        const response = await fetch(`${BACKEND}${apiPath(`/compare?players=${encodeURIComponent(playersParam)}`)}`);
+        const value = await response.json();
+        return [example.key, value?.ok && Array.isArray(value.players) ? value.players : []] as const;
+      } catch {
+        return [example.key, []] as const;
+      }
+    })).then(entries => {
+      if (!active) return;
+      setExampleData(Object.fromEntries(entries) as Record<string, ComparePlayer[]>);
+      setPreviewReady(true);
+    });
+    return () => { active = false; };
+  }, [picks.length, hydrated]);
 
   const addPick = (player: ResolvePlayer) => {
     if (picks.some(pick => pick.id === player.id) || picks.length >= 4) return;
@@ -137,7 +272,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
   const players = useMemo(() => data?.players ?? [], [data]);
 
-  const metrics: { key: keyof SeasonLine; label: string; fmt: (v: number) => string }[] = [
+  const metrics: { key: keyof SeasonLine; label: string; fmt: (v: number) => string; direction?: "higher" | "lower" }[] = [
     { key: "gp", label: "GP", fmt: v => String(v) },
     { key: "mpg", label: "MPG", fmt: v => v.toFixed(1) },
     { key: "ppg", label: "PTS", fmt: v => v.toFixed(1) },
@@ -151,12 +286,22 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
     { key: "ts_pct", label: "TS%", fmt: pct },
     { key: "usg_pct", label: "USG%", fmt: pct },
     { key: "off_rating", label: "ORtg", fmt: v => v.toFixed(1) },
-    { key: "def_rating", label: "DRtg", fmt: v => v.toFixed(1) },
+    { key: "def_rating", label: "DRtg", fmt: v => v.toFixed(1), direction: "lower" },
     { key: "net_rating", label: "Net", fmt: v => `${v > 0 ? "+" : ""}${v.toFixed(1)}` },
   ];
 
   const metricValue = (player: ComparePlayer, metric: { key: keyof SeasonLine; fmt: (v: number) => string }) => {
     const value = player.season_line.row?.[metric.key];
+    return value == null ? "-" : metric.fmt(Number(value));
+  };
+
+  const featuredExample = EXAMPLES[0];
+  const previewPlayers = exampleData[featuredExample.key] ?? [];
+  const previewPlayersById = useMemo(() => new Map(previewPlayers.map(player => [player.player_id, player])), [previewPlayers]);
+  const previewMetrics = PREVIEW_METRIC_KEYS.map(key => metrics.find(metric => metric.key === key)).filter((metric): metric is (typeof metrics)[number] => metric != null);
+  const previewCite = previewPlayers.find(player => player.season_line.ok)?.season_line.provenance ?? previewPlayers[0]?.season_line.provenance;
+  const previewValue = (id: number, metric: { key: keyof SeasonLine; fmt: (v: number) => string }) => {
+    const value = previewPlayersById.get(id)?.season_line.row?.[metric.key];
     return value == null ? "-" : metric.fmt(Number(value));
   };
 
@@ -280,47 +425,160 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         )}
       </div>
 
-      <div className="mb-8 flex flex-wrap items-end gap-2">
-        {picks.map(pick => (
-          <span key={pick.id} className="flex min-h-8 items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
-            {pick.name}
-            <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
-          </span>
-        ))}
-        <PlayerSearch id="compare-player-search" label="Add player" onPick={addPick} disabled={picks.length >= 4} wide={picks.length === 0} />
-      </div>
+      {!data && (
+        <div className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-2.5">
+          {picks.map(pick => (
+            <span key={pick.id} className="flex min-h-8 items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
+              {pick.name}
+              <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
+            </span>
+          ))}
+          <div className="w-56 min-w-[11rem] max-w-full">
+            <PlayerSearch id="compare-player-search" onPick={addPick} disabled={picks.length >= 4} placeholder="Add player…" />
+          </div>
+        </div>
+      )}
 
       {picks.length < 2 && (
-        <div className="border-y border-line py-8">
-          <div className="max-w-2xl">
-            <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">Start with an example</h2>
-            <div className="mt-4 grid gap-2">
-              {[
-                { key: "jokic-embiid", names: ["Nikola Jokic", "Joel Embiid"], label: "Jokić vs Embiid", hook: "The center question: scoring efficiency, impact rank and the age curve." },
-                { key: "wemby-chet", names: ["Victor Wembanyama", "Chet Holmgren"], label: "Wembanyama vs Holmgren", hook: "Young bigs side by side — zones, defensive impact and contract context." },
-                { key: "ant-sga", names: ["Anthony Edwards", "Shai Gilgeous-Alexander"], label: "Edwards vs Gilgeous-Alexander", hook: "Lead-guard production, usage and shooting diet compared." },
-              ].map(example => (
-                <button
-                  key={example.key}
-                  type="button"
-                  disabled={starterLoading != null}
-                  onClick={() => void loadExample(example.key, example.names)}
-                  className="group flex w-full items-center justify-between gap-4 rounded-[var(--radius-control)] border border-line px-4 py-3 text-left transition-colors duration-150 hover:border-line-strong hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
-                >
-                  <span className="min-w-0">
-                    <span className="block text-ui font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
-                    <span className="mt-0.5 block text-meta text-ink-3">{example.hook}</span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">
-                    {starterLoading === example.key ? "Loading…" : "Compare"}
-                    <ArrowRight size={13} aria-hidden="true" />
-                  </span>
-                </button>
-              ))}
+        <div className="border-y border-line py-7">
+          <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(19rem,0.82fr)_minmax(0,1.18fr)]">
+            <div className="min-w-0">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">Start with an example</h2>
+                <span className="text-meta text-ink-3">2025-26 season</span>
+              </div>
+              <div className="mt-3 divide-y divide-line border-y border-line">
+                {EXAMPLES.map(example => (
+                  <button
+                    key={example.key}
+                    type="button"
+                    aria-label={`Compare ${example.players.map(player => player.name).join(" vs ")}`}
+                    disabled={starterLoading != null}
+                    onClick={() => void loadExample(example.key, example.names)}
+                    className="group flex min-h-[84px] w-full items-center gap-4 py-4 text-left transition-colors duration-150 hover:bg-hover/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
+                  >
+                    <span className="relative h-[45px] w-[100px] shrink-0" aria-hidden="true">
+                      {example.players.map((player, index) => (
+                        <CompareHeadshot
+                          key={player.id}
+                          id={player.id}
+                          name={player.name}
+                          team={player.team}
+                          className={`absolute top-0 h-[45px] w-[62px] ${index === 0 ? "left-0" : "left-10"}`}
+                        />
+                      ))}
+                    </span>
+                    <span className="min-w-0 flex-1 space-y-2.5">
+                      {example.players.map(player => {
+                        const line = exampleData[example.key]?.find(candidate => candidate.player_id === player.id)?.season_line.row;
+                        const team = line?.team ?? player.team;
+                        return (
+                          <span key={player.id} className="block min-w-0">
+                            <span className="block truncate text-ui font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{player.name}</span>
+                            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-meta tabular-nums text-ink-3">
+                              <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: teamColor(team) ?? undefined }} />
+                              {team}{line ? ` · ${line.ppg.toFixed(1)} PTS · ${pct(line.ts_pct)} TS` : ""}
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">
+                      <span className="hidden sm:inline">{starterLoading === example.key ? "Loading…" : "Compare"}</span>
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
             </div>
-            {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
+
+            <div className="min-w-0 border-t border-line pt-6 xl:border-l xl:border-t-0 xl:pl-10 xl:pt-0">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{featuredExample.label}</h2>
+                <Button size="sm" variant="accent" loading={starterLoading === featuredExample.key} onClick={() => void loadExample(featuredExample.key, featuredExample.names)}>Run comparison</Button>
+              </div>
+              <div className="mt-5 grid gap-4 border-y border-line py-5 sm:grid-cols-2">
+                {featuredExample.players.map(examplePlayer => {
+                  const player = previewPlayersById.get(examplePlayer.id);
+                  const team = player?.season_line.row?.team ?? examplePlayer.team;
+                  const color = teamColor(team);
+                  return (
+                    <div key={examplePlayer.id} className="flex min-w-0 items-center gap-3">
+                      <CompareHeadshot id={examplePlayer.id} name={examplePlayer.name} team={team} className="h-[52px] w-[72px]" />
+                      <div className="min-w-0">
+                        <p className="truncate text-ui font-bold text-ink">{examplePlayer.name}</p>
+                        <p className="mt-1 flex items-center gap-1.5 text-meta text-ink-3">
+                          {color && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
+                          {team}{player?.season_line.row ? ` · age ${player.season_line.row.age}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {!previewReady ? (
+                <div className="mt-5 space-y-3" role="status" aria-label="Loading comparison preview">
+                  {PREVIEW_METRIC_KEYS.map(key => <Skeleton key={key} className="h-5 w-full" />)}
+                </div>
+              ) : (
+                <>
+                  <div className="mt-5 overflow-x-auto" role="region" aria-label="Example season-line preview" tabIndex={0}>
+                    <table className="border-collapse text-left text-meta">
+                      <thead className="text-meta text-ink-3">
+                        <tr className="border-b border-line">
+                          <th className="whitespace-nowrap py-2 pr-4 font-normal">Metric</th>
+                          <th className="whitespace-nowrap py-2 pr-4 font-normal">Edge</th>
+                          {featuredExample.players.map(player => <th key={player.id} className="whitespace-nowrap py-2 pl-4 text-right font-normal">{player.name.split(" ").at(-1)}</th>)}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {previewMetrics.map(metric => {
+                          const values = featuredExample.players.map(player => previewPlayersById.get(player.id)?.season_line.row?.[metric.key]);
+                          const comparison = metricComparison(values, metric.direction);
+                          return (
+                            <tr key={metric.key} className="border-b border-line/70 last:border-b-0">
+                              <td className="py-2 pr-4 font-bold text-ink">{metric.label}</td>
+                              <td className="whitespace-nowrap py-2 pr-4 font-bold text-ink-2">{metricEdgeLabel(metric.key, values, featuredExample.players.map(player => player.name), metric.direction)}</td>
+                              {featuredExample.players.map((player, index) => {
+                                const value = values[index];
+                                const signed = metric.key === "net_rating";
+                                const leader = comparison != null && !comparison.tied && comparison.leaderIndex === index;
+                                const trailing = comparison != null && !comparison.tied && comparison.leaderIndex !== index;
+                                return (
+                                  <td key={player.id} className="py-2 pl-4 text-right tabular-nums text-ink">
+                                    <span className="flex items-center justify-end gap-3">
+                                      <DataBar value={typeof value === "number" ? value : null} domain={metricDomain(metric.key)} signed={signed} anchor="right" tone={index === 0 ? "accent" : "ink"} barClassName={trailing ? "opacity-50" : undefined} className="w-24 sm:w-28" />
+                                      <span className={`w-14 text-right ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{previewValue(player.id, metric)}</span>
+                                    </span>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {previewPlayers.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-meta">
+                      {featuredExample.players.map(examplePlayer => {
+                        const player = previewPlayersById.get(examplePlayer.id);
+                        const contract = player?.contract.row;
+                        return (
+                          <div key={examplePlayer.id} className="flex items-baseline gap-2">
+                            <span className="text-ink-3">{examplePlayer.name.split(" ").at(-1)} salary</span>
+                            <span className="tabular-nums font-bold text-ink">{contract ? money(contract.salary) : "-"}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {previewCite && <SourceLine table={previewCite.table} asOf={previewCite.as_of ? String(previewCite.as_of) : null} className="mt-4 border-t border-line/70" />}
+                </>
+              )}
+            </div>
           </div>
-          <p className="mt-8 max-w-xl text-meta leading-relaxed text-ink-3">Add two to four players with the search above. The read covers season production, impact rank, shooting zones, contract context and the age curve — every figure cited to its warehouse table.</p>
         </div>
       )}
       {loading && picks.length >= 2 && !data && (
@@ -339,44 +597,70 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
       {data && (
         <div>
-          <div className={`mb-10 grid gap-x-8 gap-y-6 border-y border-line py-5 ${players.length === 2 ? "sm:grid-cols-2" : players.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
+          <div className="mb-6 flex flex-wrap items-center gap-x-7 gap-y-2.5 border-y border-line py-2.5">
             {players.map(player => {
               const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
+              const color = player.season_line.row ? teamColor(player.season_line.row.team) : null;
               return (
-                <div key={player.player_id} className="min-w-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate font-head text-body font-bold leading-snug tracking-[-0.015em] text-ink">{player.name}</p>
-                      {player.season_line.row && <p className="mt-1 text-meta text-ink-3">{player.season_line.row.team} · age {player.season_line.row.age}</p>}
-                    </div>
-                    <button type="button" aria-label={`Remove ${player.name}`} className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(player.player_id)}><X size={14} aria-hidden="true" /></button>
+                <div key={player.player_id} className="flex min-w-0 items-center gap-2.5">
+                  <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-[42px] w-[58px]" />
+                  <div className="min-w-0">
+                    <p className="truncate font-head text-ui font-bold leading-snug tracking-[-0.01em] text-ink">{player.name}</p>
+                    {player.season_line.row && (
+                      <p className="mt-0.5 flex items-center gap-1.5 text-meta text-ink-3">
+                        {color && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
+                        {player.season_line.row.team} · age {player.season_line.row.age}
+                      </p>
+                    )}
                   </div>
-                  <div className="relative mt-4">
-                    <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="ds-field h-8 appearance-none pr-9 text-meta">
+                  <div className="relative w-[5.5rem] shrink-0">
+                    <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="ds-field h-7 appearance-none pl-2 pr-6 text-meta">
                       {!seasons.includes(player.season) && <option value={player.season}>{player.season}</option>}
                       {seasons.map(label => <option key={label} value={label}>{label}</option>)}
                     </select>
-                    <ChevronDown aria-hidden="true" size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-3" />
+                    <ChevronDown aria-hidden="true" size={12} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-3" />
                   </div>
+                  <button type="button" aria-label={`Remove ${player.name}`} className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(player.player_id)}><X size={14} aria-hidden="true" /></button>
                 </div>
               );
             })}
+            <div className="w-44 min-w-[10rem]">
+              <PlayerSearch id="compare-player-search" onPick={addPick} disabled={picks.length >= 4} placeholder="Add player…" />
+            </div>
           </div>
 
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
           <Section title="Season line" cite={lineCite} artifact={pinArtifact()} wide>
             <div className="overflow-x-auto" role="region" aria-label="Season-line comparison table; scroll horizontally for more players" tabIndex={0}>
-              <table className="w-full border-collapse text-left text-meta">
+              <table className="border-collapse text-left text-meta">
                 <thead className="text-meta text-ink-3">
-                  <tr className="border-b border-line"><th className="py-2 pr-4 font-normal">Metric</th>{players.map(player => <th key={player.player_id} className="py-2 pl-4 text-right font-normal">{player.name} · {player.season}</th>)}</tr>
+                  <tr className="border-b border-line"><th className="whitespace-nowrap py-2 pr-4 font-normal">Metric</th><th className="whitespace-nowrap py-2 pr-4 font-normal">Edge</th>{players.map(player => <th key={player.player_id} className="whitespace-nowrap py-2 pl-4 text-right font-normal">{player.name} · {player.season}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {metrics.map(metric => (
+                  {metrics.map(metric => {
+                    const values = players.map(player => player.season_line.row?.[metric.key]);
+                    const comparison = metricComparison(values, metric.direction);
+                    return (
                     <tr key={metric.key} className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
-                      <td className="py-2.5 pr-4 font-bold text-ink">{metric.label}</td>
-                      {players.map(player => <td key={player.player_id} className="py-2.5 pl-4 text-right tabular-nums text-ink">{metricValue(player, metric)}</td>)}
+                      <td className="py-2 pr-4 font-bold text-ink">{metric.label}</td>
+                      <td className="whitespace-nowrap py-2 pr-4 font-bold text-ink-2">{metricEdgeLabel(metric.key, values, players.map(player => player.name), metric.direction)}</td>
+                      {players.map((player, index) => {
+                        const value = values[index];
+                        const signed = metric.key === "net_rating";
+                        const leader = comparison != null && !comparison.tied && comparison.leaderIndex === index;
+                        const trailing = comparison != null && !comparison.tied && comparison.leaderIndex !== index;
+                        return (
+                          <td key={player.player_id} className="py-2 pl-4 text-right tabular-nums text-ink">
+                            <span className="flex items-center justify-end gap-3">
+                              <DataBar value={typeof value === "number" ? value : null} domain={metricDomain(metric.key)} signed={signed} anchor="right" tone={index === 0 ? "accent" : index === 1 ? "ink" : "team"} team={player.season_line.row?.team} barClassName={trailing ? "opacity-50" : undefined} className="w-24 sm:w-40" />
+                              <span className={`w-14 text-right ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{metricValue(player, metric)}</span>
+                            </span>
+                          </td>
+                        );
+                      })}
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

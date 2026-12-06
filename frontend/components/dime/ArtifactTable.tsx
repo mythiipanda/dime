@@ -53,12 +53,14 @@ export default function ArtifactTable<T extends (string | number | null | number
   renderCell,
   title = "Evidence table",
   footnote,
+  registerExport,
 }: {
   columns: ArtifactColumn[];
   rows: T[];
   renderCell?: (row: T, col: number) => ReactNode;
   title?: string;
   footnote?: string;
+  registerExport?: (exportCsv: (() => void) | null) => void;
 }) {
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -94,6 +96,12 @@ export default function ArtifactTable<T extends (string | number | null | number
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
+
+  useEffect(() => {
+    if (!registerExport) return;
+    registerExport(exportCsv);
+    return () => registerExport(null);
+  });
 
   const scrollColumns = (direction: number) => {
     const region = regionRef.current;
@@ -149,7 +157,13 @@ export default function ArtifactTable<T extends (string | number | null | number
     return max > min ? { min, max } : null;
   }), [columns, rows]);
 
+  const primaryNumericCol = useMemo(() => columns.findIndex((column, i) => column.numeric && rangeByColumn[i]), [columns, rangeByColumn]);
+
+  const showRank = sorted.length >= 10;
+  const emphasisCol = sort?.col ?? (primaryNumericCol >= 0 ? primaryNumericCol : -1);
+
   const barT = (value: number, i: number): number | null => {
+    if (i !== primaryNumericCol) return null;
     const range = rangeByColumn[i];
     if (!range || !columns[i]?.numeric) return null;
     return (value - range.min) / (range.max - range.min);
@@ -209,9 +223,9 @@ export default function ArtifactTable<T extends (string | number | null | number
 
   return (
     <div className="relative min-w-0">
-    <div className="flex flex-wrap items-center justify-end gap-1 px-3 pt-2">
+    {registerExport ? null : <div className="flex flex-wrap items-center justify-end gap-1 px-3 pt-2">
       <Button size="icon" variant="quiet" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}><Download size={14} aria-hidden="true" /></Button>
-    </div>
+    </div>}
     {(scroll.left || scroll.right) && <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
       <p id={hintId} className="text-meta text-ink-2">Scroll for all columns</p>
       <div className="flex gap-1">
@@ -237,6 +251,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
         <tr className="">
+          {showRank ? <th scope="col" aria-label="Rank" className="w-8 p-0 pr-1 text-right text-meta font-normal text-ink-3" /> : null}
           {columns.map((c, i) => (
             <EvidenceTh numeric={c.numeric} key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}`}>
               <Button
@@ -257,6 +272,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       <tbody className="">
         {sorted.map((row, ri) => (
           <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} data-cursor={cursor === ri || undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
+            {showRank ? <td aria-hidden="true" className="pr-1 text-right font-mono text-meta tabular-nums text-ink-3">{ri + 1}</td> : null}
             {columns.map((c, i) => {
               const t = typeof row[i] === "number" ? barT(row[i] as number, i) : null;
               return (
@@ -268,8 +284,9 @@ export default function ArtifactTable<T extends (string | number | null | number
                   overflowWrap: "break-word", minWidth: 64, maxWidth: 260,
                 }}
               >
-                {t != null && t > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 bg-accent" style={{ width: `${(t * 100).toFixed(1)}%`, opacity: 0.1 }} /> : null}
-                <span className="relative">{cell(row, i)}</span>
+                {t != null ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-[3px] h-[3px] rounded-full bg-accent opacity-[0.14]" /> : null}
+                {t != null && t > 0 ? <span aria-hidden="true" className="pointer-events-none absolute bottom-[3px] right-1 h-[3px] rounded-full bg-accent opacity-70" style={{ width: `calc((100% - 8px) * ${t.toFixed(3)})` }} /> : null}
+                <span className={`relative${i === emphasisCol && !["player", "player_name"].includes((c.key ?? "").toLowerCase()) ? " font-semibold" : ""}`}>{cell(row, i)}</span>
               </EvidenceTd>
               );
             })}

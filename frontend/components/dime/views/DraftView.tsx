@@ -15,6 +15,7 @@ import type { DraftBoardRow } from "@/lib/draft-board";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { Skeleton } from "../../ds/Skeleton";
 import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
+import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 import { teamColor } from "@/lib/team-colors";
 
 function TeamDot({ team }: { team: string }) {
@@ -23,13 +24,18 @@ function TeamDot({ team }: { team: string }) {
   return <span aria-hidden="true" className="mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle" style={{ backgroundColor: color }} />;
 }
 
-function BarCell({ value, max, children }: { value: number | null | undefined; max: number; children: React.ReactNode }) {
-  const magnitude = value == null ? 0 : Math.abs(value);
-  const width = max > 0 && magnitude > 0 ? Math.max(6, (magnitude / max) * 100) : 0;
+function barDomain(values: (number | null | undefined)[]): DataBarDomain {
+  const nums = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const lo = Math.min(0, ...nums);
+  const hi = Math.max(0, ...nums);
+  return hi > lo ? [lo, hi] : [0, 1];
+}
+
+function BarCell({ value, domain, children }: { value: number | null | undefined; domain: DataBarDomain; children: React.ReactNode }) {
   return (
-    <span className="relative block">
-      {width > 0 && <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/12" style={{ width: `${width}%` }} />}
-      <span className="relative pr-1.5">{children}</span>
+    <span className="flex items-center justify-end gap-2.5">
+      <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className="w-16 shrink-0" labelPosition="hidden" />
+      <span className="tabular-nums">{children}</span>
     </span>
   );
 }
@@ -83,7 +89,7 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
 function Section({ title, cite, pin, children, wide }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
     <section className={`flex min-w-0 flex-col ${wide ? "sm:col-span-2" : ""}`}>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-body font-bold text-ink">{title}</h2>
         <div className="flex items-center gap-2">
           <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} />
@@ -163,9 +169,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const capSeason = blocks?.cap_room.cap_season ?? fit?.cap_season ?? fit?.cap?.cap_season ?? null;
   const capRoomTitle = capSeason ? `${capSeason} cap room` : "Cap room";
   const fitCapSeason = fit?.cap_season ?? fit?.cap?.cap_season ?? capSeason;
-  const maxSalary = Math.max(0, ...agentRows.map(row => Math.abs(row.prior_salary ?? 0)));
-  const maxRoom = Math.max(0, ...roomRows.map(row => Math.abs(row.projected_room ?? 0)));
-  const maxPpg = Math.max(0, ...(fit?.targets ?? []).map(row => Math.abs(row.ppg ?? 0)));
+  const salaryDomain = barDomain(agentRows.map(row => row.prior_salary));
+  const roomDomain = barDomain(roomRows.map(row => row.projected_room));
+  const ppgDomain = barDomain((fit?.targets ?? []).map(row => row.ppg));
 
   const boardPin = () => artifact(
     `${boardTitle} ${blocks?.board.season ?? ""}`,
@@ -248,27 +254,28 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   return (
     <div className="workspace-page">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-body font-bold">Draft & free agency</h1>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 className="ds-page-title">Draft & free agency</h1>
+          <div className="flex items-center gap-2">
+            <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
+            <span className="flex items-center gap-1.5 rounded-lg border border-line bg-surface pl-2">
+              <TeamDot team={team} />
+              <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-7 rounded-r-lg bg-transparent pr-2 text-meta text-ink">
+                {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
+              </select>
+            </span>
+          </div>
         </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2">
-            {onAsk && <Button size="sm" variant="accent" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+            {onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
             <OverflowMenu label="Export report actions">
               <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
               <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
             </OverflowMenu>
           </div>
         )}
-      </div>
-
-      <div className="mb-5 flex items-center gap-2">
-        <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
-        <TeamDot team={team} />
-        <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2.5 text-meta text-ink">
-          {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
-        </select>
       </div>
 
       {loading && !blocks && (
@@ -279,14 +286,16 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Skeleton className="h-[280px] rounded-xl" />
         </div>
       )}
-      <div aria-live="polite" className="min-h-[18px] text-meta">
-        {loading && blocks && <span role="status" className="text-ink-3">Updating to {team}…</span>}
-        {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
-      </div>
+      {((loading && blocks) || (error && blocks && !loading)) && (
+        <div aria-live="polite" className="mb-2 text-meta">
+          {loading && blocks && <span role="status" className="text-ink-3">Updating to {team}…</span>}
+          {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+        </div>
+      )}
       {error && !loading && !blocks && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button></div>}
 
       {blocks && (
-        <div className="grid items-start gap-x-12 gap-y-10 sm:grid-cols-2">
+        <div className="grid items-start gap-x-12 gap-y-8 sm:grid-cols-2">
           <Section title={`${boardTitle}${blocks.board.season ? ` · ${blocks.board.season}` : ""}`} cite={blocks.board.provenance} pin={blocks.board.ok ? boardPin() : undefined} wide>
             <DraftBoardPanel
               rows={blocks.board.rows}
@@ -338,7 +347,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                             <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
                             <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3">{money(row.prior_salary)}</EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} max={maxPpg}>{row.ppg ?? "-"}</BarCell></EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} domain={ppgDomain}>{row.ppg ?? "-"}</BarCell></EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3">{row.rpg ?? "-"}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3">{row.apg ?? "-"}</EvidenceTd>
                           </tr>
@@ -371,7 +380,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                         <EvidenceTd className="py-2 pr-3 text-ink">{row.name}</EvidenceTd>
                         <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
                         <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} max={maxSalary}>{money(row.prior_salary)}</BarCell></EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} domain={salaryDomain}>{money(row.prior_salary)}</BarCell></EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.cap_hold)}</EvidenceTd>
                       </tr>
                     ))}
@@ -403,7 +412,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.option_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.fa_holds)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.roster_charges)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.projected_room} max={maxRoom}>{money(row.projected_room)}</BarCell></EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.projected_room} domain={roomDomain}>{money(row.projected_room)}</BarCell></EvidenceTd>
                       </tr>
                     ))}
                   </tbody>
