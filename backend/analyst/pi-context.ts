@@ -81,7 +81,7 @@ export function uvarcCircuitOpen(now: number): boolean {
 
 function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8Array>>, ms: number, lane = "uvarc"): Promise<ReadableStreamReadResult<Uint8Array>> {
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`${lane} stream stall: no bytes for ${ms}ms`)), ms);
+        const timer = setTimeout(() => reject(new Error(`${lane} stream stall timeout: no bytes for ${ms}ms`)), ms);
         read().then(
             result => { clearTimeout(timer); resolve(result); },
             error => { clearTimeout(timer); reject(error); }
@@ -119,6 +119,8 @@ async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc")
             }
             catch (error) {
                 console.error(`[${lane}-stall-watchdog] mid-stream stall: zero bytes for ${stallMs}ms — erroring the stream so the generation retry fires`);
+                if (lane === "uvarc")
+                    recordUvarcStall(Date.now());
                 reader.cancel().catch(() => {});
                 controller.error(error instanceof Error ? error : new Error(String(error)));
             }
