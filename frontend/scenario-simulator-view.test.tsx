@@ -15,6 +15,48 @@ async function type(element: Element, value: string) {
   });
 }
 
+
+function mockResolveFetch() {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/resolve")) {
+      const query = decodeURIComponent(url.split("q=")[1] ?? "").toLowerCase();
+      const players = [
+        { id: 1, full_name: "Nikola Jokic", is_active: true },
+        { id: 2, full_name: "Jayson Tatum", is_active: true },
+        { id: 3, full_name: "Veteran Minimum", is_active: true },
+      ].filter(player => player.full_name.toLowerCase().includes(query));
+      return Response.json({ rows: { players } });
+    }
+    if (url.includes("/api/objects/obj-scenario")) {
+      return Response.json({
+        object_id: "obj-scenario",
+        kind: "cap_scenario",
+        title: "Denver scenario",
+        payload: { team: "DEN", season: "2026-27", moves: [], groups: {}, surface: "scenario_simulator" },
+        schema_version: 1,
+        created_at: "2026-12-02T00:00:00Z",
+        updated_at: "2026-12-02T00:00:00Z",
+        archived: false,
+        read_token: "read-token",
+      });
+    }
+    return Response.json({ ok: true });
+  };
+  return previousFetch;
+}
+
+async function searchAndPick(host: Element, inputId: string, query: string, resultText: string) {
+  const input = host.querySelector(`#${inputId}`)!;
+  await type(input, query);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 320)); });
+  await act(async () => {
+    [...host.querySelectorAll("button")].find(button => button.getAttribute("role") === "option" && button.textContent?.includes(resultText))!.click();
+    await new Promise(resolve => setTimeout(resolve, 30));
+  });
+}
+
 function mountHost(path: string) {
   const dom = testDom;
   dom.window.history.replaceState({}, "", path);
@@ -26,6 +68,7 @@ function mountHost(path: string) {
 
 test("scenario simulator keeps partner state aligned when the base team changes", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = mockResolveFetch();
   const root = createRoot(host);
   try {
     await act(async () => root.render(<ScenarioSimulatorView />));
@@ -35,14 +78,14 @@ test("scenario simulator keeps partner state aligned when the base team changes"
       selects[0].dispatchEvent(new Event("change", { bubbles: true }));
       await new Promise(resolve => setTimeout(resolve, 30));
     });
-    const fields = [...host.querySelectorAll("input")].filter(input => input.getAttribute("placeholder") === "Names separated by commas");
-    await type(fields[0], "Nikola Jokic");
-    await type(fields[1], "Jayson Tatum");
+    await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
+    await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
     assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
     assert.match(host.textContent!, /send Nikola Jokic/);
     assert.equal(host.querySelectorAll("select")[2].value, "ATL");
   } finally {
+    globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
     dom.window.document.body.innerHTML = "";
   }
@@ -66,23 +109,7 @@ test("scenario simulator initializes partner away from the team URL parameter", 
 test("scenario simulator realigns partner after hydrating an object team", async () => {
   const { dom, host } = mountHost("/?tab=scenarios&object=obj-scenario");
   dom.window.localStorage.setItem("dime_object_token:obj-scenario", "owner-token");
-  const previousFetch = globalThis.fetch;
-  globalThis.fetch = async input => {
-    if (String(input).includes("/api/objects/obj-scenario")) {
-      return Response.json({
-        object_id: "obj-scenario",
-        kind: "cap_scenario",
-        title: "Denver scenario",
-        payload: { team: "DEN", season: "2026-27", moves: [], groups: {}, surface: "scenario_simulator" },
-        schema_version: 1,
-        created_at: "2026-12-02T00:00:00Z",
-        updated_at: "2026-12-02T00:00:00Z",
-        archived: false,
-        read_token: "read-token",
-      });
-    }
-    return Response.json({ ok: true });
-  };
+  const previousFetch = mockResolveFetch();
   const root = createRoot(host);
   try {
     await act(async () => {
@@ -93,9 +120,8 @@ test("scenario simulator realigns partner after hydrating an object team", async
     assert.equal(selects[0].value, "DEN");
     assert.equal(selects[2].value, "ATL");
     assert.equal([...selects[2].options].some(option => option.value === "DEN"), false);
-    const fields = [...host.querySelectorAll("input")].filter(input => input.getAttribute("placeholder") === "Names separated by commas");
-    await type(fields[0], "Nikola Jokic");
-    await type(fields[1], "Jayson Tatum");
+    await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
+    await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
     assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
   } finally {
@@ -107,6 +133,7 @@ test("scenario simulator realigns partner after hydrating an object team", async
 
 test("scenario simulator rejects non-numeric years of service instead of serializing a silent null", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = mockResolveFetch();
   const root = createRoot(host);
   try {
     await act(async () => root.render(<ScenarioSimulatorView />));
@@ -117,13 +144,14 @@ test("scenario simulator rejects non-numeric years of service instead of seriali
       await new Promise(resolve => setTimeout(resolve, 30));
     });
     const inputFor = (label: string) => [...host.querySelectorAll("label")].find(candidate => candidate.textContent?.includes(label))?.querySelector("input");
-    await type(inputFor("Player")!, "Veteran Minimum");
+    await searchAndPick(host, "scenario-player-search", "veteran", "Veteran Minimum");
     await type(inputFor("Year-one salary")!, "4.0");
     await type(inputFor("Years of service")!, "abc");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
     assert.match(host.textContent!, /whole number of years of service/);
     assert.doesNotMatch(host.textContent!, /sign Veteran Minimum/);
   } finally {
+    globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
     dom.window.document.body.innerHTML = "";
   }
