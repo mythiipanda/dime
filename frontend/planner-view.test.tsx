@@ -12,7 +12,11 @@ const PROJECTION = {
   seasons: [
     {
       season: "2026-27", pay_before: 198_000_000, pay_after: 198_000_000, cap_room: -33_000_000,
-      players: [{ player: "Fixture Wing", salary: 30_000_000 }, { player: "Fixture Guard", salary: 20_000_000, option: "team" }],
+      players: [
+        { player: "Fixture Wing", salary: 30_000_000 },
+        { player: "Fixture Guard", salary: 20_000_000, option: "team" },
+        { player: "Fixture Minimum", salary: 1_000_000 },
+      ],
       roster_before: 14, roster_after: 14, roster_issues: [],
       hard_cap: "", hard_cap_violation: "", exception_usage: [],
       effects: [], moves_in_season: 0, ordering_notes: [],
@@ -90,6 +94,8 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
       assert.ok(region, `${label} exposes a named scroll region`);
       assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
     }
+    const payrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]')!;
+    assert.equal(payrollRegion.querySelectorAll('span[style*="width"]').length, 4, "sub-scale contract slivers are suppressed");
     root.unmount();
   }
   finally {

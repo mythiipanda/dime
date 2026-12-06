@@ -21,6 +21,7 @@ import { DataBar } from "@/components/ds/DataBar";
 const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
 
 const BASE_SEASON = "2026-27";
+const MINIMUM_CELL_BAR_SHARE = 0.1;
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
 
 const EXCEPTION_LABELS: Record<string, string> = {
@@ -55,7 +56,7 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
   const headshot = playerHeadshotUrl(playerIds[name.trim().toLowerCase()]);
   const color = teamColor(team);
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex min-w-0 items-center gap-2">
       <span
         className="relative flex h-[20px] w-[27px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-surface-2"
         style={color ? { backgroundColor: `color-mix(in srgb, ${color} 20%, var(--surface-2))` } : undefined}
@@ -76,7 +77,7 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
           />
         ) : null}
       </span>
-      <span className="truncate">{name}</span>
+      <span className="min-w-0 truncate">{name}</span>
     </span>
   );
 }
@@ -305,7 +306,7 @@ export default function PlannerView() {
       });
     let maxSalary = 0;
     for (const row of rows) for (const cell of row.cells) if (cell && cell.salary > maxSalary) maxSalary = cell.salary;
-    return { seasons, rows, maxSalary };
+    return { seasons, rows, maxSalary, barFloor: maxSalary * MINIMUM_CELL_BAR_SHARE };
   }, [projection]);
 
   const editing = hydratedTeam === team;
@@ -421,12 +422,12 @@ export default function PlannerView() {
           </div>
 
           <div role="region" aria-label="Cap planner payroll projection" tabIndex={0} className="mt-4 overflow-x-auto rounded-[10px] bg-surface shadow-hairline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-            <table className="w-full border-collapse text-ui">
+            <table className="w-full min-w-[820px] table-fixed border-collapse text-ui">
               <thead>
                 <tr className=" text-left">
-                  <th className="px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
+                  <th className="w-[220px] px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
                   {grid.seasons.map((block) => (
-                    <th key={block.season} className="min-w-[132px] px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
+                    <th key={block.season} className="px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
                       {block.season}
                     </th>
                   ))}
@@ -445,7 +446,7 @@ export default function PlannerView() {
                           {cell ? formatMoney(cell.salary) : "-"}
                           {cell?.option && <span className="ml-1 rounded bg-surface-2 px-1 py-px text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                         </span>
-                        {cell && grid.maxSalary > 0 && (
+                        {cell && grid.maxSalary > 0 && cell.salary >= grid.barFloor && (
                           <DataBar value={cell.salary} domain={[0, grid.maxSalary]} anchor="right" tone="ink" size="dense" barClassName="opacity-60" className="mt-1" />
                         )}
                       </td>
