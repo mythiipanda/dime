@@ -252,27 +252,23 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   return (
     <div className="workspace-page">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="ds-page-title">Draft & free agency</h1>
-          <div className="flex items-center gap-2">
+        <h1 className="ds-page-title">Draft & free agency</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface pl-2">
+            <TeamDot team={team} />
             <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
-            <span className="flex items-center gap-1.5 rounded-lg border border-line bg-surface pl-2">
-              <TeamDot team={team} />
-              <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-7 rounded-r-lg bg-transparent pr-2 text-meta text-ink">
-                {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
-              </select>
-            </span>
-          </div>
-        </div>
-        {data && (
-          <div className="flex flex-wrap items-center gap-2">
-            {onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+            <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-full rounded-r-lg bg-transparent pr-2 text-meta font-medium text-ink">
+              {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
+            </select>
+          </span>
+          {data && onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+          {data && (
             <OverflowMenu label="Export report actions">
               <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
               <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
             </OverflowMenu>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {loading && !blocks && (
