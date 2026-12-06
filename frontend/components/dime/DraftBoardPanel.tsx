@@ -8,6 +8,7 @@ import { mintRankedBoard } from "@/lib/ranked-board-client";
 import { draftSortColumns, formatDraftValue, formatHeightInches, rankedBoardEntries, sortDraftRows, type DraftBoardRow, type DraftSort, type DraftSortKey } from "@/lib/draft-board";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
+import { DataBar } from "@/components/ds/DataBar";
 import { SourceLine } from "@/components/ds/SourceLine";
 
 type Coverage = { rows?: number; stats_matched?: number; stats_missing?: number };
@@ -246,13 +247,13 @@ export function DraftBoardPanel({
                   {draftSortColumns.map(column => {
                     const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                     const value = formatDraftValue(row, column.key);
-                    const ptsWidth = column.key === "pts" && typeof row.pts === "number" && maxPts > 0 ? Math.max(8, (row.pts / maxPts) * 100) : 0;
+                    const showPtsBar = column.key === "pts" && typeof row.pts === "number" && maxPts > 0;
                     return (
                       <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1.5 align-middle ${column.key === "name" ? "text-ink" : "text-ink-2"} ${hidden}`}>
-                        {ptsWidth > 0 ? (
-                          <span className="relative block">
-                            <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/12" style={{ width: `${ptsWidth}%` }} />
-                            <span className="relative pr-1">{value}</span>
+                        {showPtsBar ? (
+                          <span className="flex items-center justify-end gap-2">
+                            <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-10 shrink-0" labelPosition="hidden" />
+                            <span className="tabular-nums text-ink">{value}</span>
                           </span>
                         ) : value}
                       </EvidenceTd>
