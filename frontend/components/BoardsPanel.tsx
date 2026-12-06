@@ -6,7 +6,7 @@ import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
-import { playerHeadshotUrl } from "../lib/team-colors";
+import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
 import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
@@ -37,17 +37,20 @@ const comparisonTypes: readonly { type: ComparisonEntityType; noun: string; meta
 ];
 
 function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
-  return <section aria-label="Workspace library" className="mt-10 border-t border-line-soft pt-5">
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.65fr)]">
+  return <section aria-label="Workspace library" className="mt-10 flex flex-1 flex-col border-t border-line-soft pt-5">
+    <div className="grid flex-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.65fr)]">
       <section aria-labelledby="empty-comparisons-heading">
         <div className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-3">
           <h2 id="empty-comparisons-heading" className="font-head text-body font-bold text-ink">Comparisons</h2>
           <span className="text-meta tabular-nums text-ink-3">0 workspaces</span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line-soft py-3">
-          {comparisonTypes.map(({ type, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group flex items-baseline gap-2 text-left transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60">
-            <span className="flex items-center gap-1 whitespace-nowrap text-body font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}<ArrowRight size={13} aria-hidden="true" /></span>
-            <span className="text-meta text-ink-3">{meta}</span>
+        <div className="border-b border-line-soft">
+          {comparisonTypes.map(({ type, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group flex w-full items-center justify-between gap-4 border-b border-line-soft py-4 text-left transition-colors duration-150 last:border-b-0 hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60">
+            <span className="min-w-0">
+              <span className="block text-body font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}</span>
+              <span className="mt-0.5 block text-meta text-ink-3">{meta}</span>
+            </span>
+            <ArrowRight size={14} aria-hidden="true" className="shrink-0 text-ink-3 transition-colors duration-150 group-hover:text-accent-ink" />
           </button>)}
         </div>
       </section>
@@ -56,7 +59,7 @@ function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank
           <h2 id="empty-saved-boards-heading" className="font-head text-body font-bold text-ink">Saved boards</h2>
           <span className="text-meta tabular-nums text-ink-3">0</span>
         </div>
-        <button type="button" onClick={onCreateBlank} className="group mt-3 flex w-full items-center justify-between gap-4 rounded-2xl border border-dashed border-line px-4 py-3 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
+        <button type="button" onClick={onCreateBlank} className="group mt-3 flex w-full items-center justify-between gap-4 rounded-2xl border border-dashed border-line px-4 py-4 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
           <span className="min-w-0">
             <span className="block text-body font-medium text-ink">Blank board</span>
             <span className="mt-0.5 block text-meta tabular-nums text-ink-3">50 players · 30 metrics</span>
@@ -76,14 +79,43 @@ function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): str
   return [`${template.seed.n} players by ${seedLabel}${seedUnit}`, template.seed.min_mpg ? `${template.seed.min_mpg}+ MPG` : "", template.seed.min_gp ? `${template.seed.min_gp}+ games` : ""].filter(Boolean);
 }
 
+interface TemplatePreviewRow { id: number; name: string; team: string }
+const templatePreviewCache = new Map<string, TemplatePreviewRow[]>();
+
+function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | null {
+  const [preview, setPreview] = useState<TemplatePreviewRow[] | null>(() => templatePreviewCache.get(template.id) ?? null);
+  useEffect(() => {
+    if (!template.seed || templatePreviewCache.has(template.id)) return;
+    const ctrl = new AbortController();
+    seedBoardRows("2025-26", { ...template.seed, n: 4 }, ctrl.signal)
+      .then(result => {
+        const rows = result.player_ids.slice(0, 4).map(id => ({ id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "" }));
+        templatePreviewCache.set(template.id, rows);
+        setPreview(rows);
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [template]);
+  return preview;
+}
+
 function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate; metrics: BoardMetric[]; onCreate: () => void }) {
-  const chips = template.columns.map(id => metrics.find(metric => metric.id === id)?.label || id);
+  const preview = useTemplatePreview(template);
   return <button type="button" onClick={onCreate} className="group flex min-h-40 flex-col rounded-2xl border border-line-soft bg-surface px-4 py-4 text-left transition-colors duration-150 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
     <span className="block text-body font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
     <span className="mt-1 block text-meta text-ink-3">{template.tag}</span>
     <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-meta text-ink-3">{templatePoolParts(template, metrics).map(part => <span key={part} className="whitespace-nowrap">{part}</span>)}</span>
-    <span className="mt-4 grid grid-cols-2 gap-x-3 gap-y-1.5">{chips.map(label => <span key={label} className="truncate text-meta text-ink-2">{label}</span>)}</span>
-    <span className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-3 text-meta"><span className="tabular-nums text-ink-3">{template.columns.length} metrics</span><span className="flex items-center gap-1 whitespace-nowrap font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Use template<ArrowRight size={13} aria-hidden="true" /></span></span>
+    {preview?.length ? <span className="mt-3 block border-t border-line-soft">{preview.map((row, index) => {
+      const shot = playerHeadshotUrl(row.id);
+      const color = teamColor(row.team);
+      return <span key={row.id} className="flex items-center gap-2 border-b border-line-soft py-1.5">
+        <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
+        {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
+        <span className="min-w-0 flex-1 truncate text-meta font-medium text-ink">{row.name}</span>
+        {row.team ? <span className="flex shrink-0 items-center gap-1.5 text-meta tabular-nums text-ink-3"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-line-strong" style={color ? { backgroundColor: color } : undefined} />{row.team}</span> : null}
+      </span>;
+    })}</span> : null}
+    <span className="mt-auto flex items-center justify-between gap-3 pt-3 text-meta"><span className="tabular-nums text-ink-3">{template.columns.length} metrics</span><span className="flex items-center gap-1 whitespace-nowrap font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Use template<ArrowRight size={13} aria-hidden="true" /></span></span>
   </button>;
 }
 
@@ -295,7 +327,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const showEmptyWorkspaceLibrary = workspaceLibraryReady && savedBoardCount === 0 && comparisonBoardCount === 0;
   const comparisonObjectId = boardId ? comparisonObjectIdFromSegment(boardId) : null;
   if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
-  if (!boardId) return <div className="workspace-page">
+  if (!boardId) return <div className="workspace-page flex min-h-[calc(100dvh-7rem)] flex-col">
     <section aria-labelledby="board-templates-heading" className="mb-2">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Board templates</h2>
@@ -303,7 +335,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => create(template)} />)}</div>
     </section>
-    {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} /> : <><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></> : null}
+    {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} /> : <div className="flex flex-1 flex-col"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div> : null}
     {notice && <p role="alert" className="mt-5 text-body text-red">{notice}<Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button></p>}
   </div>;
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
