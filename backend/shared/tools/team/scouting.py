@@ -601,7 +601,7 @@ def _scout_injuries(con, tables, tid, abbr, season):
         if rows:
             parsed = _parse_injury_blob(rows[0][0])
             return _scout_section(season, "silver_injuries", parsed,
-                                  "raw ESPN injury report; structured injury entries are not seeded for this season")
+                                  "from the ESPN injury report feed")
     if "silver_injury_entries" not in tables and "silver_injuries" not in tables:
         return _scout_section(season, "silver_injuries", None,
                               "no injury table in warehouse")

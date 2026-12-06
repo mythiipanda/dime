@@ -149,12 +149,10 @@ export default function ArtifactTable<T extends (string | number | null | number
     return max > min ? { min, max } : null;
   }), [columns, rows]);
 
-  const heatFor = (value: number, i: number): string | undefined => {
+  const barT = (value: number, i: number): number | null => {
     const range = rangeByColumn[i];
-    if (!range || !columns[i]?.numeric) return undefined;
-    const t = (value - range.min) / (range.max - range.min);
-    const pct = Math.round(3 + t * 9);
-    return `linear-gradient(color-mix(in srgb, var(--accent) ${pct}%, transparent), color-mix(in srgb, var(--accent) ${pct}%, transparent))`;
+    if (!range || !columns[i]?.numeric) return null;
+    return (value - range.min) / (range.max - range.min);
   };
 
   const precisionByColumn = useMemo(() => columns.map((column, i) => {
@@ -259,19 +257,22 @@ export default function ArtifactTable<T extends (string | number | null | number
       <tbody className="">
         {sorted.map((row, ri) => (
           <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} data-cursor={cursor === ri || undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
-            {columns.map((c, i) => (
+            {columns.map((c, i) => {
+              const t = typeof row[i] === "number" ? barT(row[i] as number, i) : null;
+              return (
               <EvidenceTd
                 numeric={c.numeric}
                 key={c.key}
-                className={`${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}`}
+                className={`${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}${t != null ? " relative" : ""}`}
                 style={{
                   overflowWrap: "break-word", minWidth: 64, maxWidth: 260,
-                  backgroundImage: typeof row[i] === "number" ? heatFor(row[i] as number, i) : undefined,
                 }}
               >
-                {cell(row, i)}
+                {t != null && t > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 bg-accent" style={{ width: `${(t * 100).toFixed(1)}%`, opacity: 0.1 }} /> : null}
+                <span className="relative">{cell(row, i)}</span>
               </EvidenceTd>
-            ))}
+              );
+            })}
           </tr>
         ))}
       </tbody>
