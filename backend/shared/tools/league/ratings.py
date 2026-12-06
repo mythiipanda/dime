@@ -236,17 +236,24 @@ def get_player_ratings(
     direction = "ASC" if metric == "defense" else "DESC"
     con = pkg.store.connect(read_only=True)
     try:
+        cols = {r[1] for r in con.execute(
+            "PRAGMA table_info(silver_advanced)").fetchall()}
+        has_id = "PLAYER_ID" in cols
         raw = con.execute(
-            f"SELECT PLAYER_NAME, TEAM_ABBREVIATION, GP, MIN, {column} "
+            f"SELECT {'PLAYER_ID, ' if has_id else ''}PLAYER_NAME, TEAM_ABBREVIATION, GP, MIN, {column} "
             "FROM silver_advanced WHERE _season = ? AND MIN * GP >= ? "
             f"ORDER BY {column} {direction}, MIN DESC",
             [season, min_minutes],
         ).fetchall()
     finally:
         con.close()
+    offset = 1 if has_id else 0
     rows = [
-        {"RANK": rank, "PLAYER": row[0], "TEAM": row[1], "GP": row[2],
-         "MPG": round(row[3], 1), "MINUTES": round((row[3] or 0) * (row[2] or 0)), column: row[4]}
+        {"RANK": rank, **({"PLAYER_ID": row[0]} if has_id else {}),
+         "PLAYER": row[offset], "TEAM": row[offset + 1],
+         "GP": row[offset + 2], "MPG": round(row[offset + 3], 1),
+         "MINUTES": round((row[offset + 3] or 0) * (row[offset + 2] or 0)),
+         column: row[offset + 4]}
         for rank, row in enumerate(raw, 1)
     ]
     rows, cap_meta = pkg.apply_row_cap(rows, limit, {}, table_hint="silver_advanced")
@@ -765,6 +772,7 @@ def get_player_risers(season: str | None = None, n: int = 10) -> dict[str, Any]:
         fg_last = [g[1] for g in last if g[1] is not None]
         table.append({
             "PLAYER": names.get(ent, ent.replace("player:", "id ")),
+            "PLAYER_ID": int(ent.removeprefix("player:")) if ent.removeprefix("player:").isdigit() else None,
             "TEAM": teams.get(ent, ""),
             "GP": len(games),
             "SEASON_PPG": round(season_pts, 1),

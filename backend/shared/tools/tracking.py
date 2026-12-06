@@ -322,7 +322,9 @@ def get_defensive_matchups(player: str = "",
         for raw in frame.to_dicts():
             if _as_int(raw.get("CLOSE_DEF_PERSON_ID")) != pid:
                 continue
-            rows.append(_curated(raw, _DEFEND_IDENTITY, _DEFEND_COLUMNS))
+            row = _curated(raw, _DEFEND_IDENTITY, _DEFEND_COLUMNS)
+            row["PLAYER_ID"] = row.get("CLOSE_DEF_PERSON_ID")
+            rows.append(row)
     if not rows:
         return {"tool": "get_defensive_matchups", "ok": False, "rows": [],
                 "error": f"No defended-shot rows for {want} in {season}.",
