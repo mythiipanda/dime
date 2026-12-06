@@ -271,6 +271,8 @@ Use for rarity/record and every-instance questions where date order is itself ev
 }
 ```
 
+When table rows name players or teams, carry the source entity id as its own column whenever the queried rows have one: `player_id`/`PLAYER_ID` beside `player`/`player_name`/`PLAYER`, and `team_id`/`TEAM_ID` beside team labels. The renderer uses those columns for headshots and team color dots, so do not drop them while reshaping tool rows or SQL results.
+
 A column declared with `sparkline: true` carries per-row trend arrays — 2 to 64
 finite numbers in chronological order — rendered as an inline 64x16 sparkline with
 the latest value beside it. Use it for rolling form or trend columns (last-N game

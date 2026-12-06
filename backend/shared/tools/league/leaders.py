@@ -176,20 +176,27 @@ def _qualified_rate_board(
         probe_value = probe[0][0] if probe else None
         per_game = probe_value is not None and probe_value <= 60.0
         total_expr = "MIN * GP" if per_game else "MIN"
+        try:
+            adv_cols = {r[1] for r in con.execute(
+                "PRAGMA table_info(silver_advanced)").fetchall()}
+        except Exception:
+            adv_cols = set()
+        has_id = "PLAYER_ID" in adv_cols
         raw = _floor_rows(
             con,
-            "SELECT PLAYER_NAME, TEAM_ABBREVIATION, GP, MIN, TS_PCT "
+            f"SELECT {'PLAYER_ID, ' if has_id else ''}PLAYER_NAME, TEAM_ABBREVIATION, GP, MIN, TS_PCT "
             "FROM silver_advanced WHERE _season = ? "
             f"AND {total_expr} >= ? "
             f"ORDER BY TS_PCT {order}, {total_expr} DESC",
             [season, floor_value], "silver_advanced", qualification)
+        offset = 1 if has_id else 0
         rows = [
-            {"RANK": index, "PLAYER": row[0], "TEAM": row[1],
-             "GP": row[2],
-             "MPG": row[3] if per_game
-                  else (row[3] / row[2] if row[2] else 0),
-             "TOTAL_MINUTES": row[3] * row[2] if per_game else row[3],
-             "TS_PCT": round(float(row[4]) * 100, 1)}
+            {"RANK": index, **({"PLAYER_ID": row[0]} if has_id else {}),
+             "PLAYER": row[offset], "TEAM": row[offset + 1], "GP": row[offset + 2],
+             "MPG": row[offset + 3] if per_game
+                  else (row[offset + 3] / row[offset + 2] if row[offset + 2] else 0),
+             "TOTAL_MINUTES": row[offset + 3] * row[offset + 2] if per_game else row[offset + 3],
+             "TS_PCT": round(float(row[offset + 4]) * 100, 1)}
             for index, row in enumerate(raw, 1)
         ]
         return rows, qualification, (
@@ -202,18 +209,26 @@ def _qualified_rate_board(
     qualification = QualificationFloor(
         "total_minutes", _TOTAL_MINUTES_FLOOR,
         f"{_TOTAL_MINUTES_FLOOR}+ total minutes", "MIN")
+    try:
+        table_cols = {r[1] for r in con.execute(
+            f"PRAGMA table_info({table})").fetchall()}
+    except Exception:
+        table_cols = set()
+    has_id = "PLAYER_ID" in table_cols
     raw = _floor_rows(
         con,
-        f"SELECT PLAYER, TEAM, GP, MIN,"
+        f"SELECT {'PLAYER_ID, ' if has_id else ''}PLAYER, TEAM, GP, MIN,"
         f" {total_stat} / CAST(GP AS DOUBLE) AS RATE "
         f"FROM {table} WHERE _season = ? AND GP > 0"
         f" AND MIN >= {_TOTAL_MINUTES_FLOOR} "
         f"ORDER BY RATE {order}, GP DESC, PLAYER",
         [season], table, qualification)
+    offset = 1 if has_id else 0
     rows = [
-        {"RANK": index, "PLAYER": row[0], "TEAM": row[1],
-         "GP": row[2], "MIN": row[3],
-         stat_category: float(row[4]), "SEASON": season}
+        {"RANK": index, **({"PLAYER_ID": row[0]} if has_id else {}),
+         "PLAYER": row[offset], "TEAM": row[offset + 1],
+         "GP": row[offset + 2], "MIN": row[offset + 3],
+         stat_category: float(row[offset + 4]), "SEASON": season}
         for index, row in enumerate(raw, 1)
     ]
     noun = {"PPG": "points", "RPG": "rebounds", "APG": "assists",
@@ -375,18 +390,26 @@ def _leaders_table_board(stat_category: str, season: str, order: str):
 def _leaders_fg3_rows(season: str, order: str, min_attempts: int) -> list:
     con = _pkg().store.connect(read_only=True)
     try:
+        try:
+            cols = {r[1] for r in con.execute(
+                "PRAGMA table_info(silver_leaders_pts)").fetchall()}
+        except Exception:
+            cols = set()
+        has_id = "PLAYER_ID" in cols
         raw = con.execute(
-            "SELECT PLAYER, TEAM, GP, MIN, FG3M, FG3A, FG3_PCT "
+            f"SELECT {'PLAYER_ID, ' if has_id else ''}PLAYER, TEAM, GP, MIN, FG3M, FG3A, FG3_PCT "
             "FROM silver_leaders_pts WHERE _season = ? "
             f"AND FG3M >= ? AND FG3A >= ? "
             f"ORDER BY FG3_PCT {order}, FG3M DESC",
             [season, 0 if min_attempts else 82, min_attempts]).fetchall()
     finally:
         con.close()
+    offset = 1 if has_id else 0
     return [
-        {"RANK": i, "PLAYER": r[0], "TEAM": r[1], "GP": r[2],
-         "MPG": r[3], "FG3M": r[4], "FG3A": r[5],
-         "FG3_PCT": r[6]}
+        {"RANK": i, **({"PLAYER_ID": r[0]} if has_id else {}),
+         "PLAYER": r[offset], "TEAM": r[offset + 1],
+         "GP": r[offset + 2], "MPG": r[offset + 3], "FG3M": r[offset + 4],
+         "FG3A": r[offset + 5], "FG3_PCT": r[offset + 6]}
         for i, r in enumerate(raw, 1)
     ]
 
@@ -532,16 +555,25 @@ def get_young_player_usage(max_age: int = 22, min_minutes: int = 1000,
     min_minutes = max(500, min(int(min_minutes), 3000))
     con = pkg.store.connect(read_only=True)
     try:
+        try:
+            cols = {r[1] for r in con.execute(
+                "PRAGMA table_info(silver_advanced)").fetchall()}
+        except Exception:
+            cols = set()
+        has_id = "PLAYER_ID" in cols
         raw = con.execute(
-            "SELECT PLAYER_NAME, TEAM_ABBREVIATION, AGE, GP, MIN, USG_PCT "
+            f"SELECT {'PLAYER_ID, ' if has_id else ''}PLAYER_NAME, TEAM_ABBREVIATION, AGE, GP, MIN, USG_PCT "
             "FROM silver_advanced WHERE _season = ? AND AGE <= ? "
             "AND GP * MIN >= ? ORDER BY USG_PCT DESC",
             [season, max_age, min_minutes]).fetchall()
     finally:
         con.close()
-    rows = [{"RANK": i, "PLAYER": r[0], "TEAM": r[1], "AGE": r[2],
-             "GP": r[3], "MPG": r[4], "MINUTES": round(r[3] * r[4]),
-             "USG_PCT": round(float(r[5]) * 100, 1), "SEASON": season}
+    offset = 1 if has_id else 0
+    rows = [{"RANK": i, **({"PLAYER_ID": r[0]} if has_id else {}),
+             "PLAYER": r[offset], "TEAM": r[offset + 1],
+             "AGE": r[offset + 2], "GP": r[offset + 3], "MPG": r[offset + 4],
+             "MINUTES": round(r[offset + 3] * r[offset + 4]),
+             "USG_PCT": round(float(r[offset + 5]) * 100, 1), "SEASON": season}
             for i, r in enumerate(raw, 1)]
     meta: dict[str, Any] = {
         "source": "warehouse:silver_advanced", "season": season,

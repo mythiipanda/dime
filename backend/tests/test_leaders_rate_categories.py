@@ -19,22 +19,22 @@ def rate_warehouse(tmp_path, monkeypatch):
     try:
         con.execute(
             "CREATE TABLE silver_leaders_stl ("
-            "PLAYER TEXT, TEAM TEXT, GP INTEGER, MIN DOUBLE, STL INTEGER, "
+            "PLAYER_ID INTEGER, PLAYER TEXT, TEAM TEXT, GP INTEGER, MIN DOUBLE, STL INTEGER, "
             "_season TEXT)"
         )
         con.execute(
             "INSERT INTO silver_leaders_stl VALUES "
-            "('Steady Thief', 'ABC', 70, 2000.0, 140, ?)",
+            "(101, 'Steady Thief', 'ABC', 70, 2000.0, 140, ?)",
             [SEASON],
         )
         con.execute(
             "CREATE TABLE silver_leaders_pts ("
-            "PLAYER TEXT, TEAM TEXT, GP INTEGER, MIN DOUBLE, PTS INTEGER, "
+            "PLAYER_ID INTEGER, PLAYER TEXT, TEAM TEXT, GP INTEGER, MIN DOUBLE, PTS INTEGER, "
             "FG3M INTEGER, FG3A INTEGER, FG3_PCT DOUBLE, _season TEXT)"
         )
         con.execute(
             "INSERT INTO silver_leaders_pts VALUES "
-            "('Volume Shooter', 'ABC', 70, 2000.0, 1800, 100, 240, 0.417, ?)",
+            "(202, 'Volume Shooter', 'ABC', 70, 2000.0, 1800, 100, 240, 0.417, ?)",
             [SEASON],
         )
     finally:
@@ -56,8 +56,9 @@ def test_rate_final_rows_keep_public_contract(rate_warehouse):
     assert result["ok"] is True
     assert result["rows"]
     assert all(set(row) == {
-        "RANK", "PLAYER", "TEAM", "SPG", "GP", "MIN", "PLAYER_NAME",
+        "RANK", "PLAYER_ID", "PLAYER", "TEAM", "SPG", "GP", "MIN", "PLAYER_NAME",
     } for row in result["rows"])
+    assert result["rows"][0]["PLAYER_ID"] == 101
     assert result["meta"]["season"] == SEASON
 
 
@@ -66,7 +67,8 @@ def test_fg3_final_rows_keep_public_contract(rate_warehouse):
     assert result["ok"] is True
     assert result["rows"]
     assert all(set(row) == {
-        "RANK", "PLAYER", "TEAM", "FG3_PCT", "FG3M", "FG3A",
+        "RANK", "PLAYER_ID", "PLAYER", "TEAM", "FG3_PCT", "FG3M", "FG3A",
         "FG3M_PER_GAME", "FG3A_PER_GAME", "GP", "MPG", "PLAYER_NAME",
     } for row in result["rows"])
+    assert result["rows"][0]["PLAYER_ID"] == 202
     assert result["meta"]["season"] == SEASON

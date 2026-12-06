@@ -61,12 +61,12 @@
       "sha256": "f35dd188e05dcfcf27c04de459101e62a62ad10cf71fca0b822fd8a288186d94"
     },
     "backend/analyst/skills/visual-artifacts/SKILL.md": {
-      "bytes": 27026,
-      "sha256": "58dd9d03ca86521b73a40ee7f63f13fc57978b760a40733a950027a503134e8a"
+      "bytes": 27384,
+      "sha256": "6329a4d158bba6a5b853e37bc257949350f6be2035e451b53860c9dd81ebe9e0"
     },
     "backend/analyst/skills/warehouse-guide/SKILL.md": {
-      "bytes": 27510,
-      "sha256": "148fcbb53049dd867d745fdfb35a27c8267725dfaed256321342147671310863"
+      "bytes": 27963,
+      "sha256": "cb23c39e4bcda05fd0deb212b9b2e7ec62f71dd7ba56a143b191ac83f4943a8b"
     },
     "backend/analyst/skills/warehouse-reconciliation/SKILL.md": {
       "bytes": 11255,
