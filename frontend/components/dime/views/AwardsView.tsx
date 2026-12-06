@@ -110,18 +110,18 @@ function ScoreBar({ score, maxScore, gap }: { score: number; maxScore: number; g
       ) : (
         <div className="text-right text-body font-bold tabular-nums text-ink">{score.toFixed(2)}</div>
       )}
-      <div className="mt-1 h-2 w-full bg-line-strong">
-        {width > 0 ? <span aria-hidden="true" className="ml-auto block h-full bg-accent/45" style={{ width: `${width}%` }} /> : null}
+      <div className="mt-1 h-1 w-full">
+        {width > 0 ? <span aria-hidden="true" className="ml-auto block h-full bg-accent/55" style={{ width: `${width}%` }} /> : null}
       </div>
     </div>
   );
 }
 
-function LeaderSpotlight({ candidate, maxScore }: { candidate: Candidate; maxScore: number }) {
+function LeaderSpotlight({ candidate, gap }: { candidate: Candidate; gap?: number }) {
   return (
-    <section aria-label={`${candidate.player} projection leader`} className="flex h-full flex-col rounded-3xl border border-line bg-surface p-5">
+    <section aria-label={`${candidate.player} projection leader`} className="flex h-full flex-col rounded-card border border-line bg-surface p-5 shadow-hairline">
       <div className="flex items-center gap-4">
-        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={72} />
+        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={80} />
         <div className="min-w-0 flex-1">
           <h2 className="break-words font-head text-title font-bold leading-tight tracking-tight text-ink">{candidate.player}</h2>
           <div className="mt-1.5 flex items-center gap-1.5 text-ui text-ink-2">
@@ -132,15 +132,13 @@ function LeaderSpotlight({ candidate, maxScore }: { candidate: Candidate; maxSco
         <div className="shrink-0 text-right">
           <div className="text-meta font-bold uppercase tracking-wide text-ink-3">Projection</div>
           <div className="mt-0.5 font-head text-title font-bold tabular-nums leading-none text-ink">{candidate.score.toFixed(2)}</div>
-        </div>
-      </div>
-      <div className="mt-4">
-        <div className="h-2 w-full bg-line-strong">
-          <span aria-hidden="true" className="ml-auto block h-full bg-accent/60" style={{ width: `${candidate.score > 0 && maxScore > 0 ? Math.max(7, (candidate.score / maxScore) * 100) : 0}%` }} />
+          {gap !== undefined && gap > 0 ? (
+            <div className="mt-1 text-meta tabular-nums text-ink-3">+{gap.toFixed(2)} on #2</div>
+          ) : null}
         </div>
       </div>
       <p className="mt-4 break-words text-body leading-6 text-ink-2">{candidate.case_for}</p>
-      <div className="mt-auto grid grid-cols-3 gap-3 border-t border-line pt-4">
+      <div className="mt-4 grid grid-cols-3 gap-3 border-t border-line pt-4">
         {candidate.drivers.slice(0, 3).map((driver) => <DriverStat key={driver.stat} driver={driver} />)}
       </div>
     </section>
@@ -157,8 +155,8 @@ function DriverEvidence({ driver, maxZ }: { driver: Driver; maxZ: number }) {
         <span className="text-meta tabular-nums text-ink-3">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
       </div>
       <div className="mt-1 text-body font-bold tabular-nums text-ink">{parts.value}</div>
-      <div className="mt-1.5 h-1 bg-line-strong">
-        {width > 0 ? <span aria-hidden="true" className="block h-full bg-accent/60" style={{ width: `${width}%` }} /> : null}
+      <div className="mt-1.5 h-1">
+        {width > 0 ? <span aria-hidden="true" className="block h-full bg-accent/50" style={{ width: `${width}%` }} /> : null}
       </div>
     </div>
   );
@@ -213,11 +211,12 @@ function Board({ board }: { board: AwardBoard }) {
   const maxScore = Math.max(0, ...board.candidates.map((candidate) => candidate.score));
   const leaderScore = leader?.score ?? 0;
   const scoreScale = Math.max(1, Math.ceil(maxScore));
+  const leaderGap = chase.length > 0 ? leaderScore - chase[0].score : undefined;
   return (
-    <div className="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)] xl:items-stretch">
-      {leader ? <LeaderSpotlight candidate={leader} maxScore={scoreScale} /> : null}
+    <div className="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)] xl:items-start">
+      {leader ? <LeaderSpotlight candidate={leader} gap={leaderGap} /> : null}
       {chase.length > 0 ? (
-        <section aria-label="Chasing candidates" className="min-w-0 rounded-3xl border border-line bg-surface px-4 py-3">
+        <section aria-label="Chasing candidates" className="min-w-0 rounded-card border border-line bg-surface px-4 py-3 shadow-hairline">
           <div className="grid grid-cols-[1.25rem_30px_minmax(0,1fr)_6.5rem] items-center gap-3 border-b border-line-strong px-1 pb-2 pt-2 md:grid-cols-[1.25rem_2rem_minmax(8rem,1fr)_minmax(8rem,0.65fr)_7rem]">
             <span />
             <span />
