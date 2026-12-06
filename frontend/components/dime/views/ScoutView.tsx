@@ -534,13 +534,10 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{shownOpponent} opponent prep</h1>
-        </div>
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
           {onAsk && data && (
-            <Button
-              size="sm"
-              variant="accent"
-              className="h-12 sm:h-10"
+            <button
+              type="button"
+              className="mt-1 text-meta font-bold text-ink-3 underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
               onClick={() => onAsk(
                 `Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`,
                 {
@@ -558,8 +555,10 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               )}
             >
               Ask about this matchup
-            </Button>
+            </button>
           )}
+        </div>
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
           <div className="grid grid-cols-2 gap-y-1 text-meta font-bold text-ink-3">
             <label htmlFor="scout-team">Our team</label>
             <label htmlFor="scout-opponent">Opponent</label>
