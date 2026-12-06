@@ -1124,7 +1124,7 @@ export default function CapSheetView({
             <div className="mt-2 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[664px] table-fixed border-collapse text-meta sm:min-w-[766px]">
                 <colgroup>
-                  <col className="w-[164px] sm:w-[196px]" />
+                  <col className={moves.length === 0 ? "w-[164px] sm:w-[240px]" : "w-[164px] sm:w-[196px]"} />
                   {seasons.map((season) => (
                     <col key={season} className="w-[92px] sm:w-[104px]" />
                   ))}
@@ -1389,7 +1389,7 @@ export default function CapSheetView({
             </div>
           </section>
 
-          <aside className="w-full shrink-0 space-y-3 lg:sticky lg:top-6 lg:w-[300px] lg:self-start">
+          <aside className={`w-full shrink-0 space-y-3 lg:sticky lg:top-6 lg:self-start ${moves.length === 0 ? "lg:w-[224px]" : "lg:w-[300px]"}`}>
             <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
@@ -1538,7 +1538,7 @@ export default function CapSheetView({
                   setSigningLabel("");
                 }}
               >
-                <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-x-2">
+                <div className={moves.length === 0 ? "grid grid-cols-1 gap-y-2" : "grid grid-cols-[minmax(0,1fr)_6.5rem] gap-x-2"}>
                   <label className="block min-w-0 text-meta font-bold text-ink-2">
                     Player
                     <input
