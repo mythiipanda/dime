@@ -140,8 +140,8 @@ function TableScrollRegion({ label, maxHeight, children }: { label: string; maxH
   const edges = useOverflowEdges(ref);
   return <div className="relative">
     <div ref={ref} className={`${maxHeight} overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent`} role="region" aria-label={label} tabIndex={0}>{children}</div>
-    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 w-14 bg-gradient-to-r from-page to-transparent transition-opacity duration-200 ${edges.left ? "opacity-100" : "opacity-0"}`} />
-    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 w-14 bg-gradient-to-l from-page to-transparent transition-opacity duration-200 ${edges.right ? "opacity-100" : "opacity-0"}`} />
+    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 z-30 w-20 bg-gradient-to-r from-page via-page/70 to-transparent transition-opacity duration-200 ${edges.left ? "opacity-100" : "opacity-0"}`} />
+    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 z-30 w-20 bg-gradient-to-l from-page via-page/70 to-transparent transition-opacity duration-200 ${edges.right ? "opacity-100" : "opacity-0"}`} />
   </div>;
 }
 
@@ -240,7 +240,7 @@ export default function WarehouseView() {
     </div>
 
     {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[280px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-hidden lg:flex-row">
-      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:max-h-none lg:w-80 lg:border-b-0 lg:border-r lg:pr-4" aria-label="Warehouse tables">
+      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:max-h-none lg:w-64 lg:border-b-0 lg:border-r lg:pr-4" aria-label="Warehouse tables">
         <div className="py-3 text-meta text-ink-3">
           {silverLayer ? `${silverLayer.table_count} silver tables` : "Silver layer unavailable"} · {goldLayer?.available ? `${goldLayer.table_count} gold tables` : "No gold tables in this warehouse"}
         </div>
@@ -256,7 +256,7 @@ export default function WarehouseView() {
         })}</ul> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse does not include a published gold layer." : undefined} /></div>}
       </aside>
 
-      <div className="min-w-0 py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pl-6">
+      <div className="min-w-0 px-5 py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-6">
         {!selectedSummary ? <DataState tone="absent" label="Select a warehouse table" /> : <>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
