@@ -327,8 +327,6 @@ export default function ScenarioSimulatorView() {
   const baseApron = basePayroll != null ? thresholdWords(basePayroll, baseLines?.apron1) : null;
   const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
   const rosterPlayers = baseline && Array.isArray(baseline.players) ? baseline.players.filter(entry => entry && Number.isFinite(entry.salary)).slice().sort((a, b) => b.salary - a.salary) : [];
-  const rosterMid = Math.ceil(rosterPlayers.length / 2);
-  const rosterColumns = rosterPlayers.length > 4 ? [rosterPlayers.slice(0, rosterMid), rosterPlayers.slice(rosterMid)] : [rosterPlayers];
   const rosterMax = rosterPlayers.length ? rosterPlayers[0].salary : 0;
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
@@ -394,18 +392,18 @@ export default function ScenarioSimulatorView() {
         {!moves.length && <>
           <Panel title="Baseline cap position"><div className="rounded-[10px] bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot code={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className={`tabular-nums ${baseTax.over ? "text-red" : ""}`}>{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-red" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel>
         </>}
+        {!moves.length && (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <Panel title="Payroll breakdown" description={`${team} ${BASE_SEASON}`}>
+          {rosterPlayers.length ? <div>
+            {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}
+          </div> : null}
+          {capHolds.length || deadMoneyPlayers.length ? <div className={`grid gap-y-3 ${rosterPlayers.length ? "mt-2.5 border-t border-line-soft pt-2.5" : ""}`}>
+            {capHolds.length ? <div><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Cap holds</p>{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</div> : null}
+            {deadMoneyPlayers.length ? <div><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Dead money</p>{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</div> : null}
+          </div> : null}
+        </Panel> : null}
         {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
         {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
-      {!moves.length && (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <div className="min-w-0 xl:col-span-2"><Panel title="Payroll breakdown" description={`${team} ${BASE_SEASON}`}>
-        {rosterPlayers.length ? <div className="lg:grid lg:grid-cols-2">
-          {rosterColumns.map((column, columnIndex) => <div key={columnIndex} className={columnIndex === 1 ? "lg:border-l lg:border-line-soft lg:pl-5" : rosterColumns.length > 1 ? "lg:pr-5" : ""}>{column.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}</div>)}
-        </div> : null}
-        {capHolds.length || deadMoneyPlayers.length ? <div className={`grid gap-y-3 lg:grid-cols-2 ${rosterPlayers.length ? "mt-2.5 border-t border-line-soft pt-2.5" : ""}`}>
-          {capHolds.length ? <div className={deadMoneyPlayers.length ? "lg:pr-5" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Cap holds</p>{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</div> : null}
-          {deadMoneyPlayers.length ? <div className={capHolds.length ? "lg:border-l lg:border-line-soft lg:pl-5" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Dead money</p>{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</div> : null}
-        </div> : null}
-      </Panel></div> : null}
     </div>
   </div>;
 }

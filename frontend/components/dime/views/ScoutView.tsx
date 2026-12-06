@@ -481,6 +481,16 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     };
   }, [team, opponent, attempt]);
 
+  function changeTeam(nextTeam: string) {
+    setTeam(nextTeam);
+    if (nextTeam === opponent) setOpponent(team);
+  }
+
+  function changeOpponent(nextOpponent: string) {
+    setOpponent(nextOpponent);
+    if (nextOpponent === team) setTeam(opponent);
+  }
+
   const sections = data?.sections ?? {};
   const form = sections.recent_form?.rows as { last10_record?: string; games?: FormGame[]; avg_pts?: number; avg_opp_pts?: number } | undefined;
   const factors = sections.four_factors?.rows as { offense?: Record<string, number>; defense?: Record<string, number>; note?: string } | undefined;
@@ -565,7 +575,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             <div className="col-span-2 flex h-12 w-64 rounded-full border border-[color:var(--control-edge)] bg-surface transition-colors duration-150 hover:border-ink-3 sm:h-10">
               <span className="relative flex-1">
                 <TeamColorDot abbrev={team} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <select id="scout-team" value={team} onChange={(event) => setTeam(event.target.value)} className={matchupSelectClass}>
+                <select id="scout-team" value={team} onChange={(event) => changeTeam(event.target.value)} className={matchupSelectClass}>
                   {TEAMS.map((value) => <option key={value} value={value}>{value}</option>)}
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
@@ -573,7 +583,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               <span className="w-px bg-line" aria-hidden="true" />
               <span className="relative flex-1">
                 <TeamColorDot abbrev={opponent} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <select id="scout-opponent" value={opponent} onChange={(event) => setOpponent(event.target.value)} className={matchupSelectClass}>
+                <select id="scout-opponent" value={opponent} onChange={(event) => changeOpponent(event.target.value)} className={matchupSelectClass}>
                   {TEAMS.map((value) => <option key={value} value={value}>{value}</option>)}
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
@@ -582,12 +592,6 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           </div>
         </div>
       </header>
-
-      {team === opponent && (
-        <div className="mt-8 border-y border-line py-10 text-center text-ui text-ink-3">
-          Pick two different teams to build the dossier.
-        </div>
-      )}
 
       {loading && !data && team !== opponent && (
         <div className="mt-8 space-y-8" role="status" aria-label="Assembling the dossier">
