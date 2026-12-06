@@ -117,9 +117,9 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
         return <span key={row.id} className="flex items-center gap-2 border-b border-line-soft py-2">
           <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
           {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
-          <span className="min-w-0 flex-1 truncate text-meta font-medium text-ink">{row.name}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 text-meta font-medium leading-snug text-ink">{row.name}</span>
           {row.team ? <span className="flex shrink-0 items-center gap-1.5 text-meta tabular-nums text-ink-3"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-line-strong" style={color ? { backgroundColor: color } : undefined} />{row.team}</span> : null}
-          <span className="flex w-20 shrink-0 flex-col items-end gap-1">
+          <span className="flex w-14 shrink-0 flex-col items-end gap-1">
             <span className="text-meta tabular-nums font-medium text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
             {width > 0 ? <span aria-hidden="true" className="block h-[3px] self-end" style={{ width: `${width}%`, backgroundColor: color || "var(--line-strong)" }} /> : null}
           </span>
