@@ -96,6 +96,47 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
   );
 }
 
+function FadeScrollRegion({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [canScrollDown, setCanScrollDown] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const next = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+      setCanScrollDown(previous => previous === next ? previous : next);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    resize?.observe(el);
+    const mutations = typeof MutationObserver !== "undefined" ? new MutationObserver(update) : null;
+    mutations?.observe(el, { childList: true, subtree: true });
+    return () => {
+      el.removeEventListener("scroll", update);
+      resize?.disconnect();
+      mutations?.disconnect();
+    };
+  }, []);
+  return (
+    <div className="relative min-w-0">
+      <div
+        ref={ref}
+        className={`${className ?? ""} overflow-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink`}
+        role="region"
+        aria-label={label}
+        tabIndex={0}
+      >
+        {children}
+      </div>
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-9 bg-gradient-to-t from-page via-page/80 to-transparent transition-opacity duration-200 ${canScrollDown ? "opacity-100" : "opacity-0"}`}
+      />
+    </div>
+  );
+}
+
 function playerInitials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const first = parts[0]?.[0] ?? "";
@@ -181,7 +222,7 @@ function PairedMetricBars({
   format?: (value: number) => string;
 }) {
   return (
-    <div className="grid min-w-0 gap-y-1.5">
+    <div className="grid min-w-0 gap-y-1">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         return (
@@ -194,7 +235,7 @@ function PairedMetricBars({
               value={typeof entry.value === "number" ? entry.value : null}
               domain={domain}
               signed={signed}
-              anchor="left"
+              anchor="right"
               tone={playerBarTone(index)}
               team={entry.team}
               trackClassName="h-1.5"
@@ -544,7 +585,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 </div>
               ) : (
                 <>
-                  <div className="mt-5 overflow-x-auto" role="region" aria-label="Example season-line preview" tabIndex={0}>
+                  <FadeScrollRegion label="Example season-line preview; scroll vertically for all metrics" className="mt-5 max-h-[clamp(16rem,calc(100dvh_-_30rem),30rem)]">
                     <table className="w-full border-collapse text-left text-meta">
                       <thead className="text-meta text-ink-3">
                         <tr>
@@ -558,11 +599,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           const comparison = metricComparison(values, metric.direction);
                           return (
                             <tr key={metric.key} className="border-b border-line/70 last:border-b-0">
-                              <td className="py-2 pr-4">
+                              <td className="py-1.5 pr-4">
                                 <span className="block font-bold leading-tight text-ink">{metric.label}</span>
                                 <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-3">{metricEdgeLabel(metric.key, values, featuredExample.players.map(player => player.name), metric.direction)}</span>
                               </td>
-                              <td className="py-2 pl-4">
+                              <td className="py-1.5 pl-4">
                                 <PairedMetricBars
                                   entries={featuredExample.players.map(player => ({
                                     label: player.name.split(" ").at(-1) ?? player.name,
@@ -582,7 +623,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                         })}
                       </tbody>
                     </table>
-                  </div>
+                  </FadeScrollRegion>
                   {previewPlayers.length > 0 && (
                     <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-meta">
                       {featuredExample.players.map(examplePlayer => {
@@ -701,7 +742,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
           <Section title={seasonLineTitle} cite={lineCite} artifact={pinArtifact()} wide>
-            <div className="overflow-x-auto" role="region" aria-label="Season-line comparison table; scroll horizontally for more players" tabIndex={0}>
+            <FadeScrollRegion label="Season-line comparison table; scroll vertically for all metrics" className="max-h-[clamp(16rem,calc(100dvh_-_27rem),32rem)] xl:max-h-[clamp(18rem,calc(100dvh_-_24rem),36rem)]">
               <table className="w-full border-collapse text-left text-meta">
                 <thead className="text-meta text-ink-3">
                   <tr><th className="whitespace-nowrap py-0 pr-4 font-normal"><span className="sr-only">Metric</span></th><th className="w-full py-0 pl-4 font-normal"><span className="sr-only">Player comparison bars</span></th></tr>
@@ -712,11 +753,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                     const comparison = metricComparison(values, metric.direction);
                     return (
                     <tr key={metric.key} className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
-                      <td className="py-2 pr-4">
+                      <td className="py-1.5 pr-4">
                         <span className="block font-bold leading-tight text-ink">{metric.label}</span>
                         <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-3">{metricEdgeLabel(metric.key, values, players.map(player => player.name), metric.direction)}</span>
                       </td>
-                      <td className="py-2 pl-4">
+                      <td className="py-1.5 pl-4">
                         <PairedMetricBars
                           entries={players.map(player => ({
                             label: shortPlayerName(player.name),
@@ -736,7 +777,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   })}
                 </tbody>
               </table>
-            </div>
+            </FadeScrollRegion>
             {players.some(player => !player.season_line.ok) && <p className="mt-3 text-meta text-ink-3">{players.filter(player => !player.season_line.ok).map(player => `${player.name}: ${player.season_line.error}`).join(" · ")}</p>}
           </Section>
 
