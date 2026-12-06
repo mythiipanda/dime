@@ -709,19 +709,21 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               {rotationTable(rotationPlayers, shownOpponent)}
             </SectionShell>
 
-            <SectionShell className="xl:col-span-5" title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
-              {injuryList(injuries)}
-            </SectionShell>
+            <div className="grid items-start gap-y-8 xl:col-span-5">
+              <SectionShell title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
+                {injuryList(injuries)}
+              </SectionShell>
+
+              <SectionShell title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !factors)}>
+                {factors ? factorsTable(factors, shownTeam, shownOpponent) : null}
+              </SectionShell>
+            </div>
 
             <SectionShell className="xl:col-span-12" title="Top lineups" source={sections.top_lineups?.source} asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, lineups.length === 0)}>
               {lineupTable(lineups)}
             </SectionShell>
 
-            <SectionShell className="xl:col-span-5" title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !factors)}>
-              {factors ? factorsTable(factors, shownTeam, shownOpponent) : null}
-            </SectionShell>
-
-            <SectionShell className="xl:col-span-7" title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
+            <SectionShell className="xl:col-span-12" title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
               {shotProfile(zones, shownOpponent)}
             </SectionShell>
 
