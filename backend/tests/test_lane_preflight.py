@@ -21,12 +21,10 @@ def test_lockfile_checks_trigger_on_manifest_or_either_lockfile():
     assert triggers("frontend/app/page.tsx")["lockfiles"] is False
 
 
-def test_skill_pin_trigger_covers_pinned_catalog_and_pin_machinery():
+def test_skill_contract_trigger_covers_skill_catalog_and_test():
     for path in (
         "backend/analyst/skills/verify-dime/SKILL.md",
-        "backend/tests/skill_content_pins.json",
         "backend/tests/test_skill_content_pins.py",
-        "backend/scripts/write_skill_content_pins.py",
     ):
         assert triggers(path)["skill"] is True
 
@@ -51,7 +49,6 @@ def test_schema_trigger_covers_tool_inputs_and_golden_contract():
         "backend/tests/tool_schema_golden.json",
     ):
         assert triggers(path)["schema"] is True
-    assert triggers("backend/scripts/write_skill_content_pins.py")["schema"] is False
 
 
 def test_critical_trigger_covers_explicit_cba_and_cap_ownership():
