@@ -113,9 +113,10 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
         domain={[0, maxScore > 0 ? maxScore : 1]}
         anchor="right"
         tone="accent"
-        barClassName={lead ? undefined : "bg-accent/55"}
+        barClassName={lead ? undefined : "bg-accent/70"}
+        trackClassName="h-1.5"
         labelPosition="hidden"
-        className="mt-1 w-full"
+        className="mt-1.5 w-full"
       />
     </div>
   );
@@ -149,16 +150,17 @@ function DriverEvidence({ driver, maxZ }: { driver: Driver; maxZ: number }) {
   const width = driver.z > 0 && maxZ > 0 ? Math.max(7, (driver.z / maxZ) * 100) : 0;
   return (
     <div className="min-w-0">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-meta font-bold uppercase tracking-wide text-ink-3">{parts.label}</span>
-        <span className="text-meta tabular-nums text-ink-3">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+      <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{parts.label}</div>
+      <div className="mt-1 flex items-baseline gap-2">
+        <span className="text-body font-bold tabular-nums text-ink">{parts.value}</span>
+        <span className="text-meta font-bold tabular-nums text-accent">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
       </div>
-      <div className="mt-1 text-body font-bold tabular-nums text-ink">{parts.value}</div>
       <DataBar
         value={width > 0 ? driver.z : null}
         domain={[0, maxZ > 0 ? maxZ : 1]}
         tone="accent"
-        barClassName="bg-accent/50"
+        barClassName="bg-accent/85"
+        trackClassName="h-2"
         labelPosition="hidden"
         className="mt-1.5 w-full"
       />
