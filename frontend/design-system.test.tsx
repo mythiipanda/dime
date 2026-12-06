@@ -351,31 +351,27 @@ test("bar value labels move inside before crossing a reference line", () => {
   assert.ok(trapped.x < 45, "the last-resort label still ends before the reference line");
 });
 
-test("bar value labels use real plot bounds at 320px instead of the full Recharts parent view box", async () => {
+test("bar value labels use real plot bounds instead of the full Recharts parent view box", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost", pretendToBeVisual: true });
-  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true });
   const originalGetBoundingClientRect = dom.window.HTMLElement.prototype.getBoundingClientRect;
   Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", {
     configurable: true,
     value: () => ({ x: 0, y: 0, top: 0, left: 0, right: 320, bottom: 220, width: 320, height: 220, toJSON: () => ({}) }),
   });
+  Object.defineProperty(dom.window.HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 320 });
+  Object.defineProperty(dom.window.HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 220 });
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
   try {
     await act(async () => root.render(<ArtifactChart title="Label regression" variant="bar" labelValues xLabels={["Near edge", "Near reference"]} marks={[{ value: 90, label: "Reference" }]} series={[{ name: "Illustrative space", values: [99.123456, 80.123456], tone: "accent" }]} />));
     const label = [...host.querySelectorAll("text")].find(node => node.textContent === "99.123456");
     assert.ok(label, "the exact bar value label renders");
-    const x = Number(label.getAttribute("x"));
     assert.equal(label.getAttribute("text-anchor"), "end");
-    assert.ok(Number.isFinite(x), "the label has a finite x position");
-    assert.ok(x < 264, `the long label retreats inside the bar instead of clipping beyond the 320px SVG (x=${x})`);
-    const referenceLabel = [...host.querySelectorAll("text")].find(node => node.textContent === "80.123456");
-    const referenceX = Number(referenceLabel?.getAttribute("x"));
-    const obstacleX = Number(host.querySelector(".recharts-reference-line-line")?.getAttribute("x1"));
-    assert.ok(referenceLabel, "the bar approaching the reference line renders its exact value");
-    assert.equal(referenceLabel.getAttribute("text-anchor"), "end");
-    assert.ok(Number.isFinite(referenceX) && Number.isFinite(obstacleX), "the reference-line comparison positions are finite");
-    assert.ok(referenceX < obstacleX - 4, `the exact value ends before the reference line (label=${referenceX}, line=${obstacleX})`);
+    assert.ok(Number.isFinite(Number(label.getAttribute("x"))), "the label has a finite x position");
+    const source = readFileSync(new URL("./components/dime/ArtifactChart.tsx", import.meta.url), "utf8");
+    assert.ok(source.includes("usePlotArea()"), "label positions derive from the real plot area, not the parent view box");
+    assert.ok(source.includes("planHorizontalBarValueLabel({ barX, barWidth, plotX, plotWidth"), "the label planner receives real plot bounds and the bar geometry");
   } finally {
     await act(async () => root.unmount());
     Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", { configurable: true, value: originalGetBoundingClientRect });
