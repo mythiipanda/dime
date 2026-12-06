@@ -176,13 +176,13 @@ function DriverEvidence({ driver, stat, maxZ }: { driver?: Driver; stat: string;
       <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</div>
       <div className="mt-0.5 flex items-baseline gap-2">
         <span className="text-ui font-bold tabular-nums text-ink">{parts.value}</span>
-        <span className="text-meta font-bold tabular-nums text-accent">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+        <span className="text-meta font-bold tabular-nums text-ink-2">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
       </div>
       <DataBar
         value={driver.z > 0 && maxZ > 0 ? driver.z : null}
         domain={[0, maxZ > 0 ? maxZ : 1]}
-        tone="accent"
-        barClassName="bg-accent/85"
+        tone="ink"
+        barClassName="opacity-55"
         trackClassName="h-1.5"
         labelPosition="hidden"
         className="mt-1 w-full"
@@ -222,7 +222,7 @@ function EvidenceProfile({ board }: { board: AwardBoard }) {
         {ranked.map((candidate) => {
           const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
           return (
-            <div key={candidate.player} className="grid gap-3 border-b border-line px-1 py-2.5 last:border-b-0 lg:grid-cols-[200px_minmax(0,1fr)] lg:items-center">
+            <div key={candidate.player} className="grid gap-3 border-b border-line px-1 py-2.5 last:border-b-0 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-center">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="w-5 shrink-0 text-meta tabular-nums text-ink-3">{candidate.rank}</span>
                 <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={28} />
