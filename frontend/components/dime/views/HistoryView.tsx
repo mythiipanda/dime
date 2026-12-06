@@ -569,12 +569,15 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             })()}
             <div className={`mt-2 grid gap-2${raptorRows.length > 0 ? " lg:grid-cols-2" : ""}`}>
               {(() => {
+                const sharedSeasons = arc.map((s) => s.season);
+                const ptsBySeason = new Map(ptsRows.map((s) => [s.season, s.pts]));
+                const raptorBySeason = new Map(raptorRows.map((s) => [s.season, s.raptor != null ? Math.round(s.raptor * 10) / 10 : null]));
                 return (
                   <>
                     <div className={CHART_LEGIBILITY}>
                       <ArtifactChart
-                        series={[{ name: "points per game", values: ptsRows.map((s) => s.pts), unit: "ppg" }]}
-                        xLabels={ptsRows.map((s) => s.season)}
+                        series={[{ name: "points per game", values: sharedSeasons.map((season) => ptsBySeason.get(season) ?? null), unit: "ppg" }]}
+                        xLabels={sharedSeasons}
                         title="scoring trajectory"
                         height={196}
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
@@ -583,8 +586,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     {raptorRows.length > 0 && (
                       <div className={CHART_LEGIBILITY}>
                         <ArtifactChart
-                          series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)), unit: "raptor" }]}
-                          xLabels={raptorRows.map((s) => s.season)}
+                          series={[{ name: "raptor impact", values: sharedSeasons.map((season) => raptorBySeason.get(season) ?? null), unit: "raptor" }]}
+                          xLabels={sharedSeasons}
                           title="impact trajectory"
                           height={196}
                           marks={[
