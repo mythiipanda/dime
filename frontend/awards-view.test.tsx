@@ -74,11 +74,11 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /2026-27/);
-    assert.match(text, /78\.0\s*team win%/);
-    assert.match(text, /62\.0\s*ts%/);
+    assert.match(text, /team win%\s*78\.0/);
+    assert.match(text, /ts%\s*62\.0/);
     assert.match(text, /team win% at 78\.0/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
-    const playerLine = host.querySelector<HTMLElement>("[title='Giannis Antetokounmpo · MIL']");
+    const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
     assert.ok(playerLine);
     assert.equal(playerLine.classList.contains("truncate"), false);
     const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Ask Dime about this race"));
@@ -86,9 +86,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(header?.className.includes("flex-wrap"), "the narrow header wraps instead of compressing the season chip");
     const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
     assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
-    const leaderRank = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "1");
-    assert.ok(leaderRank?.className.includes("text-ink"), "the leader rank uses neutral ink emphasis");
-    assert.equal(leaderRank?.classList.contains("text-accent-ink"), false, "the leader rank does not use accent as data");
+    const leaderHeading = host.querySelector("h2");
+    assert.equal(leaderHeading?.textContent, "Giannis Antetokounmpo");
+    assert.ok(leaderHeading?.className.includes("text-title"), "the projection leader owns the display hierarchy");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');

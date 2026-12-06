@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
+import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -50,6 +51,139 @@ function driverParts(driver: Driver): { value: string; label: string } {
   return { value, label: driver.stat.toLowerCase() };
 }
 
+function DriverStat({ driver }: { driver: Driver }) {
+  const parts = driverParts(driver);
+  return (
+    <div className="min-w-0">
+      <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{parts.label}</div>
+      <div className="mt-1 text-ui font-bold tabular-nums text-ink">{parts.value}</div>
+    </div>
+  );
+}
+
+function ScoreBar({ score, maxScore, gap }: { score: number; maxScore: number; gap?: number }) {
+  const width = score > 0 && maxScore > 0 ? Math.max(7, (score / maxScore) * 100) : 0;
+  return (
+    <div className="w-full min-w-20 text-right">
+      {gap !== undefined && gap > 0 ? (
+        <div className="grid grid-cols-[auto_3rem] items-baseline justify-end gap-2 text-body font-bold tabular-nums text-ink">
+          <span className="text-right">{score.toFixed(2)}</span>
+          <span className="text-left text-meta font-normal text-ink-2">−{gap.toFixed(2)}</span>
+        </div>
+      ) : (
+        <div className="text-right text-body font-bold tabular-nums text-ink">{score.toFixed(2)}</div>
+      )}
+      <div className="mt-1 h-2 w-full bg-line-strong">
+        {width > 0 ? <span aria-hidden="true" className="ml-auto block h-full bg-accent/45" style={{ width: `${width}%` }} /> : null}
+      </div>
+    </div>
+  );
+}
+
+function LeaderSpotlight({ candidate, maxScore }: { candidate: Candidate; maxScore: number }) {
+  const headshot = playerHeadshotUrl(candidate.player_id);
+  return (
+    <section aria-label={`${candidate.player} projection leader`} className="flex h-full flex-col rounded-3xl border border-line bg-surface p-5">
+      <div className="flex items-start gap-4">
+        {headshot ? (
+          <img
+            src={headshot}
+            alt=""
+            loading="lazy"
+            width={80}
+            height={80}
+            className="h-20 w-20 shrink-0 rounded-full bg-field object-cover object-top"
+            onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }}
+          />
+        ) : null}
+        <div className="min-w-0 flex-1 pt-1">
+          <h2 className="break-words font-head text-title font-bold leading-tight tracking-tight text-ink">{candidate.player}</h2>
+          <div className="mt-2 flex items-center gap-1.5 text-ui text-ink-2">
+            {teamColor(candidate.team) ? <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: teamColor(candidate.team) ?? undefined }} aria-hidden="true" /> : null}
+            <span>{candidate.team}</span>
+          </div>
+        </div>
+      </div>
+      <div className="mt-5">
+        <div className="mb-1 text-right text-meta font-bold uppercase tracking-wide text-ink-3">Projection</div>
+        <ScoreBar score={candidate.score} maxScore={maxScore} />
+      </div>
+      <p className="mt-4 break-words text-body leading-6 text-ink-2">{candidate.case_for}</p>
+      <div className="mt-auto grid grid-cols-3 gap-3 pt-5">
+        {candidate.drivers.slice(0, 3).map((driver) => <DriverStat key={driver.stat} driver={driver} />)}
+      </div>
+    </section>
+  );
+}
+
+function DriverEvidence({ driver, maxZ }: { driver: Driver; maxZ: number }) {
+  const parts = driverParts(driver);
+  const width = driver.z > 0 && maxZ > 0 ? Math.max(7, (driver.z / maxZ) * 100) : 0;
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-meta font-bold uppercase tracking-wide text-ink-3">{parts.label}</span>
+        <span className="text-meta tabular-nums text-ink-3">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+      </div>
+      <div className="mt-1 text-body font-bold tabular-nums text-ink">{parts.value}</div>
+      <div className="mt-2 h-0.5 bg-line-strong">
+        {width > 0 ? <span aria-hidden="true" className="block h-full bg-accent/45" style={{ width: `${width}%` }} /> : null}
+      </div>
+    </div>
+  );
+}
+
+function EvidenceProfile({ board }: { board: AwardBoard }) {
+  const maxZ = Math.max(0, ...board.candidates.flatMap((candidate) => candidate.drivers.map((driver) => driver.z)));
+  return (
+    <section aria-label={`${AWARD_LABELS[board.award] ?? board.award} evidence profile`} className="min-w-0 pt-5 xl:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <h2 className="text-body font-bold text-ink">{AWARD_LABELS[board.award] ?? board.award} evidence</h2>
+        <div className="flex items-center gap-2 text-meta tabular-nums text-ink-3" aria-label={`z-score scale from 0 to ${maxZ.toFixed(1)}`}>
+          <span>0</span>
+          <span aria-hidden="true" className="h-0.5 w-20 bg-line-strong"><span className="block h-full bg-accent/45" /></span>
+          <span>z +{maxZ.toFixed(1)}</span>
+        </div>
+      </div>
+      <div className="mt-3 border-y border-line">
+        <div className="hidden gap-4 border-b border-line px-1 pb-2 pt-3 lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
+          <span />
+          <div className="grid gap-x-6 sm:grid-cols-3">
+            <span className="text-meta font-bold uppercase tracking-wide text-ink-3">Driver 1</span>
+            <span className="text-meta font-bold uppercase tracking-wide text-ink-3">Driver 2</span>
+            <span className="text-meta font-bold uppercase tracking-wide text-ink-3">Driver 3</span>
+          </div>
+        </div>
+        {board.candidates.map((candidate) => {
+          const headshot = playerHeadshotUrl(candidate.player_id);
+          return (
+            <div key={candidate.player} className="grid gap-4 border-b border-line px-1 py-4 last:border-b-0 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="w-5 shrink-0 text-meta tabular-nums text-ink-3">{candidate.rank}</span>
+                {headshot ? (
+                  <img
+                    src={headshot}
+                    alt=""
+                    loading="lazy"
+                    width={32}
+                    height={32}
+                    className="h-8 w-8 shrink-0 rounded-full bg-field object-cover object-top"
+                    onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }}
+                  />
+                ) : null}
+                <span className="min-w-0 break-words text-ui text-ink">{candidate.player}</span>
+              </div>
+              <div className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
+                {candidate.drivers.slice(0, 3).map((driver) => <DriverEvidence key={driver.stat} driver={driver} maxZ={maxZ} />)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function Board({ board }: { board: AwardBoard }) {
   if (!board.ok || board.candidates.length === 0) {
     return (
@@ -58,66 +192,57 @@ function Board({ board }: { board: AwardBoard }) {
       </div>
     );
   }
+  const leader = board.candidates.find((candidate) => candidate.rank === 1) ?? board.candidates[0];
+  const chase = board.candidates.filter((candidate) => candidate !== leader);
+  const maxScore = Math.max(0, ...board.candidates.map((candidate) => candidate.score));
+  const leaderScore = leader?.score ?? 0;
+  const scoreScale = Math.max(1, Math.ceil(maxScore));
   return (
-    <div>
-      <div>
-        <div className="flex items-center gap-3 border-b border-line px-1 pb-2 pt-1">
-          <span className="w-5 shrink-0" />
-          <span className="min-w-0 flex-1 text-meta font-bold text-ink-3">Player</span>
-          <span className="shrink-0 text-meta font-bold text-ink-3">Score</span>
-        </div>
-        {board.candidates.map((c) => (
-          <div key={c.player} className={`border-b border-line px-1 py-3 last:border-b-0 ${c.rank === 1 ? "bg-field/40" : ""}`}>
-            <div className="flex items-center gap-3">
-              <span className={`w-5 shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-ink" : "text-ink-3"}`}>{c.rank}</span>
-              {playerHeadshotUrl(c.player_id) ? (
-                <img
-                  src={playerHeadshotUrl(c.player_id) ?? undefined}
-                  alt=""
-                  loading="lazy"
-                  width={30}
-                  height={22}
-                  className="h-[22px] w-[30px] shrink-0 rounded-[4px] object-cover object-top"
-                  onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                />
-              ) : null}
-              <span className={`min-w-0 flex-1 leading-snug text-ui text-ink ${c.rank === 1 ? "font-bold" : ""}`} title={`${c.player} · ${c.team}`}>
-                {c.player}
-                <span className="ml-2 inline-flex items-center gap-1 text-meta font-normal text-ink-3">
-                  {teamColor(c.team) ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(c.team) ?? undefined }} aria-hidden="true" /> : null}
-                  {c.team}
-                </span>
-              </span>
-              <span className={`shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-ink" : "text-ink-2"}`} title="projection score (z-weighted composite)">
-                {c.score.toFixed(2)}
-                {c.rank > 1 && board.candidates[0] && (
-                  <span className="ml-1 text-meta text-red" title="gap to the projection leader">
-                    −{(board.candidates[0].score - c.score).toFixed(2)}
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 pl-8">
-              {c.drivers.slice(0, 3).map((driver) => {
-                const parts = driverParts(driver);
-                return (
-                  <span key={driver.stat} className="inline-flex items-baseline gap-1 whitespace-nowrap">
-                    <span className="text-meta font-bold tabular-nums text-ink-2">{parts.value}</span>
-                    <span className="text-meta text-ink-3">{parts.label}</span>
-                  </span>
-                );
-              })}
-            </div>
-            <div className="mt-1 pl-8 text-meta leading-[1.5] text-ink-3">
-              {c.case_for}
-            </div>
+    <div className="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)] xl:items-stretch">
+      {leader ? <LeaderSpotlight candidate={leader} maxScore={scoreScale} /> : null}
+      {chase.length > 0 ? (
+        <section aria-label="Chasing candidates" className="min-w-0 rounded-3xl border border-line bg-surface px-4 py-3">
+          <div className="grid grid-cols-[1.25rem_30px_minmax(0,1fr)_6.5rem] items-center gap-3 border-b border-line-strong px-1 pb-2 pt-2 md:grid-cols-[1.25rem_2rem_minmax(8rem,1fr)_minmax(8rem,0.65fr)_7rem]">
+            <span />
+            <span />
+            <span className="text-meta font-bold text-ink-3">Player</span>
+            <span className="hidden text-meta font-bold text-ink-3 md:block">Top driver</span>
+            <span className="text-right text-meta font-bold text-ink-3">Projection</span>
           </div>
-        ))}
-      </div>
-      <p className="mt-2 px-1 text-meta text-ink-2">
-        Warehouse z-score projection over the qualified pool. In-progress seasons scale games and minutes thresholds to the current sample. Score is the weighted composite, not betting odds.
-        {board.caveat ? ` ${board.caveat}.` : ""}
-      </p>
+          {chase.map((candidate) => {
+            const headshot = playerHeadshotUrl(candidate.player_id);
+            return (
+              <div key={candidate.player} className="grid grid-cols-[1.25rem_30px_minmax(0,1fr)_6.5rem] items-center gap-x-3 gap-y-2 border-b border-line px-1 py-3 last:border-b-0 md:grid-cols-[1.25rem_2rem_minmax(8rem,1fr)_minmax(8rem,0.65fr)_7rem]">
+                <span className="text-meta tabular-nums text-ink-3">{candidate.rank}</span>
+                {headshot ? (
+                  <img
+                    src={headshot}
+                    alt=""
+                    loading="lazy"
+                    width={32}
+                    height={32}
+                    className="h-8 w-8 rounded-full bg-field object-cover object-top"
+                    onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }}
+                  />
+                ) : <span />}
+                <span className="min-w-0 leading-snug text-ui text-ink" title={`${candidate.player} · ${candidate.team}`}>
+                  {candidate.player}
+                  <span className="ml-2 inline-flex items-center gap-1 text-meta font-normal text-ink-2">
+                    {teamColor(candidate.team) ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(candidate.team) ?? undefined }} aria-hidden="true" /> : null}
+                    {candidate.team}
+                  </span>
+                </span>
+                <div className="hidden md:block">
+                  {candidate.drivers[0] ? <DriverStat driver={candidate.drivers[0]} /> : null}
+                </div>
+                <div className="col-start-4 row-start-1 md:col-start-5"><ScoreBar score={candidate.score} maxScore={scoreScale} gap={leaderScore - candidate.score} /></div>
+              </div>
+            );
+          })}
+        </section>
+      ) : null}
+      <EvidenceProfile board={board} />
+      {board.caveat ? <p className="mt-3 px-1 text-meta leading-5 text-ink-2 xl:col-span-2">{board.caveat}</p> : null}
     </div>
   );
 }
@@ -172,21 +297,30 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-y-1 px-4 py-1">
-        <span className="text-ui font-bold text-ink">
-          Awards
-          {data?.season && (
-            <span className="ml-2 whitespace-nowrap rounded-md border border-line px-2 py-0.5 align-middle text-meta font-normal tracking-wide text-ink-3">
-              {data.season}
-            </span>
-          )}
-        </span>
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1">
+        {data?.season ? (
+          <span className="shrink-0 whitespace-nowrap text-meta font-normal tracking-wide text-ink-3">
+            {data.season}
+          </span>
+        ) : null}
+        {!loading && !error && boards.length > 0 ? (
+          <div role="region" aria-label="Award race selector" tabIndex={0} className="min-w-0 flex-1 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+            <SegmentedControl
+              className="w-max"
+              options={boards.map((board) => board.award)}
+              value={active?.award ?? tab}
+              onChange={setTab}
+              labels={Object.fromEntries(boards.map((board) => [board.award, AWARD_LABELS[board.award] ?? board.award]))}
+              label="Award race"
+            />
+          </div>
+        ) : <span className="flex-1" />}
         {onAsk && active && (
           <span className="ml-auto">
             <Button
               size="sm"
-              variant="secondary"
-              className="whitespace-nowrap"
+              variant="quiet"
+              className="whitespace-nowrap border border-line"
               onClick={() => onAsk(
                 active.candidates.length > 0
                   ? `Break down the ${data?.season ?? ""} ${active.award} race: who leads, who is closing, and what the case against the favorite is.`
@@ -245,22 +379,6 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
       {!loading && !error && boards.length > 0 && (
         <>
-          <div role="region" aria-label="Award race selector" tabIndex={0} className="flex shrink-0 items-center gap-1 overflow-x-auto px-4 pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-            {boards.map((b) => (
-              <button
-                key={b.award}
-                type="button"
-                onClick={() => setTab(b.award)}
-                aria-pressed={tab === b.award}
-                className={`h-7 shrink-0 select-none rounded-[7px] px-2.5 text-ui font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.96] ${
-                  tab === b.award ? "bg-hover text-ink" : "text-ink-3 hover:text-ink-2"
-                }`}
-              >
-                {AWARD_LABELS[b.award] ?? b.award}
-              </button>
-            ))}
-          </div>
-
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
             {active && (
               <div key={active.award}>
