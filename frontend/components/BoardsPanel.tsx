@@ -121,7 +121,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
             <span className="min-w-0 flex-1 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
             {row.team ? <span className="shrink-0 text-meta tabular-nums text-ink-3">{row.team}</span> : null}
           </span>
-          <DataBar value={row.value} domain={domain} anchor="right" tone="team" team={row.team} size="dense" trackClassName="bg-transparent" className="ml-6 mt-1.5" label={<span className="inline-block w-11 text-right font-medium text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>} ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
+          <DataBar value={row.value} domain={domain} anchor="right" size="dense" className="ml-6 mt-1.5" label={<span className="inline-block w-11 text-right font-medium text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>} ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
         </span>;
       })}</span>;
     })() : null}
