@@ -17,7 +17,7 @@ import PinButton from "../PinButton";
 import { syncTradeDraft, loadLastTradeDraft } from "@/lib/trade-draft";
 import { fetchWarehouseBasis } from "@/lib/cap-draft";
 import { exactnessLabel } from "@/lib/contract-labels";
-import { Check, Plus } from "lucide-react";
+import { ArrowDownToLine, Check, Plus } from "lucide-react";
 
 const money = (v: number) => `$${v.toFixed(1)}M`;
 
@@ -1042,10 +1042,15 @@ export default function TradesView({
     const pkg = pkgs[side] ?? emptyPackage();
     const abbr = teams[side];
     const roster = assets[abbr];
+    const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
     return (
       <div
         className={`min-h-[52px] rounded-xl border px-2 py-1.5 transition-colors ${
-          dragOver === side ? "border-accent bg-field" : "border-line-soft bg-inset"
+          dragOver === side
+            ? "border-accent bg-field"
+            : isEmpty
+              ? "border-dashed border-line bg-inset"
+              : "border-line-soft bg-inset"
         }`}
         onDragOver={(event) => {
           event.preventDefault();
@@ -1062,7 +1067,17 @@ export default function TradesView({
         role="group"
         aria-label={`${abbr} outgoing package`}
       >
-        {pkg.players.length === 0 && pkg.picks.length === 0 ? null : (
+        {isEmpty ? (
+          <div
+            className={`flex min-h-[40px] items-center justify-center gap-1.5 select-none ${
+              dragOver === side ? "text-accent-ink" : "text-ink-3"
+            }`}
+            aria-hidden="true"
+          >
+            <ArrowDownToLine className="size-3.5" />
+            <span className="text-meta">Drop players or picks here</span>
+          </div>
+        ) : (
           <div className="flex flex-wrap gap-1">
             {pkg.players.map((name) => (
               <button
