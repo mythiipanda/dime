@@ -91,7 +91,7 @@ function MoneyWithOption({
   option?: string | null;
 }) {
   return (
-    <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
+    <span className="relative inline-flex w-full items-baseline justify-end whitespace-nowrap">
       <span>{money(salary)}</span>
       <span className="ml-1 inline-block w-[1ch] text-center align-super text-[9px] font-bold uppercase leading-none text-ink-3">
         {option?.[0] ?? ""}
@@ -719,6 +719,26 @@ export default function CapSheetView({
     return all.filter((season) => season >= current);
   }, [sheet]);
 
+  const seasonMaxSalary = useMemo(() => {
+    const maxes: Record<string, number> = {};
+    if (!sheet?.players?.length) return maxes;
+    for (const season of seasons) {
+      let max = 0;
+      for (const player of sheet.players) {
+        const year = player.years.find((y) => y.season === season);
+        if (year?.salary && year.counts_as_standard !== false && year.salary > max)
+          max = year.salary;
+      }
+      maxes[season] = max;
+    }
+    return maxes;
+  }, [sheet, seasons]);
+
+  const salaryBarColor = useMemo(() => {
+    const color = teamColor(sheet?.team ?? team);
+    return color ? `color-mix(in srgb, ${color} 22%, transparent)` : null;
+  }, [sheet, team]);
+
   function optionToggled(player: CapPlayer, season: string) {
     setMoves((current) => {
       const existing = current.findIndex(
@@ -1008,9 +1028,6 @@ export default function CapSheetView({
                 <h2 id="cap-grid-title" className="font-head text-body font-bold text-ink">
                   {sheet.team} payroll estimate by season
                 </h2>
-                <p className="mt-1 text-meta leading-4 text-ink-3">
-                  Select a payroll total for exact declared-row math.
-                </p>
               </div>
               <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta tabular-nums">
                 {(() => {
@@ -1101,15 +1118,15 @@ export default function CapSheetView({
                       className="group"
                     >
                       <td className={`${stickyPlayerCell} border-b py-1 align-middle`}>
-                        <span className="flex items-center gap-2">
+                        <span className="flex items-center gap-2.5">
                           {playerHeadshotUrl(player.player_id) ? (
                             <img
                               src={playerHeadshotUrl(player.player_id) ?? undefined}
                               alt=""
                               loading="lazy"
-                              width={30}
-                              height={22}
-                              className="h-[22px] w-[30px] shrink-0 rounded-[4px] object-cover object-top"
+                              width={44}
+                              height={32}
+                              className="h-8 w-11 shrink-0 rounded-md bg-surface object-cover object-top"
                               onError={(e) => {
                                 (e.target as HTMLImageElement).style.display = "none";
                               }}
@@ -1157,10 +1174,19 @@ export default function CapSheetView({
                           year.salary != null &&
                           !removed &&
                           !nonStandard;
+                        const columnMax = seasonMaxSalary[season] ?? 0;
+                        const barPct =
+                          year.salary != null &&
+                          columnMax > 0 &&
+                          !removed &&
+                          !nonStandard &&
+                          !declined
+                            ? Math.max(3, (year.salary / columnMax) * 100)
+                            : null;
                         return (
                           <td
                             key={season}
-                            className={`border-b border-line text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
+                            className={`relative border-b border-line text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
                               clickable ? "p-0" : "px-2 py-2"
                             } ${
                               nonStandard
@@ -1177,10 +1203,20 @@ export default function CapSheetView({
                                   : undefined
                             }
                           >
+                            {barPct != null && salaryBarColor ? (
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-y-0 right-0"
+                                style={{
+                                  width: `${barPct}%`,
+                                  backgroundColor: salaryBarColor,
+                                }}
+                              />
+                            ) : null}
                             {clickable ? (
                               <button
                                 type="button"
-                                className="block min-h-11 w-full cursor-pointer touch-manipulation px-2 py-2 text-right tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
+                                className="relative block min-h-11 w-full cursor-pointer touch-manipulation px-2 py-2 text-right tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
                                 title={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
                                 aria-label={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
                                 aria-pressed={decided}
@@ -1337,8 +1373,7 @@ export default function CapSheetView({
               )}
               {moves.length === 0 ? (
                 <p className="mt-2 text-ui leading-5 text-ink-3">
-                  No moves yet. Toggle an option cell or add a signing below.
-                  The grid updates as you work.
+                  No moves yet.
                 </p>
               ) : (
                 <div className="mt-2 space-y-1.5">
@@ -1571,7 +1606,7 @@ export default function CapSheetView({
                 </div>
               ) : (
                 <p className="mt-2 text-ui leading-5 text-ink-3">
-                  CBA restriction triggers appear here after evaluation: hard caps, frozen picks and matching limits.
+                  No active restrictions.
                 </p>
               )}
               {scenario?.errors?.length ? (
