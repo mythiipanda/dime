@@ -125,6 +125,11 @@ function PlayerHeadshot({
   );
 }
 
+function contractTypeLine(tag: string | null | undefined): string | null {
+  const label = contractLabel(tag);
+  return label === "type unavailable" ? null : label;
+}
+
 function MoneyWithOption({
   salary,
   option,
@@ -775,6 +780,11 @@ export default function CapSheetView({
     return maxes;
   }, [sheet]);
 
+  const unavailableTypeCount = useMemo(() => {
+    if (!sheet?.players?.length) return 0;
+    return sheet.players.filter((p) => contractTypeLine(p.contract_type) === null).length;
+  }, [sheet]);
+
   function optionToggled(player: CapPlayer, season: string) {
     setMoves((current) => {
       const existing = current.findIndex(
@@ -1168,12 +1178,14 @@ export default function CapSheetView({
                             >
                               {player.player}
                             </span>
-                            <span
-                              className="block truncate text-meta leading-4 text-ink-2"
-                              title={contractLabel(player.contract_type)}
-                            >
-                              {contractLabel(player.contract_type)}
-                            </span>
+                            {contractTypeLine(player.contract_type) && (
+                              <span
+                                className="block truncate text-meta leading-4 text-ink-2"
+                                title={contractTypeLine(player.contract_type) ?? undefined}
+                              >
+                                {contractTypeLine(player.contract_type)}
+                              </span>
+                            )}
                           </span>
                         </span>
                       </td>
@@ -1377,6 +1389,12 @@ export default function CapSheetView({
             </div>
             <div className="mt-3 max-w-[92ch] text-meta leading-5 text-ink-3">
               <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-5 text-ink-3" />
+              {unavailableTypeCount > 0 && (
+                <p className="mt-1">
+                  Contract type unavailable for {unavailableTypeCount}{" "}
+                  {unavailableTypeCount === 1 ? "player" : "players"}.
+                </p>
+              )}
             </div>
           </section>
 
