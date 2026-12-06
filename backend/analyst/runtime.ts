@@ -5,7 +5,6 @@ import {
     createAgentSession,
     createCodemodeExtension,
     DefaultResourceLoader,
-    formatSkillsForPrompt,
     loadSkillsFromDir,
     SessionManager,
     SettingsManager,
@@ -273,6 +272,10 @@ function discoverSkillDirs(cwd: string, agentDir: string): string[] {
     ])).filter((dir) => existsSync(dir));
 }
 
+export function formatSkillsCompact(skills: Array<{ name: string; description: string }>): string {
+    const header = "Specialized skills — when the task matches a description, call load_skill with that exact name before the analysis step it governs:";
+    return header + "\n" + skills.map((s) => `${s.name} — ${s.description}`).join("\n");
+}
 const DIRECT_CHANNEL_TOOLS = new Set(["submit_answer", "verify_answer_numbers", "run_status", "update_plan", "load_skill", "sql_exec", "run_python", "warehouse_schema", "compile_report", "compile_notebook"]);
 
 export async function createAnalystSession({
@@ -308,7 +311,7 @@ export async function createAnalystSession({
     const discoveredSkills = skillDirs.flatMap((dir) => loadSkillsFromDir({ dir, source: "project" }).skills);
     const uniqueSkills = Array.from(new Map(discoveredSkills.map((s) => [s.name, s])).values())
         .sort((a, b) => a.name.localeCompare(b.name));
-    const skillsPrompt = uniqueSkills.length > 0 ? formatSkillsForPrompt(uniqueSkills, "indirect").trim() : "";
+    const skillsPrompt = uniqueSkills.length > 0 ? formatSkillsCompact(uniqueSkills) : "";
     const sessionTools = inputNames.includes("load_skill") ? tools : [...tools, loadSkillTool(uniqueSkills, onSkillLoad)];
     const names = sessionTools.map((tool) => tool.name);
     const settingsManager = SettingsManager.inMemory({
