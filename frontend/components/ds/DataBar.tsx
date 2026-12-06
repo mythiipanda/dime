@@ -132,7 +132,7 @@ export function DataBar({
     <span className={cn("flex min-w-0 items-center gap-2", className)}>
       {scaleVisible ? (
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          {track}
+          <span className="flex min-w-0">{track}</span>
           <span aria-hidden className="relative flex items-start justify-between text-meta tabular-nums leading-none text-ink-3">
             <span className="shrink-0">{scaleFormat(domain[0])}</span>
             {zeroLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
