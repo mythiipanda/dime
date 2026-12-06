@@ -160,7 +160,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="block text-ui text-ink-2">{r.label}</span>
                 <span className="mt-0.5 block text-meta tabular-nums text-ink-3">
-                  {r.scaleUnit} · {compact1(r.domain[0])} to {r.signed && r.domain[1] > 0 ? "+" : ""}{compact1(r.domain[1])}
+                  {r.scaleUnit}
                 </span>
               </div>
               {series.map((entry) => (
@@ -176,16 +176,13 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                         team={entry.abbr}
                         size="dense"
                         labelPosition="hidden"
+                        showScale
+                        format={(v) => (r.signed && v > 0 ? "+" : "") + compact1(v)}
                         trackClassName="h-2.5 border border-line-strong bg-inset"
                         barClassName={surfaceTeamColor(entry.abbr) ? "bg-(--mu-team)!" : undefined}
                         ariaLabel={`${entry.abbr} ${r.label}`}
                         className="w-full"
                       />
-                      <span aria-hidden className="pointer-events-none absolute -inset-y-1 left-0 w-[2px] bg-ink-3" />
-                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-1/4 w-px bg-line-strong" />
-                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-1/2 w-px bg-line-strong" />
-                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-3/4 w-px bg-line-strong" />
-                      <span aria-hidden className="pointer-events-none absolute -inset-y-1 right-0 w-[2px] bg-ink-3" />
                     </div>
                   </div>
                   <span className={`pt-0.5 text-right text-ui tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>

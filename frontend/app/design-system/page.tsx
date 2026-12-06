@@ -122,11 +122,11 @@ export default function DesignSystemPage() {
           <p role="status" className="text-meta text-ink-2">{evidenceState === "With records" ? "3 illustrative records. Source and units stay attached to the table." : "No matching records. The table keeps its title, source, and next step."}</p>
         </Surface>
         <div className="mt-5 grid gap-5 md:grid-cols-2">
-          <Panel title="Proportional data bars" description="Square, flat marks on explicit domains. Zero stays empty, nonzero traces get a clean 2px minimum, and signed values diverge from a visible zero line.">
+          <Panel title="Proportional data bars" description="Square, flat marks on explicit domains. Zero stays empty, nonzero traces get a clean 2px minimum, signed values diverge from a visible zero line, and showScale pins quiet endpoint labels to the bar's own geometry.">
             <div className="space-y-5">
-              <div><p className="mb-2 flex items-baseline justify-between gap-3 text-meta text-ink-3"><span>Dense table</span><span>domain 0 to 40 · right anchored</span></p><DataBar value={18.4} domain={[0, 40]} anchor="right" label="18.4" /></div>
+              <div><p className="mb-2 flex items-baseline justify-between gap-3 text-meta text-ink-3"><span>Dense table, right anchored, scale endpoints on the bar</span></p><DataBar value={18.4} domain={[0, 40]} anchor="right" label="18.4" showScale /></div>
               <div><p className="mb-2 text-meta text-ink-3">Zero and missing never draw fragments</p><div className="grid gap-2"><DataBar value={0} domain={[0, 40]} label="0.0" /><DataBar value={null} domain={[0, 40]} label="-" /></div></div>
-              <div><p className="mb-2 text-meta text-ink-3">Signed scale</p><DataBar value={-8.4} domain={[-30, 30]} signed tone="accent" label="-8.4" /></div>
+              <div><p className="mb-2 text-meta text-ink-3">Signed scale, zero-aware endpoints and baseline</p><DataBar value={-8.4} domain={[-30, 30]} signed tone="accent" label="-8.4" showScale baseline format={(v) => (v > 0 ? "+" : "") + v.toFixed(0)} /></div>
               <div><p className="mb-2 text-meta text-ink-3">Emphasis row with an inside label</p><DataBar value={24.6} domain={[0, 40]} size="emphasis" tone="accent" label="24.6 PTS" labelPosition="inside" /></div>
             </div>
           </Panel>

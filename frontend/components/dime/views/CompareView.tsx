@@ -163,12 +163,14 @@ function PairedMetricBars({
   signed,
   leaderIndex,
   tied,
+  format,
 }: {
   entries: { label: string; value: unknown; formatted: string; team?: string | null }[];
   domain: DataBarDomain;
   signed: boolean;
   leaderIndex: number | null;
   tied: boolean;
+  format?: (value: number) => string;
 }) {
   return (
     <div className="grid min-w-0 gap-y-1.5">
@@ -189,6 +191,8 @@ function PairedMetricBars({
               barClassName={trailing ? "opacity-50" : undefined}
               className="w-full"
               labelPosition="hidden"
+              showScale={index === entries.length - 1}
+              format={format}
             />
             <span className={`text-right tabular-nums leading-none text-meta ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{entry.formatted}</span>
           </div>
@@ -561,6 +565,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                   signed={metric.key === "net_rating"}
                                   leaderIndex={comparison?.leaderIndex ?? null}
                                   tied={comparison?.tied ?? false}
+                                  format={metric.fmt}
                                 />
                               </td>
                             </tr>
@@ -714,6 +719,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           signed={metric.key === "net_rating"}
                           leaderIndex={comparison?.leaderIndex ?? null}
                           tied={comparison?.tied ?? false}
+                          format={metric.fmt}
                         />
                       </td>
                     </tr>
