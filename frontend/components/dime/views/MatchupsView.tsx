@@ -96,30 +96,25 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
         const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
         return (
           <div key={r.label} className="py-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-ui">
-              <span className="text-ink-2">{r.label}</span>
-              <span className="flex items-baseline gap-3 tabular-nums">
-                <span className="flex items-baseline gap-1">
-                  <span className="text-meta font-bold" style={aColor ? { color: aColor } : undefined}>{aName}</span>
-                  <span className={aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.away)}</span>
-                </span>
-                <span className="flex items-baseline gap-1">
-                  <span className="text-meta font-bold" style={bColor ? { color: bColor } : undefined}>{bName}</span>
-                  <span className={!aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.home)}</span>
-                </span>
-                {Math.abs(r.away - r.home) > 0 && (
-                  <span className="text-meta font-bold text-ink">Δ {r.fmt(Math.abs(r.away - r.home))}</span>
-                )}
+            <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-x-3 text-ui tabular-nums">
+              <span className="flex items-baseline gap-1.5">
+                <span className="text-meta font-bold" style={aColor ? { color: aColor } : undefined}>{aName}</span>
+                <span className={aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.away)}</span>
+              </span>
+              <span className="px-2 text-center text-meta text-ink-3">{r.label}</span>
+              <span className="flex items-baseline justify-end gap-1.5">
+                <span className={!aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.home)}</span>
+                <span className="text-meta font-bold" style={bColor ? { color: bColor } : undefined}>{bName}</span>
               </span>
             </div>
-            <div className="mt-1.5 grid grid-cols-2 gap-1" aria-hidden>
-              <div className="h-1.5 bg-field">
+            <div className="mt-1.5 grid grid-cols-2" aria-hidden>
+              <div className="h-1 bg-field">
                 <div
                   className={`ml-auto h-full ${aColor ? "" : aLead ? "bg-ink" : "bg-ink-3"}`}
                   style={{ width: `${barWidth(r.away, max)}%`, backgroundColor: aColor ?? undefined, opacity: aColor ? (aLead ? 1 : 0.35) : 1 }}
                 />
               </div>
-              <div className="h-1.5 bg-field">
+              <div className="h-1 bg-field">
                 <div
                   className={`h-full ${bColor ? "" : !aLead ? "bg-ink" : "bg-ink-3"}`}
                   style={{ width: `${barWidth(r.home, max)}%`, backgroundColor: bColor ?? undefined, opacity: bColor ? (!aLead ? 1 : 0.35) : 1 }}
@@ -142,6 +137,18 @@ function injuryStatus(note: string): { label: string; tone: "red" | "orange" | "
   return null;
 }
 
+function splitInjuryNote(note: string): { player: string | null; rest: string } {
+  const paren = note.match(/^(.+?)\s*\(([^)]*)\)\s*(.*)$/);
+  if (paren && paren[1].length <= 40) {
+    return { player: `${paren[1].trim()} (${paren[2].trim()})`, rest: paren[3] };
+  }
+  const lead = note.match(/^([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+)+)\s+(?=[a-z])/);
+  if (lead && lead[1].split(/\s+/).length <= 3 && lead[1].length <= 32) {
+    return { player: lead[1], rest: note.slice(lead[1].length).trim() };
+  }
+  return { player: null, rest: note };
+}
+
 function InjuryNotes({ game }: { game: MatchupGame }) {
   const sides = [
     { team: game.away, entries: game.away.injuries },
@@ -160,27 +167,37 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
       </div>
     );
   return (
-    <div className="mt-3">
-      {listed.map((s) => (
-        <div key={s.team.abbr} className="py-2.5">
-          <div className="text-meta font-bold tracking-wide text-ink-3">{s.team.abbr} injury report</div>
-          <ul className="mt-1.5 space-y-1.5">
-            {(s.entries ?? []).map((note, i) => {
-              const status = injuryStatus(note);
-              return (
-                <li key={i} className="flex items-baseline gap-2 text-ui leading-[1.55] text-ink-2">
-                  {status && (
-                    <StatusPill tone={status.tone} dot={false} className="h-5 shrink-0 self-center px-2 text-meta">
-                      {status.label}
-                    </StatusPill>
-                  )}
-                  <span className="min-w-0">{note}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+    <div className="mt-3 grid gap-x-6 sm:grid-cols-2">
+      {listed.map((s) => {
+        const color = teamColor(s.team.abbr);
+        return (
+          <div key={s.team.abbr} className="py-2.5">
+            <div className="flex items-baseline gap-1.5 text-meta">
+              <span className="font-bold" style={color ? { color } : undefined}>{s.team.abbr}</span>
+              <span className="text-ink-3">injury report</span>
+            </div>
+            <ul className="mt-1.5 space-y-2">
+              {(s.entries ?? []).map((note, i) => {
+                const status = injuryStatus(note);
+                const { player, rest } = splitInjuryNote(note);
+                return (
+                  <li key={i} className="text-ui leading-[1.5]">
+                    <span className="flex items-baseline gap-2">
+                      {status && (
+                        <StatusPill tone={status.tone} dot={false} className="h-5 shrink-0 self-center px-2 text-meta">
+                          {status.label}
+                        </StatusPill>
+                      )}
+                      {player && <span className="shrink-0 font-bold text-ink">{player}</span>}
+                    </span>
+                    <span className={`block min-w-0 text-ink-2 ${status || player ? "mt-0.5" : ""}`}>{rest}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
       {unavailable.map((s) => (
         <div key={s.team.abbr} className="py-2.5 text-ui text-ink-3">
           {s.team.abbr} injury report unavailable.
