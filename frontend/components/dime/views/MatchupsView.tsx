@@ -160,7 +160,9 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
             <div key={r.label} className="grid grid-cols-2 items-center gap-x-4 gap-y-2 border-t border-line pt-3 first:border-0 first:pt-0 sm:grid-cols-[132px_minmax(0,1fr)_minmax(0,1fr)_8rem]">
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="block text-ui text-ink-2">{r.label}</span>
-                <span className="mt-0.5 block text-meta tabular-nums text-ink-3">{r.scaleUnit}</span>
+                <span className="mt-0.5 block text-meta tabular-nums text-ink-3">
+                  {r.scaleUnit} · {compact1(r.domain[0])} to {r.signed && r.domain[1] > 0 ? "+" : ""}{compact1(r.domain[1])}
+                </span>
               </div>
               {series.map((entry) => (
                 <div key={entry.abbr} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3rem] items-start gap-x-2" style={teamColorVar(entry.abbr)}>
@@ -184,12 +186,8 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                       <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-1/2 w-px bg-line" />
                       <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] right-0 w-px bg-line-strong" />
                     </div>
-                    <div className="mt-1 flex justify-between text-meta tabular-nums leading-none text-ink-3">
-                      <span>{compact1(r.domain[0])}</span>
-                      <span>{r.signed ? "+" : ""}{compact1(r.domain[1])}</span>
-                    </div>
                   </div>
-                  <span className={`pt-0.5 text-right text-meta tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>
+                  <span className={`pt-0.5 text-right text-ui tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>
                 </div>
               ))}
               <div className="col-span-2 min-w-0 text-meta tabular-nums text-ink-3 sm:col-span-1 sm:text-right">
