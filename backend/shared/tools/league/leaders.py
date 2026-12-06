@@ -176,8 +176,11 @@ def _qualified_rate_board(
         probe_value = probe[0][0] if probe else None
         per_game = probe_value is not None and probe_value <= 60.0
         total_expr = "MIN * GP" if per_game else "MIN"
-        adv_cols = {r[1] for r in con.execute(
-            "PRAGMA table_info(silver_advanced)").fetchall()}
+        try:
+            adv_cols = {r[1] for r in con.execute(
+                "PRAGMA table_info(silver_advanced)").fetchall()}
+        except Exception:
+            adv_cols = set()
         has_id = "PLAYER_ID" in adv_cols
         raw = _floor_rows(
             con,
@@ -206,8 +209,11 @@ def _qualified_rate_board(
     qualification = QualificationFloor(
         "total_minutes", _TOTAL_MINUTES_FLOOR,
         f"{_TOTAL_MINUTES_FLOOR}+ total minutes", "MIN")
-    table_cols = {r[1] for r in con.execute(
-        f"PRAGMA table_info({table})").fetchall()}
+    try:
+        table_cols = {r[1] for r in con.execute(
+            f"PRAGMA table_info({table})").fetchall()}
+    except Exception:
+        table_cols = set()
     has_id = "PLAYER_ID" in table_cols
     raw = _floor_rows(
         con,
@@ -384,8 +390,11 @@ def _leaders_table_board(stat_category: str, season: str, order: str):
 def _leaders_fg3_rows(season: str, order: str, min_attempts: int) -> list:
     con = _pkg().store.connect(read_only=True)
     try:
-        cols = {r[1] for r in con.execute(
-            "PRAGMA table_info(silver_leaders_pts)").fetchall()}
+        try:
+            cols = {r[1] for r in con.execute(
+                "PRAGMA table_info(silver_leaders_pts)").fetchall()}
+        except Exception:
+            cols = set()
         has_id = "PLAYER_ID" in cols
         raw = con.execute(
             f"SELECT {'PLAYER_ID, ' if has_id else ''}PLAYER, TEAM, GP, MIN, FG3M, FG3A, FG3_PCT "
@@ -546,8 +555,11 @@ def get_young_player_usage(max_age: int = 22, min_minutes: int = 1000,
     min_minutes = max(500, min(int(min_minutes), 3000))
     con = pkg.store.connect(read_only=True)
     try:
-        cols = {r[1] for r in con.execute(
-            "PRAGMA table_info(silver_advanced)").fetchall()}
+        try:
+            cols = {r[1] for r in con.execute(
+                "PRAGMA table_info(silver_advanced)").fetchall()}
+        except Exception:
+            cols = set()
         has_id = "PLAYER_ID" in cols
         raw = con.execute(
             f"SELECT {'PLAYER_ID, ' if has_id else ''}PLAYER_NAME, TEAM_ABBREVIATION, AGE, GP, MIN, USG_PCT "
