@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useRowCursor } from "@/lib/hooks/use-row-cursor";
+import { useRowCursor } from "../vendor-lib/hooks/use-row-cursor";
 import type { PromptCommand, PromptModel } from "@/components/motion/agents/prompt-input";
 
 const NO_COMMANDS: PromptCommand[] = [];

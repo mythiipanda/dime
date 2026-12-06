@@ -16,8 +16,8 @@ import {
   useState,
 } from "react";
 import { EASE_OUT, SPRING_PRESS } from "@/lib/ease";
-import { useSound } from "@/lib/sound";
-import { pressSound } from "@/lib/sounds/press";
+import { useSound } from "../vendor-lib/sound";
+import { pressSound } from "../vendor-lib/sounds/press";
 import { cn } from "@/lib/utils";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline";

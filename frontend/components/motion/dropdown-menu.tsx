@@ -22,12 +22,12 @@ import {
 } from "react";
 import { enabledItems } from "@/components/motion/menu/use-menu-navigation";
 import { SPRING_PANEL } from "@/lib/ease";
-import { type DismissReason, useDismiss } from "@/lib/hooks/use-dismiss";
-import { PresenceGate } from "@/lib/presence-gate";
-import { useSound } from "@/lib/sound";
-import { closeSound } from "@/lib/sounds/close";
-import { openSound } from "@/lib/sounds/open";
-import { selectSound } from "@/lib/sounds/select";
+import { type DismissReason, useDismiss } from "./vendor-lib/hooks/use-dismiss";
+import { PresenceGate } from "./vendor-lib/presence-gate";
+import { useSound } from "./vendor-lib/sound";
+import { closeSound } from "./vendor-lib/sounds/close";
+import { openSound } from "./vendor-lib/sounds/open";
+import { selectSound } from "./vendor-lib/sounds/select";
 import { assignRef } from "./merge-refs";
 import { cn } from "@/lib/utils";
 import { type FocusTarget, RootContext, type RootContextValue, useLevel, useRoot } from "./dropdown-menu/context";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { getFaviconUrl } from "@/lib/favicon";
+import { getFaviconUrl } from "../favicon";
 
 export function useFavicon(url?: string) {
   const resolved = url ? getFaviconUrl(url) : null;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useControllable } from "@/lib/hooks/use-controllable";
+import { useControllable } from "./use-controllable";
 
 export function useStatusOpen<Status>({
   status,

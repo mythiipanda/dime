@@ -8,9 +8,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { type DismissReason, useDismiss } from "@/lib/hooks/use-dismiss";
-import { useHoverGesture } from "@/lib/hooks/use-hover-gesture";
-import { useTapGesture } from "@/lib/hooks/use-tap-gesture";
+import { type DismissReason, useDismiss } from "../vendor-lib/hooks/use-dismiss";
+import { useHoverGesture } from "../vendor-lib/hooks/use-hover-gesture";
+import { useTapGesture } from "../vendor-lib/hooks/use-tap-gesture";
 import { focusFromKeyboard, graceArea, inBox, inPolygon, watchModality } from "./grace";
 import type { TooltipAnchor, TooltipPoint } from "./use-position";
 

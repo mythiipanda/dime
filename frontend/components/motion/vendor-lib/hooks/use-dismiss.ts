@@ -7,7 +7,7 @@ import {
   type Layer,
   openLayer,
   ownsEscape,
-} from "@/lib/layers";
+} from "../layers";
 
 export type DismissBehavior = "pass-through" | "consume";
 

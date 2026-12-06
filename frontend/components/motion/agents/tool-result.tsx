@@ -24,8 +24,8 @@ import { IconSwap } from "@/components/motion/agents/icon-swap";
 import { ActionSwapRollText } from "@/components/motion/action-swap-roll";
 import { Tooltip } from "@/components/motion/tooltip";
 import { SPRING_PRESS, SPRING_SWAP } from "@/lib/ease";
-import { useCopy } from "@/lib/hooks/use-copy";
-import { useStatusOpen } from "@/lib/hooks/use-status-open";
+import { useCopy } from "../vendor-lib/hooks/use-copy";
+import { useStatusOpen } from "../vendor-lib/hooks/use-status-open";
 import { useMessages } from "../i18n";
 import { cn } from "@/lib/utils";
 

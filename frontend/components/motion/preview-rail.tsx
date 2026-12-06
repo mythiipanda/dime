@@ -11,9 +11,9 @@ import {
   useState,
 } from "react";
 import { EASE_OUT, SPRING_LAYOUT } from "@/lib/ease";
-import { useDismiss } from "@/lib/hooks/use-dismiss";
-import { useHoverGesture } from "@/lib/hooks/use-hover-gesture";
-import { useTapGesture } from "@/lib/hooks/use-tap-gesture";
+import { useDismiss } from "./vendor-lib/hooks/use-dismiss";
+import { useHoverGesture } from "./vendor-lib/hooks/use-hover-gesture";
+import { useTapGesture } from "./vendor-lib/hooks/use-tap-gesture";
 import { useMessages } from "./i18n";
 import { cn } from "@/lib/utils";
 

@@ -14,8 +14,8 @@ import {
   registerSoundSettings,
   retainAudioContext,
   type SoundSettingsEntry,
-} from "@/lib/audio-context";
-import type { PlayOptions, Sound } from "@/lib/sounds/engine";
+} from "./audio-context";
+import type { PlayOptions, Sound } from "./sounds/engine";
 
 export interface SoundSettings {
 

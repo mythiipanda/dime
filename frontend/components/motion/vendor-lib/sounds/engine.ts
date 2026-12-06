@@ -1,4 +1,4 @@
-import { audioOutput, getAudioContext } from "@/lib/audio-context";
+import { audioOutput, getAudioContext } from "../audio-context";
 
 export interface PlayOptions {
 
