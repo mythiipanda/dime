@@ -8,6 +8,7 @@ import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBlock } from "@/lib/board-report";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import PinButton from "../PinButton";
 import PlayerSearch from "../PlayerSearch";
 import ArtifactShotChart from "../ArtifactShotChart";
@@ -296,9 +297,9 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">Start with an example</h2>
             <div className="mt-4 grid gap-2">
               {[
-                { key: "jokic-embiid", names: ["Nikola Jokic", "Joel Embiid"], label: "Jokić vs Embiid", hook: "The center question: scoring efficiency, impact rank and the age curve." },
-                { key: "wemby-chet", names: ["Victor Wembanyama", "Chet Holmgren"], label: "Wembanyama vs Holmgren", hook: "Young bigs side by side — zones, defensive impact and contract context." },
-                { key: "ant-sga", names: ["Anthony Edwards", "Shai Gilgeous-Alexander"], label: "Edwards vs Gilgeous-Alexander", hook: "Lead-guard production, usage and shooting diet compared." },
+                { key: "jokic-embiid", names: ["Nikola Jokic", "Joel Embiid"], label: "Jokić vs Embiid" },
+                { key: "wemby-chet", names: ["Victor Wembanyama", "Chet Holmgren"], label: "Wembanyama vs Holmgren" },
+                { key: "ant-sga", names: ["Anthony Edwards", "Shai Gilgeous-Alexander"], label: "Edwards vs Gilgeous-Alexander" },
               ].map(example => (
                 <button
                   key={example.key}
@@ -309,7 +310,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 >
                   <span className="min-w-0">
                     <span className="block text-ui font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
-                    <span className="mt-0.5 block text-meta text-ink-3">{example.hook}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">
                     {starterLoading === example.key ? "Loading…" : "Compare"}
@@ -320,7 +320,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             </div>
             {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
           </div>
-          <p className="mt-8 max-w-xl text-meta leading-relaxed text-ink-3">Add two to four players with the search above. The read covers season production, impact rank, shooting zones, contract context and the age curve — every figure cited to its warehouse table.</p>
         </div>
       )}
       {loading && picks.length >= 2 && !data && (
@@ -342,16 +341,24 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           <div className={`mb-10 grid gap-x-8 gap-y-6 border-y border-line py-5 ${players.length === 2 ? "sm:grid-cols-2" : players.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
             {players.map(player => {
               const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
+              const headshot = playerHeadshotUrl(player.player_id);
+              const color = player.season_line.row ? teamColor(player.season_line.row.team) : null;
               return (
                 <div key={player.player_id} className="min-w-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+                  <div className="flex items-center gap-3">
+                    {headshot && <img src={headshot} alt="" loading="lazy" width={104} height={76} className="h-[52px] w-[72px] shrink-0 rounded-lg bg-inset object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} />}
+                    <div className="min-w-0 flex-1">
                       <p className="truncate font-head text-body font-bold leading-snug tracking-[-0.015em] text-ink">{player.name}</p>
-                      {player.season_line.row && <p className="mt-1 text-meta text-ink-3">{player.season_line.row.team} · age {player.season_line.row.age}</p>}
+                      {player.season_line.row && (
+                        <p className="mt-1 flex items-center gap-1.5 text-meta text-ink-3">
+                          {color && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
+                          {player.season_line.row.team} · age {player.season_line.row.age}
+                        </p>
+                      )}
                     </div>
                     <button type="button" aria-label={`Remove ${player.name}`} className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(player.player_id)}><X size={14} aria-hidden="true" /></button>
                   </div>
-                  <div className="relative mt-4">
+                  <div className="relative mt-3">
                     <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="ds-field h-8 appearance-none pr-9 text-meta">
                       {!seasons.includes(player.season) && <option value={player.season}>{player.season}</option>}
                       {seasons.map(label => <option key={label} value={label}>{label}</option>)}
@@ -371,12 +378,29 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   <tr className="border-b border-line"><th className="py-2 pr-4 font-normal">Metric</th>{players.map(player => <th key={player.player_id} className="py-2 pl-4 text-right font-normal">{player.name} · {player.season}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {metrics.map(metric => (
+                  {metrics.map(metric => {
+                    const magnitudes = players.map(player => {
+                      const value = player.season_line.row?.[metric.key];
+                      return typeof value === "number" && Number.isFinite(value) ? Math.abs(value) : 0;
+                    });
+                    const max = Math.max(0, ...magnitudes);
+                    return (
                     <tr key={metric.key} className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
                       <td className="py-2.5 pr-4 font-bold text-ink">{metric.label}</td>
-                      {players.map(player => <td key={player.player_id} className="py-2.5 pl-4 text-right tabular-nums text-ink">{metricValue(player, metric)}</td>)}
+                      {players.map((player, index) => {
+                        const width = max > 0 && magnitudes[index] > 0 ? Math.max(4, (magnitudes[index] / max) * 100) : 0;
+                        return (
+                          <td key={player.player_id} className="py-2.5 pl-4 text-right tabular-nums text-ink">
+                            <span className="relative block">
+                              {width > 0 ? <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/12" style={{ width: `${width}%` }} /> : null}
+                              <span className="relative pr-1.5">{metricValue(player, metric)}</span>
+                            </span>
+                          </td>
+                        );
+                      })}
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
