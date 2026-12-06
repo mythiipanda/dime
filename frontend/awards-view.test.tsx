@@ -64,6 +64,15 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
   globalThis.fetch = async (input) => {
     const url = String(input);
     if (url.includes("/api/awards")) return Response.json(awardsPayload);
+    if (url.includes("/api/warehouse/tables/silver_bbref_awards")) {
+      return Response.json({
+        ok: true,
+        rows: [
+          { SEASON: "2025-26", AWARD: "MVP", RANK: 1, PLAYER: "Shai Gilgeous-Alexander", AWARD_SHARE: 0.939, _source: "basketball-reference" },
+          { SEASON: "2024-25", AWARD: "MVP", RANK: 1, PLAYER: "Shai Gilgeous-Alexander", AWARD_SHARE: 0.913, _source: "basketball-reference" },
+        ],
+      });
+    }
     throw new Error(`Unexpected fetch ${url}`);
   };
   const { default: AwardsView } = await import("./components/dime/views/AwardsView");
@@ -76,11 +85,18 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.match(text, /2026-27/);
     assert.match(text, /team win%\s*78\.0/);
     assert.match(text, /ts%[\s\S]{0,24}62\.0/);
-    assert.match(text, /team win% at 78\.0/);
+    assert.match(text, /Pool-best team win% at 78\.0/);
+    assert.match(text, /Weakest edge RPG: 10\.0 vs pool avg 8\.0/);
+    assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
+    assert.match(text, /2025-26 Shai Gilgeous-Alexander 93\.9% share/);
+    assert.match(text, /2024-25 Shai Gilgeous-Alexander/);
+    assert.match(text, /basketball-reference/);
     const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
     assert.ok(playerLine);
     assert.equal(playerLine.classList.contains("truncate"), false);
+    const playerName = [...playerLine.querySelectorAll("span")].find((node) => node.textContent === "Current Beta");
+    assert.equal(playerName?.classList.contains("truncate"), false, "player names stay untruncated while horizontal room exists");
     const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Ask Dime about this race"));
     const header = askButton?.closest("div");
     assert.ok(header?.className.includes("flex-wrap"), "the narrow header wraps instead of compressing the season chip");
@@ -90,6 +106,8 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(leaderRow, "the projection leader anchors the ladder as its first row");
     assert.ok(leaderRow.textContent?.includes("Giannis Antetokounmpo"));
     assert.ok(leaderRow.querySelector(".font-head"), "the leader row carries display emphasis inline");
+    const chasePack = host.querySelector('[aria-label="Chase pack"]');
+    assert.ok(chasePack?.textContent?.includes("Current Beta"), "the chase pack is one continuous dense ladder below the leader");
     const ranks = [...host.querySelectorAll('[aria-label="Award race ladder"] span')].filter((node) => !node.closest("[data-scale-endpoints]")).map((node) => node.textContent).filter((t) => t === "1" || t === "2");
     assert.deepEqual(ranks.slice(0, 2), ["1", "2"], "the ladder reads as one continuous ranking from rank 1");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
