@@ -7,9 +7,9 @@ import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
 import { playerHeadshotUrl } from "../lib/team-colors";
-import { shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
+import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
-import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
+import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
 import { capDraftObjectFor } from "../lib/cap-draft";
 import { mintReport } from "../lib/report-client";
 import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "../lib/board-report";
@@ -17,7 +17,7 @@ import { BoardsTable } from "./BoardsTable";
 import { SavedBoards } from "./SavedBoards";
 import BoardPins from "./BoardPins";
 import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
-import { comparisonObjectIdFromSegment } from "../lib/comparison-boards";
+import { comparisonBoardUrlSegment, comparisonObjectIdFromSegment, createComparisonBoard, emptyComparisonBoard, type ComparisonEntityType } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
 import { PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
@@ -28,6 +28,64 @@ import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 
 function boardShape(board: Board): string {
   return JSON.stringify([board.id, board.season, board.rows.map(row => row.player_id).sort(), board.columns.map(column => column.metric_id).sort()]);
+}
+
+const comparisonTypes: readonly { type: ComparisonEntityType; label: string; noun: string; meta: string; action: string }[] = [
+  { type: "player", label: "Players", noun: "player", meta: "Season stats", action: "Compare players" },
+  { type: "lineup", label: "Lineups", noun: "lineup", meta: "Five-man units", action: "Compare lineups" },
+  { type: "trade", label: "Trades", noun: "trade", meta: "Saved constructions", action: "Compare trades" },
+];
+
+function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
+  return <section aria-label="Workspace library" className="mt-10 border-t border-line-soft pt-5">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.65fr)]">
+      <section aria-labelledby="empty-comparisons-heading">
+        <div className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-3">
+          <h2 id="empty-comparisons-heading" className="font-head text-body font-bold text-ink">Comparisons</h2>
+          <span className="text-meta tabular-nums text-ink-3">0 workspaces</span>
+        </div>
+        <div className="grid border-b border-line-soft sm:grid-cols-3">
+          {comparisonTypes.map(({ type, label, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group border-t border-line-soft px-3 py-3 text-left transition-colors duration-150 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60 sm:border-l sm:border-line-soft sm:first:border-l-0">
+            <span className="block text-body font-medium text-ink">{label}</span>
+            <span className="mt-0.5 block text-meta text-ink-3">{meta}</span>
+            <span className="mt-4 flex items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}<ArrowRight size={13} aria-hidden="true" /></span>
+          </button>)}
+        </div>
+      </section>
+      <section aria-labelledby="empty-saved-boards-heading" className="lg:border-l lg:border-line-soft lg:pl-6">
+        <div className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-3">
+          <h2 id="empty-saved-boards-heading" className="font-head text-body font-bold text-ink">Saved boards</h2>
+          <span className="text-meta tabular-nums text-ink-3">0</span>
+        </div>
+        <button type="button" onClick={onCreateBlank} className="group mt-3 flex w-full items-center justify-between gap-4 rounded-2xl border border-dashed border-line px-4 py-3 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
+          <span className="min-w-0">
+            <span className="block text-body font-medium text-ink">Blank board</span>
+            <span className="mt-0.5 block text-meta tabular-nums text-ink-3">50 players · 30 metrics</span>
+          </span>
+          <span className="flex items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Start blank<ArrowRight size={13} aria-hidden="true" /></span>
+        </button>
+      </section>
+    </div>
+  </section>;
+}
+
+function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): string[] {
+  if (!template.seed) return ["50 players", "30 metrics"];
+  const seedMetric = metrics.find(metric => metric.id === template.seed?.metric_id);
+  const seedLabel = seedMetric?.label || template.seed.metric_id;
+  const seedUnit = seedMetric?.unit === "per_game" ? " per game" : "";
+  return [`${template.seed.n} players by ${seedLabel}${seedUnit}`, template.seed.min_mpg ? `${template.seed.min_mpg}+ MPG` : "", template.seed.min_gp ? `${template.seed.min_gp}+ games` : ""].filter(Boolean);
+}
+
+function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate; metrics: BoardMetric[]; onCreate: () => void }) {
+  const chips = template.columns.map(id => metrics.find(metric => metric.id === id)?.label || id);
+  return <button type="button" onClick={onCreate} className="group flex min-h-40 flex-col rounded-2xl border border-line-soft bg-surface px-4 py-4 text-left transition-colors duration-150 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
+    <span className="block text-body font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
+    <span className="mt-1 block text-meta text-ink-3">{template.tag}</span>
+    <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-meta text-ink-3">{templatePoolParts(template, metrics).map(part => <span key={part} className="whitespace-nowrap">{part}</span>)}</span>
+    <span className="mt-4 grid grid-cols-2 gap-x-3 gap-y-1.5">{chips.map(label => <span key={label} className="truncate text-meta text-ink-2">{label}</span>)}</span>
+    <span className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-3 text-meta"><span className="tabular-nums text-ink-3">{template.columns.length} metrics</span><span className="flex items-center gap-1 whitespace-nowrap font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Use template<ArrowRight size={13} aria-hidden="true" /></span></span>
+  </button>;
 }
 
 function AddPlayer({ board, onAdd }: { board: Board; onAdd: (player: PlayerHit) => void }) {
@@ -72,12 +130,33 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const [sort, setSort] = useState<{ id: string; best: boolean } | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [savedBoardCount, setSavedBoardCount] = useState<number | null>(null);
+  const [comparisonBoardCount, setComparisonBoardCount] = useState<number | null>(null);
+  const [comparisonListFailed, setComparisonListFailed] = useState(false);
+  const [creatingComparison, setCreatingComparison] = useState<ComparisonEntityType | null>(null);
   const latest = useRef<Board | null>(null);
   const seedAbort = useRef<AbortController | null>(null);
   const commit = useCallback((next: Board) => { const saved = saveBoard(next, metrics); latest.current = saved; setBoard(saved); }, [metrics]);
   useEffect(() => { if (latest.current?.id !== boardId) { seedAbort.current?.abort(); setSeeding(false); setError(""); setStaleValues(false); } const next = boardId ? getBoard(boardId) : null; latest.current = next; setBoard(next); setTitleDraft(next?.title || ""); setSort(null); }, [boardId]);
   useEffect(() => { const ctrl = new AbortController(); setCatalogError(""); getBoardMetrics(ctrl.signal).then(setMetrics).catch((e) => { if (!ctrl.signal.aborted) setCatalogError(e instanceof Error ? e.message : "Metric catalog unavailable."); }); return () => ctrl.abort(); }, [catalogAttempt]);
   useEffect(() => () => seedAbort.current?.abort(), []);
+  useEffect(() => {
+    const update = () => setSavedBoardCount(listBoards().length);
+    update();
+    window.addEventListener("dime:boards", update);
+    window.addEventListener("storage", update);
+    return () => { window.removeEventListener("dime:boards", update); window.removeEventListener("storage", update); };
+  }, []);
+  useEffect(() => {
+    if (boardId) return;
+    let active = true;
+    void listObjectsDetailed("comparison_board").then(({ objects, error: listError }) => {
+      if (!active) return;
+      setComparisonListFailed(!!listError);
+      setComparisonBoardCount(listError ? null : objects.filter(object => !object.archived).length);
+    });
+    return () => { active = false; };
+  }, [boardId]);
   useEffect(() => { if (latest.current && metrics.length) commit(latest.current); }, [metrics, boardId, commit]);
   const signature = board ? boardShape(board) : "";
   useEffect(() => {
@@ -106,7 +185,21 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     finally { if (!ctrl.signal.aborted) setSeeding(false); }
   }
   function create(template: BoardTemplate) { const next = saveBoard(newBoard(template), metrics); latest.current = next; setBoard(next); setError(""); onOpen(next.id); if (template.seed) void populate(next, template); }
+  async function createComparisonWorkspace(entityType: ComparisonEntityType) {
+    if (creatingComparison) return;
+    const kind = comparisonTypes.find(entry => entry.type === entityType);
+    setCreatingComparison(entityType); setError("");
+    try {
+      const minted = await createComparisonBoard(`Untitled ${kind?.noun || entityType} comparison`, emptyComparisonBoard(entityType));
+      onOpen(comparisonBoardUrlSegment(minted.object_id));
+    } catch {
+      setError("Could not create the comparison board. Try again.");
+    } finally {
+      setCreatingComparison(null);
+    }
+  }
   const template = boardTemplates.find((t) => t.id === board?.template_id);
+  const blankTemplate = boardTemplates.find((entry) => !entry.seed);
   function refresh() { if (board && !board.rows.length && template?.seed) void populate(board, template); else setRetry((n) => n + 1); }
   function exportCsv() { if (!board) return; const url = URL.createObjectURL(new Blob([boardCsv(board, metrics)], { type: "text/csv;charset=utf-8;" })); const a = document.createElement("a"); a.href = url; a.download = `${board.title.replace(/[^a-z0-9-]/gi, "-")}.csv`; a.click(); URL.revokeObjectURL(url); }
   async function exportReport(pdf: boolean) {
@@ -199,21 +292,19 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     copyToClipboard(link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current));
   }
   const notice = catalogError || error;
+  const workspaceLibraryReady = savedBoardCount !== null && (comparisonBoardCount !== null || comparisonListFailed);
+  const showEmptyWorkspaceLibrary = workspaceLibraryReady && savedBoardCount === 0 && comparisonBoardCount === 0;
   const comparisonObjectId = boardId ? comparisonObjectIdFromSegment(boardId) : null;
   if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
   if (!boardId) return <div className="workspace-page">
     <section aria-labelledby="board-templates-heading" className="mb-2">
-      <div className="mb-1"><h2 id="board-templates-heading" className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Start with a template</h2></div>
-      <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(12.5rem,1fr))]">{boardTemplates.filter(template => !template.seed).map(template => <button key={template.id} type="button" onClick={() => create(template)} className="group flex min-h-[7.5rem] flex-col rounded-[var(--radius-card)] border border-dashed border-line bg-transparent px-4 py-3.5 text-left transition-all duration-150 hover:-translate-y-px hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"><span className="block text-[13.5px] font-medium leading-5 text-ink-2 transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span><span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{template.tag}</span><span className="mt-1.5 block text-[11.5px] leading-5 text-ink-3">{template.summary}</span><span className="mt-auto flex items-center gap-1 whitespace-nowrap border-t border-line-soft pt-2.5 text-[11.5px] font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Start blank<ArrowRight size={13} aria-hidden="true" /></span></button>)}{boardTemplates.filter(template => template.seed).map(template => { const chips = template.columns.map(id => metrics.find(metric => metric.id === id)?.label || id); return <button key={template.id} type="button" onClick={() => create(template)} className="group flex min-h-[7.5rem] flex-col rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3.5 text-left shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-all duration-150 hover:-translate-y-px hover:border-line hover:shadow-[0_4px_12px_rgb(0_0_0/0.06)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
-        <span className="block text-[13.5px] font-medium leading-5 text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
-        <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{template.tag}</span>
-        <span className="mt-1.5 block text-[11.5px] leading-5 text-ink-2">{template.summary}</span>
-        <span className="mb-3 mt-2.5 flex flex-wrap gap-1">{chips.slice(0, 5).map(label => <span key={label} className="rounded-full border border-line-soft px-1.5 py-px text-[10px] leading-4 text-ink-3">{label}</span>)}{chips.length > 5 ? <span className="rounded-full border border-line-soft px-1.5 py-px text-[10px] leading-4 text-ink-3">+{chips.length - 5}</span> : null}</span>
-        <span className="mt-auto flex items-center justify-between gap-2 border-t border-line-soft pt-2.5"><span className="whitespace-nowrap text-[11.5px] tabular-nums text-ink-3">{template.seed ? `${template.seed.n} players` : ""}</span><span className="flex items-center gap-1 whitespace-nowrap text-[11.5px] font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Use template<ArrowRight size={13} aria-hidden="true" /></span></span>
-      </button>; })}</div>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Board templates</h2>
+        {workspaceLibraryReady && !showEmptyWorkspaceLibrary && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => create(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => create(template)} />)}</div>
     </section>
-    <ComparisonBoardsIndex onOpen={onOpen} />
-    <SavedBoards onOpen={onOpen} />
+    {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} /> : <><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></> : null}
     {notice && <p role="alert" className="mt-5 text-body text-red">{notice}<Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button></p>}
   </div>;
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
