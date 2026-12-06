@@ -40,16 +40,16 @@ function BarCell({ value, domain, children }: { value: number | null | undefined
   );
 }
 
-function CapStat({ label, value }: { label: string; value: string }) {
+function CapStat({ label, value, negative }: { label: string; value: string; negative?: boolean }) {
   return (
     <div className="min-w-0">
       <div className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{label}</div>
-      <div className="mt-0.5 text-ui font-bold tabular-nums text-ink">{value}</div>
+      <div className={`mt-0.5 text-ui font-bold tabular-nums ${negative ? "text-red" : "text-ink"}`}>{value}</div>
     </div>
   );
 }
 
-const money = (v: number | null | undefined) => v == null ? "-" : `$${(v / 1_000_000).toFixed(1)}M`;
+const money = (v: number | null | undefined) => v == null ? "-" : `${v < 0 ? "-" : ""}$${(Math.abs(v) / 1_000_000).toFixed(1)}M`;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
 const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
 const TEAM_KEY = "dime_draft_team_v1";
@@ -145,15 +145,15 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   }, [team, draftClass, attempt]);
 
   const blocks = data?.blocks;
-  const boardRows = blocks?.board.rows ?? [];
-  const agentRows = blocks?.free_agents.rows ?? [];
-  const roomRows = blocks?.cap_room.rows ?? [];
+  const boardRows = blocks?.board?.rows ?? [];
+  const agentRows = blocks?.free_agents?.rows ?? [];
+  const roomRows = blocks?.cap_room?.rows ?? [];
   const fit = blocks?.fit;
   const shownTeam = data?.team ?? team;
   const teamName = nbaTeams.find(item => item.abbr === shownTeam)?.name ?? shownTeam;
-  const boardKind = blocks?.board.board;
+  const boardKind = blocks?.board?.board;
   const boardIsMock = boardKind === "mock_draft";
-  const boardOrderSemantics = blocks?.board.order_semantics ?? (boardIsMock ? "pick" : boardKind === "big_board" ? "rank" : undefined);
+  const boardOrderSemantics = blocks?.board?.order_semantics ?? (boardIsMock ? "pick" : boardKind === "big_board" ? "rank" : undefined);
   const boardTitle = boardIsMock ? "Mock draft" : boardKind === "big_board" ? "Big board" : "Prospect board";
   const boardOrderLabel = boardOrderSemantics === "pick" ? "Pick" : boardOrderSemantics === "rank" ? "Rank" : "Order";
   const boardPopulation = boardIsMock ? "Mock-draft population" : boardKind === "big_board" ? "Big-board population" : "Board population identity unavailable";
@@ -164,7 +164,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       : "order semantics are unavailable.";
   const boardSemantics = boardKind ? `${boardPopulation} · ${boardOrderMeaning}` : `${boardPopulation}.`;
   const boardOrder = (row: DraftBoardRow) => row.board_order ?? row.pick;
-  const capSeason = blocks?.cap_room.cap_season ?? fit?.cap_season ?? fit?.cap?.cap_season ?? null;
+  const capSeason = blocks?.cap_room?.cap_season ?? fit?.cap_season ?? fit?.cap?.cap_season ?? null;
   const capRoomTitle = capSeason ? `${capSeason} cap room` : "Cap room";
   const fitCapSeason = fit?.cap_season ?? fit?.cap?.cap_season ?? capSeason;
   const salaryDomain = barDomain(agentRows.map(row => row.prior_salary));
@@ -172,22 +172,22 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const ppgDomain = barDomain((fit?.targets ?? []).map(row => row.ppg));
 
   const boardPin = () => artifact(
-    `${boardTitle} ${blocks?.board.season ?? ""}`,
+    `${boardTitle} ${blocks?.board?.season ?? ""}`,
     [boardOrderLabel.toLowerCase(), "player", "pos", "school", "gp", "pts", "reb", "ast", "ts%", "usg"],
     boardRows.map((row: DraftBoardRow) => [boardOrder(row), row.name, row.position ?? "", row.school ?? "", row.gp ?? "", row.pts ?? "", row.reb ?? "", row.ast ?? "", row.ts_pct != null ? fractionPct(row.ts_pct) : "", row.usg != null ? percentPoints(row.usg) : ""]),
-    blocks?.board.provenance);
+    blocks?.board?.provenance);
 
   const agentsPin = () => artifact(
     "2027 free agents",
     ["player", "team", "type", "prior salary", "cap hold"],
     agentRows.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), money(row.cap_hold)]),
-    blocks?.free_agents.provenance);
+    blocks?.free_agents?.provenance);
 
   const roomPin = () => artifact(
     capRoomTitle,
     ["team", "committed", "options", "fa holds", "roster charges", "projected room"],
     roomRows.map(row => [row.team, money(row.committed), money(row.option_salary), money(row.fa_holds), money(row.roster_charges), money(row.projected_room)]),
-    blocks?.cap_room.provenance);
+    blocks?.cap_room?.provenance);
 
   const fitPin = () => artifact(
     `${shownTeam} fit targets`,
@@ -199,19 +199,19 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     const report: ReportBlock[] = [];
     report.push({
       heading: boardTitle,
-      meta: [`season ${blocks?.board.season ?? "-"}`, boardIsMock ? "mock-draft picks" : boardKind === "big_board" ? "big-board ranks" : "board identity unavailable"],
+      meta: [`season ${blocks?.board?.season ?? "-"}`, boardIsMock ? "mock-draft picks" : boardKind === "big_board" ? "big-board ranks" : "board identity unavailable"],
       table: { columns: [boardOrderLabel, "Player", "Pos", "School", "PTS", "REB", "AST", "TS%"], rows: boardRows.map((row: DraftBoardRow) => [String(boardOrder(row)), row.name, row.position ?? "-", row.school ?? "-", row.pts != null ? String(row.pts) : "-", row.reb != null ? String(row.reb) : "-", row.ast != null ? String(row.ast) : "-", fractionPct(row.ts_pct)]) },
-      lines: [boardSemantics, `${provenanceLine(blocks?.board.provenance?.table, blocks?.board.provenance?.as_of)}`],
+      lines: [boardSemantics, `${provenanceLine(blocks?.board?.provenance?.table, blocks?.board?.provenance?.as_of)}`],
     });
     report.push({
       heading: "2027 free agents",
       table: { columns: ["Player", "Team", "Type", "Prior salary", "Cap hold"], rows: agentRows.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), money(row.cap_hold)]) },
-      lines: [`${provenanceLine(blocks?.free_agents.provenance?.table, blocks?.free_agents.provenance?.as_of)}`],
+      lines: [`${provenanceLine(blocks?.free_agents?.provenance?.table, blocks?.free_agents?.provenance?.as_of)}`],
     });
     report.push({
       heading: capRoomTitle,
       table: { columns: ["Team", "Committed", "Options", "FA holds", "Charges", "Projected room"], rows: roomRows.map(row => [row.team, money(row.committed), money(row.option_salary), money(row.fa_holds), money(row.roster_charges), money(row.projected_room)]) },
-      lines: [`${provenanceLine(blocks?.cap_room.provenance?.table, blocks?.cap_room.provenance?.as_of)}`],
+      lines: [`${provenanceLine(blocks?.cap_room?.provenance?.table, blocks?.cap_room?.provenance?.as_of)}`],
     });
     if (fit) {
       const lines: string[] = [];
@@ -290,15 +290,15 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
-          <Section title={`${boardTitle}${blocks.board.season ? ` · ${blocks.board.season}` : ""}`} cite={blocks.board.provenance} pin={blocks.board.ok ? boardPin() : undefined} wide>
+          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok ? boardPin() : undefined} wide>
             <DraftBoardPanel
-              rows={blocks.board.rows}
-              season={blocks.board.season ?? draftClass}
-              availableSeasons={blocks.board.available_seasons ?? []}
-              coverage={blocks.board.coverage}
-              boardKind={blocks.board.board}
-              orderSemantics={blocks.board.order_semantics}
-              error={blocks.board.error}
+              rows={blocks.board?.rows}
+              season={blocks.board?.season ?? draftClass}
+              availableSeasons={blocks.board?.available_seasons ?? []}
+              coverage={blocks.board?.coverage}
+              boardKind={blocks.board?.board}
+              orderSemantics={blocks.board?.order_semantics}
+              error={blocks.board?.error}
               onSeasonChange={setDraftClass}
             />
           </Section>
@@ -310,7 +310,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   <div className="flex flex-wrap items-center gap-x-8 gap-y-2 rounded-xl border border-line px-4 py-2.5">
                     {fit?.cap && (
                       <>
-                        <CapStat label={`projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}`} value={money(fit.cap.projected_room)} />
+                        <CapStat label={`projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}`} value={money(fit.cap.projected_room)} negative={fit.cap.projected_room != null && fit.cap.projected_room < 0} />
                         <CapStat label="Committed" value={money(fit.cap.committed)} />
                         {fit.cap.option_salary ? <CapStat label="Options" value={money(fit.cap.option_salary)} /> : null}
                         {fit.cap.fa_holds != null ? <CapStat label="FA holds" value={money(fit.cap.fa_holds)} /> : null}
@@ -359,7 +359,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             )}
           </Section>
 
-          <Section title="2027 free agents" cite={blocks.free_agents.provenance} pin={blocks.free_agents.ok ? agentsPin() : undefined}>
+          <Section title="2027 free agents" cite={blocks.free_agents?.provenance} pin={blocks.free_agents?.ok ? agentsPin() : undefined}>
             {agentRows.length ? (
               <div role="region" aria-label="2027 free agents" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
@@ -388,7 +388,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             ) : <BlockError block={blocks.free_agents} empty="No free agent rows." />}
           </Section>
 
-          <Section title={capRoomTitle} cite={blocks.cap_room.provenance} pin={blocks.cap_room.ok ? roomPin() : undefined}>
+          <Section title={capRoomTitle} cite={blocks.cap_room?.provenance} pin={blocks.cap_room?.ok ? roomPin() : undefined}>
             {roomRows.length ? (
               <div role="region" aria-label={capRoomTitle} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
@@ -410,7 +410,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.roster_charges)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.projected_room} domain={roomDomain}>{money(row.projected_room)}</BarCell></EvidenceTd>
+                        <EvidenceTd numeric className={`py-2 pr-3 ${row.projected_room != null && row.projected_room < 0 ? "text-red" : ""}`}><BarCell value={row.projected_room} domain={roomDomain}>{money(row.projected_room)}</BarCell></EvidenceTd>
                       </tr>
                     ))}
                   </tbody>
