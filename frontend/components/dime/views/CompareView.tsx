@@ -141,7 +141,7 @@ function metricComparison(values: unknown[], direction: "higher" | "lower" = "hi
 }
 
 function metricMarginLabel(key: keyof SeasonLine, margin: number) {
-  if (key.endsWith("_pct")) return `${(margin * 100).toFixed(1)}pp`;
+  if (key.endsWith("_pct")) return `${(margin * 100).toFixed(1)} pp`;
   if (key === "gp") return margin.toFixed(0);
   return margin.toFixed(1);
 }
@@ -652,7 +652,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                         return (
                           <td key={player.player_id} className="py-2 pl-4 text-right tabular-nums text-ink">
                             <span className="flex items-center justify-end gap-3">
-                              <DataBar value={typeof value === "number" ? value : null} domain={metricDomain(metric.key)} signed={signed} anchor="right" tone={index === 0 ? "accent" : index === 1 ? "ink" : "team"} team={player.season_line.row?.team} barClassName={trailing ? "opacity-50" : undefined} className="w-24 sm:w-28" />
+                              <DataBar value={typeof value === "number" ? value : null} domain={metricDomain(metric.key)} signed={signed} anchor="right" tone={index === 0 ? "accent" : index === 1 ? "ink" : "team"} team={player.season_line.row?.team} barClassName={trailing ? "opacity-50" : undefined} className="w-24 sm:w-40" />
                               <span className={`w-14 text-right ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{metricValue(player, metric)}</span>
                             </span>
                           </td>
