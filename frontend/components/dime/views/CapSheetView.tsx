@@ -1242,10 +1242,9 @@ export default function CapSheetView({
                             value={year.salary}
                             domain={[0, playerMax]}
                             anchor="right"
-                            tone="team"
-                            team={sheet.team ?? team}
+                            tone="ink"
                             size="dense"
-                            barClassName="opacity-50"
+                            barClassName="opacity-25"
                             className="mt-1 w-full"
                           />
                         ) : null;
@@ -1563,8 +1562,8 @@ export default function CapSheetView({
                 }}
               >
                 {moves.length === 0 ? (
-                  <div className="flex items-center gap-1.5">
-                    <label className="block min-w-0 flex-1 text-meta font-bold text-ink-2">
+                  <div className="space-y-2">
+                    <label className="block min-w-0 text-meta font-bold text-ink-2">
                       <span className="sr-only">Player</span>
                       <input
                         value={signingLabel}
@@ -1574,27 +1573,29 @@ export default function CapSheetView({
                         className={`${fieldClass} w-full font-normal max-md:min-h-11`}
                       />
                     </label>
-                    <label className="block w-16 shrink-0 text-meta font-bold text-ink-2">
-                      <span className="sr-only">Salary · $M/yr</span>
-                      <input
-                        value={signingAmount}
-                        onChange={(e) => setSigningAmount(e.target.value)}
-                        placeholder="$M/yr"
-                        aria-label="Signing amount in millions of dollars per year"
-                        inputMode="decimal"
-                        className={`${fieldClass} w-full px-2 text-right font-normal tabular-nums`}
-                      />
-                    </label>
-                    <Button
-                      type="submit"
-                      size="icon"
-                      variant="secondary"
-                      aria-label="Add signing"
-                      className="shrink-0 rounded-full"
-                    >
-                      <Plus aria-hidden="true" className="size-3.5" />
-                      <span className="sr-only">Add signing</span>
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <label className="block min-w-0 flex-1 text-meta font-bold text-ink-2">
+                        <span className="sr-only">Salary · $M/yr</span>
+                        <input
+                          value={signingAmount}
+                          onChange={(e) => setSigningAmount(e.target.value)}
+                          placeholder="$M/yr"
+                          aria-label="Signing amount in millions of dollars per year"
+                          inputMode="decimal"
+                          className={`${fieldClass} w-full text-right font-normal tabular-nums`}
+                        />
+                      </label>
+                      <Button
+                        type="submit"
+                        size="icon"
+                        variant="secondary"
+                        aria-label="Add signing"
+                        className="shrink-0 rounded-full"
+                      >
+                        <Plus aria-hidden="true" className="size-3.5" />
+                        <span className="sr-only">Add signing</span>
+                      </Button>
+                    </div>
                   </div>
                 ) : (
                   <>
