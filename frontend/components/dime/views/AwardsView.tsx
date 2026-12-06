@@ -120,20 +120,22 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
 function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: number; delta?: number; lead?: boolean }) {
   return (
     <div className="w-full min-w-20 text-right">
-      <div className="text-body font-bold tabular-nums text-ink">{score.toFixed(2)}</div>
-      {delta !== undefined && delta !== 0 ? (
-        <div className="mt-0.5 text-meta font-normal tabular-nums text-ink-2">{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</div>
-      ) : null}
+      <div className="flex items-baseline justify-end gap-x-1.5">
+        <span className="text-body font-bold leading-none tabular-nums text-ink">{score.toFixed(2)}</span>
+        {delta !== undefined && delta !== 0 ? (
+          <span className="whitespace-nowrap text-meta font-normal tabular-nums text-ink-2">{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
+        ) : null}
+      </div>
       <DataBar
         value={score > 0 && maxScore > 0 ? score : null}
         domain={[0, maxScore > 0 ? maxScore : 1]}
         anchor="right"
         tone="accent"
         barClassName={lead ? undefined : "bg-accent/70"}
-        trackClassName="h-2"
+        trackClassName="h-1.5"
         labelPosition="hidden"
         ariaLabel={`${score.toFixed(2)} on a 0 to ${maxScore} projection scale`}
-        className="mt-1.5 w-full"
+        className="mt-1 w-full"
       />
     </div>
   );
@@ -141,15 +143,15 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
 
 function LeaderRow({ candidate, gap, maxScore }: { candidate: Candidate; gap?: number; maxScore: number }) {
   return (
-    <div className="grid grid-cols-[1.25rem_48px_minmax(0,1fr)_6.5rem] items-center gap-x-3 gap-y-2 px-1 py-4 md:grid-cols-[1.25rem_3rem_minmax(0,1fr)_7rem]" aria-label={`${candidate.player} projection leader`}>
+    <div className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 gap-y-1 px-1 py-2.5 md:grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_7rem]" aria-label={`${candidate.player} projection leader`}>
       <span className="text-meta font-bold tabular-nums text-ink">1</span>
-      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={48} />
+      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={40} />
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-1">
           <PlayerTeamLine candidate={candidate} leader />
           {candidate.drivers[0] ? <DriverStat driver={candidate.drivers[0]} /> : null}
         </div>
-        {candidate.case_for ? <p className="mt-1 break-words text-meta leading-5 text-ink-2 line-clamp-2">{candidate.case_for}</p> : null}
+        {candidate.case_for ? <p className="mt-0.5 break-words text-meta leading-4 text-ink-2 line-clamp-1">{candidate.case_for}</p> : null}
       </div>
       <div className="col-start-4 row-start-1"><ScoreBar score={candidate.score} maxScore={maxScore} delta={gap} lead /></div>
     </div>
@@ -162,8 +164,8 @@ function DriverEvidence({ driver, stat, maxZ }: { driver?: Driver; stat: string;
     return (
       <div className="min-w-0">
         <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</div>
-        <div className="mt-1 flex items-baseline gap-2">
-          <span className="text-body font-bold tabular-nums text-ink-3">—</span>
+        <div className="mt-0.5 flex items-baseline gap-2">
+          <span className="text-ui font-bold tabular-nums text-ink-3">—</span>
         </div>
       </div>
     );
@@ -172,8 +174,8 @@ function DriverEvidence({ driver, stat, maxZ }: { driver?: Driver; stat: string;
   return (
     <div className="min-w-0">
       <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</div>
-      <div className="mt-1 flex items-baseline gap-2">
-        <span className="text-body font-bold tabular-nums text-ink">{parts.value}</span>
+      <div className="mt-0.5 flex items-baseline gap-2">
+        <span className="text-ui font-bold tabular-nums text-ink">{parts.value}</span>
         <span className="text-meta font-bold tabular-nums text-accent">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
       </div>
       <DataBar
@@ -181,9 +183,9 @@ function DriverEvidence({ driver, stat, maxZ }: { driver?: Driver; stat: string;
         domain={[0, maxZ > 0 ? maxZ : 1]}
         tone="accent"
         barClassName="bg-accent/85"
-        trackClassName="h-2"
+        trackClassName="h-1.5"
         labelPosition="hidden"
-        className="mt-1.5 w-full"
+        className="mt-1 w-full"
       />
     </div>
   );
@@ -211,7 +213,7 @@ function EvidenceProfile({ board }: { board: AwardBoard }) {
   const columns = evidenceColumns(board);
   if (ranked.length === 0 || columns.length === 0) return null;
   return (
-    <section aria-label={`${AWARD_LABELS[board.award] ?? board.award} evidence profile`} className="min-w-0 pt-5">
+    <section aria-label={`${AWARD_LABELS[board.award] ?? board.award} evidence profile`} className="min-w-0 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
         <h2 className="text-body font-bold text-ink">{AWARD_LABELS[board.award] ?? board.award} evidence</h2>
         <div className="text-meta tabular-nums text-ink-3">z-scores vs pool · peak +{maxZ.toFixed(1)}</div>
@@ -220,13 +222,13 @@ function EvidenceProfile({ board }: { board: AwardBoard }) {
         {ranked.map((candidate) => {
           const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
           return (
-            <div key={candidate.player} className="grid gap-4 border-b border-line px-1 py-4 last:border-b-0 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center">
+            <div key={candidate.player} className="grid gap-3 border-b border-line px-1 py-2.5 last:border-b-0 lg:grid-cols-[200px_minmax(0,1fr)] lg:items-center">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="w-5 shrink-0 text-meta tabular-nums text-ink-3">{candidate.rank}</span>
-                <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={32} />
-                <span className="min-w-0 break-words text-ui text-ink">{candidate.player}</span>
+                <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={28} />
+                <span className="min-w-0 truncate text-ui text-ink">{candidate.player}</span>
               </div>
-              <div className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
+              <div className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
                 {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} maxZ={maxZ} />)}
               </div>
             </div>
@@ -256,7 +258,7 @@ function Board({ board }: { board: AwardBoard }) {
     <div className="flex flex-col gap-4">
       {leader ? (
         <section aria-label="Award race ladder" className="min-w-0 border-y border-line pt-2">
-          <div className="grid grid-cols-[1.25rem_3rem_minmax(0,1fr)_6.5rem] items-center gap-3 border-b border-line-strong px-1 pb-2 pt-2 md:grid-cols-[1.25rem_3rem_minmax(0,1fr)_7rem]">
+          <div className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-3 border-b border-line-strong px-1 pb-2 pt-2 md:grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_7rem]">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
@@ -267,9 +269,9 @@ function Board({ board }: { board: AwardBoard }) {
           </div>
           {chase.map((candidate) => {
             return (
-              <div key={candidate.player} className="grid grid-cols-[1.25rem_3rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 gap-y-2 border-b border-line px-1 py-3 last:border-b-0 md:grid-cols-[1.25rem_3rem_minmax(0,1fr)_7rem]">
+              <div key={candidate.player} className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line px-1 py-1.5 last:border-b-0 md:grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_7rem]">
                 <span className="text-meta tabular-nums text-ink-3">{candidate.rank}</span>
-                <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={32} />
+                <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={28} />
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-1">
                   <PlayerTeamLine candidate={candidate} />
                   {candidate.drivers[0] ? <DriverStat driver={candidate.drivers[0]} /> : null}
