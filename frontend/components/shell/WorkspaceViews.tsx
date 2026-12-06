@@ -236,20 +236,22 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
       <h2 className="text-body font-bold">Nothing saved yet</h2>
       <p className="mx-auto mt-1 max-w-sm text-ui text-ink-3">Conversations, boards and artifacts you keep land here.</p>
       {onAsk && <Button variant="accent" size="sm" className="mt-4" onClick={onAsk}>Ask a question</Button>}
-    </>}</div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => <Surface key={`${item.kind}-${item.id}`} className="flex flex-col">
+    </>}</div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => {
+      const open = item.kind === "board" ? () => onBoard?.(item.id) : item.kind === "artifact" ? () => setOpenArtifactId(item.id) : item.kind === "thread" ? () => onThread(item.id) : null;
+      return <Surface key={`${item.kind}-${item.id}`} className={`flex flex-col${open ? " relative transition-all duration-150 hover:-translate-y-px hover:border-line-strong hover:shadow-[0_4px_12px_rgb(0_0_0/0.06)]" : ""}`}>
       <div className="mb-5 flex items-center justify-between">{item.kind === "thread" ? <MessageCircle width={19} height={19} className="text-ink-3" /> : item.kind === "artifact" ? <BarChart3 width={19} height={19} className="text-ink-3" /> : <Book width={19} height={19} className="text-ink-3" />}<Chip>{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"}</Chip></div>
-      <h2 className="mb-2 text-body font-bold leading-relaxed">{item.title}</h2><p className="mb-5 text-meta text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
-      <div className="mt-auto flex items-center gap-1">
-        {item.kind !== "project" && <Button variant="quiet" size="sm" className="justify-between" onClick={() => item.kind === "board" ? onBoard?.(item.id) : item.kind === "artifact" ? setOpenArtifactId(item.id) : onThread(item.id)}>Open {item.kind === "board" ? "board" : item.kind === "artifact" ? "artifact" : "conversation"} <ArrowRight width={13} height={13} /></Button>}
-        {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><Trash2 width={13} height={13} aria-hidden="true" /></Button>}
-      </div>
-    </Surface>)}</div>}
+      {open ? <h2 className="mb-2 text-body font-bold leading-snug"><button type="button" onClick={open} className="line-clamp-2 break-words rounded-[var(--radius-chip)] text-left transition-colors duration-150 after:absolute after:inset-0 after:content-[''] hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">{item.title}</button></h2> : <h2 className="mb-2 line-clamp-2 break-words text-body font-bold leading-snug">{item.title}</h2>}
+      <p className="text-meta text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
+      {item.kind === "board" && <div className="mt-auto flex items-center justify-end gap-1 pt-3">
+        <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="relative z-10" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><Trash2 width={13} height={13} aria-hidden="true" /></Button>
+      </div>}
+    </Surface>;
+    })}</div>}
   </div>;
 }
 
 export function DataView() {
   return <div className="workspace-page lg:flex lg:h-full lg:min-h-0 lg:flex-col">
-    <header className="ds-page-header"><div className="min-w-0"><h1 className="ds-page-title font-head">Data</h1><p className="ds-page-description">Explore the warehouse behind your analysis. Check dataset coverage, freshness, and source rows before drawing a conclusion.</p></div><Chip>Warehouse</Chip></header>
     <div className="lg:min-h-0 lg:flex-1"><WarehouseView /></div>
   </div>;
 }
