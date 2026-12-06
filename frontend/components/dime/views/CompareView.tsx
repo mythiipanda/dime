@@ -16,6 +16,7 @@ import ArtifactChart from "../ArtifactChart";
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
+import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
@@ -102,40 +103,26 @@ function playerInitials(name: string) {
   return `${first}${last}`.toUpperCase() || "?";
 }
 
-const PERCENT_METRICS = new Set<keyof SeasonLine>(["fg_pct", "fg3_pct", "ft_pct", "ts_pct", "usg_pct"]);
-const finitePositive = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
-const finiteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-const clampRatio = (value: number) => Math.min(1, Math.max(0, value));
+const SEASON_METRIC_DOMAINS: Partial<Record<keyof SeasonLine, DataBarDomain>> = {
+  gp: [0, 82],
+  mpg: [0, 48],
+  ppg: [0, 40],
+  rpg: [0, 20],
+  apg: [0, 15],
+  spg: [0, 4],
+  bpg: [0, 4],
+  fg_pct: [0, 1],
+  fg3_pct: [0, 1],
+  ft_pct: [0, 1],
+  ts_pct: [0, 1],
+  usg_pct: [0, 1],
+  off_rating: [0, 140],
+  def_rating: [0, 140],
+  net_rating: [-30, 30],
+};
 
-function metricRatio(key: keyof SeasonLine, value: unknown, peers: unknown[]) {
-  if (!finitePositive(value)) return 0;
-  if (PERCENT_METRICS.has(key)) return clampRatio(value);
-  if (key === "gp") return clampRatio(value / 82);
-  if (key === "mpg") return clampRatio(value / 48);
-  const max = Math.max(0, ...peers.filter(finitePositive));
-  return max > 0 ? clampRatio(value / max) : 0;
-}
-
-function signedMetricRatio(value: unknown, peers: unknown[]) {
-  if (!finiteNumber(value)) return 0;
-  const max = Math.max(0, ...peers.filter(finiteNumber).map(peer => Math.abs(peer)));
-  return max > 0 ? clampRatio(Math.abs(value) / max) : 0;
-}
-
-function MetricBar({ ratio, negative }: { ratio: number; negative?: boolean }) {
-  if (negative !== undefined) {
-    return (
-      <span aria-hidden="true" className="relative block h-3 w-24 bg-inset sm:w-28">
-        <span className="absolute bottom-0 left-1/2 top-0 w-px bg-line-strong" />
-        {ratio > 0 ? <span className={`absolute inset-y-0 bg-accent/35 ${negative ? "right-1/2" : "left-1/2"}`} style={{ width: `${clampRatio(ratio) * 50}%` }} /> : null}
-      </span>
-    );
-  }
-  return (
-    <span aria-hidden="true" className="relative block h-3 w-24 bg-inset sm:w-28">
-      {ratio > 0 ? <span className="absolute inset-y-0 right-0 bg-accent/35" style={{ width: `${clampRatio(ratio) * 100}%` }} /> : null}
-    </span>
-  );
+function metricDomain(key: keyof SeasonLine): DataBarDomain {
+  return SEASON_METRIC_DOMAINS[key] ?? [0, 1];
 }
 
 function CompareHeadshot({ id, name, team, className }: { id: number; name: string; team: string; className: string }) {
@@ -525,11 +512,10 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                               {featuredExample.players.map((player, index) => {
                                 const value = values[index];
                                 const signed = metric.key === "net_rating";
-                                const ratio = signed ? signedMetricRatio(value, values) : metricRatio(metric.key, value, values);
                                 return (
                                   <td key={player.id} className="py-2 pl-4 text-right tabular-nums text-ink">
                                     <span className="flex items-center justify-end gap-3">
-                                      <MetricBar ratio={ratio} negative={signed ? finiteNumber(value) && value < 0 : undefined} />
+                                      <DataBar value={typeof value === "number" ? value : null} domain={metricDomain(metric.key)} signed={signed} anchor="right" tone={index === 0 ? "accent" : "ink"} className="w-24 sm:w-28" />
                                       <span className="w-14 text-right">{previewValue(player.id, metric)}</span>
                                     </span>
                                   </td>
@@ -626,11 +612,10 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                       {players.map((player, index) => {
                         const value = values[index];
                         const signed = metric.key === "net_rating";
-                        const ratio = signed ? signedMetricRatio(value, values) : metricRatio(metric.key, value, values);
                         return (
                           <td key={player.player_id} className="py-2 pl-4 text-right tabular-nums text-ink">
                             <span className="flex items-center justify-end gap-3">
-                              <MetricBar ratio={ratio} negative={signed ? finiteNumber(value) && value < 0 : undefined} />
+                              <DataBar value={typeof value === "number" ? value : null} domain={metricDomain(metric.key)} signed={signed} anchor="right" tone={index === 0 ? "accent" : index === 1 ? "ink" : "team"} team={player.season_line.row?.team} className="w-24 sm:w-28" />
                               <span className="w-14 text-right">{metricValue(player, metric)}</span>
                             </span>
                           </td>
