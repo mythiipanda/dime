@@ -104,9 +104,8 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
 function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate; metrics: BoardMetric[]; onCreate: () => void }) {
   const preview = useTemplatePreview(template);
   return <button type="button" onClick={onCreate} className="group flex min-h-40 flex-col rounded-2xl border border-line-soft bg-surface px-4 py-4 text-left transition-colors duration-150 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
-    <span className="block text-body font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
-    <span className="mt-1 block text-meta text-ink-3">{template.tag}</span>
-    <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-meta text-ink-3">{templatePoolParts(template, metrics).map(part => <span key={part} className="whitespace-nowrap">{part}</span>)}</span>
+    <span className="block text-body font-semibold text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
+    <span className="mt-1 block truncate text-meta text-ink-3">{[template.tag, ...templatePoolParts(template, metrics)].join(" · ")}</span>
     {preview?.length ? (() => {
       const seedMetric = template.seed ? metrics.find(metric => metric.id === template.seed?.metric_id) : undefined;
       const presentation = seedMetric ? metricPresentation(seedMetric) : undefined;
@@ -114,14 +113,13 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       const domain = [0, max > 0 ? max : 1] as const;
       return <span className="mt-3 block border-t border-line-soft">{preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
-        return <span key={row.id} className="block border-b border-line-soft py-2">
-          <span className="flex items-center gap-2">
-            <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
-            {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
-            <span className="min-w-0 flex-1 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
-            {row.team ? <span className="shrink-0 text-meta tabular-nums text-ink-3">{row.team}</span> : null}
-          </span>
-          <DataBar value={row.value} domain={domain} anchor="right" size="dense" className="ml-6 mt-1.5" label={<span className="inline-block w-11 text-right font-medium text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>} ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
+        return <span key={row.id} className="flex items-center gap-2 border-b border-line-soft py-1.5">
+          <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
+          {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
+          <span className="min-w-0 flex-1 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
+          {row.team ? <span className="shrink-0 text-meta tabular-nums text-ink-3">{row.team}</span> : null}
+          <DataBar value={row.value} domain={domain} anchor="right" size="dense" labelPosition="hidden" className="w-12 shrink-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
+          <span className="w-11 shrink-0 whitespace-nowrap text-right text-meta font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
         </span>;
       })}</span>;
     })() : null}
@@ -343,7 +341,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         <h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Board templates</h2>
         {workspaceLibraryReady && !showEmptyWorkspaceLibrary && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => create(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => create(template)} />)}</div>
+      <div className="grid gap-3 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => create(template)} />)}</div>
     </section>
     {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} /> : <div className="flex flex-1 flex-col"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div> : null}
     {notice && <p role="alert" className="mt-5 text-body text-red">{notice}<Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button></p>}
