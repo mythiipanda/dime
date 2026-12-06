@@ -20,6 +20,7 @@ import { scenarioUnitCount, scenarioUnits, simulateScenario, thresholdDelta, val
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { DataBar } from "@/components/ds/DataBar";
+import { TeamDot } from "../TeamDot";
 
 const TEAMS = NBA_TEAM_ABBRS;
 const BASE_SEASON = "2026-27";
@@ -34,11 +35,6 @@ function realignPartnerForTeam(current: string, team: string): string {
   return current === team ? TEAMS.find(code => code !== team)! : current;
 }
 
-function TeamDot({ code }: { code: string }) {
-  const color = teamColor(code);
-  if (!color) return null;
-  return <span aria-hidden="true" className="inline-block size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />;
-}
 
 function FieldLabel({ children }: { children: ReactNode }) {
   return <span className="mb-1 flex items-center gap-1.5 text-meta font-semibold text-ink-2">{children}</span>;
@@ -358,22 +354,22 @@ export default function ScenarioSimulatorView() {
           <div className="space-y-3">
             <SequenceTrack moves={moves} unitCount={unitCount} />
             <div className="grid grid-cols-2 gap-2">
-              <label className="block"><FieldLabel><TeamDot code={team} />Team</FieldLabel><select className="ds-field w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
+              <label className="block"><FieldLabel><TeamDot team={team} />Team</FieldLabel><select className="ds-field w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
               <label className="block"><FieldLabel>Evaluation date</FieldLabel><TextField className="w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
             </div>
             <div>
               <FieldLabel>Move type</FieldLabel>
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4" />
             </div>
-            {moveType === "trade" && <label className="block"><FieldLabel><TeamDot code={partner} />Partner</FieldLabel><select className="ds-field w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
+            {moveType === "trade" && <label className="block"><FieldLabel><TeamDot team={partner} />Partner</FieldLabel><select className="ds-field w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
             {moveType === "trade" && <div className="space-y-3">
               <div>
-                <FieldLabel><TeamDot code={team} />Players {team} sends</FieldLabel>
+                <FieldLabel><TeamDot team={team} />Players {team} sends</FieldLabel>
                 {outgoing.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
                 <PlayerSearch id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
               </div>
               <div>
-                <FieldLabel><TeamDot code={partner} />Players {team} receives</FieldLabel>
+                <FieldLabel><TeamDot team={partner} />Players {team} receives</FieldLabel>
                 {incoming.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setIncoming(current => current.filter(item => item !== name))} />)}</div> : null}
                 <PlayerSearch id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
               </div>
@@ -398,7 +394,7 @@ export default function ScenarioSimulatorView() {
             <Button variant="ghost" className="w-full shadow-btn disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
           </div>
         </Panel>
-        {!moves.length ? <Panel title="Baseline cap position"><div className="rounded-[10px] bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot code={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className={`tabular-nums ${baseTax.over ? "text-red" : ""}`}>{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-red" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
+        {!moves.length ? <Panel title="Baseline cap position"><div className="rounded-[10px] bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className={`tabular-nums ${baseTax.over ? "text-red" : ""}`}>{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-red" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
         {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
           <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
         </Panel> : null}

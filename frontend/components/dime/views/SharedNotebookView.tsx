@@ -1,11 +1,7 @@
 import type { SharedNotebookObject } from "@/lib/shared";
 import { AnswerMarkdown } from "@/components/ds/AnswerMarkdown";
 import { SharedFrame } from "./SharedScenarioView";
-
-function sharedDate(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
+import { sharedDate } from "@/lib/shared-date";
 
 function cellValue(value: string | number | boolean | null): string {
   return value === null ? "NULL" : String(value);

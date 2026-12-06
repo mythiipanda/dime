@@ -16,14 +16,9 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { Skeleton } from "../../ds/Skeleton";
 import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
 import { DataBar, type DataBarDomain } from "../../ds/DataBar";
-import { teamColor } from "@/lib/team-colors";
+
 import { moneyMillions } from "@/lib/money";
 
-function TeamDot({ team }: { team: string }) {
-  const color = teamColor(team);
-  if (!color) return null;
-  return <span aria-hidden="true" className="mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle" style={{ backgroundColor: color }} />;
-}
 
 function barDomain(values: (number | null | undefined)[]): DataBarDomain {
   const nums = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
@@ -61,6 +56,7 @@ type Block<T> = { ok?: boolean; error?: string; provenance?: Provenance } & T;
 
 import { faTypeLabel } from "@/lib/contract-labels";
 import { provenanceLine } from "@/lib/provenance";
+import { TeamDot } from "../TeamDot";
 
 type AgentRow = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null };
 type RoomRow = { team: string; cap_season?: string | null; committed: number | null; option_salary: number | null; fa_holds: number | null; roster_charges: number | null; projected_room: number | null };
@@ -346,7 +342,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                         {fit!.targets.map(row => (
                           <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                             <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
-                            <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                            <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
                             <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} domain={ppgDomain}>{oneDecimal(row.ppg)}</BarCell></EvidenceTd>
@@ -380,7 +376,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                     {agentRows.map(row => (
                       <tr key={`${row.name}-${row.team}`} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
-                        <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
                         <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} domain={salaryDomain}>{money(row.prior_salary)}</BarCell></EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.cap_hold)}</EvidenceTd>
@@ -409,7 +405,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   <tbody className="">
                     {roomRows.map(row => (
                       <tr key={row.team} className={`group transition-colors duration-150 hover:bg-inset/70 ${row.team === shownTeam ? "bg-inset" : ""}`}>
-                        <EvidenceTd className="py-2 pr-3 text-meta font-medium text-ink"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 text-meta font-medium text-ink"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.committed)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</EvidenceTd>

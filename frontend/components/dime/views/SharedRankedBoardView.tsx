@@ -1,4 +1,5 @@
 import { SharedFrame } from "./SharedScenarioView";
+import { sharedDate } from "@/lib/shared-date";
 
 export interface SharedRankedBoardObject {
   kind: string;
@@ -13,11 +14,6 @@ export interface SharedRankedBoardObject {
   pinned?: boolean;
   pinned_at?: string;
   newer_exists?: boolean;
-}
-
-function sharedDate(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 export function SharedRankedBoardView({ object, token }: { object: SharedRankedBoardObject; token: string }) {

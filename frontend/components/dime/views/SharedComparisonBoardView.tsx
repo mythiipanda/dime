@@ -1,6 +1,7 @@
 import type { ComparisonBoardPayload, ComparisonEvaluation } from "@/lib/comparison-boards";
 import { ComparisonTable } from "./ComparisonTable";
 import { SharedFrame } from "./SharedScenarioView";
+import { sharedDate } from "@/lib/shared-date";
 
 export type SharedComparisonBoardObject = {
   kind: string;
@@ -13,11 +14,6 @@ export type SharedComparisonBoardObject = {
   pinned_at?: string;
   newer_exists?: boolean;
 };
-
-function sharedDate(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
 
 export function SharedComparisonBoardView({ object, evaluation, token }: { object: SharedComparisonBoardObject; evaluation: ComparisonEvaluation | null; token: string }) {
   const noun = object.payload.entity_type === "player" ? "player comparison" : object.payload.entity_type === "lineup" ? "lineup comparison" : "trade comparison";

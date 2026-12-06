@@ -13,6 +13,7 @@ import { BACKEND } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 import { humanizeSourceName } from "@/lib/provenance";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { playerInitials } from "@/lib/player-initials";
 
 const TEAMS = NBA_TEAM_ABBRS;
 
@@ -290,11 +291,6 @@ function EdgeNetRow({ side, scaleMin, scaleMax }: { side: EdgeSide; scaleMin: nu
       </div>
     </div>
   );
-}
-
-function playerInitials(name: string) {
-  const parts = name.split(/\s+/).filter(Boolean);
-  return parts.map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 }
 
 function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
