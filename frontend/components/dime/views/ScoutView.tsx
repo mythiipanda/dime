@@ -164,7 +164,7 @@ function gamesTable({ games, team, label }: { games: (FormGame | H2HGame)[]; tea
   );
 }
 
-function factorsTable(factors: { offense?: Record<string, number>; defense?: Record<string, number> }) {
+function factorsTable(factors: { offense?: Record<string, number>; defense?: Record<string, number> }, team: string, opponent: string) {
   if (!factors.offense || !factors.defense) return null;
   const keys = Array.from(new Set([
     ...Object.keys(FACTOR_LABELS),
@@ -176,8 +176,12 @@ function factorsTable(factors: { offense?: Record<string, number>; defense?: Rec
       <thead>
         <tr>
           <th scope="col" className={tableHeadCell}>Factor</th>
-          <th scope="col" className={tableHeadNumeric}>They have it</th>
-          <th scope="col" className={tableHeadNumeric}>You have it</th>
+          <th scope="col" className={tableHeadNumeric}>
+            <span className="inline-flex items-center gap-1.5"><TeamColorDot abbrev={opponent} />{opponent}</span>
+          </th>
+          <th scope="col" className={tableHeadNumeric}>
+            <span className="inline-flex items-center gap-1.5"><TeamColorDot abbrev={team} />{team}</span>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -270,7 +274,9 @@ function rotationTable(players: RotationPlayer[]) {
             <tr key={`${name}-${index}`}>
               <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>
                 <span className="flex items-center gap-2.5">
-                  {headshot ? <img src={headshot} alt="" loading="lazy" className="ds-player-avatar" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
+                  <span className="ds-player-avatar overflow-hidden" aria-hidden="true">
+                    {headshot ? <img src={headshot} alt="" loading="lazy" className="size-full rounded-full object-cover object-top" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
+                  </span>
                   <span>{name}</span>
                 </span>
               </th>
@@ -324,21 +330,18 @@ function shotProfile(zones: ShotZone[], opponent?: string) {
   const maxShare = Math.max(...zones.map((zone) => zone.share), 0.01);
   const color = teamColor(opponent);
   return (
-    <div className="grid gap-y-2.5">
+    <div className="grid gap-y-3">
       {zones.map((zone) => (
-        <div key={zone.zone} className="grid grid-cols-[minmax(7rem,auto)_minmax(0,1fr)_auto] items-center gap-x-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto]">
-          <span className="min-w-0 truncate text-ui font-bold text-ink">{zone.zone}</span>
-          <div className="relative flex h-4 items-center" aria-hidden>
-            <div className="absolute inset-y-0 left-0 right-0 bg-field" />
+        <div key={zone.zone} className="grid grid-cols-[minmax(5rem,8rem)_minmax(0,1fr)_3.25rem] items-center gap-x-3 sm:grid-cols-[9rem_minmax(0,1fr)_3.25rem_auto]">
+          <span className="min-w-0 truncate text-ui text-ink">{zone.zone}</span>
+          <div className="relative flex h-3 items-center" aria-hidden>
             <div
               className={cn("absolute inset-y-0 left-0", color ? "" : "bg-ink")}
               style={{ width: `${Math.max(2, (zone.share / maxShare) * 100)}%`, backgroundColor: color ?? undefined }}
             />
           </div>
-          <span className="whitespace-nowrap text-right text-meta tabular-nums text-ink-3">
-            <span className="text-ui font-bold tabular-nums text-ink">{pct1(zone.share)}</span>
-            {" · "}{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG
-          </span>
+          <span className="text-right text-ui font-bold tabular-nums text-ink">{pct1(zone.share)}</span>
+          <span className="hidden whitespace-nowrap text-right text-meta tabular-nums text-ink-3 sm:block">{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG</span>
         </div>
       ))}
     </div>
@@ -647,7 +650,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             </SectionShell>
 
             <SectionShell className="xl:col-span-5" title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !factors)}>
-              {factors ? factorsTable(factors) : null}
+              {factors ? factorsTable(factors, shownTeam, shownOpponent) : null}
             </SectionShell>
 
             <SectionShell className="xl:col-span-7" title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
