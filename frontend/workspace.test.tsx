@@ -262,9 +262,9 @@ test("Matchup bars keep zero-magnitude ratings at zero width", async () => {
     return Response.json({ ok: true });
   }, async host => {
     assert.match(host.textContent!, /Net rating/);
-    const widths = [...host.querySelectorAll<HTMLElement>("div[style]")].map(element => element.style.width).filter(Boolean);
-    assert.equal(widths[0], "0%");
-    assert.match(widths[1], /^66\.6/);
+    const widths = [...host.querySelectorAll<HTMLElement>("span[style]")].map(element => element.style.width).filter(w => w.endsWith("%"));
+    assert.equal(widths.length, 11, `zero-magnitude net rating must render no fill, got ${widths.join(",")}`);
+    assert.ok(widths.some(w => /^33\.3/.test(w)), `+10 net on the signed [-15,15] domain fills a third of the half-track, got ${widths.join(",")}`);
   });
 });
 
