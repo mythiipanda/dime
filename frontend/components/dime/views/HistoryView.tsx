@@ -417,11 +417,14 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
 
   const arc = career?.rows ?? [];
   const maxPts = arc.reduce((max, row) => Math.max(max, row.pts ?? 0), 0);
-  const chartSeasons = arc.map((s) => s.season);
-  const series = [
-    { name: "points per game", values: arc.map((s) => s.pts), unit: "ppg" },
-    { name: "raptor", values: arc.map((s) => s.raptor), tone: "muted" as const, unit: "raptor" },
-  ];
+  const ptsRows = arc.filter((row) => row.pts != null);
+  const raptorRows = arc.filter((row) => row.raptor != null);
+  const careerAvg = (rows: ArcSeason[], key: "pts" | "raptor"): number | null => {
+    const values = rows.map((row) => row[key]).filter((v): v is number => v != null);
+    return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+  };
+  const avgPts = careerAvg(arc, "pts");
+  const avgRaptor = careerAvg(arc, "raptor");
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
@@ -519,21 +522,30 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 </div>
               );
             })()}
-            <div className="mt-3 grid gap-2 lg:grid-cols-2">
+            <div className="mt-3 grid gap-3">
               <ArtifactChart
-                series={series.slice(0, 1)}
-                xLabels={chartSeasons}
+                series={[{ name: "points per game", values: ptsRows.map((s) => s.pts), unit: "ppg" }]}
+                xLabels={ptsRows.map((s) => s.season)}
                 title={`${player} scoring trajectory`}
                 subtitle="Points per game by season"
-                height={130}
+                height={200}
+                labelValues
+                marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
               />
-              <ArtifactChart
-                series={series.slice(1)}
-                xLabels={chartSeasons}
-                title={`${player} impact trajectory`}
-                subtitle="RAPTOR impact by season"
-                height={130}
-              />
+              {raptorRows.length > 0 && (
+                <ArtifactChart
+                  series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)), unit: "raptor" }]}
+                  xLabels={raptorRows.map((s) => s.season)}
+                  title={`${player} impact trajectory`}
+                  subtitle="RAPTOR impact by season"
+                  height={200}
+                  labelValues
+                  marks={[
+                    ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
+                    { value: 0, label: "league avg 0" },
+                  ]}
+                />
+              )}
             </div>
             <div role="region" aria-label={`${player} career season table`} tabIndex={0} className="mt-2 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
