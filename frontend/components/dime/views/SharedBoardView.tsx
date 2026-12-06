@@ -6,6 +6,7 @@ import { BoardsTable } from "@/components/BoardsTable";
 import { SharedFrame } from "./SharedScenarioView";
 import { ArtifactBody } from "@/components/site/harness/ArtifactsView";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
+import { sharedDate } from "@/lib/shared-date";
 
 const PIN_KIND_LABEL: Record<string, string> = {
   cap_scenario: "cap scenario",
@@ -108,12 +109,6 @@ function BoardPinsSection({ pins }: { pins: SharedBoardPin[] }) {
       </p>
     </div>
   );
-}
-
-function sharedDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
 export function SharedBoardView({ object, board, metrics, pins = [] }: { object: SharedBoardObject; board: Board | null; metrics: BoardMetric[]; pins?: SharedBoardPin[] }) {

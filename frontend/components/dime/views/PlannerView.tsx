@@ -19,6 +19,7 @@ import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { DataBar, DataBarLegend } from "@/components/ds/DataBar";
 import { useScrollEdges } from "@/components/ds/ScrollRegion";
+import { playerInitials } from "@/lib/player-initials";
 
 const TEAMS = NBA_TEAM_ABBRS;
 
@@ -45,13 +46,6 @@ function hardCapLabel(hardCap: string): string {
   if (normalized === "first apron" || normalized === "apron 1") return "first apron";
   if (normalized === "second apron" || normalized === "apron 2") return "second apron";
   return normalized;
-}
-
-function playerInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "";
-  const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? "") : "";
-  return (first + last).toUpperCase() || "?";
 }
 
 function PlayerIdentity({ name, team, playerIds }: { name: string; team: string; playerIds: Record<string, number> }) {

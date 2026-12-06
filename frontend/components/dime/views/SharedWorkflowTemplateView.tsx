@@ -1,11 +1,7 @@
 import type { SharedWorkflowTemplateObject } from "@/lib/shared";
 import { workflows } from "@/lib/workflows";
 import { SharedFrame } from "./SharedScenarioView";
-
-function sharedDate(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
+import { sharedDate } from "@/lib/shared-date";
 
 export function SharedWorkflowTemplateView({ object, token }: { object: SharedWorkflowTemplateObject; token: string }) {
   const workflow = workflows.find(item => item.id === object.payload.workflow_id);
