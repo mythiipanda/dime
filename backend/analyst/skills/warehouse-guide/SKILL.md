@@ -16,13 +16,19 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 - Two row-encodings recur: uppercase-sport columns (`PLAYER_NAME`, `TEAM_ABBREVIATION`) on API-shaped tables vs lowercase snake_case on curated tables. Never assume one spelling.
 - Identity-row SQL should select the entity ids beside display labels whenever the table carries them: `player_id`/`PLAYER_ID` beside `player_name`/`PLAYER`, and `team_id`/`TEAM_ID` beside team names or abbreviations. Keep those id columns in the final result even when prose does not mention them; table renderers use them for player headshots and team color dots. Do not invent or join-fill ids for people or teams the source table does not identify.
 
+## Season alignment — the wrong-column trap
+
+The in-world current season is 2026-27, and analyst asks routinely name a forward season (2027-28, 2028-29). Salary and cap tables carry the forward data as separate season-tagged columns or rows, so the season is a column/row choice inside one table — not a filter the table applies for you. When the question names a season, the query must select the column or row for THAT season, and the answer must come from it.
+
+The measured failure pattern: asked "Booker's 2027-28 salary", the query selects `SALARY_2026_27` (or no season-tagged column at all) and the answer reports the current-season figure for a forward-season question. The correct value was in the warehouse the whole time — the wrong column was picked. The same shape hits cap lines: asked the "projected 2027-28 second apron", the answer cites the 2026-27 apron_2 from `silver_cap_history`, which never carries future seasons. Before finalizing, compare the season in the question against the season of every figure in the answer; a mismatch must be deliberate and disclosed in the prose, never silent.
+
 ## Cap, contracts & roster
 
 | Table | Can answer | Cannot answer |
 |---|---|---|
-| `silver_cap_room` | Projected room, committed salary, holds, and projected cap/tax/apron1/apron2 per `CAP_SEASON`. | Exact live cap-sheet minutiae (trade exceptions, stretch math). |
+| `silver_cap_room` | Projected room, committed salary, holds, and projected cap/tax/apron1/apron2 per `CAP_SEASON`. Coverage is the forward projection season (currently only `CAP_SEASON='2027-28'`) — this is THE source for any forward-season cap/tax/apron line or committed-salary figure, and `PROJECTED_APRON1`/`PROJECTED_APRON2` here are the only warehoused forward apron values. Current-season lines are not here — those are `silver_cap_history`. | Exact live cap-sheet minutiae (trade exceptions, stretch math). |
 | `silver_cap_players` | Per-player team salary, contract type, options, guaranteed — cap-sheet rows only, narrower coverage than silver_salaries. | Historical salary; league-average contract distributions. |
-| `silver_salaries` | The complete player-salary table — one row per player with TEAM and season-tagged columns SALARY_2025_26 (current year), SALARY_2026_27 and forward. This is the table for trade matching-band math, salary lookups, and any current-or-forward salary figure. | Contract-type/option detail (use silver_cap_players/silver_contracts); historical salaries before 2022 (use silver_hist_salaries). |
+| `silver_salaries` | The complete player-salary table — one row per player with TEAM and season-tagged columns `SALARY_2025_26` through `SALARY_2031_32`, each season paired with an `OPTION_<season>` flag column (`OPTION_2027_28` marks player/team option years). 2026-27 is the current season, so `SALARY_2026_27` is this year and `SALARY_2027_28` onward are the forward years. This is the table for trade matching-band math, salary lookups, and any current-or-forward salary figure. SEASON-COLUMN TRAP: a question naming 2027-28 is answered by selecting `SALARY_2027_28` verbatim — never by the nearer `SALARY_2026_27` column, and when the ask mentions an option year, select the matching `OPTION_<season>` column in the same query. | Contract-type/option detail (use silver_cap_players/silver_contracts); historical salaries before 2022 (use silver_hist_salaries). |
 | `silver_contracts` | Contract rows: options, qualifying offers, two-way flags. | Dead-cap after waives; extension rule checks. |
 | `silver_free_agents` | FA pool by year with type, prior salary, hold estimate. | Bird-rights details; market predictions beyond hold anchor. |
 | `silver_rosters` | Current roster membership. | Historical rosters (use `silver_boxscores`/`silver_hist_gamelogs` for who played). |
@@ -109,7 +115,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 
 | Table | Can answer | Cannot answer |
 |---|---|---|
-| `silver_cap_history` | League cap/tax/apron lines by season: season, season_label, salary_cap, luxury_tax, apron_1, apron_2, max-salary tier percentages, cba_era — one row per season at league grain; `_season` is the per-row season label and filters normally. | Team-level cap positions (use `silver_cap_room`/`silver_cap_players`). |
+| `silver_cap_history` | League cap/tax/apron lines by season: season, season_label, salary_cap, luxury_tax, apron_1, apron_2, max-salary tier percentages, cba_era — one row per season at league grain; `_season` is the per-row season label and filters normally. Coverage ends at the current season 2026-27 — there are no forward-season rows here, so a "projected 2027-28 cap/tax/apron" ask resolves in `silver_cap_room` (`PROJECTED_CAP`/`PROJECTED_TAX`/`PROJECTED_APRON1`/`PROJECTED_APRON2` at `CAP_SEASON='2027-28'`), never by substituting the 2026-27 line. | Team-level cap positions (use `silver_cap_room`/`silver_cap_players`). |
 
 | `silver_rapm_prior` | Player RAPM prior values by season 2021-22 through 2024-25: lowercase `player_id`/`name`/`rapm`/`possessions`, one row per player-season — a prior input for lineup/impact modeling, not a current-rating surface. | Anything current-season (ends 2024-25); per-game impact. |
 
