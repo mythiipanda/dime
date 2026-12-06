@@ -10,6 +10,13 @@ Object.assign(globalThis, {
   Node: dom.window.Node,
   NodeFilter: dom.window.NodeFilter,
   HTMLInputElement: dom.window.HTMLInputElement,
+  AbortController: dom.window.AbortController,
+  AbortSignal: dom.window.AbortSignal,
+  HTMLFieldSetElement: dom.window.HTMLFieldSetElement,
+  HTMLButtonElement: dom.window.HTMLButtonElement,
+  HTMLSelectElement: dom.window.HTMLSelectElement,
+  HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
+  HTMLFormElement: dom.window.HTMLFormElement,
   MutationObserver: dom.window.MutationObserver,
   CustomEvent: dom.window.CustomEvent,
   Event: dom.window.Event,
@@ -29,6 +36,9 @@ if (!dom.window.matchMedia) {
     dispatchEvent: () => false,
   }) as MediaQueryList;
   Object.assign(globalThis, { matchMedia: dom.window.matchMedia });
+}
+if (!(dom.window.Element.prototype as { getAnimations?: unknown }).getAnimations) {
+  Object.assign(dom.window.Element.prototype, { getAnimations: () => [] });
 }
 if (!dom.window.ResizeObserver) {
   const resizeObserver = class {
