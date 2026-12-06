@@ -973,14 +973,11 @@ export default function CapSheetView({
           <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">
             Cap sheet
           </h1>
-          <p className="mt-2 max-w-[58ch] text-ui leading-6 text-ink-2">
-            Roster salary, option decisions, and CBA position by season.
-            {fixture && (
-              <span className="ml-2 font-bold text-ink-3">
-                Fictional fixture
-              </span>
-            )}
-          </p>
+          {fixture && (
+            <p className="mt-2 text-ui leading-6 font-bold text-ink-3">
+              Fictional fixture
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2 text-ui">
           <label className="text-meta text-ink-3" htmlFor="cap-team">
@@ -1219,9 +1216,9 @@ export default function CapSheetView({
                             value={year.salary}
                             domain={[0, columnMax]}
                             anchor="right"
-                            tone="team"
-                            team={sheet.team ?? team}
+                            tone="ink"
                             size="dense"
+                            barClassName="opacity-60"
                             className="mt-1 w-full"
                           />
                         ) : null;
