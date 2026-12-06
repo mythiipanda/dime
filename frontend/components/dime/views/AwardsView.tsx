@@ -98,20 +98,18 @@ function DriverStat({ driver }: { driver: Driver }) {
   );
 }
 
-function ScoreBar({ score, maxScore, gap }: { score: number; maxScore: number; gap?: number }) {
+function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: number; delta?: number; lead?: boolean }) {
   const width = score > 0 && maxScore > 0 ? Math.max(7, (score / maxScore) * 100) : 0;
   return (
     <div className="w-full min-w-20 text-right">
-      {gap !== undefined && gap > 0 ? (
-        <div className="grid grid-cols-[auto_3rem] items-baseline justify-end gap-2 text-body font-bold tabular-nums text-ink">
-          <span className="text-right">{score.toFixed(2)}</span>
-          <span className="text-left text-meta font-normal text-ink-2">−{gap.toFixed(2)}</span>
-        </div>
-      ) : (
-        <div className="text-right text-body font-bold tabular-nums text-ink">{score.toFixed(2)}</div>
-      )}
+      <div className="flex items-baseline justify-end gap-1.5 text-body font-bold tabular-nums text-ink">
+        <span>{score.toFixed(2)}</span>
+        {delta !== undefined && delta !== 0 ? (
+          <span className="text-meta font-normal text-ink-2">{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}</span>
+        ) : null}
+      </div>
       <div className="mt-1 h-1 w-full">
-        {width > 0 ? <span aria-hidden="true" className="ml-auto block h-full bg-accent/55" style={{ width: `${width}%` }} /> : null}
+        {width > 0 ? <span aria-hidden="true" className={`ml-auto block h-full ${lead ? "bg-accent" : "bg-accent/55"}`} style={{ width: `${width}%` }} /> : null}
       </div>
     </div>
   );
@@ -135,17 +133,7 @@ function LeaderRow({ candidate, gap, maxScore }: { candidate: Candidate; gap?: n
       <div className="hidden md:block">
         {candidate.drivers[0] ? <DriverStat driver={candidate.drivers[0]} /> : null}
       </div>
-      <div className="col-start-4 row-start-1 md:col-start-5">
-        <div className="w-full min-w-20 text-right">
-          <div className="text-body font-bold tabular-nums text-ink">{candidate.score.toFixed(2)}</div>
-          {gap !== undefined && gap > 0 ? (
-            <div className="mt-0.5 text-meta tabular-nums text-ink-3">+{gap.toFixed(2)} on #2</div>
-          ) : null}
-          <div className="mt-1 h-1 w-full">
-            {candidate.score > 0 && maxScore > 0 ? <span aria-hidden="true" className="ml-auto block h-full bg-accent" style={{ width: `${Math.max(7, (candidate.score / maxScore) * 100)}%` }} /> : null}
-          </div>
-        </div>
-      </div>
+      <div className="col-start-4 row-start-1 md:col-start-5"><ScoreBar score={candidate.score} maxScore={maxScore} delta={gap} lead /></div>
     </div>
   );
 }
@@ -241,7 +229,7 @@ function Board({ board }: { board: AwardBoard }) {
                 <div className="hidden md:block">
                   {candidate.drivers[0] ? <DriverStat driver={candidate.drivers[0]} /> : null}
                 </div>
-                <div className="col-start-4 row-start-1 md:col-start-5"><ScoreBar score={candidate.score} maxScore={scoreScale} gap={leaderScore - candidate.score} /></div>
+                <div className="col-start-4 row-start-1 md:col-start-5"><ScoreBar score={candidate.score} maxScore={scoreScale} delta={candidate.score - leaderScore} /></div>
               </div>
             );
           })}
