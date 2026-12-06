@@ -36,6 +36,24 @@ type AwardsResponse = {
   awards?: AwardBoard[];
   error?: string;
 };
+type WinnerReference = {
+  season: string;
+  player: string;
+  share: number | null;
+  source: string;
+};
+type AwardResultRow = {
+  SEASON?: string;
+  AWARD?: string;
+  RANK?: number | null;
+  PLAYER?: string | null;
+  AWARD_SHARE?: number | null;
+  _source?: string | null;
+};
+type AwardTableResponse = {
+  ok?: boolean;
+  rows?: AwardResultRow[];
+};
 
 const AWARD_LABELS: Record<string, string> = {
   MVP: "MVP",
@@ -44,6 +62,36 @@ const AWARD_LABELS: Record<string, string> = {
   "6MOY": "Sixth Man",
   MIP: "Most Improved",
 };
+
+function priorSeasonSlugs(season: string, count: number): string[] {
+  const start = Number.parseInt(season.slice(0, 4), 10);
+  if (!Number.isFinite(start)) return [];
+  return Array.from({ length: count }, (_, index) => {
+    const year = start - index - 1;
+    return `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
+  });
+}
+
+function winnerLabel(winner: WinnerReference): string {
+  const share = winner.share === null ? "" : ` ${(winner.share * 100).toFixed(1)}% share`;
+  return `${winner.season} ${winner.player}${share}`;
+}
+
+function compactCaseFor(text: string): string {
+  const poolLeader = text.match(/^leads the pool in (.+?) at (.+)$/);
+  if (poolLeader) return `Pool-best ${poolLeader[1]} at ${poolLeader[2]}`;
+  const edge = text.match(/^strongest edge is (.+?) at (.+?) \(z ([^)]+)\)$/);
+  if (edge) return `${edge[1]} edge at ${edge[2]} · z ${edge[3]}`;
+  return text;
+}
+
+function compactCaseAgainst(text: string): string {
+  const average = text.match(/^no clear weakness - closest to the pool average in (.+?) \((.+)\)$/);
+  if (average) return `Nearest pool average: ${average[1]} ${average[2]}`;
+  const weakest = text.match(/^weakest edge is (.+?) \((.+?) vs pool avg (.+)\)$/);
+  if (weakest) return `Weakest edge ${weakest[1]}: ${weakest[2]} vs pool avg ${weakest[3]}`;
+  return text;
+}
 
 function driverParts(driver: Driver): { value: string; label: string } {
   const value = driver.stat.trimEnd().endsWith("%") && driver.value <= 1
@@ -108,16 +156,16 @@ function TeamTag({ team }: { team: string }) {
 function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; leader?: boolean }) {
   return (
     <span
-      className="flex min-w-0 items-baseline gap-x-1.5 whitespace-nowrap"
+      className="block min-w-0 whitespace-normal leading-snug lg:whitespace-nowrap"
       title={`${candidate.player} · ${candidate.team}`}
     >
       <span
         className={leader
-          ? "truncate font-head text-body font-bold leading-tight tracking-tight text-ink"
-          : "truncate font-medium leading-snug text-ui text-ink"}
+          ? "whitespace-normal font-head text-body font-bold leading-tight tracking-tight text-ink lg:whitespace-nowrap"
+          : "whitespace-normal font-medium leading-snug text-ui text-ink lg:whitespace-nowrap"}
       >
         {candidate.player}
-      </span>
+      </span>{" "}
       <TeamTag team={candidate.team} />
     </span>
   );
@@ -147,35 +195,58 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
   );
 }
 
-function DriverEvidence({ driver, stat, maxZ }: { driver?: Driver; stat: string; maxZ: number }) {
+function DriverEvidence({ driver, stat, maxZ, compact = false }: { driver?: Driver; stat: string; maxZ: number; compact?: boolean }) {
   const label = stat.toLowerCase();
   if (!driver) {
     return (
       <div className="min-w-0">
-        <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</div>
-        <div className="mt-0.5 flex items-baseline gap-2">
-          <span className="text-ui font-bold tabular-nums text-ink-3">—</span>
+        <div className="flex flex-col gap-0 lg:flex-row lg:items-baseline lg:justify-between lg:gap-2">
+          <span className="text-meta font-bold uppercase tracking-wide text-ink-3 lg:hidden">{label}</span>
+          <span className="text-meta font-bold tabular-nums text-ink-3 lg:ml-auto">—</span>
         </div>
       </div>
     );
   }
   const parts = driverParts(driver);
   return (
-    <div className="min-w-0">
-      <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</div>
-      <div className="mt-0.5 flex items-baseline gap-2">
-        <span className="text-ui font-bold tabular-nums text-ink">{parts.value}</span>
-        <span className="text-meta font-bold tabular-nums text-ink-2">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+    <div className="flex min-w-0 flex-col">
+      <div className="flex flex-col gap-0 lg:flex-row lg:items-baseline lg:justify-between lg:gap-2">
+        <span className="text-meta font-bold uppercase tracking-wide text-ink-3 lg:hidden">{label}</span>
+        <span className="flex items-baseline gap-1 whitespace-nowrap lg:ml-auto">
+          <span className={compact ? "text-meta font-bold tabular-nums text-ink" : "text-ui font-bold tabular-nums text-ink"}>{parts.value}</span>
+          <span className="text-meta font-bold tabular-nums text-ink-2">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+        </span>
       </div>
       <DataBar
         value={driver.z > 0 && maxZ > 0 ? driver.z : null}
         domain={[0, maxZ > 0 ? maxZ : 1]}
         tone="ink"
         barClassName="opacity-75"
-        trackClassName="h-1.5"
+        trackClassName={compact ? "h-1" : "h-1.5"}
         labelPosition="hidden"
-        className="mt-0.5 w-full"
+        className={`${compact ? "mt-1" : "mt-0.5"} ml-auto hidden w-full max-w-28 lg:flex`}
       />
+    </div>
+  );
+}
+
+function CaseLine({ candidate, className = "" }: { candidate: Candidate; className?: string }) {
+  if (!candidate.case_for && !candidate.case_against) return null;
+  return (
+    <div className={`mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-meta leading-4 text-ink-2 ${className}`}>
+      {candidate.case_for ? (
+        <span className="min-w-0 whitespace-normal xl:whitespace-nowrap">
+          <span className="mr-1 font-bold text-ink-3">For</span>
+          {compactCaseFor(candidate.case_for)}
+        </span>
+      ) : null}
+      {candidate.case_for && candidate.case_against ? <span aria-hidden="true" className="text-ink-3">·</span> : null}
+      {candidate.case_against ? (
+        <span className="min-w-0 whitespace-normal xl:whitespace-nowrap">
+          <span className="mr-1 font-bold text-ink-3">Against</span>
+          {compactCaseAgainst(candidate.case_against)}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -207,44 +278,28 @@ function LadderRow({ candidate, columns, maxZ, scoreScale, leaderScore, leader, 
 }) {
   const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
   const delta = leader ? leadGap : candidate.score - leaderScore;
-  const hasCase = Boolean(candidate.case_for || candidate.case_against);
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(11rem,1.4fr)_repeat(3,minmax(0,1fr))_7rem] ${leader ? "py-2.5" : "py-2"}`}
+      className={`grid grid-cols-[1.25rem_2rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(14rem,1.15fr)_repeat(3,minmax(6.25rem,0.72fr))_7rem] lg:gap-x-3 ${leader ? "border-line-strong py-3" : "border-line py-1.5"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
-      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 40 : 28} />
+      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 32 : 24} />
       <div className="min-w-0">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
-      <div className="col-span-full grid gap-x-6 gap-y-1.5 pt-1 sm:grid-cols-3 lg:col-span-3 lg:col-start-4 lg:row-start-1 lg:pt-0">
-        {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} maxZ={maxZ} />)}
+      <div className="col-span-full grid grid-cols-3 gap-x-2 gap-y-1 pt-1 lg:contents lg:gap-x-4 lg:pt-0">
+        {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} maxZ={maxZ} compact={!leader} />)}
       </div>
-      <div className="col-start-4 row-start-1 lg:col-start-7">
+      <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1">
         <ScoreBar score={candidate.score} maxScore={scoreScale} delta={delta} lead={leader} />
       </div>
-      {hasCase ? (
-        <div className="col-span-full grid gap-x-8 gap-y-1 pb-0.5 pl-9 pt-1 sm:grid-cols-2 lg:pl-[4.25rem]">
-          {candidate.case_for ? (
-            <p className="min-w-0 break-words text-meta leading-4 text-ink-2">
-              <span className="mr-1.5 font-bold uppercase tracking-wide text-ink-3">Case for</span>
-              {candidate.case_for}
-            </p>
-          ) : null}
-          {candidate.case_against ? (
-            <p className="min-w-0 break-words text-meta leading-4 text-ink-2">
-              <span className="mr-1.5 font-bold uppercase tracking-wide text-ink-3">Case against</span>
-              {candidate.case_against}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-7 lg:row-start-2" />
     </div>
   );
 }
 
-function Board({ board }: { board: AwardBoard }) {
+function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference[] }) {
   if (!board.ok || board.candidates.length === 0) {
     return (
       <div className="rounded-card bg-surface px-5 py-8 text-center shadow-hairline">
@@ -262,34 +317,64 @@ function Board({ board }: { board: AwardBoard }) {
   const columns = evidenceColumns(board);
   const maxZ = Math.max(0, ...board.candidates.flatMap((candidate) => candidate.drivers.map((driver) => driver.z)));
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {leader ? (
-        <section aria-label="Award race ladder" className="min-w-0 border-y border-line pt-2">
-          <div className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-1.5 lg:grid-cols-[1.25rem_2.5rem_minmax(11rem,1.4fr)_repeat(3,minmax(0,1fr))_7rem]">
+        <section aria-label="Award race ladder" className="min-w-0 border-y border-line">
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(14rem,1.15fr)_repeat(3,minmax(6.25rem,0.72fr))_7rem] items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
             <span />
             <span />
-            <span className="flex min-w-0 items-baseline gap-x-2 text-meta font-bold text-ink-3">
-              Player
-              {maxZ > 0 ? <span className="hidden whitespace-nowrap font-normal tabular-nums lg:inline">z-scores vs pool · peak +{maxZ.toFixed(1)}</span> : null}
-            </span>
-            <span className="hidden lg:col-span-3 lg:block" />
-            <span className="self-end pb-0.5 text-right text-meta font-bold text-ink-3">Projection</span>
+            <span className="text-meta font-bold text-ink-3">Player</span>
+            {columns.map((stat) => <span key={stat} className="text-right text-meta font-bold text-ink-3">{stat}</span>)}
+            <span className="text-right text-meta font-bold text-ink-3">Projection</span>
           </div>
-          {ranked.map((candidate) => (
-            <LadderRow
-              key={candidate.player}
-              candidate={candidate}
-              columns={columns}
-              maxZ={maxZ}
-              scoreScale={scoreScale}
-              leaderScore={leaderScore}
-              leader={candidate === leader}
-              leadGap={candidate === leader ? leaderGap : undefined}
-            />
-          ))}
+          <LadderRow
+            candidate={leader}
+            columns={columns}
+            maxZ={maxZ}
+            scoreScale={scoreScale}
+            leaderScore={leaderScore}
+            leader
+            leadGap={leaderGap}
+          />
+          <section aria-label="Chase pack">
+            {chase.map((candidate) => (
+              <LadderRow
+                key={candidate.player}
+                candidate={candidate}
+                columns={columns}
+                maxZ={maxZ}
+                scoreScale={scoreScale}
+                leaderScore={leaderScore}
+              />
+            ))}
+          </section>
         </section>
       ) : null}
-      {board.caveat ? <p className="mt-3 px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
+      {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
+      {winners.length > 0 || maxZ > 0 ? (
+        <section aria-label="Historical award reference" className="border-t border-line px-1 py-2">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta leading-4 text-ink-3">
+            {winners.length > 0 ? (
+              <span>
+                <span className="mr-1 font-bold text-ink-2">Winners</span>
+                {winners.map(winnerLabel).join(" · ")}
+              </span>
+            ) : null}
+            {maxZ > 0 ? (
+              <span className="whitespace-nowrap tabular-nums">
+                <span className="mr-1 font-bold text-ink-2">z scale</span>
+                0 to +{maxZ.toFixed(1)}
+              </span>
+            ) : null}
+            {winners[0]?.source ? (
+              <span className="whitespace-nowrap">
+                <span className="mr-1 font-bold text-ink-2">Source</span>
+                {winners[0].source}
+              </span>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -300,6 +385,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState("MVP");
+  const [winnerHistory, setWinnerHistory] = useState<Record<string, WinnerReference[]>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -333,6 +419,55 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
       cancelled = true;
     };
   }, [attempt]);
+
+  useEffect(() => {
+    const seasons = priorSeasonSlugs(data?.season ?? "", 2);
+    if (seasons.length === 0) {
+      setWinnerHistory({});
+      return;
+    }
+    let cancelled = false;
+    setWinnerHistory({});
+    const requests = seasons.flatMap((season) => [0, 100].map((offset) => ({ season, offset })));
+    async function loadWinners() {
+      const pages = await Promise.allSettled(requests.map(async ({ season, offset }) => {
+        const query = new URLSearchParams({ season, limit: "100", offset: String(offset) });
+        const response = await fetch(`${BACKEND}${apiPath(`/warehouse/tables/silver_bbref_awards?${query}`)}`);
+        if (!response.ok) throw new Error(`award history request failed (${response.status})`);
+        const value: AwardTableResponse = await response.json();
+        return value.rows ?? [];
+      }));
+      if (cancelled) return;
+      const rows = pages.flatMap((page) => page.status === "fulfilled" ? page.value : []);
+      const next: Record<string, WinnerReference[]> = {};
+      const seen = new Set<string>();
+      for (const row of rows) {
+        if (row.RANK !== 1 || !row.AWARD || !row.PLAYER || !row.SEASON) continue;
+        const key = `${row.AWARD}:${row.SEASON}:${row.PLAYER}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        next[row.AWARD] = [
+          ...(next[row.AWARD] ?? []),
+          {
+            season: row.SEASON,
+            player: row.PLAYER,
+            share: typeof row.AWARD_SHARE === "number" ? row.AWARD_SHARE : null,
+            source: row._source ?? "",
+          },
+        ];
+      }
+      for (const winners of Object.values(next)) {
+        winners.sort((a, b) => b.season.localeCompare(a.season));
+      }
+      setWinnerHistory(next);
+    }
+    loadWinners().catch(() => {
+      if (!cancelled) setWinnerHistory({});
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.season]);
 
   const AWARD_ORDER = ["MVP", "DPOY", "ROY", "MIP", "6MOY"];
   const boards = [...(data?.awards ?? [])].sort((a, b) => {
@@ -429,7 +564,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
             {active && (
               <div key={active.award}>
-                <Board board={active} />
+                <Board board={active} winners={winnerHistory[active.award] ?? []} />
               </div>
             )}
           </div>
