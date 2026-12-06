@@ -174,10 +174,10 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
 function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: number; delta?: number; lead?: boolean }) {
   return (
     <div className="w-full min-w-20 text-right">
-      <div className="flex items-baseline justify-end gap-x-1.5">
-        <span className={lead ? "text-lg font-bold leading-none tabular-nums text-ink" : "text-body font-bold leading-none tabular-nums text-ink"}>{score.toFixed(2)}</span>
+      <div className={lead ? "flex flex-col items-end" : "flex items-baseline justify-end gap-x-1.5"}>
+        <span className={lead ? "font-head text-title font-bold leading-tight tracking-tight tabular-nums text-ink" : "text-body font-bold leading-none tabular-nums text-ink"}>{score.toFixed(2)}</span>
         {delta !== undefined && delta !== 0 ? (
-          <span className="whitespace-nowrap text-meta font-normal tabular-nums text-ink-2">{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
+          <span className={`whitespace-nowrap text-meta font-normal tabular-nums text-ink-2 ${lead ? "mt-1" : ""}`}>{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
         ) : null}
       </div>
       <DataBar
@@ -195,11 +195,11 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
   );
 }
 
-function DriverEvidence({ driver, stat, maxZ, compact = false }: { driver?: Driver; stat: string; maxZ: number; compact?: boolean }) {
+function DriverEvidence({ driver, stat, maxZ, compact = false, className = "" }: { driver?: Driver; stat: string; maxZ: number; compact?: boolean; className?: string }) {
   const label = stat.toLowerCase();
   if (!driver) {
     return (
-      <div className="min-w-0">
+      <div className={`min-w-0 ${className}`}>
         <div className="flex flex-col gap-0 lg:flex-row lg:items-baseline lg:justify-between lg:gap-2">
           <span className="text-meta font-bold uppercase tracking-wide text-ink-3 lg:hidden">{label}</span>
           <span className="text-meta font-bold tabular-nums text-ink-3 lg:ml-auto">—</span>
@@ -209,7 +209,7 @@ function DriverEvidence({ driver, stat, maxZ, compact = false }: { driver?: Driv
   }
   const parts = driverParts(driver);
   return (
-    <div className="flex min-w-0 flex-col">
+    <div className={`flex min-w-0 flex-col ${className}`}>
       <div className="flex flex-col gap-0 lg:flex-row lg:items-baseline lg:justify-between lg:gap-2">
         <span className="text-meta font-bold uppercase tracking-wide text-ink-3 lg:hidden">{label}</span>
         <span className="flex items-baseline gap-1 whitespace-nowrap lg:ml-auto">
@@ -267,6 +267,8 @@ function evidenceColumns(board: AwardBoard): string[] {
     .map(([stat]) => stat);
 }
 
+const EVIDENCE_GRID_POSITIONS = ["lg:col-start-4", "lg:col-start-5", "lg:col-start-6"];
+
 function LadderRow({ candidate, columns, maxZ, scoreScale, leaderScore, leader, leadGap }: {
   candidate: Candidate;
   columns: string[];
@@ -280,21 +282,23 @@ function LadderRow({ candidate, columns, maxZ, scoreScale, leaderScore, leader, 
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(14rem,1.15fr)_repeat(3,minmax(6.25rem,0.72fr))_7rem] lg:gap-x-3 ${leader ? "border-line-strong py-3" : "border-line py-1.5"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(14rem,1.15fr)_repeat(3,minmax(6.25rem,0.72fr))_7rem] lg:gap-x-3 lg:gap-y-2 ${leader ? "border-line-strong py-3 lg:py-5 lg:content-center" : "border-line py-1.5 lg:flex-1 lg:content-center"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
-      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 32 : 24} />
+      <div className="lg:row-span-2">
+        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={40} />
+      </div>
       <div className="min-w-0">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-span-full grid grid-cols-3 gap-x-2 gap-y-1 pt-1 lg:contents lg:gap-x-4 lg:pt-0">
-        {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} maxZ={maxZ} compact={!leader} />)}
+        {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} maxZ={maxZ} compact={!leader} className={`lg:row-start-2 ${EVIDENCE_GRID_POSITIONS[index] ?? ""}`} />)}
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1">
         <ScoreBar score={candidate.score} maxScore={scoreScale} delta={delta} lead={leader} />
       </div>
-      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-7 lg:row-start-2" />
+      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-7" />
     </div>
   );
 }
@@ -317,9 +321,9 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   const columns = evidenceColumns(board);
   const maxZ = Math.max(0, ...board.candidates.flatMap((candidate) => candidate.drivers.map((driver) => driver.z)));
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3">
       {leader ? (
-        <section aria-label="Award race ladder" className="min-w-0 border-y border-line">
+        <section aria-label="Award race ladder" className="min-w-0 border-y border-line lg:flex lg:flex-1 lg:flex-col">
           <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(14rem,1.15fr)_repeat(3,minmax(6.25rem,0.72fr))_7rem] items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
             <span />
             <span />
@@ -336,7 +340,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             leader
             leadGap={leaderGap}
           />
-          <section aria-label="Chase pack">
+          <section aria-label="Chase pack" className="lg:flex lg:flex-1 lg:flex-col">
             {chase.map((candidate) => (
               <LadderRow
                 key={candidate.player}
@@ -563,7 +567,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
         <>
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
             {active && (
-              <div key={active.award}>
+              <div key={active.award} className="flex min-h-full flex-col">
                 <Board board={active} winners={winnerHistory[active.award] ?? []} />
               </div>
             )}
