@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
-import FormChips from "@/components/dime/views/FormChips";
 import { DataState } from "@/components/ds/DataState";
 import { DataBar } from "@/components/ds/DataBar";
 import { StatusPill } from "@/components/ds/StatusPill";
@@ -208,6 +207,23 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   );
 }
 
+function FormStrip({ form }: { form: ("W" | "L")[] }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {form.map((r, i) => (
+        <span
+          key={i}
+          className={`flex size-5 items-center justify-center rounded-[5px] text-meta ${
+            r === "W" ? "bg-green-tint font-bold text-green" : "bg-field font-normal text-ink-3"
+          }`}
+        >
+          {r}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function injuryStatus(note: string): { label: string; tone: "red" | "orange" | "neutral" } | null {
   const text = note.toLowerCase();
   if (/\bout\b|won't play|inactive|sidelined|ruled out/.test(text)) return { label: "Out", tone: "red" };
@@ -357,11 +373,11 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
       <div className="mt-3 space-y-2 border-t border-line pt-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
-          {game.away.form.length > 0 ? <FormChips form={game.away.form} /> : <span className="text-meta text-ink-3">-</span>}
+          {game.away.form.length > 0 ? <FormStrip form={game.away.form} /> : <span className="text-meta text-ink-3">-</span>}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.home.abbr} last {game.home.form.length || 10}</span>
-          {game.home.form.length > 0 ? <FormChips form={game.home.form} /> : <span className="text-meta text-ink-3">-</span>}
+          {game.home.form.length > 0 ? <FormStrip form={game.home.form} /> : <span className="text-meta text-ink-3">-</span>}
         </div>
       </div>
 
