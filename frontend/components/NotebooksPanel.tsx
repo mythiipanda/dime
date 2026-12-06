@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CopyPlus, Download, Pin, Play, Plus, RefreshCw, Share2, Square, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CopyPlus, Download, Pin, Play, Plus, RefreshCw, Share2, Square, Trash2, Check, X } from "lucide-react";
 import { getWarehouseCatalog , postChatStream, rerunSql, SqlExecutionError, type WarehouseCatalogTable } from "@/lib/api";
 import { addCell, askCellPrompt, cellArtifact, cellLabel, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookErrorKind } from "@/lib/notebooks";
 import { createStoredNotebook, deleteStoredNotebook, forkStoredNotebook, listStoredNotebooks, loadStoredNotebook, rotateStoredNotebookShare, saveStoredNotebook, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
@@ -111,12 +111,13 @@ function loadSqlHighlighter() {
   return sqlHighlighterPromise;
 }
 
-function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
+function SqlEditor({ value, schema, running, onChange, onRun, onRunAdvance, onCancel }: {
   value: string;
   schema: WarehouseCatalogTable[];
   running: boolean;
   onChange: (value: string) => void;
   onRun: () => void;
+  onRunAdvance: () => void;
   onCancel: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -162,7 +163,7 @@ function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
   };
   return (
     <div className={`nb-sql-shell relative rounded-[var(--radius-control)] bg-inset px-3 py-2 ${running ? "opacity-70" : ""}`}>
-      <span id={helpId} className="sr-only">Ctrl+Enter runs the cell</span>
+      <span id={helpId} className="sr-only">Ctrl+Enter runs the cell. Shift+Enter runs the cell and moves to the next cell.</span>
       <div className="nb-sql-editor">
         {highlighted && <div ref={highlightRef} aria-hidden="true" className="nb-sql-highlight pointer-events-none" dangerouslySetInnerHTML={{ __html: highlighted }} />}
         <textarea
@@ -183,6 +184,11 @@ function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
           onScroll={syncHighlight}
           onBlur={() => window.setTimeout(() => setOpen(false), 120)}
           onKeyDown={event => {
+            if (event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
+              event.preventDefault();
+              onRunAdvance();
+              return;
+            }
             if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
               event.preventDefault();
               onRun();
@@ -270,6 +276,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   const [loadingNotebook, setLoadingNotebook] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const execCounterRef = useRef(0);
+  const [execOrder, setExecOrder] = useState<Record<string, number>>({});
   const [pendingSave, setPendingSave] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [panelError, setPanelError] = useState("");
@@ -389,6 +397,45 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     });
   }, [persist]);
 
+  const markExecution = useCallback((cellId: string) => {
+    execCounterRef.current += 1;
+    const order = execCounterRef.current;
+    setExecOrder(current => ({ ...current, [cellId]: order }));
+  }, []);
+
+  const focusCellEditor = useCallback((cellId: string) => {
+    let attempts = 0;
+    const attempt = () => {
+      attempts += 1;
+      const sectionEl = document.getElementById(`nbcell-${cellId}`);
+      const disclosure = sectionEl?.querySelector("details");
+      if (disclosure && !disclosure.open) disclosure.open = true;
+      const target = sectionEl?.querySelector("textarea");
+      if (target instanceof HTMLTextAreaElement && !target.disabled) {
+        target.focus();
+        target.setSelectionRange(target.value.length, target.value.length);
+        return;
+      }
+      if (attempts < 6) window.setTimeout(attempt, 90);
+    };
+    window.setTimeout(attempt, 50);
+  }, []);
+
+  const advanceAfterRun = useCallback((cellId: string) => {
+    const current = notebook;
+    if (!current) return;
+    const index = current.cells.findIndex(item => item.id === cellId);
+    if (index < 0) return;
+    const next = current.cells[index + 1];
+    if (next) {
+      focusCellEditor(next.id);
+      return;
+    }
+    const added = addCell(current, "sql");
+    mutate(() => added.notebook);
+    focusCellEditor(added.cell.id);
+  }, [notebook, mutate, focusCellEditor]);
+
   const runSql = useCallback(async (cellId: string, offset = 0) => {
     const cell = notebook?.cells.find(item => item.id === cellId);
     if (!cell || running[cellId]) return;
@@ -399,6 +446,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     }
     const controller = new AbortController();
     abortControllers.current.set(cellId, controller);
+    if (offset === 0) markExecution(cellId);
     setRunning(current => ({ ...current, [cellId]: true }));
     try {
       const out = await rerunSql(sql, { offset, limit: PAGE_SIZE }, controller.signal);
@@ -423,7 +471,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       abortControllers.current.delete(cellId);
       setRunning(current => ({ ...current, [cellId]: false }));
     }
-  }, [notebook, patchCell, running]);
+  }, [notebook, patchCell, running, markExecution]);
 
   const cancelSql = useCallback((cellId: string) => {
     abortControllers.current.get(cellId)?.abort();
@@ -438,6 +486,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       return;
     }
     if (running[cellId]) return;
+    markExecution(cellId);
     setRunning(current => ({ ...current, [cellId]: true }));
     patchCell(cellId, { error: undefined });
     try {
@@ -455,7 +504,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     } finally {
       setRunning(current => ({ ...current, [cellId]: false }));
     }
-  }, [notebook, patchCell, running]);
+  }, [notebook, patchCell, running, markExecution]);
 
   const createNotebook = useCallback(() => {
     setPanelError("");
@@ -590,9 +639,10 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           const canBack = offset > 0;
           const canForward = typeof total === "number" && offset + returned < total;
           return (
-            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className={`group grid grid-cols-[2.5rem_minmax(0,1fr)] border-l-2 py-3 ${isRunning ? "border-l-accent" : cell.error ? "border-l-red" : "border-l-line-soft"}`}>
+            <section key={cell.id} id={`nbcell-${cell.id}`} aria-label={cellLabel(index, cell.kind)} className={`group grid grid-cols-[2.5rem_minmax(0,1fr)] border-l-2 py-3 ${isRunning ? "border-l-accent" : cell.error ? "border-l-red" : "border-l-line-soft"}`}>
               <div className="flex flex-col items-center gap-1 pt-0.5">
                 <span aria-hidden="true" className="font-mono text-meta tabular-nums text-ink-3">{index + 1}</span>
+                {cell.error ? <X size={11} aria-hidden="true" className="text-red" /> : cell.ran_at ? <Check size={11} aria-hidden="true" className="text-ink-3" /> : null}
                 {cell.kind === "sql" && (
                   <Button variant="quiet" size="icon" aria-label={isRunning ? "Cancel query" : "Run SQL cell"} onClick={() => { if (isRunning) cancelSql(cell.id); else void runSql(cell.id, 0); }}>
                     {isRunning ? <Square size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
@@ -608,8 +658,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <div className="flex min-w-0 items-baseline gap-2.5">
                   <span className="whitespace-nowrap text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">{cell.kind === "sql" ? "SQL" : cell.kind === "markdown" ? "Note" : "Ask"}</span>
-                  {isRunning && <span className="flex items-center gap-1.5 text-meta font-medium text-accent-ink"><span className="size-1.5 rounded-full bg-accent-ink" aria-hidden="true" />Running</span>}
-                  {!isRunning && cell.ran_at && <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">Ran {compactRanAt(cell.ran_at)}</span>}
+                  {isRunning && <span className="flex items-center gap-1.5 text-meta font-medium text-accent-ink"><span className="size-1.5 animate-pulse rounded-full bg-accent-ink" aria-hidden="true" />Running</span>}
+                  {!isRunning && cell.ran_at && <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">{execOrder[cell.id] ? <span className="font-mono text-ink-3">[{execOrder[cell.id]}] </span> : null}Ran {compactRanAt(cell.ran_at)}</span>}
                 </div>
                 <div className="shrink-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
                   <OverflowMenu label={`${cellLabel(index, cell.kind)} actions`} align="start">
@@ -633,7 +683,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 {(() => {
                   const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
                   const editorBlock = cell.kind === "sql" ? (
-                    <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} onCancel={() => cancelSql(cell.id)} />
+                    <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} onRunAdvance={() => { void runSql(cell.id, 0); advanceAfterRun(cell.id); }} onCancel={() => cancelSql(cell.id)} />
                   ) : (
                     <div className={`nb-source-shell rounded-[var(--radius-control)] bg-inset px-3 py-2 ${isRunning ? "opacity-70" : ""}`}>
                       <textarea
@@ -641,6 +691,13 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                         value={cell.source}
                         rows={3}
                         disabled={isRunning}
+                        onKeyDown={event => {
+                          if (cell.kind === "ask" && event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
+                            event.preventDefault();
+                            void runAsk(cell.id);
+                            advanceAfterRun(cell.id);
+                          }
+                        }}
                         onChange={event => patchCell(cell.id, { source: event.target.value })}
                         className="w-full resize-y border-0 bg-transparent px-0 py-1.5 text-ui leading-6 text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait"
                       />
