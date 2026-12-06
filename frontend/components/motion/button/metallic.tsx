@@ -62,7 +62,7 @@ export const MetallicButton = forwardRef<
         "group relative isolate overflow-hidden border-0 bg-transparent text-foreground",
         "hover:bg-transparent hover:text-foreground",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-        "shadow-[0_8px_22px_rgba(0,0,0,0.16)]",
+        "shadow-[var(--shadow-metallic-drop)]",
         size === "icon" && "rounded-full",
         className,
       )}
@@ -89,7 +89,7 @@ export const MetallicButton = forwardRef<
 
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-[2px] z-[3] rounded-[inherit] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1px_0_rgba(0,0,0,0.16)]"
+        className="pointer-events-none absolute inset-[2px] z-[3] rounded-[inherit] shadow-[var(--shadow-metallic-inset)]"
       />
 
       <span className="relative z-10 inline-flex items-center justify-center gap-2">

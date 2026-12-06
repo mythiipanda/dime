@@ -192,8 +192,8 @@ function bubbleSurfaceClass(
   align: MessageBubbleAlign,
 ) {
   return cn(
-    "pointer-events-none absolute inset-0 -z-10 rounded-[inherit]",
-    align === "end" ? "origin-bottom-right" : "origin-bottom-left",
+    "pointer-events-none absolute inset-0 -z-10 rounded-2xl",
+    align === "end" ? "origin-bottom-right rounded-ee-md" : "origin-bottom-left rounded-es-md",
     variant === "solid" && "bg-primary",
     variant === "soft" && "bg-muted",
     variant === "tint" && "bg-muted",
