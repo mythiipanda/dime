@@ -1113,6 +1113,115 @@ export default function TradesView({
           </div>
         </div>
         {renderPackage(side)}
+        {payroll && (
+          <div className="rounded-card border border-line-soft bg-surface px-3 py-2 text-meta">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className=" text-meta tracking-wider text-ink-3">
+                payroll
+              </span>
+              <span className="">
+                {money(payroll.before)} → {money(payroll.after)}
+              </span>
+            </div>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-ink-3">
+              <span>out {money(payroll.out)}</span>
+              <span>allowed in {money(payroll.allowed)}</span>
+              {payroll.apron1 && (
+                <span className="text-orange">over apron 1</span>
+              )}
+              {payroll.apron2 && <span className="text-red">over apron 2</span>}
+            </div>
+            <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
+            {payroll.tpeCreation && (
+              <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
+                <span className=" text-meta tracking-wider text-ink-3">
+                  trade exception
+                </span>{" "}
+                {payroll.tpeCreation.copy}{" "}
+                <button
+                  className=" text-meta text-accent underline underline-offset-2 hover:text-ink"
+                  onClick={() =>
+                    setInventory((rows) => [
+                      ...rows,
+                      {
+                        team: abbr,
+                        amount: payroll.tpeCreation!.amount,
+                        kind: "ordinary",
+                        exactness: "scenario_derived",
+                      },
+                    ])
+                  }
+                >
+                  Add to exception inventory
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {leg && (
+          <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className=" text-meta tracking-wider text-ink-3">
+                matching
+              </span>
+              <span
+                className={` text-meta ${leg.matching_ok === false ? "text-red" : leg.matching_ok === true ? "text-green" : "text-ink-3"}`}
+              >
+                {leg.matching_ok === false
+                  ? "fails"
+                  : leg.matching_ok === true
+                    ? "passes"
+                    : "unknown"}
+              </span>
+            </div>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-ink-3">
+              {leg.outgoing != null && (
+                <span>out {money(leg.outgoing / 1_000_000)}</span>
+              )}
+              {leg.incoming != null && (
+                <span>in {money(leg.incoming / 1_000_000)}</span>
+              )}
+              {leg.over_apron1 && (
+                <span className="text-orange">over apron 1</span>
+              )}
+              {leg.over_apron2 && (
+                <span className="text-red">over apron 2</span>
+              )}
+              {leg.hard_cap && (
+                <span className="text-red">hard-capped at {leg.hard_cap}</span>
+              )}
+            </div>
+            {leg.match_rule && (
+              <div className="mt-0.5 text-meta text-ink-2">
+                {leg.match_rule}
+              </div>
+            )}
+            {leg.tpe_creation && (
+              <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
+                <span className=" text-meta tracking-wider text-ink-3">
+                  trade exception
+                </span>{" "}
+                {leg.tpe_creation.copy}{" "}
+                <button
+                  className=" text-meta text-accent underline underline-offset-2 hover:text-ink"
+                  onClick={() =>
+                    setInventory((rows) => [
+                      ...rows,
+                      {
+                        team: abbr,
+                        amount: leg.tpe_creation!.amount,
+                        kind: "ordinary",
+                        exactness: "scenario_derived",
+                      },
+                    ])
+                  }
+                >
+                  Add to exception inventory
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         <div className="rounded-card border border-line-soft bg-surface">
           <div className="flex items-center gap-1.5 border-b border-line-soft px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
             {teamColor(abbr) ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
@@ -1232,115 +1341,6 @@ export default function TradesView({
             </div>
           )}
         </div>
-        {payroll && (
-          <div className="rounded-card border border-line-soft bg-surface px-3 py-2 text-meta">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className=" text-meta tracking-wider text-ink-3">
-                payroll
-              </span>
-              <span className="">
-                {money(payroll.before)} → {money(payroll.after)}
-              </span>
-            </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-ink-3">
-              <span>out {money(payroll.out)}</span>
-              <span>allowed in {money(payroll.allowed)}</span>
-              {payroll.apron1 && (
-                <span className="text-orange">over apron 1</span>
-              )}
-              {payroll.apron2 && <span className="text-red">over apron 2</span>}
-            </div>
-            <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
-            {payroll.tpeCreation && (
-              <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta tracking-wider text-ink-3">
-                  trade exception
-                </span>{" "}
-                {payroll.tpeCreation.copy}{" "}
-                <button
-                  className=" text-meta text-accent underline underline-offset-2 hover:text-ink"
-                  onClick={() =>
-                    setInventory((rows) => [
-                      ...rows,
-                      {
-                        team: abbr,
-                        amount: payroll.tpeCreation!.amount,
-                        kind: "ordinary",
-                        exactness: "scenario_derived",
-                      },
-                    ])
-                  }
-                >
-                  Add to exception inventory
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {leg && (
-          <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className=" text-meta tracking-wider text-ink-3">
-                matching
-              </span>
-              <span
-                className={` text-meta ${leg.matching_ok === false ? "text-red" : leg.matching_ok === true ? "text-green" : "text-ink-3"}`}
-              >
-                {leg.matching_ok === false
-                  ? "fails"
-                  : leg.matching_ok === true
-                    ? "passes"
-                    : "unknown"}
-              </span>
-            </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-ink-3">
-              {leg.outgoing != null && (
-                <span>out {money(leg.outgoing / 1_000_000)}</span>
-              )}
-              {leg.incoming != null && (
-                <span>in {money(leg.incoming / 1_000_000)}</span>
-              )}
-              {leg.over_apron1 && (
-                <span className="text-orange">over apron 1</span>
-              )}
-              {leg.over_apron2 && (
-                <span className="text-red">over apron 2</span>
-              )}
-              {leg.hard_cap && (
-                <span className="text-red">hard-capped at {leg.hard_cap}</span>
-              )}
-            </div>
-            {leg.match_rule && (
-              <div className="mt-0.5 text-meta text-ink-2">
-                {leg.match_rule}
-              </div>
-            )}
-            {leg.tpe_creation && (
-              <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta tracking-wider text-ink-3">
-                  trade exception
-                </span>{" "}
-                {leg.tpe_creation.copy}{" "}
-                <button
-                  className=" text-meta text-accent underline underline-offset-2 hover:text-ink"
-                  onClick={() =>
-                    setInventory((rows) => [
-                      ...rows,
-                      {
-                        team: abbr,
-                        amount: leg.tpe_creation!.amount,
-                        kind: "ordinary",
-                        exactness: "scenario_derived",
-                      },
-                    ])
-                  }
-                >
-                  Add to exception inventory
-                </button>
-              </div>
-            )}
-          </div>
-        )}
         <div className="mt-auto space-y-2">
         {(inventory.some((row) => row.team === abbr) ||
           manualEntry?.side === side) && (
@@ -1614,52 +1614,48 @@ export default function TradesView({
           </div>
         )}
         {check.state === "ok" && (
-          <div className="space-y-1 text-meta">
-            <div
-              className={`font-bold ${check.rows.legal ? "text-green" : "text-red"}`}
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-meta">
+            <span
+              className={`text-body font-bold ${check.rows.legal ? "text-green" : "text-red"}`}
             >
               {check.rows.legal ? "Legal trade" : "Not legal"}
-            </div>
+            </span>
             {check.rows.issues.map((issue, index) => (
-              <div key={index} className="text-ink-2">
+              <span key={index} className="text-ink-2">
                 {issue}
-              </div>
+              </span>
             ))}
-            <div className="mt-1 text-meta text-ink-2">
+            <span className="ml-auto text-ink-3">
               {check.rows.disclaimer}
-            </div>
-            {check.rows.salary_date && (
-              <div className="text-meta text-ink-2">
-                salaries as of {check.rows.salary_date.slice(0, 10)}
-              </div>
-            )}
+              {check.rows.salary_date
+                ? ` · salaries as of ${check.rows.salary_date.slice(0, 10)}`
+                : ""}
+            </span>
           </div>
         )}
         {check.state === "ok-legs" && (
-          <div className="space-y-1 text-meta">
-            <div
-              className={`font-bold ${check.legal === null ? "text-ink" : check.legal ? "text-green" : "text-red"}`}
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-meta">
+            <span
+              className={`text-body font-bold ${check.legal === null ? "text-ink" : check.legal ? "text-green" : "text-red"}`}
             >
               {check.legal === null
                 ? "Matching cannot be fully determined"
                 : check.legal
                   ? "Matching passes for every team"
                   : "Matching fails for at least one team"}
-            </div>
+            </span>
             {check.issues.map((issue, index) => (
-              <div key={index} className="text-ink-2">
+              <span key={index} className="text-ink-2">
                 {issue}
-            </div>
+              </span>
             ))}
-            {check.disclaimer && (
-              <div className="mt-1 text-meta text-ink-2">
-                {check.disclaimer}
-              </div>
-            )}
-            {check.salary_date && (
-              <div className="text-meta text-ink-2">
-                salaries as of {check.salary_date.slice(0, 10)}
-              </div>
+            {(check.disclaimer || check.salary_date) && (
+              <span className="ml-auto text-ink-3">
+                {check.disclaimer ?? ""}
+                {check.salary_date
+                  ? ` · salaries as of ${check.salary_date.slice(0, 10)}`
+                  : ""}
+              </span>
             )}
           </div>
         )}
