@@ -87,23 +87,28 @@ function signedTone(value: number) {
   return value > 0 ? "text-green" : value < 0 ? "text-red" : "text-ink";
 }
 
-function Source({ name, asOf }: { name?: string; asOf?: string }) {
+function Source({ name, asOf, omitLabel }: { name?: string; asOf?: string; omitLabel?: boolean }) {
   if (!name) return null;
+  const datePart = asOf ? `updated ${compactDate(asOf)}` : null;
+  const labelPart = omitLabel ? null : sourceLabel(name);
+  if (!labelPart && !datePart) return null;
   return (
-    <span className="max-w-full text-meta leading-5 text-ink-3">
-      {sourceLabel(name)}{asOf ? ` · updated ${compactDate(asOf)}` : ""}
+    <span className="max-w-full text-meta font-bold leading-5 tabular-nums text-ink-2">
+      {[labelPart, datePart].filter(Boolean).join(" · ")}
     </span>
   );
 }
 
 function SectionShell({ title, source, asOf, error, children, className }: { title: string; source?: string; asOf?: string; error?: string | null; children: ReactNode; className?: string }) {
+  const strippedTitle = title.replace(/^[A-Z]{3} /, "").toLowerCase();
+  const dupesTitle = source != null && [title.toLowerCase(), strippedTitle].includes(sourceLabel(source).toLowerCase());
   return (
     <section className={cn("min-w-0", className)}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2">
         <div className="min-w-0">
           <h2 className="font-head text-body font-bold text-ink">{title}</h2>
         </div>
-        <Source name={source} asOf={asOf} />
+        <Source name={source} asOf={asOf} omitLabel={dupesTitle} />
       </div>
       {error ? (
         <DataState tone="error" label={error} className="mt-4" />
@@ -411,7 +416,7 @@ function injuryList(injuries: Array<Record<string, unknown>>) {
         <div key={`${String(injury.player ?? injury.name ?? index)}-${index}`} className="py-3 first:pt-0 last:pb-0">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <span className="text-ui font-bold text-ink">{String(injury.player ?? injury.name ?? "Unknown player")}</span>
-            <span className="text-meta tabular-nums text-ink-3">{[typeof injury.status === "string" ? injury.status : null, injury.date ? compactDate(String(injury.date)) : null].filter(Boolean).join(" · ")}</span>
+            <span className="text-meta font-bold tabular-nums text-ink-2">{[typeof injury.status === "string" ? injury.status : null, injury.date ? compactDate(String(injury.date)) : null].filter(Boolean).join(" · ")}</span>
           </div>
           {(typeof injury.injury === "string" || typeof injury.detail === "string") && <p className="mt-1 break-words text-ui leading-6 text-ink-2">{typeof injury.injury === "string" ? injury.injury : String(injury.detail)}</p>}
         </div>
@@ -610,7 +615,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h2 className="font-head text-body font-bold text-ink">Edge</h2>
               {data.provenance ? (
-                <QuietDetails className="text-meta text-ink-3" label={<>Inspect exact sources</>}>
+                <QuietDetails className="text-meta font-bold text-ink-2 underline decoration-line-strong underline-offset-4" label={<>Inspect exact sources</>}>
                   <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
                     {data.provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{data.provenance.warehouse_id}</dd></> : null}
                     {(data.provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
