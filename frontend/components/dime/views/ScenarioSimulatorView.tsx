@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ds/Button";
 import { PageHeader, Panel } from "@/components/ds/Panel";
 import { TextField } from "@/components/ds/TextField";
@@ -34,6 +34,10 @@ function TeamDot({ code }: { code: string }) {
   const color = teamColor(code);
   if (!color) return null;
   return <span aria-hidden="true" className="inline-block size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />;
+}
+
+function FieldLabel({ children }: { children: ReactNode }) {
+  return <span className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{children}</span>;
 }
 
 function PlayerChip({ name, id, onRemove }: { name: string; id?: number; onRemove: () => void }) {
@@ -247,34 +251,40 @@ export default function ScenarioSimulatorView() {
       <div className="min-w-0 space-y-4">
         <Panel title="Build the sequence">
           <div className="space-y-3">
-            <label className="block text-meta font-bold text-ink-2">Team<select className="ds-field mt-1 w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
-            <div><label className="block text-meta font-bold text-ink-2">Evaluation date <span className="font-normal text-ink-3">optional</span><TextField className="mt-1 w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label></div>
-            <label className="block text-meta font-bold text-ink-2">Move type<select className="ds-field mt-1 w-full" value={moveType} onChange={event => setMoveType(event.target.value as MoveType)}><option value="trade">Trade</option><option value="signing">Free-agent signing</option><option value="extension">Extension</option><option value="waive">Waive</option></select></label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block"><FieldLabel><TeamDot code={team} />Team</FieldLabel><select className="ds-field w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
+              <label className="block"><FieldLabel>Evaluation date</FieldLabel><TextField className="w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
+            </div>
+            <div className={moveType === "trade" ? "grid grid-cols-2 gap-2" : ""}>
+              <label className="block"><FieldLabel>Move type</FieldLabel><select className="ds-field w-full" value={moveType} onChange={event => setMoveType(event.target.value as MoveType)}><option value="trade">Trade</option><option value="signing">Free-agent signing</option><option value="extension">Extension</option><option value="waive">Waive</option></select></label>
+              {moveType === "trade" && <label className="block"><FieldLabel><TeamDot code={partner} />Partner</FieldLabel><select className="ds-field w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
+            </div>
             {moveType === "trade" && <div className="space-y-3">
-              <label className="block text-meta font-bold text-ink-2">Partner<select className="ds-field mt-1 w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>
               <div>
-                <span className="block text-meta font-bold text-ink-2">Players {team} sends</span>
-                {outgoing.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
+                <FieldLabel><TeamDot code={team} />Players {team} sends</FieldLabel>
+                {outgoing.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
                 <PlayerSearch id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
               </div>
               <div>
-                <span className="block text-meta font-bold text-ink-2">Players {team} receives</span>
-                {incoming.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setIncoming(current => current.filter(item => item !== name))} />)}</div> : null}
+                <FieldLabel><TeamDot code={partner} />Players {team} receives</FieldLabel>
+                {incoming.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setIncoming(current => current.filter(item => item !== name))} />)}</div> : null}
                 <PlayerSearch id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
               </div>
             </div>}
             {moveType !== "trade" && <div className="space-y-3">
               <div>
-                <span className="block text-meta font-bold text-ink-2">Player</span>
-                {player ? <div className="mt-1.5 flex flex-wrap gap-1.5"><PlayerChip name={player} id={playerIds[player]} onRemove={() => setPlayer("")} /></div> : null}
+                <FieldLabel>Player</FieldLabel>
+                {player ? <div className="mb-1.5 flex flex-wrap gap-1.5"><PlayerChip name={player} id={playerIds[player]} onRemove={() => setPlayer("")} /></div> : null}
                 {!player ? <PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" onPick={picked => { rememberPlayer(picked); setPlayer(picked.full_name); }} /> : null}
               </div>
               {moveType !== "waive" && <div className="grid grid-cols-2 gap-2">
-                <label className="block text-meta font-bold text-ink-2">{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}<TextField className="mt-1 w-full" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="30.0" /></label>
-                <label className="block text-meta font-bold text-ink-2">Years<select className="ds-field mt-1 w-full" value={years} onChange={event => setYears(event.target.value)}>{[1, 2, 3, 4, 5].map(year => <option key={year} value={year}>{year}</option>)}</select></label>
+                <label className="block"><FieldLabel>{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}</FieldLabel><TextField className="w-full" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="30.0" /></label>
+                <label className="block"><FieldLabel>Years</FieldLabel><select className="ds-field w-full" value={years} onChange={event => setYears(event.target.value)}>{[1, 2, 3, 4, 5].map(year => <option key={year} value={year}>{year}</option>)}</select></label>
               </div>}
-              {moveType === "signing" && <label className="block text-meta font-bold text-ink-2">Mechanism<select className="ds-field mt-1 w-full" value={exception} onChange={event => setException(event.target.value)}>{EXCEPTIONS.map(value => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>}
-              {moveType === "signing" && <label className="block text-meta font-bold text-ink-2">Years of service<TextField className="mt-1 w-full" inputMode="numeric" value={service} onChange={event => setService(event.target.value)} /></label>}
+              {moveType === "signing" && <div className="grid grid-cols-2 gap-2">
+                <label className="block"><FieldLabel>Mechanism</FieldLabel><select className="ds-field w-full" value={exception} onChange={event => setException(event.target.value)}>{EXCEPTIONS.map(value => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
+                <label className="block"><FieldLabel>Years of service</FieldLabel><TextField className="w-full" inputMode="numeric" value={service} onChange={event => setService(event.target.value)} /></label>
+              </div>}
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
             {formError && <p role="alert" className="rounded-[8px] bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
@@ -289,7 +299,7 @@ export default function ScenarioSimulatorView() {
         {simulationState === "loading" && <p role="status" className="rounded-[8px] bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
-        {!moves.length && <Panel title="Live evaluation" description={`${team} · ${BASE_SEASON}`}><div className="overflow-hidden rounded-[10px] border border-line"><table className="w-full text-meta"><thead><tr className="border-b border-line bg-inset text-left text-ink-2"><th className="px-3 py-2 font-bold">Step</th><th className="px-3 py-2 text-right font-bold">Roster</th><th className="px-3 py-2 text-right font-bold">Cap hit</th><th className="px-3 py-2 text-right font-bold">Tax line</th><th className="px-3 py-2 text-right font-bold">Apron room</th></tr></thead><tbody>{[1, 2, 3].map(slot => <tr key={slot} className="border-b border-line-soft last:border-0 text-ink-3"><td className="px-3 py-3 font-bold"><span className="flex items-center gap-2"><TeamDot code={team} />Move {slot}</span></td><td className="px-3 py-3 text-right tabular-nums">–</td><td className="px-3 py-3 text-right tabular-nums">–</td><td className="px-3 py-3 text-right tabular-nums">–</td><td className="px-3 py-3 text-right tabular-nums">–</td></tr>)}</tbody></table></div></Panel>}
+        {!moves.length && <Panel title="Live evaluation" description={`${team} · ${BASE_SEASON}`}><div className="overflow-hidden rounded-[10px] border border-line"><table className="w-full text-meta"><thead><tr className="border-b border-line bg-inset text-left text-ink-2"><th className="px-3 py-2 font-bold">Step</th><th className="px-3 py-2 text-right font-bold">Roster</th><th className="px-3 py-2 text-right font-bold">Cap hit</th><th className="px-3 py-2 text-right font-bold">Tax line</th><th className="px-3 py-2 text-right font-bold">Apron room</th></tr></thead><tbody><tr><td colSpan={5} className="px-3 py-7 text-center text-ink-3"><span className="inline-flex items-center gap-2"><TeamDot code={team} />No moves in the sequence yet</span></td></tr></tbody></table></div></Panel>}
         {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
         {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
