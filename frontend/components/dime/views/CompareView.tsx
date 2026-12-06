@@ -125,6 +125,34 @@ function metricDomain(key: keyof SeasonLine): DataBarDomain {
   return SEASON_METRIC_DOMAINS[key] ?? [0, 1];
 }
 
+function shortPlayerName(name: string) {
+  return name.trim().split(/\s+/).filter(Boolean).at(-1) ?? name;
+}
+
+function metricComparison(values: unknown[], direction: "higher" | "lower" = "higher") {
+  const numeric = values
+    .map((value, index) => ({ value: typeof value === "number" ? value : Number.NaN, index }))
+    .filter(entry => Number.isFinite(entry.value));
+  if (numeric.length < 2) return null;
+  numeric.sort((a, b) => direction === "lower" ? a.value - b.value : b.value - a.value);
+  const [best, next] = numeric;
+  const margin = Math.abs(best.value - next.value);
+  return { leaderIndex: best.index, margin, tied: margin < 0.000001 };
+}
+
+function metricMarginLabel(key: keyof SeasonLine, margin: number) {
+  if (key.endsWith("_pct")) return `${(margin * 100).toFixed(1)}pp`;
+  if (key === "gp") return margin.toFixed(0);
+  return margin.toFixed(1);
+}
+
+function metricEdgeLabel(key: keyof SeasonLine, values: unknown[], names: string[], direction: "higher" | "lower" = "higher") {
+  const comparison = metricComparison(values, direction);
+  if (!comparison) return "-";
+  if (comparison.tied) return "Even";
+  return `${shortPlayerName(names[comparison.leaderIndex] ?? "")} by ${metricMarginLabel(key, comparison.margin)}`;
+}
+
 function CompareHeadshot({ id, name, team, className }: { id: number; name: string; team: string; className: string }) {
   const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(id);
@@ -244,7 +272,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
   const players = useMemo(() => data?.players ?? [], [data]);
 
-  const metrics: { key: keyof SeasonLine; label: string; fmt: (v: number) => string }[] = [
+  const metrics: { key: keyof SeasonLine; label: string; fmt: (v: number) => string; direction?: "higher" | "lower" }[] = [
     { key: "gp", label: "GP", fmt: v => String(v) },
     { key: "mpg", label: "MPG", fmt: v => v.toFixed(1) },
     { key: "ppg", label: "PTS", fmt: v => v.toFixed(1) },
@@ -258,7 +286,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
     { key: "ts_pct", label: "TS%", fmt: pct },
     { key: "usg_pct", label: "USG%", fmt: pct },
     { key: "off_rating", label: "ORtg", fmt: v => v.toFixed(1) },
-    { key: "def_rating", label: "DRtg", fmt: v => v.toFixed(1) },
+    { key: "def_rating", label: "DRtg", fmt: v => v.toFixed(1), direction: "lower" },
     { key: "net_rating", label: "Net", fmt: v => `${v > 0 ? "+" : ""}${v.toFixed(1)}` },
   ];
 
@@ -496,27 +524,32 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
               ) : (
                 <>
                   <div className="mt-5 overflow-x-auto" role="region" aria-label="Example season-line preview" tabIndex={0}>
-                    <table className="w-full border-collapse text-left text-meta">
+                    <table className="border-collapse text-left text-meta">
                       <thead className="text-meta text-ink-3">
                         <tr className="border-b border-line">
                           <th className="whitespace-nowrap py-2 pr-4 font-normal">Metric</th>
+                          <th className="whitespace-nowrap py-2 pr-4 font-normal">Edge</th>
                           {featuredExample.players.map(player => <th key={player.id} className="whitespace-nowrap py-2 pl-4 text-right font-normal">{player.name.split(" ").at(-1)}</th>)}
                         </tr>
                       </thead>
                       <tbody>
                         {previewMetrics.map(metric => {
                           const values = featuredExample.players.map(player => previewPlayersById.get(player.id)?.season_line.row?.[metric.key]);
+                          const comparison = metricComparison(values, metric.direction);
                           return (
                             <tr key={metric.key} className="border-b border-line/70 last:border-b-0">
                               <td className="py-2 pr-4 font-bold text-ink">{metric.label}</td>
+                              <td className="whitespace-nowrap py-2 pr-4 font-bold text-ink-2">{metricEdgeLabel(metric.key, values, featuredExample.players.map(player => player.name), metric.direction)}</td>
                               {featuredExample.players.map((player, index) => {
                                 const value = values[index];
                                 const signed = metric.key === "net_rating";
+                                const leader = comparison != null && !comparison.tied && comparison.leaderIndex === index;
+                                const trailing = comparison != null && !comparison.tied && comparison.leaderIndex !== index;
                                 return (
                                   <td key={player.id} className="py-2 pl-4 text-right tabular-nums text-ink">
                                     <span className="flex items-center justify-end gap-3">
-                                      <DataBar value={typeof value === "number" ? value : null} domain={metricDomain(metric.key)} signed={signed} anchor="right" tone={index === 0 ? "accent" : "ink"} className="w-24 sm:w-28" />
-                                      <span className="w-14 text-right">{previewValue(player.id, metric)}</span>
+                                      <DataBar value={typeof value === "number" ? value : null} domain={metricDomain(metric.key)} signed={signed} anchor="right" tone={index === 0 ? "accent" : "ink"} barClassName={trailing ? "opacity-50" : undefined} className="w-24 sm:w-28" />
+                                      <span className={`w-14 text-right ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{previewValue(player.id, metric)}</span>
                                     </span>
                                   </td>
                                 );
@@ -599,24 +632,28 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
           <Section title="Season line" cite={lineCite} artifact={pinArtifact()} wide>
             <div className="overflow-x-auto" role="region" aria-label="Season-line comparison table; scroll horizontally for more players" tabIndex={0}>
-              <table className="w-full border-collapse text-left text-meta">
+              <table className="border-collapse text-left text-meta">
                 <thead className="text-meta text-ink-3">
-                  <tr className="border-b border-line"><th className="whitespace-nowrap py-2 pr-4 font-normal">Metric</th>{players.map(player => <th key={player.player_id} className="whitespace-nowrap py-2 pl-4 text-right font-normal">{player.name} · {player.season}</th>)}</tr>
+                  <tr className="border-b border-line"><th className="whitespace-nowrap py-2 pr-4 font-normal">Metric</th><th className="whitespace-nowrap py-2 pr-4 font-normal">Edge</th>{players.map(player => <th key={player.player_id} className="whitespace-nowrap py-2 pl-4 text-right font-normal">{player.name} · {player.season}</th>)}</tr>
                 </thead>
                 <tbody>
                   {metrics.map(metric => {
                     const values = players.map(player => player.season_line.row?.[metric.key]);
+                    const comparison = metricComparison(values, metric.direction);
                     return (
                     <tr key={metric.key} className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
                       <td className="py-2 pr-4 font-bold text-ink">{metric.label}</td>
+                      <td className="whitespace-nowrap py-2 pr-4 font-bold text-ink-2">{metricEdgeLabel(metric.key, values, players.map(player => player.name), metric.direction)}</td>
                       {players.map((player, index) => {
                         const value = values[index];
                         const signed = metric.key === "net_rating";
+                        const leader = comparison != null && !comparison.tied && comparison.leaderIndex === index;
+                        const trailing = comparison != null && !comparison.tied && comparison.leaderIndex !== index;
                         return (
                           <td key={player.player_id} className="py-2 pl-4 text-right tabular-nums text-ink">
                             <span className="flex items-center justify-end gap-3">
-                              <DataBar value={typeof value === "number" ? value : null} domain={metricDomain(metric.key)} signed={signed} anchor="right" tone={index === 0 ? "accent" : index === 1 ? "ink" : "team"} team={player.season_line.row?.team} className="w-24 sm:w-28" />
-                              <span className="w-14 text-right">{metricValue(player, metric)}</span>
+                              <DataBar value={typeof value === "number" ? value : null} domain={metricDomain(metric.key)} signed={signed} anchor="right" tone={index === 0 ? "accent" : index === 1 ? "ink" : "team"} team={player.season_line.row?.team} barClassName={trailing ? "opacity-50" : undefined} className="w-24 sm:w-28" />
+                              <span className={`w-14 text-right ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{metricValue(player, metric)}</span>
                             </span>
                           </td>
                         );
