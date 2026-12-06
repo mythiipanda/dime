@@ -95,6 +95,32 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
   );
 }
 
+function playerInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? "";
+  const last = parts.length > 1 ? parts.at(-1)?.[0] ?? "" : "";
+  return `${first}${last}`.toUpperCase() || "?";
+}
+
+function CompareHeadshot({ id, name, team, className }: { id: number; name: string; team: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  const url = playerHeadshotUrl(id);
+  const color = teamColor(team);
+  const frameClass = `shrink-0 overflow-hidden rounded-lg border bg-inset ${className}`;
+  if (!url || failed) {
+    return (
+      <span
+        aria-hidden="true"
+        className={`${frameClass} flex items-center justify-center border-line font-head text-meta font-bold leading-none text-ink`}
+        style={color ? { backgroundColor: `${color}24`, borderColor: `${color}66` } : undefined}
+      >
+        {playerInitials(name)}
+      </span>
+    );
+  }
+  return <img src={url} alt="" loading="lazy" width={104} height={76} className={`${frameClass} border-canvas object-cover object-top`} onError={() => setFailed(true)} />;
+}
+
 
 export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialPicks?: Pick[]; onOpenBoard?: (id: string) => void }) {
   const [picks, setPicks] = useState<Pick[]>(initialPicks ?? []);
@@ -377,21 +403,15 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                     className="group flex min-h-[84px] w-full items-center gap-4 py-4 text-left transition-colors duration-150 hover:bg-hover/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
                   >
                     <span className="relative h-[45px] w-[100px] shrink-0" aria-hidden="true">
-                      {example.players.map((player, index) => {
-                        const headshot = playerHeadshotUrl(player.id);
-                        return headshot ? (
-                          <img
-                            key={player.id}
-                            src={headshot}
-                            alt=""
-                            loading="lazy"
-                            width={104}
-                            height={76}
-                            className={`absolute top-0 h-[45px] w-[62px] rounded-lg border border-canvas bg-inset object-cover object-top ${index === 0 ? "left-0" : "left-10"}`}
-                            onError={event => { (event.target as HTMLImageElement).style.display = "none"; }}
-                          />
-                        ) : null;
-                      })}
+                      {example.players.map((player, index) => (
+                        <CompareHeadshot
+                          key={player.id}
+                          id={player.id}
+                          name={player.name}
+                          team={player.team}
+                          className={`absolute top-0 h-[45px] w-[62px] ${index === 0 ? "left-0" : "left-10"}`}
+                        />
+                      ))}
                     </span>
                     <span className="min-w-0 flex-1 space-y-2.5">
                       {example.players.map(player => {
@@ -428,10 +448,9 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   const player = previewPlayersById.get(examplePlayer.id);
                   const team = player?.season_line.row?.team ?? examplePlayer.team;
                   const color = teamColor(team);
-                  const headshot = playerHeadshotUrl(examplePlayer.id);
                   return (
                     <div key={examplePlayer.id} className="flex min-w-0 items-center gap-3">
-                      {headshot && <img src={headshot} alt="" loading="lazy" width={104} height={76} className="h-[52px] w-[72px] shrink-0 rounded-lg bg-inset object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} />}
+                      <CompareHeadshot id={examplePlayer.id} name={examplePlayer.name} team={team} className="h-[52px] w-[72px]" />
                       <div className="min-w-0">
                         <p className="truncate text-ui font-bold text-ink">{examplePlayer.name}</p>
                         <p className="mt-1 flex items-center gap-1.5 text-meta text-ink-3">
@@ -524,12 +543,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           <div className={`mb-10 grid gap-x-8 gap-y-6 border-y border-line py-5 ${players.length === 2 ? "sm:grid-cols-2" : players.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
             {players.map(player => {
               const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
-              const headshot = playerHeadshotUrl(player.player_id);
               const color = player.season_line.row ? teamColor(player.season_line.row.team) : null;
               return (
                 <div key={player.player_id} className="min-w-0">
                   <div className="flex items-center gap-3">
-                    {headshot && <img src={headshot} alt="" loading="lazy" width={104} height={76} className="h-[52px] w-[72px] shrink-0 rounded-lg bg-inset object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} />}
+                    <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-[52px] w-[72px]" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-head text-body font-bold leading-snug tracking-[-0.015em] text-ink">{player.name}</p>
                       {player.season_line.row && (
@@ -556,7 +574,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
           <Section title="Season line" cite={lineCite} artifact={pinArtifact()} wide>
             <div className="overflow-x-auto" role="region" aria-label="Season-line comparison table; scroll horizontally for more players" tabIndex={0}>
-              <table className="w-auto border-collapse text-left text-meta">
+              <table className="w-full border-collapse text-left text-meta">
                 <thead className="text-meta text-ink-3">
                   <tr className="border-b border-line"><th className="whitespace-nowrap py-2 pr-4 font-normal">Metric</th>{players.map(player => <th key={player.player_id} className="whitespace-nowrap py-2 pl-4 text-right font-normal">{player.name} · {player.season}</th>)}</tr>
                 </thead>
