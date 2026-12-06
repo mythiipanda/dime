@@ -82,7 +82,7 @@ function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { c
 function PayrollRow({ name, amount, max, team, note }: { name: string; amount: number | null; max: number; team: string; note?: string }) {
   return <div className="flex items-center gap-2.5 border-b border-line-soft py-[7px] last:border-b-0">
     <span className="flex min-w-0 flex-1 items-center text-meta font-semibold text-ink sm:w-44 sm:flex-none"><span className="truncate">{name}</span>{note ? <span className="ml-1.5 shrink-0 rounded-[var(--radius-chip)] border border-line-soft px-1 py-px text-[10px] font-bold uppercase tracking-wide text-ink-3">{note}</span> : null}</span>
-    <DataBar value={amount} domain={[0, max > 0 ? max : 1]} anchor="left" tone="team" team={team} size="dense" className="hidden min-w-0 flex-1 sm:flex" trackClassName="h-[6px]" ariaLabel={amount != null ? `${name} salary ${formatMoney(amount)}` : undefined} />
+    <DataBar value={amount} domain={[0, max > 0 ? max : 1]} anchor="right" tone="team" team={team} size="dense" className="hidden min-w-0 flex-1 sm:flex" trackClassName="h-[6px]" ariaLabel={amount != null ? `${name} salary ${formatMoney(amount)}` : undefined} />
     <span className="w-16 shrink-0 text-right text-meta font-semibold tabular-nums text-ink-2">{amount != null ? formatMoney(amount) : "–"}</span>
   </div>;
 }
@@ -358,7 +358,7 @@ export default function ScenarioSimulatorView() {
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
             {formError && <p role="alert" className="rounded-[8px] bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-            <Button variant="secondary" className="w-full disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
+            <Button variant="ghost" className="w-full shadow-btn disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
           </div>
         </Panel>
         {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
