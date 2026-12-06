@@ -26,14 +26,47 @@ const normalizePlayerName = (name: string) =>
 
 function Headshot({
   id,
+  name,
+  team,
   shape,
 }: {
   id: number | undefined;
+  name: string;
+  team: string;
   shape: "row" | "chip";
 }) {
   const url = id != null ? playerHeadshotUrl(id) : null;
   const [failed, setFailed] = useState(false);
-  if (!url || failed) return null;
+  const color = teamColor(team);
+  const box =
+    shape === "row"
+      ? "h-[22px] w-[30px] rounded-[4px]"
+      : "size-[18px] rounded-full";
+  if (!url || failed) {
+    const initials = name
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((part) => part[0])
+      .slice(0, 2)
+      .join("");
+    return (
+      <span
+        aria-hidden="true"
+        className={`flex shrink-0 items-center justify-center font-bold ${box}`}
+        style={{
+          fontSize: shape === "row" ? "9px" : "8px",
+          backgroundColor: color
+            ? `color-mix(in srgb, ${color} 22%, transparent)`
+            : undefined,
+          color: color
+            ? `color-mix(in srgb, ${color} 55%, var(--ink))`
+            : undefined,
+        }}
+      >
+        {initials}
+      </span>
+    );
+  }
   return (
     <img
       src={url}
@@ -41,11 +74,7 @@ function Headshot({
       loading="lazy"
       width={shape === "row" ? 30 : 20}
       height={shape === "row" ? 22 : 20}
-      className={
-        shape === "row"
-          ? "h-[22px] w-[30px] shrink-0 rounded-[4px] bg-inset object-cover object-top"
-          : "size-[18px] shrink-0 rounded-full bg-inset object-cover object-top"
-      }
+      className={`shrink-0 bg-inset object-cover object-top ${box}`}
       onError={() => setFailed(true)}
     />
   );
@@ -1042,7 +1071,7 @@ export default function TradesView({
                 onClick={() => removeItem(side, "player", name)}
                 title="Remove"
               >
-                  <Headshot id={playerIds[normalizePlayerName(name)]} shape="chip" />
+                  <Headshot id={playerIds[normalizePlayerName(name)]} name={name} team={abbr} shape="chip" />
                   {name}
                 <span className="tabular-nums text-ink-3">
                 {roster?.state === "ready"
@@ -1273,13 +1302,15 @@ export default function TradesView({
                   {barWidth > 0 && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-y-0 right-0 bg-accent/12"
+                      className="absolute inset-y-0 right-0 border-l border-accent/30 bg-accent/10"
                       style={{ width: `${barWidth}%` }}
                     />
                   )}
                   <span className="relative flex min-w-0 items-center gap-2">
                     <Headshot
                       id={playerIds[normalizePlayerName(player.name)]}
+                      name={player.name}
+                      team={abbr}
                       shape="row"
                     />
                     <span className="truncate font-medium">{player.name}</span>
