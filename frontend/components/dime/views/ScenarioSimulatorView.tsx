@@ -308,6 +308,8 @@ export default function ScenarioSimulatorView() {
   const baseApron = basePayroll != null ? thresholdWords(basePayroll, baseLines?.apron1) : null;
   const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
   const rosterPlayers = baseline && Array.isArray(baseline.players) ? baseline.players.filter(entry => entry && Number.isFinite(entry.salary)).slice().sort((a, b) => b.salary - a.salary) : [];
+  const rosterMid = Math.ceil(rosterPlayers.length / 2);
+  const rosterColumns = rosterPlayers.length > 4 ? [rosterPlayers.slice(0, rosterMid), rosterPlayers.slice(rosterMid)] : [rosterPlayers];
   const rosterMax = rosterPlayers.length ? rosterPlayers[0].salary : 0;
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
@@ -374,15 +376,15 @@ export default function ScenarioSimulatorView() {
         </>}
         {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
         {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
-        {!moves.length && (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <div className="grid items-start gap-4 lg:grid-cols-2">
-          {rosterPlayers.length ? <Panel title="Committed salaries">
-            <div>{rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}</div>
-          </Panel> : null}
-          {capHolds.length || deadMoneyPlayers.length ? <Panel title="Holds and dead money">
+        {!moves.length && (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <Panel title="Payroll breakdown">
+          {rosterPlayers.length ? <div className="lg:grid lg:grid-cols-2 lg:gap-x-5">
+            {rosterColumns.map((column, columnIndex) => <div key={columnIndex}>{column.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}</div>)}
+          </div> : null}
+          {capHolds.length || deadMoneyPlayers.length ? <div className={`grid gap-x-5 gap-y-3 lg:grid-cols-2 ${rosterPlayers.length ? "mt-2.5 border-t border-line-soft pt-2.5" : ""}`}>
             {capHolds.length ? <div><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Cap holds</p>{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</div> : null}
-            {deadMoneyPlayers.length ? <div className={capHolds.length ? "mt-3" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Dead money</p>{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</div> : null}
-          </Panel> : null}
-        </div> : null}
+            {deadMoneyPlayers.length ? <div><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Dead money</p>{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</div> : null}
+          </div> : null}
+        </Panel> : null}
       </div>
     </div>
   </div>;
