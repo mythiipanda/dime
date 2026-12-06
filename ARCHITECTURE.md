@@ -32,8 +32,6 @@ Completed thread runs deterministically extract structured memory rows from reso
 
 ## Quality gates
 
-All changes on `dev` enforce `scripts/gate.py`:
-- `cccc` cognitive and cyclomatic complexity `<= 40` across every function (`cccc.toml`).
-- Tracked non-test source file length `<= 1,000` LOC (`<= 800` LOC target).
-- `backend/scripts/no_comments.py` zero restating comments rule.
-- Full backend `pytest` suite, `backend/analyst` TypeScript build and test suite, and `frontend` TypeScript typecheck and test suite.
+CI enforces the zero-comment scanner, conflict-marker scanner, local markdown
+links, frontend design-system constraints, backend pytest, the analyst
+TypeScript build and tests, and frontend typecheck/tests.

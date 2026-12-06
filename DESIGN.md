@@ -64,13 +64,9 @@ Loaded from `@fontsource-variable/plus-jakarta-sans`,
 exposed as `font-display`, `font-sans` and the mono role. Weights: 400 body,
 600/700 headings and emphasis only. Type matches the beui brand spec exactly —
 Jakarta / Inter / JetBrains Mono — one consistent system across product and
-landing. **No Geist, no Instrument Serif** —
-SQL, code, identifiers and changing numbers all set in IBM Plex Sans with
-`tabular-nums`.
+landing.
 
 ### Scale
-
-At most four roles. No other arbitrary `text-[Npx]` values.
 
 | Role | Size / line | Weight | Family |
 |---|---|---|---|
@@ -90,8 +86,6 @@ At most four roles. No other arbitrary `text-[Npx]` values.
   use tiny gray copy to make density fit.
 - Inspect important line breaks. Fix stranded words in headings by improving
   the copy or measure, not by shrinking the element.
-- Retire `text-[9px]` through `text-[13px]` one-offs and every mono stack
-  outside SQL source editing.
 
 ## Radius
 
@@ -152,10 +146,8 @@ cue. Semantic tokens, never raw values. Source of truth:
 - Do not turn a favorable figure green merely because it is favorable — a
   cap-space surplus, a win probability, a positive plus-minus are data, not
   celebrations. Status hues mean status.
-- No purple, violet, indigo or fuchsia anywhere, including chart palettes.
 - Where a series needs a hue (shot zones, heat), use a real color scale, not
   accent. Charts keep their own data palettes.
-- New color literals belong only in the foundation palette in `globals.css`.
 
 ## Surfaces and elevation
 
@@ -167,9 +159,7 @@ change in density before borders or boxes.
 - Open layouts stay flat: cards and panels use hairline borders and neutral
   fills, no shadow, no gray fill, no double borders. Never wrap every section
   or metric in a card; avoid nested panels.
-- Floating panels (menus, popovers, drawers, tooltips) get the ONE shadow in
-  the system: `shadow-overlay` in `globals.css`, a single soft drop. Nothing
-  else casts a shadow.
+- Floating panels use `shadow-overlay`; other surfaces stay flat.
 - Depth means an overlay or a selected control, not stacked elevation.
 - Focus: a visible ring in an accent or foreground tint. Never remove focus
   without a replacement.
@@ -248,7 +238,6 @@ do not precede it with a ceremonial static version of the same answer.
 
 ## Icons
 
-- Lucide, never the Sparkles icon.
 - `size-4` in md controls, `size-3.5` in sm controls.
 - Icon-only buttons are `rounded-full` and get a tooltip.
 - Selection marks sit at the end of the row, never before the label.
@@ -398,63 +387,3 @@ are persistent; placeholders are examples, not labels. A loading button keeps
 its label and geometry and blocks repeat activation. Status uses words as
 well as color. On touch layouts, text inputs are at least 16px so iOS does
 not zoom the page on focus. Check 390px, dark mode, and keyboard.
-
-## Agent reference: depth ladder, accent scarcity, type targets
-
-Distilled from the awesome-design-md catalog analyses (Linear, Notion, OpenAI).
-Hard constraints when generating or reviewing UI.
-
-### Depth ladder
-
-Depth is carried by the surface ladder plus hairlines — never decorative
-shadows.
-
-| Level | Treatment | Use |
-|---|---|---|
-| 0 flat | No shadow, no border | Body type, page canvas |
-| 1 hairline | 1px soft line border, no shadow | Cards, table frames |
-| 2 raised | Hairline + hairline shadow | Sticky toolbars, active panels |
-| 3 overlay | Overlay shadow + border | Menus, popovers, drawers |
-| 4 focus | 2px accent outline | Focus-visible only |
-
-### Accent scarcity
-
-The accent appears ONLY on: primary actions, focus rings, active/selected
-state, link emphasis. Never as section background, card fill, decorative
-wash, or a second chromatic accent in the same surface. Semantic color
-(verdict green/red, apron state) is the only other chromatic presence and
-always carries meaning — never decoration.
-
-### Touch and type targets
-
-- Interactive controls hold >= 32px tap height on desktop, >= 44px on touch
-  viewports (the `max-md:min-h-11` pattern).
-- Display type pairs weight 600-700 with body 400 — never 700+ display over
-  bold body text.
-- Negative letter-spacing on display sizes only; body and metadata run at
-  natural tracking.
-- Numeric columns: `tabular-nums`, right-aligned, unit-bearing headers.
-
-### Iteration guide for agents
-
-1. Change one component at a time and name the token you use; a literal
-   color or ad-hoc radius in a screen file is a violation.
-2. Hierarchy through typography first, surfaces second, color last.
-3. If you add a shadow, name its depth-ladder level and why the surface
-   ladder was insufficient.
-4. Empty, loading and error states are part of the component — show them in
-   `/design-system` when changing shared pieces.
-
-## Off-system today
-
-- `frontend/app/system.css` still carries `.font-sql` on a mono-derived stack
-  and a handful of `font-weight: 700` utilities on metadata roles; both are
-  being folded onto IBM Plex Sans and the two-weight discipline.
-- Card shadows beyond the one floating-panel shadow survive in a few legacy
-  panels through `--shadow-card`/`--shadow-raised`; new work must not add more,
-  and sweeps flatten them as screens are touched.
-- Type-scale one-offs (`text-[10px]`, `text-[13px]`, `text-[15px]`) persist in
-  older screens; retire on touch, never add new ones.
-
-Everything else is on this system: radius, size grid, semantic color, the one
-panel shadow, Lucide icons, motion tokens, voice, and the evidence rules.

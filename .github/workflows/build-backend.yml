@@ -11,6 +11,8 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
+      - '**.md'
+      - '.devin/**/*.md'
       - '.github/workflows/build-backend.yml'
       - '.github/actions/**'
   push:
@@ -18,6 +20,8 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
+      - '**.md'
+      - '.devin/**/*.md'
       - '.github/workflows/build-backend.yml'
       - '.github/actions/**'
 permissions:
@@ -63,6 +67,18 @@ jobs:
               - 'backend/analyst/http-assets/**'
               - '.github/workflows/build-backend.yml'
               - '.github/actions/**'
+  agent-text:
+    needs: [changes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce design-system constraints
+        run: python backend/scripts/design_lint.py
+      - name: Prove the design-system scanner still detects violations
+        run: python backend/scripts/design_lint.py --self-test
+      - name: Reject broken markdown links
+        run: python backend/scripts/markdown_links.py
   test:
     if: github.event_name != 'pull_request' || needs.changes.outputs.backend == 'true'
     needs: [changes]
