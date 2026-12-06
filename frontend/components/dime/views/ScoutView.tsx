@@ -83,6 +83,10 @@ function formatSigned(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
 }
 
+function signedTone(value: number) {
+  return value > 0 ? "text-green" : value < 0 ? "text-red" : "text-ink";
+}
+
 function Source({ name, asOf }: { name?: string; asOf?: string }) {
   if (!name) return null;
   return (
@@ -217,6 +221,28 @@ function edgeScalePosition(value: number, min: number, max: number) {
   return max <= min ? 0 : ((value - min) / (max - min)) * 100;
 }
 
+function EdgeVersusValue({ abbrev, tone, children }: { abbrev?: string; tone?: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <TeamColorDot abbrev={abbrev} />
+      <span className={tone}>{children}</span>
+    </span>
+  );
+}
+
+function EdgeVersusStat({ label, a, b }: { label: string; a: ReactNode; b: ReactNode }) {
+  return (
+    <div>
+      <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui font-bold tabular-nums text-ink">
+        {a}
+        <span className="font-normal text-ink-3">vs</span>
+        {b}
+      </p>
+    </div>
+  );
+}
+
 function EdgeNetRow({ side, scaleMin, scaleMax }: { side: EdgeSide; scaleMin: number; scaleMax: number }) {
   const net = typeof side.net_rating === "number" ? side.net_rating : null;
   const color = teamColor(side.abbrev);
@@ -300,7 +326,7 @@ function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
                 )}
                 <span className="relative">{pts == null ? "-" : pts.toFixed(1)}</span>
               </td>
-              <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
+              <td className={cn(tableNumeric, diff != null && diff !== 0 ? signedTone(diff) : "")}>{diff == null ? "-" : formatSigned(diff)}</td>
             </tr>
           );
         })}
@@ -328,7 +354,7 @@ function lineupTable(lineups: LineupRow[]) {
             <tr key={`${lineup.group}-${index}`}>
               <th scope="row" className={cn(tableCell, "max-w-0 font-normal leading-5 text-ink")}>{lineup.group}</th>
               <td className={cn(tableNumeric, "whitespace-nowrap")}>{Math.round(lineup.min)}</td>
-              <td className={cn(tableNumeric, "whitespace-nowrap")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
+              <td className={cn(tableNumeric, "whitespace-nowrap", lineup.plus_minus !== 0 ? signedTone(lineup.plus_minus) : "")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
               <td className={cn(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
               {showSample && <td className={cn(tableCell, "hidden whitespace-nowrap text-right text-meta text-ink-3 md:table-cell")}>{lineup.sample ?? "-"}</td>}
             </tr>
@@ -617,22 +643,25 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                   </div>
                   <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-line pt-3">
                     {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null ? (
-                      <div>
-                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Top-unit plus-minus</p>
-                        <p className="mt-1 text-ui font-bold tabular-nums text-ink">{edgeTeams.a.top_pm >= 0 ? "+" : ""}{edgeTeams.a.top_pm} <span className="font-normal text-ink-3">vs</span> {edgeTeams.b.top_pm >= 0 ? "+" : ""}{edgeTeams.b.top_pm}</p>
-                      </div>
+                      <EdgeVersusStat
+                        label="Top-unit plus-minus"
+                        a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev} tone={edgeTeams.a.top_pm !== 0 ? signedTone(edgeTeams.a.top_pm) : undefined}>{edgeTeams.a.top_pm >= 0 ? "+" : ""}{edgeTeams.a.top_pm}</EdgeVersusValue>}
+                        b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev} tone={edgeTeams.b.top_pm !== 0 ? signedTone(edgeTeams.b.top_pm) : undefined}>{edgeTeams.b.top_pm >= 0 ? "+" : ""}{edgeTeams.b.top_pm}</EdgeVersusValue>}
+                      />
                     ) : null}
                     {typeof edgeTeams.a.off_rating === "number" && typeof edgeTeams.b.off_rating === "number" ? (
-                      <div>
-                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Offensive rating</p>
-                        <p className="mt-1 text-ui font-bold tabular-nums text-ink">{edgeTeams.a.off_rating.toFixed(1)} <span className="font-normal text-ink-3">vs</span> {edgeTeams.b.off_rating.toFixed(1)}</p>
-                      </div>
+                      <EdgeVersusStat
+                        label="Offensive rating"
+                        a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev}>{edgeTeams.a.off_rating.toFixed(1)}</EdgeVersusValue>}
+                        b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev}>{edgeTeams.b.off_rating.toFixed(1)}</EdgeVersusValue>}
+                      />
                     ) : null}
                     {typeof edgeTeams.a.def_rating === "number" && typeof edgeTeams.b.def_rating === "number" ? (
-                      <div>
-                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Defensive rating</p>
-                        <p className="mt-1 text-ui font-bold tabular-nums text-ink">{edgeTeams.a.def_rating.toFixed(1)} <span className="font-normal text-ink-3">vs</span> {edgeTeams.b.def_rating.toFixed(1)}</p>
-                      </div>
+                      <EdgeVersusStat
+                        label="Defensive rating"
+                        a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev}>{edgeTeams.a.def_rating.toFixed(1)}</EdgeVersusValue>}
+                        b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev}>{edgeTeams.b.def_rating.toFixed(1)}</EdgeVersusValue>}
+                      />
                     ) : null}
                     {edgeTeams.thin.length > 0 ? (
                       <div>
