@@ -7,8 +7,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 import { initialTeamParam, NBA_TEAM_ABBRS } from "@/lib/open-in-view";
-import { teamColor } from "@/lib/team-colors";
-import { apiPath } from "@/lib/api";
+import { teamColor, playerHeadshotUrl } from "@/lib/team-colors";
+import { apiPath, resolvePlayers } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { listBoards } from "@/lib/boards";
@@ -20,6 +20,36 @@ import { exactnessLabel } from "@/lib/contract-labels";
 import { Check, Plus } from "lucide-react";
 
 const money = (v: number) => `$${v.toFixed(1)}M`;
+
+const normalizePlayerName = (name: string) =>
+  name.toLowerCase().replace(/[^a-z]/g, "");
+
+function Headshot({
+  id,
+  shape,
+}: {
+  id: number | undefined;
+  shape: "row" | "chip";
+}) {
+  const url = id != null ? playerHeadshotUrl(id) : null;
+  const [failed, setFailed] = useState(false);
+  if (!url || failed) return null;
+  return (
+    <img
+      src={url}
+      alt=""
+      loading="lazy"
+      width={shape === "row" ? 30 : 20}
+      height={shape === "row" ? 22 : 20}
+      className={
+        shape === "row"
+          ? "h-[22px] w-[30px] shrink-0 rounded-[4px] bg-inset object-cover object-top"
+          : "size-[18px] shrink-0 rounded-full bg-inset object-cover object-top"
+      }
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 const TRADE_SEASON = "2026-27";
 
@@ -308,8 +338,39 @@ export default function TradesView({
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
   const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
+  const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
+  const idInflight = useRef(new Set<string>());
   const checkSeq = useRef(0);
   const syncSeq = useRef(0);
+
+  useEffect(() => {
+    const names: string[] = [];
+    for (const roster of Object.values(assets)) {
+      if (roster.state !== "ready") continue;
+      for (const player of roster.players) names.push(player.name);
+    }
+    const pending = names.filter(
+      (name) =>
+        playerIds[normalizePlayerName(name)] == null &&
+        !idInflight.current.has(normalizePlayerName(name)),
+    );
+    if (pending.length === 0) return;
+    for (const name of pending) idInflight.current.add(normalizePlayerName(name));
+    void Promise.allSettled(
+      pending.map(async (name) => {
+        const hits = await resolvePlayers(name, 4);
+        const exact = hits.find(
+          (hit) => normalizePlayerName(hit.name) === normalizePlayerName(name),
+        );
+        if (!exact) return;
+        setPlayerIds((previous) =>
+          previous[normalizePlayerName(name)] != null
+            ? previous
+            : { ...previous, [normalizePlayerName(name)]: exact.id },
+        );
+      }),
+    );
+  }, [assets, playerIds]);
 
   const multi = teams.length > 2;
 
@@ -973,14 +1034,17 @@ export default function TradesView({
             {pkg.players.map((name) => (
               <button
                 key={name}
-                className={chipButton}
+                className={`${chipButton} inline-flex items-center gap-1.5 pl-1`}
                 onClick={() => removeItem(side, "player", name)}
                 title="Remove"
               >
+                  <Headshot id={playerIds[normalizePlayerName(name)]} shape="chip" />
                   {name}
+                <span className="tabular-nums text-ink-3">
                 {roster?.state === "ready"
-                  ? ` ${money(roster.players.find((player) => player.name === name)?.salary ?? 0)}`
-                  : ""}{" "}
+                  ? money(roster.players.find((player) => player.name === name)?.salary ?? 0)
+                  : ""}
+                </span>
                 ×
                 </button>
               ))}
@@ -1075,10 +1139,13 @@ export default function TradesView({
             {roster?.state === "ready" &&
               roster.players.map((player) => {
               const picked = pkg.players.includes(player.name);
+              const maxSalary = roster.players[0]?.salary ?? 0;
+              const barWidth =
+                maxSalary > 0 ? Math.max(4, (player.salary / maxSalary) * 100) : 0;
               return (
                 <button
                   key={player.name}
-                  className={`${playerButton} ${picked ? "bg-accent-tint text-ink" : "text-ink"}`}
+                  className={`${playerButton} relative ${picked ? "bg-accent-tint text-ink" : "text-ink"}`}
                   aria-pressed={picked}
                   title={picked ? `Remove ${player.name} from the package` : `Add ${player.name} to the package`}
                   draggable
@@ -1089,8 +1156,21 @@ export default function TradesView({
                         : addPlayer(side, player.name)
                     }
                 >
-                  <span className="truncate font-medium">{player.name}</span>
-                    <span className="flex shrink-0 items-center gap-2">
+                  {barWidth > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-0 right-0 bg-accent/12"
+                      style={{ width: `${barWidth}%` }}
+                    />
+                  )}
+                  <span className="relative flex min-w-0 items-center gap-2">
+                    <Headshot
+                      id={playerIds[normalizePlayerName(player.name)]}
+                      shape="row"
+                    />
+                    <span className="truncate font-medium">{player.name}</span>
+                  </span>
+                    <span className="relative flex shrink-0 items-center gap-2">
                       <span className="text-[11.5px] tabular-nums text-ink-2">
                         {money(player.salary)}
                       </span>
@@ -1550,7 +1630,7 @@ export default function TradesView({
             </div>
             {check.rows.salary_date && (
               <div className="text-meta text-ink-2">
-                salaries as of {check.rows.salary_date}
+                salaries as of {check.rows.salary_date.slice(0, 10)}
               </div>
             )}
           </div>
@@ -1578,7 +1658,7 @@ export default function TradesView({
             )}
             {check.salary_date && (
               <div className="text-meta text-ink-2">
-                salaries as of {check.salary_date}
+                salaries as of {check.salary_date.slice(0, 10)}
               </div>
             )}
           </div>
