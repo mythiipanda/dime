@@ -255,16 +255,21 @@ test("Morning page shows the backend error without substituting data", async () 
   });
 });
 
-test("Matchup bars keep zero-magnitude ratings at zero width", async () => {
+test("Matchup comparison markers position ratings on the shared signed scale", async () => {
   const team = (abbr: string, net: number) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: net, off_rating: 110, def_rating: 110, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
   await mount(<MatchupsView />, async input => {
     if (String(input).includes("/matchups")) return Response.json({ ok: true, date: "2026-10-21", season: "2026-27", games: [{ id: "g1", away: team("AAA", 0), home: team("BBB", 10), time: "7:00 pm ET", network: "", date: "2026-10-21" }] });
     return Response.json({ ok: true });
   }, async host => {
     assert.match(host.textContent!, /Net rating/);
-    const widths = [...host.querySelectorAll<HTMLElement>("span[style]")].map(element => element.style.width).filter(w => w.endsWith("%"));
-    assert.equal(widths.length, 11, `zero-magnitude net rating must render no fill, got ${widths.join(",")}`);
-    assert.ok(widths.some(w => /^33\.3/.test(w)), `+10 net on the signed [-15,15] domain fills a third of the half-track, got ${widths.join(",")}`);
+    const marker = (label: string) => host.querySelector<HTMLElement>(`[role="meter"][aria-label="${label} Net rating"]`);
+    const zero = marker("AAA");
+    const plusTen = marker("BBB");
+    assert.ok(zero && plusTen, "both net rating markers render");
+    assert.equal(zero!.style.left, "50%", `zero net rating sits at the zero midpoint, got ${zero!.style.left}`);
+    assert.ok(/^83\.3/.test(plusTen!.style.left), `+10 net on the signed [-15,15] domain sits at five sixths of the scale, got ${plusTen!.style.left}`);
+    const positions = [...host.querySelectorAll<HTMLElement>("span[style]")].map(element => element.style.left).filter(l => l.endsWith("%"));
+    assert.ok(positions.length >= 12, `every row renders positioned markers, got ${positions.join(",")}`);
   });
 });
 
