@@ -134,6 +134,8 @@ function DataBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accen
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
+const CHART_LEGIBILITY = "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_figcaption_span]:text-ink-2";
+
 function fmtDriver(stat: string, value: number | null): string {
   if (value == null) return "-";
   if (FRACTION_STAT.test(stat)) return `${(value * 100).toFixed(1)}%`;
@@ -523,28 +525,30 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               );
             })()}
             <div className="mt-3 grid gap-3">
-              <ArtifactChart
-                series={[{ name: "points per game", values: ptsRows.map((s) => s.pts), unit: "ppg" }]}
-                xLabels={ptsRows.map((s) => s.season)}
-                title={`${player} scoring trajectory`}
-                subtitle="Points per game by season"
-                height={200}
-                labelValues
-                marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
-              />
-              {raptorRows.length > 0 && (
+              <div className={CHART_LEGIBILITY}>
                 <ArtifactChart
-                  series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)), unit: "raptor" }]}
-                  xLabels={raptorRows.map((s) => s.season)}
-                  title={`${player} impact trajectory`}
-                  subtitle="RAPTOR impact by season"
+                  series={[{ name: "points per game", values: ptsRows.map((s) => s.pts), unit: "ppg" }]}
+                  xLabels={ptsRows.map((s) => s.season)}
+                  title={`${player} scoring trajectory`}
+                  subtitle="Points per game by season"
                   height={200}
-                  labelValues
-                  marks={[
-                    ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
-                    { value: 0, label: "league avg 0" },
-                  ]}
+                  marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
                 />
+              </div>
+              {raptorRows.length > 0 && (
+                <div className={CHART_LEGIBILITY}>
+                  <ArtifactChart
+                    series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)), unit: "raptor" }]}
+                    xLabels={raptorRows.map((s) => s.season)}
+                    title={`${player} impact trajectory`}
+                    subtitle="RAPTOR impact by season"
+                    height={200}
+                    marks={[
+                      ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
+                      { value: 0, label: "league avg 0" },
+                    ]}
+                  />
+                </div>
               )}
             </div>
             <div role="region" aria-label={`${player} career season table`} tabIndex={0} className="mt-2 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
