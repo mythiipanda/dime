@@ -515,13 +515,21 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         </p>
                       </div>
                     ))}
-                    <div className="hidden items-center justify-center self-start pt-1 text-meta font-bold text-ink-3 sm:flex sm:col-start-2 sm:row-start-1">vs</div>
+                    <div className="hidden flex-col items-center justify-center self-start pt-1 sm:flex sm:col-start-2 sm:row-start-1">
+                      <span className="text-meta font-bold text-ink-3">vs</span>
+                      {edgeGap != null && edgeGap !== 0 ? (
+                        <span className="mt-1 whitespace-nowrap text-center">
+                          <span className="block font-head text-xl font-bold tracking-tight tabular-nums text-ink">{edgeGap >= 0 ? "+" : ""}{edgeGap.toFixed(1)}</span>
+                          <span className="block text-meta text-ink-3">{edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} edge</span>
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 border-t border-line/70 pt-4">
-                    {edgeGap != null && (
-                      <p className="text-ui text-ink">
+                    {edgeGap != null && edgeGap !== 0 && (
+                      <p className="text-ui text-ink sm:hidden">
                         <span className="font-bold tabular-nums">{edgeGap >= 0 ? "+" : ""}{edgeGap.toFixed(1)}</span>
-                        <span className="ml-1.5 text-meta text-ink-3">net-rating gap{edgeGap !== 0 ? `, ${edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}` : ""}</span>
+                        <span className="ml-1.5 text-meta text-ink-3">net-rating gap, {edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}</span>
                       </p>
                     )}
                     {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null && (
