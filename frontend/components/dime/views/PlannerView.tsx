@@ -74,23 +74,26 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
   const over = (block.cap_room ?? 0) < 0;
   const beyondCoverage = block.lines == null;
   const payShare = maxPay > 0 ? Math.max(0.04, Math.min(1, block.pay_after / maxPay)) : 0;
+  if (beyondCoverage) {
+    return (
+      <div className="flex flex-col justify-center rounded-[10px] border border-dashed border-line px-3 py-2.5" title={block.coverage_disclosure}>
+        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{block.season} · beyond coverage</p>
+        <p className="mt-1 text-ui font-semibold tabular-nums text-ink-2">{formatMoney(block.pay_after)}</p>
+        <p className="mt-1 text-meta text-ink-3">Line math unavailable beyond projection coverage</p>
+      </div>
+    );
+  }
   return (
     <div className="rounded-[10px] bg-surface p-3 shadow-hairline">
       <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
         {block.season}
-        {beyondCoverage ? " · beyond coverage" : block.lines_projected ? " · projected" : ""}
+        {block.lines_projected ? " · projected" : ""}
       </p>
       <p className="mt-1 text-[17px] font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
       <div className="mt-1.5 h-[3px] w-full bg-surface-2" aria-hidden="true">
         <div className={`h-full ${over ? "bg-red" : "bg-ink/70"}`} style={{ width: `${Math.round(payShare * 100)}%` }} />
       </div>
-      {beyondCoverage ? (
-        <p className="mt-1 text-meta font-bold text-ink-3" title={block.coverage_disclosure}>
-          Line math unavailable beyond projection coverage
-        </p>
-      ) : (
-        <p className={`mt-1 text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
-      )}
+      <p className={`mt-1 text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
       <div className="mt-1.5 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
@@ -445,7 +448,7 @@ export default function PlannerView() {
                 {grid.rows.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-4 py-6 text-center text-ink-3">
-                      No contract data in the warehouse for {team}; the grid is honestly empty rather than zero-filled.
+                      No contract data in the warehouse for {team}.
                     </td>
                   </tr>
                 )}
