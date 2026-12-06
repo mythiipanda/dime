@@ -182,7 +182,7 @@ function PairedMetricBars({
               value={typeof entry.value === "number" ? entry.value : null}
               domain={domain}
               signed={signed}
-              anchor="left"
+              anchor="right"
               tone={playerBarTone(index)}
               team={entry.team}
               trackClassName="h-1.5"
@@ -448,12 +448,23 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const zonesCite = players.find(player => player.zones.ok)?.zones.provenance ?? players[0]?.zones.provenance;
   const contractCite = players.find(player => player.contract.ok)?.contract.provenance ?? players[0]?.contract.provenance;
   const arcCite = players.find(player => player.arc.ok)?.arc.provenance ?? players[0]?.arc.provenance;
+  const matchupTitle = players.length ? players.map(player => shortPlayerName(player.name)).join(" vs ") : "Compare players";
+  const metricOutcomes = metrics.map(metric => metricComparison(players.map(player => player.season_line.row?.[metric.key]), metric.direction));
+  const comparableMetricCount = metricOutcomes.filter(Boolean).length;
+  const metricLeadCounts = players.map((_, playerIndex) => metricOutcomes.filter(comparison => comparison != null && !comparison.tied && comparison.leaderIndex === playerIndex).length);
+  const highestLeadCount = Math.max(0, ...metricLeadCounts);
+  const leadWinners = metricLeadCounts.map((count, index) => ({ count, index })).filter(entry => entry.count === highestLeadCount);
+  const seasonLineTitle = players.length > 1 && highestLeadCount > 0
+    ? leadWinners.length === 1
+      ? `${shortPlayerName(players[leadWinners[0].index].name)} leads ${highestLeadCount} of ${comparableMetricCount} season-line metrics`
+      : `Season line split across ${comparableMetricCount} metrics`
+    : "Season line";
 
   return (
     <div className="workspace-page">
-      <div className="ds-page-header">
+      <div className="ds-page-header mb-5">
         <div>
-          <h1 className="ds-page-title font-head">Compare players</h1>
+          <h1 className="ds-page-title font-head">{matchupTitle}</h1>
                   </div>
         {data && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -640,40 +651,42 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
       {data && (
         <div>
-          <div className="mb-6 flex flex-wrap items-center gap-x-7 gap-y-2.5 border-y border-line py-2.5">
-            {players.map(player => {
-              const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
-              const color = player.season_line.row ? teamColor(player.season_line.row.team) : null;
-              return (
-                <div key={player.player_id} className="flex min-w-0 items-center gap-2.5">
-                  <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-[42px] w-[58px]" />
-                  <div className="min-w-0">
-                    <p className="truncate font-head text-ui font-bold leading-snug tracking-[-0.01em] text-ink">{player.name}</p>
-                    {player.season_line.row && (
-                      <p className="mt-0.5 flex items-center gap-1.5 text-meta text-ink-3">
-                        {color && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
-                        {player.season_line.row.team} · age {player.season_line.row.age}
-                      </p>
-                    )}
+          <div className="mb-6 w-max max-w-full overflow-x-auto rounded-3xl border border-line bg-surface">
+            <div className="flex min-w-max items-center p-1">
+              {players.map((player, index) => {
+                const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
+                const color = player.season_line.row ? teamColor(player.season_line.row.team) : null;
+                return (
+                  <div key={player.player_id} className={`flex min-w-0 items-center gap-2.5 px-3 py-1 ${index > 0 ? "border-l border-line" : ""}`}>
+                    <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-10 w-14 rounded-xl" />
+                    <div className="w-36 min-w-0">
+                      <p className="truncate font-head text-ui font-bold leading-snug tracking-[-0.01em] text-ink">{player.name}</p>
+                      {player.season_line.row && (
+                        <p className="mt-0.5 flex items-center gap-1.5 truncate text-meta leading-tight text-ink-3">
+                          {color && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
+                          {player.season_line.row.team} · age {player.season_line.row.age}
+                        </p>
+                      )}
+                    </div>
+                    <div className="relative w-24 shrink-0">
+                      <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="ds-field h-10 appearance-none pl-3 pr-8 text-meta">
+                        {!seasons.includes(player.season) && <option value={player.season}>{player.season}</option>}
+                        {seasons.map(label => <option key={label} value={label}>{label}</option>)}
+                      </select>
+                      <ChevronDown aria-hidden="true" size={12} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
+                    </div>
+                    <Button size="icon" variant="quiet" aria-label={`Remove ${player.name}`} title={`Remove ${player.name}`} className="size-10 shrink-0 text-ink-3 hover:text-ink" onClick={() => removePick(player.player_id)}><X size={14} aria-hidden="true" /></Button>
                   </div>
-                  <div className="relative w-[5.5rem] shrink-0">
-                    <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="ds-field h-7 appearance-none pl-2 pr-6 text-meta">
-                      {!seasons.includes(player.season) && <option value={player.season}>{player.season}</option>}
-                      {seasons.map(label => <option key={label} value={label}>{label}</option>)}
-                    </select>
-                    <ChevronDown aria-hidden="true" size={12} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-3" />
-                  </div>
-                  <button type="button" aria-label={`Remove ${player.name}`} className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(player.player_id)}><X size={14} aria-hidden="true" /></button>
-                </div>
-              );
-            })}
-            <div className="w-44 min-w-[10rem]">
-              <PlayerSearch id="compare-player-search" onPick={addPick} disabled={picks.length >= 4} placeholder="Add player…" />
+                );
+              })}
+              <div className="w-56 shrink-0 border-l border-line px-2 py-1">
+                <PlayerSearch id="compare-player-search" onPick={addPick} disabled={picks.length >= 4} placeholder="Add player…" />
+              </div>
             </div>
           </div>
 
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
-          <Section title="Season line" cite={lineCite} artifact={pinArtifact()} wide>
+          <Section title={seasonLineTitle} cite={lineCite} artifact={pinArtifact()} wide>
             <div className="overflow-x-auto" role="region" aria-label="Season-line comparison table; scroll horizontally for more players" tabIndex={0}>
               <table className="w-full border-collapse text-left text-meta">
                 <thead className="text-meta text-ink-3">
