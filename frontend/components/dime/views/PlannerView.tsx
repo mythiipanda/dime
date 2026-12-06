@@ -100,11 +100,19 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
         {block.lines_projected ? " · projected" : ""}
       </p>
       <p className="mt-1 text-[17px] font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
-      <p className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-meta font-semibold tabular-nums text-ink-2">
-        {over && <span className="rounded bg-red/10 px-1 py-px text-[9px] font-bold uppercase tracking-[0.05em] text-red">over</span>}
+      <p className={`mt-0.5 whitespace-nowrap text-meta font-semibold tabular-nums ${over ? "text-red" : "text-ink-2"}`}>
         {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
       </p>
-      <DataBar value={maxPay > 0 ? block.pay_after : null} domain={[0, maxPay]} tone="ink" size="dense" barClassName="opacity-60" className="mt-1.5" />
+      <DataBar
+        value={maxPay > 0 ? block.pay_after : null}
+        domain={[0, maxPay]}
+        tone="ink"
+        size="dense"
+        barClassName="opacity-60"
+        className="mt-1.5"
+        label={`of ${formatMoney(maxPay)} peak`}
+        ariaLabel={`${block.season} payroll relative to peak projected payroll`}
+      />
       <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
