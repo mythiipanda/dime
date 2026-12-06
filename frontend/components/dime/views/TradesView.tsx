@@ -1072,17 +1072,32 @@ export default function TradesView({
     const abbr = teams[side];
     const roster = assets[abbr];
     const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
+    const color = teamColor(abbr);
+    const sideLabel = multi
+      ? `${abbr} → ${teams[(side + 1) % teams.length]}`
+      : `Team ${side === 0 ? "A" : "B"}`;
+    const active = dragOver === side;
     return (
       <div
         className={`rounded-xl border px-2 transition-colors ${
-          isEmpty ? "py-1" : "min-h-[52px] py-1.5"
+          isEmpty
+            ? "flex min-h-[84px] items-center justify-center py-3"
+            : "min-h-[52px] py-1.5"
         } ${
-          dragOver === side
+          active
             ? "border-accent bg-field"
             : isEmpty
               ? "border-dashed border-line bg-inset"
               : "border-line-soft bg-inset"
         }`}
+        style={
+          isEmpty && !active && color
+            ? {
+                borderColor: `color-mix(in srgb, ${color} 42%, var(--line))`,
+                backgroundColor: `color-mix(in srgb, ${color} 5%, var(--inset))`,
+              }
+            : undefined
+        }
         onDragOver={(event) => {
           event.preventDefault();
           if (dragOver !== side) setDragOver(side);
@@ -1100,13 +1115,26 @@ export default function TradesView({
       >
         {isEmpty ? (
           <div
-            className={`flex h-6 items-center justify-center gap-1.5 select-none ${
-              dragOver === side ? "text-accent-ink" : "text-ink-3"
+            className={`flex flex-col items-center justify-center gap-1.5 select-none ${
+              active ? "text-accent-ink" : "text-ink-2"
             }`}
             aria-hidden="true"
           >
-            <ArrowDownToLine className="size-3" />
-            <span className="text-meta">Drop players or picks here</span>
+            <ArrowDownToLine
+              className="size-5"
+              style={
+                !active && color
+                  ? { color: `color-mix(in srgb, ${color} 70%, var(--ink-2))` }
+                  : undefined
+              }
+            />
+            <span
+              className={`text-[12.5px] leading-tight ${active ? "font-semibold" : "font-medium"}`}
+            >
+              {active
+                ? `Release to add to ${sideLabel}`
+                : "Drop players or picks here"}
+            </span>
           </div>
         ) : (
           <div className="flex flex-wrap gap-1">
