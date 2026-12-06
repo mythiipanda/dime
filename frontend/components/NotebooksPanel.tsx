@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CopyPlus, Download, Pin, Play, Plus, RefreshCw, Share2, Square, Trash2 } from "lucide-react";
 import { getWarehouseCatalog , postChatStream, rerunSql, SqlExecutionError, type WarehouseCatalogTable } from "@/lib/api";
 import { addCell, askCellPrompt, cellArtifact, cellLabel, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookErrorKind } from "@/lib/notebooks";
@@ -92,18 +92,62 @@ function sqlCompletions(value: string, caret: number, schema: WarehouseCatalogTa
   return [...tables, ...columns.values()].slice(0, 8);
 }
 
-function SqlEditor({ value, schema, running, onChange, onRun }: {
+type SqlHighlighter = { codeToHtml: (code: string, options: { lang: string; theme: string }) => string };
+
+let sqlHighlighterPromise: Promise<SqlHighlighter> | null = null;
+
+function loadSqlHighlighter() {
+  if (!sqlHighlighterPromise) {
+    sqlHighlighterPromise = Promise.all([
+      import("shiki/core"),
+      import("shiki/engine/javascript"),
+      import("@shikijs/langs/sql"),
+    ]).then(([core, engine, sql]) => core.createHighlighterCore({
+      themes: [core.createCssVariablesTheme({ fontStyle: false })],
+      langs: sql.default,
+      engine: engine.createJavaScriptRegexEngine(),
+    })).then(created => created as SqlHighlighter);
+  }
+  return sqlHighlighterPromise;
+}
+
+function SqlEditor({ value, schema, running, onChange, onRun, onCancel }: {
   value: string;
   schema: WarehouseCatalogTable[];
   running: boolean;
   onChange: (value: string) => void;
   onRun: () => void;
+  onCancel: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [caret, setCaret] = useState(0);
+  const [highlighter, setHighlighter] = useState<SqlHighlighter | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const highlightRef = useRef<HTMLDivElement>(null);
+  const helpId = useId();
   const suggestions = open ? sqlCompletions(value, caret, schema) : [];
+  useEffect(() => {
+    let activeLoad = true;
+    void loadSqlHighlighter().then(loaded => { if (activeLoad) setHighlighter(loaded); }).catch(() => undefined);
+    return () => { activeLoad = false; };
+  }, []);
+  const highlighted = useMemo(() => {
+    if (!highlighter) return null;
+    try {
+      return highlighter.codeToHtml(value || " ", { lang: "sql", theme: "css-variables" }).replace(" tabindex=\"0\"", "");
+    } catch {
+      return null;
+    }
+  }, [highlighter, value]);
+  const syncHighlight = useCallback(() => {
+    const source = ref.current;
+    const target = highlightRef.current?.querySelector("pre");
+    if (!source || !target) return;
+    target.scrollTop = source.scrollTop;
+    target.scrollLeft = source.scrollLeft;
+  }, []);
+  useEffect(syncHighlight, [highlighted, syncHighlight]);
   const accept = (completion: Completion) => {
     const { start } = completionToken(value, caret);
     const next = `${value.slice(0, start)}${completion.value}${value.slice(caret)}`;
@@ -117,38 +161,50 @@ function SqlEditor({ value, schema, running, onChange, onRun }: {
     setOpen(false);
   };
   return (
-    <div className="relative">
-      <textarea
-        ref={ref}
-        value={value}
-        rows={Math.min(12, Math.max(4, value.split("\n").length + 1))}
-        disabled={running}
-        spellCheck={false}
-        aria-label="SQL cell source"
-        aria-describedby="sql-editor-help"
-        onChange={event => {
-          onChange(event.target.value);
-          setCaret(event.target.selectionStart);
-          setOpen(true);
-          setActive(0);
-        }}
-        onSelect={event => setCaret(event.currentTarget.selectionStart)}
-        onBlur={() => window.setTimeout(() => setOpen(false), 120)}
-        onKeyDown={event => {
-          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-            event.preventDefault();
-            onRun();
-            return;
-          }
-          if (!suggestions.length) return;
-          if (event.key === "ArrowDown") { event.preventDefault(); setActive(index => (index + 1) % suggestions.length); }
-          else if (event.key === "ArrowUp") { event.preventDefault(); setActive(index => (index - 1 + suggestions.length) % suggestions.length); }
-          else if ((event.key === "Tab" || event.key === "Enter") && suggestions[active]) { event.preventDefault(); accept(suggestions[active]); }
-          else if (event.key === "Escape") setOpen(false);
-        }}
-        className="min-h-28 w-full resize-y rounded-[var(--radius-control)] border border-line bg-inset px-3.5 py-2.5 font-mono text-[13px] leading-6 tabular-nums text-ink outline-none transition-colors duration-150 focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait disabled:opacity-70"
-      />
-      <p id="sql-editor-help" className="mt-1 text-meta text-ink-3"><span className="hidden [@media(pointer:fine)]:inline">Ctrl+Enter runs the cell. </span>Completion uses available warehouse tables and columns.</p>
+    <div className={`nb-sql-shell relative ${running ? "opacity-70" : ""}`}>
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <span className="text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">SQL</span>
+        <div className="flex items-center gap-2">
+          <span id={helpId} className="hidden text-meta tabular-nums text-ink-3 [@media(pointer:fine)]:inline">Ctrl+Enter</span>
+          <Button variant="quiet" size="icon" aria-label={running ? "Cancel query" : "Run cell (Ctrl+Enter)"} onClick={running ? onCancel : onRun}>
+            {running ? <Square size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+          </Button>
+        </div>
+      </div>
+      <div className="nb-sql-editor">
+        {highlighted && <div ref={highlightRef} aria-hidden="true" className="nb-sql-highlight pointer-events-none" dangerouslySetInnerHTML={{ __html: highlighted }} />}
+        <textarea
+          ref={ref}
+          value={value}
+          rows={Math.min(12, Math.max(4, value.split("\n").length + 1))}
+          disabled={running}
+          spellCheck={false}
+          aria-label="SQL cell source"
+          aria-describedby={helpId}
+          onChange={event => {
+            onChange(event.target.value);
+            setCaret(event.target.selectionStart);
+            setOpen(true);
+            setActive(0);
+          }}
+          onSelect={event => setCaret(event.currentTarget.selectionStart)}
+          onScroll={syncHighlight}
+          onBlur={() => window.setTimeout(() => setOpen(false), 120)}
+          onKeyDown={event => {
+            if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+              event.preventDefault();
+              onRun();
+              return;
+            }
+            if (!suggestions.length) return;
+            if (event.key === "ArrowDown") { event.preventDefault(); setActive(index => (index + 1) % suggestions.length); }
+            else if (event.key === "ArrowUp") { event.preventDefault(); setActive(index => (index - 1 + suggestions.length) % suggestions.length); }
+            else if ((event.key === "Tab" || event.key === "Enter") && suggestions[active]) { event.preventDefault(); accept(suggestions[active]); }
+            else if (event.key === "Escape") setOpen(false);
+          }}
+          className={`nb-sql-input min-h-28 w-full resize-y outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait ${highlighted ? "text-transparent" : "text-ink"}`}
+        />
+      </div>
       {suggestions.length > 0 && (
         <div role="listbox" aria-label="SQL completions" className="z-20 mt-1 max-h-56 w-full overflow-auto rounded-[var(--radius-control)] border border-line-strong bg-surface p-1 shadow-[var(--shadow-overlay)]">
           {suggestions.map((completion, index) => (
@@ -176,6 +232,43 @@ function errorTitle(kind?: NotebookErrorKind): string {
   if (kind === "cancelled") return "Query cancelled";
   if (kind === "unavailable") return "Warehouse unavailable";
   return "Query failed";
+}
+
+function compactRanAt(value: string): string {
+  const date = new Date(value);
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return date.toLocaleDateString([], { month: "short", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+}
+
+function SqlResultBlock({ result, isRunning, onPage }: {
+  result: NonNullable<NotebookCell["result"]>;
+  isRunning: boolean;
+  onPage: (offset: number) => void;
+}) {
+  const exportRef = useRef<(() => void) | null>(null);
+  const total = result.total_rows;
+  const offset = result.offset ?? 0;
+  const returned = result.rows?.length ?? 0;
+  const canBack = offset > 0;
+  const canForward = typeof total === "number" && offset + returned < total;
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-meta text-ink-2">
+        <span className="tabular-nums">
+          {returned === 0 ? "0 rows returned" : `Showing rows ${offset + 1} to ${offset + returned}${typeof total === "number" ? ` of ${total}` : ""}`}
+          {result.ms !== undefined ? ` · ${result.ms}ms` : ""}
+          {result.bytes_capped ? " · response reduced by the size limit" : result.capped ? " · truncated" : ""}
+        </span>
+        <div className="flex gap-1">
+          <Button variant="quiet" size="icon" aria-label="Previous result page" disabled={!canBack || isRunning} onClick={() => onPage(Math.max(0, offset - PAGE_SIZE))}><ChevronLeft size={14} aria-hidden="true" /></Button>
+          <Button variant="quiet" size="icon" aria-label="Next result page" disabled={!canForward || isRunning} onClick={() => onPage(offset + PAGE_SIZE)}><ChevronRight size={14} aria-hidden="true" /></Button>
+          <Button variant="quiet" size="icon" aria-label="Download SQL result as CSV" title="Download CSV" onClick={() => exportRef.current?.()}><Download size={14} aria-hidden="true" /></Button>
+        </div>
+      </div>
+      {returned > 0 ? <ArtifactTable registerExport={fn => { exportRef.current = fn; }} columns={result.columns!.map(name => ({ key: name, label: name, numeric: result.rows?.some(row => typeof row[result.columns!.indexOf(name)] === "number") || undefined }))} rows={(result.rows ?? []).map(row => row.map(value => value === null ? null : typeof value === "boolean" ? String(value) : value)) as (string | number | null)[][]} title="SQL result" /> : <p className="px-3 py-4 text-ui text-ink-2">The query ran successfully and returned no rows.</p>}
+    </div>
+  );
 }
 
 export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebookId: string | null; onOpen: (id: string | null) => void; onPinArtifact?: (artifact: DimeArtifact) => void }) {
@@ -401,7 +494,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
   if (!notebookId) {
     return (
-      <div className="workspace-page mx-auto max-w-[920px] px-6 py-8 max-md:px-4">
+      <div className="notebook-page mx-auto px-6 py-8 max-md:px-4">
         <header className="ds-page-header">
           <div>
             <h1 className="ds-page-title font-head">Notebooks</h1>
@@ -443,10 +536,10 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   );
 
   return (
-    <div className="workspace-page mx-auto max-w-[920px] px-6 py-8 max-md:px-4">
+    <div className="notebook-page mx-auto px-6 py-8 max-md:px-4">
       <header className="ds-page-header">
         <div className="min-w-0 flex-1 basis-[26rem]">
-          <button type="button" className="mb-4 block text-meta font-normal text-ink-3 underline-offset-4 transition-colors hover:text-ink hover:underline" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}>Back to notebooks</button>
+          <div className="mb-1"><Button variant="quiet" size="sm" className="-ml-3 text-ink-2" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}><ChevronLeft size={14} aria-hidden="true" />Back to notebooks</Button></div>
           <textarea
             aria-label="Notebook title"
             value={notebook.title}
@@ -464,12 +557,13 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 el.style.height = `${el.scrollHeight}px`;
               });
             }}
-            className="w-full max-w-xl resize-none overflow-hidden border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
+            className="ds-page-title w-full max-w-xl resize-none overflow-hidden border-0 bg-transparent p-0 font-head outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
           />
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-3"><SyncStatus state={notebookSyncState} />{!schema.length && <><span aria-hidden="true">·</span><span>{schemaError ? "Completion unavailable" : "Loading schema"}</span></>}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <OverflowMenu label="Notebook actions">
+            {onPinArtifact && <OverflowMenuItem onSelect={() => onPinArtifact(notebookArtifact(notebook))}><Pin size={14} aria-hidden="true" />Pin notebook artifact</OverflowMenuItem>}
             <OverflowMenuItem onSelect={exportMarkdown}><Download size={14} aria-hidden="true" />Export Markdown</OverflowMenuItem>
             <OverflowMenuItem disabled={shareBusy} onSelect={() => { setShareBusy(true); void flushPendingSave().then(() => shareStoredNotebook(notebook)).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><Share2 size={14} aria-hidden="true" />Share</OverflowMenuItem>
             <OverflowMenuItem disabled={shareBusy} onSelect={() => { if (!window.confirm("Rotate the share link? The current link stops working for anyone who has it.")) return; setShareBusy(true); void flushPendingSave().then(() => rotateStoredNotebookShare(notebook)).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><RefreshCw size={14} aria-hidden="true" />Rotate link</OverflowMenuItem>
@@ -481,10 +575,10 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       </header>
       {panelError && <p role="status" className={`mb-4 rounded-[var(--radius-control)] border px-3 py-2 text-ui ${panelError.includes("copied") ? "border-line bg-inset text-ink-2" : "border-red bg-red-tint text-red"}`}>{panelError}</p>}
 
-      <div className="space-y-5">
+      <div className="grid gap-4">
         {notebook.cells.length === 0 && (
           <div className="border-y border-line py-10">
-            <h2 className="font-head text-ui font-bold text-ink">Start with SQL or a question</h2>
+            <h2 className="font-head text-body font-bold text-ink">Start with SQL or a question</h2>
             <p className="mt-2 max-w-md text-meta leading-5 text-ink-2">SQL cells run read-only queries against the warehouse. Ask cells can use the cells above them as context. Note cells carry narrative.</p>
             <div className="mt-5 flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "sql").notebook)}><Plus size={14} aria-hidden="true" />SQL cell</Button>
@@ -504,50 +598,23 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           const canBack = offset > 0;
           const canForward = typeof total === "number" && offset + returned < total;
           return (
-            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-3 rounded-[var(--radius-card)] border border-line-soft bg-surface px-5 py-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex w-fit items-center px-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">{cellLabel(index, cell.kind)}</span>
-                <div className="flex gap-1 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
-                <Button variant="quiet" size="icon" aria-label="Move cell up" disabled={index === 0} onClick={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" /></Button>
-                <Button variant="quiet" size="icon" aria-label="Move cell down" disabled={index === notebook.cells.length - 1} onClick={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" /></Button>
-                <Button variant="quiet" size="icon" aria-label="Delete cell" onClick={() => { if (window.confirm("Delete this cell? This cannot be undone.")) mutate(current => removeCell(current, cell.id)); }}><Trash2 size={14} aria-hidden="true" /></Button>
+            <section key={cell.id} aria-label={cellLabel(index, cell.kind)} className="group grid gap-3 rounded-[var(--radius-control)] border border-line-soft bg-surface px-5 py-4 max-md:px-4">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="flex min-w-0 items-baseline gap-2.5">
+                  <span className="whitespace-nowrap text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">{cellLabel(index, cell.kind)}</span>
+                  {isRunning && <span className="flex items-center gap-1.5 text-meta font-medium text-accent-ink"><span className="size-1.5 rounded-full bg-accent-ink" aria-hidden="true" />Running</span>}
+                  {!isRunning && cell.ran_at && <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">Ran {compactRanAt(cell.ran_at)}</span>}
+                </div>
+                <div className="shrink-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
+                  <OverflowMenu label={`${cellLabel(index, cell.kind)} actions`} align="start">
+                    <OverflowMenuItem disabled={index === 0} onSelect={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" />Move up</OverflowMenuItem>
+                    <OverflowMenuItem disabled={index === notebook.cells.length - 1} onSelect={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" />Move down</OverflowMenuItem>
+                    <OverflowMenuSeparator />
+                    <OverflowMenuItem destructive onSelect={() => { if (window.confirm("Delete this cell? This cannot be undone.")) mutate(current => removeCell(current, cell.id)); }}><Trash2 size={14} aria-hidden="true" />Delete cell</OverflowMenuItem>
+                  </OverflowMenu>
                 </div>
               </div>
-              <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
-                {(() => {
-                  const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
-                  const editorBlock = cell.kind === "sql" ? (
-                  <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} />
-                ) : (
-                  <textarea
-                    aria-label={cell.kind === "markdown" ? "Note cell source" : "Question cell source"}
-                    value={cell.source}
-                    rows={3}
-                    disabled={isRunning}
-                    onChange={event => patchCell(cell.id, { source: event.target.value })}
-                    className="w-full resize-y rounded-[var(--radius-control)] border border-line bg-inset px-3 py-2 text-ui text-ink outline-none focus-visible:border-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink"
-                  />
-                );
-                  return hasOutput ? (
-                    <>
-                      {cell.kind === "markdown" && <div className="nb-md text-[13px] leading-[19px] text-ink"><ClampedOutput><AnswerMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</AnswerMarkdown></ClampedOutput></div>}
-                      <details className="notebook-source">
-                        <summary className="w-fit cursor-pointer select-none rounded-[var(--radius-chip)] border border-line-soft bg-inset px-2.5 py-1 text-meta font-medium text-ink-3 transition-colors hover:border-line hover:text-ink">{cell.kind === "markdown" ? "Edit note" : "Show source"}</summary>
-                        <div className="mt-2">{editorBlock}</div>
-                      </details>
-                    </>
-                  ) : editorBlock;
-                })()}
-                <div className="flex flex-wrap items-center gap-2">
-                  {cell.kind !== "markdown" && (isRunning ? (
-                    cell.kind === "sql" ? <Button variant="secondary" size="sm" onClick={() => cancelSql(cell.id)}><Square size={13} aria-hidden="true" />Cancel</Button> : <Button variant="secondary" size="sm" disabled>Running</Button>
-                  ) : (
-                    <Button variant="accent" size="sm" onClick={() => void (cell.kind === "sql" ? runSql(cell.id, 0) : runAsk(cell.id))}><Play size={13} aria-hidden="true" />Run</Button>
-                  ))}
-                  {artifact && onPinArtifact && <Button variant="quiet" size="sm" onClick={() => onPinArtifact(artifact)}><Pin size={13} aria-hidden="true" />Pin artifact</Button>}
-                  {cell.ran_at && <span className="text-[11px] text-ink-3">Ran {new Date(cell.ran_at).toLocaleString()}{result?.ms !== undefined ? ` · ${result.ms}ms` : ""}</span>}
-                </div>
-
+              <div className="grid min-w-0 gap-3 [&>*]:min-w-0">
                 {cell.error && (
                   <div role="alert" className="rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2">
                     <p className="text-meta font-bold text-red">{errorTitle(cell.error_kind)}</p>
@@ -557,34 +624,58 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                   </div>
                 )}
 
-                {cell.kind === "ask" && result?.answer && <div className="order-[-2] max-w-[72ch]"><ClampedOutput><div className="whitespace-pre-wrap text-[13px] leading-[19px] text-ink">{result.answer}</div></ClampedOutput></div>}
-                {cell.kind === "sql" && result?.columns && (
-                  <div className="order-[-2] border-t border-line-soft pt-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-meta text-ink-2">
-                      <span>
-                        {returned === 0 ? "0 rows returned" : `Showing rows ${offset + 1} to ${offset + returned}${typeof total === "number" ? ` of ${total}` : ""}`}
-                        {result.bytes_capped ? " · response reduced by the size limit" : result.capped ? " · truncated" : ""}
-                      </span>
-                      <div className="flex gap-1">
-                        <Button variant="quiet" size="icon" aria-label="Previous result page" disabled={!canBack || isRunning} onClick={() => void runSql(cell.id, Math.max(0, offset - PAGE_SIZE))}><ChevronLeft size={14} aria-hidden="true" /></Button>
-                        <Button variant="quiet" size="icon" aria-label="Next result page" disabled={!canForward || isRunning} onClick={() => void runSql(cell.id, offset + PAGE_SIZE)}><ChevronRight size={14} aria-hidden="true" /></Button>
+                {(() => {
+                  const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
+                  const editorBlock = cell.kind === "sql" ? (
+                    <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} onCancel={() => cancelSql(cell.id)} />
+                  ) : (
+                    <div className={`nb-source-shell ${isRunning ? "opacity-70" : ""}`}>
+                      <div className="mb-1 flex items-center justify-between gap-3">
+                        <span className="text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">{cell.kind === "markdown" ? "Note" : "Ask"}</span>
+                        {cell.kind === "ask" && (
+                          <Button variant="quiet" size="icon" aria-label={isRunning ? "Ask cell running" : "Run ask cell"} loading={isRunning} onClick={() => void runAsk(cell.id)}>
+                            <Play size={14} aria-hidden="true" />
+                          </Button>
+                        )}
                       </div>
+                      <textarea
+                        aria-label={cell.kind === "markdown" ? "Note cell source" : "Question cell source"}
+                        value={cell.source}
+                        rows={3}
+                        disabled={isRunning}
+                        onChange={event => patchCell(cell.id, { source: event.target.value })}
+                        className="w-full resize-y border-0 bg-transparent px-0 py-1.5 text-ui leading-6 text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait"
+                      />
                     </div>
-                    {returned > 0 ? <ArtifactTable columns={result.columns.map(name => ({ key: name, label: name, numeric: result.rows?.some(row => typeof row[result.columns!.indexOf(name)] === "number") || undefined }))} rows={(result.rows ?? []).map(row => row.map(value => value === null ? null : typeof value === "boolean" ? String(value) : value)) as (string | number | null)[][]} title="SQL result" /> : <p className="px-3 py-4 text-ui text-ink-2">The query ran successfully and returned no rows.</p>}
-                  </div>
-                )}
-                {chart && <div className="order-[-1] border-t border-line-soft pt-4"><ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" /></div>}
+                  );
+                  return hasOutput ? (
+                    <details className="notebook-source pt-1">
+                      <summary>
+                        <span className="notebook-source-closed">{cell.kind === "markdown" ? "Edit note" : "Show source"}</span>
+                        <span className="notebook-source-open">{cell.kind === "markdown" ? "Close note" : "Hide source"}</span>
+                      </summary>
+                      <div className="mt-3">{editorBlock}</div>
+                    </details>
+                  ) : editorBlock;
+                })()}
+
+                {cell.kind === "markdown" && cell.source.trim() && <div className="nb-md text-ink"><AnswerMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</AnswerMarkdown></div>}
+                {cell.kind === "ask" && result?.answer && <div className="nb-md max-w-[72ch] text-ink"><ClampedOutput><AnswerMarkdown>{result.answer}</AnswerMarkdown></ClampedOutput></div>}
+                {cell.kind === "sql" && result?.columns && <ClampedOutput><SqlResultBlock result={result} isRunning={isRunning} onPage={nextOffset => void runSql(cell.id, nextOffset)} /></ClampedOutput>}
+                {chart && <ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" />}
+
+
+                {artifact && onPinArtifact && <div className="flex flex-wrap items-center gap-2 pt-1"><Button variant="quiet" size="sm" onClick={() => onPinArtifact(artifact)}><Pin size={13} aria-hidden="true" />Pin artifact</Button></div>}
               </div>
             </section>
           );
         })}
       </div>
 
-      {notebook.cells.length > 0 && <div className="mt-2 flex flex-wrap gap-2 border-t border-line pt-4">
+      {notebook.cells.length > 0 && <div className="mt-6 flex flex-wrap gap-2 border-t border-line pt-5">
         <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "sql").notebook)}><Plus size={14} aria-hidden="true" />SQL cell</Button>
         <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "ask").notebook)}><Plus size={14} aria-hidden="true" />Ask cell</Button>
         <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "markdown").notebook)}><Plus size={14} aria-hidden="true" />Note cell</Button>
-        {onPinArtifact && <Button variant="quiet" size="sm" onClick={() => onPinArtifact(notebookArtifact(notebook))}><Pin size={14} aria-hidden="true" />Pin notebook artifact</Button>}
       </div>}
     </div>
   );
