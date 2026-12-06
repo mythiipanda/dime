@@ -473,8 +473,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               const chipLabel = "text-meta text-ink-3";
               const chipValue = "text-ui font-medium tabular-nums text-ink";
               return (
-                <div className="flex flex-wrap items-center gap-3">
-                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={64} />
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={52} />
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5 truncate font-head text-title font-bold leading-tight tracking-tight text-ink">
                       {career?.meta?.player ?? player}
@@ -528,22 +528,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 </div>
               );
             })()}
-            <div className="mt-3 grid gap-3">
+            <div className="mt-2 grid gap-2">
               {(() => {
-                const extremes = (rows: ArcSeason[], key: "pts" | "raptor") => {
-                  let peak = -1;
-                  let valley = -1;
-                  rows.forEach((row, i) => {
-                    const v = row[key];
-                    if (v == null) return;
-                    if (peak < 0 || v > (rows[peak]?.[key] ?? -Infinity)) peak = i;
-                    if (valley < 0 || v < (rows[valley]?.[key] ?? Infinity)) valley = i;
-                  });
-                  const notes: { index: number; text: string }[] = [];
-                  if (peak >= 0) notes.push({ index: peak, text: `peak ${fmt(rows[peak]?.[key])}` });
-                  if (valley >= 0 && valley !== peak) notes.push({ index: valley, text: `low ${fmt(rows[valley]?.[key])}` });
-                  return notes;
-                };
                 return (
                   <>
                     <div className={CHART_LEGIBILITY}>
@@ -552,9 +538,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         xLabels={ptsRows.map((s) => s.season)}
                         title="scoring trajectory"
                         subtitle="Points per game by season"
-                        height={200}
+                        height={172}
                         labelValues
-                        annotations={extremes(ptsRows, "pts")}
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
                       />
                     </div>
@@ -565,9 +550,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           xLabels={raptorRows.map((s) => s.season)}
                           title="impact trajectory"
                           subtitle="RAPTOR impact by season"
-                          height={200}
+                          height={172}
                           labelValues
-                          annotations={extremes(raptorRows, "raptor")}
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
                             { value: 0, label: "league avg 0" },
