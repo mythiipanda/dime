@@ -90,7 +90,8 @@ At most four roles. No other arbitrary `text-[Npx]` values.
   use tiny gray copy to make density fit.
 - Inspect important line breaks. Fix stranded words in headings by improving
   the copy or measure, not by shrinking the element.
-- Retire `text-[9px]` through `text-[13px]` one-offs and every mono stack.
+- Retire `text-[9px]` through `text-[13px]` one-offs and every mono stack
+  outside SQL source editing.
 
 ## Radius
 

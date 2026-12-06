@@ -238,6 +238,14 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .answer-markdown th, .answer-markdown td { padding: 7px 9px; border-top: 1px solid var(--line); text-align: left; max-width: 340px; overflow-wrap: break-word; }
 .answer-markdown th { color: var(--ink-2); font-weight: 700; }
 .answer-markdown thead tr { border-bottom: 1px solid var(--line-strong); }
+.nb-md .answer-markdown { font-size: var(--type-ui); line-height: 1.65; }
+.nb-md .answer-markdown h1, .nb-md .answer-markdown h2, .nb-md .answer-markdown h3 { letter-spacing: -0.015em; }
+.nb-md .answer-markdown h1 { margin: 14px 0 6px; font-size: 1rem; line-height: 1.4; }
+.nb-md .answer-markdown h2 { margin: 12px 0 4px; font-size: var(--type-ui); line-height: 1.45; }
+.nb-md .answer-markdown h3 { margin: 10px 0 4px; color: var(--ink-2); font-size: var(--type-body); line-height: 1.45; }
+.nb-md .answer-markdown p { margin: 8px 0; }
+.nb-md .answer-markdown ul, .nb-md .answer-markdown ol { margin: 6px 0; }
+.nb-md .answer-markdown li + li { margin-top: 2px; }
 .nb-md .answer-markdown > :is(p, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, pre) { max-width: 72ch; }
 .answer-markdown div:has(> div > table) { border: 0 !important; border-radius: 0; padding: 0; background: transparent; }
 .nb-md .answer-markdown table { width: auto; }
