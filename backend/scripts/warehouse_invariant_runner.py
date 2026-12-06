@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from warehouse_invariants import *
+from warehouse_integrity_checks import *
 
 
 def check_invariants(warehouse: Path,
