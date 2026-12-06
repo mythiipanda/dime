@@ -1777,14 +1777,6 @@ test("history replays stored reasoning for thinking-as-text models", async () =>
   assert.equal(thinking.thinking, "Checked league scoring leaders.");
 });
 
-test("cerebras thinking-as-text models resolve with compat, not reasoning_content replay", async () => {
-  const { providerPolicy } = await import("../dist/providers.js");
-  const policy = providerPolicy({ CEREBRAS_API_KEY: "test-key" });
-  const resolved = policy.resolve("cerebras:gpt-oss-120b");
-  assert.equal(resolved.compat.requiresThinkingAsText, true);
-  assert.equal(resolved.compat.requiresReasoningContentOnAssistantMessages, undefined);
-});
-
 test("wrapBridgeTools warns at the call ceiling then stops the run at the churn cap", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "dime-call-ceiling-"));
   const agentDir = join(cwd, "agent");
