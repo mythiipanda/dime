@@ -1392,9 +1392,8 @@ export default function TradesView({
                 </button>
               );
             })}
-          </div>
-          {roster?.state === "ready" && roster.picks.length > 0 && (
-            <div className=" px-3 py-2">
+            {roster?.state === "ready" && roster.picks.length > 0 && (
+            <div className="border-t border-line-soft px-3 py-2">
               <div className="pb-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
                 Draft picks (no salary value)
               </div>
@@ -1435,6 +1434,7 @@ export default function TradesView({
               </div>
             </div>
           )}
+          </div>
         </div>
         <div className="mt-auto space-y-2">
         {(inventory.some((row) => row.team === abbr) ||
