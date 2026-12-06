@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Button } from "@/components/ds/Button";
 import { PageHeader, Panel } from "@/components/ds/Panel";
 import { TextField } from "@/components/ds/TextField";
+import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import PlayerSearch from "@/components/dime/PlayerSearch";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import ScenarioStepResult from "@/components/dime/ScenarioStepResult";
@@ -21,6 +22,7 @@ import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
 const BASE_SEASON = "2026-27";
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
+const MOVE_TYPES: readonly MoveType[] = ["trade", "signing", "extension", "waive"];
 
 type MoveType = "trade" | "signing" | "extension" | "waive";
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -37,7 +39,11 @@ function TeamDot({ code }: { code: string }) {
 }
 
 function FieldLabel({ children }: { children: ReactNode }) {
-  return <span className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{children}</span>;
+  return <span className="mb-1 flex items-center gap-1.5 text-meta font-semibold text-ink-2">{children}</span>;
+}
+
+function ScenarioFact({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="min-w-0"><dt className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</dt><dd className="mt-1 flex items-center gap-1.5 text-ui font-semibold text-ink">{children}</dd></div>;
 }
 
 function PlayerChip({ name, id, onRemove }: { name: string; id?: number; onRemove: () => void }) {
@@ -255,10 +261,11 @@ export default function ScenarioSimulatorView() {
               <label className="block"><FieldLabel><TeamDot code={team} />Team</FieldLabel><select className="ds-field w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
               <label className="block"><FieldLabel>Evaluation date</FieldLabel><TextField className="w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
             </div>
-            <div className={moveType === "trade" ? "grid grid-cols-2 gap-2" : ""}>
-              <label className="block"><FieldLabel>Move type</FieldLabel><select className="ds-field w-full" value={moveType} onChange={event => setMoveType(event.target.value as MoveType)}><option value="trade">Trade</option><option value="signing">Free-agent signing</option><option value="extension">Extension</option><option value="waive">Waive</option></select></label>
-              {moveType === "trade" && <label className="block"><FieldLabel><TeamDot code={partner} />Partner</FieldLabel><select className="ds-field w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
+            <div>
+              <FieldLabel>Move type</FieldLabel>
+              <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4" />
             </div>
+            {moveType === "trade" && <label className="block"><FieldLabel><TeamDot code={partner} />Partner</FieldLabel><select className="ds-field w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
             {moveType === "trade" && <div className="space-y-3">
               <div>
                 <FieldLabel><TeamDot code={team} />Players {team} sends</FieldLabel>
@@ -299,7 +306,7 @@ export default function ScenarioSimulatorView() {
         {simulationState === "loading" && <p role="status" className="rounded-[8px] bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
-        {!moves.length && <Panel title="Live evaluation" description={`${team} · ${BASE_SEASON}`}><div className="overflow-hidden rounded-[10px] border border-line"><table className="w-full text-meta"><thead><tr className="border-b border-line bg-inset text-left text-ink-2"><th className="px-3 py-2 font-bold">Step</th><th className="px-3 py-2 text-right font-bold">Roster</th><th className="px-3 py-2 text-right font-bold">Cap hit</th><th className="px-3 py-2 text-right font-bold">Tax line</th><th className="px-3 py-2 text-right font-bold">Apron room</th></tr></thead><tbody><tr><td colSpan={5} className="px-3 py-7 text-center text-ink-3"><span className="inline-flex items-center gap-2"><TeamDot code={team} />No moves in the sequence yet</span></td></tr></tbody></table></div></Panel>}
+        {!moves.length && <Panel title="Cap position after each move"><div className="rounded-[10px] bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot code={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4"><ScenarioFact label="Roster"><span className="tabular-nums text-ink-3">–</span></ScenarioFact><ScenarioFact label="Cap hit"><span className="tabular-nums text-ink-3">–</span></ScenarioFact><ScenarioFact label="Tax line"><span className="tabular-nums text-ink-3">–</span></ScenarioFact><ScenarioFact label="Apron room"><span className="tabular-nums text-ink-3">–</span></ScenarioFact></dl></div></Panel>}
         {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
         {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
