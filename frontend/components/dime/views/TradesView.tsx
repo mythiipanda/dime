@@ -81,64 +81,6 @@ function Headshot({
   );
 }
 
-function ScrollFadeRegion({
-  label,
-  className,
-  children,
-}: {
-  label: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ up: false, down: false });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const update = () => {
-      const next = {
-        up: el.scrollTop > 2,
-        down: el.scrollTop + el.clientHeight < el.scrollHeight - 2,
-      };
-      setEdges((prev) =>
-        prev.up === next.up && prev.down === next.down ? prev : next,
-      );
-    };
-    update();
-    el.addEventListener("scroll", update, { passive: true });
-    const resize = new ResizeObserver(update);
-    resize.observe(el);
-    const mutations = new MutationObserver(update);
-    mutations.observe(el, { childList: true, subtree: true });
-    return () => {
-      el.removeEventListener("scroll", update);
-      resize.disconnect();
-      mutations.disconnect();
-    };
-  }, []);
-  return (
-    <div className="relative">
-      <div
-        ref={ref}
-        className={`${className ?? ""} [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent]`}
-        role="region"
-        aria-label={label}
-        tabIndex={0}
-      >
-        {children}
-      </div>
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-7 bg-gradient-to-b from-surface via-surface/80 to-transparent transition-opacity duration-200 ${edges.up ? "opacity-100" : "opacity-0"}`}
-      />
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-9 bg-gradient-to-t from-surface via-surface/80 to-transparent transition-opacity duration-200 ${edges.down ? "opacity-100" : "opacity-0"}`}
-      />
-    </div>
-  );
-}
-
 const TRADE_SEASON = "2026-27";
 
 type RosterPlayer = { name: string; salary: number };
@@ -1389,7 +1331,7 @@ export default function TradesView({
             {abbr} roster{" "}
             {roster?.state === "ready" ? `· ${roster.season}` : ""}
           </div>
-          <ScrollFadeRegion label={`${abbr} roster`} className="max-h-32 overflow-y-auto md:max-h-[max(18rem,52vh)]">
+          <div role="region" aria-label={`${abbr} roster`}>
             {roster?.state === "loading" && (
               <div className="space-y-2 px-3 py-2" role="status" aria-label="Loading roster">
                 {Array.from({ length: 8 }).map((_, i) => (
@@ -1492,7 +1434,7 @@ export default function TradesView({
               </div>
             </div>
           )}
-          </ScrollFadeRegion>
+          </div>
         </div>
         <div className="mt-auto space-y-2">
         {(inventory.some((row) => row.team === abbr) ||

@@ -149,7 +149,7 @@ test("Trades renders the backend's readable domain error on HTTP 422", async () 
     assert.equal(selected.getAttribute("aria-pressed"), "true");
     assert.match(selected.getAttribute("title") ?? "", /Remove Luka Doncic/);
     assert.match(host.querySelector('[aria-live="polite"]')?.getAttribute("class") ?? "", /max-md:sticky/);
-    assert.match(host.querySelector('[aria-label="DAL roster"]')?.getAttribute("class") ?? "", /max-h-32/);
+    assert.doesNotMatch(host.querySelector('[aria-label="DAL roster"]')?.getAttribute("class") ?? "", /max-h-32/);
   });
 });
 
