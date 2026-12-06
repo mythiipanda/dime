@@ -156,18 +156,28 @@ function LeaderRow({ candidate, gap, maxScore }: { candidate: Candidate; gap?: n
   );
 }
 
-function DriverEvidence({ driver, maxZ }: { driver: Driver; maxZ: number }) {
+function DriverEvidence({ driver, stat, maxZ }: { driver?: Driver; stat: string; maxZ: number }) {
+  const label = stat.toLowerCase();
+  if (!driver) {
+    return (
+      <div className="min-w-0">
+        <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</div>
+        <div className="mt-1 flex items-baseline gap-2">
+          <span className="text-body font-bold tabular-nums text-ink-3">—</span>
+        </div>
+      </div>
+    );
+  }
   const parts = driverParts(driver);
-  const width = driver.z > 0 && maxZ > 0 ? Math.max(7, (driver.z / maxZ) * 100) : 0;
   return (
     <div className="min-w-0">
-      <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{parts.label}</div>
+      <div className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</div>
       <div className="mt-1 flex items-baseline gap-2">
         <span className="text-body font-bold tabular-nums text-ink">{parts.value}</span>
         <span className="text-meta font-bold tabular-nums text-accent">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
       </div>
       <DataBar
-        value={width > 0 ? driver.z : null}
+        value={driver.z > 0 && maxZ > 0 ? driver.z : null}
         domain={[0, maxZ > 0 ? maxZ : 1]}
         tone="accent"
         barClassName="bg-accent/85"
@@ -179,10 +189,27 @@ function DriverEvidence({ driver, maxZ }: { driver: Driver; maxZ: number }) {
   );
 }
 
+function evidenceColumns(board: AwardBoard): string[] {
+  const stats = new Map<string, { count: number; maxZ: number }>();
+  for (const candidate of board.candidates) {
+    for (const driver of candidate.drivers) {
+      const entry = stats.get(driver.stat) ?? { count: 0, maxZ: 0 };
+      entry.count += 1;
+      entry.maxZ = Math.max(entry.maxZ, driver.z);
+      stats.set(driver.stat, entry);
+    }
+  }
+  return [...stats.entries()]
+    .sort((a, b) => b[1].count - a[1].count || b[1].maxZ - a[1].maxZ)
+    .slice(0, 3)
+    .map(([stat]) => stat);
+}
+
 function EvidenceProfile({ board }: { board: AwardBoard }) {
   const maxZ = Math.max(0, ...board.candidates.flatMap((candidate) => candidate.drivers.map((driver) => driver.z)));
   const ranked = [...board.candidates].sort((a, b) => a.rank - b.rank);
-  if (ranked.length === 0) return null;
+  const columns = evidenceColumns(board);
+  if (ranked.length === 0 || columns.length === 0) return null;
   return (
     <section aria-label={`${AWARD_LABELS[board.award] ?? board.award} evidence profile`} className="min-w-0 pt-5">
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
@@ -191,6 +218,7 @@ function EvidenceProfile({ board }: { board: AwardBoard }) {
       </div>
       <div className="mt-3 border-y border-line">
         {ranked.map((candidate) => {
+          const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
           return (
             <div key={candidate.player} className="grid gap-4 border-b border-line px-1 py-4 last:border-b-0 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -199,7 +227,7 @@ function EvidenceProfile({ board }: { board: AwardBoard }) {
                 <span className="min-w-0 break-words text-ui text-ink">{candidate.player}</span>
               </div>
               <div className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
-                {candidate.drivers.slice(0, 3).map((driver) => <DriverEvidence key={driver.stat} driver={driver} maxZ={maxZ} />)}
+                {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} maxZ={maxZ} />)}
               </div>
             </div>
           );
