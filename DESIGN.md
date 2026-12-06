@@ -57,12 +57,14 @@ otherwise it is template noise.
 |---|---|---|
 | Plus Jakarta Sans (variable) | Headings, display | `--font-head` |
 | IBM Plex Sans (variable) | UI, body, tables | `--font-ui` |
+| System mono stack | SQL source editing | `--font-mono` |
 
 Loaded from `@fontsource-variable/plus-jakarta-sans` and
 `@fontsource-variable/ibm-plex-sans`, exposed as `font-display` and
-`font-sans`. Weights: 400 body, 600/700 headings and emphasis only. Nothing
-else. **No Inter, no Geist, no Instrument Serif, no monospace anywhere** —
-SQL, code, identifiers and changing numbers all set in IBM Plex Sans with
+`font-sans`. Weights: 400 body, 600/700 headings and emphasis only. **No Inter,
+no Geist, no Instrument Serif and no additional UI family**. Monospace is
+reserved for SQL source editing and uses the system stack, never a downloaded
+webfont; identifiers and changing numbers elsewhere stay in IBM Plex Sans with
 `tabular-nums`.
 
 ### Scale
@@ -87,7 +89,8 @@ At most four roles. No other arbitrary `text-[Npx]` values.
   use tiny gray copy to make density fit.
 - Inspect important line breaks. Fix stranded words in headings by improving
   the copy or measure, not by shrinking the element.
-- Retire `text-[9px]` through `text-[13px]` one-offs and every mono stack.
+- Retire `text-[9px]` through `text-[13px]` one-offs and every mono stack
+  outside SQL source editing.
 
 ## Radius
 
