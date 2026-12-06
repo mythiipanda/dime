@@ -237,9 +237,9 @@ function EdgeVersusValue({ abbrev, tone, children }: { abbrev?: string; tone?: s
 
 function EdgeVersusStat({ label, a, b }: { label: string; a: ReactNode; b: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+    <div className="min-w-0">
       <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</p>
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui font-bold tabular-nums text-ink">
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui font-bold tabular-nums text-ink">
         {a}
         <span className="font-normal text-ink-3">vs</span>
         {b}
@@ -310,7 +310,7 @@ function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
         <tr>
           <th scope="col" className={tableHeadCell}>Player</th>
           <th scope="col" className={tableHeadNumeric}>MPG</th>
-          <th scope="col" className={cn(tableHeadNumeric, "w-32")}>PPG</th>
+          <th scope="col" className={cn(tableHeadNumeric, "w-40")}>PPG</th>
           <th scope="col" className={tableHeadNumeric}>On/off</th>
         </tr>
       </thead>
@@ -339,11 +339,18 @@ function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
                 </span>
               </th>
               <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
-              <td className={cn(tableNumeric, "relative")}>
-                {pts != null && (
-                  <span className="absolute inset-y-[3px] right-1 bg-accent/25" style={{ width: `${(pts / maxPts) * 88}%` }} aria-hidden="true" />
-                )}
-                <span className="relative">{pts == null ? "-" : pts.toFixed(1)}</span>
+              <td className={tableNumeric}>
+                <span className="grid grid-cols-[minmax(3rem,1fr)_3.5ch] items-center gap-2">
+                  <span className="relative h-2.5" aria-hidden="true">
+                    {pts != null ? (
+                      <span
+                        className={cn("absolute inset-y-0 right-0", tint ? "" : "bg-ink")}
+                        style={{ width: `${(pts / maxPts) * 100}%`, backgroundColor: tint ? `color-mix(in srgb, ${tint} 78%, transparent)` : undefined }}
+                      />
+                    ) : null}
+                  </span>
+                  <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
+                </span>
               </td>
               <td className={cn(tableNumeric, diff != null && diff !== 0 ? signedTone(diff) : "")}>{diff == null ? "-" : formatSigned(diff)}</td>
             </tr>
@@ -661,7 +668,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                       <EdgeNetRow side={edgeTeams.b} scaleMin={edgeScaleMin} scaleMax={edgeScaleMax} />
                     </div>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 border-t border-line pt-2">
+                  <div className="mt-3 grid gap-x-6 gap-y-3 border-t border-line pt-3 sm:grid-cols-2 lg:grid-cols-4">
                     {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null ? (
                       <EdgeVersusStat
                         label="Top-unit plus-minus"
