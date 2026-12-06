@@ -95,7 +95,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
       {rows.map((r) => {
         const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
         return (
-          <div key={r.label} className="py-1.5 sm:grid sm:grid-cols-[104px_minmax(0,1fr)] sm:items-center sm:gap-x-4">
+          <div key={r.label} className="py-1.5 sm:grid sm:grid-cols-[132px_minmax(0,1fr)] sm:items-center sm:gap-x-4">
             <span className="mb-1.5 block text-ui text-ink-2 sm:mb-0">{r.label}</span>
             <div className="grid grid-cols-[80px_minmax(0,1fr)_80px] items-center gap-x-2.5 text-ui tabular-nums">
               <span className="flex min-w-0 items-baseline justify-end gap-1.5 whitespace-nowrap">
@@ -229,32 +229,42 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
     <div
       className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <div className="text-body font-bold text-ink">
-          <span className="inline-flex items-center gap-1.5">
+      <div className="flex items-baseline justify-end gap-x-3">
+        <span className="shrink-0 text-meta tabular-nums text-ink-3">
+          {game.time}{game.network ? ` · ${game.network}` : ""}
+        </span>
+      </div>
+
+      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
             <TeamDot abbr={game.away.abbr} />
-            {game.away.name}
-          </span>{" "}
-          <span className=" text-meta font-normal tabular-nums text-ink-3">{game.away.record}</span>
-          <span className="mx-1.5 text-meta font-normal text-ink-3">@</span>
-          <span className="inline-flex items-center gap-1.5">
-            <TeamDot abbr={game.home.abbr} />
-            {game.home.name}
-          </span>{" "}
-          <span className=" text-meta font-normal tabular-nums text-ink-3">{game.home.record}</span>
-          {game.away_score != null && game.home_score != null && (
-            <span className="ml-2 text-ui font-bold tabular-nums text-ink">
-              {game.away_score}-{game.home_score}
+            <span className="truncate font-head text-title font-bold leading-tight tracking-tight text-ink">{game.away.abbr}</span>
+          </div>
+          <div className="mt-0.5 truncate text-meta text-ink-2">{game.away.name}</div>
+          <div className="text-meta tabular-nums text-ink-3">{game.away.record}</div>
+        </div>
+        <div className="flex flex-col items-center px-1">
+          {game.away_score != null && game.home_score != null ? (
+            <span className="font-head text-title font-bold tabular-nums leading-tight text-ink">
+              {game.away_score}<span className="mx-1 text-meta font-normal text-ink-3">–</span>{game.home_score}
             </span>
+          ) : (
+            <span className="text-meta uppercase tracking-[0.08em] text-ink-3">at</span>
           )}
         </div>
-        <div className="shrink-0 text-meta text-ink-3">
-          {game.time}{game.network ? ` · ${game.network}` : ""}
+        <div className="min-w-0 text-right">
+          <div className="flex items-center justify-end gap-2">
+            <span className="truncate font-head text-title font-bold leading-tight tracking-tight text-ink">{game.home.abbr}</span>
+            <TeamDot abbr={game.home.abbr} />
+          </div>
+          <div className="mt-0.5 truncate text-meta text-ink-2">{game.home.name}</div>
+          <div className="text-meta tabular-nums text-ink-3">{game.home.record}</div>
         </div>
       </div>
 
       {rows.length > 0 ? (
-        <div className="mt-2">
+        <div className="mt-4 border-t border-line pt-3">
           <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
         </div>
       ) : (
@@ -468,7 +478,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       )}
 
       {!loading && !error && (
-        <div className="mt-6">
+        <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
           <MatchupDossierWorkspace
             key={`${workspaceTeamA}-${workspaceTeamB}-${active?.id ?? "slateless"}`}
             initialTeamA={workspaceTeamA}
