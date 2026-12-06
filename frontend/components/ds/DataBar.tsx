@@ -45,6 +45,10 @@ function geometryFor(value: number, domain: DataBarDomain, signed: boolean): Geo
   return { width: position(value), zero };
 }
 
+export type DataBarScaleFormat = (value: number) => string;
+
+const defaultScaleFormat: DataBarScaleFormat = (value) => value.toLocaleString("en-US", { maximumFractionDigits: 1 });
+
 function fillColor(tone: DataBarTone, team: string | null | undefined): { className: string; style?: CSSProperties } {
   if (tone === "team") {
     const color = teamColor(team);
@@ -64,6 +68,9 @@ export function DataBar({
   size = "dense",
   label,
   labelPosition = "beside",
+  showScale = false,
+  format,
+  baseline,
   className,
   trackClassName,
   barClassName,
@@ -78,6 +85,9 @@ export function DataBar({
   size?: DataBarSize;
   label?: ReactNode;
   labelPosition?: "beside" | "inside" | "hidden";
+  showScale?: boolean;
+  format?: DataBarScaleFormat;
+  baseline?: boolean;
   className?: string;
   trackClassName?: string;
   barClassName?: string;
@@ -98,21 +108,38 @@ export function DataBar({
     else fillStyle.left = `${geometry.zero}%`;
   } else if (anchor === "right") fillStyle.right = 0;
   else fillStyle.left = 0;
+  const zero = geometry?.zero ?? zeroPosition(domain);
+  const showBaseline = (baseline ?? signed) && validDomain(domain);
+  const scaleFormat = format ?? defaultScaleFormat;
+  const scaleVisible = showScale && validDomain(domain);
+  const zeroLabelVisible = scaleVisible && signed && zero > 8 && zero < 92;
+  const track = (
+    <span
+      className={cn("relative block min-w-8 flex-1 overflow-hidden bg-inset", sizeClasses[size], trackClassName)}
+      role={ariaLabel ? "meter" : undefined}
+      aria-label={ariaLabel}
+      aria-valuemin={ariaLabel && validDomain(domain) ? domain[0] : undefined}
+      aria-valuemax={ariaLabel && validDomain(domain) ? domain[1] : undefined}
+      aria-valuenow={meterValue}
+      aria-hidden={ariaLabel ? undefined : true}
+    >
+      {showBaseline ? <span className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zero}%` }} /> : null}
+      {visible ? <span className={cn("absolute inset-y-0", color.className, inside ? "opacity-35" : null, barClassName)} style={fillStyle} /> : null}
+      {inside ? <span className="absolute inset-0 flex items-center px-2 text-meta font-bold leading-none text-ink"><span className="truncate">{label}</span></span> : null}
+    </span>
+  );
   return (
     <span className={cn("flex min-w-0 items-center gap-2", className)}>
-      <span
-        className={cn("relative block min-w-8 flex-1 overflow-hidden bg-inset", sizeClasses[size], trackClassName)}
-        role={ariaLabel ? "meter" : undefined}
-        aria-label={ariaLabel}
-        aria-valuemin={ariaLabel && validDomain(domain) ? domain[0] : undefined}
-        aria-valuemax={ariaLabel && validDomain(domain) ? domain[1] : undefined}
-        aria-valuenow={meterValue}
-        aria-hidden={ariaLabel ? undefined : true}
-      >
-        {signed && validDomain(domain) ? <span className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${geometry?.zero ?? zeroPosition(domain)}%` }} /> : null}
-        {visible ? <span className={cn("absolute inset-y-0", color.className, inside ? "opacity-35" : null, barClassName)} style={fillStyle} /> : null}
-        {inside ? <span className="absolute inset-0 flex items-center px-2 text-meta font-bold leading-none text-ink"><span className="truncate">{label}</span></span> : null}
-      </span>
+      {scaleVisible ? (
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          {track}
+          <span aria-hidden className="relative flex items-start justify-between text-meta tabular-nums leading-none text-ink-3">
+            <span className="shrink-0">{scaleFormat(domain[0])}</span>
+            {zeroLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
+            <span className="shrink-0">{scaleFormat(domain[1])}</span>
+          </span>
+        </span>
+      ) : track}
       {labelPosition === "beside" && label != null ? <span className="shrink-0 text-meta tabular-nums leading-none text-ink-2">{label}</span> : null}
     </span>
   );
