@@ -541,7 +541,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             <div className="min-w-0 border-t border-line pt-6 xl:border-l xl:border-t-0 xl:pl-10 xl:pt-0">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{featuredExample.label}</h2>
-                <Button size="sm" variant="accent" loading={starterLoading === featuredExample.key} onClick={() => void loadExample(featuredExample.key, featuredExample.names)}>Run comparison</Button>
+                <Button size="sm" variant="secondary" loading={starterLoading === featuredExample.key} onClick={() => void loadExample(featuredExample.key, featuredExample.names)}>Run comparison</Button>
               </div>
               <div className="mt-5 grid gap-4 border-y border-line py-5 sm:grid-cols-2">
                 {featuredExample.players.map(examplePlayer => {
