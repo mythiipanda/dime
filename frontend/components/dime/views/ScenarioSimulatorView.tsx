@@ -16,6 +16,7 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { X } from "lucide-react";
 import { scenarioUnitCount, simulateScenario, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 
 const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
 const BASE_SEASON = "2026-27";
@@ -27,6 +28,21 @@ type ShareState = { phase: "idle" } | { phase: "working" } | { phase: "ready"; l
 
 function realignPartnerForTeam(current: string, team: string): string {
   return current === team ? TEAMS.find(code => code !== team)! : current;
+}
+
+function TeamDot({ code }: { code: string }) {
+  const color = teamColor(code);
+  if (!color) return null;
+  return <span aria-hidden="true" className="inline-block size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />;
+}
+
+function PlayerChip({ name, id, onRemove }: { name: string; id?: number; onRemove: () => void }) {
+  const headshot = id != null ? playerHeadshotUrl(id) : null;
+  return <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-0.5 pl-1 pr-2 text-meta text-ink">
+    {headshot ? <img src={headshot} alt="" width={20} height={20} loading="lazy" className="size-5 rounded-full bg-inset object-cover" /> : null}
+    {name}
+    <button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={onRemove}><X size={12} aria-hidden="true" /></button>
+  </span>;
 }
 
 function describeMove(move: ScenarioMove): string {
@@ -56,6 +72,7 @@ export default function ScenarioSimulatorView() {
   const [outgoing, setOutgoing] = useState<string[]>([]);
   const [incoming, setIncoming] = useState<string[]>([]);
   const [player, setPlayer] = useState("");
+  const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
   const [amount, setAmount] = useState("");
   const [years, setYears] = useState("1");
   const [exception, setException] = useState<string>("cap_room");
@@ -65,6 +82,10 @@ export default function ScenarioSimulatorView() {
   const simulationSeq = useRef(0);
   const saveSeq = useRef(0);
   const unitCount = useMemo(() => scenarioUnitCount(moves), [moves]);
+
+  const rememberPlayer = useCallback((picked: { id: number; full_name: string }) => {
+    setPlayerIds(current => current[picked.full_name] != null ? current : { ...current, [picked.full_name]: picked.id });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -218,35 +239,35 @@ export default function ScenarioSimulatorView() {
   const canAdd = unitCount < 3;
   const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
-    <PageHeader title="Multi-move scenario simulator" description="Chain a trade, signing, extension, or waiver and inspect the roster, cap, luxury-tax line, and apron position after every ordered step." actions={<div className="flex items-center gap-2"><span className="text-meta text-ink-3">{saveState === "saving" ? "Saving workspace…" : saveState === "saved" ? "Workspace saved" : saveState === "error" ? "Save failed" : objectId ? "Workspace ready" : "Workspace appears after the first move"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Pinning…" : "Share"}</Button></div>} />
+    <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Pinning…" : "Share"}</Button></div>} />
     {loadError && <p role="alert" className="mb-3 rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
-    {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Pinned share links preserve this exact scenario snapshot. Recipients can fork it into their own editable workspace." /></div>}
+    {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Pinned snapshot link" /></div>}
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The share pin did not complete. The workspace object is unchanged; try again.</p>}
     <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
-        <Panel title="Build the sequence" description="At most three transactions. Grouped trade legs remain atomic when reordered or removed.">
+        <Panel title="Build the sequence">
           <div className="space-y-3">
             <label className="block text-meta font-bold text-ink-2">Team<select className="ds-field mt-1 w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
-            <div><label className="block text-meta font-bold text-ink-2">Evaluation date <span className="font-normal text-ink-3">optional</span><TextField className="mt-1 w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} aria-describedby="scenario-evaluation-date-hint" /></label><p id="scenario-evaluation-date-hint" className="mt-1 text-meta leading-[1.45] text-ink-3">Blank uses the current league date. Timing affects signings, aggregation windows, and trade restrictions.</p></div>
+            <div><label className="block text-meta font-bold text-ink-2">Evaluation date <span className="font-normal text-ink-3">optional</span><TextField className="mt-1 w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label></div>
             <label className="block text-meta font-bold text-ink-2">Move type<select className="ds-field mt-1 w-full" value={moveType} onChange={event => setMoveType(event.target.value as MoveType)}><option value="trade">Trade</option><option value="signing">Free-agent signing</option><option value="extension">Extension</option><option value="waive">Waive</option></select></label>
             {moveType === "trade" && <div className="space-y-3">
               <label className="block text-meta font-bold text-ink-2">Partner<select className="ds-field mt-1 w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>
               <div>
                 <span className="block text-meta font-bold text-ink-2">Players {team} sends</span>
-                {outgoing.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <span key={name} className="inline-flex items-center gap-1 rounded-[var(--radius-chip)] border border-line-soft bg-surface px-2 py-0.5 text-meta text-ink">{name}<button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={() => setOutgoing(current => current.filter(item => item !== name))}><X size={12} aria-hidden="true" /></button></span>)}</div> : null}
-                <PlayerSearch id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name])} />
+                {outgoing.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
+                <PlayerSearch id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
               </div>
               <div>
                 <span className="block text-meta font-bold text-ink-2">Players {team} receives</span>
-                {incoming.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <span key={name} className="inline-flex items-center gap-1 rounded-[var(--radius-chip)] border border-line-soft bg-surface px-2 py-0.5 text-meta text-ink">{name}<button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={() => setIncoming(current => current.filter(item => item !== name))}><X size={12} aria-hidden="true" /></button></span>)}</div> : null}
-                <PlayerSearch id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name])} />
+                {incoming.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setIncoming(current => current.filter(item => item !== name))} />)}</div> : null}
+                <PlayerSearch id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
               </div>
             </div>}
             {moveType !== "trade" && <div className="space-y-3">
               <div>
                 <span className="block text-meta font-bold text-ink-2">Player</span>
-                {player ? <div className="mt-1.5 flex flex-wrap gap-1.5"><span className="inline-flex items-center gap-1 rounded-[var(--radius-chip)] border border-line-soft bg-surface px-2 py-0.5 text-meta text-ink">{player}<button type="button" aria-label={`Remove ${player}`} className="text-ink-3 hover:text-ink" onClick={() => setPlayer("")}><X size={12} aria-hidden="true" /></button></span></div> : null}
-                {!player ? <PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" onPick={picked => setPlayer(picked.full_name)} /> : null}
+                {player ? <div className="mt-1.5 flex flex-wrap gap-1.5"><PlayerChip name={player} id={playerIds[player]} onRemove={() => setPlayer("")} /></div> : null}
+                {!player ? <PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" onPick={picked => { rememberPlayer(picked); setPlayer(picked.full_name); }} /> : null}
               </div>
               {moveType !== "waive" && <div className="grid grid-cols-2 gap-2">
                 <label className="block text-meta font-bold text-ink-2">{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}<TextField className="mt-1 w-full" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="30.0" /></label>
@@ -260,15 +281,15 @@ export default function ScenarioSimulatorView() {
             <Button variant="accent" className="w-full disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
           </div>
         </Panel>
-        <Panel title="Ordered moves" description={moves.length ? `${unitCount} transaction${unitCount === 1 ? "" : "s"}; evaluation uses this exact order.` : "No moves yet."}>
-          {moves.length ? <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div> : <p className="text-meta leading-[1.5] text-ink-3">The first move creates the durable workspace and starts live evaluation.</p>}
-        </Panel>
+        {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
+          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
+        </Panel> : null}
       </div>
       <div className="min-w-0 space-y-3">
-        {simulationState === "loading" && <p role="status" className="rounded-[8px] bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating every ordered prefix through the league tools…</p>}
+        {simulationState === "loading" && <p role="status" className="rounded-[8px] bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
-        {!moves.length && <Panel title="Live evaluation" description="Roster, cap, luxury-tax and apron position after every move, with violations shown instead of hidden."><div className="rounded-[10px] border border-dashed border-line px-4 py-6 text-center"><p className="text-body font-bold text-ink-2">Nothing to evaluate yet</p><p className="mt-1 text-meta leading-[1.5] text-ink-3">Add the first move in the sequence builder and the cap position after every step renders here.</p></div></Panel>}
+        {!moves.length && <Panel title="Live evaluation" description={`${team} · ${BASE_SEASON}`}><div className="overflow-hidden rounded-[10px] border border-line"><table className="w-full text-meta"><thead><tr className="border-b border-line bg-inset text-left text-ink-2"><th className="px-3 py-2 font-bold">Step</th><th className="px-3 py-2 text-right font-bold">Roster</th><th className="px-3 py-2 text-right font-bold">Cap hit</th><th className="px-3 py-2 text-right font-bold">Tax line</th><th className="px-3 py-2 text-right font-bold">Apron room</th></tr></thead><tbody>{[1, 2, 3].map(slot => <tr key={slot} className="border-b border-line-soft last:border-0 text-ink-3"><td className="px-3 py-3 font-bold"><span className="flex items-center gap-2"><TeamDot code={team} />Move {slot}</span></td><td className="px-3 py-3 text-right tabular-nums">–</td><td className="px-3 py-3 text-right tabular-nums">–</td><td className="px-3 py-3 text-right tabular-nums">–</td><td className="px-3 py-3 text-right tabular-nums">–</td></tr>)}</tbody></table></div></Panel>}
         {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
         {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
