@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import FormChips from "@/components/dime/views/FormChips";
@@ -80,14 +80,50 @@ function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   return rows;
 }
 
-function TeamDot({ abbr }: { abbr: string }) {
+function hexToHsl(hex: string): [number, number, number] | null {
+  const raw = hex.replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return null;
+  const r = parseInt(raw.slice(0, 2), 16) / 255;
+  const g = parseInt(raw.slice(2, 4), 16) / 255;
+  const b = parseInt(raw.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (max === r) h = 60 * (((g - b) / d) % 6);
+  else if (max === g) h = 60 * ((b - r) / d + 2);
+  else h = 60 * ((r - g) / d + 4);
+  if (h < 0) h += 360;
+  return [h, s, l];
+}
+
+function surfaceTeamColor(abbr: string): string | null {
   const color = teamColor(abbr);
+  if (!color) return null;
+  const hsl = hexToHsl(color);
+  if (!hsl) return color;
+  const [h, s0, l0] = hsl;
+  const l = Math.min(0.62, Math.max(0.45, l0));
+  const s = s0 > 0.05 ? Math.min(0.85, Math.max(0.34, s0)) : s0;
+  return `hsl(${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
+}
+
+function teamColorVar(abbr: string): React.CSSProperties | undefined {
+  const color = surfaceTeamColor(abbr);
+  return color ? ({ "--mu-team": color } as CSSProperties) : undefined;
+}
+
+function TeamDot({ abbr }: { abbr: string }) {
+  const color = surfaceTeamColor(abbr);
   if (!color) return null;
   return <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color }} />;
 }
 
 function teamTag(abbr: string) {
-  const color = teamColor(abbr);
+  const color = surfaceTeamColor(abbr);
   return (
     <span className="font-bold" style={color ? { color } : undefined}>{abbr}</span>
   );
@@ -121,7 +157,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
           const edge = r.lowerBetter ? r.home - r.away : r.away - r.home;
           const lead = edge > 0.000001 ? "away" : edge < -0.000001 ? "home" : "even";
           const leaderAbbr = lead === "away" ? aName : bName;
-          const leaderColor = lead === "even" ? undefined : teamColor(leaderAbbr);
+          const leaderColor = lead === "even" ? undefined : surfaceTeamColor(leaderAbbr);
           const series = [
             { abbr: aName, value: r.away, lead: awayLead },
             { abbr: bName, value: r.home, lead: homeLead },
@@ -133,7 +169,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 <span className="mt-0.5 block text-meta tabular-nums text-ink-3">{scaleRangeLabel(r)}</span>
               </div>
               {series.map((entry) => (
-                <div key={entry.abbr} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3rem] items-center gap-x-2">
+                <div key={entry.abbr} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3rem] items-center gap-x-2" style={teamColorVar(entry.abbr)}>
                   <DataBar
                     value={entry.value}
                     domain={r.domain}
@@ -144,6 +180,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                     size="dense"
                     labelPosition="hidden"
                     trackClassName="h-2 border border-line bg-inset"
+                    barClassName={surfaceTeamColor(entry.abbr) ? "bg-(--mu-team)!" : undefined}
                     ariaLabel={`${entry.abbr} ${r.label}`}
                     className="w-full"
                   />
@@ -207,7 +244,7 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
   return (
     <div className="mt-3 grid gap-x-6 border-t border-line pt-1 sm:grid-cols-2">
       {listed.map((s) => {
-        const color = teamColor(s.team.abbr);
+        const color = surfaceTeamColor(s.team.abbr);
         return (
           <div key={s.team.abbr} className="py-2.5">
             <div className="flex items-baseline gap-1.5 text-meta">
