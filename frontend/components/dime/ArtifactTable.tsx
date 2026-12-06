@@ -159,6 +159,9 @@ export default function ArtifactTable<T extends (string | number | null | number
 
   const primaryNumericCol = useMemo(() => columns.findIndex((column, i) => column.numeric && rangeByColumn[i]), [columns, rangeByColumn]);
 
+  const showRank = sorted.length >= 10;
+  const emphasisCol = sort?.col ?? (primaryNumericCol >= 0 ? primaryNumericCol : -1);
+
   const barT = (value: number, i: number): number | null => {
     if (i !== primaryNumericCol) return null;
     const range = rangeByColumn[i];
@@ -248,6 +251,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
         <tr className="">
+          {showRank ? <th scope="col" aria-label="Rank" className="w-8 p-0 pr-1 text-right text-meta font-normal text-ink-3" /> : null}
           {columns.map((c, i) => (
             <EvidenceTh numeric={c.numeric} key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}`}>
               <Button
@@ -268,6 +272,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       <tbody className="">
         {sorted.map((row, ri) => (
           <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} data-cursor={cursor === ri || undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
+            {showRank ? <td aria-hidden="true" className="pr-1 text-right font-mono text-meta tabular-nums text-ink-3">{ri + 1}</td> : null}
             {columns.map((c, i) => {
               const t = typeof row[i] === "number" ? barT(row[i] as number, i) : null;
               return (
@@ -281,7 +286,7 @@ export default function ArtifactTable<T extends (string | number | null | number
               >
                 {t != null ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-[3px] h-[3px] rounded-full bg-accent opacity-[0.14]" /> : null}
                 {t != null && t > 0 ? <span aria-hidden="true" className="pointer-events-none absolute bottom-[3px] right-1 h-[3px] rounded-full bg-accent opacity-70" style={{ width: `calc((100% - 8px) * ${t.toFixed(3)})` }} /> : null}
-                <span className="relative">{cell(row, i)}</span>
+                <span className={`relative${i === emphasisCol && !["player", "player_name"].includes((c.key ?? "").toLowerCase()) ? " font-semibold" : ""}`}>{cell(row, i)}</span>
               </EvidenceTd>
               );
             })}
