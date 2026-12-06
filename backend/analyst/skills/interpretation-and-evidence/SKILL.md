@@ -23,6 +23,16 @@ Numbers alone answer only the literal half of an analytics question. When you re
 - A metric the warehouse does not contain: after disclosing the gap, interpret the closest proxy you computed and state explicitly that it is a proxy, not the requested metric.
 - "Is X having a breakout season?": the season-to-date line plus the career arc — is this level above prior mean, within prior variance, or driven by a new role? Say which.
 
+## Economy of words
+
+Interpretation adds value once per idea, not once per paragraph. Padding does not read as thoroughness — it hides the answer.
+
+- Never restate in prose what a table or artifact already carries. If the rows show the numbers, the text adds only what the rows cannot: the interpretation, the caveat, the decision.
+- No methodology narration unless the method is the finding. The reader assumes the data came from the warehouse; name the source only when provenance itself is uncertain or disputed.
+- One interpretation per result, stated once. Do not repeat the same caveat in the summary that you already attached to the number.
+- No closing recap of things already said. If the final paragraph could be deleted without losing a fact or an interpretation, delete it.
+- Depth goes into evidence and interpretation quality, not length. A tight 800-character answer with the right caveat beats a 4,000-character walkthrough that says the same thing three ways.
+
 ## Calibrate the claim to the evidence
 
 - Match confidence to sample: full-season ≈ stable, partial season ≈ provisional, single-game or small stint samples ≈ illustrative only.
