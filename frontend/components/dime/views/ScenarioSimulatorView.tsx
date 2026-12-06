@@ -14,13 +14,14 @@ import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { mintGroupId, pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { fetchProjection, formatMoney, type ProjectionSeason } from "@/lib/planner";
 import { initialTeamParam } from "@/lib/open-in-view";
+import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { X } from "lucide-react";
 import { scenarioUnitCount, scenarioUnits, simulateScenario, thresholdDelta, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { DataBar } from "@/components/ds/DataBar";
 
-const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
+const TEAMS = NBA_TEAM_ABBRS;
 const BASE_SEASON = "2026-27";
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
 const MOVE_TYPES: readonly MoveType[] = ["trade", "signing", "extension", "waive"];

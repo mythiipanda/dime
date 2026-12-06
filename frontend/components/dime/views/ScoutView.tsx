@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode, useMemo } from "react";
 import { ChevronDown } from "lucide-react";
 import { initialTeamParam } from "@/lib/open-in-view";
+import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { apiPath } from "@/lib/api";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
@@ -13,11 +14,7 @@ import { cn } from "@/lib/utils";
 import { humanizeSourceName } from "@/lib/provenance";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 
-const TEAMS = [
-  "ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW",
-  "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK",
-  "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS",
-];
+const TEAMS = NBA_TEAM_ABBRS;
 
 const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left text-meta font-bold text-ink-3 last:pr-0";
 const tableHeadNumeric = cn(tableHeadCell, "text-right tabular-nums");

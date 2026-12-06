@@ -11,6 +11,7 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
+      - 'scripts/**'
       - '**.md'
       - '.devin/**/*.md'
       - '.github/workflows/build-backend.yml'
@@ -20,6 +21,7 @@ on:
     paths:
       - 'backend/**'
       - 'frontend/**'
+      - 'scripts/**'
       - '**.md'
       - '.devin/**/*.md'
       - '.github/workflows/build-backend.yml'
@@ -73,6 +75,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reject stale repeated cleanup diffs
+        run: python scripts/pr_hygiene.py
       - name: Enforce design-system constraints
         run: python backend/scripts/design_lint.py
       - name: Prove the design-system scanner still detects violations
@@ -101,6 +107,10 @@ jobs:
         run: python backend/scripts/no_comments.py --self-test
       - name: Reject leftover merge-conflict markers
         run: python backend/scripts/no_conflict_markers.py
+      - name: Enforce repo hygiene gates
+        run: python scripts/gate.py
+      - name: Reject provably dead shared functions
+        run: python backend/scripts/deadcode_scan.py
       - name: Prove the marker scanner still detects violations
         run: python backend/scripts/no_conflict_markers.py --self-test
       - uses: ./.github/actions/fetch-warehouse

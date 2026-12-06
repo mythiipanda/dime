@@ -6,6 +6,7 @@ import { SourceLine } from "@/components/ds/SourceLine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
+import { moneyMillions } from "@/lib/money";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBlock } from "@/lib/board-report";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -22,7 +23,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 const PICKS_KEY = "dime_compare_v1";
 const DEFAULT_SEASON = "2025-26";
-const money = (v: number) => `$${(v / 1_000_000).toFixed(1)}M`;
+const money = moneyMillions;
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 const seasonLabel = (endYear: number) => `${endYear - 1}-${String(endYear % 100).padStart(2, "0")}`;
 

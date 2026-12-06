@@ -7,6 +7,7 @@ import { BACKEND } from "@/lib/chat";
 import { apiPath } from "@/lib/api";
 import type { CapSheetResponse } from "@/lib/capsheet-fixture";
 import { initialTeamParam } from "@/lib/open-in-view";
+import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
@@ -17,8 +18,9 @@ import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { DataBar, DataBarLegend } from "@/components/ds/DataBar";
+import { useScrollEdges } from "@/components/ds/ScrollRegion";
 
-const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
+const TEAMS = NBA_TEAM_ABBRS;
 
 const BASE_SEASON = "2026-27";
 const MINIMUM_CELL_BAR_SHARE = 0.1;
@@ -176,30 +178,7 @@ export default function PlannerView() {
   const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" }>({ phase: "idle" });
   const payrollScrollRef = useRef<HTMLDivElement>(null);
-  const [payrollEdges, setPayrollEdges] = useState({ up: false, down: false });
-
-  useEffect(() => {
-    const el = payrollScrollRef.current;
-    if (!el) return;
-    const update = () => {
-      const next = {
-        up: el.scrollTop > 2,
-        down: el.scrollTop + el.clientHeight < el.scrollHeight - 2,
-      };
-      setPayrollEdges((prev) => (prev.up === next.up && prev.down === next.down ? prev : next));
-    };
-    update();
-    el.addEventListener("scroll", update, { passive: true });
-    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    resize?.observe(el);
-    const mutations = typeof MutationObserver === "undefined" ? null : new MutationObserver(update);
-    mutations?.observe(el, { childList: true, subtree: true });
-    return () => {
-      el.removeEventListener("scroll", update);
-      resize?.disconnect();
-      mutations?.disconnect();
-    };
-  }, [projection, loading]);
+  const payrollEdges = useScrollEdges(payrollScrollRef, [projection, loading]);
 
   const project = useCallback(async (teamCode: string, scenarioMoves: ScenarioMove[], refresh = false) => {
     const seq = ++projectSeq.current;

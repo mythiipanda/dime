@@ -65,8 +65,8 @@
       "sha256": "6329a4d158bba6a5b853e37bc257949350f6be2035e451b53860c9dd81ebe9e0"
     },
     "backend/analyst/skills/warehouse-guide/SKILL.md": {
-      "bytes": 30180,
-      "sha256": "980ed8ecf9b257350cce4124053b9485e9652e2cfbb32c208f39812b1067a585"
+      "bytes": 30019,
+      "sha256": "9d2b30a99e006b39eb4dfd727e3b56d73ad424778382250bf2b7fabaad10b385"
     },
     "backend/analyst/skills/warehouse-reconciliation/SKILL.md": {
       "bytes": 11255,

@@ -43,6 +43,8 @@ export const TEAM_IDS: Record<string, number> = {
 
 
 
+export const NBA_TEAM_ABBRS: string[] = Object.keys(TEAM_IDS).sort();
+
 export function isTeamAbbr(v: string): boolean {
   return Object.hasOwn(TEAM_IDS, String(v).trim().toUpperCase());
 }

@@ -6,11 +6,12 @@ import { apiPath } from "@/lib/api";
 import { humanDate } from "@/lib/provenance";
 import { Button } from "@/components/ds/Button";
 import { BACKEND } from "@/lib/chat";
+import { moneyMillions } from "@/lib/money";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
 
-const money = (v: number) => `$${(v / 1_000_000).toFixed(1)}M`;
+const money = moneyMillions;
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 const TEAM_KEY = "dime_morning_team_v1";
 
