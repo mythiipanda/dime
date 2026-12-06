@@ -881,3 +881,20 @@ test("option toggle naming follows the action activation performs", async () => 
     await mounted.cleanup();
   }
 });
+
+test("signing form labels the inputs and starts with a disabled incomplete action", async () => {
+  const mounted = await mountCapSheet();
+  try {
+    const nameInput = mounted.host.querySelector('input[aria-label="Signing name"]') as HTMLInputElement;
+    const amountInput = mounted.host.querySelector('input[aria-label="Signing amount in millions of dollars per year"]') as HTMLInputElement;
+    const button = [...mounted.host.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Add signing")) as HTMLButtonElement;
+    assert.ok(nameInput);
+    assert.ok(amountInput);
+    assert.ok(button);
+    assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
+    assert.match(amountInput.closest("label")?.textContent ?? "", /Salary · \$M\/yr/);
+    assert.equal(button.disabled, true);
+  } finally {
+    await mounted.cleanup();
+  }
+});

@@ -27,7 +27,7 @@ import {
   fetchWarehouseBasis,
 } from "@/lib/cap-draft";
 import { toast } from "sonner";
-import { Check } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
@@ -819,6 +819,11 @@ export default function CapSheetView({
   }
 
   const state = scenario?.state ?? sheet?.state;
+  const signingAmountValue = Number.parseFloat(signingAmount);
+  const canAddSigning =
+    signingLabel.trim().length > 0 &&
+    Number.isFinite(signingAmountValue) &&
+    signingAmountValue > 0;
 
   function scenarioContext(): import("@/lib/view-context").ViewContext {
     const evaluationSeason =
@@ -1140,7 +1145,7 @@ export default function CapSheetView({
                               {player.player}
                             </span>
                             <span
-                              className="block truncate text-meta leading-4 text-ink-3"
+                              className="block truncate text-meta leading-4 text-ink-2"
                               title={contractLabel(player.contract_type)}
                             >
                               {contractLabel(player.contract_type)}
@@ -1198,7 +1203,7 @@ export default function CapSheetView({
                                 ? "text-ink-3 opacity-60"
                                 : !year.guaranteed
                                   ? "text-ink-3"
-                                  : "text-ink-2"
+                                  : "text-ink"
                             } ${declined || removed ? "line-through opacity-40" : ""}`}
                             title={
                               removed
@@ -1490,44 +1495,52 @@ export default function CapSheetView({
                 </div>
               )}
               <form
-                className="mt-4"
+                className="mt-4 border-t border-line pt-3"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const amount = Math.round(parseFloat(signingAmount) * 1e6);
-                  if (!signingLabel || !amount || amount <= 0) return;
+                  if (!canAddSigning) return;
+                  const amount = Math.round(signingAmountValue * 1e6);
                   setMoves((current) => [
                     ...current,
-                    { kind: "signing", label: signingLabel, amount },
+                    { kind: "signing", label: signingLabel.trim(), amount },
                   ]);
                   setSigningAmount("");
                   setSigningLabel("");
                 }}
               >
-                <input
-                  value={signingLabel}
-                  onChange={(e) => setSigningLabel(e.target.value)}
-                  placeholder="Alex Caruso"
-                  aria-label="Signing name"
-                  className={`${fieldClass} w-full max-md:min-h-11`}
-                />
-                <div className="mt-2 flex">
-                  <input
-                    value={signingAmount}
-                    onChange={(e) => setSigningAmount(e.target.value)}
-                    placeholder="$M/yr"
-                    aria-label="Signing amount in millions of dollars per year"
-                    inputMode="decimal"
-                    className={`${fieldClass} w-24 rounded-r-none border-r-0 text-right tabular-nums`}
-                  />
-                  <Button
-                    type="submit"
-                    size="sm"
-                    variant="secondary"
-                    className="h-8 rounded-l-none px-3 whitespace-nowrap max-md:min-h-11"
-                  >
-                    Add signing
-                  </Button>
+                <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-x-2">
+                  <label className="block min-w-0 text-meta font-bold text-ink-2">
+                    Player
+                    <input
+                      value={signingLabel}
+                      onChange={(e) => setSigningLabel(e.target.value)}
+                      placeholder="Player name"
+                      aria-label="Signing name"
+                      className={`${fieldClass} mt-1.5 w-full font-normal max-md:min-h-11`}
+                    />
+                  </label>
+                  <label className="block min-w-0 text-meta font-bold text-ink-2">
+                    Salary · $M/yr
+                    <input
+                      value={signingAmount}
+                      onChange={(e) => setSigningAmount(e.target.value)}
+                      placeholder="14.0"
+                      aria-label="Signing amount in millions of dollars per year"
+                      inputMode="decimal"
+                      className={`${fieldClass} mt-1.5 w-full text-right font-normal tabular-nums`}
+                    />
+                  </label>
                 </div>
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant={canAddSigning ? "accent" : "secondary"}
+                  disabled={!canAddSigning}
+                  className="mt-2 h-9 w-full rounded-full whitespace-nowrap disabled:opacity-45 max-md:min-h-11"
+                >
+                  <Plus aria-hidden="true" className="size-3.5" />
+                  Add signing
+                </Button>
               </form>
             </section>
 
