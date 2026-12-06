@@ -1081,7 +1081,7 @@ export default function TradesView({
       <div
         className={`rounded-xl border px-2 transition-colors ${
           isEmpty
-            ? "flex min-h-[84px] items-center justify-center py-3"
+            ? "flex min-h-[34px] items-center justify-center py-1"
             : "min-h-[52px] py-1.5"
         } ${
           active
@@ -1093,8 +1093,8 @@ export default function TradesView({
         style={
           isEmpty && !active && color
             ? {
-                borderColor: `color-mix(in srgb, ${color} 42%, var(--line))`,
-                backgroundColor: `color-mix(in srgb, ${color} 5%, var(--inset))`,
+                borderColor: `color-mix(in srgb, ${color} 30%, var(--line))`,
+                backgroundColor: `color-mix(in srgb, ${color} 3%, var(--inset))`,
               }
             : undefined
         }
@@ -1115,21 +1115,21 @@ export default function TradesView({
       >
         {isEmpty ? (
           <div
-            className={`flex flex-col items-center justify-center gap-1.5 select-none ${
-              active ? "text-accent-ink" : "text-ink-2"
+            className={`flex items-center justify-center gap-1.5 select-none ${
+              active ? "text-accent-ink" : "text-ink-3"
             }`}
             aria-hidden="true"
           >
             <ArrowDownToLine
-              className="size-5"
+              className="size-3"
               style={
                 !active && color
-                  ? { color: `color-mix(in srgb, ${color} 70%, var(--ink-2))` }
+                  ? { color: `color-mix(in srgb, ${color} 55%, var(--ink-3))` }
                   : undefined
               }
             />
             <span
-              className={`text-[12.5px] leading-tight ${active ? "font-semibold" : "font-medium"}`}
+              className={`text-meta leading-tight ${active ? "font-semibold" : "font-medium"}`}
             >
               {active
                 ? `Release to add to ${sideLabel}`
