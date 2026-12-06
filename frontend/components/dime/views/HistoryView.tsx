@@ -573,7 +573,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         series={[{ name: "points per game", values: sharedSeasons.map((season) => ptsBySeason.get(season) ?? null), unit: "ppg" }]}
                         xLabels={sharedSeasons}
                         title="scoring trajectory"
-                        height={244}
+                        height={172}
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
                       />
                     </div>
@@ -583,7 +583,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           series={[{ name: "raptor impact", values: sharedSeasons.map((season) => raptorBySeason.get(season) ?? null), unit: "raptor" }]}
                           xLabels={sharedSeasons}
                           title="impact trajectory"
-                          height={244}
+                          height={172}
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
                             { value: 0, label: "league avg 0" },
