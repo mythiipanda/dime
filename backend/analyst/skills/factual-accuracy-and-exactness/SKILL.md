@@ -12,7 +12,7 @@ Use this playbook when a prompt asks for exact values, per-entity breakdowns, co
 Before the first warehouse query, write down the requested scope as a checklist:
 
 - Entity set: players, teams, games, seasons, or league population.
-- Season encoding and phase: regular season vs playoffs vs preseason, with the exact season label.
+- Season encoding and phase: regular season vs playoffs vs preseason, with the exact season label. When the ask names a season explicitly — especially a forward season like 2027-28 — that label is the anchor every later choice is checked against: on season-tagged-column tables (`silver_salaries` SALARY_2027_28, OPTION_2027_28) the season picks the COLUMN, on row-per-season tables it picks the row, and neither defaults to the current season.
 - Grain: player, team, game, possession, shot, season, or stint.
 - Denominator: per game, per possession, per attempt, per 100 possessions, or share of a named total.
 - Precision: exact counts, rounded rates, rankings, deltas, or ranges only when the prompt allows them.
@@ -60,6 +60,8 @@ Before reporting a share, rate, or percentage:
 
 Before `submit_answer`, check every requested deliverable:
 
+- Season alignment: the season of the data behind every figure matches the season the question asked for. Re-read the column names and row filters of the deciding query — an answer built from `SALARY_2026_27` cannot answer a 2027-28 ask, and the current-season line is never a silent stand-in for a projected forward line. A deliberate season substitution (coverage gap, stated assumption) is disclosed in the prose next to the figure; a silent one is a wrong answer.
+- Figure coverage: every figure the question asked for appears verbatim in the delivered answer. The answer is incomplete until each one is present — when compressing or restructuring late in the turn, figures already computed in tool outputs must survive into the final text. Before submitting, re-read the richest tool outputs and transcribe the exact values the ask named; a number retrieved but never written down is a missed deliverable, not a rounding issue.
 - Every requested entity, season, phase, and grain appears.
 - Every exact requested number appears as an exact number, not a range.
 - Every ratio names its denominator and uses the requested one.
