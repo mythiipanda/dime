@@ -177,7 +177,7 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
       <div className={lead ? "flex flex-col items-end" : "flex items-baseline justify-end gap-x-1.5"}>
         <span className={lead ? "font-head text-title font-bold leading-tight tracking-tight tabular-nums text-ink" : "text-body font-bold leading-none tabular-nums text-ink"}>{score.toFixed(2)}</span>
         {delta !== undefined && delta !== 0 ? (
-          <span className={`whitespace-nowrap text-meta font-normal tabular-nums text-ink-2 ${lead ? "mt-1" : ""}`}>{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
+          <span className={`whitespace-nowrap text-meta tabular-nums ${lead ? "mt-1 font-bold text-accent" : "font-normal text-ink-2"}`}>{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
         ) : null}
       </div>
       <DataBar
@@ -185,7 +185,7 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
         domain={[0, maxScore > 0 ? maxScore : 1]}
         anchor="right"
         tone="accent"
-        barClassName={lead ? undefined : "bg-accent/70"}
+        barClassName={lead ? undefined : "bg-accent/40"}
         trackClassName="h-1.5"
         labelPosition="hidden"
         ariaLabel={`${score.toFixed(2)} on a 0 to ${maxScore} projection scale`}
@@ -313,13 +313,20 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   return (
     <div className="flex flex-1 flex-col gap-3">
       {leader ? (
-        <section aria-label="Award race ladder" className="min-w-0 border-y border-line lg:flex lg:flex-1 lg:flex-col">
+        <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-1 lg:flex-col">
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-1 w-px bg-line-strong" />
           <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(14rem,1.15fr)_repeat(3,minmax(6.25rem,0.72fr))_7rem] items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
             {columns.map((stat) => <span key={stat} className="text-right text-meta font-bold text-ink-3">{stat}</span>)}
-            <span className="text-right text-meta font-bold text-ink-3">Projection</span>
+            <span className="text-right text-meta font-bold text-ink-3">
+              Projection
+              <span data-scale-endpoints aria-hidden="true" className="mt-1 flex items-baseline justify-between gap-2 font-normal tabular-nums text-ink-3">
+                <span>{scoreScale}</span>
+                <span>0</span>
+              </span>
+            </span>
           </div>
           <LadderRow
             candidate={leader}
@@ -343,9 +350,13 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
         </section>
       ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
-      {winners.length > 0 || maxZ > 0 ? (
+      {winners.length > 0 || maxZ > 0 || scoreScale > 0 ? (
         <section aria-label="Historical award reference" className="border-t border-line px-1 py-2">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta leading-4 text-ink-3">
+            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
+              <span className="font-bold text-ink-2">projection scale</span>
+              <DataBarLegend domain={[0, scoreScale]} tone="accent" />
+            </span>
             {winners.length > 0 ? (
               <span>
                 <span className="mr-1 font-bold text-ink-2">Winners</span>
