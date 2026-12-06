@@ -6,7 +6,7 @@ import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
-import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
+import { playerHeadshotUrl } from "../lib/team-colors";
 import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, metricPresentation, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
@@ -114,13 +114,14 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       const domain = [0, max > 0 ? max : 1] as const;
       return <span className="mt-3 block border-t border-line-soft">{preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
-        const color = teamColor(row.team);
-        return <span key={row.id} className="flex items-center gap-2 border-b border-line-soft py-2">
-          <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
-          {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
-          <span className="min-w-0 flex-1 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
-          {row.team ? <span className="flex shrink-0 items-center gap-1.5 text-meta tabular-nums text-ink-3"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-line-strong" style={color ? { backgroundColor: color } : undefined} />{row.team}</span> : null}
-          <DataBar value={row.value} domain={domain} anchor="right" tone="team" team={row.team} size="dense" trackClassName="bg-transparent" className="w-28 shrink-0" label={<span className="inline-block w-11 text-right font-medium text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>} ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
+        return <span key={row.id} className="block border-b border-line-soft py-2">
+          <span className="flex items-center gap-2">
+            <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
+            {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
+            <span className="min-w-0 flex-1 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
+            {row.team ? <span className="shrink-0 text-meta tabular-nums text-ink-3">{row.team}</span> : null}
+          </span>
+          <DataBar value={row.value} domain={domain} anchor="right" tone="team" team={row.team} size="dense" trackClassName="bg-transparent" className="ml-6 mt-1.5" label={<span className="inline-block w-11 text-right font-medium text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>} ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
         </span>;
       })}</span>;
     })() : null}
