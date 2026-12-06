@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
+import { DataBar } from "@/components/ds/DataBar";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -99,7 +100,6 @@ function DriverStat({ driver }: { driver: Driver }) {
 }
 
 function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: number; delta?: number; lead?: boolean }) {
-  const width = score > 0 && maxScore > 0 ? Math.max(7, (score / maxScore) * 100) : 0;
   return (
     <div className="w-full min-w-20 text-right">
       <div className="flex items-baseline justify-end gap-1.5 text-body font-bold tabular-nums text-ink">
@@ -108,9 +108,15 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
           <span className="text-meta font-normal text-ink-2">{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}</span>
         ) : null}
       </div>
-      <div className="mt-1 h-1 w-full">
-        {width > 0 ? <span aria-hidden="true" className={`ml-auto block h-full ${lead ? "bg-accent" : "bg-accent/55"}`} style={{ width: `${width}%` }} /> : null}
-      </div>
+      <DataBar
+        value={score > 0 && maxScore > 0 ? score : null}
+        domain={[0, maxScore > 0 ? maxScore : 1]}
+        anchor="right"
+        tone="accent"
+        barClassName={lead ? undefined : "bg-accent/55"}
+        labelPosition="hidden"
+        className="mt-1 w-full"
+      />
     </div>
   );
 }
@@ -148,9 +154,14 @@ function DriverEvidence({ driver, maxZ }: { driver: Driver; maxZ: number }) {
         <span className="text-meta tabular-nums text-ink-3">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
       </div>
       <div className="mt-1 text-body font-bold tabular-nums text-ink">{parts.value}</div>
-      <div className="mt-1.5 h-1">
-        {width > 0 ? <span aria-hidden="true" className="block h-full bg-accent/50" style={{ width: `${width}%` }} /> : null}
-      </div>
+      <DataBar
+        value={width > 0 ? driver.z : null}
+        domain={[0, maxZ > 0 ? maxZ : 1]}
+        tone="accent"
+        barClassName="bg-accent/50"
+        labelPosition="hidden"
+        className="mt-1.5 w-full"
+      />
     </div>
   );
 }
