@@ -150,7 +150,7 @@ time out, and the answer says when it did.
 
 Contributing guide: [AGENTS.md](AGENTS.md). The design system reference
 runs at `/design-system` on a running frontend. Frontend work starts
-with [DESIGN.md](DESIGN.md) and [frontend/DESIGN_SYSTEM.md](frontend/DESIGN_SYSTEM.md).
+with [DESIGN.md](DESIGN.md).
 
 ## License
 
