@@ -83,6 +83,12 @@ jobs:
         run: python backend/scripts/no_comments.py
       - name: Prove the zero-comment scanner still detects violations
         run: python backend/scripts/no_comments.py --self-test
+      - name: Enforce design-system constraints
+        run: python backend/scripts/design_lint.py
+      - name: Prove the design-system scanner still detects violations
+        run: python backend/scripts/design_lint.py --self-test
+      - name: Reject broken markdown links
+        run: python backend/scripts/markdown_links.py
       - name: Reject leftover merge-conflict markers
         run: python backend/scripts/no_conflict_markers.py
       - name: Prove the marker scanner still detects violations
