@@ -157,6 +157,14 @@ function playerBarTone(index: number): DataBarTone {
   return index === 0 ? "accent" : "ink";
 }
 
+function metricScaleFormat(key: keyof SeasonLine): (value: number) => string {
+  if (key.endsWith("_pct")) return value => `${Math.round(value * 100)}%`;
+  return value => {
+    const fixed = value.toFixed(1);
+    return fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed;
+  };
+}
+
 function PairedMetricBars({
   entries,
   domain,
@@ -172,23 +180,25 @@ function PairedMetricBars({
   tied: boolean;
   format?: (value: number) => string;
 }) {
+  const teamTones = entries.every(entry => entry.team) && new Set(entries.map(entry => entry.team)).size === entries.length;
   return (
     <div className="grid min-w-0 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
-        const trailing = leaderIndex != null && !tied && leaderIndex !== index;
         return (
           <div key={index} className="grid min-w-0 grid-cols-[minmax(2.75rem,4.5rem)_minmax(0,1fr)_3.5rem] items-center gap-x-3">
-            <span className={`min-w-0 truncate leading-none text-meta ${leader ? "font-bold text-ink" : "text-ink-3"}`}>{entry.label}</span>
+            <span className={`flex min-w-0 items-center gap-1.5 leading-none text-meta ${leader ? "font-bold text-ink" : "text-ink-3"}`}>
+              {teamTones && teamColor(entry.team) && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: teamColor(entry.team) as string }} />}
+              <span className="min-w-0 truncate">{entry.label}</span>
+            </span>
             <DataBar
               value={typeof entry.value === "number" ? entry.value : null}
               domain={domain}
               signed={signed}
               anchor="right"
-              tone={playerBarTone(index)}
+              tone={teamTones ? "team" : playerBarTone(index)}
               team={entry.team}
               trackClassName="h-1.5"
-              barClassName={trailing ? "opacity-50" : undefined}
               className="w-full"
               labelPosition="hidden"
               showScale={index === entries.length - 1}
@@ -565,7 +575,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                   signed={metric.key === "net_rating"}
                                   leaderIndex={comparison?.leaderIndex ?? null}
                                   tied={comparison?.tied ?? false}
-                                  format={metric.fmt}
+                                  format={metricScaleFormat(metric.key)}
                                 />
                               </td>
                             </tr>
@@ -719,7 +729,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           signed={metric.key === "net_rating"}
                           leaderIndex={comparison?.leaderIndex ?? null}
                           tied={comparison?.tied ?? false}
-                          format={metric.fmt}
+                          format={metricScaleFormat(metric.key)}
                         />
                       </td>
                     </tr>
