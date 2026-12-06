@@ -209,7 +209,7 @@ export function DraftBoardPanel({
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 w-10 bg-inset px-3 py-2 font-normal">Compare</EvidenceTh>
+              <EvidenceTh scope="col" className="sticky top-0 z-10 w-8 bg-inset px-2 py-2 font-normal"><span className="sr-only">Compare</span></EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
                 const label = column.key === "board_order" ? orderLabel : column.label;
@@ -233,9 +233,9 @@ export function DraftBoardPanel({
               const disabled = !checked && selected.length >= 4;
               return (
                 <tr key={row.name} className={`group transition-colors duration-150 hover:bg-inset/70 ${checked ? "bg-accent/5" : ""}`}>
-                  <EvidenceTd className="px-3 py-1.5 align-middle">
+                  <EvidenceTd className="px-2 py-1.5 align-middle">
                     <label className="relative -my-1.5 flex size-11 cursor-pointer items-center justify-center md:size-7">
-                      <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className={`peer size-4 rounded-sm accent-accent focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 dark:[color-scheme:dark] max-md:absolute max-md:inset-0 max-md:size-full max-md:opacity-0`} />
+                      <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className={`peer size-4 rounded-sm accent-accent focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 dark:[color-scheme:dark] max-md:absolute max-md:inset-0 max-md:size-full max-md:opacity-0 md:transition-opacity md:duration-150 ${checked || selectionActive ? "md:opacity-100" : "md:opacity-0 md:group-hover:opacity-100"}`} />
                       <span aria-hidden="true" className={`pointer-events-none hidden size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-checked:opacity-100 peer-focus-visible:opacity-100 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40 max-md:flex`}>
                         <Check className="size-3" strokeWidth={3} />
                       </span>
