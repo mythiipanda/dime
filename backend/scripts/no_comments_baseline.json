@@ -1,8 +1,6 @@
 {
   "backend/.env.example": 10,
   "backend/analyst/frontend_fixture.mjs": 1,
-  "backend/analyst/http-assets/docs.html": 1,
-  "backend/analyst/http-assets/redoc.html": 2,
   "backend/analyst/pi-execution.ts": 1,
   "backend/analyst/providers.ts": 1,
   "backend/analyst/python-tools.ts": 1,

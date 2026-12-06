@@ -2,12 +2,12 @@
 
 import { Download } from "lucide-react";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, usePlotArea, useXAxisScale, type DotProps } from "recharts";
 import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone } from "@/lib/dime-stream";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
+import { useContainerWidth } from "@/lib/hooks/use-container-width";
 
 export type ChartSeries = ChartSeriesPayload;
 
@@ -131,22 +131,6 @@ function BarValueLabel({ value, viewBox, marks = [] }: BarValueLabelProps) {
   return <text x={plan.x} y={barY + barHeight / 2} textAnchor={plan.anchor} dominantBaseline="central" fontSize={12} fill={fill} stroke={plan.inside ? "none" : "var(--surface)"} strokeWidth={plan.inside ? 0 : 3} paintOrder="stroke">
     {text}
   </text>;
-}
-
-function useContainerWidth(): [RefObject<HTMLElement | null>, number] {
-  const ref = useRef<HTMLElement | null>(null);
-  const [width, setWidth] = useState(640);
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    const measure = () => setWidth(Math.max(220, node.clientWidth || 640));
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width];
 }
 
 function wrapAxisLabel(label: string, maxChars = 15): string[] {
@@ -317,7 +301,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
 }) {
   const count = Math.max(0, ...series.map(s => s.values.length));
   const percentile = variant === "percentile";
-  const [containerRef, containerWidth] = useContainerWidth();
+  const [containerRef, containerWidth] = useContainerWidth<HTMLElement>(220);
   const compactPercentile = percentile && containerWidth < 420;
   const percentileLabelChars = compactPercentile ? 11 : 15;
   const percentileAxisWidth = compactPercentile ? 82 : 112;
