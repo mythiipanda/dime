@@ -157,7 +157,8 @@ export default function ArtifactTable<T extends (string | number | null | number
     return max > min ? { min, max } : null;
   }), [columns, rows]);
 
-  const primaryNumericCol = useMemo(() => columns.findIndex((column, i) => column.numeric && rangeByColumn[i]), [columns, rangeByColumn]);
+  const isIdKey = (key: string | undefined) => /(^|_)id$/i.test((key ?? "").trim());
+  const primaryNumericCol = useMemo(() => columns.findIndex((column, i) => column.numeric && !isIdKey(column.key) && rangeByColumn[i]), [columns, rangeByColumn]);
 
   const showRank = sorted.length >= 10;
   const emphasisCol = sort?.col ?? (primaryNumericCol >= 0 ? primaryNumericCol : -1);
@@ -215,7 +216,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       const precision = precisionByColumn[i] ?? (!Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0);
       const rounded = Math.round(asNumber * 10 ** precision) / 10 ** precision;
       const yearish = /season|year/.test(key) || /season|year/.test(label) || (Number.isInteger(asNumber) && asNumber >= 1900 && asNumber <= 2100);
-      if (yearish) return <span className="tabular-nums">{String(rounded)}</span>;
+      if (yearish || isIdKey(key)) return <span className="tabular-nums">{String(rounded)}</span>;
       return <span className="tabular-nums">{rounded.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision })}</span>;
     }
     return text;
