@@ -18,6 +18,7 @@ import { X } from "lucide-react";
 import { scenarioUnitCount, simulateScenario, thresholdDelta, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { DataBar } from "@/components/ds/DataBar";
 
 const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
 const BASE_SEASON = "2026-27";
@@ -62,22 +63,33 @@ function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { c
   const scale = Math.max(payroll, ...markers.map(marker => marker.value)) * 1.04;
   if (!Number.isFinite(scale) || scale <= 0) return null;
   const fill = teamColor(team) ?? "var(--accent)";
+  const positioned = markers.map(marker => ({ ...marker, pct: (marker.value / scale) * 100 })).sort((a, b) => a.pct - b.pct);
+  const rowLast: number[] = [];
+  const placed = positioned.map(marker => {
+    let row = rowLast.findIndex(last => marker.pct - last >= 15);
+    if (row === -1) {
+      row = rowLast.length;
+      rowLast.push(-100);
+    }
+    rowLast[row] = marker.pct;
+    return { ...marker, row };
+  });
+  const labelRows = rowLast.length;
   return <div className="mt-4">
     <div className="relative h-2 bg-inset" role="img" aria-label={`Payroll ${formatMoney(payroll)} against the cap, tax and apron lines`}>
       <div className="absolute inset-y-0 left-0" style={{ width: `${Math.min(100, (payroll / scale) * 100)}%`, backgroundColor: fill }} />
-      {markers.map(marker => <span key={marker.label} aria-hidden="true" className="absolute top-[-3px] bottom-[-3px] w-px bg-ink-3" style={{ left: `${(marker.value / scale) * 100}%` }} />)}
+      {positioned.map(marker => <span key={marker.label} aria-hidden="true" className="absolute top-[-3px] bottom-[-3px] w-px bg-ink-3" style={{ left: `${marker.pct}%` }} />)}
     </div>
-    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-      {markers.map(marker => <span key={marker.label} className="flex items-baseline gap-1.5 text-meta text-ink-3"><span className="font-semibold uppercase tracking-wide">{marker.label}</span><span className="tabular-nums text-ink-2">{formatMoney(marker.value)}</span></span>)}
+    <div className="relative mt-1.5" style={{ height: `${labelRows * 15}px` }}>
+      {placed.map(marker => <span key={marker.label} className="absolute flex -translate-x-1/2 items-baseline gap-1 whitespace-nowrap text-meta text-ink-3" style={{ left: `${Math.min(96, Math.max(4, marker.pct))}%`, top: `${marker.row * 15}px` }}><span className="text-[10px] font-semibold uppercase tracking-wide">{marker.label}</span><span className="tabular-nums text-ink-2">{formatMoney(marker.value)}</span></span>)}
     </div>
   </div>;
 }
 
-function PayrollRow({ name, amount, max, fill, note }: { name: string; amount: number | null; max: number; fill: string; note?: string }) {
-  const width = amount != null && max > 0 ? Math.max(2, Math.min(100, (amount / max) * 100)) : 0;
+function PayrollRow({ name, amount, max, team, note }: { name: string; amount: number | null; max: number; team: string; note?: string }) {
   return <div className="flex items-center gap-2.5 border-b border-line-soft py-[7px] last:border-b-0">
     <span className="flex min-w-0 flex-1 items-center text-meta font-semibold text-ink sm:w-44 sm:flex-none"><span className="truncate">{name}</span>{note ? <span className="ml-1.5 shrink-0 rounded-[var(--radius-chip)] border border-line-soft px-1 py-px text-[10px] font-bold uppercase tracking-wide text-ink-3">{note}</span> : null}</span>
-    <span aria-hidden="true" className="relative hidden h-[6px] min-w-0 flex-1 bg-inset sm:block"><span className="absolute inset-y-0 right-0" style={{ width: `${width}%`, backgroundColor: fill }} /></span>
+    <DataBar value={amount} domain={[0, max > 0 ? max : 1]} anchor="right" tone="team" team={team} size="dense" className="hidden min-w-0 flex-1 sm:flex" trackClassName="h-[6px]" ariaLabel={amount != null ? `${name} salary ${formatMoney(amount)}` : undefined} />
     <span className="w-16 shrink-0 text-right text-meta font-semibold tabular-nums text-ink-2">{amount != null ? formatMoney(amount) : "–"}</span>
   </div>;
 }
@@ -306,7 +318,6 @@ export default function ScenarioSimulatorView() {
   const rosterMax = rosterPlayers.length ? rosterPlayers[0].salary : 0;
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
-  const payrollFill = teamColor(team) ?? "var(--accent)";
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
     <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Pinning…" : "Share"}</Button></div>} />
     {loadError && <p role="alert" className="mb-3 rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
@@ -368,11 +379,11 @@ export default function ScenarioSimulatorView() {
         {!moves.length && <>
           <Panel title="Baseline cap position"><div className="rounded-[10px] bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot code={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className={`tabular-nums ${baseTax.over ? "text-red" : ""}`}>{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-red" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel>
           {rosterPlayers.length ? <Panel title="Committed salaries">
-            <div>{rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} fill={payrollFill} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}</div>
+            <div>{rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}</div>
           </Panel> : null}
           {capHolds.length || deadMoneyPlayers.length ? <Panel title="Holds and dead money">
-            {capHolds.length ? <div><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Cap holds</p>{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} fill={payrollFill} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</div> : null}
-            {deadMoneyPlayers.length ? <div className={capHolds.length ? "mt-3" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Dead money</p>{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} fill={payrollFill} />)}</div> : null}
+            {capHolds.length ? <div><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Cap holds</p>{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</div> : null}
+            {deadMoneyPlayers.length ? <div className={capHolds.length ? "mt-3" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Dead money</p>{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</div> : null}
           </Panel> : null}
         </>}
         {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
