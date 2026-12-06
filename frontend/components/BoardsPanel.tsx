@@ -30,10 +30,10 @@ function boardShape(board: Board): string {
   return JSON.stringify([board.id, board.season, board.rows.map(row => row.player_id).sort(), board.columns.map(column => column.metric_id).sort()]);
 }
 
-const comparisonTypes: readonly { type: ComparisonEntityType; label: string; noun: string; meta: string; action: string }[] = [
-  { type: "player", label: "Players", noun: "player", meta: "Season stats", action: "Compare players" },
-  { type: "lineup", label: "Lineups", noun: "lineup", meta: "Five-man units", action: "Compare lineups" },
-  { type: "trade", label: "Trades", noun: "trade", meta: "Saved constructions", action: "Compare trades" },
+const comparisonTypes: readonly { type: ComparisonEntityType; noun: string; meta: string; action: string }[] = [
+  { type: "player", noun: "player", meta: "Season stats", action: "Compare players" },
+  { type: "lineup", noun: "lineup", meta: "Five-man units", action: "Compare lineups" },
+  { type: "trade", noun: "trade", meta: "Saved constructions", action: "Compare trades" },
 ];
 
 function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
@@ -44,11 +44,10 @@ function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank
           <h2 id="empty-comparisons-heading" className="font-head text-body font-bold text-ink">Comparisons</h2>
           <span className="text-meta tabular-nums text-ink-3">0 workspaces</span>
         </div>
-        <div className="grid border-b border-line-soft sm:grid-cols-3">
-          {comparisonTypes.map(({ type, label, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group border-t border-line-soft px-3 py-3 text-left transition-colors duration-150 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60 sm:border-l sm:border-line-soft sm:first:border-l-0">
-            <span className="block text-body font-medium text-ink">{label}</span>
-            <span className="mt-0.5 block text-meta text-ink-3">{meta}</span>
-            <span className="mt-4 flex items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}<ArrowRight size={13} aria-hidden="true" /></span>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line-soft py-3">
+          {comparisonTypes.map(({ type, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group flex items-baseline gap-2 text-left transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60">
+            <span className="flex items-center gap-1 whitespace-nowrap text-body font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}<ArrowRight size={13} aria-hidden="true" /></span>
+            <span className="text-meta text-ink-3">{meta}</span>
           </button>)}
         </div>
       </section>
