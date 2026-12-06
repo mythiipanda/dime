@@ -14,6 +14,7 @@ import {
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { DataBar } from "@/components/ds/DataBar";
 import { DataState } from "@/components/ds/DataState";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { Button } from "@/components/ds/Button";
@@ -775,11 +776,6 @@ export default function CapSheetView({
     return maxes;
   }, [sheet, seasons]);
 
-  const salaryBarColor = useMemo(() => {
-    const color = teamColor(sheet?.team ?? team);
-    return color ? `color-mix(in srgb, ${color} 11%, transparent)` : null;
-  }, [sheet, team]);
-
   function optionToggled(player: CapPlayer, season: string) {
     setMoves((current) => {
       const existing = current.findIndex(
@@ -1212,19 +1208,23 @@ export default function CapSheetView({
                           !removed &&
                           !nonStandard;
                         const columnMax = seasonMaxSalary[season] ?? 0;
-                        const barShare =
-                          year.salary != null && columnMax > 0
-                            ? year.salary / columnMax
-                            : 0;
-                        const barPct =
+                        const showBar =
                           year.salary != null &&
                           columnMax > 0 &&
-                          barShare >= 0.15 &&
                           !removed &&
                           !nonStandard &&
-                          !declined
-                            ? Math.max(3, barShare * 100)
-                            : null;
+                          !declined;
+                        const salaryBar = showBar ? (
+                          <DataBar
+                            value={year.salary}
+                            domain={[0, columnMax]}
+                            anchor="right"
+                            tone="team"
+                            team={sheet.team ?? team}
+                            size="dense"
+                            className="mt-1 w-full"
+                          />
+                        ) : null;
                         return (
                           <td
                             key={season}
@@ -1245,16 +1245,6 @@ export default function CapSheetView({
                                   : undefined
                             }
                           >
-                            {barPct != null && salaryBarColor ? (
-                              <span
-                                aria-hidden="true"
-                                className="pointer-events-none absolute inset-y-0 right-0"
-                                style={{
-                                  width: `${barPct}%`,
-                                  backgroundColor: salaryBarColor,
-                                }}
-                              />
-                            ) : null}
                             {clickable ? (
                               <button
                                 type="button"
@@ -1270,16 +1260,20 @@ export default function CapSheetView({
                                   salary={year.salary}
                                   option={year.option}
                                 />
+                                {salaryBar}
                               </button>
                             ) : (
-                              <MoneyWithOption
-                                salary={year.salary}
-                                option={
-                                  year.option && year.salary != null
-                                    ? year.option
-                                    : null
-                                }
-                              />
+                              <>
+                                <MoneyWithOption
+                                  salary={year.salary}
+                                  option={
+                                    year.option && year.salary != null
+                                      ? year.option
+                                      : null
+                                  }
+                                />
+                                {salaryBar}
+                              </>
                             )}
                           </td>
                         );
