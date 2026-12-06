@@ -81,7 +81,7 @@ function AddTradeEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (object
     onAdd(object, payload.legs, payload.season);
   };
   return <Dialog><DialogTrigger asChild><Button size="sm" disabled={disabled} onClick={load}><Plus size={14} />Add trade</Button></DialogTrigger>
-    <DialogContent className="max-w-xl p-6"><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a saved trade construction</DialogTitle><DialogDescription className="mt-2 text-meta text-ink-3">The saved trade is copied into this comparison so the shared version keeps its details.</DialogDescription></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close trade picker"><X size={16} /></Button></DialogClose></div>
+    <DialogContent className="max-w-xl p-6"><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a saved trade construction</DialogTitle></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close trade picker"><X size={16} /></Button></DialogClose></div>
       {error && <p role="alert" className="mt-4 text-meta text-red">Saved trades could not be loaded. Try again.</p>}
       <div className="mt-5 max-h-[55vh] overflow-auto">{objects == null ? <p role="status" className="py-8 text-center text-ui text-ink-3">Loading saved trades…</p> : objects.length ? objects.map(object => <div key={object.object_id} className="flex items-center justify-between gap-4 py-3"><div className="min-w-0"><p className="truncate text-body font-bold">{object.title}</p><p className="mt-1 text-meta text-ink-3">Updated {new Date(object.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p></div><DialogClose asChild><Button size="sm" onClick={() => void choose(object)}>Add</Button></DialogClose></div>) : <p className="py-8 text-center text-ui text-ink-3">No saved trade constructions are available in this workspace. Build one in Trades first.</p>}</div>
     </DialogContent>
@@ -209,8 +209,7 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
     <header className="ds-page-header">
       <div className="min-w-0 w-full sm:w-auto sm:flex-1">
         <textarea ref={titleRef} aria-label="Board title" value={title} maxLength={160} rows={1} onChange={event => setTitle(event.target.value)} onBlur={() => persist(payload, title.trim() || "Untitled comparison")} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} className="ds-page-title font-head w-full max-w-3xl resize-none overflow-hidden border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
-        <p className="ds-page-description">Compare metrics side by side with units, sources and missing values clearly marked.</p>
-      </div>
+              </div>
       <span className="text-meta tabular-nums text-ink-3">{payload.entities.length} of 6 entries</span>
     </header>
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-y border-line py-3">

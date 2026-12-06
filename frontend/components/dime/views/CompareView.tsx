@@ -264,8 +264,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       <div className="ds-page-header">
         <div>
           <h1 className="ds-page-title font-head">Compare players</h1>
-          <p className="ds-page-description">Season production, impact, shooting, contract context and career shape in one cited read.</p>
-        </div>
+                  </div>
         {data && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {onAsk && <Button size="sm" variant="accent" onClick={() => onAsk(askText(), { kind: "compare", summary: `compare ${players.map(p => p.name).join(" vs ")}`, entities: { players: players.map(p => ({ name: p.name, season: p.season })) } })}>Ask Dime to compare</Button>}

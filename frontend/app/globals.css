@@ -133,7 +133,8 @@
   --shadow-overlay: var(--shadow-overlay);
 
   --font-head: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-ui: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --font-sans: var(--font-ui);
   --text-meta: var(--type-meta);
   --text-ui: var(--type-ui);

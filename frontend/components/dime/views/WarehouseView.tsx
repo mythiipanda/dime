@@ -176,7 +176,7 @@ export default function WarehouseView() {
       </aside>
 
       <div className="min-w-0 py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pl-6">
-        {!selectedSummary ? <DataState tone="absent" label="Select a warehouse table" detail="Choose a table to inspect its schema, provenance, coverage and sample rows." /> : <>
+        {!selectedSummary ? <DataState tone="absent" label="Select a warehouse table" /> : <>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="break-all font-head text-body font-bold text-ink">{selectedSummary.name}</h3>
@@ -222,7 +222,7 @@ export default function WarehouseView() {
                   <thead className="sticky top-0 z-10 bg-page"><tr>{detail.columns.map(column => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3 ${isNumericType(column.type) ? "text-right" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
                   <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{detail.columns.map(column => <td key={column.name} className={`max-w-72 truncate whitespace-nowrap border-b border-line px-3 py-2 ${isNumericType(column.type) ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(row[column.name])}>{row[column.name] == null ? <span className="text-ink-3">-</span> : fmtCell(row[column.name])}</td>)}</tr>)}</tbody>
                 </table>
-              </div> : <DataState tone="absent" label="No rows match this selection" detail="The schema remains available. Choose another season or page." />}
+              </div> : <DataState tone="absent" label="No rows match this selection" />}
             </section>
           </> : null}
         </>}

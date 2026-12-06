@@ -5,6 +5,12 @@ Read the root [AGENTS.md](../AGENTS.md) and [DESIGN.md](../DESIGN.md) first.
 aligned when changing the shared foundation.
 
 - Extend `components/ds` and existing `components/ui` adapters, not local clones.
+- Never hand-roll a component a library already ships. Check the beui registry
+  first (`https://beui.dev/r/<name>.json` — combobox, multi-select, select, tabs,
+  toast, dropdown-menu, and the /agents chat blocks), then shadcn/ui, then
+  `components/ds`. Vendor beui components into `components/motion/` per the
+  registry file paths; motion comes from beui micro-interactions or the
+  emil-design-eng recipes, not bespoke keyframes. Tony's standing rule.
 - Use shadcn/ui's Radix variant, not Base UI. Radix owns field associations, radio keyboard behavior, focus trapping and overlays; buttons and inputs use native semantics.
   `FormField` inside `Form` wraps one `TextField` for persistent label, description and error text.
 - Palette roles live in `app/globals.css`; shared sizing/detail in `app/system.css`.
