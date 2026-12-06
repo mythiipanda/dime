@@ -51,6 +51,18 @@ async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?
 const button = (host: ParentNode, text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
 async function click(el: HTMLElement) { assert.ok(el); await act(async () => { el.click(); await new Promise((r) => setTimeout(r, 25)); }); }
 
+test("empty workspaces consolidate comparison and saved-board creation", async () => {
+  const m = await mount();
+  try {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
+    assert.match(m.host.textContent!, /Comparisons/);
+    assert.match(m.host.textContent!, /Saved boards/);
+    assert.match(m.host.textContent!, /Compare players/);
+    assert.match(m.host.textContent!, /Start blank/);
+    assert.doesNotMatch(m.host.textContent!, /No comparison workspaces yet|No saved boards yet/);
+  } finally { await m.cleanup(); }
+});
+
 test("creates a template, fills real row ids, saves its cache and opens a source card", async () => {
   const m = await mount();
   try {
