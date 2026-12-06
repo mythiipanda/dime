@@ -43,7 +43,7 @@ function BarCell({ value, domain, children }: { value: number | null | undefined
 function CapStat({ label, value, negative }: { label: string; value: string; negative?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{label}</div>
+      <div className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</div>
       <div className={`mt-0.5 text-ui font-bold tabular-nums ${negative ? "text-red" : "text-ink"}`}>{value}</div>
     </div>
   );
@@ -52,6 +52,7 @@ function CapStat({ label, value, negative }: { label: string; value: string; neg
 const money = (v: number | null | undefined) => v == null ? "-" : `${v < 0 ? "-" : ""}$${(Math.abs(v) / 1_000_000).toFixed(1)}M`;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
 const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
+const oneDecimal = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);
 const TEAM_KEY = "dime_draft_team_v1";
 
 type Provenance = { table?: string; as_of?: string | null };
@@ -291,23 +292,25 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok ? boardPin() : undefined} wide>
-            <DraftBoardPanel
-              rows={blocks.board?.rows}
-              season={blocks.board?.season ?? draftClass}
-              availableSeasons={blocks.board?.available_seasons ?? []}
-              coverage={blocks.board?.coverage}
-              boardKind={blocks.board?.board}
-              orderSemantics={blocks.board?.order_semantics}
-              error={blocks.board?.error}
-              onSeasonChange={setDraftClass}
-            />
+            <div className="[&_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:invisible">
+              <DraftBoardPanel
+                rows={blocks.board?.rows}
+                season={blocks.board?.season ?? draftClass}
+                availableSeasons={blocks.board?.available_seasons ?? []}
+                coverage={blocks.board?.coverage}
+                boardKind={blocks.board?.board}
+                orderSemantics={blocks.board?.order_semantics}
+                error={blocks.board?.error}
+                onSeasonChange={setDraftClass}
+              />
+            </div>
           </Section>
 
           <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} wide>
             {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
               <div className="space-y-3">
                 {(Boolean(fit?.gaps.length) || fit?.cap) && (
-                  <div className="flex flex-wrap items-center gap-x-8 gap-y-2 rounded-xl border border-line px-4 py-2.5">
+                  <div className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-line pb-3">
                     {fit?.cap && (
                       <>
                         <CapStat label={`projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}`} value={money(fit.cap.projected_room)} negative={fit.cap.projected_room != null && fit.cap.projected_room < 0} />
@@ -318,8 +321,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                     )}
                     {Boolean(fit?.gaps.length) && (
                       <div className="ml-auto flex flex-wrap items-center gap-1.5">
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Roster gaps</span>
-                        {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-md bg-inset px-2 py-1 text-meta tabular-nums">{gap.label} · #{gap.rank} of {gap.of}</span>)}
+                        <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Roster gaps</span>
+                        {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta tabular-nums">{gap.label} · #{gap.rank} of {gap.of}</span>)}
                       </div>
                     )}
                   </div>
@@ -345,9 +348,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                             <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
                             <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} domain={ppgDomain}>{row.ppg ?? "-"}</BarCell></EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{row.rpg ?? "-"}</EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{row.apg ?? "-"}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} domain={ppgDomain}>{oneDecimal(row.ppg)}</BarCell></EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{oneDecimal(row.rpg)}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{oneDecimal(row.apg)}</EvidenceTd>
                           </tr>
                         ))}
                       </tbody>
