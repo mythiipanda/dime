@@ -529,38 +529,62 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               );
             })()}
             <div className="mt-3 grid gap-3">
-              <div className={CHART_LEGIBILITY}>
-                <ArtifactChart
-                  series={[{ name: "points per game", values: ptsRows.map((s) => s.pts), unit: "ppg" }]}
-                  xLabels={ptsRows.map((s) => s.season)}
-                  title="scoring trajectory"
-                  subtitle="Points per game by season"
-                  height={200}
-                  marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
-                />
-              </div>
-              {raptorRows.length > 0 && (
-                <div className={CHART_LEGIBILITY}>
-                  <ArtifactChart
-                    series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)), unit: "raptor" }]}
-                    xLabels={raptorRows.map((s) => s.season)}
-                    title="impact trajectory"
-                    subtitle="RAPTOR impact by season"
-                    height={200}
-                    marks={[
-                      ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
-                      { value: 0, label: "league avg 0" },
-                    ]}
-                  />
-                </div>
-              )}
+              {(() => {
+                const extremes = (rows: ArcSeason[], key: "pts" | "raptor") => {
+                  let peak = -1;
+                  let valley = -1;
+                  rows.forEach((row, i) => {
+                    const v = row[key];
+                    if (v == null) return;
+                    if (peak < 0 || v > (rows[peak]?.[key] ?? -Infinity)) peak = i;
+                    if (valley < 0 || v < (rows[valley]?.[key] ?? Infinity)) valley = i;
+                  });
+                  const notes: { index: number; text: string }[] = [];
+                  if (peak >= 0) notes.push({ index: peak, text: `peak ${fmt(rows[peak]?.[key])}` });
+                  if (valley >= 0 && valley !== peak) notes.push({ index: valley, text: `low ${fmt(rows[valley]?.[key])}` });
+                  return notes;
+                };
+                return (
+                  <>
+                    <div className={CHART_LEGIBILITY}>
+                      <ArtifactChart
+                        series={[{ name: "points per game", values: ptsRows.map((s) => s.pts), unit: "ppg" }]}
+                        xLabels={ptsRows.map((s) => s.season)}
+                        title="scoring trajectory"
+                        subtitle="Points per game by season"
+                        height={200}
+                        labelValues
+                        annotations={extremes(ptsRows, "pts")}
+                        marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
+                      />
+                    </div>
+                    {raptorRows.length > 0 && (
+                      <div className={CHART_LEGIBILITY}>
+                        <ArtifactChart
+                          series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)), unit: "raptor" }]}
+                          xLabels={raptorRows.map((s) => s.season)}
+                          title="impact trajectory"
+                          subtitle="RAPTOR impact by season"
+                          height={200}
+                          labelValues
+                          annotations={extremes(raptorRows, "raptor")}
+                          marks={[
+                            ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
+                            { value: 0, label: "league avg 0" },
+                          ]}
+                        />
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
             <div role="region" aria-label={`${player} career season table`} tabIndex={0} className="mt-2 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
-                    {["season", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h) => (
-                      <EvidenceTh numeric={h !== "season"} key={h} className="px-2 py-1 text-meta font-normal tracking-wide text-ink-3">{h}</EvidenceTh>
+                    {["season", "team", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h) => (
+                      <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className="px-2 py-1 text-meta font-normal tracking-wide text-ink-3">{h}</EvidenceTh>
                     ))}
                   </tr>
                 </thead>
@@ -582,6 +606,14 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         >
                           {row.season}
                         </button>
+                      </EvidenceTd>
+                      <EvidenceTd className=" px-2 py-1 text-ink-2">
+                        {row.team_abbreviation ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <TeamDot team={row.team_abbreviation} />
+                            <span className="tabular-nums">{row.team_abbreviation}</span>
+                          </span>
+                        ) : "-"}
                       </EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
