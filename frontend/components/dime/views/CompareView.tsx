@@ -282,7 +282,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       </div>
 
       <div className="mb-8 flex flex-wrap items-end gap-2">
-        {picks.map(pick => (
+        {!data && picks.map(pick => (
           <span key={pick.id} className="flex min-h-8 items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
             {pick.name}
             <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
@@ -373,9 +373,9 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
           <Section title="Season line" cite={lineCite} artifact={pinArtifact()} wide>
             <div className="overflow-x-auto" role="region" aria-label="Season-line comparison table; scroll horizontally for more players" tabIndex={0}>
-              <table className="w-full border-collapse text-left text-meta">
+              <table className="w-auto border-collapse text-left text-meta">
                 <thead className="text-meta text-ink-3">
-                  <tr className="border-b border-line"><th className="py-2 pr-4 font-normal">Metric</th>{players.map(player => <th key={player.player_id} className="py-2 pl-4 text-right font-normal">{player.name} · {player.season}</th>)}</tr>
+                  <tr className="border-b border-line"><th className="whitespace-nowrap py-2 pr-4 font-normal">Metric</th>{players.map(player => <th key={player.player_id} className="whitespace-nowrap py-2 pl-4 text-right font-normal">{player.name} · {player.season}</th>)}</tr>
                 </thead>
                 <tbody>
                   {metrics.map(metric => {
