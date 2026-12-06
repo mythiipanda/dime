@@ -196,7 +196,7 @@ function PairedMetricBars({
               domain={domain}
               signed={signed}
               anchor="right"
-              tone={teamTones ? "team" : playerBarTone(index)}
+              tone={playerBarTone(index)}
               team={entry.team}
               trackClassName="h-1.5"
               className="w-full"
