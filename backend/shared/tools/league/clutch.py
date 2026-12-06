@@ -9,6 +9,7 @@ from ._helpers import _pkg, _warehouse_tables
 
 _CLUTCH_PBP_FIRST = 2022
 _CLUTCH_PBP_LAST = 2025
+_CLUTCH_POOL_ROW_LIMIT = 1000
 _CLUTCH_SECONDS_DEFAULT = 300
 _CLUTCH_MARGIN_DEFAULT = 5
 _CLUTCH_SEASON_TYPE_DEFAULT = "regular"
@@ -723,7 +724,7 @@ def get_clutch(scope: str = "player", season: str | None = None,
     rows, meta = pkg._warehouse_or_live(
         "silver_clutch", "_season = ? AND _entity = ?",
         [season, entity], lambda: pkg.nba_stats.clutch(scope, season), season,
-        entity=entity, limit=600,
+        entity=entity, limit=_CLUTCH_POOL_ROW_LIMIT,
     )
     if scope == "team" and not rows:
         return {
