@@ -134,7 +134,7 @@ function DataBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accen
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
-const CHART_LEGIBILITY = "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_figcaption_span]:text-ink-2";
+const CHART_LEGIBILITY = "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_figcaption_span]:text-ink-2 [&_.recharts-yAxis-tick-labels]:hidden [&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]";
 
 function fmtDriver(stat: string, value: number | null): string {
   if (value == null) return "-";
@@ -538,7 +538,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         xLabels={ptsRows.map((s) => s.season)}
                         title="scoring trajectory"
                         subtitle="Points per game by season"
-                        height={172}
+                        height={196}
                         labelValues
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
                       />
@@ -550,7 +550,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           xLabels={raptorRows.map((s) => s.season)}
                           title="impact trajectory"
                           subtitle="RAPTOR impact by season"
-                          height={172}
+                          height={196}
                           labelValues
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
