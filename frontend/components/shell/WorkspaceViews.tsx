@@ -246,7 +246,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
       const open = item.kind === "board" ? () => onBoard?.(item.id) : item.kind === "artifact" ? () => setOpenArtifactId(item.id) : item.kind === "thread" ? () => onThread(item.id) : null;
       const kindLabel = item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project";
       const row = <div className="flex min-w-0 flex-1 items-center gap-4 px-4 py-2.5 text-left">
-        {item.kind === "thread" ? <MessageCircle width={15} height={15} className="shrink-0 text-ink-3" aria-hidden="true" /> : item.kind === "artifact" ? <BarChart3 width={15} height={15} className="shrink-0 text-ink-3" aria-hidden="true" /> : <Book width={15} height={15} className="shrink-0 text-ink-3" aria-hidden="true" />}
+        <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-md bg-accent-tint text-accent-ink">{item.kind === "thread" ? <MessageCircle width={13} height={13} /> : item.kind === "artifact" ? <BarChart3 width={13} height={13} /> : <Book width={13} height={13} />}</span>
         <span className="w-56 shrink-0 truncate text-ui font-bold text-ink max-md:w-36">{item.title}</span>
         {item.preview ? <span className="min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 max-lg:hidden">{item.preview}</span> : <span className="min-w-0 flex-1 basis-0 max-lg:hidden" />}
         <span className="hidden shrink-0 text-meta text-ink-3 sm:inline">{kindLabel}</span>
