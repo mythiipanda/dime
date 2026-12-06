@@ -1093,8 +1093,8 @@ export default function CapSheetView({
                   return (
                     <>
                       {chip(`${cur} payroll`, money(totals.payroll), "neutral")}
-                      {chip("under cap", fmtDelta(capRoomVal), capRoomVal >= 0 ? "good" : "bad")}
-                      {chip("vs 1st apron", fmtDelta(a1), a1 >= 0 ? "good" : "bad")}
+                      {chip("cap room", fmtDelta(capRoomVal), capRoomVal >= 0 ? "good" : "bad")}
+                      {chip("1st-apron room", fmtDelta(a1), a1 >= 0 ? "good" : "bad")}
                     </>
                   );
                 })()}
@@ -1564,7 +1564,7 @@ export default function CapSheetView({
                 <Button
                   type="submit"
                   size="sm"
-                  variant="accent"
+                  variant={moves.length > 0 ? "accent" : "secondary"}
                   className="mt-2 h-9 w-full rounded-full whitespace-nowrap max-md:min-h-11"
                 >
                   <Plus aria-hidden="true" className="size-3.5" />
