@@ -809,8 +809,6 @@ def diff_shrunk_rows(backup: Path, warehouse: Path,
     return lines
 
 
-SHOTS_DUPE_LEGACY_CEILING = 100
-
 PREFLIGHT_HOSTS = [
     "huggingface.co",
     "cas-server.xethub.hf.co",
@@ -1174,7 +1172,7 @@ def main(argv: list[str] | None = None) -> int:
         contract_problems = (check_provenance_column_contract(warehouse) +
                              check_game_identity_invariants(warehouse))
         inv_hard, inv_warnings = split_invariant_severity(
-            check_invariants(warehouse) + reg_problems + contract_problems)
+            check_invariants(warehouse, declared_tables()) + reg_problems + contract_problems)
         for p in inv_warnings:
             print(f"  invariant WARNING (seeder fix in flight, publish kept): {p}")
         if inv_hard:
