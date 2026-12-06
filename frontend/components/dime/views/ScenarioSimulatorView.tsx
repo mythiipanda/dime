@@ -64,24 +64,17 @@ function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { c
   if (!Number.isFinite(scale) || scale <= 0) return null;
   const fill = teamColor(team) ?? "var(--accent)";
   const positioned = markers.map(marker => ({ ...marker, pct: (marker.value / scale) * 100 })).sort((a, b) => a.pct - b.pct);
-  const rowLast: number[] = [];
-  const placed = positioned.map(marker => {
-    let row = rowLast.findIndex(last => marker.pct - last >= 15);
-    if (row === -1) {
-      row = rowLast.length;
-      rowLast.push(-100);
-    }
-    rowLast[row] = marker.pct;
-    return { ...marker, row };
-  });
-  const labelRows = rowLast.length;
   return <div className="mt-4">
     <div className="relative h-2 bg-inset" role="img" aria-label={`Payroll ${formatMoney(payroll)} against the cap, tax and apron lines`}>
       <div className="absolute inset-y-0 left-0" style={{ width: `${Math.min(100, (payroll / scale) * 100)}%`, backgroundColor: fill }} />
-      {positioned.map(marker => <span key={marker.label} aria-hidden="true" className="absolute top-[-3px] bottom-[-3px] w-px bg-ink-3" style={{ left: `${marker.pct}%` }} />)}
+      {positioned.map(marker => <span key={marker.label} aria-hidden="true" className="absolute top-[-4px] bottom-[-4px] w-px bg-ink-2" style={{ left: `${marker.pct}%` }} />)}
     </div>
-    <div className="relative mt-1.5" style={{ height: `${labelRows * 15}px` }}>
-      {placed.map(marker => <span key={marker.label} className="absolute flex -translate-x-1/2 items-baseline gap-1 whitespace-nowrap text-meta text-ink-3" style={{ left: `${Math.min(96, Math.max(4, marker.pct))}%`, top: `${marker.row * 15}px` }}><span className="text-[10px] font-semibold uppercase tracking-wide">{marker.label}</span><span className="tabular-nums text-ink-2">{formatMoney(marker.value)}</span></span>)}
+    <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
+      {positioned.map(marker => <div key={marker.label} className="flex items-center gap-1.5 whitespace-nowrap">
+        <span aria-hidden="true" className="h-2.5 w-px shrink-0 bg-ink-3" />
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">{marker.label}</span>
+        <span className="text-meta font-semibold tabular-nums text-ink">{formatMoney(marker.value)}</span>
+      </div>)}
     </div>
   </div>;
 }
