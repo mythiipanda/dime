@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarLegend } from "@/components/ds/DataBar";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -195,12 +195,12 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
   );
 }
 
-function DriverEvidence({ driver, stat, maxZ, compact = false, className = "" }: { driver?: Driver; stat: string; maxZ: number; compact?: boolean; className?: string }) {
+function DriverEvidence({ driver, stat, compact = false, className = "" }: { driver?: Driver; stat: string; compact?: boolean; className?: string }) {
   const label = stat.toLowerCase();
   if (!driver) {
     return (
       <div className={`min-w-0 ${className}`}>
-        <div className="flex flex-col gap-0 lg:flex-row lg:items-baseline lg:justify-between lg:gap-2">
+        <div className="flex items-baseline justify-between gap-2">
           <span className="text-meta font-bold uppercase tracking-wide text-ink-3 lg:hidden">{label}</span>
           <span className="text-meta font-bold tabular-nums text-ink-3 lg:ml-auto">—</span>
         </div>
@@ -210,22 +210,13 @@ function DriverEvidence({ driver, stat, maxZ, compact = false, className = "" }:
   const parts = driverParts(driver);
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
-      <div className="flex flex-col gap-0 lg:flex-row lg:items-baseline lg:justify-between lg:gap-2">
+      <div className="flex items-baseline justify-between gap-2">
         <span className="text-meta font-bold uppercase tracking-wide text-ink-3 lg:hidden">{label}</span>
-        <span className="flex items-baseline gap-1 whitespace-nowrap lg:ml-auto">
-          <span className={compact ? "text-meta font-bold tabular-nums text-ink" : "text-ui font-bold tabular-nums text-ink"}>{parts.value}</span>
-          <span className="text-meta font-bold tabular-nums text-ink-2">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+        <span className="flex items-baseline gap-1.5 whitespace-nowrap lg:ml-auto">
+          <span className={compact ? "text-ui font-bold tabular-nums text-ink" : "text-title font-bold tabular-nums leading-tight tracking-tight text-ink"}>{parts.value}</span>
+          <span className={`whitespace-nowrap rounded-full bg-inset px-1.5 py-px text-meta font-bold tabular-nums ${driver.z >= 2 ? "text-accent" : "text-ink-2"}`}>z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
         </span>
       </div>
-      <DataBar
-        value={driver.z > 0 && maxZ > 0 ? driver.z : null}
-        domain={[0, maxZ > 0 ? maxZ : 1]}
-        tone="ink"
-        barClassName="opacity-75"
-        trackClassName={compact ? "h-1" : "h-1.5"}
-        labelPosition="hidden"
-        className={`${compact ? "mt-1" : "mt-0.5"} ml-auto hidden w-full max-w-28 lg:flex`}
-      />
     </div>
   );
 }
@@ -269,10 +260,9 @@ function evidenceColumns(board: AwardBoard): string[] {
 
 const EVIDENCE_GRID_POSITIONS = ["lg:col-start-4", "lg:col-start-5", "lg:col-start-6"];
 
-function LadderRow({ candidate, columns, maxZ, scoreScale, leaderScore, leader, leadGap }: {
+function LadderRow({ candidate, columns, scoreScale, leaderScore, leader, leadGap }: {
   candidate: Candidate;
   columns: string[];
-  maxZ: number;
   scoreScale: number;
   leaderScore: number;
   leader?: boolean;
@@ -293,7 +283,7 @@ function LadderRow({ candidate, columns, maxZ, scoreScale, leaderScore, leader, 
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-span-full grid grid-cols-3 gap-x-2 gap-y-1 pt-1 lg:contents lg:gap-x-4 lg:pt-0">
-        {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} maxZ={maxZ} compact={!leader} className={`lg:row-start-2 ${EVIDENCE_GRID_POSITIONS[index] ?? ""}`} />)}
+        {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} compact={!leader} className={`lg:row-start-2 ${EVIDENCE_GRID_POSITIONS[index] ?? ""}`} />)}
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1">
         <ScoreBar score={candidate.score} maxScore={scoreScale} delta={delta} lead={leader} />
@@ -334,7 +324,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
           <LadderRow
             candidate={leader}
             columns={columns}
-            maxZ={maxZ}
             scoreScale={scoreScale}
             leaderScore={leaderScore}
             leader
@@ -346,7 +335,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                 key={candidate.player}
                 candidate={candidate}
                 columns={columns}
-                maxZ={maxZ}
                 scoreScale={scoreScale}
                 leaderScore={leaderScore}
               />
@@ -365,9 +353,9 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
               </span>
             ) : null}
             {maxZ > 0 ? (
-              <span className="whitespace-nowrap tabular-nums">
-                <span className="mr-1 font-bold text-ink-2">z scale</span>
-                0 to +{maxZ.toFixed(1)}
+              <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
+                <span className="font-bold text-ink-2">z scale</span>
+                <DataBarLegend domain={[0, maxZ]} format={(value) => `+${value.toFixed(1)}`} />
               </span>
             ) : null}
             {winners[0]?.source ? (
