@@ -163,6 +163,7 @@ export default function WarehouseView() {
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [shotPlayer, setShotPlayer] = useState("");
+  const [showTechnical, setShowTechnical] = useState(false);
 
   useEffect(() => {
     const handoff = consumeWarehouseShotHandoff();
@@ -223,14 +224,26 @@ export default function WarehouseView() {
     const teamCols = new Set(detail.columns.filter(column => TEAM_RE.test(column.name)).map(column => column.name));
     return { maxima, playerIdCol, playerNameCol, teamCols };
   }, [detail]);
+  const sampleNoise = useMemo(() => {
+    if (!detail) return new Set<string>();
+    return new Set(detail.columns.filter(column => {
+      if (isNumericType(column.type) && ID_RE.test(column.name)) return true;
+      if (/^nickname$/i.test(column.name) && sampleShape.playerNameCol) return true;
+      return false;
+    }).map(column => column.name));
+  }, [detail, sampleShape.playerNameCol]);
   const sampleColumns = useMemo(() => {
     if (!detail) return [];
-    if (!sampleShape.playerNameCol) return detail.columns;
-    return [
-      ...detail.columns.filter(column => column.name === sampleShape.playerNameCol),
-      ...detail.columns.filter(column => column.name !== sampleShape.playerNameCol),
-    ];
-  }, [detail, sampleShape.playerNameCol]);
+    const ordered = sampleShape.playerNameCol
+      ? [
+          ...detail.columns.filter(column => column.name === sampleShape.playerNameCol),
+          ...detail.columns.filter(column => column.name !== sampleShape.playerNameCol),
+        ]
+      : detail.columns;
+    if (showTechnical || !sampleNoise.size) return ordered;
+    const visible = ordered.filter(column => !sampleNoise.has(column.name));
+    return visible.length ? visible : ordered;
+  }, [detail, sampleShape.playerNameCol, sampleNoise, showTechnical]);
   const goldLayer = catalog?.layers.gold;
   const silverLayer = catalog?.layers.silver;
   const offset = detail?.offset ?? page * PAGE_SIZE;
@@ -241,6 +254,7 @@ export default function WarehouseView() {
     setSelected(name);
     setSeason("");
     setPage(0);
+    setShowTechnical(false);
   };
 
   return <section className="flex min-h-0 min-w-0 flex-col lg:h-full lg:overflow-hidden" aria-label="Warehouse explorer">
@@ -298,7 +312,7 @@ export default function WarehouseView() {
             <section className="mt-6" aria-labelledby="warehouse-sample-heading">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4>
-                <div className="flex items-center gap-2"><Button variant="quiet" size="sm" disabled={!canPrevious} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft width={13} height={13} /> Previous</Button><span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span><Button variant="quiet" size="sm" disabled={!canNext} onClick={() => setPage(value => value + 1)}>Next <ChevronRight width={13} height={13} /></Button></div>
+                <div className="flex items-center gap-2">{sampleNoise.size ? <Button variant="quiet" size="sm" aria-pressed={showTechnical} onClick={() => setShowTechnical(value => !value)}>{showTechnical ? "Hide technical columns" : `Show ${sampleNoise.size} technical columns`}</Button> : null}<Button variant="quiet" size="sm" disabled={!canPrevious} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft width={13} height={13} /> Previous</Button><span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span><Button variant="quiet" size="sm" disabled={!canNext} onClick={() => setPage(value => value + 1)}>Next <ChevronRight width={13} height={13} /></Button></div>
               </div>
               {detail.rows.length ? <TableScrollRegion label={`${detail.table} sample rows`} maxHeight="max-h-96" persistentHorizontal>
                 <table className="w-full min-w-max text-left text-meta">
