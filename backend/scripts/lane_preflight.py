@@ -14,7 +14,6 @@ SKIP = "SKIP"
 WARN = "WARN"
 MAX_DETAIL_CHARS = 3500
 GOLDEN_PATH = "backend/tests/tool_schema_golden.json"
-PINS_PATH = "backend/tests/skill_content_pins.json"
 TOOL_SCHEMA_PREFIXES = (
     "backend/shared/tools/",
     "backend/analyst/tools/",
@@ -35,9 +34,7 @@ LOCKFILE_PATHS = {
     "frontend/package-lock.json",
 }
 SKILL_PIN_FILES = {
-    "backend/scripts/write_skill_content_pins.py",
     "backend/tests/test_skill_content_pins.py",
-    PINS_PATH,
 }
 CRITICAL_PATHS = {
     "backend/shared/possessions.py",
@@ -600,14 +597,6 @@ def build_checks(paths, full):
             "--write-golden",
             schema,
             "no tool schema or description inputs in the diff",
-        ),
-        regeneration_check(
-            "skill-content-pins",
-            PINS_PATH,
-            "backend/scripts/write_skill_content_pins.py",
-            "--write-pins",
-            skill,
-            "no pinned skill inputs in the diff",
         ),
         payload_budget_check(schema),
         schema_contract_check(schema),

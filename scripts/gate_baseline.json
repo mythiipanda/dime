@@ -2,9 +2,9 @@
   "files": {
     "backend/analyst/direct_data.py": 1552,
     "backend/analyst/http.ts": 1032,
-    "backend/analyst/pi-execution.ts": 2754,
+    "backend/analyst/pi-execution.ts": 2487,
     "backend/analyst/verify-answer.ts": 1709,
-    "backend/scripts/refresh_warehouse.py": 3374,
+    "backend/scripts/refresh_warehouse.py": 1245,
     "backend/shared/tools/_core.py": 1043,
     "backend/shared/tools/league/cap_sheet.py": 1330,
     "backend/shared/tools/league/cba_cap.py": 1150,
@@ -52,12 +52,13 @@
       "auditAnswerNumbers": 154
     },
     "backend/scripts/refresh_warehouse.py": {
-      "check_invariants": 944,
-      "check_shot_combine_contract_invariants": 168,
       "main": 373
     },
     "backend/scripts/replay_trade_oracle.py": {
       "replay": 154
+    },
+    "backend/scripts/warehouse_invariant_runner.py": {
+      "check_invariants": 944
     },
     "backend/shared/tools/league/cap_scenario.py": {
       "get_cap_scenario": 279

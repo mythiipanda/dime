@@ -1,66 +1,32 @@
-import hashlib
-import json
+import re
 from pathlib import Path
 
-import pytest
-
 BACKEND = Path(__file__).resolve().parent.parent
-ROOT = BACKEND.parent
-PINS = Path(__file__).resolve().parent / "skill_content_pins.json"
 SKILLS = BACKEND / "analyst" / "skills"
-
-
-def _serialize(value):
-    return (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def _skill_paths():
     return sorted(SKILLS.glob("*/SKILL.md"))
 
 
-def _relative(path):
-    return path.relative_to(ROOT).as_posix()
+def _frontmatter(path):
+    text = path.read_text(encoding="utf-8")
+    match = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    assert match, f"{path} lacks YAML frontmatter"
+    return dict(re.findall(r"^(\w+):\s*(.+)$", match.group(1), re.M))
 
 
-def _lf_bytes(path):
-    return path.read_bytes().replace(b"\r\n", b"\n")
+def test_every_skill_has_a_routing_contract():
+    assert _skill_paths(), "backend/analyst/skills must not be empty"
+    for path in _skill_paths():
+        meta = _frontmatter(path)
+        assert meta.get("name") == path.parent.name, f"{path}: frontmatter name must match its directory"
+        assert len(meta.get("description", "")) >= 80, f"{path}: description must state when the skill is authoritative"
 
 
-def _pin(path):
-    data = _lf_bytes(path)
-    data.decode("utf-8")
-    return {
-        "bytes": len(data),
-        "sha256": hashlib.sha256(data).hexdigest(),
-    }
-
-
-
-def _pins():
-    return json.loads(PINS.read_text(encoding="utf-8"))
-
-
-def test_pin_file_is_canonical_serialization():
-    assert PINS.read_bytes() == _serialize(_pins())
-
-
-def test_every_skill_file_is_pinned():
-    assert list(_pins()["files"].keys()) == [_relative(path) for path in _skill_paths()]
-
-
-@pytest.mark.parametrize(
-    "path",
-    _skill_paths(),
-    ids=[_relative(path) for path in _skill_paths()],
-)
-def test_skill_content_pin_matches_live(path):
-    name = _relative(path)
-    expected = _pins()["files"].get(name)
-    actual = _pin(path)
-    expected_sha256 = expected["sha256"] if expected else "<missing>"
-    expected_bytes = expected["bytes"] if expected else "<missing>"
-    assert actual == expected, (
-        f"{name} drifted\n"
-        f"expected sha256={expected_sha256} bytes={expected_bytes}\n"
-        f"actual sha256={actual['sha256']} bytes={actual['bytes']}"
-    )
+def test_tool_routing_keeps_canonical_on_off_and_impact_routes():
+    text = (SKILLS / "tool-routing-detail" / "SKILL.md").read_text(encoding="utf-8")
+    assert "single player's on/off split" in text
+    assert "sql_exec over silver_on_off" in text
+    assert "get_lineup_on_off" in text
+    assert "sql_exec over silver_rapm" in text

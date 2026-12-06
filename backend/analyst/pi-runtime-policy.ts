@@ -1,0 +1,308 @@
+import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import { objectValue, type SourceRecord } from "./python-tools.js";
+import { canonicalArgsKey, normalizeLoopArgs, type AnalystEvent } from "./pi-execution.js";
+
+export type CompositionGate = {
+    readonly directiveFired: boolean;
+    readonly lifted: boolean;
+    readonly evidenceSeen: boolean;
+    noteEvidence(): void;
+    fireDirective(): boolean;
+    recordDataCall(): "allow" | "block";
+    recordSubmitAttempt(): void;
+};
+
+export const COMPOSITION_GATE_CALLS_AFTER_DIRECTIVE = 3;
+
+export function createCompositionGate(): CompositionGate {
+    let directiveFired = false;
+    let lifted = false;
+    let evidenceSeen = false;
+    let dataCallsAfterDirective = 0;
+    return {
+        get directiveFired() { return directiveFired; },
+        get lifted() { return lifted; },
+        get evidenceSeen() { return evidenceSeen; },
+        noteEvidence() { evidenceSeen = true; },
+        fireDirective() {
+            if (directiveFired || lifted || !evidenceSeen)
+                return false;
+            directiveFired = true;
+            return true;
+        },
+        recordDataCall() {
+            if (!directiveFired || lifted)
+                return "allow";
+            dataCallsAfterDirective += 1;
+            return dataCallsAfterDirective > COMPOSITION_GATE_CALLS_AFTER_DIRECTIVE ? "block" : "allow";
+        },
+        recordSubmitAttempt() { lifted = true; },
+    };
+}
+
+export function buildCompositionGateRecord(toolName: string, callId: string) {
+    const error = "composition gate: call submit_answer with your current verified partial draft before any further data calls — submission is not final: it banks the partial answer, and you may keep querying and resubmit after it.";
+    const payload = {
+        ok: false,
+        composition_gate: true,
+        error,
+        summary: "Data tools are paused until you submit the verified partial work already in hand. submit_answer does not end the run — resubmission after revision is unlimited.",
+        next_actions: ["Call submit_answer with the verified partial draft now", "Resume data calls freely once any submission attempt is made"]
+    };
+    const record: SourceRecord = {
+        ref: `composition_gate_${toolName.replace(/[^a-zA-Z0-9_]/g, "_")}`,
+        callId,
+        tool: toolName as SourceRecord["tool"],
+        response: {
+            isError: true,
+            structuredContent: payload,
+            content: [{ type: "text", text: JSON.stringify(payload) }]
+        }
+    };
+    return { record, payload };
+}
+
+
+export function userGuardError(kind: "repeat" | "repeat_stop" | "ceiling" | "ceiling_stop" | "gate" | "breaker" | "fanout"): string {
+    switch (kind) {
+        case "repeat": return "This exact call already ran — reusing its result.";
+        case "repeat_stop": return "Run stopped: the analysis kept repeating the same query.";
+        case "ceiling": return "Paused: this run reached its data-pull limit.";
+        case "ceiling_stop": return "Run stopped: too many data pulls without converging.";
+        case "gate": return "Blocked a repeated identical call.";
+        case "breaker": return "This data source kept failing — moving past it.";
+        case "fanout": return "Blocked a fan-out of identical calls.";
+    }
+}
+export const LOOP_STOP_AFTER_INJECTIONS = 3;
+export const SUBMIT_AUDIT_MAX_REJECTIONS = 3;
+export const SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION = 0.8;
+
+export function flagAcknowledgedByOmissions(flag: string, omitted: string[]): boolean {
+    const tokens = flag.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3);
+    if (tokens.length === 0)
+        return false;
+    return omitted.some(item => {
+        const norm = item.toLowerCase();
+        if (norm.includes(flag.toLowerCase()) || flag.toLowerCase().includes(norm))
+            return true;
+        const hits = tokens.filter(t => norm.includes(t)).length;
+        return hits / tokens.length >= 0.6;
+    });
+}
+
+function intEnv(name: string, fallback: number): number {
+    const raw = process.env[name];
+    const parsed = raw ? Number.parseInt(raw, 10) : Number.NaN;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function callCeilingLimits(): { warn: number; stop: number } {
+    const stop = intEnv("DIME_CALL_CEILING_STOP", 140);
+    const warn = Math.min(intEnv("DIME_CALL_CEILING_WARN", 80), stop);
+    return { warn, stop };
+}
+
+export function buildLoopStopRecord(
+    toolName: string,
+    callId: string,
+    count: number
+) {
+    const error = `Run stopped: ${toolName} called ${count} times with equivalent arguments after repeated pivot warnings.`;
+    const payload = {
+        ok: false,
+        loop_terminated: true,
+        stop_reason: "tool_call_loop",
+        error,
+        summary: `${toolName} kept re-calling with equivalent arguments after ${LOOP_STOP_AFTER_INJECTIONS} pivot warnings — the run is being terminated so it does not burn the remaining budget.`,
+        next_actions: ["Call submit_answer with verified partial work"]
+    };
+    const record: SourceRecord = {
+        ref: `loop_stop_${count}_${toolName.replace(/[^a-zA-Z0-9_]/g, "_")}`,
+        callId,
+        tool: toolName as SourceRecord["tool"],
+        response: {
+            isError: true,
+            structuredContent: payload,
+            content: [{ type: "text", text: JSON.stringify(payload) }]
+        }
+    };
+    return { record, payload };
+}
+
+export function buildCallCeilingRecord(toolName: string, callId: string, count: number) {
+    const error = `High tool-call count (${count}) — wrap up and submit verified work now with submit_answer instead of opening new queries.`;
+    const payload = {
+        ok: false,
+        call_ceiling: true,
+        error,
+        summary: `This run has already spent ${count} tool calls; churning more queries burns the run budget without improving the answer.`,
+        next_actions: ["Call submit_answer with verified partial work", "List uncovered sub-questions in its omitted field"]
+    };
+    const record: SourceRecord = {
+        ref: `call_ceiling_${count}_${toolName.replace(/[^a-zA-Z0-9_]/g, "_")}`,
+        callId,
+        tool: toolName as SourceRecord["tool"],
+        response: {
+            isError: true,
+            structuredContent: payload,
+            content: [{ type: "text", text: JSON.stringify(payload) }]
+        }
+    };
+    return { record, payload };
+}
+
+export function buildCallCeilingStopRecord(toolName: string, callId: string, count: number) {
+    const error = `Run stopped: ${count} tool calls in a single run exceeded the churn ceiling. Wrap up verified partial work in the next run.`;
+    const payload = {
+        ok: false,
+        loop_terminated: true,
+        stop_reason: "tool_call_churn",
+        error,
+        summary: `The run kept issuing varied tool calls past the churn ceiling — terminating so it does not burn the remaining budget on dithering.`,
+        next_actions: ["Call submit_answer with verified partial work"]
+    };
+    const record: SourceRecord = {
+        ref: `churn_stop_${count}_${toolName.replace(/[^a-zA-Z0-9_]/g, "_")}`,
+        callId,
+        tool: toolName as SourceRecord["tool"],
+        response: {
+            isError: true,
+            structuredContent: payload,
+            content: [{ type: "text", text: JSON.stringify(payload) }]
+        }
+    };
+    return { record, payload };
+}
+
+function normalizeSqlIdentity(sql: string): string {
+    return sql
+        .replace(/--[^\n]*/g, " ")
+        .replace(/\/\*[\s\S]*?\*\//g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/[\s;]+$/, "")
+        .toLowerCase();
+}
+
+export function loopArgsKey(toolName: string, rawArgs: unknown): string {
+    const plain = rawArgs !== null && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? { ...(rawArgs as Record<string, unknown>) } : {};
+    if (toolName === "sql_exec" && typeof plain.sql === "string")
+        plain.sql = normalizeSqlIdentity(plain.sql);
+    return `${toolName}:${canonicalArgsKey(normalizeLoopArgs(plain))}`;
+}
+
+const POOL_ARG_KEY_RE = /^(player|player_name|player_id|name)$/i;
+const TEAM_ARG_KEY_RE = /^(team|team_id|team_name|team_abbr|team_abbreviation)$/i;
+const TEAM_POOL_TOOLS = new Set(["get_lineup_stats", "get_lineups"]);
+export const POOL_FANOUT_HINT_AT = 3;
+
+export function poolSignature(toolName: string, rawArgs: unknown): { key: string; entity: string; entityKind: "players" | "teams" } | undefined {
+    const parsed = objectValue(rawArgs);
+    if (!parsed)
+        return undefined;
+    const argKeyRe = TEAM_POOL_TOOLS.has(toolName) ? TEAM_ARG_KEY_RE : POOL_ARG_KEY_RE;
+    let entity: string | undefined;
+    for (const [k, v] of Object.entries(parsed)) {
+        if (argKeyRe.test(k) && (typeof v === "string" || typeof v === "number") && String(v).trim())
+            entity = String(v).trim().toLowerCase();
+    }
+    if (!entity)
+        return undefined;
+    return { key: toolName, entity, entityKind: TEAM_POOL_TOOLS.has(toolName) ? "teams" : "players" };
+}
+
+const DEFAULT_RETRY_TIME_BUDGET_MS = 90_000;
+const DEFAULT_RETRY_HARD_CEILING_MS = 300_000;
+const RETRY_HARD_CEILING_BUDGET_FRACTION = 0.4;
+
+const DEFAULT_SILENCE_WATCHDOG_MS = 300_000;
+
+export function silenceWatchdogMs(overrideMs?: number): number {
+    return overrideMs ?? DEFAULT_SILENCE_WATCHDOG_MS;
+}
+
+export function createSilenceWatchdog(onFire: () => void, thresholdMs: number) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let fired = false;
+    let cancelled = false;
+    const arm = () => {
+        if (fired || cancelled)
+            return;
+        if (timer)
+            clearTimeout(timer);
+        timer = setTimeout(() => {
+            if (fired || cancelled)
+                return;
+            fired = true;
+            onFire();
+        }, thresholdMs);
+        timer.unref();
+    };
+    arm();
+    return {
+        reset: arm,
+        cancel: () => {
+            cancelled = true;
+            if (timer)
+                clearTimeout(timer);
+        },
+        hasFired: () => fired
+    };
+}
+
+export function retryHardCeilingMs(runTimeoutMs: number | undefined, ceilingMs: number = DEFAULT_RETRY_HARD_CEILING_MS): number {
+    if (runTimeoutMs === undefined)
+        return ceilingMs;
+    return Math.min(ceilingMs, runTimeoutMs * RETRY_HARD_CEILING_BUDGET_FRACTION);
+}
+
+export function createProviderRetryStormGuard(
+    emit: (event: AnalystEvent) => void,
+    stopRun: (reason: string) => void,
+    onRetryBudget?: (burnedMs: number) => void,
+    retryBudgetMs: number = DEFAULT_RETRY_TIME_BUDGET_MS,
+    onHardCeiling?: (burnedMs: number) => void,
+    hardCeilingMs: number = DEFAULT_RETRY_HARD_CEILING_MS
+) {
+    let exhausted = 0;
+    let retryDelayMs = 0;
+    let budgetFired = false;
+    let ceilingFired = false;
+    return (event: AgentSessionEvent) => {
+        if (event.type === "auto_retry_start") {
+            retryDelayMs += event.delayMs;
+            if (!budgetFired && retryDelayMs >= retryBudgetMs && onRetryBudget) {
+                budgetFired = true;
+                onRetryBudget(retryDelayMs);
+            }
+            if (!ceilingFired && retryDelayMs >= hardCeilingMs && onHardCeiling) {
+                ceilingFired = true;
+                onHardCeiling(retryDelayMs);
+            }
+            return;
+        }
+        if (event.type !== "auto_retry_end" || event.success)
+            return;
+        exhausted += 1;
+        if (exhausted === 1) {
+            const detail = typeof event.finalError === "string" && event.finalError ? event.finalError : "provider unavailable";
+            stopRun(`Run stopped: provider call exhausted all retries against a saturated lane (${detail}). Retry the task when the provider recovers.`);
+        }
+    };
+}
+
+export const WEB_TOOLS = new Set(["web_search", "web_fetch"]);
+export const FANOUT_BLOCK_AT = 8;
+export const FANOUT_EXEMPT_TOOLS = new Set(["sql_exec", "run_python", "web_search", "web_fetch", "warehouse_schema", "get_warehouse_freshness", "load_skill", "run_status", "codemode", "submit_answer", "verify_answer_numbers"]);
+export function createFanoutGuard() {
+    const attempts = new Map<string, number>();
+    return {
+        check(toolName: string): { blocked: boolean; count: number } {
+            if (FANOUT_EXEMPT_TOOLS.has(toolName)) return { blocked: false, count: 0 };
+            const count = (attempts.get(toolName) ?? 0) + 1;
+            attempts.set(toolName, count);
+            return { blocked: count >= FANOUT_BLOCK_AT, count };
+        }
+    };
+}
