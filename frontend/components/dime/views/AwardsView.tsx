@@ -120,12 +120,10 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
 function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: number; delta?: number; lead?: boolean }) {
   return (
     <div className="w-full min-w-20 text-right">
-      <div className="flex items-baseline justify-end gap-1.5 text-body font-bold tabular-nums text-ink">
-        <span>{score.toFixed(2)}</span>
-        {delta !== undefined && delta !== 0 ? (
-          <span className="text-meta font-normal text-ink-2">{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
-        ) : null}
-      </div>
+      <div className="text-body font-bold tabular-nums text-ink">{score.toFixed(2)}</div>
+      {delta !== undefined && delta !== 0 ? (
+        <div className="mt-0.5 text-meta font-normal tabular-nums text-ink-2">{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</div>
+      ) : null}
       <DataBar
         value={score > 0 && maxScore > 0 ? score : null}
         domain={[0, maxScore > 0 ? maxScore : 1]}
@@ -234,13 +232,7 @@ function Board({ board }: { board: AwardBoard }) {
             <span />
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
-            <span className="flex flex-col text-right">
-              <span className="text-meta font-bold text-ink-3">Projection</span>
-              <span data-scale-endpoints className="mt-1 flex items-baseline justify-between text-meta tabular-nums font-normal text-ink-3" aria-hidden="true">
-                <span>0</span>
-                <span>{scoreScale}</span>
-              </span>
-            </span>
+            <span className="self-end pb-0.5 text-right text-meta font-bold text-ink-3">Projection</span>
           </div>
           <div className="border-b border-line">
             <LeaderRow candidate={leader} gap={leaderGap} maxScore={scoreScale} />
