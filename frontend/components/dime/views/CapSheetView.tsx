@@ -1363,10 +1363,12 @@ export default function CapSheetView({
                 <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
                 <span className="flex items-center gap-3">
                   {(moves.length > 0 || draftSyncState !== "synced") && <SyncStatus state={draftSyncState} />}
-                  {moves.length > 0 && (
+                  {moves.length > 0 ? (
                     <span className="text-meta tabular-nums text-ink-3">
                       {moves.length} move{moves.length === 1 ? "" : "s"}
                     </span>
+                  ) : (
+                    <span className="text-meta text-ink-3">No moves yet</span>
                   )}
                 </span>
               </div>
@@ -1375,11 +1377,7 @@ export default function CapSheetView({
                   Evaluation season {scenarioSeason ?? "mixed"}
                 </p>
               )}
-              {moves.length === 0 ? (
-                <p className="mt-2 text-ui leading-5 text-ink-3">
-                  No moves yet.
-                </p>
-              ) : (
+              {moves.length > 0 && (
                 <div className="mt-2 space-y-1.5">
                   <ScenarioMoveList
                     moves={moves}
@@ -1495,7 +1493,7 @@ export default function CapSheetView({
                 </div>
               )}
               <form
-                className="mt-4 border-t border-line pt-3"
+                className={moves.length > 0 ? "mt-4 border-t border-line pt-3" : "mt-2"}
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!canAddSigning) return;
@@ -1534,9 +1532,8 @@ export default function CapSheetView({
                 <Button
                   type="submit"
                   size="sm"
-                  variant={canAddSigning ? "accent" : "secondary"}
-                  disabled={!canAddSigning}
-                  className="mt-2 h-9 w-full rounded-full whitespace-nowrap disabled:opacity-45 max-md:min-h-11"
+                  variant="accent"
+                  className="mt-2 h-9 w-full rounded-full whitespace-nowrap max-md:min-h-11"
                 >
                   <Plus aria-hidden="true" className="size-3.5" />
                   Add signing
@@ -1593,33 +1590,38 @@ export default function CapSheetView({
             </section>
 
             <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
-              <h2 className="font-head text-body font-bold text-ink">
-                Restrictions
-              </h2>
               {scenario?.restrictions?.length ? (
-                <div className="mt-2 space-y-2">
-                  {scenario.restrictions.map((r, i) => (
-                    <div key={i}>
-                      <div className="flex items-baseline gap-1.5">
-                        <span
-                          className={`text-meta font-bold tracking-wide ${r.status === "active" ? "text-red" : r.status === "trigger" ? "text-ink" : "text-ink-3"}`}
-                        >
-                          {r.status}
-                        </span>
-                        <span className="text-meta text-ink-3">
-                          {r.threshold}
-                        </span>
+                <>
+                  <h2 className="font-head text-body font-bold text-ink">
+                    Restrictions
+                  </h2>
+                  <div className="mt-2 space-y-2">
+                    {scenario.restrictions.map((r, i) => (
+                      <div key={i}>
+                        <div className="flex items-baseline gap-1.5">
+                          <span
+                            className={`text-meta font-bold tracking-wide ${r.status === "active" ? "text-red" : r.status === "trigger" ? "text-ink" : "text-ink-3"}`}
+                          >
+                            {r.status}
+                          </span>
+                          <span className="text-meta text-ink-3">
+                            {r.threshold}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-meta leading-5 text-ink-2">
+                          {r.rule}
+                        </p>
                       </div>
-                      <p className="mt-0.5 text-meta leading-5 text-ink-2">
-                        {r.rule}
-                      </p>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                </>
               ) : (
-                <p className="mt-2 text-ui leading-5 text-ink-3">
-                  No active restrictions.
-                </p>
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="font-head text-body font-bold text-ink">
+                    Restrictions
+                  </h2>
+                  <span className="text-meta text-ink-3">none active</span>
+                </div>
               )}
               {scenario?.errors?.length ? (
                 <div className="mt-2 pt-2">

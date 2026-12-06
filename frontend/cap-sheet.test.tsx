@@ -882,7 +882,7 @@ test("option toggle naming follows the action activation performs", async () => 
   }
 });
 
-test("signing form labels the inputs and starts with a disabled incomplete action", async () => {
+test("signing form labels the inputs and the primary action ignores an empty submission", async () => {
   const mounted = await mountCapSheet();
   try {
     const nameInput = mounted.host.querySelector('input[aria-label="Signing name"]') as HTMLInputElement;
@@ -893,7 +893,9 @@ test("signing form labels the inputs and starts with a disabled incomplete actio
     assert.ok(button);
     assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
     assert.match(amountInput.closest("label")?.textContent ?? "", /Salary · \$M\/yr/);
-    assert.equal(button.disabled, true);
+    assert.equal(button.disabled, false);
+    await click(button);
+    assert.match(mounted.host.textContent ?? "", /No moves yet/, "an empty submission adds no signing move");
   } finally {
     await mounted.cleanup();
   }
