@@ -1185,7 +1185,7 @@ def main(argv: list[str] | None = None) -> int:
             return 7
 
         runtime = sync_runtime_warehouse(warehouse)
-        runtime_problems = check_declared_tables(runtime)
+        runtime_problems = check_declared_tables(runtime, declared_tables())
         if runtime_problems:
             for p in runtime_problems:
                 print(f"  runtime invariant FAILED: {p}")
