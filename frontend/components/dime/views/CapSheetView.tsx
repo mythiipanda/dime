@@ -723,18 +723,16 @@ export default function CapSheetView({
     return all.filter((season) => season >= current);
   }, [sheet]);
 
-  const playerMaxSalaries = useMemo(() => {
-    const maxes = new Map<string, number>();
-    if (!sheet?.players?.length) return maxes;
+  const teamMaxSalary = useMemo(() => {
+    if (!sheet?.players?.length) return 0;
+    let max = 0;
     for (const player of sheet.players) {
-      let max = 0;
       for (const year of player.years) {
         if (year.salary && year.counts_as_standard !== false && year.salary > max)
           max = year.salary;
       }
-      maxes.set(player.player_id != null ? String(player.player_id) : `unsigned-${player.player}`, max);
     }
-    return maxes;
+    return max;
   }, [sheet]);
 
   const unavailableTypeCount = useMemo(() => {
@@ -1181,22 +1179,20 @@ export default function CapSheetView({
                           year.salary != null &&
                           !removed &&
                           !nonStandard;
-                        const playerKey = player.player_id != null ? String(player.player_id) : `unsigned-${player.player}`;
-                        const playerMax = playerMaxSalaries.get(playerKey) ?? 0;
                         const showBar =
                           year.salary != null &&
-                          playerMax > 0 &&
+                          teamMaxSalary > 0 &&
                           !removed &&
                           !nonStandard &&
                           !declined;
                         const salaryBar = showBar ? (
                           <DataBar
                             value={year.salary}
-                            domain={[0, playerMax]}
+                            domain={[0, teamMaxSalary]}
                             anchor="right"
                             tone="ink"
                             size="dense"
-                            barClassName="opacity-25"
+                            barClassName="opacity-15"
                             className="mt-1 w-full"
                           />
                         ) : null;
