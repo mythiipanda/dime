@@ -81,7 +81,12 @@ def list_threads(owner: str = "") -> list[dict[str, str]]:
                 ORDER BY created_at LIMIT 1""",
                 [r[0]],
             ).fetchone()
-            title = strip_view_context((first[0] if first else "") or "")[:90]
+            raw_title = strip_view_context((first[0] if first else "") or "")
+            if len(raw_title) <= 90:
+                title = raw_title
+            else:
+                cut = raw_title[:90].rsplit(" ", 1)[0].rstrip(" ,;:.–—-")
+                title = (cut if len(cut) >= 30 else raw_title[:90].rstrip(" ,;:.–—-")) + "…"
             if not title.strip():
                 continue
             out.append({"id": r[0], "title": title, "updated": r[1], "turns": r[2]})
