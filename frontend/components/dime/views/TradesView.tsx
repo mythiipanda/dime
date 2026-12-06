@@ -5,6 +5,7 @@ import type { ScenarioMove } from "@/lib/capsheet-fixture";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
+import { DataBar } from "@/components/ds/DataBar";
 import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 import { initialTeamParam, NBA_TEAM_ABBRS } from "@/lib/open-in-view";
 import { teamColor, playerHeadshotUrl } from "@/lib/team-colors";
@@ -1296,10 +1297,6 @@ export default function TradesView({
             {roster?.state === "ready" &&
               roster.players.map((player) => {
               const picked = pkg.players.includes(player.name);
-              const barWidth =
-                sharedMaxSalary > 0
-                  ? Math.min(100, (player.salary / sharedMaxSalary) * 100)
-                  : 0;
               return (
                 <button
                   key={player.name}
@@ -1314,14 +1311,7 @@ export default function TradesView({
                         : addPlayer(side, player.name)
                     }
                 >
-                  {barWidth > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-y-0 right-0 border-l border-accent/30 bg-accent/10"
-                      style={{ width: `${barWidth}%` }}
-                    />
-                  )}
-                  <span className="relative flex min-w-0 items-center gap-2">
+                  <span className="flex min-w-0 items-center gap-2">
                     <Headshot
                       id={playerIds[normalizePlayerName(player.name)]}
                       name={player.name}
@@ -1330,7 +1320,8 @@ export default function TradesView({
                     />
                     <span className="truncate font-medium">{player.name}</span>
                   </span>
-                    <span className="relative flex shrink-0 items-center gap-2">
+                    <span className="flex shrink-0 items-center gap-2">
+                      <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="right" tone="team" team={abbr} className="w-12" />
                       <span className="text-[11.5px] tabular-nums text-ink-2">
                         {money(player.salary)}
                       </span>

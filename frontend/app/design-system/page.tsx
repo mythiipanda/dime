@@ -10,6 +10,7 @@ import { StatusPill } from "@/components/ds/StatusPill";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import { Form, FormField, TextField } from "@/components/ds/TextField";
 import { RecordsTable } from "@/components/ds/RecordsTable";
+import { DataBar, DataBarComparison } from "@/components/ds/DataBar";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import DimeCommandPalette from "@/components/site/DimeCommandPalette";
 import { StreamArtifacts } from "@/components/site/harness/ArtifactsView";
@@ -120,6 +121,29 @@ export default function DesignSystemPage() {
           <RecordsTable title="Illustrative player records" rows={evidenceState === "With records" ? researchRows : []} source="Design fixture · no live warehouse query · minutes / points per 36 / contract years" />
           <p role="status" className="text-meta text-ink-2">{evidenceState === "With records" ? "3 illustrative records. Source and units stay attached to the table." : "No matching records. The table keeps its title, source, and next step."}</p>
         </Surface>
+        <div className="mt-5 grid gap-5 md:grid-cols-2">
+          <Panel title="Proportional data bars" description="Square, flat marks on explicit domains. Zero stays empty, nonzero traces get a clean 2px minimum, and signed values diverge from a visible zero line.">
+            <div className="space-y-5">
+              <div><p className="mb-2 flex items-baseline justify-between gap-3 text-meta text-ink-3"><span>Dense table</span><span>domain 0 to 40 · right anchored</span></p><DataBar value={18.4} domain={[0, 40]} anchor="right" label="18.4" /></div>
+              <div><p className="mb-2 text-meta text-ink-3">Zero and missing never draw fragments</p><div className="grid gap-2"><DataBar value={0} domain={[0, 40]} label="0.0" /><DataBar value={null} domain={[0, 40]} label="-" /></div></div>
+              <div><p className="mb-2 text-meta text-ink-3">Signed scale</p><DataBar value={-8.4} domain={[-30, 30]} signed tone="accent" label="-8.4" /></div>
+              <div><p className="mb-2 text-meta text-ink-3">Emphasis row with an inside label</p><DataBar value={24.6} domain={[0, 40]} size="emphasis" tone="accent" label="24.6 PTS" labelPosition="inside" /></div>
+            </div>
+          </Panel>
+          <Panel title="Comparison scale" description="Two series share one explicit domain. Accent and ink, or accent and a team color, keep the lanes distinct without inventing a palette.">
+            <div className="space-y-5">
+              <DataBarComparison domain={[0, 40]} series={[
+                { label: "Wing A", value: 24.6, valueLabel: "24.6", tone: "accent" },
+                { label: "Wing B", value: 23.5, valueLabel: "23.5", tone: "ink" },
+              ]} />
+              <DataBarComparison domain={[-30, 30]} signed series={[
+                { label: "DEN", value: 6.8, valueLabel: "+6.8", tone: "accent" },
+                { label: "BOS", value: -4.2, valueLabel: "-4.2", team: "BOS" },
+              ]} />
+              <p className="text-meta leading-relaxed text-ink-3">Illustrative values. The domain is part of the contract, never inferred from the pair being compared.</p>
+            </div>
+          </Panel>
+        </div>
       </section>
       <section id="generative" tabIndex={-1} aria-label="Generative" className="system-section mb-12">
         <PageHeader eyebrow="04 / Generative answers" title="The right shape for the answer." description="A bounded component catalog, not arbitrary generated code. Player snapshots, interactive charts and sortable tables stay inside the conversation, with raw values and source inspection." />
