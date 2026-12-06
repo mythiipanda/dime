@@ -180,7 +180,6 @@ function PairedMetricBars({
   tied: boolean;
   format?: (value: number) => string;
 }) {
-  const teamTones = entries.every(entry => entry.team) && new Set(entries.map(entry => entry.team)).size === entries.length;
   return (
     <div className="grid min-w-0 gap-y-1.5">
       {entries.map((entry, index) => {
@@ -188,7 +187,7 @@ function PairedMetricBars({
         return (
           <div key={index} className="grid min-w-0 grid-cols-[minmax(2.75rem,4.5rem)_minmax(0,1fr)_3.5rem] items-center gap-x-3">
             <span className={`flex min-w-0 items-center gap-1.5 leading-none text-meta ${leader ? "font-bold text-ink" : "text-ink-3"}`}>
-              {teamTones && teamColor(entry.team) && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: teamColor(entry.team) as string }} />}
+              <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${index === 0 ? "bg-accent" : "bg-ink"}`} />
               <span className="min-w-0 truncate">{entry.label}</span>
             </span>
             <DataBar
