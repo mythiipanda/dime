@@ -91,37 +91,37 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   const aColor = teamColor(aName);
   const bColor = teamColor(bName);
   return (
-    <div>
+    <div className="space-y-1">
       {rows.map((r) => {
         const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
         return (
-          <div key={r.label} className="py-1.5">
-            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 text-ui tabular-nums">
-              <span className="flex w-[84px] items-baseline justify-end gap-1.5">
+          <div key={r.label} className="py-1.5 sm:grid sm:grid-cols-[104px_minmax(0,1fr)] sm:items-center sm:gap-x-4">
+            <span className="mb-1.5 block text-ui text-ink-2 sm:mb-0">{r.label}</span>
+            <div className="grid grid-cols-[80px_minmax(0,1fr)_80px] items-center gap-x-2.5 text-ui tabular-nums">
+              <span className="flex min-w-0 items-baseline justify-end gap-1.5 whitespace-nowrap">
                 <span className="text-meta font-bold" style={aColor ? { color: aColor } : undefined}>{aName}</span>
                 <span className={aLead ? "font-bold text-ink" : "text-ink-2"}>{r.fmt(r.away)}</span>
               </span>
               <div className="relative grid grid-cols-2" aria-hidden>
-                <div className="h-[6px] bg-field">
+                <div className="h-2 bg-field">
                   <div
                     className={`ml-auto h-full ${aColor ? "" : "bg-ink-2"} ${aLead ? "" : "opacity-40"}`}
                     style={{ width: `${barWidth(r.away, r.domain)}%`, backgroundColor: aColor ?? undefined }}
                   />
                 </div>
-                <div className="h-[6px] bg-field">
+                <div className="h-2 bg-field">
                   <div
                     className={`h-full ${bColor ? "" : "bg-ink-2"} ${!aLead ? "" : "opacity-40"}`}
                     style={{ width: `${barWidth(r.home, r.domain)}%`, backgroundColor: bColor ?? undefined }}
                   />
                 </div>
-                <div className="absolute inset-y-[-3px] left-1/2 w-[2px] -translate-x-1/2 bg-line-strong" />
+                <div className="absolute inset-y-[-2px] left-1/2 w-[2px] -translate-x-1/2 bg-line-strong" />
               </div>
-              <span className="flex w-[84px] items-baseline gap-1.5">
+              <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
                 <span className={!aLead ? "font-bold text-ink" : "text-ink-2"}>{r.fmt(r.home)}</span>
                 <span className="text-meta font-bold" style={bColor ? { color: bColor } : undefined}>{bName}</span>
               </span>
             </div>
-            <div className="mt-1 text-center text-meta uppercase tracking-[0.08em] text-ink-3">{r.label}</div>
           </div>
         );
       })}
