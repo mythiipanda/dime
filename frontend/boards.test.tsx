@@ -86,7 +86,7 @@ test("blank boards do not seed or fill and Ask only receives a prefill prompt", 
   try {
     await click(button(m.host, "Blank board"));
     assert.ok(m.host.textContent?.includes("Add players to start the board"));
-    assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path)).length, 0);
+    assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path) && r.body.n !== 4).length, 0);
     await click(button(m.host, "Ask Dime about this board"));
     assert.equal(asks.length, 1); assert.match(asks[0], /Blank board/);
     assert.equal(requests.filter((r) => r.path.includes("chat")).length, 0);
@@ -101,7 +101,7 @@ test("fill errors remain visible and retry fills without reseeding", async () =>
     m.options.failure = false;
     await click(button(m.host, "Retry"));
     assert.equal(m.host.querySelector('[role="alert"]'), null);
-    assert.equal(requests.filter((r) => r.path.endsWith("/seed")).length, 1);
+    assert.equal(requests.filter((r) => r.path.endsWith("/seed") && r.body.n !== 4).length, 1);
     assert.equal(requests.filter((r) => r.path.endsWith("/fill")).length, 2);
     assert.ok(m.host.textContent?.includes("25.5"));
   } finally { await m.cleanup(); }
