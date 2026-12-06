@@ -43,28 +43,38 @@ function hardCapLabel(hardCap: string): string {
   return normalized;
 }
 
+function playerInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? "";
+  const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? "") : "";
+  return (first + last).toUpperCase() || "?";
+}
+
 function PlayerIdentity({ name, team, playerIds }: { name: string; team: string; playerIds: Record<string, number> }) {
   const headshot = playerHeadshotUrl(playerIds[name.trim().toLowerCase()]);
   const color = teamColor(team);
   return (
     <span className="flex items-center gap-2">
-      {headshot ? (
-        <img
-          src={headshot}
-          alt=""
-          loading="lazy"
-          width={30}
-          height={22}
-          className="h-[22px] w-[30px] shrink-0 rounded-[4px] object-cover object-top"
-          onError={(e) => {
-            (e.target as HTMLImageElement).style.display = "none";
-          }}
-        />
-      ) : color ? (
-        <span className="flex h-[22px] w-[30px] shrink-0 items-center justify-center rounded-[4px] bg-surface-2" aria-hidden="true">
-          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-        </span>
-      ) : null}
+      <span
+        className="relative flex h-[20px] w-[27px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-surface-2"
+        style={color ? { backgroundColor: `color-mix(in srgb, ${color} 20%, var(--surface-2))` } : undefined}
+        aria-hidden="true"
+      >
+        <span className="text-[9px] font-bold tracking-[0.02em] text-ink-2">{playerInitials(name)}</span>
+        {headshot ? (
+          <img
+            src={headshot}
+            alt=""
+            loading="lazy"
+            width={27}
+            height={20}
+            className="absolute inset-0 h-full w-full object-cover object-top"
+            onError={(e) => {
+              (e.target as HTMLImageElement).style.display = "none";
+            }}
+          />
+        ) : null}
+      </span>
       <span className="truncate">{name}</span>
     </span>
   );
@@ -267,13 +277,23 @@ export default function PlannerView() {
     const seasons = projection.seasons;
     const names = new Map<string, string>();
     for (const block of seasons) for (const row of block.players) if (!names.has(row.player)) names.set(row.player, row.player);
-    const rows = [...names.keys()].sort().map((player) => ({
-      player,
-      cells: seasons.map((block) => {
-        const hit = block.players.find((p) => p.player === player);
-        return hit ? { salary: hit.salary, option: hit.option } : null;
-      }),
-    }));
+    const rows = [...names.keys()]
+      .map((player) => ({
+        player,
+        cells: seasons.map((block) => {
+          const hit = block.players.find((p) => p.player === player);
+          return hit ? { salary: hit.salary, option: hit.option } : null;
+        }),
+      }))
+      .sort((a, b) => {
+        const aFirst = a.cells[0]?.salary ?? 0;
+        const bFirst = b.cells[0]?.salary ?? 0;
+        if (aFirst !== bFirst) return bFirst - aFirst;
+        const aMax = Math.max(0, ...a.cells.map((cell) => cell?.salary ?? 0));
+        const bMax = Math.max(0, ...b.cells.map((cell) => cell?.salary ?? 0));
+        if (aMax !== bMax) return bMax - aMax;
+        return a.player.localeCompare(b.player);
+      });
     let maxSalary = 0;
     for (const row of rows) for (const cell of row.cells) if (cell && cell.salary > maxSalary) maxSalary = cell.salary;
     return { seasons, rows, maxSalary };
