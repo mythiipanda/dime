@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { ShotZone } from "@/lib/dime-data";
 import { SegmentedControl } from "../ds/SegmentedControl";
+import { EvidenceFootnote } from "../ds/EvidenceFootnote";
 
 type MappedZone = ShotZone & { cx: number; cy: number; family: ZoneFamily; side: "L" | "R" | "C" };
 type ZoneFamily = "rim" | "paint" | "midrange" | "threes" | "other";
@@ -129,9 +130,7 @@ function efficiencyFill(delta: number | null | undefined) {
   if (typeof delta !== "number") return "var(--ink)";
   const intensity = Math.round(Math.min(1, Math.abs(delta) / 8) * 100);
   if (intensity < 8) return "var(--ink-3)";
-  return delta >= 0
-    ? `color-mix(in oklch, var(--green) ${intensity}%, var(--ink-3))`
-    : `color-mix(in oklch, var(--orange) ${intensity}%, var(--ink-3))`;
+  return `color-mix(in oklch, var(--ink) ${intensity}%, var(--ink-3))`;
 }
 
 function HexSwatch({ size, fill }: { size: number; fill: string }) {
@@ -163,7 +162,7 @@ export default function ArtifactShotChart({
   const worst = reliable.length ? reliable.reduce((winner, z) => (z.delta ?? Infinity) < (winner.delta ?? Infinity) ? z : winner, reliable[0]) : null;
 
   return (
-    <div className="px-4 py-3">
+    <div className="px-3 py-2">
       {available.size > 1 && (
         <SegmentedControl
           className="mb-3"
@@ -216,8 +215,8 @@ export default function ArtifactShotChart({
                   {z.att}
                 </text>
               )}
-              {typeof z.delta === "number" && r >= 18 && (
-                <text x={z.cx} y={z.cy + r + 13} textAnchor="middle" fontSize={12} fontWeight={700} fill={z.delta >= 2 ? "var(--green)" : z.delta <= -2 ? "var(--orange)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
+              {typeof z.delta === "number" && (
+                <text x={z.cx} y={z.cy + r + 13} textAnchor="middle" fontSize={12} fontWeight={Math.abs(z.delta) >= 2 ? 700 : 400} fill={Math.abs(z.delta) >= 2 ? "var(--ink)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
                   {signedDelta(z.delta)}
                 </text>
               )}
@@ -233,10 +232,12 @@ export default function ArtifactShotChart({
       <div className="mt-3 space-y-2 text-meta text-ink-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>FG% vs league average</span>
-          <span className="min-w-32 flex-1 basis-32">
-            <span className="block h-2 rounded-full" style={{ background: "linear-gradient(90deg, var(--orange), var(--ink-3), var(--green))" }} />
+          <span className="flex items-end gap-1" aria-hidden>
+            <HexSwatch size={7} fill="var(--ink-3)" />
+            <HexSwatch size={11} fill="color-mix(in oklch, var(--ink) 55%, var(--ink-3))" />
+            <HexSwatch size={15} fill="var(--ink)" />
           </span>
-          <span className="flex gap-2 tabular-nums"><span>-8 pp</span><span>0</span><span>+8 pp</span></span>
+          <span>hex weight is distance from average; the printed sign is direction</span>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="flex items-center gap-2">
@@ -273,7 +274,7 @@ export default function ArtifactShotChart({
                   <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{(100 * z.att / totalAtt).toFixed(1)}%</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{z.pct.toFixed(1)}%</td>
                   {visible.some(zone => typeof zone.league_pct === "number") && <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{typeof z.league_pct === "number" ? `${z.league_pct.toFixed(1)}%` : "—"}</td>}
-                  {visible.some(zone => typeof zone.delta === "number") && <td className={`py-1.5 text-right tabular-nums ${typeof z.delta === "number" && z.delta >= 2 ? "text-green" : typeof z.delta === "number" && z.delta <= -2 ? "text-orange" : "text-ink-2"}`}>
+                  {visible.some(zone => typeof zone.delta === "number") && <td className={`py-1.5 text-right tabular-nums ${typeof z.delta === "number" && Math.abs(z.delta) >= 2 ? "font-medium text-ink" : "text-ink-2"}`}>
                     {typeof z.delta === "number" ? `${signedDelta(z.delta)} pp` : "—"}
                   </td>}
                 </tr>
@@ -282,7 +283,7 @@ export default function ArtifactShotChart({
           </tbody>
         </table>
       </div>
-      {footnote && <div className="mt-2 break-words text-meta leading-relaxed text-ink-3">{footnote}</div>}
+      {footnote && <EvidenceFootnote text={footnote} />}
     </div>
   );
 }

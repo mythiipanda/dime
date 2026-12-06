@@ -269,7 +269,7 @@ function CreateBoard({ onCreated }: { onCreated: (objectId: string, title: strin
           <input value={boardTitle} onChange={(event) => setBoardTitle(event.target.value)} placeholder={`${POPULATION_LABELS[population]} ${season}`} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none placeholder:text-ink-3" />
         </label>
         {error ? <p className="text-meta text-red">{error}</p> : null}
-        <Button onClick={() => void create()} disabled={busy}>{busy ? "Creating…" : "Create the board"}</Button>
+        <Button variant="accent" onClick={() => void create()} disabled={busy}>{busy ? "Creating…" : "Create the board"}</Button>
       </div>
     </main>
   );

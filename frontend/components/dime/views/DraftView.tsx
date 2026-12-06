@@ -9,10 +9,45 @@ import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBloc
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
 import { Button } from "../../ds/Button";
+import { OverflowMenu, OverflowMenuItem } from "../../ds/OverflowMenu";
 import { DraftBoardPanel } from "../DraftBoardPanel";
 import type { DraftBoardRow } from "@/lib/draft-board";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { Skeleton } from "../../ds/Skeleton";
+import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
+import { DataBar, type DataBarDomain } from "../../ds/DataBar";
+import { teamColor } from "@/lib/team-colors";
+
+function TeamDot({ team }: { team: string }) {
+  const color = teamColor(team);
+  if (!color) return null;
+  return <span aria-hidden="true" className="mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle" style={{ backgroundColor: color }} />;
+}
+
+function barDomain(values: (number | null | undefined)[]): DataBarDomain {
+  const nums = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const lo = Math.min(0, ...nums);
+  const hi = Math.max(0, ...nums);
+  return hi > lo ? [lo, hi] : [0, 1];
+}
+
+function BarCell({ value, domain, children }: { value: number | null | undefined; domain: DataBarDomain; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center justify-end gap-2.5">
+      <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className="w-16 shrink-0" labelPosition="hidden" />
+      <span className="tabular-nums">{children}</span>
+    </span>
+  );
+}
+
+function CapStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{label}</div>
+      <div className="mt-0.5 text-ui font-bold tabular-nums text-ink">{value}</div>
+    </div>
+  );
+}
 
 const money = (v: number | null | undefined) => v == null ? "-" : `$${(v / 1_000_000).toFixed(1)}M`;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
@@ -54,7 +89,7 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
 function Section({ title, cite, pin, children, wide }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
     <section className={`flex min-w-0 flex-col ${wide ? "sm:col-span-2" : ""}`}>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-body font-bold text-ink">{title}</h2>
         <div className="flex items-center gap-2">
           <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} />
@@ -131,6 +166,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       : "order semantics are unavailable.";
   const boardSemantics = boardKind ? `${boardPopulation} · ${boardOrderMeaning}` : `${boardPopulation}.`;
   const boardOrder = (row: DraftBoardRow) => row.board_order ?? row.pick;
+  const salaryDomain = barDomain(agentRows.map(row => row.prior_salary));
+  const roomDomain = barDomain(roomRows.map(row => row.projected_room));
+  const ppgDomain = barDomain((fit?.targets ?? []).map(row => row.ppg));
 
   const boardPin = () => artifact(
     `${boardTitle} ${blocks?.board.season ?? ""}`,
@@ -213,24 +251,28 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   return (
     <div className="workspace-page">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-body font-bold">Draft & free agency</h1>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 className="ds-page-title">Draft & free agency</h1>
+          <div className="flex items-center gap-2">
+            <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
+            <span className="flex items-center gap-1.5 rounded-lg border border-line bg-surface pl-2">
+              <TeamDot team={team} />
+              <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-7 rounded-r-lg bg-transparent pr-2 text-meta text-ink">
+                {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
+              </select>
+            </span>
+          </div>
         </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2">
             {onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
-            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(false)}>Report (.md)</Button>
-            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(true)}>Report (PDF)</Button>
+            <OverflowMenu label="Export report actions">
+              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
+              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
+            </OverflowMenu>
           </div>
         )}
-      </div>
-
-      <div className="mb-5 flex items-center gap-2">
-        <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
-        <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2.5 text-meta text-ink">
-          {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
-        </select>
       </div>
 
       {loading && !blocks && (
@@ -241,14 +283,16 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Skeleton className="h-[280px] rounded-xl" />
         </div>
       )}
-      <div aria-live="polite" className="min-h-[18px] text-meta">
-        {loading && blocks && <span role="status" className="text-ink-3">Updating to {team}…</span>}
-        {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
-      </div>
+      {((loading && blocks) || (error && blocks && !loading)) && (
+        <div aria-live="polite" className="mb-2 text-meta">
+          {loading && blocks && <span role="status" className="text-ink-3">Updating to {team}…</span>}
+          {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+        </div>
+      )}
       {error && !loading && !blocks && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button></div>}
 
       {blocks && (
-        <div className="grid items-start gap-x-12 gap-y-10 sm:grid-cols-2">
+        <div className="grid items-start gap-x-12 gap-y-8 sm:grid-cols-2">
           <Section title={`${boardTitle}${blocks.board.season ? ` · ${blocks.board.season}` : ""}`} cite={blocks.board.provenance} pin={blocks.board.ok ? boardPin() : undefined} wide>
             <DraftBoardPanel
               rows={blocks.board.rows}
@@ -271,23 +315,38 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                     {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta">{gap.label} · #{gap.rank} of {gap.of}</span>)}
                   </div>
                 )}
-                {fit?.cap && <p className="text-meta text-ink-2">{money(fit.cap.projected_room)} projected room · {money(fit.cap.committed)} committed{fit.cap.option_salary ? ` · ${money(fit.cap.option_salary)} options` : ""}</p>}
+                {fit?.cap && (
+                  <div className="flex flex-wrap items-start gap-x-8 gap-y-3 rounded-xl border border-line px-4 py-3">
+                    <CapStat label="Projected room" value={money(fit.cap.projected_room)} />
+                    <CapStat label="Committed" value={money(fit.cap.committed)} />
+                    {fit.cap.option_salary ? <CapStat label="Options" value={money(fit.cap.option_salary)} /> : null}
+                    {fit.cap.fa_holds != null ? <CapStat label="FA holds" value={money(fit.cap.fa_holds)} /> : null}
+                  </div>
+                )}
                 {fit?.targets.length ? (
                   <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                     <table className="w-full text-left text-meta">
                       <thead className=" text-meta text-ink-3">
-                        <tr>{["Player", "Team", "Type", "Prior", "PPG", "RPG", "APG"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
+                        <tr>{[
+                          { label: "Player" },
+                          { label: "Team" },
+                          { label: "Type" },
+                          { label: "Prior", numeric: true },
+                          { label: "PPG", numeric: true },
+                          { label: "RPG", numeric: true },
+                          { label: "APG", numeric: true },
+                        ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
                       </thead>
                       <tbody className="">
                         {fit!.targets.map(row => (
                           <tr key={row.name}>
-                            <td className="py-2 pr-3 text-ink">{row.name}</td>
-                            <td className="py-2 pr-3 text-ink-2">{row.team}</td>
-                            <td className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</td>
-                            <td className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</td>
-                            <td className="py-2 pr-3 tabular-nums">{row.ppg ?? "-"}</td>
-                            <td className="py-2 pr-3 tabular-nums">{row.rpg ?? "-"}</td>
-                            <td className="py-2 text-right tabular-nums">{row.apg ?? "-"}</td>
+                            <EvidenceTd className="py-2 pr-3 text-ink">{row.name}</EvidenceTd>
+                            <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                            <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3">{money(row.prior_salary)}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} domain={ppgDomain}>{row.ppg ?? "-"}</BarCell></EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3">{row.rpg ?? "-"}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3">{row.apg ?? "-"}</EvidenceTd>
                           </tr>
                         ))}
                       </tbody>
@@ -304,16 +363,22 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               <div role="region" aria-label="2027 free agents" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
-                    <tr>{["Player", "Team", "Type", "Prior salary", "Cap hold"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
+                    <tr>{[
+                      { label: "Player" },
+                      { label: "Team" },
+                      { label: "Type" },
+                      { label: "Prior salary", numeric: true },
+                      { label: "Cap hold", numeric: true },
+                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
                   </thead>
                   <tbody className="">
                     {agentRows.map(row => (
                       <tr key={`${row.name}-${row.team}`}>
-                        <td className="py-2 pr-3 text-ink">{row.name}</td>
-                        <td className="py-2 pr-3 text-ink-2">{row.team}</td>
-                        <td className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</td>
-                        <td className="py-2 text-right tabular-nums">{money(row.cap_hold)}</td>
+                        <EvidenceTd className="py-2 pr-3 text-ink">{row.name}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} domain={salaryDomain}>{money(row.prior_salary)}</BarCell></EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3">{money(row.cap_hold)}</EvidenceTd>
                       </tr>
                     ))}
                   </tbody>
@@ -327,17 +392,24 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               <div role="region" aria-label="2027 cap room" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
-                    <tr>{["Team", "Committed", "Options", "Holds", "Charges", "Room"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
+                    <tr>{[
+                      { label: "Team" },
+                      { label: "Committed", numeric: true },
+                      { label: "Options", numeric: true },
+                      { label: "Holds", numeric: true },
+                      { label: "Charges", numeric: true },
+                      { label: "Room", numeric: true },
+                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
                   </thead>
                   <tbody className="">
                     {roomRows.map(row => (
                       <tr key={row.team} className={row.team === shownTeam ? "bg-inset" : ""}>
-                        <td className="py-2 pr-3 text-meta text-ink">{row.team}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.committed)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.roster_charges)}</td>
-                        <td className="py-2 text-right tabular-nums">{money(row.projected_room)}</td>
+                        <EvidenceTd className="py-2 pr-3 text-meta text-ink"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3">{money(row.committed)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3">{money(row.option_salary)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3">{money(row.fa_holds)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3">{money(row.roster_charges)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.projected_room} domain={roomDomain}>{money(row.projected_room)}</BarCell></EvidenceTd>
                       </tr>
                     ))}
                   </tbody>

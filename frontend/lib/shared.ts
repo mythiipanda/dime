@@ -5,7 +5,6 @@ import type { Board, BoardMetric, BoardFill } from "./boards";
 import { validCell, type NotebookCell } from "./notebooks";
 import { evaluateComparisonBoard, isComparisonBoardPayload, type ComparisonBoardPayload, type ComparisonEvaluation } from "./comparison-boards";
 import { isMatchupDossierPayload, loadMatchupDossier, type MatchupDossierData, type MatchupDossierPayload } from "./matchup-dossier";
-import { workflows } from "./workflows";
 
 export type SharedObject = {
   kind: string;

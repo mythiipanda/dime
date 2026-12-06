@@ -14,6 +14,9 @@ import { createCompileNotebookTool } from "./compile-notebook-tool.js";
 import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSqlSeasonScope, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
+import { createPlanLedger, createPlanLedgerTool, ledgerHasContent, ledgerProgressSummary, recordLedgerEvidence, renderPlanLedger } from "./plan-ledger.js";
+import { evidenceCacheEligible, evidenceCacheFor, evidenceCacheKey, warehouseFingerprint } from "./evidence-cache.js";
+
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 const WORKSPACE_ARTIFACT_EXTENSIONS = new Set([".parquet", ".csv", ".json", ".md", ".png", ".tsv", ".txt"]);
@@ -614,6 +617,7 @@ export const analystContextSchema = Type.Object({
     sources: Type.Optional(Type.Array(sourceRecordSchema)),
     submissions: Type.Optional(Type.Array(Type.Object({ run_id: Type.String(), submission: storedAnswerSubmissionSchema }, { additionalProperties: false }), { maxItems: 8 })),
     memoryDigest: Type.Optional(Type.String({ maxLength: 4000 })),
+    evidenceCache: Type.Optional(Type.String()),
     cwd: Type.String(), agentDir: Type.String(),
     bridge: Type.Object({ python: Type.String(), cwd: Type.String(), env: Type.Record(Type.String(), Type.String()) }),
 });
@@ -670,6 +674,18 @@ export type AnalystEvent = {
     estInputTokens?: number;
     estOutputTokens?: number;
     usageSource?: string;
+} | {
+    type: "trace";
+    trace: string;
+    name?: string;
+    input?: unknown;
+    output?: unknown;
+    status?: "ok" | "fail";
+    latency_ms?: number;
+    error?: string;
+    span_id?: string;
+    parent_span_id?: string;
+    context?: Record<string, number>;
 } | {
     type: "closed";
     pid?: number;
@@ -1253,7 +1269,8 @@ function wrapBridgeTools(
     tracker: RunStatusTracker,
     stopRun: (reason: string) => void,
     question?: string,
-    compositionGate?: CompositionGate
+    compositionGate?: CompositionGate,
+    evidenceCacheContext?: { cachePath?: string; warehousePath?: string }
 ) {
     const traceResults = Boolean(process.env.DIME_TRACE_TOOL_RESULTS);
     const callCounts = new Map<string, { count: number; lastRef?: string; lastSuccessRef?: string; lastError?: string; blocked?: number; intercepted?: number }>();
@@ -1384,10 +1401,11 @@ function wrapBridgeTools(
                             loop_detected: true,
                             repeat_interception: true,
                             reused_ref: entry.lastSuccessRef,
+                            evidence_card: sourceEvidenceCard(prior),
                             error,
                             summary: error,
                             args: parsedArgs ? JSON.parse(canonicalArgsKey(parsedArgs)) : {},
-                            recovery_hint: `The rows you need are already in context as ${entry.lastSuccessRef}. Analyze them with run_python or deliver with submit_answer.`,
+                            recovery_hint: `The rows you need are already in context as ${entry.lastSuccessRef}; if they were compacted out of context, hydrate the full result with tools.read_source({ref: "${entry.lastSuccessRef}"}) inside codemode — never re-issue this call. Analyze the rows with run_python or deliver with submit_answer.`,
                             next_actions: ["run_python over the fetched rows", "a different sql_exec query", "submit_answer"]
                         };
                         const record: SourceRecord = {
@@ -1457,6 +1475,35 @@ function wrapBridgeTools(
                 emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("fanout"), guard: "fanout", ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
             }
+            const cacheStore = evidenceCacheFor(evidenceCacheContext?.cachePath);
+            const cacheRev = cacheStore ? warehouseFingerprint(evidenceCacheContext?.warehousePath) : undefined;
+            const cacheable = cacheStore !== undefined && cacheRev !== undefined && evidenceCacheEligible(tool.name)
+                ? { store: cacheStore, rev: cacheRev, key: evidenceCacheKey(cacheRev, tool.name, key) }
+                : undefined;
+            if (cacheable) {
+                const hit = cacheable.store.lookup(cacheable.key);
+                if (hit) {
+                    const hitRecord: SourceRecord = {
+                        ref: `evc_${cacheable.key.slice(0, 24)}`,
+                        callId,
+                        tool: tool.name as SourceRecord["tool"],
+                        ...(hit.args ? { args: hit.args } : {}),
+                        response: hit.response as SourceRecord["response"]
+                    };
+                    results.set(hitRecord.ref, hitRecord);
+                    entry.lastRef = hitRecord.ref;
+                    entry.lastSuccessRef = hitRecord.ref;
+                    emit({ type: "source", record: hitRecord });
+                    const hitOutput = sourceResult(hitRecord);
+                    const hitDomain = objectValue(hitOutput.structuredContent.result);
+                    emit({
+                        type: "tool_result", name: tool.name, status: "ok",
+                        ...(Array.isArray(hitDomain?.rows) ? { rows: hitDomain.rows.length } : {}),
+                        result: `evidence cache hit — identical call already answered against this warehouse revision; rows served from cache without re-executing ${tool.name}`
+                    });
+                    return hitOutput;
+                }
+            }
             try {
                 const result = await tool.execute(...args);
                 if (!Value.Check(sourceOutputSchema, result.structuredContent))
@@ -1508,6 +1555,15 @@ function wrapBridgeTools(
                 }
                 const failed = result.structuredContent.isError;
                 const error = domain?.error;
+                if (!failed && cacheable) {
+                    try {
+                        const serialized = JSON.stringify(record.response);
+                        if (!/"live_fallback"|"live_source"|"lineage_kind"\s*:\s*"live"/.test(serialized))
+                            cacheable.store.store(cacheable.key, cacheable.rev, tool.name, { ...(record.args ? { args: record.args } : {}), response: record.response });
+                    }
+                    catch {
+                    }
+                }
                 if (!failed) {
                     entry.lastSuccessRef = record.ref;
                     if (compositionGate && !(Array.isArray(domain?.rows) && (domain.rows as unknown[]).length === 0))
@@ -1618,6 +1674,29 @@ function wrapBridgeTools(
     }));
 }
 
+export function submissionCitedRefs(submission: AnswerSubmission | undefined): Set<string> {
+    const refs = new Set<string>();
+    if (!submission)
+        return refs;
+    const walk = (value: unknown) => {
+        if (Array.isArray(value)) {
+            for (const item of value)
+                walk(item);
+            return;
+        }
+        if (value !== null && typeof value === "object") {
+            for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+                if (key === "ref" && typeof item === "string" && item)
+                    refs.add(item);
+                else
+                    walk(item);
+            }
+        }
+    };
+    walk(submission);
+    return refs;
+}
+
 export function createPiExecution(deps: AnalystDeps = {}) {
     const resolveRuntime = deps.resolveRuntime ?? resolvedRuntime;
     const connectTools = deps.connectTools ?? acquirePythonTools;
@@ -1629,7 +1708,23 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             const events: (AnalystEvent | typeof ABANDON_SENTINEL)[] = [];
             let wake: (() => void) | undefined;
             let finished = false;
-            const emit = (event: AnalystEvent) => { events.push(event); wake?.(); };
+            const traceSink = input && typeof input === "object" ? (input as { traceSink?: unknown }).traceSink : undefined;
+            const planLedger = createPlanLedger();
+            const emit = (event: AnalystEvent) => {
+                if (event.type === "source")
+                    recordLedgerEvidence(planLedger, event.record.ref);
+                if (typeof traceSink === "function") {
+                    try {
+                        (traceSink as (event: AnalystEvent) => void)(event);
+                    }
+                    catch {
+                    }
+                }
+                if (event.type === "trace")
+                    return;
+                events.push(event);
+                wake?.();
+            };
             const runStartedAt = Date.now();
             const hostLog = (event: string, fields: Record<string, unknown> = {}) => {
                 try {
@@ -2042,7 +2137,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     );
                     const verifyTool = createVerifyAnswerNumbersTool(
                         () => [...(start.sources ?? []), ...connected.results.values()],
-                        start.q
+                        start.q,
+                        () => ledgerProgressSummary(planLedger)
                     );
                     session = await createAnalystSession({
                         cwd: start.cwd, agentDir: start.agentDir, model, modelRuntime: runtime,
@@ -2059,11 +2155,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             }, tracker, (reason: string) => {
                                 emit({ type: "failure", kind: "loop_stop", message: reason });
                                 controller.abort();
-                            }, start.q, compositionGate),
-                            countToolCall(priorSourceTool(start.sources ?? []), tracker),
+                            }, start.q, compositionGate, { cachePath: start.evidenceCache, warehousePath: start.bridge.env.DIME_WAREHOUSE }),
+                            countToolCall(priorSourceTool(() => [...(start.sources ?? []), ...connected.results.values()]), tracker),
                             verifyTool,
                             countToolCall(submitTool, tracker),
                             countToolCall(createRunStatusTool(tracker), tracker),
+                            countToolCall(createPlanLedgerTool(planLedger, snapshot => {
+                                emit({ type: "trace", trace: "plan_ledger_update", input: { revision: snapshot.revision }, output: snapshot, context: traceContext() });
+                            }), tracker),
                             ...(compileContext ? [tracedCompile(countToolCall(createCompileReportTool(
                                 () => compileContext.identity,
                                 compileContext.objects,
@@ -2094,6 +2193,18 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 }
                             ), tracker), emit)] : []),
                         ],
+                        compaction: {
+                            resolveRef: (message) => {
+                                const toolCallId = String((message as { toolCallId?: unknown }).toolCallId ?? "");
+                                if (!toolCallId)
+                                    return undefined;
+                                for (const record of connected.results.values())
+                                    if (record.callId === toolCallId)
+                                        return record.ref;
+                                return undefined;
+                            },
+                            citedRefs: () => submissionCitedRefs(acceptedSubmission ?? lastRejectedSubmission),
+                        },
                         onSkillLoad: (skillName) => {
                             tracker.toolCalls += 1;
                             emit({ type: "tool_call", name: "load_skill", args: { name: skillName } });
@@ -2126,6 +2237,26 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     let usageMessages = 0;
                     let usageGenMs = 0;
                     let curMsgStartMs = 0;
+                    let tracedMessageChars: number[] = [];
+                    let tracedTranscriptChars = 0;
+                    const setTracedMessageChars = (index: number, chars: number) => {
+                        tracedTranscriptChars += chars - (tracedMessageChars[index] ?? 0);
+                        tracedMessageChars[index] = chars;
+                    };
+                    const traceContext = () => {
+                        const messages = session?.messages ?? [];
+                        if (messages.length < tracedMessageChars.length) {
+                            tracedMessageChars = [];
+                            tracedTranscriptChars = 0;
+                        }
+                        if (messages.length > tracedMessageChars.length && tracedMessageChars.length)
+                            setTracedMessageChars(tracedMessageChars.length - 1, messageTextChars(messages[tracedMessageChars.length - 1]));
+                        while (tracedMessageChars.length < messages.length)
+                            setTracedMessageChars(tracedMessageChars.length, messageTextChars(messages[tracedMessageChars.length]));
+                        if (tracedMessageChars.length)
+                            setTracedMessageChars(tracedMessageChars.length - 1, messageTextChars(messages[tracedMessageChars.length - 1]));
+                        return { messages: messages.length, transcript_chars: tracedTranscriptChars };
+                    };
                     const recordUsageEvent = (ev: { message?: unknown }) => {
                         const message = ev.message as { usage?: { input?: unknown; output?: unknown } };
                         const usage = message.usage;
@@ -2153,10 +2284,60 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const armSilenceWatchdog = silenceWatchdog.reset;
                     session.subscribe(event => {
                         armSilenceWatchdog();
-                        if (event.type === "message_start")
+                        if (event.type === "agent_start") {
+                            const context = traceContext();
+                            emit({ type: "trace", trace: "agent_start", input: context, context });
+                        }
+                        if (event.type === "turn_start") {
+                            const context = traceContext();
+                            emit({ type: "trace", trace: "turn_start", input: context, context });
+                        }
+                        if (event.type === "message_start") {
                             curMsgStartMs = Date.now();
-                        if (event.type === "message_end" && event.message && event.message.role === "assistant")
+                            const context = traceContext();
+                            emit({ type: "trace", trace: "model_message_start", input: context, context });
+                        }
+                        if (event.type === "message_end" && event.message && event.message.role === "assistant") {
+                            const outputChars = messageTextChars(event.message);
+                            const context = traceContext();
+                            emit({
+                                type: "trace", trace: "model_message_end", input: context, latency_ms: curMsgStartMs ? Date.now() - curMsgStartMs : undefined,
+                                context: { ...context, input_chars: Math.max(0, context.transcript_chars - outputChars), output_chars: outputChars }
+                            });
                             recordUsageEvent(event);
+                        }
+                        if (event.type === "tool_execution_start")
+                            emit({
+                                type: "trace", trace: "tool_execution_start", name: event.toolName, input: event.args, span_id: event.toolCallId,
+                                ...(typeof (event as { parentToolCallId?: unknown }).parentToolCallId === "string" ? { parent_span_id: (event as { parentToolCallId: string }).parentToolCallId } : {}),
+                                context: traceContext()
+                            });
+                        if (event.type === "tool_execution_end")
+                            emit({
+                                type: "trace", trace: "tool_execution_end", name: event.toolName, output: event.result, status: event.isError ? "fail" : "ok",
+                                ...(typeof event.durationMs === "number" ? { latency_ms: event.durationMs } : {}),
+                                span_id: event.toolCallId,
+                                ...(typeof (event as { parentToolCallId?: unknown }).parentToolCallId === "string" ? { parent_span_id: (event as { parentToolCallId: string }).parentToolCallId } : {}),
+                                context: traceContext()
+                            });
+                        if (event.type === "turn_end")
+                            emit({ type: "trace", trace: "turn_end", output: { tool_results: event.toolResults.length }, context: { ...traceContext(), output_chars: messageTextChars(event.message) } });
+                        if (event.type === "agent_end")
+                            emit({ type: "trace", trace: "agent_end", context: traceContext() });
+                        if (event.type === "compaction_start")
+                            emit({ type: "trace", trace: "compaction_start", input: { reason: event.reason }, context: traceContext() });
+                        if (event.type === "compaction_end") {
+                            emit({ type: "trace", trace: "compaction_end", output: { reason: event.reason, aborted: event.aborted, willRetry: event.willRetry, error: event.errorMessage }, status: event.errorMessage || event.aborted ? "fail" : "ok", context: traceContext() });
+                            if (!event.aborted && !event.errorMessage && !event.willRetry && ledgerHasContent(planLedger)) {
+                                const restored = renderPlanLedger(planLedger);
+                                emit({ type: "trace", trace: "plan_ledger_compaction_restore", input: { revision: planLedger.revision }, output: { ledger: restored }, context: traceContext() });
+                                session?.agent.steer({
+                                    role: "user",
+                                    content: `Host plan-ledger restore after context compaction — this is your own plan state, preserved verbatim; re-orient against it before continuing, keep working the open steps, and keep the ledger current with update_plan as evidence lands:\n${restored}`,
+                                    timestamp: Date.now()
+                                });
+                            }
+                        }
                         if (event.type === "turn_start")
                             emit({ type: "status", text: turnCount++ === 0 ? "Reading the question" : "Weighing the evidence" });
                         const mapped = analystEventFrom(event);
@@ -2216,7 +2397,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (typeof start.memoryDigest === "string" && start.memoryDigest.trim()) {
                         const memoryContext: Message = {
                             role: "user",
-                            content: "Memory of the user's recent analyses in OTHER threads (reference-only continuity, most recent first). This is memory, not evidence: use it for continuity (resolving what they've explored, avoiding re-derivation, connecting threads) but every figure in your answer still requires fresh tool evidence this run — never cite memory as a number's source. If the current ask builds on one of these threads, say so in one short clause and move on:\n" + start.memoryDigest,
+                            content: "Memory of the user's prior analyses (reference-only continuity, most relevant first). Structured rows use entity — metric — season — claim (source refs). This is memory, not evidence: use it for continuity (resolving what they've explored, avoiding re-derivation, connecting threads) but every figure in your answer still requires fresh tool evidence this run — never cite memory as a number's source. If the current ask builds on prior work, say so in one short clause and move on:\n" + start.memoryDigest,
                             timestamp: Date.now()
                         };
                         session.sessionManager.appendMessage(memoryContext);

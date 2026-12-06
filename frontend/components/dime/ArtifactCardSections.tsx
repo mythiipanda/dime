@@ -2,10 +2,11 @@
 
 import type { PlayerCardSectionPayload } from "@/lib/dime-stream";
 import { displayUnit, formatHeadlineMetric, unitEmbeddedInline } from "@/lib/metric-format";
+import { humanizeProvenanceText } from "@/lib/provenance";
 
 export function cardSectionCitation(section: PlayerCardSectionPayload): string {
-  const parts = [section.provenance?.dataset, section.provenance?.season, section.provenance?.capability].filter(Boolean);
-  return parts.join(" · ");
+  const parts = [section.provenance?.dataset, section.provenance?.season, section.provenance?.capability].filter((part): part is string => Boolean(part));
+  return parts.map((part) => humanizeProvenanceText(part)).join(" · ");
 }
 
 const FULL_ROW_FIELD_LENGTH = 40;

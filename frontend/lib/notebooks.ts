@@ -155,6 +155,16 @@ export function moveCell(notebook: Notebook, from: number, to: number): Notebook
   cells.splice(to, 0, cells.splice(from, 1)[0]);
   return { ...notebook, cells };
 }
+export function markdownCellDisplay(source: string, title: string): string {
+  const normalized = title.trim().toLowerCase();
+  if (!normalized) return source;
+  const match = source.match(/^\s*#\s+(.+?)\s*#*\s*(\n|$)/);
+  if (match && match[1].trim().toLowerCase() === normalized) {
+    return source.slice(match[0].length);
+  }
+  return source;
+}
+
 export function cellLabel(index: number, kind: NotebookCellKind): string {
   return `Cell ${index + 1} · ${kind === "sql" ? "SQL" : kind === "markdown" ? "Note" : "Ask"}`;
 }
@@ -195,7 +205,8 @@ export function sqlCellChart(result: NotebookCellResult): { series: ChartSeriesP
     const values = rows.map(row => row[index]).filter(value => typeof value === "number") as number[];
     return values.length ? values.reduce((sum, value) => sum + Math.abs(value), 0) / values.length : 0;
   };
-  const allNumeric = columns.map((name, i) => ({ name, i, numeric: rows.some(row => typeof row[i] === "number") })).filter(col => col.numeric);
+  const idish = (name: string) => /(^|_)(player_?id|team_?id|game_?id|person_?id|id)$/i.test(name.trim());
+  const allNumeric = columns.map((name, i) => ({ name, i, numeric: !idish(name) && rows.some(row => typeof row[i] === "number") })).filter(col => col.numeric);
   if (!allNumeric.length) return null;
   const reference = meanAbs(allNumeric[0].i);
   const numeric = allNumeric.filter((col, index) => {

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ChartColumnBig, Target, Table2, ArrowLeftRight, ChartScatter, User, Users, FileText, Scale, Wallet, History, type LucideIcon } from "lucide-react";
+import { Check, Copy, ChartColumnBig, Target, Table2, ArrowLeftRight, ChartScatter, User, Users, FileText, Scale, Wallet, History, NotebookText, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { Surface } from "@/components/ds/Panel";
 import { freshDateLabel } from "@/lib/freshness";
+import { hasMachineIdentifier, humanizeProvenanceText, humanizeSourceName } from "@/lib/provenance";
 import type { DimeProvenance } from "@/lib/dime-stream";
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -118,7 +119,7 @@ const SOURCE_LABELS: Record<string, string> = {
   get_scouting_report: "Scouting report",
 };
 
-const KIND_ICONS: Record<string, LucideIcon> = {
+export const KIND_ICONS: Record<string, LucideIcon> = {
   chart: ChartColumnBig,
   shot_chart: Target,
   table: Table2,
@@ -130,12 +131,22 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   memo: FileText,
   trade_verdict: Scale,
   cap_summary: Wallet,
+  report_link: FileText,
+  notebook_link: NotebookText,
 };
 
 function sourceLabel(source?: string) {
   if (!source || source === "source not declared") return null;
-  const head = source.split("·")[0].trim();
-  return SOURCE_LABELS[head] ?? source.trim();
+  const parts = source.split("·").map((part) => part.trim()).filter(Boolean);
+  for (const part of parts) {
+    const known = SOURCE_LABELS[part] ?? SOURCE_LABELS[part.toLowerCase()];
+    if (known) return known;
+  }
+  for (const part of parts) {
+    if (hasMachineIdentifier(part)) return humanizeSourceName(part);
+  }
+  if (parts[0]?.toLowerCase() === "dime warehouse") return "Dime warehouse";
+  return humanizeProvenanceText(source.trim());
 }
 
 function provenanceValues(provenance: DimeProvenance, key: "asOf" | "warehouseId"): string[] {
@@ -205,6 +216,7 @@ export default function ArtifactShell({
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const label = sourceLabel(source);
   const freshness = artifactFreshness(provenance);
+  const metadata = [label, freshness.label].filter(Boolean).join(" · ");
   const KindIcon = kind ? KIND_ICONS[kind] : undefined;
 
   const copy = async () => {
@@ -222,20 +234,17 @@ export default function ArtifactShell({
   };
 
   return (
-    <Surface className="artifact-shell-flat relative min-w-0 overflow-hidden">
-      <header className="flex flex-wrap items-start justify-between gap-2 px-4 py-3">
+    <Surface className="artifact-shell-flat group relative min-w-0 overflow-hidden">
+      <header className="flex flex-wrap items-start justify-between gap-2 px-3 py-2.5">
         <div className="min-w-0 flex-1 max-sm:basis-full">
-          <h3 className="flex items-center gap-2 break-words text-body font-bold tracking-tight text-ink">{KindIcon ? <KindIcon size={15} aria-hidden="true" className="shrink-0 text-ink-3" /> : null}{title}</h3>
-          {label && <p className="mt-1 break-words text-meta text-ink-3">{label}</p>}
-          <span className="mt-1.5 inline-flex max-w-full rounded-full bg-inset px-2 py-0.5 text-meta leading-none text-ink-3" title={freshness.title}>
-            <span className="truncate">{freshness.label}</span>
-          </span>
+          <h3 className="flex items-center gap-1.5 break-words text-ui font-semibold tracking-tight text-ink">{KindIcon ? <KindIcon size={14} aria-hidden="true" className="shrink-0 text-ink-3" /> : null}{title}</h3>
+          <p className="mt-0.5 break-words text-meta text-ink-3" title={freshness.title}>{metadata}</p>
         </div>
-        <div className="flex items-center gap-1">{actions}<Button size="icon" variant="quiet" aria-label={copied ? "Copied" : copyText ? "Copy data" : "Copy"} title={copied ? "Copied" : copyText ? "Copy data" : "Copy"} onClick={copy}>{copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}</Button></div>
+        <div className="artifact-actions flex items-center gap-0.5">{actions}<Button size="icon" variant="quiet" aria-label={copied ? "Copied" : copyText ? "Copy data" : "Copy"} title={copied ? "Copied" : copyText ? "Copy data" : "Copy"} onClick={copy}>{copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}</Button></div>
       </header>
       <div className="min-w-0 pb-1">{children}</div>
-      {footer ? <div className="flex justify-end px-4 pb-3">{footer}</div> : null}
-      <p role="status" className={error ? "px-4 pb-3 text-meta text-red" : "sr-only"}>{error ? "Could not copy the data. Select it and copy it manually." : copied ? "Data copied." : ""}</p>
+      {footer ? <div className="flex justify-end px-3 pb-2">{footer}</div> : null}
+      <p role="status" className={error ? "px-3 pb-2 text-meta text-red" : "sr-only"}>{error ? "Could not copy the data. Select it and copy it manually." : copied ? "Data copied." : ""}</p>
     </Surface>
   );
 }

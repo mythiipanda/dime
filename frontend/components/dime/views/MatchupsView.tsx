@@ -5,9 +5,12 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import FormChips from "@/components/dime/views/FormChips";
 import { DataState } from "@/components/ds/DataState";
+import { DataBarComparison } from "@/components/ds/DataBar";
+import { StatusPill } from "@/components/ds/StatusPill";
 import { Button } from "@/components/ds/Button";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { apiPath } from "@/lib/api";
+import { teamColor } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
 
 type TeamPayload = {
@@ -51,6 +54,8 @@ type StatRow = {
   home: number;
   fmt: (v: number) => string;
   lowerBetter?: boolean;
+  domain: readonly [number, number];
+  signed?: boolean;
 };
 
 const f1 = (v: number) => v.toFixed(1);
@@ -59,67 +64,77 @@ const signed = (v: number) => (v > 0 ? "+" : "") + v.toFixed(1);
 
 function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   const rows: StatRow[] = [];
-  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false) => {
+  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false, domain: readonly [number, number] = [0, 100], signedDomain = false) => {
     if (a !== null && h !== null && Number.isFinite(a) && Number.isFinite(h))
-      rows.push({ label, away: a, home: h, fmt, lowerBetter });
+      rows.push({ label, away: a, home: h, fmt, lowerBetter, domain, signed: signedDomain });
   };
-  add("Net rating", away.net_rating, home.net_rating, signed);
-  add("Offensive rating", away.off_rating, home.off_rating, f1);
-  add("Defensive rating", away.def_rating, home.def_rating, f1, true);
-  add("Pace", away.pace, home.pace, f1);
-  add("3P%", away.fg3_pct, home.fg3_pct, pct1);
-  add("TS%", away.ts_pct, home.ts_pct, pct1);
+  add("Net rating", away.net_rating, home.net_rating, signed, false, [-15, 15], true);
+  add("Offensive rating", away.off_rating, home.off_rating, f1, false, [100, 130]);
+  add("Defensive rating", away.def_rating, home.def_rating, f1, true, [100, 130]);
+  add("Pace", away.pace, home.pace, f1, false, [92, 108]);
+  add("3P%", away.fg3_pct, home.fg3_pct, pct1, false, [30, 42]);
+  add("TS%", away.ts_pct, home.ts_pct, pct1, false, [50, 65]);
   return rows;
 }
 
-function barWidth(value: number, max: number): number {
-  const magnitude = Math.abs(value);
-  if (magnitude === 0) return 0;
-  return Math.max(4, (magnitude / max) * 100);
+function TeamDot({ abbr }: { abbr: string }) {
+  const color = teamColor(abbr);
+  if (!color) return null;
+  return <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color }} />;
+}
+
+function teamTag(abbr: string) {
+  const color = teamColor(abbr);
+  return (
+    <span className="font-bold" style={color ? { color } : undefined}>{abbr}</span>
+  );
 }
 
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   return (
-    <div>
-      <div className="">
-        {rows.map((r) => {
-          const max = Math.max(Math.abs(r.away), Math.abs(r.home)) || 1;
-          const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
-          return (
-            <div key={r.label} className="py-2.5">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-ui">
-                <span className="text-ink-2">{r.label}</span>
-                <span className=" tabular-nums">
-                  <span className="mr-1 text-meta text-ink-3">{aName}</span>
-                  <span className={aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.away)}</span>
-                  <span className="text-ink-3"> · </span>
-                  <span className={!aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.home)}</span>
-                  <span className="ml-1 text-meta text-ink-3">{bName}</span>
-                  {Math.abs(r.away - r.home) > 0 && (
-                    <span className="ml-1.5 text-meta font-bold text-accent">Δ {r.fmt(Math.abs(r.away - r.home))}</span>
-                  )}
-                </span>
-              </div>
-              <div className="mt-1.5 grid grid-cols-2 gap-1.5" aria-hidden>
-                <div className="h-1 overflow-hidden rounded-md bg-field">
-                  <div
-                    className={`h-full rounded-md ${aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${barWidth(r.away, max)}%` }}
-                  />
-                </div>
-                <div className="h-1 overflow-hidden rounded-md bg-field">
-                  <div
-                    className={`h-full rounded-md ${!aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${barWidth(r.home, max)}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+    <div className="space-y-2.5">
+      {rows.map((r) => {
+        const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
+        const valueTag = (v: number, lead: boolean) => (
+          <span className={lead ? "font-bold text-ink" : "text-ink-2"}>{r.fmt(v)}</span>
+        );
+        return (
+          <div key={r.label} className="sm:grid sm:grid-cols-[132px_minmax(0,1fr)] sm:items-center sm:gap-x-4">
+            <span className="mb-1 block text-ui text-ink-2 sm:mb-0">{r.label}</span>
+            <DataBarComparison
+              domain={r.domain}
+              signed={r.signed}
+              series={[
+                { value: r.away, label: teamTag(aName), valueLabel: valueTag(r.away, aLead), tone: "team", team: aName },
+                { value: r.home, label: teamTag(bName), valueLabel: valueTag(r.home, !aLead), tone: "team", team: bName },
+              ]}
+            />
+          </div>
+        );
+      })}
     </div>
   );
+}
+
+function injuryStatus(note: string): { label: string; tone: "red" | "orange" | "neutral" } | null {
+  const text = note.toLowerCase();
+  if (/\bout\b|won't play|inactive|sidelined|ruled out/.test(text)) return { label: "Out", tone: "red" };
+  if (/doubtful/.test(text)) return { label: "Doubtful", tone: "red" };
+  if (/questionable|game-time|gameday|day[- ]to[- ]day/.test(text)) return { label: "Day-to-day", tone: "orange" };
+  if (/probable/.test(text)) return { label: "Probable", tone: "neutral" };
+  return null;
+}
+
+function splitInjuryNote(note: string): { player: string | null; rest: string } {
+  const paren = note.match(/^(.+?)\s*\(([^)]*)\)\s*(.*)$/);
+  if (paren && paren[1].length <= 40) {
+    return { player: `${paren[1].trim()} (${paren[2].trim()})`, rest: paren[3] };
+  }
+  const lead = note.match(/^([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+)+)\s+(?=[a-z])/);
+  if (lead && lead[1].split(/\s+/).length <= 3 && lead[1].length <= 32) {
+    return { player: lead[1], rest: note.slice(lead[1].length).trim() };
+  }
+  return { player: null, rest: note };
 }
 
 function InjuryNotes({ game }: { game: MatchupGame }) {
@@ -131,29 +146,49 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
   const unavailable = sides.filter((s) => s.entries === null);
   if (listed.length === 0)
     return (
-      <div className="mt-3 pt-3 text-ui text-ink-3">
+      <div className="mt-3 border-t border-line pt-3 text-ui text-ink-3">
         {unavailable.length === sides.length
-          ? "Injury report unavailable; no substitute data is shown."
+          ? "Injury report unavailable."
           : "No out or doubtful players listed for either team."}
         {unavailable.length > 0 && unavailable.length < sides.length &&
           ` Injury report unavailable for ${unavailable.map((s) => s.team.abbr).join(", ")}.`}
       </div>
     );
   return (
-    <div className="mt-3">
-      {listed.map((s) => (
-        <div key={s.team.abbr} className="py-2.5">
-          <div className="text-meta font-bold tracking-wide text-ink-3">{s.team.abbr} injury report</div>
-          <ul className="mt-1 space-y-1">
-            {(s.entries ?? []).map((note, i) => (
-              <li key={i} className="text-ui leading-[1.55] text-ink-2">{note}</li>
-            ))}
-          </ul>
-        </div>
-      ))}
+    <div className="mt-3 grid gap-x-6 border-t border-line pt-1 sm:grid-cols-2">
+      {listed.map((s) => {
+        const color = teamColor(s.team.abbr);
+        return (
+          <div key={s.team.abbr} className="py-2.5">
+            <div className="flex items-baseline gap-1.5 text-meta">
+              <span className="font-bold" style={color ? { color } : undefined}>{s.team.abbr}</span>
+              <span className="uppercase tracking-[0.08em] text-ink-3">injury report</span>
+            </div>
+            <ul className="mt-1.5 space-y-2.5">
+              {(s.entries ?? []).map((note, i) => {
+                const status = injuryStatus(note);
+                const { player, rest } = splitInjuryNote(note);
+                return (
+                  <li key={i} className="flex items-start gap-2 text-ui leading-[1.5]">
+                    {status && (
+                      <StatusPill tone={status.tone} dot={false} className="mt-px h-5 w-[52px] shrink-0 justify-center px-0 text-meta">
+                        {status.label}
+                      </StatusPill>
+                    )}
+                    <span className="min-w-0 line-clamp-2 text-ink-2">
+                      {player && <span className="font-bold text-ink">{player} </span>}
+                      {rest}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
       {unavailable.map((s) => (
         <div key={s.team.abbr} className="py-2.5 text-ui text-ink-3">
-          {s.team.abbr} injury report unavailable; no substitute data is shown.
+          {s.team.abbr} injury report unavailable.
         </div>
       ))}
     </div>
@@ -166,7 +201,7 @@ function slateStaleness(dateIso: string): string | null {
   if (Number.isNaN(slate)) return null;
   const days = Math.floor((Date.now() - slate) / 86400000);
   if (days <= 2) return null;
-  return `warehouse snapshot ${days} days behind today; a historical slate, not tonight's games`;
+  return `warehouse snapshot ${days} days behind today`;
 }
 
 function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
@@ -181,39 +216,55 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
     <div
       className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <div className="text-body font-bold text-ink">
-          {game.away.name}{" "}
-          <span className=" text-meta font-normal tabular-nums text-ink-3">{game.away.record}</span>
-          <span className="mx-1.5 text-meta font-normal text-ink-3">@</span>
-          {game.home.name}{" "}
-          <span className=" text-meta font-normal tabular-nums text-ink-3">{game.home.record}</span>
-          {game.away_score != null && game.home_score != null && (
-            <span className="ml-2 text-ui tabular-nums text-ink">
-              {game.away_score}-{game.home_score}
+      <div className="flex items-baseline justify-end gap-x-3">
+        <span className="shrink-0 text-meta tabular-nums text-ink-3">
+          {game.time}{game.network ? ` · ${game.network}` : ""}
+        </span>
+      </div>
+
+      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <TeamDot abbr={game.away.abbr} />
+            <span className="truncate font-head text-title font-bold leading-tight tracking-tight text-ink">{game.away.abbr}</span>
+          </div>
+          <div className="mt-0.5 truncate text-meta text-ink-2">{game.away.name}</div>
+          <div className="text-meta tabular-nums text-ink-3">{game.away.record}</div>
+        </div>
+        <div className="flex flex-col items-center px-1">
+          {game.away_score != null && game.home_score != null ? (
+            <span className="font-head text-title font-bold tabular-nums leading-tight text-ink">
+              {game.away_score}<span className="mx-1 text-meta font-normal text-ink-3">–</span>{game.home_score}
             </span>
+          ) : (
+            <span className="text-meta uppercase tracking-[0.08em] text-ink-3">at</span>
           )}
         </div>
-        <div className="shrink-0 text-meta text-ink-3">
-          {game.time}{game.network ? ` · ${game.network}` : ""}
+        <div className="min-w-0 text-right">
+          <div className="flex items-center justify-end gap-2">
+            <span className="truncate font-head text-title font-bold leading-tight tracking-tight text-ink">{game.home.abbr}</span>
+            <TeamDot abbr={game.home.abbr} />
+          </div>
+          <div className="mt-0.5 truncate text-meta text-ink-2">{game.home.name}</div>
+          <div className="text-meta tabular-nums text-ink-3">{game.home.record}</div>
         </div>
       </div>
 
       {rows.length > 0 ? (
-        <div className="mt-2">
+        <div className="mt-4 border-t border-line pt-3">
           <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
         </div>
       ) : (
         <DataState tone="absent" label="Team ratings are unavailable for this matchup." className="mt-3" />
       )}
 
-      <div className="mt-1 space-y-2 pt-3">
-        <div className="flex flex-wrap items-center justify-between gap-y-1">
-          <span className="text-meta text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
+      <div className="mt-3 space-y-2 border-t border-line pt-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
           {game.away.form.length > 0 ? <FormChips form={game.away.form} /> : <span className="text-meta text-ink-3">-</span>}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-y-1">
-          <span className="text-meta text-ink-3">{game.home.abbr} last {game.home.form.length || 10}</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.home.abbr} last {game.home.form.length || 10}</span>
           {game.home.form.length > 0 ? <FormChips form={game.home.form} /> : <span className="text-meta text-ink-3">-</span>}
         </div>
       </div>
@@ -224,7 +275,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         <div className="mt-3 flex justify-end pt-3">
           <Button
             size="sm"
-            variant="secondary"
+            variant="quiet"
             onClick={() => onAsk(
               `Who has the edge in ${game.away.abbr} @ ${game.home.abbr}? Break down the matchup: ratings, form, pace and the injury picture.`,
               {
@@ -316,32 +367,34 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
 
   return (
     <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-body font-bold text-ink">
-          Matchups
-          {data?.season && (
-            <span className="ml-2 align-middle text-meta font-normal text-ink-3">
-              {data.season}
-            </span>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="text-meta text-ink-3">
+          {data?.season && <span>{data.season}</span>}
+          {data?.date && <span>{data?.season ? " · " : ""}Slate date {data.date}</span>}
+          {data?.live && data.fetched_at
+            ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
+            : ""}
+          {data?.date && !data?.live && slateStaleness(data.date) && (
+            <span className="text-orange"> · {slateStaleness(data.date)}</span>
           )}
-        </h1>
+        </p>
         <span className="text-meta tabular-nums text-ink-3">
           {loading ? "" : `${games.length} ${games.length === 1 ? "game" : "games"}`}
         </span>
       </div>
 
       {loading && (
-        <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]" role="status" aria-label="Loading tonight's slate">
-          <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
-            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
+        <div className="mt-4" role="status" aria-label="Loading tonight's slate">
+          <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
           </div>
-          <Skeleton className="h-[420px] min-w-0 rounded-[10px]" />
+          <Skeleton className="mt-3 h-[420px] min-w-0 rounded-[10px]" />
         </div>
       )}
 
       {!loading && error && (
         <div role="alert" className="mt-4 rounded-[10px] border border-line bg-surface p-8 text-center shadow-hairline">
-          <DataState tone="error" label={error} detail="No substitute data is shown." />
+          <DataState tone="error" label={error} />
           <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt((current) => current + 1)}>Try again</Button>
         </div>
       )}
@@ -352,36 +405,10 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
         </div>
       )}
 
-      {!loading && !error && (
-        <div className="mt-4">
-          <MatchupDossierWorkspace
-            key={`${workspaceTeamA}-${workspaceTeamB}-${active?.id ?? "slateless"}`}
-            initialTeamA={workspaceTeamA}
-            initialTeamB={workspaceTeamB}
-            initialSeason="2025-26"
-            onAsk={onAsk}
-          />
-        </div>
-      )}
-
       {!loading && !error && active && (
         <>
-          {data?.date && (
-            <p className="mt-1 text-meta text-ink-3">
-              Slate date {data.date}
-              {data?.live && data.fetched_at
-                ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
-                : " · schedule from the nightly warehouse refresh"}
-              {" · ratings and form from the warehouse, injuries from the latest report."}
-            </p>
-          )}
-          {data?.date && !data?.live && slateStaleness(data.date) && (
-            <p className="mt-1 text-meta text-orange">
-              {slateStaleness(data.date)}
-            </p>
-          )}
-          <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]">
-            <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
+          <div className="mt-4">
+            <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
               {games.map((m) => {
                 const selected = m.id === active.id;
                 return (
@@ -395,8 +422,10 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                     }`}
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <div className={`text-ui font-bold ${selected ? "text-ink" : "text-ink-2"}`}>
+                      <div className={`flex items-center gap-1.5 text-ui font-bold ${selected ? "text-ink" : "text-ink-2"}`}>
+                        <TeamDot abbr={m.away.abbr} />
                         {m.away.abbr} <span className="font-normal text-ink-3">@</span> {m.home.abbr}
+                        <TeamDot abbr={m.home.abbr} />
                       </div>
                       {m.away_score != null && m.home_score != null && (
                         <span className={` text-ui tabular-nums ${slateState(m) === "live" ? "font-bold text-ink" : "text-ink-2"}`}>
@@ -406,22 +435,40 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta tabular-nums text-ink-3">
                       {slateState(m) === "live" && (
-                        <span className="inline-block size-1.5 rounded-md bg-accent" aria-label="live" />
+                        <span className="inline-block size-1.5 rounded-full bg-orange" aria-label="live" />
                       )}
-                      <span className={`whitespace-nowrap ${slateState(m) === "live" ? "font-bold text-accent" : ""}`}>
+                      <span className={`whitespace-nowrap ${slateState(m) === "live" ? "font-bold text-orange" : ""}`}>
                         {m.time}
                       </span>
                       {m.network ? ` · ${m.network}` : ""}
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between gap-2 text-meta tabular-nums text-ink-3">
+                      <span className="truncate">{m.away.record} · {m.home.record}</span>
+                      {m.away.net_rating !== null && m.home.net_rating !== null && (
+                        <span className="shrink-0 whitespace-nowrap">net {signed(m.away.net_rating)} / {signed(m.home.net_rating)}</span>
+                      )}
                     </div>
                   </button>
                 );
               })}
             </div>
-            <div className="min-w-0 xl:sticky xl:top-6">
+            <div className="mt-3 min-w-0">
               <MatchupDetail key={active.id} game={active} onAsk={onAsk} />
             </div>
           </div>
         </>
+      )}
+
+      {!loading && !error && (
+        <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
+          <MatchupDossierWorkspace
+            key={`${workspaceTeamA}-${workspaceTeamB}-${active?.id ?? "slateless"}`}
+            initialTeamA={workspaceTeamA}
+            initialTeamB={workspaceTeamB}
+            initialSeason="2025-26"
+            onAsk={onAsk}
+          />
+        </div>
       )}
 
     </div>

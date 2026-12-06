@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { getTableDetail, getWarehouseCatalog, type TableDetail, type WarehouseCatalog, type WarehouseColumn, type WarehouseTableSummary } from "@/lib/warehouse";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { consumeWarehouseShotHandoff } from "@/lib/warehouse-handoff";
 import { Button } from "@/components/ds/Button";
@@ -37,6 +38,13 @@ function fmtTime(iso: string | null): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(ms);
 }
 
+function fmtDate(iso: string | null): string {
+  if (!iso) return "Not recorded";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "Not recorded";
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(ms);
+}
+
 function fmtCell(value: unknown): string {
   if (value === null || value === undefined) return "-";
   if (typeof value === "number") return Number.isInteger(value) ? value.toLocaleString("en-US") : String(Number(value.toPrecision(5)));
@@ -57,7 +65,7 @@ function tableMatches(table: WarehouseTableSummary, query: string): boolean {
 }
 
 function freshnessLabel(table: WarehouseTableSummary): string {
-  if (table.freshness.state === "recorded") return table.freshness.last_fetch ? fmtTime(table.freshness.last_fetch) : `Through ${table.freshness.data_through}`;
+  if (table.freshness.state === "recorded") return table.freshness.last_fetch ? fmtDate(table.freshness.last_fetch) : `Through ${table.freshness.data_through}`;
   if (table.freshness.state === "partial") return "Partial metadata";
   return "No freshness metadata";
 }
@@ -68,14 +76,73 @@ function coverageText(detail: TableDetail): string {
   return `${detail.coverage.season_count} seasons: ${detail.coverage.season_min} through ${detail.coverage.season_max}`;
 }
 
-function freshnessExplanation(detail: TableDetail): string {
-  if (detail.freshness.state === "recorded") return "Freshness is reported from row-level warehouse metadata.";
-  if (detail.freshness.state === "partial") return "This table carries some provenance columns, but no usable fetch timestamp or coverage date is recorded.";
-  return "This table does not carry usable freshness metadata. Dime does not infer a snapshot time.";
+const PLAYER_ID_RE = /^player_?id$/i;
+const PLAYER_NAME_RE = /^(player|player_name|name|full_name)$/i;
+const TEAM_RE = /^(team|team_abbrev|team_abbreviation|team_abbr|team_tricode|orig_team)$/i;
+const ID_RE = /(^id$|_id$)/i;
+const NO_BAR_RE = /(^|_)(id|season|year)$/i;
+
+function columnNumericMax(rows: Record<string, unknown>[], name: string): number {
+  let max = 0;
+  rows.forEach(row => {
+    const value = row[name];
+    if (typeof value === "number" && Number.isFinite(value)) max = Math.max(max, Math.abs(value));
+  });
+  return max;
+}
+
+function PlayerCell({ id, name }: { id: unknown; name: string }) {
+  const url = playerHeadshotUrl(id);
+  return <span className="flex min-w-0 items-center gap-2">
+    {url ? <img src={url} alt="" loading="lazy" width={30} height={22} className="h-[22px] w-[30px] shrink-0 rounded-[4px] bg-inset object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
+    <span className="min-w-0 truncate">{name}</span>
+  </span>;
+}
+
+function TeamCell({ value }: { value: string }) {
+  const color = teamColor(value);
+  return <span className="inline-flex items-center gap-1.5">
+    {color ? <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} /> : null}
+    {value}
+  </span>;
+}
+
+function BarValue({ magnitude, max, children }: { magnitude: number; max: number; children: React.ReactNode }) {
+  const width = max > 0 && magnitude > 0 ? Math.max(5, (magnitude / max) * 100) : 0;
+  return <span className="relative block pb-[3px]">
+    <span className="relative pr-1.5">{children}</span>
+    {width > 0 ? <span aria-hidden="true" className="absolute bottom-0 right-0 h-[2px] bg-accent/60" style={{ width: `${width}%` }} /> : null}
+  </span>;
 }
 
 function unitCount(columns: WarehouseColumn[]): number {
   return columns.filter(column => column.unit).length;
+}
+
+function useOverflowEdges(ref: React.RefObject<HTMLDivElement | null>) {
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const update = () => setEdges({ left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    Array.from(el.children).forEach(child => observer.observe(child));
+    return () => { el.removeEventListener("scroll", update); observer.disconnect(); };
+  }, [ref]);
+  return edges;
+}
+
+function TableScrollRegion({ label, maxHeight, children }: { label: string; maxHeight: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const edges = useOverflowEdges(ref);
+  return <div className="relative">
+    <div ref={ref} className={`${maxHeight} overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent`} role="region" aria-label={label} tabIndex={0}>{children}</div>
+    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 z-30 w-20 bg-gradient-to-r from-page via-page/70 to-transparent transition-opacity duration-200 ${edges.left ? "opacity-100" : "opacity-0"}`} />
+    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 z-30 w-20 bg-gradient-to-l from-page via-page/70 to-transparent transition-opacity duration-200 ${edges.right ? "opacity-100" : "opacity-0"}`} />
+  </div>;
 }
 
 export default function WarehouseView() {
@@ -134,6 +201,20 @@ export default function WarehouseView() {
     if (!q || detail.table.toLowerCase().includes(q)) return detail.columns;
     return detail.columns.filter(column => `${column.name} ${column.type} ${column.unit ?? ""}`.toLowerCase().includes(q));
   }, [detail, query]);
+  const listMaxRows = useMemo(() => visibleTables.reduce((max, table) => Math.max(max, table.row_count), 0), [visibleTables]);
+  const sampleShape = useMemo(() => {
+    if (!detail) return { maxima: new Map<string, number>(), playerIdCol: null as string | null, playerNameCol: null as string | null, teamCols: new Set<string>() };
+    const maxima = new Map<string, number>();
+    detail.columns.forEach(column => {
+      if (!isNumericType(column.type) || NO_BAR_RE.test(column.name)) return;
+      const max = columnNumericMax(detail.rows, column.name);
+      if (max > 0) maxima.set(column.name, max);
+    });
+    const playerIdCol = detail.columns.find(column => PLAYER_ID_RE.test(column.name))?.name ?? null;
+    const playerNameCol = detail.columns.find(column => PLAYER_NAME_RE.test(column.name))?.name ?? null;
+    const teamCols = new Set(detail.columns.filter(column => TEAM_RE.test(column.name)).map(column => column.name));
+    return { maxima, playerIdCol, playerNameCol, teamCols };
+  }, [detail]);
   const goldLayer = catalog?.layers.gold;
   const silverLayer = catalog?.layers.silver;
   const offset = detail?.offset ?? page * PAGE_SIZE;
@@ -150,7 +231,6 @@ export default function WarehouseView() {
     <div className="flex flex-wrap items-center gap-4 border-b border-line pb-4">
       <div className="min-w-48 flex-1">
         <h2 className="font-head text-body font-bold text-ink">Warehouse explorer</h2>
-        <p className="mt-0.5 text-meta text-ink-3">Browse silver and gold tables with source and coverage metadata when the warehouse records it.</p>
       </div>
       <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All layers", silver: "Silver", gold: "Gold" }} />
       <div className="relative w-full sm:w-72">
@@ -160,26 +240,27 @@ export default function WarehouseView() {
     </div>
 
     {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[280px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-hidden lg:flex-row">
-      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:max-h-none lg:w-80 lg:border-b-0 lg:border-r lg:pr-4" aria-label="Warehouse tables">
+      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:max-h-none lg:w-64 lg:border-b-0 lg:border-r lg:pr-4" aria-label="Warehouse tables">
         <div className="py-3 text-meta text-ink-3">
           {silverLayer ? `${silverLayer.table_count} silver tables` : "Silver layer unavailable"} · {goldLayer?.available ? `${goldLayer.table_count} gold tables` : "No gold tables in this warehouse"}
         </div>
         {visibleTables.length ? <ul className="pb-3">{visibleTables.map(table => {
           const active = table.name === selected;
           return <li key={table.name}>
-            <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`flex min-h-14 w-full touch-manipulation flex-col justify-center border-t border-line py-2.5 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
-              <span className="flex min-w-0 items-baseline justify-between gap-3"><span className="min-w-0 truncate text-ui font-bold text-ink" title={table.name}>{table.name}</span><span className="shrink-0 text-meta tabular-nums text-ink-3">{fmtRows(table.row_count)}</span></span>
-              <span className="mt-0.5 truncate text-meta text-ink-3">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span>
+            <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`relative flex min-h-14 w-full touch-manipulation flex-col justify-center border-t border-line px-3 py-2.5 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
+              {listMaxRows > 0 && table.row_count > 0 ? <span aria-hidden="true" className="absolute bottom-0 right-0 h-[2px] bg-accent/60" style={{ width: `${Math.max(3, (table.row_count / listMaxRows) * 100)}%` }} /> : null}
+              <span className="relative flex min-w-0 items-baseline justify-between gap-3"><span className="min-w-0 truncate font-mono text-ui font-bold text-ink" title={table.name}>{table.name}</span><span className="shrink-0 text-meta tabular-nums text-ink-3">{fmtRows(table.row_count)}</span></span>
+              <span className="relative mt-0.5 truncate text-meta text-ink-3">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span>
             </button>
           </li>;
-        })}</ul> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse does not include a published gold layer." : "Try a table name, column name, type, or declared unit."} /></div>}
+        })}</ul> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse does not include a published gold layer." : undefined} /></div>}
       </aside>
 
-      <div className="min-w-0 py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pl-6">
-        {!selectedSummary ? <DataState tone="absent" label="Select a warehouse table" detail="Choose a table to inspect its schema, provenance, coverage and sample rows." /> : <>
+      <div className="min-w-0 px-5 py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-6">
+        {!selectedSummary ? <DataState tone="absent" label="Select a warehouse table" /> : <>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="break-all font-head text-body font-bold text-ink">{selectedSummary.name}</h3>
+              <h3 className="break-all font-mono text-body font-bold text-ink">{selectedSummary.name}</h3>
               <p className="mt-1 text-meta text-ink-3">{selectedSummary.layer} layer · {fmtRows(selectedSummary.row_count)} rows · {selectedSummary.column_count} columns · {unitCount(selectedSummary.columns)} units</p>
             </div>
             {detail?.seasons.length ? <label className="flex items-center gap-2 text-ui text-ink-2">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-lg bg-field px-2 text-ui text-ink shadow-hairline" value={season} onChange={event => { setSeason(event.target.value); setPage(0); }}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
@@ -190,41 +271,50 @@ export default function WarehouseView() {
           {detailState.status === "loading" ? <div className="mt-6 space-y-3" role="status" aria-label="Loading table detail"><Skeleton className="h-24" /><Skeleton className="h-40" /><Skeleton className="h-72" /></div> : detailState.status === "error" ? <div className="mt-6"><DataState tone="error" label="Could not load table detail" detail={detailState.message} /></div> : detail ? <>
             <section className="mt-5 border-y border-line py-4" aria-labelledby="warehouse-provenance-heading">
               <h4 id="warehouse-provenance-heading" className="font-head text-ui font-bold text-ink">Freshness and provenance</h4>
-              <p className="mt-1 text-meta leading-relaxed text-ink-3">{freshnessExplanation(detail)}</p>
               <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
-                <div><dt className="text-meta text-ink-3">Latest fetch</dt><dd className="mt-0.5 text-ui text-ink">{fmtTime(detail.freshness.last_fetch)}</dd></div>
-                <div><dt className="text-meta text-ink-3">Data through</dt><dd className="mt-0.5 text-ui text-ink">{detail.freshness.data_through || "Not recorded"}</dd></div>
-                <div><dt className="text-meta text-ink-3">Coverage</dt><dd className="mt-0.5 text-ui text-ink">{coverageText(detail)}</dd></div>
-                <div><dt className="text-meta text-ink-3">Source attribution</dt><dd className="mt-0.5 break-words text-ui text-ink">{detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded"}</dd></div>
+                <div><dt className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Latest fetch</dt><dd className="mt-0.5 text-ui text-ink">{fmtTime(detail.freshness.last_fetch)}</dd></div>
+                <div><dt className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Data through</dt><dd className="mt-0.5 text-ui text-ink">{detail.freshness.data_through || "Not recorded"}</dd></div>
+                <div><dt className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Coverage</dt><dd className="mt-0.5 text-ui text-ink">{coverageText(detail)}</dd></div>
+                <div><dt className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Source attribution</dt><dd className="mt-0.5 break-words text-ui text-ink">{detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded"}</dd></div>
               </dl>
             </section>
 
+            <section className="mt-6" aria-labelledby="warehouse-sample-heading">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4>
+                <div className="flex items-center gap-2"><Button variant="quiet" size="sm" disabled={!canPrevious} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft width={13} height={13} /> Previous</Button><span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span><Button variant="quiet" size="sm" disabled={!canNext} onClick={() => setPage(value => value + 1)}>Next <ChevronRight width={13} height={13} /></Button></div>
+              </div>
+              {detail.rows.length ? <TableScrollRegion label={`${detail.table} sample rows`} maxHeight="max-h-96">
+                <table className="w-full min-w-max text-left text-meta">
+                  <thead className="sticky top-0 z-10 bg-page"><tr>{detail.columns.map((column, columnIndex) => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-3 py-2 font-mono font-normal text-ink-3 ${isNumericType(column.type) ? "text-right" : "text-left"} ${columnIndex === 0 ? "sticky left-0 z-20 bg-page" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
+                  <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{detail.columns.map((column, columnIndex) => {
+                    const raw = row[column.name];
+                    const numeric = isNumericType(column.type);
+                    const max = sampleShape.maxima.get(column.name) ?? 0;
+                    let content: React.ReactNode = raw == null ? <span className="text-ink-3">-</span> : fmtCell(raw);
+                    if (raw != null && numeric && typeof raw === "number" && max > 0) content = <BarValue magnitude={Math.abs(raw)} max={max}>{fmtCell(raw)}</BarValue>;
+                    if (raw != null && numeric && typeof raw === "number" && ID_RE.test(column.name)) content = <span className="font-mono text-ink-3">{String(raw)}</span>;
+                    if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
+                    if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
+                    return <td key={column.name} className={`max-w-72 truncate whitespace-nowrap border-b border-line px-3 py-2 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-[5] bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`} title={fmtCell(raw)}>{content}</td>;
+                  })}</tr>)}</tbody>
+                </table>
+              </TableScrollRegion> : <DataState tone="absent" label="No rows match this selection" />}
+            </section>
             <section className="mt-6" aria-labelledby="warehouse-schema-heading">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <h4 id="warehouse-schema-heading" className="font-head text-ui font-bold text-ink">Schema</h4>
                 <p className="text-meta text-ink-3">{schemaColumns.length} of {detail.columns.length} columns{query.trim() ? " matching search" : ""}</p>
               </div>
-              {schemaColumns.length ? <div className="max-h-80 overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent" role="region" aria-label={`${detail.table} schema`} tabIndex={0}>
+              {schemaColumns.length ? <TableScrollRegion label={`${detail.table} schema`} maxHeight="max-h-80">
                 <table className="w-full text-left text-meta">
                   <thead className="sticky top-0 z-10 bg-page"><tr><th scope="col" className="border-b border-line-strong py-2 pr-3 text-left font-normal text-ink-3">Column</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3">Type</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3">Declared unit</th><th scope="col" className="border-b border-line-strong py-2 pl-3 text-left font-normal text-ink-3">Metadata note</th></tr></thead>
-                  <tbody>{schemaColumns.map(column => <tr key={column.name} className="hover:bg-hover/60"><td className="break-all border-b border-line py-2 pr-3 text-ink">{column.name}</td><td className="whitespace-nowrap border-b border-line px-3 py-2 text-ink-3">{column.type}</td><td className="border-b border-line px-3 py-2 text-ink-2">{column.unit || <span className="text-ink-3">—</span>}</td><td className="max-w-md border-b border-line py-2 pl-3 leading-relaxed text-ink-3">{column.note || "-"}</td></tr>)}</tbody>
+                  <tbody>{schemaColumns.map(column => <tr key={column.name} className="hover:bg-hover/60"><td className="break-all border-b border-line py-2 pr-3 font-mono text-ink">{column.name}</td><td className="whitespace-nowrap border-b border-line px-3 py-2 text-ink-3">{column.type}</td><td className="border-b border-line px-3 py-2 text-ink-2">{column.unit || <span className="text-ink-3">—</span>}</td><td className="max-w-md border-b border-line py-2 pl-3 leading-relaxed text-ink-3">{column.note || "-"}</td></tr>)}</tbody>
                 </table>
-              </div> : <DataState tone="absent" label="No columns match this search" detail="Clear the search to inspect the full schema." />}
+              </TableScrollRegion> : <DataState tone="absent" label="No columns match this search" />}
             </section>
 
-            <section className="mt-6" aria-labelledby="warehouse-sample-heading">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <div><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><p className="mt-0.5 text-meta text-ink-3">Warehouse rows. Missing values are shown as dashes.</p></div>
-                <div className="flex items-center gap-2"><Button variant="quiet" size="sm" disabled={!canPrevious} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft width={13} height={13} /> Previous</Button><span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span><Button variant="quiet" size="sm" disabled={!canNext} onClick={() => setPage(value => value + 1)}>Next <ChevronRight width={13} height={13} /></Button></div>
-              </div>
-              {detail.rows.length ? <div className="max-h-96 overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent" role="region" aria-label={`${detail.table} sample rows`} tabIndex={0}>
-                <table className="w-full min-w-max text-left text-meta">
-                  <thead className="sticky top-0 z-10 bg-page"><tr>{detail.columns.map(column => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3 ${isNumericType(column.type) ? "text-right" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
-                  <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{detail.columns.map(column => <td key={column.name} className={`max-w-72 truncate whitespace-nowrap border-b border-line px-3 py-2 ${isNumericType(column.type) ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(row[column.name])}>{row[column.name] == null ? <span className="text-ink-3">-</span> : fmtCell(row[column.name])}</td>)}</tr>)}</tbody>
-                </table>
-              </div> : <DataState tone="absent" label="No rows match this selection" detail="The schema remains available. Choose another season or page." />}
-            </section>
-          </> : null}
+            </> : null}
         </>}
       </div>
     </div>}

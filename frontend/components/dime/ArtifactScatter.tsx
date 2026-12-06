@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CartesianGrid, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 
 export type ScatterPoint = {
   label: string;
@@ -185,7 +186,7 @@ function renderScatterPoint(props: ScatterShapeRenderProps, placements: Map<numb
   if (!point || cx === undefined || cy === undefined) return <g />;
   const highlighted = Boolean(point.highlight);
   const radius = highlighted ? 4.5 : 3.5;
-  const fill = highlighted || point.tone === "accent" ? "var(--accent-ink)" : point.tone === "ink" ? "var(--ink)" : "var(--ink-3)";
+  const fill = highlighted || point.tone === "accent" || point.tone === "ink" ? "var(--ink)" : "var(--ink-3)";
   const placement = props.index !== undefined ? placements.get(props.index) : undefined;
   return <g>
     <circle cx={cx} cy={cy} r={radius} fill={fill} stroke="var(--surface)" strokeWidth={1.5} opacity={highlighted ? 1 : 0.82} />
@@ -248,9 +249,9 @@ export default function ArtifactScatter({
   );
   if (!points.length) return null;
   const hiddenLabels = Math.max(0, points.length - placements.size);
-  return <div ref={containerRef} className="min-w-0 px-4 py-3">
+  return <div ref={containerRef} className="min-w-0 px-3 py-2">
     {points.some(point => point.highlight) && <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
-      <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--accent-ink)" }} />Highlighted</span>
+      <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--ink)" }} />Highlighted</span>
       <span className="inline-flex items-center gap-2 text-ink-3"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--ink-3)" }} />Other points</span>
     </div>}
     <p className="mb-1 text-meta text-ink-3">{yLabel}</p>
@@ -266,7 +267,7 @@ export default function ArtifactScatter({
       </ScatterChart>
     </ResponsiveContainer>
     {hiddenLabels > 0 && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">Showing {placements.size} of {points.length} labels. Inspect points or open chart data for the full set.</p>}
-    {footnote && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">{footnote}</p>}
+    {footnote && <EvidenceFootnote text={footnote} />}
     <QuietDetails label="View chart data">
       <ArtifactTable title={`${title} data`} columns={[{ key: "label", label: "Label" }, { key: "x", label: xLabel, numeric: true }, { key: "y", label: yLabel, numeric: true }]} rows={points.map(point => [point.label, point.x, point.y])} />
     </QuietDetails>

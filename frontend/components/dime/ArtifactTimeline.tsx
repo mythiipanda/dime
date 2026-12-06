@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 
 export type TimelineEvent = {
   date: string;
@@ -195,10 +196,9 @@ export default function ArtifactTimeline({
   }, [events, width, height]);
   const labels = useMemo(() => model ? planLabels(model.positioned, width, height, model.left, model.right) : [], [model, width, height]);
   if (!events.length || !model) return null;
-  const labelByIndex = new Map(labels.map(item => [item.event.index, item]));
   const hiddenLabels = Math.max(0, model.positioned.length - labels.length);
   const axisLabelY = height - 18;
-  return <div ref={containerRef} className="min-w-0 px-4 py-3">
+  return <div ref={containerRef} className="min-w-0 px-3 py-2">
     <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title}. ${events.length} events plotted by date.`} className="block overflow-visible">
       {model.varied && <text x={model.left} y={14} fontSize={12} fill="var(--ink-3)">{yLabel ?? "Metric"}</text>}
       {model.yTicks.map((tick, index) => {
@@ -234,14 +234,14 @@ export default function ArtifactTimeline({
       {model.positioned.map(event => {
         const highlighted = event.highlight === true;
         return <g key={`${event.date}-${event.index}`}>
-          <circle cx={event.x} cy={event.y} r={highlighted ? 5 : 4} fill={highlighted ? "var(--accent-ink)" : "var(--ink)"} stroke="var(--surface)" strokeWidth={1.5} opacity={highlighted ? 1 : 0.86}>
+          <circle cx={event.x} cy={event.y} r={highlighted ? 5 : 4} fill={highlighted ? "var(--ink)" : "var(--ink-3)"} stroke="var(--surface)" strokeWidth={1.5} opacity={highlighted ? 1 : 0.86}>
             <title>{`${event.label} · ${dayFormat.format(utcDate(event.time))}${eventMetric(event) ? ` · ${eventMetric(event)}` : ""}${event.detail ? ` · ${event.detail}` : ""}`}</title>
           </circle>
         </g>;
       })}
     </svg>
     {hiddenLabels > 0 && <p className="mt-1 break-words text-meta leading-relaxed text-ink-3">Showing {labels.length} of {events.length} event labels. Open event data for the complete enumeration.</p>}
-    {footnote && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">{footnote}</p>}
+    {footnote && <EvidenceFootnote text={footnote} />}
     <QuietDetails label="View event data">
       <ArtifactTable title={`${title} events`} columns={[
         { key: "date", label: "Date" },

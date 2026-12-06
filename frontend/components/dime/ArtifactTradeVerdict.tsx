@@ -45,11 +45,11 @@ function assetLine(
   return parts.length ? parts.join(", ") : "-";
 }
 
-function MarginValue({ label, value, detail, tone }: { label: string; value: number; detail?: string; tone?: "red" | "green" }) {
+function MarginValue({ label, value, detail, tone }: { label: string; value: number; detail?: string; tone?: "red" }) {
   return (
     <div className="min-w-0">
       <dt className="text-meta text-ink-3">{label}</dt>
-      <dd className={`mt-0.5 break-words tabular-nums text-ui font-bold ${tone === "red" ? "text-red" : tone === "green" ? "text-green" : "text-ink"}`}>
+      <dd className={`mt-0.5 break-words tabular-nums text-ui font-bold ${tone === "red" ? "text-red" : "text-ink"}`}>
         {money(value)}{detail ? ` ${detail}` : ""}
       </dd>
     </div>
@@ -79,7 +79,7 @@ function DecisiveMarginPanel({ margin }: { margin: TradeVerdictDecisiveMarginPay
         <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <MarginValue label={baseLabel} value={base} />
           <MarginValue label={lineLabel} value={line} />
-          <MarginValue label="Margin" value={Math.abs(margin.margin)} detail={margin.margin < 0 ? "over" : margin.margin > 0 ? "room" : "even"} tone={over ? "red" : "green"} />
+          <MarginValue label="Margin" value={Math.abs(margin.margin)} detail={margin.margin < 0 ? "over" : margin.margin > 0 ? "room" : "even"} tone={over ? "red" : undefined} />
         </dl>
       )}
       {margin.causes && margin.causes.length > 0 && (
@@ -123,7 +123,7 @@ function HardCapLineBlock({ team, line }: { team: TradeVerdictTeamPayload; line:
     <div className="mt-3 rounded-md border border-line-soft p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-meta font-bold text-ink-2">{`${line.apron} hard cap`}</p>
-        <p className={`tabular-nums text-meta font-bold ${over ? "text-red" : "text-green"}`}>{marginCopy(line.room)}</p>
+        <p className={`tabular-nums text-meta font-bold ${over ? "text-red" : "text-ink"}`}>{marginCopy(line.room)}</p>
       </div>
       {team.payrollAfter !== undefined && (
         <p className="mt-1.5 break-words tabular-nums text-ui text-ink-2">
@@ -189,7 +189,7 @@ function TeamPanel({ team }: { team: TradeVerdictTeamPayload }) {
               {`${money(team.incoming)} incoming vs ${money(team.allowedIncoming)} allowed`}
             </dd>
             {team.matchingMargin !== undefined && (
-              <dd className={`mt-0.5 tabular-nums text-meta font-bold ${team.matchingMargin < 0 ? "text-red" : "text-green"}`}>
+              <dd className={`mt-0.5 tabular-nums text-meta font-bold ${team.matchingMargin < 0 ? "text-red" : "text-ink"}`}>
                 {marginCopy(team.matchingMargin)}
               </dd>
             )}
@@ -201,8 +201,8 @@ function TeamPanel({ team }: { team: TradeVerdictTeamPayload }) {
       ))}
       {team.matchRule && <p className="mt-3 pt-2 text-meta leading-relaxed text-ink-3">{team.matchRule}</p>}
       {team.tpeCreation && (
-        <p className="mt-2 break-words text-meta leading-relaxed text-accent-ink">
-          {`creates a ${money(team.tpeCreation.amount)} trade exception`}{team.tpeCreation.condition ? " if executed non-simultaneously" : ""}
+        <p className="mt-2 break-words text-meta leading-relaxed text-ink-2">
+          {`Creates a ${money(team.tpeCreation.amount)} trade exception`}{team.tpeCreation.condition ? " if executed non-simultaneously" : ""}
         </p>
       )}
     </div>
@@ -211,7 +211,7 @@ function TeamPanel({ team }: { team: TradeVerdictTeamPayload }) {
 
 export default function ArtifactTradeVerdict({ artifact }: { artifact: TradeVerdictArtifactPayload }) {
   return (
-    <div className="p-4">
+    <div className="p-3">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <StatusPill tone={artifact.legal ? "green" : "red"}>
           {artifact.legal ? "Legal" : "Illegal"}

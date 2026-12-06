@@ -9,12 +9,13 @@ import { ArtifactBody, ProvenancePanel } from "@/components/site/harness/Artifac
 import { undeclaredProvenance } from "@/lib/stream/provenance";
 import { toolLabelFor } from "@/lib/stream/labels";
 import { RecordsTable } from "@/components/ds/RecordsTable";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { ForkButton } from "@/components/dime/ForkButton";
 import { OpenInDimeButton } from "@/components/dime/OpenInDimeButton";
 import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
-import { exactnessLabel, restrictionStatusLabel } from "@/lib/contract-labels";
+import { exactnessLabel } from "@/lib/contract-labels";
 
 function money(value: number | null | undefined): string {
   if (value == null) return "-";
@@ -486,7 +487,7 @@ function evidenceLine(table: TranscriptEntry["tables"][number]): string {
     table.tool ?? "source",
     meta.source ? `source ${meta.source}` : "",
     meta.season ? `season ${meta.season}` : "",
-    meta.fetched_at ? `fetched ${humanDate(String(meta.fetched_at))}` : "",
+    meta.fetched_at ? `updated ${humanDate(String(meta.fetched_at))}` : "",
   ].filter(Boolean);
   return parts.join(" · ");
 }
@@ -523,7 +524,7 @@ export function SharedThreadView({
             {entry.tables.length > 0 && (
               <div className="mt-3 pt-2">
                 {entry.tables.map((table, j) => (
-                  <p key={j} className=" text-meta leading-[1.6] text-ink-3">{evidenceLine(table)}</p>
+                  <EvidenceFootnote key={j} text={evidenceLine(table)} className="text-meta leading-[1.6] text-ink-3" />
                 ))}
               </div>
             )}
@@ -557,7 +558,6 @@ export function SharedArtifactView({
   evidence,
   capturedAt,
   unavailable,
-  token,
 }: {
   object: SharedArtifactObject;
   artifact: Record<string, unknown> | null;
@@ -592,7 +592,7 @@ export function SharedArtifactView({
             </section>
 
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <ProvenancePanel provenance={resolvedArtifact.provenance ?? undeclaredProvenance()} />
+              <ProvenancePanel provenance={resolvedArtifact.provenance ?? undeclaredProvenance()} source={resolvedArtifact.source} />
             </section>
 
             {evidence.length > 0 && (

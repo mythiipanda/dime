@@ -80,13 +80,6 @@ export const TEAM_ABBR_BY_FULL_NAME: Record<string, string> = {
   "Washington Wizards": "WAS",
 };
 
-const FULL_NAME_LOOKUP = new Map<string, string>(
-  Object.entries(TEAM_ABBR_BY_FULL_NAME).map(([name, abbr]) => [
-    name.trim().replace(/\s+/g, " ").toLowerCase(),
-    abbr,
-  ]),
-);
-
 
 export interface MorningTeam {
   abbr: string;

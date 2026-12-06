@@ -6,7 +6,7 @@ import type { NotebookLinkArtifactPayload } from "@/lib/dime-stream";
 
 export function NotebookLinkCard({ artifact }: { artifact: NotebookLinkArtifactPayload }) {
   return (
-    <div className="flex flex-col gap-2 rounded-[10px] bg-surface px-4 py-3 shadow-hairline sm:flex-row sm:items-center sm:gap-3">
+    <div className="flex flex-col gap-2 rounded-[10px] bg-surface px-3 py-2 shadow-hairline sm:flex-row sm:items-center sm:gap-3">
       <NotebookText width={15} height={15} className="shrink-0 text-ink-3" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="break-words text-ui font-bold text-ink">{artifact.title}</p>

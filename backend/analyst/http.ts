@@ -13,6 +13,7 @@ import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object
 import { namespacedOwner } from "./product-store.js";
 import { providerPolicy, probeCustomEndpoints } from "./providers.js";
 import { objectValue, sourceResult } from "./python-tools.js";
+import { RUN_ID_PATTERN } from "./run-journal.js";
 import type { DirectData } from "./direct-data.js";
 import { simulateScenario } from "./scenario-simulator.js";
 export class HttpError extends Error {
@@ -251,6 +252,15 @@ export function createProductServer(options: {
         catch {
             throw new HttpError(404, "not found");
         }
+    });
+    route("GET", /^\/api\/v2\/runs\/([^/]+)\/trace$/, async ({ res, url, params }) => {
+        requireProjects();
+        if (!RUN_ID_PATTERN.test(params[0]))
+            throw new HttpError(422, [validationDetail("run_id_format", ["params", "run_id"], "Invalid run id", params[0])]);
+        const trace = await analyst.journal.trace(params[0], { sinceSeq: integer(url, "since_seq", 0, 0), limit: integer(url, "limit", 1000, 1, 5000) });
+        if (!trace)
+            throw new HttpError(404, "not found");
+        json(res, trace);
     });
     route("POST", /^\/api\/projects$/, async ({ req, res }) => { requireProjects(); const input = parseBody(Type.Object({ goal: text() }, { additionalProperties: false }), await body(req)); json(res, projects.create(input.goal), 201); });
     route("GET", /^\/api\/projects$/, async ({ res }) => { requireProjects(); json(res, { projects: projects.list() }); });
