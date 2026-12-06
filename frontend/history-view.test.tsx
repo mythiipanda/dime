@@ -98,6 +98,9 @@ test("history comp cards lead with drivers, percent-format efficiency stats", as
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
+    const careerRegion = host.querySelector('[role="region"][aria-label="Jayson Tatum career season table"]');
+    assert.ok(careerRegion, "career table exposes a named scroll region");
+    assert.equal(careerRegion.getAttribute("tabindex"), "0", "career table scroll region is keyboard focusable");
     clickSeasonRow(host, "1996-97");
     await flush();
     const text = host.textContent ?? "";
@@ -160,7 +163,7 @@ test("history shape chart renders paired z-profile bars for the selected comp", 
     assert.ok(width.endsWith("%"), "bar width is proportional");
     const pct = parseFloat(width);
     assert.ok(pct > 30 && pct <= 50, `z=2.1 clamped-at-3 width should be ~35% of the full track, got ${width}`);
-    assert.match(host.textContent ?? "", /shape profile/);
+    assert.match(host.textContent ?? "", /shape vs/);
     const targetBar = Array.from(bars).find((b) => b.getAttribute("data-side") === "target" && b.getAttribute("data-z") === "2.1") as HTMLElement;
     const compBar = Array.from(bars).find((b) => b.getAttribute("data-side") === "comp" && b.getAttribute("data-z") === "2.0") as HTMLElement;
     assert.ok(compBar, "comp bar carries its z value");

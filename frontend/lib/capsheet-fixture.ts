@@ -13,7 +13,7 @@ export type CapPlayer = {
   years: CapYear[];
 };
 
-export type CapLines = {
+type CapLines = {
   cap: number;
   tax: number;
   apron1: number;
@@ -21,7 +21,7 @@ export type CapLines = {
   projected: boolean;
 };
 
-export type CapMoneyDetail = {
+type CapMoneyDetail = {
   player: string;
   team: string;
   salary: number | null;
@@ -51,7 +51,9 @@ export type CapSheetResponse = {
   season: string;
   lines: Record<string, CapLines>;
   players: CapPlayer[];
-  totals: Record<string, {
+  totals: Record<
+    string,
+    {
     committed: number;
     roster_payroll: number;
     pending_option: number;
@@ -68,7 +70,8 @@ export type CapSheetResponse = {
       cap_holds?: boolean;
       incomplete_roster_charges?: boolean;
     };
-  }>;
+    }
+  >;
   dead_money_detail?: CapMoneyDetail[];
   dead_money_unit?: string;
   state: {
@@ -77,11 +80,19 @@ export type CapSheetResponse = {
     over_apron2: boolean;
     room_under_apron2: number;
   };
-  meta: { source: string; salary_date: string; season: string };
+  meta: {
+    source: string;
+    salary_date: string;
+    season: string;
+    salary_basis?: string;
+    ats_exact?: boolean;
+    ats_missing_inputs?: string[];
+    payroll_proxy_disclosure?: string;
+  };
   error?: string;
 };
 
-export type SigningExceptionState = {
+type SigningExceptionState = {
   ntmle_used?: number;
   tmle_used?: number;
   bae_used?: number;
@@ -91,7 +102,16 @@ export type SigningExceptionState = {
 };
 
 export type ScenarioMove = {
-  kind: "signing" | "trade_in" | "trade_out" | "waive" | "option_decision" | "extend" | "renounce" | "setoff" | "set_off";
+  kind:
+    | "signing"
+    | "trade_in"
+    | "trade_out"
+    | "waive"
+    | "option_decision"
+    | "extend"
+    | "renounce"
+    | "setoff"
+    | "set_off";
   label?: string;
   amount?: number;
   player?: string;
@@ -148,14 +168,29 @@ export type ScenarioResponse = {
     estimate_basis?: string;
   }[];
   pay_after: number;
-  state: { over_tax: boolean; over_apron1: boolean; over_apron2: boolean; room_under_apron2?: number };
+  state: {
+    over_tax: boolean;
+    over_apron1: boolean;
+    over_apron2: boolean;
+    room_under_apron2?: number;
+  };
   restrictions: { threshold: string; status: string; rule: string }[];
   roster_issues: string[];
   lines_projected?: boolean;
   hard_cap?: string;
   active_hard_caps?: string[];
-  hard_cap_triggers?: { transaction: string; move_index: number; apron: string; status: "active" | "prohibited" }[];
-  would_be_hard_cap_triggers?: { transaction: string; move_index: number; apron: string; status: "active" | "prohibited" }[];
+  hard_cap_triggers?: {
+    transaction: string;
+    move_index: number;
+    apron: string;
+    status: "active" | "prohibited";
+  }[];
+  would_be_hard_cap_triggers?: {
+    transaction: string;
+    move_index: number;
+    apron: string;
+    status: "active" | "prohibited";
+  }[];
   signing_exception_state?: SigningExceptionState;
   includes_illegal_moves?: boolean;
   illegal_move_indices?: number[];
@@ -164,17 +199,21 @@ export type ScenarioResponse = {
   errors: (string | { move: string; error: string })[];
   meta?: {
     waiver_basis?: string;
-    waiver_timing?: { window: "pre_sep1" | "post_sep1"; date: string | null; defaulted: boolean };
+    waiver_timing?: {
+      window: "pre_sep1" | "post_sep1";
+      date: string | null;
+      defaulted: boolean;
+    };
     illegal_move_state_disclosure?: string;
     sign_and_trade_scope?: string;
   };
 };
 
-export function shortSeason(season: string): string {
+function shortSeason(season: string): string {
   return `\u2019${season.slice(5)}`;
 }
 
-export function moneyMillions(value: number | null | undefined): string {
+function moneyMillions(value: number | null | undefined): string {
   if (value == null) return "\u2013";
   const sign = value < 0 ? "\u2212" : "";
   return `${sign}$${(Math.abs(value) / 1e6).toFixed(1)}M`;
@@ -197,12 +236,27 @@ export function describeScenarioMove(move: ScenarioMove): string {
   }
 }
 
-const SEASONS = ["2026-27", "2027-28", "2028-29", "2029-30", "2030-31", "2031-32"];
+const SEASONS = [
+  "2026-27",
+  "2027-28",
+  "2028-29",
+  "2029-30",
+  "2030-31",
+  "2031-32",
+];
 
 function linesFor(index: number): CapLines {
-  const base = { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000 };
+  const base = {
+    cap: 164961000,
+    tax: 200428000,
+    apron1: 209015000,
+    apron2: 221686000,
+  };
   const grown = Object.fromEntries(
-    Object.entries(base).map(([k, v]) => [k, Math.round(v * Math.pow(1.07, index))]),
+    Object.entries(base).map(([k, v]) => [
+      k,
+      Math.round(v * Math.pow(1.07, index)),
+    ]),
   ) as unknown as CapLines;
   return { ...grown, projected: index > 1 };
 }
@@ -233,14 +287,70 @@ export const capSheetFixture: CapSheetResponse = {
   season: "2026-27",
   lines: Object.fromEntries(SEASONS.map((s, i) => [s, linesFor(i)])),
   players: [
-    player("Jayson Tatum", 1628369, "Supermax Extension", 54126450, [null, null, "player", null, null, null]),
-    player("Jaylen Brown", 1627759, "Supermax Extension", 53142264, [null, null, null, "player", null, null]),
-    player("Derrick White", 1628401, "Veteran Extension", 28100000, [null, null, null, null, null, null]),
-    player("Sam Hauser", 1630573, "Veteran Extension", 10044772, [null, null, null, "team", null, null]),
-    player("Payton Pritchard", 1630202, "Rookie Extension", 7232014, [null, null, null, null, null, null]),
-    player("Camp Signing One", null, "Exhibit 10", 1275000, [null, null, null, null, null, null]),
-    player("Camp Signing Two", null, "Exhibit 10", 1275000, [null, null, null, null, null, null]),
-    player("Neemias Queta", 1629674, "Minimum", 2524525, [null, "team", null, null, null, null]),
+    player("Jayson Tatum", 1628369, "Supermax Extension", 54126450, [
+      null,
+      null,
+      "player",
+      null,
+      null,
+      null,
+    ]),
+    player("Jaylen Brown", 1627759, "Supermax Extension", 53142264, [
+      null,
+      null,
+      null,
+      "player",
+      null,
+      null,
+    ]),
+    player("Derrick White", 1628401, "Veteran Extension", 28100000, [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]),
+    player("Sam Hauser", 1630573, "Veteran Extension", 10044772, [
+      null,
+      null,
+      null,
+      "team",
+      null,
+      null,
+    ]),
+    player("Payton Pritchard", 1630202, "Rookie Extension", 7232014, [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]),
+    player("Camp Signing One", null, "Exhibit 10", 1275000, [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]),
+    player("Camp Signing Two", null, "Exhibit 10", 1275000, [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]),
+    player("Neemias Queta", 1629674, "Minimum", 2524525, [
+      null,
+      "team",
+      null,
+      null,
+      null,
+      null,
+    ]),
     {
       player: "Two-way Example",
       player_id: null,
@@ -258,9 +368,23 @@ export const capSheetFixture: CapSheetResponse = {
     SEASONS.map((season, i) => {
       const rosterPayroll = 189337323 + i * 8400000;
       const deadMoney = [8662677, 7660317, 1002360, 0, 0, 0][i];
-      const deadDetail = deadMoney > 0
-        ? [{ player: "Dead-money example", team: "BOS", salary: deadMoney },
-           ...(i === 0 ? [{ player: "Resigned Example", team: "BOS", salary: null, amount_unknown: true, basis: "waived_standard_contract_before_same_team_resign_protection_unknown" } as const] : [])]
+      const deadDetail =
+        deadMoney > 0
+          ? [
+              { player: "Dead-money example", team: "BOS", salary: deadMoney },
+              ...(i === 0
+                ? [
+                    {
+                      player: "Resigned Example",
+                      team: "BOS",
+                      salary: null,
+                      amount_unknown: true,
+                      basis:
+                        "waived_standard_contract_before_same_team_resign_protection_unknown",
+                    } as const,
+                  ]
+                : []),
+            ]
         : [];
       const committed = rosterPayroll + deadMoney;
       const capHolds = i === 1 ? 4100000 : 0;
@@ -281,7 +405,7 @@ export const capSheetFixture: CapSheetResponse = {
             committed: true,
             roster_payroll: true,
             pending_option: true,
-            dead_money: true,
+            dead_money: i !== 0,
             cap_holds: capRoomCovered,
             incomplete_roster_charges: capRoomCovered,
           },
@@ -289,25 +413,73 @@ export const capSheetFixture: CapSheetResponse = {
       ];
     }),
   ),
-  dead_money_detail: [{ player: "Dead-money example", team: "BOS", salary: 8662677 }],
+  dead_money_detail: [
+    { player: "Dead-money example", team: "BOS", salary: 8662677 },
+  ],
   dead_money_unit: "usd_dollars",
-  state: { over_tax: true, over_apron1: false, over_apron2: false, room_under_apron2: 23686000 },
-  meta: { source: "basketball-reference contracts", salary_date: "2026-11-20", season: "2026-27" },
+  state: {
+    over_tax: true,
+    over_apron1: false,
+    over_apron2: false,
+    room_under_apron2: 23686000,
+  },
+  meta: {
+    source: "basketball-reference contracts",
+    salary_date: "2026-11-20",
+    season: "2026-27",
+    salary_basis: "approximate_salary_ledger_not_exact_apron_team_salary",
+    ats_exact: false,
+    ats_missing_inputs: [
+      "performance_bonus_amounts_and_likelihood",
+      "actual_dead_money_and_stretch_elections",
+    ],
+    payroll_proxy_disclosure:
+      "Approximation, not exact Apron Team Salary; apron room and hard-cap conclusions are screening estimates.",
+  },
 };
 
 export const capScenarioFixture: ScenarioResponse = {
   ok: true,
   season: "2026-27",
   steps: [
-    { step: 0, kind: "payroll", detail: "BOS committed", delta: 0, payroll: 198000000 },
-    { step: 1, kind: "signing", detail: "Free Agent X", delta: 12000000, payroll: 210000000 },
+    {
+      step: 0,
+      kind: "payroll",
+      detail: "BOS committed",
+      delta: 0,
+      payroll: 198000000,
+    },
+    {
+      step: 1,
+      kind: "signing",
+      detail: "Free Agent X",
+      delta: 12000000,
+      payroll: 210000000,
+    },
   ],
   pay_after: 210000000,
-  state: { over_tax: true, over_apron1: true, over_apron2: false, room_under_apron2: 11686000 },
+  state: {
+    over_tax: true,
+    over_apron1: true,
+    over_apron2: false,
+    room_under_apron2: 11686000,
+  },
   restrictions: [
-    { threshold: "first apron", status: "trigger", rule: "Signing a free agent to more than the taxpayer midlevel hard-caps the team at the first apron for the rest of the season." },
-    { threshold: "first apron", status: "active", rule: "Cannot take back more salary in a trade than is sent out (no expanded matching)." },
-    { threshold: "second apron", status: "inactive", rule: "First-round pick seven years out becomes tradeable again once below the second apron." },
+    {
+      threshold: "first apron",
+      status: "trigger",
+      rule: "Signing a free agent to more than the taxpayer midlevel hard-caps the team at the first apron for the rest of the season.",
+    },
+    {
+      threshold: "first apron",
+      status: "active",
+      rule: "Cannot take back more salary in a trade than is sent out (no expanded matching).",
+    },
+    {
+      threshold: "second apron",
+      status: "inactive",
+      rule: "First-round pick seven years out becomes tradeable again once below the second apron.",
+    },
   ],
   roster_issues: [],
   errors: [],

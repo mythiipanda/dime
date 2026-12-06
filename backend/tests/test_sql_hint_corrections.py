@@ -107,6 +107,18 @@ def test_silver_lineups_constants_document_measure_multiplex_and_group_columns()
     assert "multiplexed" in consts["shape"]
 
 
+def test_recurring_gamelog_schema_traps_carry_corrective_constants():
+    hist = sql_hints._TABLE_CONSTANTS["silver_hist_gamelogs"]
+    assert "no player_id" in hist["grain"]
+    assert "silver_player_gamelogs" in hist["grain"]
+    bbref = sql_hints._TABLE_CONSTANTS["silver_bbref_gamelogs_2024_25"]
+    assert "no Team_Abbreviation" in bbref["grain"]
+    assert "split_part" in bbref["MATCHUP"]
+    box = sql_hints._TABLE_CONSTANTS["silver_boxscores"]
+    assert "_season" in box["season"]
+    assert "no season int" in box["season"]
+
+
 def test_binder_error_collects_every_invalid_column_at_once():
     sql = ("select PLAYER_NAME, season_type, fga_total from silver_salaries "
            "where TEAM = 'ORL'")

@@ -9,7 +9,7 @@ function playersOf(leg: TradeLegInput): string[] {
   return [];
 }
 
-export function canonicalLegs(legs: TradeLegInput[]): { from: string; to: string; players: string[]; picks: string[] }[] {
+function canonicalLegs(legs: TradeLegInput[]): { from: string; to: string; players: string[]; picks: string[] }[] {
   return legs.map(leg => ({
     from: leg.from,
     to: leg.to,
@@ -34,7 +34,7 @@ export function constructionKey(legs: TradeLegInput[], season: string): string {
 
 const mappingKey = (key: string) => `dime_trade_draft:${key}`;
 
-export function tradeDraftMapping(legs: TradeLegInput[], season: string): string | null {
+function tradeDraftMapping(legs: TradeLegInput[], season: string): string | null {
   try {
     return window.localStorage.getItem(mappingKey(constructionKey(legs, season)));
   } catch {

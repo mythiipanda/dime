@@ -110,8 +110,8 @@ def get_player_intel(player_id: str | int, season: str | None = None) -> dict[st
 
     rows, meta = pkg._warehouse_or_live(
         "silver_player_gamelogs",
-        "_season = ? AND _entity = ?",
-        [season, f"player:{player_id}"],
+        pkg.player_gamelog_where(),
+        [season, player_id],
         lambda: pkg.nba_stats.player_gamelog(player_id, season),
         season,
         entity=f"player:{player_id}",
@@ -303,8 +303,8 @@ def get_last_x(player_id: str | int, n: int = 10, season: str | None = None) -> 
 
     rows, meta = pkg._warehouse_or_live(
         "silver_player_gamelogs",
-        "_season = ? AND _entity = ?",
-        [season, f"player:{player_id}"],
+        pkg.player_gamelog_where(),
+        [season, player_id],
         lambda: pkg.nba_stats.player_gamelog(player_id, season),
         season,
         entity=f"player:{player_id}",
@@ -354,8 +354,8 @@ def get_trend(player_id: str | int, season: str | None = None) -> dict[str, Any]
 
     rows, meta = pkg._warehouse_or_live(
         "silver_player_gamelogs",
-        "_season = ? AND _entity = ?",
-        [season, f"player:{player_id}"],
+        pkg.player_gamelog_where(),
+        [season, player_id],
         lambda: pkg.nba_stats.player_gamelog(player_id, season),
         season,
         entity=f"player:{player_id}",
@@ -404,10 +404,12 @@ def get_percentiles(player_id: str | int, season: str | None = None) -> dict[str
     season = pkg.resolve_season(season)
     player_id = pkg.coerce_player_id(player_id)
     cats = ["PTS", "REB", "AST", "STL", "BLK"]
-    out: dict[str, Any] = {}
+    rows_out: list[dict[str, Any]] = []
+    sources: set[str] = set()
+    source_meta: dict[str, Any] = {}
     for cat in cats:
         table = f"silver_leaders_{cat.lower()}"
-        rows, _ = pkg._warehouse_or_live(
+        rows, meta = pkg._warehouse_or_live(
             table,
             "_season = ?",
             [season],
@@ -416,15 +418,26 @@ def get_percentiles(player_id: str | int, season: str | None = None) -> dict[str
             limit=600,
             ttl_s=pkg.TTL_LEADERS,
         )
-        hit = next((r for r in rows if r.get("PLAYER_ID") == player_id), None)
+        if isinstance(meta, dict):
+            if meta.get("source"):
+                sources.add(str(meta["source"]))
+            if not source_meta:
+                source_meta = dict(meta)
+        hit = next((r for r in rows if str(r.get("PLAYER_ID")) == str(player_id)), None)
         if hit and hit.get("RANK"):
-            store = pkg.store
-            total = len(store.read_frame(table, "_season = ?", [season]))
-            out[cat] = {
-                "rank": hit["RANK"],
-                "percentile": round(100 * (1 - (hit["RANK"] - 1) / max(total, 1)), 1),
-            }
-    return {"tool": "get_percentiles", "ok": True, "rows": out, "meta": {"source": "nba_api", "season": season}}
+            total = len(rows)
+            rank = int(hit["RANK"])
+            percentile = round(100 * (total - rank) / max(total - 1, 1), 1) if total > 1 else None
+            rows_out.append({
+                "stat": cat,
+                "rank": rank,
+                "pool_size": total,
+                "percentile": percentile,
+                "unit": "share of qualified leaderboard below player",
+            })
+    provenance_source = "+".join(sorted(sources)) if sources else "nba_api"
+    meta_out: dict[str, Any] = {**source_meta, "source": provenance_source, "season": season, "method": "100 * (pool_size - rank) / (pool_size - 1); rank 1 is the 100th percentile"}
+    return {"tool": "get_percentiles", "ok": True, "rows": rows_out, "meta": meta_out}
 
 
 ADVANCED_COLS = [

@@ -51,6 +51,18 @@ async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?
 const button = (host: ParentNode, text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
 async function click(el: HTMLElement) { assert.ok(el); await act(async () => { el.click(); await new Promise((r) => setTimeout(r, 25)); }); }
 
+test("empty workspaces consolidate comparison and saved-board creation", async () => {
+  const m = await mount();
+  try {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
+    assert.match(m.host.textContent!, /Comparisons/);
+    assert.match(m.host.textContent!, /Saved boards/);
+    assert.match(m.host.textContent!, /Compare players/);
+    assert.match(m.host.textContent!, /Start blank/);
+    assert.doesNotMatch(m.host.textContent!, /No comparison workspaces yet|No saved boards yet/);
+  } finally { await m.cleanup(); }
+});
+
 test("creates a template, fills real row ids, saves its cache and opens a source card", async () => {
   const m = await mount();
   try {
@@ -73,8 +85,8 @@ test("blank boards do not seed or fill and Ask only receives a prefill prompt", 
   const m = await mount();
   try {
     await click(button(m.host, "Blank board"));
-    assert.ok(m.host.textContent?.includes("Make room for a better decision"));
-    assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path)).length, 0);
+    assert.ok(m.host.textContent?.includes("Add players to start the board"));
+    assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path) && r.body.n !== 4).length, 0);
     await click(button(m.host, "Ask Dime about this board"));
     assert.equal(asks.length, 1); assert.match(asks[0], /Blank board/);
     assert.equal(requests.filter((r) => r.path.includes("chat")).length, 0);
@@ -89,7 +101,7 @@ test("fill errors remain visible and retry fills without reseeding", async () =>
     m.options.failure = false;
     await click(button(m.host, "Retry"));
     assert.equal(m.host.querySelector('[role="alert"]'), null);
-    assert.equal(requests.filter((r) => r.path.endsWith("/seed")).length, 1);
+    assert.equal(requests.filter((r) => r.path.endsWith("/seed") && r.body.n !== 4).length, 1);
     assert.equal(requests.filter((r) => r.path.endsWith("/fill")).length, 2);
     assert.ok(m.host.textContent?.includes("25.5"));
   } finally { await m.cleanup(); }
@@ -141,7 +153,7 @@ test("Library opens local boards even when server research fails", async () => {
     const { LibraryView } = await import("./components/shell/WorkspaceViews");
     await act(async () => m.root.render(<LibraryView onThread={() => {}} onBoard={id => opened.push(id)} />));
     assert.match(m.host.textContent!, /Blank board/);
-    await click(button(m.host, "Open board"));
+    await click(button(m.host, "Blank board"));
     assert.deepEqual(opened, [saved.id]);
     assert.match(m.host.textContent!, /Conversations could not be loaded/);
   } finally { await m.cleanup(); }
@@ -163,7 +175,7 @@ test("Boards URL opens in the shell and Ask restores a prefill without auto-send
     await act(async () => m.root.render(<DimeShell />));
     assert.ok(m.host.querySelector('table[aria-label="Scoring guards"]'));
     await click(button(m.host, "Ask Dime about this board"));
-    assert.equal(m.dom.window.location.search.includes("tab=chat"), true);
+    assert.equal(m.dom.window.location.pathname, "/ask");
     const composer = m.host.querySelector("textarea")!;
     assert.match(composer.value, /Scoring guards/);
     assert.match(composer.value, /Stephen Curry/);
@@ -199,7 +211,7 @@ for (const nullReason of [undefined, "no_metric_row"]) {
       assert.match(m.host.querySelector('[role="alert"]')!.textContent!, /Metric catalog unavailable/);
       const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label^="Source: Stephen Curry · Points"]')!;
       assert.ok(trigger);
-      assert.equal(trigger.textContent, nullReason ? "—" : "25.5");
+      assert.equal(trigger.textContent, nullReason ? "-" : "25.5");
       assert.doesNotMatch(m.host.querySelector("tbody")!.textContent!, /Not filled/);
       await click(trigger);
       const evidence = m.dom.window.document.querySelector('[role="dialog"]')!;

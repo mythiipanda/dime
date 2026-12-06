@@ -49,3 +49,15 @@ test("total composition stays within the length cap", () => {
     const blocks = composeNarrationBlocks([big, big, big]);
     assert.ok(blocks.join("").length <= 8000);
 });
+
+test("machinery-dominated narration with embedded figures never composes — the demo dry-run failure shape", () => {
+    const machinery = "Let me start by understanding the warehouse structure. I'll query the cap tables first. Now let me check the salary rows — the values 103247282 and 219763627 appear in the output. I need to verify these figures against the ledger. Let me continue examining the cap sheet data. I will run one more check on the totals.";
+    const out = composeNarrationBlocks([machinery]);
+    assert.deepEqual(out, [], "pure machinery narration renders nothing — honest failure beats a broken-looking answer");
+});
+
+test("declarative analysis with figures still composes when it dominates the text", () => {
+    const answer = "Oklahoma City leads the league at 11.5 net rating across 3200 possessions. Denver follows at 9.1 over 2800 possessions. The gap widens in clutch minutes where the Thunder hold a 14.2 edge. Boston rounds out the top three at 8.7. These figures cover the full season-to-date window.";
+    const out = composeNarrationBlocks([answer]);
+    assert.equal(out.length, 1, "declarative answer-shaped narration survives");
+});

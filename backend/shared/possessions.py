@@ -120,10 +120,27 @@ def _order_of(row):
         return 0
 
 
+def season_for_game_id(game_id):
+    text = str(game_id or "")
+    if len(text) < 5 or not text[3:5].isdigit():
+        return ""
+    start = 2000 + int(text[3:5])
+    return f"{start}-{str(start + 1)[2:]}"
+
+
+def _canonical_game_rows(rows, game_id):
+    season = season_for_game_id(game_id)
+    if not season:
+        return rows
+    matching = [row for row in rows
+                if str(row.get("_season") or "") == season]
+    return matching or rows
+
+
 def _ft_numbers(sub_type):
     nums = []
     for part in str(sub_type or "").split():
-        if part.isdigit():
+        if part.isascii() and part.isdigit():
             nums.append(int(part))
     return nums
 
@@ -498,3 +515,100 @@ def parse_game_possessions(pbp_rows):
     for record in out:
         record["game_id"] = game_id
     return out
+
+
+def resolve_home_away(rows):
+    home = away = 0
+    for row in rows or []:
+        try:
+            tid = int(row.get("team_id") or 0)
+        except (TypeError, ValueError):
+            continue
+        if not tid:
+            continue
+        loc = str(row.get("location") or "").strip().lower()
+        if loc == "h" and not home:
+            home = tid
+        elif loc == "v" and not away:
+            away = tid
+        if home and away:
+            break
+    if not home or not away or home == away:
+        return None
+    return home, away
+
+
+def game_seconds(period, sec):
+    try:
+        left = float(sec)
+        num = int(period)
+    except (TypeError, ValueError):
+        return 0.0
+    if num <= 4:
+        return left + 720.0 * (4 - num)
+    return left
+
+
+def wpa_delta(item, home_id):
+    from shared.tools.wpamodel import win_probability
+
+    lead_in = int(item["score_home_in"]) - int(item["score_away_in"])
+    lead_out = int(item["score_home_out"]) - int(item["score_away_out"])
+    before = win_probability(lead_in,
+                             game_seconds(item["period"], item["clock_in_sec"]))
+    after = win_probability(lead_out,
+                            game_seconds(item["period"], item["clock_out_sec"]))
+    delta = float(after) - float(before)
+    if int(item["off_team_id"]) != int(home_id):
+        delta = -delta
+    return delta
+
+
+def sanity_points(parsed):
+    if not parsed:
+        return False, "no possessions derived"
+    last = parsed[-1]
+    final = int(last["score_home_out"]) + int(last["score_away_out"])
+    credited = sum(int(item["points"]) for item in parsed)
+    if credited != final:
+        return False, f"points {credited} != final {final}"
+    return True, f"{len(parsed)} possessions"
+
+
+def derive_game_log(pbp_rows, game_id):
+    rows = sorted(_canonical_game_rows(list(pbp_rows or []), game_id), key=_order_of)
+    if not rows:
+        return None, "no pbp rows"
+    try:
+        parsed = parse_game_possessions(rows)
+    except ValueError as exc:
+        return None, f"parse failed: {exc}"[:160]
+    if not parsed:
+        return None, "no possessions derived"
+    placed = resolve_home_away(rows)
+    if placed is None:
+        return None, "home and away unresolvable"
+    home_id, away_id = placed
+    ok, note = sanity_points(parsed)
+    if not ok:
+        return None, note
+    out = []
+    for item in parsed:
+        out.append({
+            "possession_number": int(item["possession_number"]),
+            "period": int(item["period"]),
+            "clock_in": str(item["clock_in"]),
+            "clock_out": str(item["clock_out"]),
+            "clock_in_sec": float(item["clock_in_sec"]),
+            "clock_out_sec": float(item["clock_out_sec"]),
+            "off_abbr": str(item["off_abbr"]),
+            "def_abbr": str(item["def_abbr"]),
+            "events": list(item["events"]),
+            "points": int(item["points"]),
+            "wpa_delta": wpa_delta(item, home_id),
+            "score_home_in": int(item["score_home_in"]),
+            "score_away_in": int(item["score_away_in"]),
+            "score_home_out": int(item["score_home_out"]),
+            "score_away_out": int(item["score_away_out"]),
+        })
+    return out, note

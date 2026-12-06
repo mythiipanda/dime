@@ -8,7 +8,7 @@ from typing import Any
 from langchain_core.tools import tool
 
 from .. import store
-from ._core import clamp_season, coerce_player_id, is_scope_game, last_completed_season, resolve_season
+from ._core import canonical_gamelog_sql, clamp_season, coerce_player_id, is_scope_game, last_completed_season, resolve_season
 from .headtohead import _team_abbr
 from .splits import _resolve_name, is_home, opponent_abbr, parse_game_date
 from .league._helpers import _warehouse_tables
@@ -100,6 +100,8 @@ def _load_games(table: str, season: str,
         if pid is not None:
             where = "Player_ID = ? AND " + where
             params = [pid, season]
+        if table == "silver_player_gamelogs":
+            where += " AND " + canonical_gamelog_sql()
         fetched = con.execute(
             "SELECT Player_ID, " + ", ".join(sel) + f" FROM {table}"
             " WHERE " + where,

@@ -691,7 +691,7 @@ test("unauditedGapDisclosures narrates unsupported figures and skips acknowledge
 test("artifactKindSkeletons map demand tokens to validator-passing skeletons", async () => {
   const { artifactKindSkeletons } = await import("./dist/verify-answer.js");
   const { artifactRejectionReason } = await import("./dist/submit-tool.js");
-  for (const token of ["table", "compare", "chart", "scatter", "shot_chart", "memo", "card"]) {
+  for (const token of ["table", "compare", "chart", "scatter", "timeline", "shot_chart", "memo", "card"]) {
     const skeletons = artifactKindSkeletons([token]);
     assert.ok(skeletons.length === 1, `${token} yields one skeleton`);
     assert.equal(artifactRejectionReason(JSON.parse(skeletons[0])), null, `${token} skeleton passes artifact validation`);
@@ -751,4 +751,123 @@ test("surrender audit stays silent on sufficiency hedges", async () => {
     }],
   };
   assert.equal(auditSurrenderClaims(answered, sources).length, 0);
+});
+
+test("impossible games-played: 64 GP in seasonless rows fires on a current-scoped ask", async () => {
+    const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 64 }] });
+    const flags = auditImpossibleGamesPlayed("Who are the top scorers this season?", [record], new Date(Date.UTC(2026, 10, 20)));
+    assert.equal(flags.length, 1);
+    assert.match(flags[0], /64/);
+});
+
+test("impossible games-played: low GP stays silent", async () => {
+    const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 18 }] });
+    assert.deepEqual(auditImpossibleGamesPlayed("Who are the top scorers this season?", [record], new Date(Date.UTC(2026, 10, 20))), []);
+});
+
+test("impossible games-played: rows labeled non-current season never fire — cross-check owns those", async () => {
+    const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 64, season: "2025-26" }] });
+    assert.deepEqual(auditImpossibleGamesPlayed("Who are the top scorers this season?", [record], new Date(Date.UTC(2026, 10, 20))), []);
+});
+
+test("impossible games-played: historical-framed asks never fire", async () => {
+    const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 64 }] });
+    assert.deepEqual(auditImpossibleGamesPlayed("Who were the top scorers in 2023-24?", [record], new Date(Date.UTC(2026, 10, 20))), []);
+});
+
+test("impossible games-played: rows labeled current season with high gp still fire — labels can lie", async () => {
+    const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ player: "X", ppg: 33.4, gp: 70, season: "2026-27" }] });
+    assert.equal(auditImpossibleGamesPlayed("top scorers?", [record], new Date(Date.UTC(2026, 10, 20))).length, 1);
+});
+
+test("impossible team record: 53-29 in seasonless rows fires on a current-scoped ask", async () => {
+    const { auditImpossibleTeamRecord } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ team: "Los Angeles Lakers", w: 53, l: 29 }] });
+    const flags = auditImpossibleTeamRecord("What is the Lakers record this season?", [record], new Date(Date.UTC(2026, 11, 4)));
+    assert.equal(flags.length, 1);
+    assert.match(flags[0], /53/);
+});
+
+test("impossible team record: record-string shape fires", async () => {
+    const { auditImpossibleTeamRecord } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ team: "Oklahoma City Thunder", Record: "68-14" }] });
+    const flags = auditImpossibleTeamRecord("What is the Thunder record right now?", [record], new Date(Date.UTC(2026, 11, 4)));
+    assert.equal(flags.length, 1);
+});
+
+test("impossible team record: in-progress lines stay silent", async () => {
+    const { auditImpossibleTeamRecord } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ team: "Los Angeles Lakers", w: 16, l: 5, Record: "16-5" }] });
+    assert.deepEqual(auditImpossibleTeamRecord("What is the Lakers record this season?", [record], new Date(Date.UTC(2026, 11, 4))), []);
+});
+
+test("impossible team record: rows labeled non-current season never fire", async () => {
+    const { auditImpossibleTeamRecord } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ team: "Los Angeles Lakers", w: 53, l: 29, season: "2025-26" }] });
+    assert.deepEqual(auditImpossibleTeamRecord("What is the Lakers record this season?", [record], new Date(Date.UTC(2026, 11, 4))), []);
+});
+
+test("impossible team record: historical-framed asks never fire", async () => {
+    const { auditImpossibleTeamRecord } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ team: "Los Angeles Lakers", w: 53, l: 29 }] });
+    assert.deepEqual(auditImpossibleTeamRecord("What was the Lakers record in 2025-26?", [record], new Date(Date.UTC(2026, 11, 4))), []);
+});
+
+test("impossible team record: rows labeled current season with full-season lines still fire — labels can lie", async () => {
+    const { auditImpossibleTeamRecord } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ team: "Oklahoma City Thunder", WINS: 68, LOSSES: 14, season: "2026-27" }] });
+    assert.equal(auditImpossibleTeamRecord("Thunder record?", [record], new Date(Date.UTC(2026, 11, 4))).length, 1);
+});
+
+test("impossible team record: multi-season franchise totals above 82 stay silent", async () => {
+    const { auditImpossibleTeamRecord } = await import("./dist/verify-answer.js");
+    const record = makeSourceRecord("s1", { rows: [{ team: "Los Angeles Lakers", wins: 240 }] });
+    assert.deepEqual(auditImpossibleTeamRecord("What is the Lakers record this season?", [record], new Date(Date.UTC(2026, 11, 4))), []);
+});
+
+test("directional inversion: verbatim gp2-0941 inverted claim flags", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  const text = "Miami is currently **over the second tax apron by approximately $14.75 million**, with a payroll of **$206.9 million** against a second apron line of **$221.7 million** for the 2026-27 season.";
+  const flags = auditDirectionalConsistency(text);
+  assert.ok(flags.length > 0, "expected the inverted over-claim to flag");
+});
+
+test("directional inversion: correct under-claim passes", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  const text = "Per the warehouse ledger, Miami's committed payroll stands at **$206,935,956**. With the second apron set at **$221,686,000**, they possess **$14,750,044 of headroom** below that hard cap line.";
+  assert.equal(auditDirectionalConsistency(text).length, 0);
+});
+
+test("directional inversion: correct over-claim passes", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  const text = "With a payroll of $230 million against a second apron line of $221.7 million, Miami is over the second apron by $8.3 million.";
+  assert.equal(auditDirectionalConsistency(text).length, 0);
+});
+
+test("directional inversion: inverted under-claim flags", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  const text = "Miami is under the second apron by $8.3 million, with a payroll of $230 million against a second apron line of $221.7 million.";
+  const flags = auditDirectionalConsistency(text);
+  assert.ok(flags.length > 0, "expected the inverted under-claim to flag");
+});
+
+test("directional inversion: no cap keywords means silence", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  assert.equal(auditDirectionalConsistency("Luka leads the league at 35.8 points per game, well ahead of the field.").length, 0);
+});
+
+test("directional inversion: no payroll label means silence", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  assert.equal(auditDirectionalConsistency("The second apron sits at $221.7 million, and crossing it restricts aggregation.").length, 0);
+});
+
+test("directional inversion: mixed over-and-under sentence is too ambiguous to judge", async () => {
+  const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
+  const text = "Miami is over the tax line but under the second apron, with a payroll of $206.9 million against a second apron line of $221.7 million.";
+  assert.equal(auditDirectionalConsistency(text).length, 0);
 });

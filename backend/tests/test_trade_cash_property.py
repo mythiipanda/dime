@@ -18,7 +18,8 @@ def test_cash_limit_constant_is_the_2026_27_figure():
     assert TRADE_CASH_LIMIT_2026_27 == 8_495_000
     assert _trade_cash_limit(2026) == 8_495_000
     assert _trade_cash_limit(None) == 8_495_000
-    assert _trade_cash_limit(2024) is None
+    assert _trade_cash_limit(2024) == 7_240_000
+    assert _trade_cash_limit(2022) is None
 
 
 def test_valid_cash_rows_always_parse():

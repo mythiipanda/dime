@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { sourceRecordSchema, type SourceRecord } from "./python-tools.js";
-import { submitAnswerSchema, type AnswerSubmission } from "./submit-tool.js";
+import { storedAnswerSubmissionSchema, type AnswerSubmission } from "./submit-tool.js";
+import { MEMORY_RETRIEVAL_LIMIT, MEMORY_ROWS_PER_RUN, MEMORY_TTL_MS, memoryMatchScore, normalizeMemoryEntity, normalizeMemoryMetric, normalizeMemorySeason, type EvidenceMemoryEntry } from "./memory.js";
 
 const MAX_TURN_CHARS = 64000;
 const MAX_HISTORY_TURNS = 24;
@@ -20,7 +21,7 @@ const artifactSchema = Type.Object({
     run_id: Type.String(),
     sources: Type.Array(sourceRecordSchema),
     source_refs: Type.Optional(Type.Array(Type.String())),
-    submission: Type.Optional(submitAnswerSchema)
+    submission: Type.Optional(storedAnswerSubmissionSchema)
 });
 export type Turn = Static<typeof turnSchema>;
 export type Identity = {
@@ -65,8 +66,10 @@ export class ProductStore {
             CREATE TABLE IF NOT EXISTS branches (owner TEXT NOT NULL, thread TEXT NOT NULL, branch_id TEXT NOT NULL, parent_sequence INTEGER NOT NULL, parent_run_id TEXT, parent_turn_id TEXT, PRIMARY KEY(owner,thread,branch_id));
             CREATE TABLE IF NOT EXISTS branch_evidence (owner TEXT NOT NULL,thread TEXT NOT NULL,branch_id TEXT NOT NULL,evidence_id TEXT NOT NULL,envelope TEXT NOT NULL,rows_hash TEXT NOT NULL,PRIMARY KEY(owner,thread,branch_id,evidence_id));
             CREATE TABLE IF NOT EXISTS branch_reuses (owner TEXT NOT NULL,thread TEXT NOT NULL,branch_id TEXT NOT NULL,evidence_id TEXT NOT NULL,parent_run_id TEXT,parent_turn_id TEXT,PRIMARY KEY(owner,thread,branch_id,evidence_id));
-            CREATE TABLE IF NOT EXISTS turn_evidence (owner TEXT NOT NULL,thread TEXT NOT NULL,sequence INTEGER NOT NULL,evidence_id TEXT NOT NULL,envelope TEXT NOT NULL,rows_hash TEXT NOT NULL,PRIMARY KEY(owner,thread,sequence,evidence_id));`);
-        for (const table of ["conversations", "branches", "branch_evidence", "branch_reuses", "turn_evidence"])
+            CREATE TABLE IF NOT EXISTS turn_evidence (owner TEXT NOT NULL,thread TEXT NOT NULL,sequence INTEGER NOT NULL,evidence_id TEXT NOT NULL,envelope TEXT NOT NULL,rows_hash TEXT NOT NULL,PRIMARY KEY(owner,thread,sequence,evidence_id));
+            CREATE TABLE IF NOT EXISTS evidence_memory (owner TEXT NOT NULL,entity TEXT NOT NULL,entity_key TEXT NOT NULL,season TEXT NOT NULL,metric TEXT NOT NULL,metric_key TEXT NOT NULL,claim TEXT NOT NULL,source_refs TEXT NOT NULL,run_id TEXT NOT NULL,thread_id TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(owner,entity_key,season,metric_key));
+            CREATE INDEX IF NOT EXISTS evidence_memory_owner_created ON evidence_memory(owner,created_at);`);
+        for (const table of ["conversations", "branches", "branch_evidence", "branch_reuses", "turn_evidence", "evidence_memory"])
             db.exec(`UPDATE ${table} SET owner='anon:'||owner WHERE instr(owner,':')=0`);
         const columns = db.prepare("PRAGMA table_info(conversations)").all();
         for (const name of ["run_id", "turn_id"])
@@ -116,6 +119,108 @@ export class ProductStore {
                 return db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE owner=? AND thread=? AND branch_id=?`).get(owner, thread, branch)?.n ?? 0;
             };
             return { evidence_count: count("branch_evidence"), reused_count: count("branch_reuses") };
+        }
+        finally {
+            db.close();
+        }
+    }
+    crossThreadDigest(input: Identity, limit = 5): { thread: string; question: string; answer: string }[] {
+        const { owner, thread } = identity(input), db = this.connect();
+        try {
+            const threads = db.prepare("SELECT thread, MAX(rowid) AS latest FROM conversations WHERE owner=? AND thread!=? GROUP BY thread ORDER BY latest DESC LIMIT ?").all(owner, thread, limit * 4);
+            const digest: { thread: string; question: string; answer: string }[] = [];
+            for (const row of threads) {
+                if (digest.length >= limit)
+                    break;
+                const turns = db.prepare("SELECT turn FROM conversations WHERE owner=? AND thread=? ORDER BY sequence").all(owner, row.thread as string);
+                let question = "";
+                let answer = "";
+                for (const entry of turns) {
+                    try {
+                        const parsed = JSON.parse(entry.turn as string);
+                        if (parsed.role === "user" && !question)
+                            question = String(parsed.content ?? "").slice(0, 200);
+                        if (parsed.role === "assistant")
+                            answer = String(parsed.content ?? "").slice(0, 280);
+                    }
+                    catch {
+                    }
+                }
+                if (question && answer)
+                    digest.push({ thread: row.thread as string, question, answer });
+            }
+            return digest;
+        }
+        finally {
+            db.close();
+        }
+    }
+    saveMemory(input: Identity, rows: EvidenceMemoryEntry[]) {
+        const { owner } = identity(input), db = this.connect();
+        try {
+            const cutoff = new Date(Date.now() - MEMORY_TTL_MS).toISOString();
+            db.exec("BEGIN IMMEDIATE");
+            db.prepare("DELETE FROM evidence_memory WHERE created_at<?").run(cutoff);
+            const insert = db.prepare("INSERT OR REPLACE INTO evidence_memory(owner,entity,entity_key,season,metric,metric_key,claim,source_refs,run_id,thread_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)");
+            const existing = db.prepare("SELECT created_at FROM evidence_memory WHERE owner=? AND entity_key=? AND season=? AND metric_key=?");
+            for (const row of rows.slice(0, MEMORY_ROWS_PER_RUN)) {
+                const entity = row.entity.replace(/\s+/g, " ").trim().slice(0, 100);
+                const metric = row.metric.replace(/\s+/g, " ").trim().slice(0, 100);
+                const claim = row.claim.replace(/\s+/g, " ").trim().slice(0, 220);
+                const refs = [...new Set(row.source_refs.filter(ref => typeof ref === "string" && ref.trim()).map(ref => ref.trim().slice(0, 120)))].slice(0, 4);
+                if (!entity || !metric || !claim || refs.length === 0 || !row.run_id || !row.thread_id || !row.created_at || row.created_at < cutoff)
+                    continue;
+                const entityKey = normalizeMemoryEntity(entity);
+                const season = normalizeMemorySeason(row.season);
+                const metricKey = normalizeMemoryMetric(metric);
+                const prior = existing.get(owner, entityKey, season, metricKey);
+                if (prior && String(prior.created_at ?? "") > row.created_at)
+                    continue;
+                insert.run(owner, entity, entityKey, season, metric, metricKey, claim, JSON.stringify(refs), row.run_id.slice(0, 80), row.thread_id.slice(0, 80), row.created_at.slice(0, 40));
+            }
+            db.exec("COMMIT");
+        }
+        catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+        }
+        finally {
+            db.close();
+        }
+    }
+    memoryMatches(input: Identity, question: string, limit = MEMORY_RETRIEVAL_LIMIT): EvidenceMemoryEntry[] {
+        const { owner } = identity(input), db = this.connect();
+        try {
+            const cutoff = new Date(Date.now() - MEMORY_TTL_MS).toISOString();
+            db.prepare("DELETE FROM evidence_memory WHERE created_at<?").run(cutoff);
+            const rows = db.prepare("SELECT entity,season,metric,claim,source_refs,run_id,thread_id,created_at FROM evidence_memory WHERE owner=? ORDER BY created_at DESC").all(owner);
+            const matched: { score: number; row: EvidenceMemoryEntry }[] = [];
+            for (const raw of rows) {
+                let refs: unknown;
+                try {
+                    refs = JSON.parse(String(raw.source_refs ?? "[]"));
+                }
+                catch {
+                    continue;
+                }
+                if (!Array.isArray(refs) || refs.some(ref => typeof ref !== "string"))
+                    continue;
+                const row: EvidenceMemoryEntry = {
+                    entity: String(raw.entity ?? ""),
+                    season: String(raw.season ?? ""),
+                    metric: String(raw.metric ?? ""),
+                    claim: String(raw.claim ?? ""),
+                    source_refs: refs,
+                    run_id: String(raw.run_id ?? ""),
+                    thread_id: String(raw.thread_id ?? ""),
+                    created_at: String(raw.created_at ?? "")
+                };
+                const score = memoryMatchScore(question, row);
+                if (score > 0)
+                    matched.push({ score, row });
+            }
+            matched.sort((a, b) => b.score - a.score || b.row.created_at.localeCompare(a.row.created_at));
+            return matched.slice(0, Math.max(0, Math.min(limit, MEMORY_RETRIEVAL_LIMIT))).map(entry => entry.row);
         }
         finally {
             db.close();
@@ -223,4 +328,21 @@ export class ProductStore {
             ...(submission ? { submission } : {})
         }), { flag: "wx" });
     }
+}
+
+export function formatCrossThreadDigest(entries: { thread: string; question: string; answer: string }[]): string | undefined {
+    if (entries.length === 0)
+        return undefined;
+    const lines: string[] = [];
+    let budget = 2400;
+    for (const entry of entries) {
+        const answer = entry.answer.replace(/\s+/g, " ").trim().slice(0, 240);
+        const question = entry.question.replace(/\s+/g, " ").trim().slice(0, 160);
+        const line = `- asked: "${question}" → answered: "${answer}${entry.answer.length > 240 ? "…" : ""}"`;
+        if (line.length + 1 > budget)
+            break;
+        lines.push(line);
+        budget -= line.length + 1;
+    }
+    return lines.length > 0 ? lines.join("\n") : undefined;
 }

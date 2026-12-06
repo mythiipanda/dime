@@ -1,18 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addCell, askCellPrompt, cellArtifact, duplicateNotebook, moveCell, newNotebook, notebookArtifact, notebookContext, notebookMarkdown, removeCell, saveNotebook, sqlCellChart, updateCell, validNotebook, listNotebooks, getNotebook, deleteNotebook, type Notebook, type NotebookCell } from "./notebooks";
+import { addCell, askCellPrompt, cellArtifact, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, sqlCellChart, updateCell, validNotebook, type Notebook, type NotebookCell } from "./notebooks";
 import type { TableArtifactPayload, MemoArtifactPayload } from "./stream/types";
 
-const sqlCell: NotebookCell = { id: "cell-1", kind: "sql", source: "SELECT PLAYER, PTS FROM t", result: { columns: ["PLAYER", "PTS"], rows: [["Shai", 31.4], ["Jokic", 29.0]], ms: 42, capped: false }, ran_at: "2026-11-19T01:00:00Z" };
+const sqlCell: NotebookCell = { id: "cell-1", kind: "sql", source: "SELECT PLAYER, PTS FROM t", result: { columns: ["PLAYER", "PTS"], rows: [["Shai", 31.4], ["Jokic", 29.0]], ms: 42, capped: false, total_rows: 2, offset: 0, limit: 25 }, ran_at: "2026-11-19T01:00:00Z" };
 const askCell: NotebookCell = { id: "cell-2", kind: "ask", source: "Who leads?", result: { answer: "Shai leads on 31.4." }, ran_at: "2026-11-19T01:05:00Z" };
 
 function nb(): Notebook {
-  return { ...newNotebook("FA study"), cells: [sqlCell, askCell, { id: "cell-3", kind: "sql", source: "SELECT 1" }] };
+  return { ...newNotebook("FA study"), id: "obj-notebook", cells: [sqlCell, askCell, { id: "cell-3", kind: "sql", source: "SELECT 1" }] };
 }
 
 test("validNotebook accepts real notebooks and rejects malformed cells", () => {
   assert.equal(validNotebook(nb()), true);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "python", source: "" }] }), false);
+  assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "markdown", source: "**Note.** narrative" }] }), true);
+  assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "markdown", source: "s", result: { answer: "no results on notes" } }] }), false);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "sql", source: "s", result: { answer: "wrong kind" } }] }), false);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "ask", source: "s", result: { columns: ["A"] } }] }), false);
   assert.equal(validNotebook({ ...nb(), title: "x".repeat(161) }), false);
@@ -32,12 +34,25 @@ test("cell helpers add, patch, remove and reorder immutably", () => {
   assert.equal(removeCell(moved, cell.id).cells.length, 1);
 });
 
-test("saveNotebook persists, dedupes and rejects invalid docs", () => {
-  const saved = saveNotebook(nb());
-  assert.equal(getNotebook(saved.id)?.cells.length, 3);
-  assert.ok(listNotebooks().some(item => item.id === saved.id));
-  deleteNotebook(saved.id);
-  assert.equal(getNotebook(saved.id), null);
+test("object payload round trips notebook cells and keeps only stored page rows", () => {
+  const source = nb();
+  source.cells[0] = { ...source.cells[0], result: { ...source.cells[0].result, rows: Array.from({ length: 30 }, (_, i) => [`Player ${i}`, i]) } };
+  const payload = notebookPayload(source);
+  assert.equal(payload.cells[0].result?.rows?.length, 25);
+  const hydrated = notebookFromPayload({ object_id: source.id, title: source.title, created_at: source.created_at, updated_at: source.updated_at, payload });
+  assert.equal(hydrated?.cells.length, 3);
+  assert.equal(hydrated?.cells[0].result?.total_rows, 2);
+  assert.equal(notebookFromPayload({ object_id: source.id, title: source.title, created_at: source.created_at, updated_at: source.updated_at, payload: { cells: [{ id: "bad" }] } }), null);
+});
+
+
+test("fitNotebookPayload reduces result rows before exceeding the storage budget", () => {
+  const source = nb();
+  source.cells[0] = { ...source.cells[0], result: { columns: ["PLAYER", "PTS"], rows: Array.from({ length: 25 }, (_, i) => ["x".repeat(1000), i]), capped: false, total_rows: 25 } };
+  const fitted = fitNotebookPayload(source, 12000);
+  assert.ok((fitted.cells[0].result?.rows?.length ?? 0) < 25);
+  assert.equal(fitted.cells[0].result?.capped, true);
+  assert.equal(fitted.cells[0].result?.total_rows, 25);
 });
 
 test("context serializes prior cells only, ask prompt embeds it", () => {
@@ -58,6 +73,34 @@ test("sqlCellChart picks numeric columns with a label column", () => {
   assert.equal(chart!.series[0].name, "PTS");
   assert.deepEqual(chart!.xLabels, ["Shai", "Jokic"]);
   assert.equal(sqlCellChart({ columns: ["A"], rows: [["x"]] }), null);
+});
+
+test("sqlCellChart excludes id columns from the numeric series", () => {
+  const withIds = {
+    columns: ["PLAYER_ID", "PLAYER", "PPG", "TEAM_ID"],
+    rows: [[1628983, "Shai", 31.4, 1610612760], [203999, "Jokic", 29.0, 1610612743]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  const chart = sqlCellChart(withIds)!;
+  assert.equal(chart.series.length, 1);
+  assert.equal(chart.series[0].name, "PPG");
+  assert.deepEqual(chart.xLabels, ["Shai", "Jokic"]);
+});
+
+test("sqlCellChart drops magnitude-incompatible numeric columns", () => {
+  const mixed = {
+    columns: ["PLAYER", "PPG", "USG", "GP"],
+    rows: [["Shai", 31.4, 0.32, 21], ["Jokic", 29.0, 0.28, 20]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  const chart = sqlCellChart(mixed)!;
+  assert.deepEqual(chart.series.map(series => series.name), ["PPG", "GP"]);
+  const farApart = {
+    columns: ["PLAYER", "PPG", "USG"],
+    rows: [["Shai", 31.4, 0.32], ["Jokic", 29.0, 0.28]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  assert.deepEqual(sqlCellChart(farApart)!.series.map(series => series.name), ["PPG"]);
 });
 
 test("cellArtifact maps cells to pinnable artifacts with provenance", () => {
@@ -85,8 +128,12 @@ test("markdown export carries sources, results and provenance per cell", () => {
   assert.match(md, /Not run/);
 });
 
-test("duplicateNotebook re-ids notebook and cells", () => {
-  const copy = duplicateNotebook(nb());
-  assert.notEqual(copy.id, nb().id);
-  assert.ok(copy.cells.every((cell, i) => cell.id !== nb().cells[i].id));
+test("markdownCellDisplay elides a leading H1 matching the notebook title, render-only", () => {
+  assert.equal(markdownCellDisplay("# FA study\n\nBody copy", "FA study"), "Body copy");
+  assert.equal(markdownCellDisplay("# fa study\nBody", "FA Study"), "Body");
+  assert.equal(markdownCellDisplay("# Other title\nBody", "FA study"), "# Other title\nBody");
+  assert.equal(markdownCellDisplay("Body first\n# FA study", "FA study"), "Body first\n# FA study");
+  assert.equal(markdownCellDisplay("# FA study", "FA study"), "");
+  assert.equal(markdownCellDisplay("## Not h1\nBody", "Not h1"), "## Not h1\nBody");
+  assert.equal(markdownCellDisplay("# FA study\nBody", ""), "# FA study\nBody");
 });

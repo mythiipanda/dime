@@ -91,6 +91,14 @@ def test_closing_candidates_best_net_first():
                           "OFF_RATING", "DEF_RATING", "NET_RATING",
                           "PLUS_MINUS", "is_best_net_unit", "flags"}
 
+
+def test_closing_candidates_ignore_unrated_units():
+    unrated = _unit("unrated", 500, 0.0)
+    unrated["NET_RATING"] = None
+    units = [unrated, _unit("measured", 300, -2.0)]
+    out = _closing_candidates(units, 5, 100)
+    assert [u["GROUP_NAME"] for u in out] == ["measured"]
+
 def test_assemble_report_keys_and_math():
     players = _fifteen()
     units = [_unit("most-used", 500, 2.0, best=False),
@@ -156,8 +164,6 @@ def test_tool_hermetic_with_monkeypatched_fetchers(monkeypatch):
     monkeypatch.setattr("shared.tools.team._abbrev", lambda t: "LAL")
     monkeypatch.setattr("shared.tools.team._fetch_rotation_players",
                         lambda *a, **k: raw)
-    monkeypatch.setattr("shared.tools.team._fetch_rotation_onoff",
-                        lambda *a, **k: (110.0, 108.0, 2.0, True))
     monkeypatch.setattr("shared.tools.team._fetch_rotation_units", _units)
     monkeypatch.setattr("shared.tools.team._fetch_rotation_clutch",
                         lambda *a, **k: clutch)
@@ -183,8 +189,6 @@ def test_rotation_emits_per_game_points_beside_season_total(monkeypatch):
     monkeypatch.setattr("shared.tools.team._abbrev", lambda t: "BOS")
     monkeypatch.setattr("shared.tools.team._fetch_rotation_players",
                         lambda *a, **k: raw)
-    monkeypatch.setattr("shared.tools.team._fetch_rotation_onoff",
-                        lambda *a, **k: (110.0, 108.0, 2.0, True))
     monkeypatch.setattr("shared.tools.team._fetch_rotation_units", _units)
     monkeypatch.setattr("shared.tools.team._fetch_rotation_clutch",
                         lambda *a, **k: [])
@@ -194,6 +198,70 @@ def test_rotation_emits_per_game_points_beside_season_total(monkeypatch):
     assert row["MPG"] == 34.4
     assert row["PPG"] == 28.7
     assert row["PTS"] == 2037.7
+
+def test_rotation_uses_complete_eligible_lineup_cohort(monkeypatch):
+    lineup_rows = []
+    for i in range(25):
+        minutes = 400.0 - i * 4
+        lineup_rows.append({
+            "GROUP_ID": f"1-2-3-4-{100 + i}",
+            "GROUP_NAME": f"unit-{i + 1}", "GP": 30,
+            "MIN": minutes, "PTS": minutes * 2.2, "PLUS_MINUS": 2.0,
+            "OFF_RATING": 112.0, "DEF_RATING": 110.0,
+            "NET_RATING": 2.0,
+        })
+    lineup_rows.append({
+        "GROUP_ID": "1-2-3-4-999", "GROUP_NAME": "late closer",
+        "GP": 28, "MIN": 250.0, "PTS": 575.0, "PLUS_MINUS": 40.0,
+        "OFF_RATING": 124.0, "DEF_RATING": 104.0, "NET_RATING": 20.0,
+    })
+    raw_players = [{"player_id": 100 + i, "player_name": f"P{i + 1}",
+                    "gp": 60, "min": 30 - i, "pts": 20 - i}
+                   for i in range(10)]
+
+    monkeypatch.setattr("shared.tools.team.coerce_team_id", lambda t: 14)
+    monkeypatch.setattr("shared.tools.team._abbrev", lambda t: "LAL")
+    monkeypatch.setattr("shared.tools.team._fetch_rotation_players",
+                        lambda *a, **k: raw_players)
+    monkeypatch.setattr("shared.tools.team._fetch_rotation_clutch",
+                        lambda *a, **k: [])
+    monkeypatch.setattr(
+        "shared.tools.team.lineups_rotations._fetch_rotation_onoff_batch",
+        lambda *a, **k: {},
+    )
+    monkeypatch.setattr("shared.tools.lineup.coerce_team_id", lambda t: 14)
+    monkeypatch.setattr("shared.tools.lineup.clamp_season", lambda season: season)
+    monkeypatch.setattr("shared.tools.lineup._hist_lineup_rows",
+                        lambda *a, **k: [])
+    monkeypatch.setattr("shared.tools.lineup._safe_aggs", lambda *a, **k: None)
+    monkeypatch.setattr("shared.tools.lineup._warehouse_or_live",
+                        lambda *a, **k: (list(lineup_rows), {"source": "test"}))
+
+    from shared.tools.lineup import get_lineup_stats
+
+    public = get_lineup_stats.invoke({
+        "team": "LAL", "season": "2024-25", "min_possessions": 100,
+        "limit": 25,
+    })
+    res = _asyncio.run(get_rotation_check.ainvoke({
+        "team": "LAL", "season": "2024-25", "min_possessions": 100,
+        "top_units": 5,
+    }))
+
+    assert public["ok"] is True
+    assert len(public["rows"]) == 25
+    assert "late closer" not in {r["GROUP_NAME"] for r in public["rows"]}
+    assert public["best_net_unit"]["GROUP_NAME"] == "late closer"
+    assert res["ok"] is True
+    rows = res["rows"]
+    expected_poss = sum(
+        int(round(float(r["MIN"]) * 2)) * 2 for r in lineup_rows
+    )
+    assert rows["coverage"]["units"] == 26
+    assert rows["coverage"]["total_unit_poss"] == expected_poss
+    assert rows["closing_candidates"][0]["GROUP_NAME"] == "late closer"
+    assert rows["closing_candidates"][0]["NET_RATING"] == 20.0
+
 
 def _star(name, mpg, gp, pid):
     return {"PLAYER": name, "PLAYER_ID": pid, "GP": gp,

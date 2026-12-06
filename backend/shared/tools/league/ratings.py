@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from langchain_core.tools import tool
 
-from .._core import clamp_scope, clamp_season, team_error_message
+from .._core import canonical_gamelog_sql, clamp_scope, clamp_season, team_error_message
 from ..prediction import (
     RATINGS_LIVE,
     RATINGS_STORED,
@@ -180,9 +180,13 @@ def get_ratings(
     meta["ratings_provenance"] = source.kind if source else ""
     meta["ratings_source"] = source.table if source else ""
     slim = []
+    current = pkg.current_season()
+    status = "in_progress" if current and str(season) == str(current) else "final"
     for r in rows:
         d = {k: r.get(k) for k in _RATINGS_KEEP if k in r}
         d["TEAM"] = abbrev.get(r.get("TEAM_ID"), str(r.get("TEAM_NAME") or ""))
+        d["SEASON"] = str(season)
+        d["RECORD_STATUS"] = status
         slim.append(d)
     metric = str(requested_metric or "").strip().upper()
     metric = _METRIC_ALIASES.get(metric, metric)
@@ -232,17 +236,24 @@ def get_player_ratings(
     direction = "ASC" if metric == "defense" else "DESC"
     con = pkg.store.connect(read_only=True)
     try:
+        cols = {r[1] for r in con.execute(
+            "PRAGMA table_info(silver_advanced)").fetchall()}
+        has_id = "PLAYER_ID" in cols
         raw = con.execute(
-            f"SELECT PLAYER_NAME, TEAM_ABBREVIATION, GP, MIN, {column} "
+            f"SELECT {'PLAYER_ID, ' if has_id else ''}PLAYER_NAME, TEAM_ABBREVIATION, GP, MIN, {column} "
             "FROM silver_advanced WHERE _season = ? AND MIN * GP >= ? "
             f"ORDER BY {column} {direction}, MIN DESC",
             [season, min_minutes],
         ).fetchall()
     finally:
         con.close()
+    offset = 1 if has_id else 0
     rows = [
-        {"RANK": rank, "PLAYER": row[0], "TEAM": row[1], "GP": row[2],
-         "MPG": round(row[3], 1), "MINUTES": round((row[3] or 0) * (row[2] or 0)), column: row[4]}
+        {"RANK": rank, **({"PLAYER_ID": row[0]} if has_id else {}),
+         "PLAYER": row[offset], "TEAM": row[offset + 1],
+         "GP": row[offset + 2], "MPG": round(row[offset + 3], 1),
+         "MINUTES": round((row[offset + 3] or 0) * (row[offset + 2] or 0)),
+         column: row[offset + 4]}
         for rank, row in enumerate(raw, 1)
     ]
     rows, cap_meta = pkg.apply_row_cap(rows, limit, {}, table_hint="silver_advanced")
@@ -718,11 +729,11 @@ def get_player_risers(season: str | None = None, n: int = 10) -> dict[str, Any]:
             return {"tool": "get_player_risers", "ok": False,
                     "error": "player gamelogs empty"}
         rows = con.execute(
-            """SELECT g._entity, g.GAME_DATE, g.PTS, g.FG_PCT, g.FG3_PCT
-               FROM silver_player_gamelogs g
-               WHERE g._season = ?
-               ORDER BY g._entity,
-                        strptime(g.GAME_DATE, '%b %d, %Y')""",
+            "SELECT g.Player_ID, g.GAME_DATE, g.PTS, g.FG_PCT, g.FG3_PCT"
+            " FROM silver_player_gamelogs g"
+            " WHERE g._season = ? AND " + canonical_gamelog_sql("g.Game_ID") +
+            " ORDER BY g.Player_ID,"
+            " strptime(g.GAME_DATE, '%b %d, %Y')",
             [season]).fetchall()
         names = {}
         try:
@@ -746,10 +757,10 @@ def get_player_risers(season: str | None = None, n: int = 10) -> dict[str, Any]:
         return {"tool": "get_player_risers", "ok": False,
                 "error": f"no player games for {season}"}
     by_player: dict[str, list] = {}
-    for ent, _d, pts, fg, fg3 in rows:
+    for pid, _d, pts, fg, fg3 in rows:
         if pts is None:
             continue
-        by_player.setdefault(ent, []).append((pts, fg, fg3))
+        by_player.setdefault(f"player:{pid}", []).append((pts, fg, fg3))
     table = []
     for ent, games in by_player.items():
         if len(games) < 25:
@@ -761,6 +772,7 @@ def get_player_risers(season: str | None = None, n: int = 10) -> dict[str, Any]:
         fg_last = [g[1] for g in last if g[1] is not None]
         table.append({
             "PLAYER": names.get(ent, ent.replace("player:", "id ")),
+            "PLAYER_ID": int(ent.removeprefix("player:")) if ent.removeprefix("player:").isdigit() else None,
             "TEAM": teams.get(ent, ""),
             "GP": len(games),
             "SEASON_PPG": round(season_pts, 1),

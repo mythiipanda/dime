@@ -29,13 +29,13 @@ export function ReportExportActions({ object }: { object: SharedReportObject }) 
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-      <button type="button" onClick={print} className="text-[11.5px] text-ink-3 underline decoration-line underline-offset-2 transition-colors hover:text-ink">
+      <button type="button" onClick={print} className="text-meta text-ink-3 underline decoration-line underline-offset-2 transition-colors hover:text-ink">
         print / pdf
       </button>
-      <button type="button" onClick={markdown} className="text-[11.5px] text-ink-3 underline decoration-line underline-offset-2 transition-colors hover:text-ink">
+      <button type="button" onClick={markdown} className="text-meta text-ink-3 underline decoration-line underline-offset-2 transition-colors hover:text-ink">
         markdown
       </button>
-      {error && <span className="text-[11px] text-ink-3">{error}</span>}
+      {error && <span className="text-meta text-ink-3">{error}</span>}
     </span>
   );
 }

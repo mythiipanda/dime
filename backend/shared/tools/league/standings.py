@@ -1,11 +1,12 @@
 import ast
+import time as _time
 from datetime import datetime as _dt
 import json
 from typing import Any
 
 from langchain_core.tools import tool
 
-from .._core import coerce_player_id, coerce_team_id, team_error_message
+from .._core import canonical_gamelog_sql, coerce_player_id, coerce_team_id, team_error_message
 from ..gamelog import playoff_inactive_note as _pin
 from ..splits import _resolve_name as _rn
 from ._helpers import _owned_connection, _pkg, _warehouse_tables
@@ -70,18 +71,40 @@ def _injury_team_rows(rows: list[dict[str, Any]],
             if full.lower() in str(r.get("display_name", "")).lower()]
 
 
-@tool(description="Injury report, optional team abbreviation or player filter.\n\nWith a player name, also joins playoff inactive listings so\n'is X injured?' surfaces 'inactive for the entire playoff run'\ninstead of a bare 'active' (F45).")
-def get_injuries(team: str = "", player: str = "",
-                 season: str | None = None) -> dict[str, Any]:
+import os as _os
+
+_INJURIES_TTL_S = float(_os.environ.get("DIME_INJURIES_CACHE_TTL_S", "900"))
+_injuries_cache: dict[tuple, tuple[float, list, dict]] = {}
+
+
+def _injuries_load(season: str) -> tuple[list, dict]:
     pkg = _pkg()
-    season = pkg.resolve_season(season)
     from ...sources import espn
 
+    key = (season, pkg._freshness_key() if hasattr(pkg, "_freshness_key") else None)
+    now = _time.time()
+    hit = _injuries_cache.get(key)
+    if hit is not None and now - hit[0] < _INJURIES_TTL_S:
+        return hit[1], dict(hit[2])
     rows, meta = pkg._warehouse_or_live(
         "silver_injuries", "_season = ?",
         [season], lambda: espn.injuries(season), season,
     )
     rows = _injury_rows(rows)
+    _injuries_cache[key] = (now, rows, dict(meta))
+    if len(_injuries_cache) > 16:
+        oldest = min(_injuries_cache, key=lambda k: _injuries_cache[k][0])
+        _injuries_cache.pop(oldest, None)
+    return rows, meta
+
+
+@tool(description="Injury report, optional team abbreviation or player filter.\n\nWith a player name, also joins playoff inactive listings so\n'is X injured?' surfaces 'inactive for the entire playoff run'\ninstead of a bare 'active' (F45).")
+def get_injuries(team: str = "", player: str = "",
+                 season: str | None = None) -> dict[str, Any]:
+    pkg = _pkg()
+    season = pkg.resolve_season(season)
+
+    rows, meta = _injuries_load(season)
 
     note = _injury_playoff_note(player, season) if player else None
     if player:
@@ -146,7 +169,15 @@ _STANDINGS_KEEP = ("TeamID", "team", "abbrev", "Conference", "WINS",
                    "OppPointsPG", "DiffPointsPG", "CurrentStreak")
 
 
-def _slim_standings(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _record_status(pkg, season: str | None) -> str:
+    current = pkg.current_season()
+    if season and current and str(season) == str(current):
+        return "in_progress"
+    return "final"
+
+
+def _slim_standings(rows: list[dict[str, Any]], season: str | None = None,
+                    status: str = "") -> list[dict[str, Any]]:
     from nba_api.stats.static import teams as _static
 
     abbr_by_id = {t.get("id"): str(t.get("abbreviation") or "")
@@ -161,14 +192,37 @@ def _slim_standings(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 if k in r and k not in ("team", "abbrev")}
         slim["team"] = full
         slim["abbrev"] = abbr_by_id.get(tid, "")
+        if season:
+            slim["SEASON"] = str(season)
+        if status:
+            slim["RECORD_STATUS"] = status
         out.append(slim)
     return out
+
+
+def _standings_default_season(pkg) -> str | None:
+    current = pkg.current_season()
+    if current:
+        try:
+            with _owned_connection(None) as con:
+                if "silver_standings" in _warehouse_tables(con):
+                    hit = con.execute(
+                        "SELECT 1 FROM silver_standings WHERE _season = ? LIMIT 1",
+                        [current]).fetchone()
+                    if hit:
+                        return current
+        except Exception:
+            pass
+    return pkg.resolve_season(None)
 
 
 @tool(description='League standings for one season like 2025-26.')
 def get_standings(season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
-    season = pkg.resolve_season(season)
+    if season is None or not str(season).strip():
+        season = _standings_default_season(pkg)
+    else:
+        season = pkg.resolve_season(season)
     rows, meta = pkg._warehouse_or_live(
         "silver_standings", "_season = ?",
         [season], lambda: pkg.nba_stats.standings(season), season,
@@ -178,14 +232,16 @@ def get_standings(season: str | None = None) -> dict[str, Any]:
         hist = _hist_standings_rows(str(season))
         if hist:
             return {"tool": "get_standings", "ok": True,
-                    "rows": _slim_standings(hist),
+                    "rows": _slim_standings(hist, str(season), "final"),
                     "meta": {"source": "warehouse", "season": str(season),
                              "coverage": "historical_standings"}}
         return {"tool": "get_standings", "ok": False,
                 "error": (f"No standings on file for {season}; standings "
                           f"cover 2009-10 through the current season.")}
     return {"tool": "get_standings", "ok": True,
-            "rows": _slim_standings(rows), "meta": meta}
+            "rows": _slim_standings(rows, str(season),
+                                    _record_status(pkg, str(season))),
+            "meta": meta}
 
 
 _STANDINGS_DEEP_COLUMNS = (
@@ -309,7 +365,10 @@ def _standings_deep_comeback_leader(comeback: list[dict[str, Any]]) -> str:
 @tool(description='Standings deep cuts: clutch records, comeback kings, blown leads, monthly momentum.')
 def get_standings_deep(season: str | None = None, top: int = 5) -> dict[str, Any]:
     pkg = _pkg()
-    season = str(pkg.resolve_season(season) or "").strip() or pkg.resolve_season(None)
+    if season is None or not str(season).strip():
+        season = _standings_default_season(pkg) or ""
+    else:
+        season = str(pkg.resolve_season(season) or "").strip()
     try:
         top = max(1, min(int(top or 5), 15))
     except (TypeError, ValueError):
@@ -384,8 +443,9 @@ def _finder_history_rows(con, season: str, team_abbrev: str) -> list | None:
 
 def _finder_player_pts(con, season: str, pid: int) -> list:
     return con.execute(
-        """SELECT PTS FROM silver_player_gamelogs
-        WHERE _season = ? AND Player_ID = ?""", [season, pid]).fetchall()
+        "SELECT PTS FROM silver_player_gamelogs"
+        " WHERE _season = ? AND Player_ID = ? AND " + canonical_gamelog_sql(),
+        [season, pid]).fetchall()
 
 
 def _finder_streak_rows(rows: list) -> dict[str, Any]:
@@ -435,8 +495,9 @@ def _finder_player_game_rows(season: str, pid: int):
         if "silver_player_gamelogs" not in _warehouse_tables(con):
             return "player gamelogs empty", None
         return None, con.execute(
-            """SELECT GAME_DATE, PTS FROM silver_player_gamelogs
-            WHERE _season = ? AND Player_ID = ?""", [season, pid]).fetchall()
+            "SELECT GAME_DATE, PTS FROM silver_player_gamelogs"
+            " WHERE _season = ? AND Player_ID = ? AND " + canonical_gamelog_sql(),
+            [season, pid]).fetchall()
 
 
 def _finder_streak_key(clock: object):

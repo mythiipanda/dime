@@ -7,13 +7,10 @@ from .. import change_token
 from .. import file_lock
 from .chat_runs import (
     chat_history,
-    compact_thread,
     list_runs,
     list_threads,
     save_chat,
-    save_facts,
     save_run,
-    thread_facts,
 )
 from .connections import (
     _CONNECT_BACKOFF_S,

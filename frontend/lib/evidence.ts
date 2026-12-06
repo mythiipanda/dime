@@ -1,12 +1,12 @@
 import type { AiMessage } from "./chat";
 import { gradeClaim, type GradeInput, type GradedClaim } from "./grades";
 
-export interface EvidenceGap {
+interface EvidenceGap {
   kind?: string;
   blocks?: string[];
 }
 
-export interface OutputStatus {
+interface OutputStatus {
   requirement_kind?: string;
   requirement_id?: string | null;
   output_id?: string;
@@ -17,7 +17,7 @@ export interface OutputStatus {
   subject_id?: string | number | null;
 }
 
-export interface EvidenceCarry {
+interface EvidenceCarry {
   run_id?: string;
   verification?: string;
   verified_claims?: number;
@@ -25,7 +25,7 @@ export interface EvidenceCarry {
   gaps?: EvidenceGap[];
 }
 
-export interface EvidenceProvenance {
+interface EvidenceProvenance {
   capability?: string;
   season?: string;
   as_of?: string;
@@ -180,6 +180,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
   get_rapm: "RAPM",
   get_rapm_prior: "RAPM priors",
   get_raptor_history: "RAPTOR history",
+  get_rarity_events: "Rarity events",
   get_ratings: "Team ratings",
   get_recap: "Recaps",
   get_regression_check: "Regression checks",
@@ -545,20 +546,6 @@ function incompleteLabels(ai: AiMessage): string[] {
   return labels;
 }
 
-export function gapReasons(ai: AiMessage): string[] {
-  const carry = carryOf(ai);
-  const gaps = Array.isArray(carry.gaps) ? carry.gaps : [];
-  const seen = new Set<string>();
-  const reasons: string[] = [];
-  gaps.forEach((gap) => {
-    const kind =
-      typeof gap === "string" ? gap : isRecord(gap) ? String(gap.kind || "") : "";
-    if (!kind || seen.has(kind)) return;
-    seen.add(kind);
-    reasons.push(gapMessage(kind));
-  });
-  return reasons;
-}
 
 function reasonText(ai: AiMessage): string {
   const carry = carryOf(ai);
@@ -668,6 +655,7 @@ export interface PiSource {
   label: string;
   rows: Record<string, unknown>[];
   units: Record<string, string>;
+  args: Record<string, unknown>;
   data: unknown;
 }
 
@@ -689,8 +677,8 @@ export function parsePiSources(raw: unknown): PiSource[] {
           if (isRecord(semantics) && typeof semantics.unit === "string") units[column] = semantics.unit;
         }
       }
-      return [{ ref: record.ref, tool: record.tool, label: tables.join(", ") || record.tool, rows, units, data }];
-    } catch { return [{ ref: record.ref, tool: record.tool, label: record.tool, rows: [], units: {}, data: text.text }]; }
+      return [{ ref: record.ref, tool: record.tool, label: tables.join(", ") || record.tool, rows, units, args: isRecord(record.args) ? record.args : {}, data }];
+    } catch { return [{ ref: record.ref, tool: record.tool, label: record.tool, rows: [], units: {}, args: isRecord(record.args) ? record.args : {}, data: text.text }]; }
   });
 }
 
@@ -708,6 +696,7 @@ export interface AnswerBlock {
 export interface AnswerSubmission {
   blocks: AnswerBlock[];
   omitted?: string[];
+  followups?: string[];
 }
 
 export function parseAnswerSubmission(raw: unknown): AnswerSubmission | null {
@@ -737,5 +726,12 @@ export function parseAnswerSubmission(raw: unknown): AnswerSubmission | null {
   const omitted = Array.isArray(raw.omitted)
     ? raw.omitted.filter((item): item is string => typeof item === "string" && item.length > 0)
     : [];
-  return omitted.length > 0 ? { blocks, omitted } : { blocks };
+  const followups = Array.isArray(raw.followups)
+    ? raw.followups.filter((item): item is string => typeof item === "string" && item.length > 0).slice(0, 8)
+    : [];
+  return {
+    blocks,
+    ...(omitted.length > 0 ? { omitted } : {}),
+    ...(followups.length > 0 ? { followups } : {}),
+  };
 }

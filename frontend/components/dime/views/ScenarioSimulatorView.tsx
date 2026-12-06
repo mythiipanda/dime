@@ -1,0 +1,387 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ds/Button";
+import { PageHeader, Panel } from "@/components/ds/Panel";
+import { TextField } from "@/components/ds/TextField";
+import { SegmentedControl } from "@/components/ds/SegmentedControl";
+import PlayerSearch from "@/components/dime/PlayerSearch";
+import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
+import ScenarioStepResult from "@/components/dime/ScenarioStepResult";
+import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
+import { pinShare, shareLink, fetchOwnedObject, readTokenFor } from "@/lib/objects-client";
+import type { ScenarioMove } from "@/lib/capsheet-fixture";
+import { mintGroupId, pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
+import { fetchProjection, formatMoney, type ProjectionSeason } from "@/lib/planner";
+import { initialTeamParam } from "@/lib/open-in-view";
+import { X } from "lucide-react";
+import { scenarioUnitCount, simulateScenario, thresholdDelta, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
+import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { DataBar } from "@/components/ds/DataBar";
+
+const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
+const BASE_SEASON = "2026-27";
+const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
+const MOVE_TYPES: readonly MoveType[] = ["trade", "signing", "extension", "waive"];
+
+type MoveType = "trade" | "signing" | "extension" | "waive";
+type SaveState = "idle" | "saving" | "saved" | "error";
+type ShareState = { phase: "idle" } | { phase: "working" } | { phase: "ready"; link: string; copied: boolean } | { phase: "error" };
+
+function realignPartnerForTeam(current: string, team: string): string {
+  return current === team ? TEAMS.find(code => code !== team)! : current;
+}
+
+function TeamDot({ code }: { code: string }) {
+  const color = teamColor(code);
+  if (!color) return null;
+  return <span aria-hidden="true" className="inline-block size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />;
+}
+
+function FieldLabel({ children }: { children: ReactNode }) {
+  return <span className="mb-1 flex items-center gap-1.5 text-meta font-semibold text-ink-2">{children}</span>;
+}
+
+function ScenarioFact({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="min-w-0"><dt className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</dt><dd className="mt-1 flex items-center gap-1.5 text-ui font-semibold text-ink">{children}</dd></div>;
+}
+
+function thresholdWords(payroll: number, threshold: number | null | undefined): { text: string; over: boolean } | null {
+  const delta = thresholdDelta(payroll, threshold);
+  if (delta == null || !Number.isFinite(delta)) return null;
+  return { text: delta >= 0 ? `${formatMoney(delta)} below` : `${formatMoney(Math.abs(delta))} over`, over: delta < 0 };
+}
+
+function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { cap: number; tax: number; apron1: number; apron2: number }; team: string }) {
+  const markers = [
+    { label: "Cap", value: lines.cap },
+    { label: "Tax", value: lines.tax },
+    { label: "Apron 1", value: lines.apron1 },
+    { label: "Apron 2", value: lines.apron2 },
+  ].filter(marker => Number.isFinite(marker.value) && marker.value > 0);
+  const scale = Math.max(payroll, ...markers.map(marker => marker.value)) * 1.04;
+  if (!Number.isFinite(scale) || scale <= 0) return null;
+  const fill = teamColor(team) ?? "var(--accent)";
+  const positioned = markers.map(marker => ({ ...marker, pct: (marker.value / scale) * 100 })).sort((a, b) => a.pct - b.pct);
+  return <div className="mt-4">
+    <div className="relative h-2 bg-inset" role="img" aria-label={`Payroll ${formatMoney(payroll)} against the cap, tax and apron lines`}>
+      <div className="absolute inset-y-0 left-0" style={{ width: `${Math.min(100, (payroll / scale) * 100)}%`, backgroundColor: fill }} />
+      {positioned.map(marker => <span key={marker.label} aria-hidden="true" className="absolute top-[-4px] bottom-[-4px] w-px bg-ink-2" style={{ left: `${marker.pct}%` }} />)}
+    </div>
+    <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
+      {positioned.map(marker => <div key={marker.label} className="flex items-center gap-1.5 whitespace-nowrap">
+        <span aria-hidden="true" className="h-2.5 w-px shrink-0 bg-ink-3" />
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">{marker.label}</span>
+        <span className="text-meta font-semibold tabular-nums text-ink">{formatMoney(marker.value)}</span>
+      </div>)}
+    </div>
+  </div>;
+}
+
+function PayrollRow({ name, amount, max, team, note }: { name: string; amount: number | null; max: number; team: string; note?: string }) {
+  return <div className="flex items-center gap-2.5 border-b border-line-soft py-[7px] last:border-b-0">
+    <span className="flex min-w-0 flex-1 items-center text-meta font-semibold text-ink sm:w-44 sm:flex-none"><span className="truncate">{name}</span>{note ? <span className="ml-1.5 shrink-0 rounded-[var(--radius-chip)] border border-line-soft px-1 py-px text-[10px] font-bold uppercase tracking-wide text-ink-3">{note}</span> : null}</span>
+    <DataBar value={amount} domain={[0, max > 0 ? max : 1]} anchor="right" tone="team" team={team} size="dense" className="hidden min-w-0 flex-1 sm:flex" trackClassName="h-[6px]" ariaLabel={amount != null ? `${name} salary ${formatMoney(amount)}` : undefined} />
+    <span className="w-16 shrink-0 text-right text-meta font-semibold tabular-nums text-ink-2">{amount != null ? formatMoney(amount) : "–"}</span>
+  </div>;
+}
+
+function PlayerChip({ name, id, onRemove }: { name: string; id?: number; onRemove: () => void }) {
+  const headshot = id != null ? playerHeadshotUrl(id) : null;
+  return <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-0.5 pl-1 pr-2 text-meta text-ink">
+    {headshot ? <img src={headshot} alt="" width={20} height={20} loading="lazy" className="size-5 rounded-full bg-inset object-cover" /> : null}
+    {name}
+    <button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={onRemove}><X size={12} aria-hidden="true" /></button>
+  </span>;
+}
+
+function describeMove(move: ScenarioMove): string {
+  if (move.kind === "extend") return `extend ${move.player ?? "player"} · ${move.years ?? 1}yr from ${formatMoney(move.first_year_amount ?? 0)}`;
+  if (move.kind === "signing") return `sign ${move.player ?? "free agent"} · ${formatMoney(move.amount ?? 0)} · ${String(move.exception ?? "cap room").replace(/_/g, " ")}`;
+  if (move.kind === "trade_out") return `send ${move.player ?? "player"}`;
+  if (move.kind === "trade_in") return `receive ${move.player ?? "player"}`;
+  if (move.kind === "waive") return `waive ${move.player ?? "player"}${move.stretch ? " · stretch provision" : ""}`;
+  return `${move.kind} ${move.player ?? move.label ?? ""}`.trim();
+}
+
+export default function ScenarioSimulatorView() {
+  const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
+  const [moves, setMoves] = useState<ScenarioMove[]>([]);
+  const [groups, setGroups] = useState<MoveGroupsMap>({});
+  const [hydrated, setHydrated] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [simulation, setSimulation] = useState<ScenarioSimulation | null>(null);
+  const [simulationState, setSimulationState] = useState<"idle" | "loading" | "error">("idle");
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [share, setShare] = useState<ShareState>({ phase: "idle" });
+  const [objectId, setObjectId] = useState<string | null>(null);
+  const [evaluationDate, setEvaluationDate] = useState("");
+  const [moveType, setMoveType] = useState<MoveType>("trade");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [partner, setPartner] = useState(() => team === "DEN" ? "ATL" : "DEN");
+  const [outgoing, setOutgoing] = useState<string[]>([]);
+  const [incoming, setIncoming] = useState<string[]>([]);
+  const [player, setPlayer] = useState("");
+  const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
+  const [amount, setAmount] = useState("");
+  const [years, setYears] = useState("1");
+  const [exception, setException] = useState<string>("cap_room");
+  const [service, setService] = useState("4");
+  const [stretch, setStretch] = useState(false);
+  const [writer] = useState(() => new ScenarioWorkspaceWriter());
+  const [baseline, setBaseline] = useState<ProjectionSeason | null>(null);
+  const simulationSeq = useRef(0);
+  const saveSeq = useRef(0);
+  const unitCount = useMemo(() => scenarioUnitCount(moves), [moves]);
+
+  const rememberPlayer = useCallback((picked: { id: number; full_name: string }) => {
+    setPlayerIds(current => current[picked.full_name] != null ? current : { ...current, [picked.full_name]: picked.id });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const objectParam = new URL(window.location.href).searchParams.get("object");
+    if (!objectParam || !/^obj-[A-Za-z0-9_-]+$/.test(objectParam)) {
+      setHydrated(true);
+      return;
+    }
+    void fetchOwnedObject(objectParam).then(object => {
+      if (cancelled) return;
+      if (!object || object.kind !== "cap_scenario" || !validScenarioPayload(object.payload)) {
+        setLoadError("This scenario object is not editable from this browser. Open it from the browser that created or forked it.");
+        setHydrated(true);
+        return;
+      }
+      const payload = object.payload;
+      writer.adopt({ objectId: object.object_id, readToken: object.read_token ?? readTokenFor(object.object_id) });
+      setObjectId(object.object_id);
+      setTeam(payload.team);
+      setPartner(current => realignPartnerForTeam(current, payload.team));
+      setMoves(payload.moves);
+      setGroups(payload.groups ?? {});
+      setEvaluationDate(payload.evaluation_date ?? "");
+      setHydrated(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const applyMoves = useCallback((nextMoves: ScenarioMove[], nextGroups?: MoveGroupsMap) => {
+    const liveGroups = pruneGroups(nextMoves, nextGroups ?? groups);
+    setMoves(nextMoves);
+    setGroups(liveGroups);
+    setShare({ phase: "idle" });
+  }, [groups]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const timer = window.setTimeout(() => {
+      const payload = { team, season: BASE_SEASON, moves, groups, surface: "scenario_simulator" as const, ...(evaluationDate ? { evaluation_date: evaluationDate } : {}) };
+      if (!moves.length && !writer.peek()) {
+        setSaveState("idle");
+        return;
+      }
+      const seq = ++saveSeq.current;
+      setSaveState("saving");
+      void writer.write(payload).then(() => {
+        if (seq !== saveSeq.current) return;
+        const saved = writer.peek();
+        setObjectId(saved?.objectId ?? null);
+        setSaveState(saved ? "saved" : "idle");
+        const url = new URL(window.location.href);
+        if (saved) url.searchParams.set("object", saved.objectId);
+        else url.searchParams.delete("object");
+        window.history.replaceState(null, "", url);
+      }).catch(() => {
+        if (seq === saveSeq.current) setSaveState("error");
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, moves, groups, team, evaluationDate, writer]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!moves.length) {
+      setSimulation(null);
+      setSimulationState("idle");
+      return;
+    }
+    const seq = ++simulationSeq.current;
+    setSimulationState("loading");
+    const timer = window.setTimeout(() => {
+      void simulateScenario({ team, season: BASE_SEASON, moves, groups, surface: "scenario_simulator", ...(evaluationDate ? { evaluation_date: evaluationDate } : {}) }).then(result => {
+        if (seq !== simulationSeq.current) return;
+        setSimulation(result);
+        setSimulationState(result ? "idle" : "error");
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, team, moves, groups, evaluationDate]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    let cancelled = false;
+    setBaseline(null);
+    void fetchProjection(team, BASE_SEASON, []).then(result => {
+      if (cancelled) return;
+      const season = Array.isArray(result?.seasons) ? result.seasons.find(entry => entry && typeof entry === "object" && !Array.isArray(entry) && entry.season === BASE_SEASON) ?? result.seasons[0] : null;
+      setBaseline(season && typeof season === "object" && !Array.isArray(season) ? season : null);
+    });
+    return () => { cancelled = true; };
+  }, [hydrated, team]);
+
+  function changeTeam(nextTeam: string) {
+    setTeam(nextTeam);
+    setPartner(current => realignPartnerForTeam(current, nextTeam));
+  }
+
+  function addMove() {
+    setFormError(null);
+    if (unitCount >= 3) {
+      setFormError("This beta simulator evaluates at most three sequential transactions. Remove or reorder an existing move first.");
+      return;
+    }
+    if (moveType === "trade") {
+      const out = outgoing;
+      const inn = incoming;
+      if (!out.length || !inn.length) {
+        setFormError("A trade needs at least one outgoing and one incoming player so the existing legality tools can evaluate both sides.");
+        return;
+      }
+      if (partner === team) {
+        setFormError("Choose a different partner team.");
+        return;
+      }
+      const group = mintGroupId();
+      const tradeMoves: ScenarioMove[] = [
+        ...out.map(name => ({ kind: "trade_out" as const, player: name, group })),
+        ...inn.map(name => ({ kind: "trade_in" as const, player: name, group })),
+      ];
+      const nextGroups = { ...groups, [group]: { partner } };
+      applyMoves([...moves, ...tradeMoves], nextGroups);
+      setOutgoing([]);
+      setIncoming([]);
+      return;
+    }
+    const name = player.trim();
+    if (!name) {
+      setFormError("Enter the player name exactly as it appears in Dime's warehouse.");
+      return;
+    }
+    if (moveType === "waive") {
+      applyMoves([...moves, { kind: "waive", player: name, stretch }]);
+      setPlayer("");
+      return;
+    }
+    const dollars = Number(amount) * 1_000_000;
+    const contractYears = Number(years);
+    if (!Number.isFinite(dollars) || dollars <= 0 || !Number.isInteger(contractYears) || contractYears < 1 || contractYears > 5) {
+      setFormError("Enter a positive salary in millions and a whole contract length from one to five years.");
+      return;
+    }
+    const serviceYears = Number(service);
+    if (moveType === "signing" && (!service.trim() || !Number.isInteger(serviceYears) || serviceYears < 0)) {
+      setFormError("Enter a whole number of years of service of zero or more.");
+      return;
+    }
+    if (moveType === "signing") applyMoves([...moves, { kind: "signing", player: name, amount: dollars, years: contractYears, exception: exception as ScenarioMove["exception"], years_of_service: serviceYears }]);
+    else applyMoves([...moves, { kind: "extend", player: name, first_year_amount: dollars, years: contractYears, extension_type: "veteran" }]);
+    setPlayer("");
+    setAmount("");
+  }
+
+  function makeShare() {
+    const current = writer.peek();
+    if (!current?.objectId || !current.readToken || share.phase === "working") return;
+    setShare({ phase: "working" });
+    void pinShare(current.objectId).then(ok => {
+      if (!ok) throw new Error("pin failed");
+      setShare({ phase: "ready", link: shareLink(current.readToken!), copied: false });
+    }).catch(() => setShare({ phase: "error" }));
+  }
+
+  const canAdd = unitCount < 3;
+  const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
+  const baseLines = baseline?.lines ?? null;
+  const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
+  const baseTax = basePayroll != null ? thresholdWords(basePayroll, baseLines?.tax) : null;
+  const baseApron = basePayroll != null ? thresholdWords(basePayroll, baseLines?.apron1) : null;
+  const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
+  const rosterPlayers = baseline && Array.isArray(baseline.players) ? baseline.players.filter(entry => entry && Number.isFinite(entry.salary)).slice().sort((a, b) => b.salary - a.salary) : [];
+  const rosterMax = rosterPlayers.length ? rosterPlayers[0].salary : 0;
+  const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
+  const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
+  return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
+    <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Pinning…" : "Share"}</Button></div>} />
+    {loadError && <p role="alert" className="mb-3 rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
+    {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Pinned snapshot link" /></div>}
+    {share.phase === "error" && <p role="alert" className="mb-3 rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The share pin did not complete. The workspace object is unchanged; try again.</p>}
+    <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-4">
+        <Panel title="Build the sequence">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block"><FieldLabel><TeamDot code={team} />Team</FieldLabel><select className="ds-field w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
+              <label className="block"><FieldLabel>Evaluation date</FieldLabel><TextField className="w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
+            </div>
+            <div>
+              <FieldLabel>Move type</FieldLabel>
+              <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4" />
+            </div>
+            {moveType === "trade" && <label className="block"><FieldLabel><TeamDot code={partner} />Partner</FieldLabel><select className="ds-field w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
+            {moveType === "trade" && <div className="space-y-3">
+              <div>
+                <FieldLabel><TeamDot code={team} />Players {team} sends</FieldLabel>
+                {outgoing.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
+                <PlayerSearch id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
+              </div>
+              <div>
+                <FieldLabel><TeamDot code={partner} />Players {team} receives</FieldLabel>
+                {incoming.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setIncoming(current => current.filter(item => item !== name))} />)}</div> : null}
+                <PlayerSearch id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
+              </div>
+            </div>}
+            {moveType !== "trade" && <div className="space-y-3">
+              <div>
+                <FieldLabel>Player</FieldLabel>
+                {player ? <div className="mb-1.5 flex flex-wrap gap-1.5"><PlayerChip name={player} id={playerIds[player]} onRemove={() => setPlayer("")} /></div> : null}
+                {!player ? <PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" onPick={picked => { rememberPlayer(picked); setPlayer(picked.full_name); }} /> : null}
+              </div>
+              {moveType !== "waive" && <div className="grid grid-cols-2 gap-2">
+                <label className="block"><FieldLabel>{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}</FieldLabel><TextField className="w-full" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="30.0" /></label>
+                <label className="block"><FieldLabel>Years</FieldLabel><select className="ds-field w-full" value={years} onChange={event => setYears(event.target.value)}>{[1, 2, 3, 4, 5].map(year => <option key={year} value={year}>{year}</option>)}</select></label>
+              </div>}
+              {moveType === "signing" && <div className="grid grid-cols-2 gap-2">
+                <label className="block"><FieldLabel>Mechanism</FieldLabel><select className="ds-field w-full" value={exception} onChange={event => setException(event.target.value)}>{EXCEPTIONS.map(value => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
+                <label className="block"><FieldLabel>Years of service</FieldLabel><TextField className="w-full" inputMode="numeric" value={service} onChange={event => setService(event.target.value)} /></label>
+              </div>}
+              {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
+            </div>}
+            {formError && <p role="alert" className="rounded-[8px] bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
+            <Button variant="ghost" className="w-full shadow-btn disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
+          </div>
+        </Panel>
+        {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
+          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
+        </Panel> : null}
+      </div>
+      <div className="min-w-0 space-y-3">
+        {simulationState === "loading" && <p role="status" className="rounded-[8px] bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
+        {simulationState === "error" && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
+        {simulation?.ok === false && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
+        {!moves.length && <>
+          <Panel title="Baseline cap position"><div className="rounded-[10px] bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot code={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className={`tabular-nums ${baseTax.over ? "text-red" : ""}`}>{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-red" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel>
+          {rosterPlayers.length ? <Panel title="Committed salaries">
+            <div>{rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}</div>
+          </Panel> : null}
+          {capHolds.length || deadMoneyPlayers.length ? <Panel title="Holds and dead money">
+            {capHolds.length ? <div><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Cap holds</p>{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</div> : null}
+            {deadMoneyPlayers.length ? <div className={capHolds.length ? "mt-3" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Dead money</p>{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</div> : null}
+          </Panel> : null}
+        </>}
+        {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
+        {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
+      </div>
+    </div>
+  </div>;
+}

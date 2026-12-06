@@ -6,7 +6,7 @@ import {
 } from "./player-card.js";
 import type { SourceRecord } from "./python-tools.js";
 
-export const teamCardSchema = Type.Object({
+const teamCardSchema = Type.Object({
     kind: Type.Literal("team_card"),
     title: field,
     ref: field,

@@ -59,7 +59,7 @@ test("syncBoardObject creates a server object and retains the mapping + owner to
   try {
     const { syncBoardObject, boardObjectMapping } = await import("./lib/board-objects");
     const result = await syncBoardObject(sampleBoard() as never);
-    assert.deepEqual(result, { objectId: "obj-abc", readToken: "read-token-1" });
+    assert.deepEqual(result, { objectId: "obj-abc", readToken: "read-token-1", omittedPins: 0 });
     assert.equal(posts.length, 1);
     assert.equal(posts[0].body.kind, "board");
     assert.equal(posts[0].body.payload.template_id, "scoring-guards");
@@ -149,7 +149,7 @@ test("boardShareToken resolves for already-synced boards — the mint-at-creatio
   try {
     const { boardShareToken } = await import("./lib/board-objects");
     const result = await boardShareToken(sampleBoard() as never);
-    assert.deepEqual(result, { objectId: "obj-existing", readToken: "recovered-read-token" });
+    assert.deepEqual(result, { objectId: "obj-existing", readToken: "recovered-read-token", omittedPins: 0 });
     assert.equal(calls.some((c) => c.url.endsWith("/api/objects") && c.method === "GET"), false, "the list endpoint strips read_token by design — never a recovery source");
   } finally {
     globalThis.fetch = previousFetch;
@@ -169,9 +169,83 @@ test("boardShareToken prefers the locally retained read token without a network 
   try {
     const { boardShareToken } = await import("./lib/board-objects");
     const result = await boardShareToken(sampleBoard() as never);
-    assert.deepEqual(result, { objectId: "obj-existing", readToken: "cached-read-token" });
+    assert.deepEqual(result, { objectId: "obj-existing", readToken: "cached-read-token", omittedPins: 0 });
   } finally {
     globalThis.fetch = previousFetch;
   }
 });
 
+test("syncBoardObject mints artifact_ref objects for provenance-backed pins and carries them in the payload", async () => {
+  freshDom();
+  const posts: { kind: string; payload: Record<string, unknown> }[] = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/api/objects") && init?.method === "POST") {
+      const body = JSON.parse(String(init.body));
+      posts.push({ kind: body.kind, payload: body.payload });
+      const id = body.kind === "artifact_ref" ? "obj-pin-1" : "obj-board-1";
+      return Response.json({ object_id: id, read_token: "rt", owner_token: "ot" }, { status: 201 });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  try {
+    const { syncBoardObject } = await import("./lib/board-objects");
+    const board = {
+      ...sampleBoard(),
+      rows: [],
+      columns: [],
+      pins: [{
+        id: "pin-1",
+        pinned_at: "2026-01-01T00:00:00.000Z",
+        artifact: { kind: "table", title: "Celtics cap sheet" },
+        ref: { run_id: "run-1", thread: "thread-1", artifact_index: 0 },
+      }],
+    } as never;
+    const result = await syncBoardObject(board);
+    assert.ok(result, "pin-only board is persistable");
+    assert.equal(posts.length, 2);
+    assert.equal(posts[0].kind, "artifact_ref");
+    assert.deepEqual(posts[0].payload, { run_id: "run-1", thread: "thread-1", artifact_index: 0 });
+    assert.equal(posts[1].kind, "board");
+    const pins = posts[1].payload.pins as { kind: string; object_id: string; note?: string }[];
+    assert.equal(pins.length, 1);
+    assert.equal(pins[0].kind, "artifact_ref");
+    assert.equal(pins[0].object_id, "obj-pin-1");
+    assert.equal((posts[1].payload.rows as unknown[]).length, 0);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("pins without run provenance are omitted from the payload and counted", async () => {
+  freshDom();
+  const posts: { kind: string; payload: Record<string, unknown> }[] = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/api/objects") && init?.method === "POST") {
+      const body = JSON.parse(String(init.body));
+      posts.push({ kind: body.kind, payload: body.payload });
+      return Response.json({ object_id: "obj-board-2", read_token: "rt", owner_token: "ot" }, { status: 201 });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  try {
+    const { syncBoardObject } = await import("./lib/board-objects");
+    const board = {
+      ...sampleBoard(),
+      pins: [{
+        id: "pin-local",
+        pinned_at: "2026-01-01T00:00:00.000Z",
+        artifact: { kind: "trade_machine", title: "local trade" },
+      }],
+    } as never;
+    const result = await syncBoardObject(board);
+    assert.equal(result?.omittedPins, 1);
+    assert.equal(posts.length, 1, "no artifact_ref minted for local pins");
+    assert.equal((posts[0].payload.pins as unknown[]).length, 0);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});

@@ -12,12 +12,6 @@ BASE = "https://github.com/sportsdataverse/sportsdataverse-data/releases/downloa
 
 SOURCES = [
     {
-        "table": "silver_hist_hustle",
-        "release": "nba_stats_hustle",
-        "pattern": "leaguehustlestatsplayer_regular-season_totals_{y}.parquet",
-        "first": 2016, "last": 2027, "min_rows": 300,
-    },
-    {
         "table": "silver_coaches_history",
         "release": "nba_stats_coaches",
         "pattern": "coaches_{y}.parquet",
@@ -34,16 +28,44 @@ SOURCES = [
 def label(end_year: int) -> str:
     return f"{end_year - 1}-{str(end_year)[2:]}"
 
+
+def completed_end_year() -> int:
+    from datetime import date
+    from shared.tools._core import completed_season_for_date
+    return int(completed_season_for_date(date.today())[:4]) + 1
+
+
+def seeded_seasons(table: str) -> set[str]:
+    con = store.connect()
+    try:
+        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        if table not in tables:
+            return set()
+        return {r[0] for r in con.execute(
+            f'SELECT DISTINCT _season FROM "{table}"').fetchall()}
+    except Exception:
+        return set()
+    finally:
+        con.close()
+
 def main() -> int:
     import os
     if not os.environ.get("DIME_WAREHOUSE", ""):
         print("refusing: DIME_WAREHOUSE is not set")
         return 2
+    import sys as _sys
+    force = "--force" in _sys.argv[1:]
+    cap = completed_end_year()
     failed = []
     for src in SOURCES:
+        have = set() if force else seeded_seasons(src["table"])
         seasons = 0
         total = 0
-        for y in range(src["first"], src["last"] + 1):
+        skipped = 0
+        for y in range(src["first"], min(src["last"], cap) + 1):
+            if label(y) in have:
+                skipped += 1
+                continue
             url = f"{BASE}/{src['release']}/{src['pattern'].format(y=y)}"
             try:
                 df = pl.read_parquet(url)
@@ -65,8 +87,9 @@ def main() -> int:
             total += n
             seasons += 1
             print(f"{src['table']} {label(y)}: {n} rows", flush=True)
-        print(f"{src['table']}: {seasons} seasons, {total} rows")
-        if seasons < 3:
+        print(f"{src['table']}: {seasons} seasons, {total} rows, "
+              f"{skipped} already-seeded skipped")
+        if seasons + skipped < 3:
             failed.append(src["table"])
     if failed:
         print(f"FAIL: {failed}")

@@ -3,16 +3,12 @@
 import type { ReactNode } from "react";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import {
-  failureCopy,
   gapSentence,
   mergeArtifactProvenance,
   verificationDisclosure,
   type DimeArtifact,
-  type ToolState,
   type VerificationCarry,
 } from "@/lib/dime-stream";
-import type { AnswerBlock, PiSource } from "@/lib/evidence";
-import { StreamArtifacts } from "./ArtifactsView";
 
 
 export function Ico({ d, size = 15 }: { d: ReactNode; size?: number }) {
@@ -35,17 +31,19 @@ export function Ico({ d, size = 15 }: { d: ReactNode; size?: number }) {
 
 export function OmittedNote({ omitted }: { omitted: string[] }) {
   return (
-    <p className="mt-2 max-w-[620px] text-[12px] text-orange">
+    <p className="mt-2 max-w-[620px] text-meta text-orange">
       Partial answer. Not covered: {omitted.join("; ")}
     </p>
   );
 }
 
 export function SourceRefDetails({ carry, prefix = "" }: { carry: VerificationCarry; prefix?: string }) {
+  const count = carry.sources?.length ?? 0;
+  const label = count === 1 ? "1 source" : `${count} sources`;
   return (
-    <QuietDetails label={<>Sources</>}>
+    <QuietDetails label={<>{label}</>}>
       {carry.sources?.map((source) => (
-        <details key={source.ref} id={`${prefix}source-${source.ref}`} className="mt-2 text-[12px]">
+        <details key={source.ref} id={`${prefix}source-${source.ref}`} className="mt-2 text-meta">
           <summary>{source.label}</summary>
           {source.rows.length > 0 && (
             <div className="overflow-auto">
@@ -103,19 +101,19 @@ export function AnswerVerification({
   const disclosure = verificationDisclosure(carry, provenance);
   const emptyCase = disclosure.headline === "No verified claims" && disclosure.gaps.length === 0 && (!carry || carry.verification === "unknown");
   if (emptyCase) {
-    return <p className="mt-3 max-w-[620px] text-[11.5px] text-ink-3">{disclosure.headline} · {disclosure.detail.replace(/^0 verified claims?\.\s*/, "")}</p>;
+    return <p className="mt-3 max-w-[620px] text-meta text-ink-3">{disclosure.headline} · {disclosure.detail.replace(/^0 verified claims?\.\s*/, "")}</p>;
   }
   return (
     <div className="mt-3 max-w-[620px]">
-      <div className="text-[12px] font-medium text-ink">{disclosure.headline}</div>
-      <p className="mt-1 text-[12px] leading-relaxed text-ink-2">{disclosure.detail}</p>
+      <div className="text-meta font-bold text-ink">{disclosure.headline}</div>
+      <p className="mt-1 text-meta leading-relaxed text-ink-2">{disclosure.detail}</p>
       {carry && (
-        <p className="mt-1 text-[11.5px] text-ink-3">
+        <p className="mt-1 text-meta text-ink-3">
           {`Verification status: ${carry.verification === "unknown" ? "not reported" : carry.verification}`}
         </p>
       )}
       {disclosure.gaps.length > 0 && (
-        <div className="mt-2 flex gap-2 border-t border-line pt-2">
+        <div className="mt-2 flex gap-2 pt-2">
           <span className="mt-px shrink-0 text-orange">
             <Ico
               size={13}
@@ -129,7 +127,7 @@ export function AnswerVerification({
             />
           </span>
           <div className="min-w-0">
-            <div className="text-[12px] font-medium text-ink">
+            <div className="text-meta font-bold text-ink">
               What this answer could not confirm
             </div>
             <ul className="mt-0.5 flex flex-col gap-0.5">
@@ -137,7 +135,7 @@ export function AnswerVerification({
                 <li
                   key={i}
                   data-gap-kind={gap.kind}
-                  className="text-[11.5px] leading-relaxed text-ink-2"
+                  className="text-meta leading-relaxed text-ink-2"
                 >
                   {gapSentence(gap)}
                 </li>
@@ -150,33 +148,9 @@ export function AnswerVerification({
   );
 }
 
-function FollowUpPills({
-  items,
-  onPick,
-}: {
-  items: string[];
-  onPick: (s: string) => void;
-}) {
-  if (!items.length) return null;
-  return (
-    <div className="mt-3 flex flex-wrap gap-1.5">
-      {items.map((s) => (
-        <button
-          key={s}
-          type="button"
-          onClick={() => onPick(s)}
-          className="rounded-full bg-surface px-3 py-1.5 text-left text-[12px] text-ink shadow-btn transition-[background-color,transform] duration-150 hover:bg-hover active:scale-[0.97]"
-        >
-          {s}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function StoppedNote() {
   return (
-    <p className="mt-2 max-w-[620px] text-[12px] text-ink-3">
+    <p className="mt-2 max-w-[620px] text-meta text-ink-3">
       Stopped. Partial answer shown.
     </p>
   );

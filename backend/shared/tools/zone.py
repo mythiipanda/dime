@@ -10,7 +10,8 @@ from ._core import InvalidSeasonError, clamp_season, coerce_team_id, resolve_sea
 TABLE = "silver_hist_shots"
 
 ZONE_RULES: tuple[tuple[str, Any, str], ...] = (
-    ("rim", lambda dist, ax, three: dist < 8.0, "{dist} < 8.0"),
+    ("rim", lambda dist, ax, three: dist < 8.0 and not three,
+     "NOT {three} AND {dist} < 8.0"),
     ("corner_3", lambda dist, ax, three: three and ax >= 220,
      "{three} AND {ax} >= 220"),
     ("atb_3", lambda dist, ax, three: three, "{three}"),
@@ -31,10 +32,14 @@ ZONE_LEGEND = {
 def zone_of(x: float, y: float, shot_value: int) -> str:
     try:
         dist = math.hypot(float(x), float(y)) / 10.0
+        if not math.isfinite(dist):
+            dist = 999.0
     except (TypeError, ValueError):
         dist = 999.0
     try:
         ax = abs(float(x))
+        if not math.isfinite(ax):
+            ax = 0.0
     except (TypeError, ValueError):
         ax = 0.0
     three = int(shot_value or 0) == 3

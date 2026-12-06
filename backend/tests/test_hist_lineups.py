@@ -47,8 +47,10 @@ def test_get_lineup_stats_hist_uses_real_minutes_without_play_data(monkeypatch):
         {"team": "BOS", "season": SEASON, "min_possessions": 10})
     assert res["ok"] is True
     assert res["rows"][0]["EST_MIN"] == 432.4
-    assert any("estimated-possessions" in f
-               for f in res["rows"][0]["flags"])
+    assert not any("estimated-possessions" in f
+                   for f in res["rows"][0]["flags"])
+    assert res["rows"][0]["poss"] > 0
+    assert res["rows"][0]["rating_basis"] == "official advanced measure"
     assert "clock minutes" in res["meta"].get("data_note", "")
 
 def test_get_lineups_hist_season_returns_rows_sorted_by_min():

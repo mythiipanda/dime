@@ -58,6 +58,12 @@ FRESHNESS_RULES: dict[str, tuple[str, float | None]] = {
     "silver_cap_players": ("weekly", 7 * _DAY),
     "silver_cap_room": ("weekly", 7 * _DAY),
     "silver_contracts": ("weekly", 7 * _DAY),
+    "silver_contract_overrides": ("static", None),
+    "silver_rookie_extensions": ("static seed (transactions + bbref salary streams)", None),
+    "silver_player_dimension": ("static", None),
+    "silver_coaches_history": ("weekly", 7 * _DAY),
+    "silver_officials": ("weekly", 7 * _DAY),
+    "silver_playtypes": ("weekly", 7 * _DAY),
     "silver_free_agents": ("weekly", 7 * _DAY),
     "silver_prospect_stats": ("weekly", 7 * _DAY),
     "silver_transactions": ("daily in season", 36 * 3600),
@@ -86,6 +92,10 @@ FRESHNESS_RULES: dict[str, tuple[str, float | None]] = {
     "silver_hist_pbp": ("static", None),
     "silver_bbref_awards": ("static", None),
     "silver_bbref_gamelogs_2024_25": ("static", None),
+    "silver_playtypes": ("seasonal", 400 * _DAY),
+    "silver_player_dimension": ("seasonal", 400 * _DAY),
+    "silver_coaches_history": ("seasonal", 400 * _DAY),
+    "silver_officials": ("seasonal", 400 * _DAY),
 }
 
 

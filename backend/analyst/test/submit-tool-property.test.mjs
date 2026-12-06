@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stripToolCallMarkup, coerceSubmissionInput, artifactRejectionReason } from "../dist/submit-tool.js";
+import { stripToolCallMarkup, coerceSubmissionInput, artifactRejectionReason, stripMarkdownTables, validateAnswerSubmission } from "../dist/submit-tool.js";
 
 function rng(seed) {
     let s = seed >>> 0;
@@ -73,4 +73,168 @@ test("prop: artifactRejectionReason returns null-or-string deterministically", (
         assert.deepEqual(second, first);
         assert.ok(first === null || typeof first === "string");
     }
+});
+
+test("prop: artifact without sources inherits provenance from block anchors", async () => {
+    const { validateAnswerSubmission } = await import("../dist/submit-tool.js");
+    const mkRef = (ref, season) => ({
+        ref,
+        callId: "call-" + ref,
+        tool: "sql_exec",
+        args: { sql: "select 1" },
+        response: {
+            content: [{ type: "text", text: "{}" }],
+            structuredContent: { rows: [{ a: 1 }], meta: { source: "warehouse", warehouse_id: "wh", dataset: "warehouse", season, as_of: "2026-11-30" } },
+            isError: false,
+        },
+    });
+    for (let seed = 1; seed <= 20; seed++) {
+        const refs = ["r1", "r2", "r3"].slice(0, 1 + (seed % 3));
+        const map = new Map(refs.map(r => [r, mkRef(r, "2025-26")]));
+        const submission = validateAnswerSubmission({
+            blocks: [{ text: "answer", anchors: refs.map(ref => ({ ref, row: 0, columns: ["a"] })) }],
+            artifacts: [{ kind: "table", title: "t", columns: [{ key: "a", label: "A" }], rows: [[1]] }],
+        }, (ref) => map.get(ref));
+        const artifact = submission.artifacts[0];
+        assert.ok(artifact.provenance, `seed ${seed}: provenance missing despite block anchors`);
+        assert.equal(artifact.provenance.origin, "warehouse", `seed ${seed}`);
+        assert.equal(artifact.provenance.season, "2025-26", `seed ${seed}`);
+        assert.equal(artifact.provenance.capability, "sql_exec", `seed ${seed}`);
+    }
+});
+
+test("prop: artifact without sources and no anchors carries no fabricated provenance", async () => {
+    const { validateAnswerSubmission } = await import("../dist/submit-tool.js");
+    for (let seed = 1; seed <= 10; seed++) {
+        const submission = validateAnswerSubmission({
+            blocks: [{ text: "plain answer with no anchors" }],
+            artifacts: [{ kind: "table", title: "t", columns: [{ key: "a", label: "A" }], rows: [[1]] }],
+        }, () => undefined);
+        assert.equal(submission.artifacts[0].provenance, undefined, `seed ${seed}: provenance fabricated`);
+    }
+});
+
+test("prop: explicit artifact sources always win over block-anchor fallback", async () => {
+    const { validateAnswerSubmission } = await import("../dist/submit-tool.js");
+    const mkRef = (ref, season, tool) => ({
+        ref,
+        callId: "call-" + ref,
+        tool,
+        response: {
+            content: [{ type: "text", text: "{}" }],
+            structuredContent: { rows: [{ a: 1 }], meta: { source: "warehouse", warehouse_id: "wh", dataset: "warehouse", season } },
+            isError: false,
+        },
+    });
+    for (let seed = 1; seed <= 10; seed++) {
+        const map = new Map([
+            ["blockref", mkRef("blockref", "2024-25", "sql_exec")],
+            ["artref", mkRef("artref", "2025-26", "get_lineups")],
+        ]);
+        const submission = validateAnswerSubmission({
+            blocks: [{ text: "answer", anchors: [{ ref: "blockref", row: 0, columns: ["a"] }] }],
+            artifacts: [{ kind: "table", title: "t", columns: [{ key: "a", label: "A" }], rows: [[1]], sources: [{ ref: "artref" }] }],
+        }, (ref) => map.get(ref));
+        assert.equal(submission.artifacts[0].provenance.season, "2025-26", `seed ${seed}: fallback overrode explicit sources`);
+        assert.equal(submission.artifacts[0].provenance.capability, "get_lineups", `seed ${seed}`);
+    }
+});
+
+test("prop: fallback provenance is deterministic and survives missing refs", async () => {
+    const { validateAnswerSubmission } = await import("../dist/submit-tool.js");
+    const rec = {
+        ref: "good",
+        callId: "call-good",
+        tool: "sql_exec",
+        response: {
+            content: [{ type: "text", text: "{}" }],
+            structuredContent: { rows: [{ a: 1 }], meta: { source: "warehouse", warehouse_id: "wh", dataset: "warehouse", season: "2025-26" } },
+            isError: false,
+        },
+    };
+    for (let seed = 1; seed <= 10; seed++) {
+        const build = () => validateAnswerSubmission({
+            blocks: [{ text: "answer", anchors: [{ ref: "good", row: 0, columns: ["a"] }] }],
+            artifacts: [{ kind: "table", title: "t", columns: [{ key: "a", label: "A" }], rows: [[1]] }],
+        }, (ref) => ref === "good" ? rec : undefined);
+        assert.equal(JSON.stringify(build().artifacts[0].provenance), JSON.stringify(build().artifacts[0].provenance), `seed ${seed}: nondeterministic`);
+    }
+});
+
+test("prop: merged provenance carries origin, warehouse id and never invents mixed origins", async () => {
+    const { validateAnswerSubmission } = await import("../dist/submit-tool.js");
+    const mkRef = (ref, meta) => ({
+        ref,
+        callId: "call-" + ref,
+        tool: "sql_exec",
+        response: {
+            content: [{ type: "text", text: "{}" }],
+            structuredContent: { rows: [{ a: 1 }], meta },
+            isError: false,
+        },
+    });
+    for (let seed = 1; seed <= 10; seed++) {
+        const bothWarehouse = new Map([
+            ["w1", mkRef("w1", { source: "warehouse", warehouse_id: "wh", dataset: "warehouse", cached: true })],
+            ["w2", mkRef("w2", { source: "warehouse", warehouse_id: "wh", dataset: "warehouse", cached: true })],
+        ]);
+        const sub = validateAnswerSubmission({
+            blocks: [{ text: "a", anchors: [{ ref: "w1", row: 0, columns: ["a"] }] }],
+            artifacts: [{ kind: "table", title: "t", columns: [{ key: "a", label: "A" }], rows: [[1]], sources: [{ ref: "w1" }, { ref: "w2" }] }],
+        }, (ref) => bothWarehouse.get(ref));
+        assert.equal(sub.artifacts[0].provenance.origin, "warehouse", `seed ${seed}`);
+        assert.equal(sub.artifacts[0].provenance.warehouse_id, "wh", `seed ${seed}`);
+        assert.notEqual(sub.artifacts[0].provenance.origin, "mixed", `seed ${seed}: false mixed`);
+    }
+});
+
+
+test("stripMarkdownTables removes a markdown table but keeps surrounding prose", () => {
+    const text = "Lead sentence.\n\n| Rank | Player | PPG |\n| --- | --- | --- |\n| 1 | Luka | 35.8 |\n| 2 | Shai | 31.9 |\n\nClosing sentence.";
+    const out = stripMarkdownTables(text);
+    assert.ok(!out.includes("| Rank |"), "table rows stripped");
+    assert.ok(out.includes("Lead sentence."), "lead prose kept");
+    assert.ok(out.includes("Closing sentence."), "closing prose kept");
+});
+
+test("stripMarkdownTables drops a heading that only introduced the stripped table", () => {
+    const text = "Verdict paragraph.\n\n### Player Salaries (2026-27 Season)\n\n| Player | Salary |\n| --- | --- |\n| Luka | 49800000 |\n\n### Why the trade fails\n\nReasoning prose.";
+    const out = stripMarkdownTables(text);
+    assert.ok(!out.includes("| Player |"), "table stripped");
+    assert.ok(!out.includes("Player Salaries"), "orphaned heading stripped");
+    assert.ok(out.includes("### Why the trade fails"), "heading with surviving content kept");
+    assert.ok(out.includes("Verdict paragraph."), "prose kept");
+});
+
+test("stripMarkdownTables keeps a heading when prose under it survives", () => {
+    const text = "### Section\n\nSome analysis paragraph.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |";
+    const out = stripMarkdownTables(text);
+    assert.ok(!out.includes("| A |"), "table stripped");
+    assert.ok(out.includes("### Section"), "heading kept — prose remains under it");
+    assert.ok(out.includes("Some analysis paragraph."), "prose kept");
+});
+
+test("stripMarkdownTables is a no-op on prose without tables", () => {
+    const text = "Plain analysis with a pipe | character inline but no table structure.\n\nSecond paragraph.";
+    assert.equal(stripMarkdownTables(text), text);
+});
+
+test("validateAnswerSubmission strips markdown tables from prose when the model supplies a table artifact", () => {
+    const submission = validateAnswerSubmission({
+        blocks: [{ text: "Scoring leaders analysis.\n\n| Rank | Player | PPG |\n| --- | --- | --- |\n| 1 | Luka | 35.8 |\n\nLuka leads.", anchors: [] }],
+        artifacts: [{ kind: "table", title: "Scoring leaders", columns: [{ key: "player", label: "Player" }, { key: "ppg", label: "PPG", numeric: true }], rows: [{ player: "Luka", ppg: 35.8 }] }]
+    }, () => undefined);
+    assert.equal(submission.blocks.length, 1);
+    assert.ok(!submission.blocks[0].text.includes("| Rank |"), "markdown table stripped from prose");
+    assert.ok(submission.blocks[0].text.includes("Scoring leaders analysis."), "prose kept");
+    assert.ok(submission.blocks[0].text.includes("Luka leads."), "trailing prose kept");
+    assert.equal(submission.artifacts.length, 1);
+});
+
+test("validateAnswerSubmission keeps markdown tables in prose when no table artifact is supplied", () => {
+    const submission = validateAnswerSubmission({
+        blocks: [{ text: "Leaders.\n\n| Rank | Player | PPG |\n| --- | --- | --- |\n| 1 | Luka | 35.8 |", anchors: [] }]
+    }, () => undefined);
+    assert.ok(submission.blocks[0].text.includes("| Rank |"), "markdown table survives — it is the only rendering");
+    assert.ok(submission.artifacts.some(a => a.kind === "table"), "promotion still mints the artifact");
 });

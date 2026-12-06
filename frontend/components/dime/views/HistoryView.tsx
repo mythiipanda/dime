@@ -1,16 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { apiPath } from "@/lib/api";
+import { apiPath, resolvePlayers } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
+import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
+import { QuietDetails } from "@/components/ds/QuietDetails";
 import ArtifactChart from "../ArtifactChart";
+import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
+import { humanizeSourceName } from "@/lib/provenance";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 
 type ArcSeason = {
   season: string;
   end_year: number;
+  team_abbreviation?: string;
   pts: number | null;
   reb: number | null;
   ast: number | null;
@@ -86,15 +93,52 @@ const CATEGORIES = [
 ] as const;
 
 function fmt(value: number | null | undefined, digits = 1): string {
-  if (value == null) return "–";
+  if (value == null) return "-";
   return value.toFixed(digits);
+}
+
+function Headshot({ id, size = 30 }: { id: number | null | undefined; size?: number }) {
+  const url = playerHeadshotUrl(id);
+  if (!url) return null;
+  return (
+    <img
+      src={url}
+      alt=""
+      loading="lazy"
+      width={size}
+      height={Math.round(size * 0.73)}
+      className="shrink-0 rounded-[4px] bg-inset object-cover object-top"
+      style={{ width: size, height: Math.round(size * 0.73) }}
+      onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+    />
+  );
+}
+
+function TeamDot({ team }: { team: string | null | undefined }) {
+  const color = teamColor(team);
+  if (!color) return null;
+  return <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />;
+}
+
+function DataBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accent" }) {
+  const pct = Math.max(0, Math.min(1, ratio)) * 100;
+  return (
+    <span className="relative block h-[8px] w-full" aria-hidden="true">
+      <span
+        className={`absolute right-0 top-0 h-full ${tone === "accent" ? "bg-accent/30" : "bg-ink/15"}`}
+        style={{ width: `${pct}%` }}
+      />
+    </span>
+  );
 }
 
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
+const CHART_LEGIBILITY = "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_figcaption_span]:text-ink-2 [&_.recharts-yAxis-tick-labels]:hidden [&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]";
+
 function fmtDriver(stat: string, value: number | null): string {
-  if (value == null) return "–";
+  if (value == null) return "-";
   if (FRACTION_STAT.test(stat)) return `${(value * 100).toFixed(1)}%`;
   return String(value);
 }
@@ -112,14 +156,14 @@ function ShapeChart({ target, comp, features, labels, compName, mode }: {
   const width = (z: number) => `${Math.min(Math.abs(z), CLAMP) / CLAMP * 50}%`;
   return (
     <div data-testid="shape-chart" data-mode={mode ?? "comp"} className="rounded-[8px] bg-field p-3">
-      <p className="font-mono text-[10px] text-ink-3">{`shape profile vs ${compName}: within-season z-scores from center zero; overlap is the match, clamped at ±3`}</p>
+      <p className="text-meta font-medium text-ink-2">{`shape vs ${compName}`}</p>
       <div className="mt-2 space-y-1">
         {features.map((feat) => {
           const tz = target[feat] ?? 0;
           const cz = comp[feat] ?? 0;
           return (
             <div key={feat} className="grid grid-cols-[170px_minmax(0,1fr)] items-center gap-2">
-              <span className="truncate text-right text-[10.5px] text-ink-3">{labels[feat] ?? feat}</span>
+              <span className="truncate text-right text-meta text-ink-3">{labels[feat] ?? feat}</span>
               <div className="relative h-[10px]">
                 <div className="absolute left-1/2 top-0 h-full w-px bg-line" />
                 <div
@@ -132,7 +176,7 @@ function ShapeChart({ target, comp, features, labels, compName, mode }: {
                 <div
                   data-z={cz.toFixed(1)}
                   data-side="comp"
-                  className="absolute top-[1px] h-[8px] rounded-[2px] bg-accent/70"
+                  className="absolute top-[1px] h-[8px] rounded-[2px] bg-ink"
                   style={{ width: width(cz), ...(cz >= 0 ? { left: "50%" } : { right: "50%" }), opacity: 0.75 }}
                   title={`comp z ${cz.toFixed(1)}`}
                 />
@@ -148,11 +192,12 @@ function ShapeChart({ target, comp, features, labels, compName, mode }: {
 export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void }) {
   const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const initialPlayer = initialParams?.get("player") || "Jayson Tatum";
-  const [query, setQuery] = useState(initialPlayer);
+  const [query, setQuery] = useState("");
   const [player, setPlayer] = useState(initialPlayer);
   const [career, setCareer] = useState<CareerResponse | null>(null);
   const [careerError, setCareerError] = useState<string | null>(null);
   const [careerLoading, setCareerLoading] = useState(false);
+  const [resolvedPlayerId, setResolvedPlayerId] = useState<number | null>(null);
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
   const [pendingSeason, setPendingSeason] = useState<{ player: string; season: string } | null>(() => {
     const season = initialParams?.get("season");
@@ -207,6 +252,17 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         setCareer(null);
         setCareerLoading(false);
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [player]);
+
+  useEffect(() => {
+    if (!player) return;
+    let cancelled = false;
+    resolvePlayers(player, 1).then((hits) => {
+      if (!cancelled) setResolvedPlayerId(hits[0]?.id ?? null);
+    });
     return () => {
       cancelled = true;
     };
@@ -304,7 +360,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       params.set("season", season);
       window.history.pushState(null, "", `${window.location.pathname}?${params.toString()}`);
     }
-    setQuery(name);
+    setQuery("");
     setPendingSeason({ player: name, season });
     setPlayer(name);
   };
@@ -322,7 +378,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       setWinStart(w[0] ?? "");
       setWinEnd(w[1] ?? "");
       if (urlPlayer && urlPlayer !== player) {
-        setQuery(urlPlayer);
+        setQuery("");
         setPendingSeason(urlSeason ? { player: urlPlayer, season: urlSeason } : null);
         setPlayer(urlPlayer);
       } else if (urlSeason && urlSeason !== selectedSeason) {
@@ -363,65 +419,44 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   }, [pin, pinDiffers]);
 
   const arc = career?.rows ?? [];
-  const chartSeasons = arc.map((s) => s.season);
-  const series = [
-    { name: "points per game", values: arc.map((s) => s.pts), tone: "accent" as const, unit: "ppg" },
-    { name: "raptor", values: arc.map((s) => s.raptor), tone: "muted" as const, unit: "raptor" },
-  ];
+  const maxPts = arc.reduce((max, row) => Math.max(max, row.pts ?? 0), 0);
+  const ptsRows = arc.filter((row) => row.pts != null);
+  const raptorRows = arc.filter((row) => row.raptor != null);
+  const careerAvg = (rows: ArcSeason[], key: "pts" | "raptor"): number | null => {
+    const values = rows.map((row) => row[key]).filter((v): v is number => v != null);
+    return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+  };
+  const avgPts = careerAvg(arc, "pts");
+  const avgRaptor = careerAvg(arc, "raptor");
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-[15px] font-semibold text-ink">History</h1>
-        <span className="text-[11px] text-ink-2">{`1996-97 → ${SEASONS[0]} · era-relative throughout`}</span>
-        {onAsk && career && (
-          <span className="ml-auto">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => onAsk(
-                `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
-                {
-                  kind: "career_arc",
-                  summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
-                  entities: {
-                    player,
-                    ...(selectedSeason ? { season: selectedSeason } : {}),
-                    seasons: (career.rows ?? []).map((row: Record<string, unknown>) => row.season).filter(Boolean),
-                  },
-                },
-              )}
-            >
-              Ask Dime about this arc
-            </Button>
-          </span>
-        )}
-      </div>
-
-      <div className="mt-4 xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start xl:gap-4">
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start xl:gap-4">
       <div>
       <section className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
-        <form
-          className="flex items-center gap-1.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (query.trim()) setPlayer(query.trim());
-          }}
-        >
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="player name"
-            aria-label="player name"
-            className="h-8 w-0 flex-1 rounded-[7px] border border-line bg-surface px-2.5 text-[13px] text-ink placeholder:text-ink-3"
-          />
-          <Button type="submit" variant="accent" size="sm">
-            career arc
-          </Button>
-        </form>
+        {arc.length === 0 && (
+          <form
+            className="flex flex-wrap items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (query.trim()) setPlayer(query.trim());
+            }}
+          >
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="search players"
+              aria-label="search players"
+              className="h-8 w-0 min-w-[140px] flex-1 rounded-full border border-line bg-field px-3.5 text-ui text-ink placeholder:text-ink-3"
+            />
+            <Button type="submit" variant="secondary" size="sm">
+              career arc
+            </Button>
+          </form>
+        )}
 
         {careerLoading && (
-          <div className="mt-3" aria-label="loading the arc">
+          <div className="mt-3" role="status" aria-label="Loading the arc">
             <Skeleton className="h-[200px] rounded-[8px]" />
             <div className="mt-3 space-y-2">
               {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[18px]" />)}
@@ -434,28 +469,127 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
 
         {!careerLoading && !careerError && arc.length > 0 && (
           <div className="mt-3">
-            <div className="grid gap-2">
-              <ArtifactChart
-                series={series.slice(0, 1)}
-                xLabels={chartSeasons}
-                title={`${player} scoring trajectory`}
-                subtitle="points per game by season; open 'view chart data' for exact figures"
-                height={130}
-              />
-              <ArtifactChart
-                series={series.slice(1)}
-                xLabels={chartSeasons}
-                title={`${player} impact trajectory`}
-                subtitle="RAPTOR impact by season; open 'view chart data' for exact figures"
-                height={130}
-              />
+            {(() => {
+              const peakPts = arc.reduce<ArcSeason | null>((best, row) => (row.pts != null && (best == null || (best.pts ?? -1) < row.pts) ? row : best), null);
+              const peakRaptor = arc.reduce<ArcSeason | null>((best, row) => (row.raptor != null && (best == null || (best.raptor ?? -99) < row.raptor) ? row : best), null);
+              const chip = "flex min-w-[72px] flex-col gap-0.5 rounded-[8px] bg-field px-2.5 py-1.5";
+              const chipLabel = "text-meta text-ink-3";
+              const chipValue = "text-ui font-medium tabular-nums text-ink";
+              return (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={52} />
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 truncate font-head text-title font-bold leading-tight tracking-tight text-ink">
+                      {career?.meta?.player ?? player}
+                      <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
+                    </p>
+                    <p className="text-meta text-ink-3">{arc.length} seasons · {arc[0]?.season} → {arc[arc.length - 1]?.season}</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <button
+                        type="button"
+                        className="text-meta text-accent underline-offset-2 hover:underline"
+                        onClick={() => navigateToWarehouseShotChart(player)}
+                      >
+                        shot chart
+                      </button>
+                      {onAsk && (
+                        <button
+                          type="button"
+                          className="text-meta text-accent underline-offset-2 hover:underline"
+                          onClick={() => onAsk(
+                            `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
+                            {
+                              kind: "career_arc",
+                              summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
+                              entities: {
+                                player,
+                                ...(selectedSeason ? { season: selectedSeason } : {}),
+                                seasons: (career?.rows ?? []).map((row: Record<string, unknown>) => row.season).filter(Boolean),
+                              },
+                            },
+                          )}
+                        >
+                          ask Dime about this arc
+                        </button>
+                      )}
+                    </p>
+                  </div>
+                  <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                    {peakPts?.pts != null && (
+                      <span className={chip}>
+                        <span className={chipLabel}>peak pts</span>
+                        <span className={chipValue}>{fmt(peakPts.pts)}<span className="ml-1 text-meta font-normal text-ink-3">{peakPts.season}</span></span>
+                      </span>
+                    )}
+                    {peakRaptor?.raptor != null && (
+                      <span className={chip}>
+                        <span className={chipLabel}>peak raptor</span>
+                        <span className={chipValue}>{fmt(peakRaptor.raptor)}<span className="ml-1 text-meta font-normal text-ink-3">{peakRaptor.season}</span></span>
+                      </span>
+                    )}
+                    <form
+                      role="search"
+                      className="relative flex items-center"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (query.trim()) {
+                          setPlayer(query.trim());
+                          setQuery("");
+                        }
+                      }}
+                    >
+                      <Search size={13} className="pointer-events-none absolute left-2.5 text-ink-3" aria-hidden="true" />
+                      <input
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder="search players"
+                        aria-label="search players"
+                        className="h-7 w-[148px] rounded-full border border-line bg-field pl-7 pr-2.5 text-meta text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+                      />
+                    </form>
+                  </div>
+                </div>
+              );
+            })()}
+            <div className={`mt-2 grid gap-2${raptorRows.length > 0 ? " lg:grid-cols-2" : ""}`}>
+              {(() => {
+                return (
+                  <>
+                    <div className={CHART_LEGIBILITY}>
+                      <ArtifactChart
+                        series={[{ name: "points per game", values: ptsRows.map((s) => s.pts), unit: "ppg" }]}
+                        xLabels={ptsRows.map((s) => s.season)}
+                        title="scoring trajectory"
+                        subtitle="Points per game by season"
+                        height={196}
+                        marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
+                      />
+                    </div>
+                    {raptorRows.length > 0 && (
+                      <div className={CHART_LEGIBILITY}>
+                        <ArtifactChart
+                          series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)), unit: "raptor" }]}
+                          xLabels={raptorRows.map((s) => s.season)}
+                          title="impact trajectory"
+                          subtitle="RAPTOR impact by season"
+                          height={196}
+                          marks={[
+                            ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
+                            { value: 0, label: "league avg 0" },
+                          ]}
+                        />
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
-            <div className="mt-2 overflow-x-auto">
-              <table className="w-full min-w-[560px] border-separate border-spacing-0 text-[12px]">
+            <div role="region" aria-label={`${player} career season table`} tabIndex={0} className="mt-2 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+              <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
-                    {["season", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h) => (
-                      <th key={h} className={`px-2 py-1 font-mono text-[10px] font-normal uppercase tracking-wide text-ink-3 ${h === "season" ? "text-left" : "text-right"}`}>{h}</th>
+                    {["season", "team", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h) => (
+                      <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className="px-2 py-1 text-meta font-normal tracking-wide text-ink-3">{h}</EvidenceTh>
                     ))}
                   </tr>
                 </thead>
@@ -463,42 +597,54 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   {arc.map((row) => (
                     <tr
                       key={row.season}
-                      className={`cursor-pointer hover:bg-field ${selectedSeason === row.season ? "bg-field" : ""}`}
+                      className={`cursor-pointer hover:bg-field ${selectedSeason === row.season ? "bg-accent/10" : ""}`}
                       onClick={() => setSelectedSeason(row.season)}
                       title="click for era comps of this season"
                     >
-                      <td className="border-t border-line px-2 py-1 font-mono text-ink">
+                      <EvidenceTd className=" px-2 py-1 text-ink">
                         <button
                           type="button"
-                          className="font-mono text-ink underline-offset-2 hover:underline"
+                          className=" text-ink underline-offset-2 hover:underline"
                           aria-pressed={selectedSeason === row.season}
                           title="activate for era comps of this season"
                           onClick={() => setSelectedSeason(row.season)}
                         >
                           {row.season}
                         </button>
-                      </td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{row.gp ?? "–"}</td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{fmt(row.min)}</td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink">{fmt(row.pts)}</td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{fmt(row.reb)}</td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{fmt(row.ast)}</td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "–"}</td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "–"}</td>
-                      <td className="border-t border-line px-2 py-1 text-right font-mono tabular-nums text-ink-2">{fmt(row.raptor)}</td>
+                      </EvidenceTd>
+                      <EvidenceTd className=" px-2 py-1 text-ink-2">
+                        {row.team_abbreviation ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <TeamDot team={row.team_abbreviation} />
+                            <span className="tabular-nums">{row.team_abbreviation}</span>
+                          </span>
+                        ) : "-"}
+                      </EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
+                      <EvidenceTd numeric className="relative px-2 py-1 text-ink">
+                        {row.pts != null && maxPts > 0 && (
+                          <span className="absolute inset-y-[3px] right-1 bg-accent/15" style={{ width: `${(row.pts / maxPts) * 88}%` }} aria-hidden="true" />
+                        )}
+                        <span className="relative">{fmt(row.pts)}</span>
+                      </EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.reb)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.ast)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.raptor)}</EvidenceTd>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-[11px] text-ink-2">
-              click a season row for its era-relative neighbors · sources per row from the career arc tool
-              {(() => {
-                const lastCovered = [...arc].reverse().find((row) => row.raptor != null);
-                const hasGap = lastCovered && arc.some((row) => row.season > lastCovered.season);
-                return hasGap ? ` · raptor coverage ends ${lastCovered.season}; later seasons show –` : "";
-              })()}
-            </p>
+            {(() => {
+              const lastCovered = [...arc].reverse().find((row) => row.raptor != null);
+              const hasGap = lastCovered && arc.some((row) => row.season > lastCovered.season);
+              return hasGap ? (
+                <p className="mt-2 text-meta text-ink-3">{`raptor coverage ends ${lastCovered.season}; later seasons show -`}</p>
+              ) : null;
+            })()}
           </div>
         )}
       </section>
@@ -506,21 +652,21 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       {selectedSeason && (
         <section className="mt-3 rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-[13px] font-semibold text-ink">
+            <h3 className="text-ui font-bold text-ink">
               Era-relative neighbors · {player} {selectedSeason}
             </h3>
             {pin == null ? (
               <button
                 type="button"
                 data-testid="pin-season"
-                className="ml-auto font-mono text-[10.5px] text-accent underline-offset-2 hover:underline"
+                className="ml-auto text-meta text-accent underline-offset-2 hover:underline"
                 onClick={() => setPin({ player, season: selectedSeason })}
                 title="pin this player-season as the shape anchor while walking"
               >
                 pin
               </button>
             ) : (
-              <span className="ml-auto flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 font-mono text-[10px] text-ink-2">
+              <span className="ml-auto flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-meta text-ink-2">
                 pinned: {pin.player} {pin.season}
                 {pinId != null && pinDiffers && (comps?.player as { id?: number } | undefined)?.id != null && (
                   <button
@@ -556,7 +702,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             )}
           </div>
           {compsLoading && (
-            <div className="mt-2 space-y-2" aria-label="loading era comps">
+            <div className="mt-2 space-y-2" role="status" aria-label="Loading era comps">
               {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[52px] rounded-[8px]" />)}
             </div>
           )}
@@ -564,7 +710,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             <DataState tone="error" label={compsError} detail="No substitute data is shown." className="mt-2" />
           )}
           {!compsLoading && !compsError && comps?.qualified === false && comps.qualification && (
-            <div className="mt-2 rounded-[8px] bg-field p-3 text-[12.5px] text-ink-2">
+            <div className="mt-2 rounded-[8px] bg-field p-3 text-ui text-ink-2">
               <p>
                 {`${player}'s ${selectedSeason} does not meet the era comps qualification minimum (${comps.qualification.rule}; this season: ${comps.qualification.gp} gp, ${comps.qualification.total_min != null ? `${Math.round(comps.qualification.total_min)} total minutes` : "minutes unavailable"}).`}
               </p>
@@ -576,7 +722,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       {i > 0 && " · "}
                       <button
                         type="button"
-                        className="font-mono text-[11.5px] text-accent underline-offset-2 hover:underline"
+                        className=" text-meta text-accent underline-offset-2 hover:underline"
                         onClick={() => setSelectedSeason(season)}
                       >
                         {season}
@@ -601,13 +747,12 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 if (!active?.z) return null;
                 return <ShapeChart target={tz} comp={active.z} features={features} labels={labels} compName={`${active.PLAYER} ${active.season}`} />;
               })()}
-              <p className="mt-2 font-mono text-[10px] text-ink-3">driver values: target season vs comp · click a comp to overlay its shape</p>
               {onAsk && (
                 <div className="mt-1.5">
                   <button
                     type="button"
                     data-testid="ask-match"
-                    className="font-mono text-[10.5px] text-accent underline-offset-2 hover:underline"
+                    className=" text-meta text-accent underline-offset-2 hover:underline"
                     onClick={() => {
                       const active = comps.rows?.[Math.min(selectedComp, (comps.rows?.length ?? 1) - 1)];
                       if (!active) return;
@@ -637,35 +782,42 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 </div>
               )}
               {comps.rows.length === 0 && (
-                <p className="mt-1.5 text-[12.5px] text-ink-2">no era neighbors found within the pool window. Widen the window or pick another season.</p>
+                <p className="mt-1.5 text-ui text-ink-2">no era neighbors found within the pool window. Widen the window or pick another season.</p>
               )}
-              <div className="mt-1.5 divide-y divide-line">
+              <div className="mt-1.5">
                 {comps.rows.map((comp, i) => (
                   <div
                     key={`${comp.PLAYER_ID}-${comp.season}-${i}`}
                     className={`py-2.5 ${i === selectedComp ? "bg-field" : ""} rounded-[6px] px-2 -mx-2`}
                   >
-                    <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                    <div className="flex items-center justify-between gap-2 text-ui">
                       <button
                         type="button"
-                        className="min-w-0 flex-1 cursor-pointer text-left text-ink"
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-ink"
                         onClick={() => setSelectedComp(i)}
                         aria-pressed={i === selectedComp}
                         title="overlay this comp's shape profile"
                       >
-                        {comp.PLAYER}
-                        <span className="ml-1.5 font-mono text-[10px] text-ink-3">
-                          {comp.season} {comp.TEAM}{comp.age != null ? ` · age ${comp.age}` : ""}
+                        <Headshot id={comp.PLAYER_ID} size={26} />
+                        <span className="min-w-0 truncate">
+                          {comp.PLAYER}
+                          <span className="ml-1.5 inline-flex items-center gap-1 text-meta text-ink-3">
+                            <TeamDot team={comp.TEAM} />
+                            {comp.season} {comp.TEAM}{comp.age != null ? ` · age ${comp.age}` : ""}
+                          </span>
                         </span>
                         {comp.shared_archetype && comp.archetype && (
-                          <span className="ml-1.5 rounded-full border border-line px-1.5 font-mono text-[9px] text-ink-3">{comp.archetype}</span>
+                          <span className="ml-1.5 rounded-md border border-line px-1.5 text-meta text-ink-3">{comp.archetype}</span>
                         )}
                       </button>
-                      <span className="font-mono tabular-nums text-ink">{comp.similarity?.toFixed(1)}</span>
+                      <span className="flex w-[72px] shrink-0 items-center justify-end gap-1.5 tabular-nums text-ink">
+                        <span className="w-7" aria-hidden="true"><DataBar ratio={(comp.similarity ?? 0) / 100} tone="accent" /></span>
+                        {comp.similarity?.toFixed(1)}
+                      </span>
                       <button
                         type="button"
                         data-testid={i === 0 ? "walk-comp" : undefined}
-                        className="font-mono text-[10.5px] text-accent underline-offset-2 hover:underline"
+                        className=" text-meta text-accent underline-offset-2 hover:underline"
                         onClick={() => walkTo(comp.PLAYER, comp.season)}
                         title="recenter the surface on this player-season"
                       >
@@ -675,9 +827,9 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     {comp.drivers && comp.drivers.length > 0 && (
                       <div className="mt-1 space-y-0.5">
                         {comp.drivers.map((driver) => (
-                          <div key={driver.stat} className="flex items-baseline justify-between gap-2 text-[11.5px]">
+                          <div key={driver.stat} className="flex items-baseline justify-between gap-2 text-meta">
                             <span className="text-ink-3">{driver.stat}</span>
-                            <span className="font-mono tabular-nums text-ink-2">
+                            <span className=" tabular-nums text-ink-2">
                               {fmtDriver(driver.stat, driver.target)}
                               <span className="mx-1 text-ink-3">vs</span>
                               {fmtDriver(driver.stat, driver.comp)}
@@ -691,14 +843,14 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               </div>
             </div>
           )}
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3">
-            <span className="font-mono text-[10px]">pool window{winStart || winEnd ? ` ${winStart || "…"}..${winEnd || "…"}` : ""}:</span>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
+            <span className=" text-meta">pool window{winStart || winEnd ? ` ${winStart || "…"}..${winEnd || "…"}` : ""}:</span>
             <select
               value={winStart}
               data-testid="window-start"
               aria-label="pool window start season"
               onChange={(e) => setWinStart(e.target.value)}
-              className="h-6 rounded-[6px] border border-line bg-surface px-1 font-mono text-[10.5px] text-ink-2"
+              className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2"
             >
               <option value="">from 1996-97</option>
               {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
@@ -708,7 +860,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               data-testid="window-end"
               aria-label="pool window end season"
               onChange={(e) => setWinEnd(e.target.value)}
-              className="h-6 rounded-[6px] border border-line bg-surface px-1 font-mono text-[10.5px] text-ink-2"
+              className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2"
             >
               <option value="">to present</option>
               {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
@@ -717,16 +869,20 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               <button
                 type="button"
                 data-testid="window-clear"
-                className="font-mono text-[10px] text-accent underline-offset-2 hover:underline"
+                className=" text-meta text-accent underline-offset-2 hover:underline"
                 onClick={() => { setWinStart(""); setWinEnd(""); }}
               >
                 clear
               </button>
             )}
           </div>
-          <p className="mt-2 font-mono text-[10px] leading-[1.6] text-ink-3">
-            similarity = 100/(1+d/20) over within-season z-scores; each feature standardized inside its own season's qualified pool, so the match is era-relative shape, not raw level
-          </p>
+          <div className="mt-2 text-meta text-ink-3">
+            <QuietDetails label={<>similarity method</>}>
+              <p className="text-meta leading-[1.6] text-ink-2">
+                similarity = 100/(1+d/20) over within-season z-scores; each feature standardized inside its own season's qualified pool, so the match is era-relative shape, not raw level
+              </p>
+            </QuietDetails>
+          </div>
         </section>
       )}
       </div>
@@ -734,13 +890,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       <div className="xl:sticky xl:top-6">
       <section className="mt-3 rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5 xl:mt-0">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-[13px] font-semibold text-ink">Era leaderboard</h3>
-          <div className="ml-auto flex items-center gap-1.5 text-[12px]">
+          <h3 className="text-ui font-bold text-ink">Era leaderboard</h3>
+          <div className="ml-auto flex items-center gap-1.5 text-meta">
             <select
               value={leaderSeason}
               onChange={(e) => setLeaderSeason(e.target.value)}
               aria-label="season"
-              className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-[12px] text-ink"
+              className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
             >
               {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
             </select>
@@ -748,37 +904,48 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               aria-label="category"
-              className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-[12px] text-ink"
+              className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
             >
               {CATEGORIES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </div>
         </div>
 
-        {leadersLoading && <p className="mt-2 text-[12.5px] text-ink-3">Ranking the pool…</p>}
+        {leadersLoading && <p className="mt-2 text-ui text-ink-3">Ranking the pool…</p>}
         {leadersError && !leadersLoading && (
           <DataState tone="error" label={leadersError} detail="No substitute data is shown." className="mt-2" />
         )}
         {!leadersLoading && !leadersError && leaders?.rows && (
-          <div className="mt-2 divide-y divide-line">
-            {leaders.rows.map((row) => (
-              <div key={row.rank} className="flex items-baseline justify-between gap-2 py-1.5 text-[12.5px]">
-                <span className="text-ink-2">
-                  <span className="mr-2 font-mono text-[10.5px] text-ink-3">{row.rank}</span>
-                  {row.player}
-                </span>
-                <span className="font-mono tabular-nums text-ink-3">
-                  <span className="text-ink">{row.value}</span>
-                  <span className="ml-2 text-[10.5px]">z {row.z > 0 ? "+" : ""}{row.z}</span>
-                </span>
-              </div>
-            ))}
+          <div className="mt-2">
+            {(() => {
+              const maxValue = leaders.rows.reduce((max, row) => Math.max(max, row.value), 0);
+              return leaders.rows.map((row) => (
+                <div key={row.rank} className="flex items-center gap-2 py-1.5 text-ui">
+                  <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{row.rank}</span>
+                  <Headshot id={row.player_id} size={26} />
+                  <span className="min-w-0 flex-1 truncate text-ink-2">{row.player}</span>
+                  <span className="relative block w-[104px] shrink-0 text-right tabular-nums text-ink-3">
+                    {maxValue > 0 && (
+                      <span className="absolute inset-y-[3px] right-0 bg-ink/10" style={{ width: `${(row.value / maxValue) * 100}%` }} aria-hidden="true" />
+                    )}
+                    <span className="relative px-1 font-medium text-ink">{row.value}</span>
+                    <span className="relative ml-1 text-meta">z{row.z > 0 ? "+" : ""}{row.z}</span>
+                  </span>
+                </div>
+              ));
+            })()}
           </div>
         )}
         {leaders?.meta && (
-          <p className="mt-2 font-mono text-[10px] leading-[1.6] text-ink-3">
-            {leaders.meta.source} · pool of {leaders.meta.pool} · {leaders.meta.normalization}
-          </p>
+          <div className="mt-2 text-meta leading-[1.6] text-ink-3">
+            {humanizeSourceName(leaders.meta.source)} · {leaders.meta.pool} qualified rows
+            <QuietDetails label={<>Exact leaderboard method</>}>
+              <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+                <dt className="text-ink-3">Exact source</dt><dd className="break-all text-ink-2">{leaders.meta.source}</dd>
+                <dt className="text-ink-3">Normalization</dt><dd className="break-all text-ink-2">{leaders.meta.normalization}</dd>
+              </dl>
+            </QuietDetails>
+          </div>
         )}
       </section>
       </div>

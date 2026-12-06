@@ -2,6 +2,8 @@ from functools import lru_cache
 from typing import Any
 
 from ._helpers import _warehouse_tables
+from ... import persist_cache
+from ...sources.cba_article_vii import cba_cap_lines
 from ..cap_holds import (
     EXACTNESS_APPROXIMATE,
     EXACTNESS_ESTIMATED,
@@ -26,7 +28,7 @@ CAP_HOLD_CONTRACT = {
     "legacy_fallback": "when derivation inputs are unavailable, the effective estimate is the labeled legacy seed rather than a calculator-derived value",
     "scenario_arithmetic": "projected_room is null while unknown-amount holds remain retained; projected_room_upper_bound excludes those amounts, and cap-hold sums are labeled known-dollar partial sums when unknowns are present",
 }
-_CAP_2026_27 = 164_961_000
+_CAP_2026_27 = cba_cap_lines("2026-27")["cap"]
 _EAPS_2026_27 = 15_163_000
 _MINIMUM_SCALE_2026_27 = [
     1_357_763, 2_185_116, 2_449_421, 2_537_526, 2_625_627,
@@ -761,6 +763,23 @@ def derive_cap_holds(con, fa_year: object, team: str = "") -> dict[str, Any]:
     if year is None:
         return {"rows": [], "total": 0, "active_total": 0, "unknown_count": 0,
                 "meta": {"error": "invalid fa_year"}}
+    fresh = persist_cache.warehouse_freshness(con)
+    cache_key = None
+    if fresh is not None:
+        cache_key = (fresh, persist_cache.code_salt(__file__), year,
+                     str(team or "").upper())
+        cached, cache_path = persist_cache.disk_read("capholds", cache_key)
+        if cached is not None:
+            return cached
+    else:
+        cache_path = None
+    result = _derive_cap_holds_uncached(con, year, team)
+    if cache_key is not None:
+        persist_cache.disk_write(cache_path, result)
+    return result
+
+
+def _derive_cap_holds_uncached(con, year, team) -> dict[str, Any]:
     cap_season = _cap_season(year)
     tables = _tables(con)
     params: list[Any] = [year]
@@ -851,7 +870,7 @@ def _result(rows: list[dict[str, Any]], cap_season: str, status: str,
                 "warehouse_facts": "warehouse-derived inputs are marked estimated and carry table/column provenance",
                 "inference": "rights, rookie-scale status, service time, ordinary max tier and two-way/RFA state are approximate inferences; each row discloses its inference rule",
                 "unknowns": "rights-unknown and missing essential-service rows are not guessed; cap_hold is null and those rows are excluded from totals",
-                "option_players": "player/team-option and early-termination rows are option-dependent potential holds, excluded from active baseline totals until an explicit option decline",
+                "option_players": "player/team-option and early-termination rows are option-dependent potential holds, excluded from active baseline totals until the explicit option decision that ends the contract",
                 "excluded": "unsigned first-round draft-rights holds and RFA qualifying-offer comparison amounts are not fabricated",
             },
             "derivation_note": note,

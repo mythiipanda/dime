@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   DimeStream,
   deriveArtifacts,
@@ -13,6 +14,7 @@ import {
   provenanceSource,
   reduceBackendEvent,
   thinkingLabelFor,
+  TOOL_NARRATION,
   toolLabelFor,
   verificationDisclosure,
   type DimeArtifact,
@@ -40,6 +42,24 @@ test("unknown tool names fall back to a generic label", () => {
   assert.equal(toolLabelFor("mystery_capability", "ok"), "Ran a tool");
 });
 
+test("every cataloged analyst tool maps to a specific honest label", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../../backend/analyst/tools/manifest.json", import.meta.url), "utf8")) as { tools: { name: string }[] };
+  const shared = ["codemode", "compile_report", "load_skill", "read_source", "run_status", "submit_answer", "verify_answer_numbers"];
+  const names = [...manifest.tools.map(tool => tool.name), ...shared];
+  assert.equal(new Set(names).size, names.length);
+  for (const name of names) {
+    const narration = TOOL_NARRATION[name];
+    assert.ok(narration, name);
+    for (const status of ["running", "ok"] as const) {
+      const label = toolLabelFor(name, status);
+      assert.notEqual(label, toolLabelFor("mystery_capability", status), name);
+      assert.ok(!label.includes("_"), label);
+      assert.ok(!/^[a-z][a-z0-9_]+$/.test(label), label);
+    }
+    assert.notEqual(narration.running, narration.done, name);
+  }
+});
+
 test("tool narration switches to past tense once the tool finishes", () => {
   const stream = streamed([
     ["tool_call", { name: "lineups", event_id: "d:4" }],
@@ -49,6 +69,21 @@ test("tool narration switches to past tense once the tool finishes", () => {
     name: "lineups", event_id: "d:4", status: "ok", rows: 8, ms: 240,
   });
   assert.equal(stream.snapshot().tools[0].label, "Pulled lineup data");
+});
+
+test("control-plane frames flagged internal never surface in the evidence rail", () => {
+  const stream = streamed([
+    ["tool_call", { name: "turn_end_steer", event_id: "c:1", internal: true, data: { args: { text: "composition gate: call submit_answer" } } }],
+    ["tool_result", { name: "turn_end_steer", event_id: "c:1", status: "ok", internal: true }],
+    ["tool_call", { name: "submit_answer_audit", event_id: "c:2", internal: true }],
+    ["tool_result", { name: "submit_answer_audit", event_id: "c:2", status: "fail", internal: true, error: "{\"missing_in_artifacts\":[]}" }],
+    ["tool_call", { name: "sql_exec", event_id: "r:1" }],
+    ["tool_result", { name: "sql_exec", event_id: "r:1", status: "ok", rows: 5 }],
+  ]);
+  const tools = stream.snapshot().tools;
+  assert.equal(tools.length, 1);
+  assert.equal(tools[0].name, "sql_exec");
+  assert.equal(tools[0].status, "ok");
 });
 
 test("tool narration never leaks capability names", () => {
@@ -89,6 +124,21 @@ test("final_answer sets the authoritative text", () => {
     ["final_answer", { text: "verified final answer", carry: {} }],
   ]).snapshot();
   assert.equal(snap.text, "verified final answer");
+});
+
+test("guard-tagged tool results carry the guard kind onto the chip state", () => {
+  const stream = streamed([
+    ["tool_call", { name: "sql_exec", event_id: "g:1" }],
+    ["tool_result", { name: "sql_exec", event_id: "g:1", status: "fail", error: "This exact call already ran — reusing its result.", guard: "repeat" }],
+  ]);
+  const tool = stream.snapshot().tools[0];
+  assert.equal(tool.status, "fail");
+  assert.equal(tool.guard, "repeat");
+  const plain = streamed([
+    ["tool_call", { name: "sql_exec", event_id: "g:2" }],
+    ["tool_result", { name: "sql_exec", event_id: "g:2", status: "fail", error: "warehouse timeout" }],
+  ]);
+  assert.equal(plain.snapshot().tools[0].guard, undefined);
 });
 
 test("tool_call then tool_result updates one running chip", () => {
@@ -309,7 +359,7 @@ test("failure copy stays human with no infra jargon", () => {
     assert.ok(copy.title.length > 0, kind);
     assert.ok(!/gemini|verifier|stage|sse/i.test(copy.title + copy.body), kind);
   }
-  assert.equal(failureCopy("unknown_kind").title, "Something went wrong");
+  assert.equal(failureCopy("unknown_kind").title, "The analysis failed");
 });
 
 test("tool rows carry the arguments the backend declared safe to show", () => {
@@ -1549,7 +1599,7 @@ test("streamDimeChat passes the authoritative snapshot to onError on an EOF with
   }
 });
 
-test("streamDimeChat keeps a true connection failure when no typed failure arrived", async () => {
+test("streamDimeChat marks a non-terminal stream end as an interrupted failure", async () => {
   const { streamDimeChat } = await import("./dime-stream");
   const encoder = new TextEncoder();
   const chunks = [
@@ -1589,7 +1639,7 @@ test("streamDimeChat keeps a true connection failure when no typed failure arriv
         );
       },
     );
-    assert.equal(result.snap.failed?.kind, "connection");
+    assert.equal(result.snap.failed?.kind, "interrupted");
     assert.equal(result.snap.text, "partial answer");
   } finally {
     delete (globalThis as Record<string, unknown>).fetch;

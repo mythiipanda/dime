@@ -216,7 +216,8 @@ def get_trade_targets(need: str = "", team: str = "", position: str = "",
         h = hustle.get(key) or {}
         cp = cap_players.get(key) or {}
         h_g = int(h.get("g") or 0)
-        row = {"player": name, "team": player_team,
+        row = {"player": name, "player_id": p.get("PLAYER_ID") or c.get("PLAYER_ID"),
+               "team": player_team,
                "position": player_pos,
                "age": a.get("AGE"), "salary": salary,
                "cap_share": round(salary / CAP["cap"], 4),

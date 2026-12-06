@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -90,10 +90,20 @@ jobs:
       - uses: ./.github/actions/fetch-warehouse
         with:
           hf_token: ${{ secrets.HF_TOKEN }}
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
       - name: Install backend dependencies
-        run: pip install -r backend/requirements.txt pytest pytest-xdist hypothesis
+        run: uv pip install --system -r backend/requirements.txt pytest pytest-xdist hypothesis -q
       - name: Run backend test suite
-        run: python -m pytest $(ls backend/tests/test_*.py | awk -v n=2 -v i=${{ matrix.shard }} 'NR%n==i') -q -m "not canonical_warehouse" -n 4
+        run: |
+          files=$(for f in backend/tests/test_*.py; do
+            h=$(printf '%s' "$f" | cksum | awk '{print $1}')
+            if [ $((h % 3)) -eq ${{ matrix.shard }} ]; then printf '%s ' "$f"; fi
+          done)
+          echo "shard ${{ matrix.shard }}: $(echo $files | wc -w) files"
+          python -m pytest $files -q -m "not canonical_warehouse" -n 4
   frontend:
     if: github.event_name != 'pull_request' || needs.changes.outputs.frontend == 'true'
     needs: [changes]
@@ -136,6 +146,10 @@ jobs:
         with:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
       - name: Cache bun install cache
         uses: actions/cache@v4
         with:
@@ -143,7 +157,7 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
           restore-keys: ${{ runner.os }}-bun-
       - name: Install backend and analyst dependencies
-        run: pip install -r backend/requirements.txt & (cd backend/analyst && bun install --frozen-lockfile) & wait
+        run: uv pip install --system -r backend/requirements.txt -q & (cd backend/analyst && bun install --frozen-lockfile) & wait
       - name: Run the analyst suites
         run: npm test
         working-directory: backend/analyst

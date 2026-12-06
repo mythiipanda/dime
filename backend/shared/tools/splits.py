@@ -6,7 +6,7 @@ from langchain_core.tools import tool
 
 from .. import store
 from ..sources import nba_stats
-from ._core import (TTL_GAMELOG, _warehouse_or_live, clamp_season, clamp_stat, coerce_player_id, resolve_season)
+from ._core import (TTL_GAMELOG, _warehouse_or_live, clamp_season, clamp_stat, coerce_player_id, player_gamelog_where, resolve_season)
 from .league._helpers import _warehouse_tables
 
 VERDICT_RULES = [
@@ -161,8 +161,8 @@ def _read_df(sql: str, params: list, tries: int = 5) -> list[dict[str, Any]]:
             try:
                 return (
                     con.execute(sql, params)
-                    .fetchdf()
-                    .to_dict(orient="records")
+                    .fetch_arrow_table()
+                    .to_pylist()
                 )
             finally:
                 con.close()
@@ -233,8 +233,9 @@ def _load_gamelogs(player: str, season: str
     season = resolve_season(season)
     pid = coerce_player_id(player)
     rows, meta = _warehouse_or_live(
-        "silver_player_gamelogs", "_season = ? AND _entity = ?",
-        [season, f"player:{pid}"],
+        "silver_player_gamelogs",
+        player_gamelog_where(),
+        [season, pid],
         lambda: nba_stats.player_gamelog(pid, season), season,
         entity=f"player:{pid}", ttl_s=TTL_GAMELOG, limit=600,
     )

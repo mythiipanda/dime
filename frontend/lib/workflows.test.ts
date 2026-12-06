@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { workflows, validateWorkflow } from "./workflows";
+import { currentSeasonLabel, workflows, validateWorkflow } from "./workflows";
 
 describe("workflow registry", () => {
   it("has six unique guided tasks", () => {
@@ -10,6 +10,11 @@ describe("workflow registry", () => {
   it("uses the correct article for vowel and consonant titles", () => {
     assert.equal(workflows.find(w => w.id === "opponent-scouting")!.buildRequest({}).split("\n")[0], "Prepare an opponent scouting report.");
     assert.equal(workflows.find(w => w.id === "lineup-audit")!.buildRequest({}).split("\n")[0], "Prepare a lineup audit.");
+  });
+  it("derives the current season label from the calendar", () => {
+    assert.equal(currentSeasonLabel(new Date(2026, 11, 1)), "2026-27");
+    assert.equal(currentSeasonLabel(new Date(2027, 2, 1)), "2026-27");
+    assert.equal(currentSeasonLabel(new Date(2027, 9, 1)), "2027-28");
   });
   for (const workflow of workflows) {
     it(`${workflow.title} builds a sourced request with ordered sections and all inputs`, () => {
@@ -22,7 +27,7 @@ describe("workflow registry", () => {
         assert.ok(index > previous);
         previous = index;
       }
-      assert.match(text, /2025-26/);
+      assert.match(text, new RegExp(`Use the ${currentSeasonLabel()} season`));
       assert.match(text, /warehouse.*citations/);
       assert.match(text, /data is missing instead of guessing/);
       assert.deepEqual(validateWorkflow(workflow, values), []);
