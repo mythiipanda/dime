@@ -177,14 +177,16 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                         team={entry.abbr}
                         size="dense"
                         labelPosition="hidden"
-                        trackClassName="h-2 border border-line bg-inset"
+                        trackClassName="h-2.5 border border-line-strong bg-inset"
                         barClassName={surfaceTeamColor(entry.abbr) ? "bg-(--mu-team)!" : undefined}
                         ariaLabel={`${entry.abbr} ${r.label}`}
                         className="w-full"
                       />
-                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-0 w-px bg-line-strong" />
-                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-1/2 w-px bg-line" />
-                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] right-0 w-px bg-line-strong" />
+                      <span aria-hidden className="pointer-events-none absolute -inset-y-1 left-0 w-[2px] bg-ink-3" />
+                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-1/4 w-px bg-line-strong" />
+                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-1/2 w-px bg-line-strong" />
+                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-3/4 w-px bg-line-strong" />
+                      <span aria-hidden className="pointer-events-none absolute -inset-y-1 right-0 w-[2px] bg-ink-3" />
                     </div>
                   </div>
                   <span className={`pt-0.5 text-right text-ui tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>
