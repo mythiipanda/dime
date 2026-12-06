@@ -56,12 +56,15 @@ otherwise it is template noise.
 | Family | Role | Token |
 |---|---|---|
 | Plus Jakarta Sans (variable) | Headings, display | `--font-head` |
-| IBM Plex Sans (variable) | UI, body, tables | `--font-ui` |
+| Inter (variable) | UI, body, tables | `--font-ui` |
+| JetBrains Mono (variable) | Code, changing numbers | `--font-mono` |
 
-Loaded from `@fontsource-variable/plus-jakarta-sans` and
-`@fontsource-variable/ibm-plex-sans`, exposed as `font-display` and
-`font-sans`. Weights: 400 body, 600/700 headings and emphasis only. Nothing
-else. **No Inter, no Geist, no Instrument Serif, no monospace anywhere** —
+Loaded from `@fontsource-variable/plus-jakarta-sans`,
+`@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono`,
+exposed as `font-display`, `font-sans` and the mono role. Weights: 400 body,
+600/700 headings and emphasis only. Type matches the beui brand spec exactly —
+Jakarta / Inter / JetBrains Mono — one consistent system across product and
+landing. **No Geist, no Instrument Serif** —
 SQL, code, identifiers and changing numbers all set in IBM Plex Sans with
 `tabular-nums`.
 
