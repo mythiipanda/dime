@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode, useMemo } from "react";
+import { ChevronDown } from "lucide-react";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { apiPath } from "@/lib/api";
 import { DataState } from "@/components/ds/DataState";
@@ -10,6 +11,7 @@ import { QuietDetails } from "@/components/ds/QuietDetails";
 import { BACKEND } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 import { humanizeSourceName } from "@/lib/provenance";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 
 const TEAMS = [
   "ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW",
@@ -21,7 +23,7 @@ const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left text-meta
 const tableHeadNumeric = cn(tableHeadCell, "text-right tabular-nums");
 const tableCell = "border-b border-line py-2 pr-3 text-left align-middle text-ui text-ink-2 last:pr-0";
 const tableNumeric = cn(tableCell, "text-right tabular-nums text-ink");
-const selectClass = "h-12 w-24 rounded-lg border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink outline-none transition-colors duration-150 hover:border-ink-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink sm:h-10";
+const matchupSelectClass = "h-full w-full cursor-pointer appearance-none rounded-full bg-transparent pl-8 pr-7 text-ui font-bold text-ink outline-none transition-colors duration-150 hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink";
 
 type Section = { source?: string; ok?: boolean; error?: string | null; rows?: unknown; note?: string; as_of?: string };
 type PackTeam = {
@@ -90,18 +92,17 @@ function Source({ name, asOf }: { name?: string; asOf?: string }) {
   );
 }
 
-function SectionShell({ title, source, asOf, error, note, children, className }: { title: string; source?: string; asOf?: string; error?: string | null; note?: string; children: ReactNode; className?: string }) {
+function SectionShell({ title, source, asOf, error, children, className }: { title: string; source?: string; asOf?: string; error?: string | null; children: ReactNode; className?: string }) {
   return (
     <section className={cn("min-w-0", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <h2 className="font-head text-body font-bold text-ink">{title}</h2>
-          {note && <p className="mt-1 max-w-[58ch] text-meta leading-5 text-ink-3">{note}</p>}
         </div>
         <Source name={source} asOf={asOf} />
       </div>
       {error ? (
-        <DataState tone="error" label={error} detail="This section is unavailable; no substitute data is shown." className="mt-4" />
+        <DataState tone="error" label={error} className="mt-4" />
       ) : (
         <div className="mt-4">{children}</div>
       )}
@@ -200,6 +201,51 @@ function rotationValue(player: RotationPlayer, keys: string[]) {
   return null;
 }
 
+type EdgeSide = PackTeam & { top_pm?: number | null };
+
+function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: string }) {
+  const color = teamColor(abbrev);
+  if (!color) return null;
+  return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
+}
+
+function edgeScalePosition(value: number, min: number, max: number) {
+  return max <= min ? 0 : ((value - min) / (max - min)) * 100;
+}
+
+function EdgeNetRow({ side, scaleMin, scaleMax }: { side: EdgeSide; scaleMin: number; scaleMax: number }) {
+  const net = typeof side.net_rating === "number" ? side.net_rating : null;
+  const color = teamColor(side.abbrev);
+  const zeroPct = edgeScalePosition(0, scaleMin, scaleMax);
+  const endPct = net == null ? zeroPct : edgeScalePosition(net, scaleMin, scaleMax);
+  const left = Math.min(zeroPct, endPct);
+  const width = Math.abs(endPct - zeroPct);
+  return (
+    <div className="grid grid-cols-1 items-center gap-x-4 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)_9rem]">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <TeamColorDot abbrev={side.abbrev} />
+        <span className="text-ui font-bold text-ink">{side.abbrev}</span>
+        <span className="text-meta tabular-nums text-ink-3">{side.record}</span>
+      </div>
+      <div className="relative order-3 h-5 sm:order-none" aria-hidden="true">
+        <div className="absolute inset-y-0 left-0 w-px bg-line" />
+        <div className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPct}%` }} />
+        <div className="absolute inset-y-0 right-0 w-px bg-line" />
+        {net != null ? (
+          <div
+            className={cn("absolute top-1.5 h-2", color ? "" : "bg-ink")}
+            style={{ width: `${width}%`, left: `${left}%`, backgroundColor: color ?? undefined }}
+          />
+        ) : null}
+      </div>
+      <p className="order-2 font-head text-xl font-bold tracking-tight tabular-nums text-ink sm:order-none sm:text-right">
+        {net == null ? "—" : formatSigned(net)}
+        <span className="ml-2 text-meta font-normal tracking-normal text-ink-3">net{side.net_rank != null ? ` · #${side.net_rank}` : ""}</span>
+      </p>
+    </div>
+  );
+}
+
 function rotationTable(players: RotationPlayer[]) {
   return (
     <DataTable label={`${players.length} player rotation rows`}>
@@ -217,9 +263,15 @@ function rotationTable(players: RotationPlayer[]) {
           const mpg = rotationValue(player, ["mpg", "MPG"]);
           const pts = rotationValue(player, ["ppg", "PPG"]);
           const diff = rotationValue(player, ["diff", "DIFF"]);
+          const headshot = playerHeadshotUrl(player.PLAYER_ID ?? player.player_id ?? player.playerId);
           return (
             <tr key={`${name}-${index}`}>
-              <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>{name}</th>
+              <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>
+                <span className="flex items-center gap-2.5">
+                  {headshot ? <img src={headshot} alt="" loading="lazy" className="ds-player-avatar" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
+                  <span>{name}</span>
+                </span>
+              </th>
               <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
               <td className={tableNumeric}>{pts == null ? "-" : pts.toFixed(1)}</td>
               <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
@@ -257,7 +309,6 @@ function lineupTable(lineups: LineupRow[]) {
           ))}
         </tbody>
       </DataTable>
-      <p className="mt-3 text-meta leading-5 text-ink-3">Minutes are the season base. Treat units under 50 minutes as volatile.</p>
     </>
   );
 }
@@ -282,14 +333,13 @@ function shotProfile(zones: ShotZone[]) {
           </div>
         ))}
       </div>
-      <p className="mt-3 text-meta leading-5 text-ink-3">Share is shot-volume share. FG% is makes divided by attempts inside that zone.</p>
     </>
   );
 }
 
 function injuryList(injuries: Array<Record<string, unknown>>) {
   if (injuries.length === 0) {
-    return <p className="text-ui leading-6 text-ink-3">No injuries are listed in this warehouse slice. That is not confirmation of full availability.</p>;
+    return <p className="text-ui leading-6 text-ink-3">No injuries listed in this warehouse slice.</p>;
   }
   return (
     <div className="divide-y divide-line">
@@ -393,7 +443,9 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     };
   }, [data]);
   const edgeGap = edgeTeams ? Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating) : null;
-  const injuryNote = sections.injuries?.note;
+  const edgeScaleMin = edgeTeams ? Math.min(0, Math.floor(Math.min(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating)) / 5) * 5) : 0;
+  const edgeScaleMax = edgeTeams ? Math.max(edgeScaleMin + 5, Math.max(0, Math.ceil(Math.max(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating)) / 5) * 5)) : 5;
+  const edgeZeroPct = edgeScalePosition(0, edgeScaleMin, edgeScaleMax);
   const shownTeam = dataTarget?.team ?? team;
   const shownOpponent = dataTarget?.opponent ?? opponent;
 
@@ -408,7 +460,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           {onAsk && data && (
             <Button
               size="sm"
-              variant="secondary"
+              variant="accent"
               className="h-12 sm:h-10"
               onClick={() => onAsk(
                 `Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`,
@@ -429,20 +481,26 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               Ask about this matchup
             </Button>
           )}
-          <div className="flex items-end gap-2">
-            <label className="grid gap-1 text-meta font-bold text-ink-3" htmlFor="scout-team">
-              Our team
-              <select id="scout-team" value={team} onChange={(event) => setTeam(event.target.value)} className={selectClass}>
-                {TEAMS.map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
-            </label>
-            <span className="pb-2.5 text-ui text-ink-3">vs</span>
-            <label className="grid gap-1 text-meta font-bold text-ink-3" htmlFor="scout-opponent">
-              Opponent
-              <select id="scout-opponent" value={opponent} onChange={(event) => setOpponent(event.target.value)} className={selectClass}>
-                {TEAMS.map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
-            </label>
+          <div className="grid grid-cols-2 gap-y-1 text-meta font-bold text-ink-3">
+            <label htmlFor="scout-team">Our team</label>
+            <label htmlFor="scout-opponent">Opponent</label>
+            <div className="col-span-2 flex h-12 w-64 rounded-full border border-[color:var(--control-edge)] bg-surface transition-colors duration-150 hover:border-ink-3 sm:h-10">
+              <span className="relative flex-1">
+                <TeamColorDot abbrev={team} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <select id="scout-team" value={team} onChange={(event) => setTeam(event.target.value)} className={matchupSelectClass}>
+                  {TEAMS.map((value) => <option key={value} value={value}>{value}</option>)}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+              </span>
+              <span className="w-px bg-line" aria-hidden="true" />
+              <span className="relative flex-1">
+                <TeamColorDot abbrev={opponent} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <select id="scout-opponent" value={opponent} onChange={(event) => setOpponent(event.target.value)} className={matchupSelectClass}>
+                  {TEAMS.map((value) => <option key={value} value={value}>{value}</option>)}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+              </span>
+            </div>
           </div>
         </div>
       </header>
@@ -474,7 +532,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
 
       {!loading && error && !data && team !== opponent && (
         <div role="alert" className="mt-8 border-y border-line py-10 text-center">
-          <DataState tone="error" label={error} detail="No substitute data is shown." />
+          <DataState tone="error" label={error} />
           <Button size="sm" variant="secondary" className="mt-4" onClick={() => setAttempt((current) => current + 1)}>Try again</Button>
         </div>
       )}
@@ -501,46 +559,64 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                 </QuietDetails>
               ) : null}
               {edgeTeams ? (
-                <div className="mt-5">
-                  <div className="grid gap-y-6 sm:grid-cols-[1fr_auto_1fr] sm:gap-x-8">
-                    {[
-                      { side: edgeTeams.a, align: "sm:text-left" },
-                      { side: edgeTeams.b, align: "sm:text-right" },
-                    ].map(({ side, align }, index) => (
-                      <div key={side.abbrev ?? index} className={`${align} ${index === 1 ? "sm:col-start-3 sm:row-start-1" : ""}`}>
-                        <p className="text-ui font-bold text-ink">{side.abbrev} <span className="ml-1 tabular-nums font-normal text-ink-3">{side.record}</span></p>
-                        <p className="mt-2 font-head text-2xl font-bold tracking-tight tabular-nums text-ink">
-                          {side.net_rating != null ? `${side.net_rating >= 0 ? "+" : ""}${Number(side.net_rating).toFixed(1)}` : "—"}
-                          <span className="ml-2 text-ui font-normal text-ink-3">net rating{side.net_rank != null ? ` · #${side.net_rank}` : ""}</span>
+                <div className="mt-5 rounded-3xl border border-line bg-surface p-5 sm:p-6">
+                  <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex items-center -space-x-1" aria-hidden="true">
+                        <TeamColorDot abbrev={edgeTeams.a.abbrev} />
+                        <TeamColorDot abbrev={edgeTeams.b.abbrev} />
+                      </span>
+                      <p className="text-ui font-bold text-ink">{edgeTeams.a.abbrev} <span className="font-normal text-ink-3">vs</span> {edgeTeams.b.abbrev}</p>
+                      <p className="text-meta tabular-nums text-ink-3">{edgeTeams.a.record} · {edgeTeams.b.record}</p>
+                    </div>
+                    {edgeGap != null ? (
+                      <div className="text-left sm:text-right">
+                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Net-rating gap</p>
+                        <p className="mt-1 font-head text-2xl font-bold tracking-tight tabular-nums text-ink">
+                          {edgeGap === 0 ? "Even" : `${edgeGap >= 0 ? "+" : ""}${edgeGap.toFixed(1)}`}
+                          {edgeGap !== 0 ? <span className="ml-2 text-ui font-normal text-ink-3">{edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}</span> : null}
                         </p>
                       </div>
-                    ))}
-                    <div className="hidden flex-col items-center justify-center self-start pt-1 sm:flex sm:col-start-2 sm:row-start-1">
-                      <span className="text-meta font-bold text-ink-3">vs</span>
-                      {edgeGap != null && edgeGap !== 0 ? (
-                        <span className="mt-1 whitespace-nowrap text-center">
-                          <span className="block font-head text-xl font-bold tracking-tight tabular-nums text-ink">{edgeGap >= 0 ? "+" : ""}{edgeGap.toFixed(1)}</span>
-                          <span className="block text-meta text-ink-3">{edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} edge</span>
-                        </span>
-                      ) : null}
+                    ) : null}
+                  </div>
+                  <div className="mt-5">
+                    <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-[7rem_minmax(0,1fr)_9rem]">
+                      <div className="relative h-5 border-b border-line text-meta tabular-nums text-ink-3 sm:col-start-2" aria-hidden="true">
+                        <span className="absolute left-0">{edgeScaleMin}</span>
+                        {edgeZeroPct > 0 && edgeZeroPct < 100 ? <span className="absolute -translate-x-1/2" style={{ left: `${edgeZeroPct}%` }}>0</span> : null}
+                        <span className="absolute right-0">{edgeScaleMax > 0 ? `+${edgeScaleMax}` : edgeScaleMax}</span>
+                      </div>
+                    </div>
+                    <div className="mt-3 grid gap-3">
+                      <EdgeNetRow side={edgeTeams.a} scaleMin={edgeScaleMin} scaleMax={edgeScaleMax} />
+                      <EdgeNetRow side={edgeTeams.b} scaleMin={edgeScaleMin} scaleMax={edgeScaleMax} />
                     </div>
                   </div>
-                  <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 border-t border-line/70 pt-4">
-                    {edgeGap != null && edgeGap !== 0 && (
-                      <p className="text-ui text-ink sm:hidden">
-                        <span className="font-bold tabular-nums">{edgeGap >= 0 ? "+" : ""}{edgeGap.toFixed(1)}</span>
-                        <span className="ml-1.5 text-meta text-ink-3">net-rating gap, {edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}</span>
-                      </p>
-                    )}
-                    {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null && (
-                      <p className="text-ui text-ink">
-                        <span className="font-bold tabular-nums">{edgeTeams.a.top_pm >= 0 ? "+" : ""}{edgeTeams.a.top_pm} vs {edgeTeams.b.top_pm >= 0 ? "+" : ""}{edgeTeams.b.top_pm}</span>
-                        <span className="ml-1.5 text-meta text-ink-3">top-unit season plus-minus</span>
-                      </p>
-                    )}
-                    {edgeTeams.thin.length > 0 && (
-                      <p className="text-meta text-ink-3">{edgeTeams.thin.join(" and ")} top unit has only 50–100 minutes together.</p>
-                    )}
+                  <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3 border-t border-line pt-4">
+                    {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null ? (
+                      <div>
+                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Top-unit plus-minus</p>
+                        <p className="mt-1 text-ui font-bold tabular-nums text-ink">{edgeTeams.a.top_pm >= 0 ? "+" : ""}{edgeTeams.a.top_pm} <span className="font-normal text-ink-3">vs</span> {edgeTeams.b.top_pm >= 0 ? "+" : ""}{edgeTeams.b.top_pm}</p>
+                      </div>
+                    ) : null}
+                    {typeof edgeTeams.a.off_rating === "number" && typeof edgeTeams.b.off_rating === "number" ? (
+                      <div>
+                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Offensive rating</p>
+                        <p className="mt-1 text-ui font-bold tabular-nums text-ink">{edgeTeams.a.off_rating.toFixed(1)} <span className="font-normal text-ink-3">vs</span> {edgeTeams.b.off_rating.toFixed(1)}</p>
+                      </div>
+                    ) : null}
+                    {typeof edgeTeams.a.def_rating === "number" && typeof edgeTeams.b.def_rating === "number" ? (
+                      <div>
+                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Defensive rating</p>
+                        <p className="mt-1 text-ui font-bold tabular-nums text-ink">{edgeTeams.a.def_rating.toFixed(1)} <span className="font-normal text-ink-3">vs</span> {edgeTeams.b.def_rating.toFixed(1)}</p>
+                      </div>
+                    ) : null}
+                    {edgeTeams.thin.length > 0 ? (
+                      <div>
+                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Lineup sample</p>
+                        <p className="mt-1 text-ui font-bold text-ink">{edgeTeams.thin.join(" and ")} <span className="font-normal text-ink-3">50–100 min</span></p>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               ) : (
@@ -550,11 +626,11 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           )}
 
           <div className="mt-10 grid items-start gap-x-8 gap-y-10 xl:grid-cols-12">
-            <SectionShell className="xl:col-span-7" title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
+            <SectionShell className="xl:col-span-7 xl:border-r xl:border-line xl:pr-8" title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
               {rotationTable(rotationPlayers)}
             </SectionShell>
 
-            <SectionShell className="xl:col-span-5" title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)} note={injuryNote}>
+            <SectionShell className="xl:col-span-5" title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
               {injuryList(injuries)}
             </SectionShell>
 
@@ -562,7 +638,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               {lineupTable(lineups)}
             </SectionShell>
 
-            <SectionShell className="xl:col-span-5" title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !factors)} note={factors?.note}>
+            <SectionShell className="xl:col-span-5" title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !factors)}>
               {factors ? factorsTable(factors) : null}
             </SectionShell>
 
@@ -582,7 +658,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               )}
             </SectionShell>
 
-            <SectionShell className="xl:col-span-6" title="Season series" source={sections.head_to_head?.source} asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !h2h)} note={h2h?.note}>
+            <SectionShell className="xl:col-span-6" title="Season series" source={sections.head_to_head?.source} asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !h2h)}>
               {h2h && (
                 <>
                   <div className="mb-3 text-body font-bold text-ink">{shownOpponent} {h2h.record ?? "-"} against {shownTeam}</div>
