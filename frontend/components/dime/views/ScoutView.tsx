@@ -434,7 +434,6 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       ? [...(rotation.tiers.core ?? []), ...(rotation.tiers.bench ?? []), ...(rotation.tiers.fringe ?? [])]
       : (rotation?.players ?? []);
 
-  const freshness = data?.provenance?.sources?.map((source) => source.as_of).filter((value): value is string => Boolean(value)).sort().at(-1);
 
   const edgeTeams = useMemo(() => {
     const a = data?.pack?.team;
@@ -465,7 +464,6 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{shownOpponent} opponent prep</h1>
-          <p className="mt-2 max-w-2xl text-ui leading-6 text-ink-2">For {shownTeam}{data?.season ? ` · ${data.season}` : ""}{freshness ? ` · sources updated ${compactDate(freshness)}` : ""}</p>
         </div>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
           {onAsk && data && (
@@ -551,15 +549,11 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       {data && team !== opponent && (
         <div key={`${shownTeam}-${shownOpponent}`}>
           {data.edge && (
-            <section className="mt-8 border-y border-line py-6 sm:py-8">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <section className="mt-6">
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h2 className="font-head text-body font-bold text-ink">Edge</h2>
-                <p className="text-meta leading-5 text-ink-3">
-                  {data.season ? `Season ${data.season}` : "Season unavailable"}{data.provenance?.warehouse_id ? ` · ${humanizeSourceName(data.provenance.warehouse_id)}` : ""}{freshness ? ` · sources updated ${compactDate(freshness)}` : ""}
-                </p>
-              </div>
               {data.provenance ? (
-                <QuietDetails className="mt-2 text-meta text-ink-3" label={<>Inspect exact sources</>}>
+                <QuietDetails className="text-meta text-ink-3" label={<>Inspect exact sources</>}>
                   <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
                     {data.provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{data.provenance.warehouse_id}</dd></> : null}
                     {(data.provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
@@ -569,8 +563,9 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                   </dl>
                 </QuietDetails>
               ) : null}
+              </div>
               {edgeTeams ? (
-                <div className="mt-5 rounded-3xl border border-line bg-surface p-5 sm:p-6">
+                <div className="mt-3 rounded-2xl border border-line bg-surface p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="flex items-center -space-x-1" aria-hidden="true">
@@ -590,7 +585,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                       </div>
                     ) : null}
                   </div>
-                  <div className="mt-5">
+                  <div className="mt-4">
                     <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-[7rem_minmax(0,1fr)_9rem]">
                       <div className="relative h-5 border-b border-line text-meta tabular-nums text-ink-3 sm:col-start-2" aria-hidden="true">
                         <span className="absolute left-0">{edgeScaleMin}</span>
@@ -603,7 +598,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                       <EdgeNetRow side={edgeTeams.b} scaleMin={edgeScaleMin} scaleMax={edgeScaleMax} />
                     </div>
                   </div>
-                  <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3 border-t border-line pt-4">
+                  <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-line pt-3">
                     {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null ? (
                       <div>
                         <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Top-unit plus-minus</p>
@@ -636,7 +631,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             </section>
           )}
 
-          <div className="mt-10 grid items-start gap-x-8 gap-y-10 xl:grid-cols-12">
+          <div className="mt-8 grid items-start gap-x-8 gap-y-8 xl:grid-cols-12">
             <SectionShell className="xl:col-span-7 xl:border-r xl:border-line xl:pr-8" title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
               {rotationTable(rotationPlayers)}
             </SectionShell>
