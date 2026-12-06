@@ -15,6 +15,7 @@ import type { DraftBoardRow } from "@/lib/draft-board";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { Skeleton } from "../../ds/Skeleton";
 import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
+import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 import { teamColor } from "@/lib/team-colors";
 
 function TeamDot({ team }: { team: string }) {
@@ -23,13 +24,18 @@ function TeamDot({ team }: { team: string }) {
   return <span aria-hidden="true" className="mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle" style={{ backgroundColor: color }} />;
 }
 
-function BarCell({ value, max, children }: { value: number | null | undefined; max: number; children: React.ReactNode }) {
-  const magnitude = value == null ? 0 : Math.abs(value);
-  const width = max > 0 && magnitude > 0 ? Math.max(6, (magnitude / max) * 100) : 0;
+function barDomain(values: (number | null | undefined)[]): DataBarDomain {
+  const nums = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const lo = Math.min(0, ...nums);
+  const hi = Math.max(0, ...nums);
+  return hi > lo ? [lo, hi] : [0, 1];
+}
+
+function BarCell({ value, domain, children }: { value: number | null | undefined; domain: DataBarDomain; children: React.ReactNode }) {
   return (
-    <span className="relative block">
-      {width > 0 && <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/12" style={{ width: `${width}%` }} />}
-      <span className="relative pr-1.5">{children}</span>
+    <span className="flex items-center justify-end gap-2.5">
+      <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className="w-16 shrink-0" labelPosition="hidden" />
+      <span className="tabular-nums">{children}</span>
     </span>
   );
 }
@@ -160,9 +166,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       : "order semantics are unavailable.";
   const boardSemantics = boardKind ? `${boardPopulation} · ${boardOrderMeaning}` : `${boardPopulation}.`;
   const boardOrder = (row: DraftBoardRow) => row.board_order ?? row.pick;
-  const maxSalary = Math.max(0, ...agentRows.map(row => Math.abs(row.prior_salary ?? 0)));
-  const maxRoom = Math.max(0, ...roomRows.map(row => Math.abs(row.projected_room ?? 0)));
-  const maxPpg = Math.max(0, ...(fit?.targets ?? []).map(row => Math.abs(row.ppg ?? 0)));
+  const salaryDomain = barDomain(agentRows.map(row => row.prior_salary));
+  const roomDomain = barDomain(roomRows.map(row => row.projected_room));
+  const ppgDomain = barDomain((fit?.targets ?? []).map(row => row.ppg));
 
   const boardPin = () => artifact(
     `${boardTitle} ${blocks?.board.season ?? ""}`,
@@ -338,7 +344,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                             <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
                             <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3">{money(row.prior_salary)}</EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} max={maxPpg}>{row.ppg ?? "-"}</BarCell></EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} domain={ppgDomain}>{row.ppg ?? "-"}</BarCell></EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3">{row.rpg ?? "-"}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3">{row.apg ?? "-"}</EvidenceTd>
                           </tr>
@@ -371,7 +377,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                         <EvidenceTd className="py-2 pr-3 text-ink">{row.name}</EvidenceTd>
                         <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
                         <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} max={maxSalary}>{money(row.prior_salary)}</BarCell></EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} domain={salaryDomain}>{money(row.prior_salary)}</BarCell></EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.cap_hold)}</EvidenceTd>
                       </tr>
                     ))}
@@ -403,7 +409,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.option_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.fa_holds)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.roster_charges)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.projected_room} max={maxRoom}>{money(row.projected_room)}</BarCell></EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.projected_room} domain={roomDomain}>{money(row.projected_room)}</BarCell></EvidenceTd>
                       </tr>
                     ))}
                   </tbody>
