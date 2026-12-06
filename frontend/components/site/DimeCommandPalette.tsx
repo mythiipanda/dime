@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { resolveEntities } from "../../lib/api";
+import { searchStoredNotebooks } from "../../lib/notebook-store";
 
 export type PaletteEntry = {
   id: string;
@@ -83,6 +84,10 @@ export default function DimeCommandPalette({
   const [entitiesLoading, setEntitiesLoading] = useState(false);
   const [entitiesError, setEntitiesError] = useState(false);
   const [entityAttempt, setEntityAttempt] = useState(0);
+  const [notebookHits, setNotebookHits] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
+  const [notebooksLoading, setNotebooksLoading] = useState(false);
+  const [notebooksError, setNotebooksError] = useState(false);
+  const [notebookAttempt, setNotebookAttempt] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -95,6 +100,10 @@ export default function DimeCommandPalette({
     setEntitiesLoading(false);
     setEntitiesError(false);
     setEntityAttempt(0);
+    setNotebookHits([]);
+    setNotebooksLoading(false);
+    setNotebooksError(false);
+    setNotebookAttempt(0);
   }, [open]);
 
   useEffect(() => {
@@ -125,6 +134,31 @@ export default function DimeCommandPalette({
     return () => { cancelled = true; clearTimeout(timer); };
   }, [open, onEntity, query, entityAttempt]);
 
+  useEffect(() => {
+    if (!open || !onOpenNotebook || query.trim().length < 2) {
+      setNotebookHits([]);
+      setNotebooksLoading(false);
+      setNotebooksError(false);
+      return;
+    }
+    let cancelled = false;
+    setNotebooksLoading(true);
+    setNotebooksError(false);
+    const timer = setTimeout(() => {
+      void searchStoredNotebooks(query.trim(), 8).then((hits) => {
+        if (cancelled) return;
+        setNotebookHits(hits.map((hit) => ({ id: hit.object_id, title: hit.title ?? "Untitled notebook", updated_at: hit.updated_at })));
+        setNotebooksLoading(false);
+      }).catch(() => {
+        if (cancelled) return;
+        setNotebookHits([]);
+        setNotebooksLoading(false);
+        setNotebooksError(true);
+      });
+    }, 140);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [open, onOpenNotebook, query, notebookAttempt]);
+
   const results = useMemo<PaletteResult[]>(() => {
     const staticResults = entries
       .map((entry, order) => ({ entry, order, score: scoreEntry(entry, query) }))
@@ -149,7 +183,14 @@ export default function DimeCommandPalette({
         score,
         run: () => onOpenBoard?.(board.id),
       }));
-    const matchingNotebooks = (notebooks ?? [])
+    const notebookPool: { id: string; title: string; updated_at?: string }[] = [];
+    const seenNotebooks = new Set<string>();
+    for (const notebook of [...notebookHits, ...(notebooks ?? [])]) {
+      if (seenNotebooks.has(notebook.id)) continue;
+      seenNotebooks.add(notebook.id);
+      notebookPool.push(notebook);
+    }
+    const matchingNotebooks = notebookPool
       .map((notebook, order) => ({ notebook, order, score: scoreText(notebook.title, query) }))
       .filter(item => item.score > 0)
       .sort((a, b) => b.score - a.score || (b.notebook.updated_at ?? "").localeCompare(a.notebook.updated_at ?? "") || a.order - b.order)
@@ -185,7 +226,7 @@ export default function DimeCommandPalette({
         run: () => onEntity("team", hit),
       }));
     return [...staticResults, ...players, ...teams, ...savedResults].sort((a, b) => groupRank(a.group) - groupRank(b.group) || b.score - a.score);
-  }, [entries, entities, onEntity, query, boards, notebooks, onOpenBoard, onOpenNotebook]);
+  }, [entries, entities, onEntity, query, boards, notebooks, notebookHits, onOpenBoard, onOpenNotebook]);
 
   const grouped = useMemo(() => {
     const groups: { name: string; items: { entry: PaletteResult; index: number }[] }[] = [];
@@ -283,15 +324,20 @@ export default function DimeCommandPalette({
           />
           <DialogClose aria-label="Close command palette" className="shrink-0 rounded-md bg-field px-2 py-1 text-meta text-ink-2 shadow-hairline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11">esc</DialogClose>
         </div>
-        {(entitiesLoading || entitiesError) && <div className="border-t border-line px-3 py-2 text-meta">
+        {(entitiesLoading || entitiesError || notebooksLoading || notebooksError) && <div className="border-t border-line px-3 py-2 text-meta">
           {entitiesLoading && query.trim().length >= 2 ? <span role="status" className="text-ink-3">Searching the league…</span> : null}
           {entitiesError ? <div role="alert" className="flex items-center justify-between gap-3 text-red">
             <span>Player and team search is unavailable.</span>
             <button type="button" className="shrink-0 rounded-full border border-line px-2 py-1 text-meta font-bold text-ink-2 hover:bg-field [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" onClick={() => setEntityAttempt((current) => current + 1)}>Try again</button>
           </div> : null}
+          {notebooksLoading && query.trim().length >= 2 ? <span role="status" className="text-ink-3">Searching notebooks…</span> : null}
+          {notebooksError ? <div role="alert" className="flex items-center justify-between gap-3 text-red">
+            <span>Notebook search is unavailable.</span>
+            <button type="button" className="shrink-0 rounded-full border border-line px-2 py-1 text-meta font-bold text-ink-2 hover:bg-field [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" onClick={() => setNotebookAttempt((current) => current + 1)}>Try again</button>
+          </div> : null}
         </div>}
         <div ref={listRef} id="dime-palette-list" role="listbox" aria-label="Players, teams, views and actions" className="max-h-[46dvh] min-h-[116px] overflow-y-auto overscroll-contain p-1.5">
-          {results.length === 0 && !entitiesLoading && !entitiesError && (
+          {results.length === 0 && !entitiesLoading && !entitiesError && !notebooksLoading && !notebooksError && (
             <div role="option" aria-disabled="true" aria-selected="false" className="flex flex-col items-center justify-center gap-1 px-4 py-8">
               <span className="text-ui font-bold text-ink">No matches</span>
               <span className="text-meta text-ink-3">Try a player, team, view, or action.</span>
