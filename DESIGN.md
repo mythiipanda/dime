@@ -232,6 +232,13 @@ Charts:
   for relationships that become faster to understand visually. Do not default
   to bars because values exist.
 
+Proportional data bars carry their scale on the bar itself. Pass an explicit
+domain, and when a bar stands alone or heads a comparison, turn on `showScale`
+so quiet endpoint labels pin the domain minimum and maximum to the bar's own
+edges in the caller's units; signed domains add a zero-position-aware midpoint
+label and keep the visible zero baseline. Never let a bar float without
+declared endpoints or a unit the reader can reach.
+
 Interaction is evidence, not decoration. Controls that manipulate assumptions
 (cap scenarios, trade construction) own one canonical state model: pre-render
 the default result, update dependent outputs atomically, preserve invalid
