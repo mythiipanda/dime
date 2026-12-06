@@ -26,24 +26,27 @@ RULE_FIXES = {
     "bespoke-shadow": "use shadow-overlay for floating panels or no shadow; do not add one-off elevation",
 }
 RULES = (
-    ("arbitrary-text-size", re.compile(r"text-\[[0-9.]+px\]")),
-    ("arbitrary-radius", re.compile(r"rounded-\[(?!var\()[^]]+\]")),
+    ("arbitrary-text-size", re.compile(r"text-\[[0-9.]+px\]|font-size\s*:\s*[0-9.]+px")),
+    ("arbitrary-radius", re.compile(r"rounded-\[(?!var\()[^]]+\]|border-radius\s*:\s*[0-9.]+px")),
     ("raw-hex-color", re.compile(r"#[0-9a-fA-F]{3,8}\b")),
     ("purple-family-color", re.compile(r"\b(?:purple|violet|indigo|fuchsia)(?:-\d{2,3})?\b", re.I)),
     ("forbidden-font", re.compile(r"\b(?:Geist|Instrument Serif)\b")),
     ("sparkles-icon", re.compile(r"\bSparkles\b")),
     ("base-ui", re.compile(r"@base-ui-components|\bBase UI\b")),
-    ("bespoke-shadow", re.compile(r"shadow-\[(?!var\()[^]]+\]")),
+    ("bespoke-shadow", re.compile(r"shadow-\[(?!var\()[^]]+\]|box-shadow\s*:\s*(?!var\(|none\b)[^;]+")),
 )
 SELF_TEST_CASES = (
     ("arbitrary-text-size", '<p className="text-[13px]">x</p>'),
+    ("arbitrary-text-size", 'font-size: 13px;'),
     ("arbitrary-radius", '<div className="rounded-[7px]">x</div>'),
+    ("arbitrary-radius", 'border-radius: 7px;'),
     ("raw-hex-color", 'const color = "#112233"'),
     ("purple-family-color", '<div className="bg-violet-500">x</div>'),
     ("forbidden-font", 'const family = "Geist"'),
     ("sparkles-icon", 'import { Sparkles } from "lucide-react"'),
     ("base-ui", 'import { Select } from "@base-ui-components/react"'),
     ("bespoke-shadow", '<div className="shadow-[0_1px_2px_black]">x</div>'),
+    ("bespoke-shadow", 'box-shadow: 0 1px 2px black;'),
 )
 
 
