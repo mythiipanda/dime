@@ -222,7 +222,7 @@ test("objects route contract: create, ownership, update, share rotation, public 
     assert.equal((await archivedShare.json()).archived, true);
 
     const spec = await (await fetch(url + "/openapi.json")).json();
-    for (const path of ["/api/objects", "/api/objects/{object_id}", "/api/objects/{object_id}/rotate-share", "/s/{read_token}"])
+    for (const path of ["/api/objects", "/api/objects/{object_id}", "/api/objects/{object_id}/pin-share", "/api/objects/{object_id}/rotate-share", "/api/fork", "/s/{read_token}"])
       assert.ok(spec.paths[path], `openapi missing ${path}`);
 
     console.log("Objects route contract: create validation, owner-token auth, metadata listing, patch, share rotation, archived flag and public read passed");
@@ -541,6 +541,18 @@ test("artifact_ref mint captures a snapshot that survives run-store loss", async
     assert.equal(second.unavailable, undefined);
     assert.equal(second.artifact.title, "Snap Player card");
     assert.equal(second.evidence[0].rows[0].player, "Snap Player");
+    const forkResponse = await fetch(`${url}/api/fork`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dime-owner": "client-snap-recipient" },
+      body: JSON.stringify({ read_token: object.read_token }),
+    });
+    assert.equal(forkResponse.status, 201, await forkResponse.clone().text());
+    const forked = await forkResponse.json();
+    assert.ok(forked.read_token, "artifact fork returns its public token for workspace hydration");
+    assert.equal(forked.forked_from, object.object_id);
+    const forkShare = await (await fetch(`${url}/s/${forked.read_token}`)).json();
+    assert.equal(forkShare.artifact.title, "Snap Player card");
+    assert.equal(forkShare.evidence[0].rows[0].player, "Snap Player");
   } finally {
     server.close();
     rm(root, { recursive: true, force: true });
@@ -668,6 +680,74 @@ test("report share resolution: pinned serves the transitive capture, unpinned re
     assert.equal(pinned2.payload.sections[1].captured.payload.moves.length, edited.moves.length, "the pinned capture does not follow post-share edits");
     assert.equal(pinned2.newer_exists, false, "the report itself has not edited — scenario edits do not dirty the report's own chain");
   } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("objects route contract: notebook payloads persist, share and fork", async () => {
+  const { server, root } = fixture();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const owner = "client-notebook-owner";
+  const post = (path, payload, headers = {}) => fetch(url + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(payload) });
+  const notebook = {
+    cells: [
+      {
+        id: "cell-sql",
+        kind: "sql",
+        source: "SELECT TEAM, WINS FROM silver_standings ORDER BY WINS DESC",
+        result: {
+          columns: ["TEAM", "WINS"],
+          rows: [["OKC", 68], ["BOS", 61]],
+          ms: 14,
+          capped: true,
+          total_rows: 30,
+          offset: 0,
+          limit: 25
+        },
+        ran_at: new Date().toISOString()
+      },
+      { id: "cell-ask", kind: "ask", source: "What stands out?", result: { answer: "OKC leads the page." }, ran_at: new Date().toISOString() }
+    ]
+  };
+  try {
+    for (const bad of [
+      { kind: "notebook", title: "bad", payload: {} },
+      { kind: "notebook", title: "bad", payload: { cells: [{ id: "x", kind: "python", source: "" }] } },
+      { kind: "notebook", title: "bad", payload: { cells: [{ id: "x", kind: "sql", source: "SELECT 1", result: { rows: [[{ nested: true }]] } }] } },
+      { kind: "notebook", title: "bad", payload: { ...notebook, extra: true } }
+    ]) {
+      const response = await post("/api/objects", bad, { "x-dime-owner": owner });
+      assert.equal(response.status, 422, JSON.stringify(bad));
+    }
+    const created = await post("/api/objects", { kind: "notebook", title: "Playoff notebook", payload: notebook }, { "x-dime-owner": owner });
+    assert.equal(created.status, 201);
+    const object = await created.json();
+    assert.ok(object.object_id);
+
+    const patch = await fetch(`${url}/api/objects/${object.object_id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "x-dime-owner": owner, "x-owner-token": object.owner_token },
+      body: JSON.stringify({ title: "Playoff notebook v2", payload: notebook })
+    });
+    assert.equal(patch.status, 200);
+
+    const sharedResponse = await fetch(`${url}/s/${object.read_token}`);
+    assert.equal(sharedResponse.status, 200);
+    const shared = await sharedResponse.json();
+    assert.equal(shared.kind, "notebook");
+    assert.equal(shared.payload.cells.length, 2);
+    assert.equal(shared.payload.cells[0].result.total_rows, 30);
+
+    const forkedResponse = await post("/api/fork", { read_token: object.read_token }, { "x-dime-owner": "fork-owner" });
+    assert.equal(forkedResponse.status, 201);
+    const forked = await forkedResponse.json();
+    assert.ok(forked.object_id);
+    assert.equal(forked.forked_from, object.object_id);
+  }
+  finally {
     server.close();
     rmSync(root, { recursive: true, force: true });
   }

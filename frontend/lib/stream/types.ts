@@ -23,6 +23,7 @@ export interface ToolActivityEvent {
   ms?: number;
   args?: string[];
   error?: string;
+  guard?: string;
 }
 
 export type ProvenanceOrigin =
@@ -83,8 +84,8 @@ export interface TableArtifactPayload {
   title: string;
   source?: string;
   provenance?: DimeProvenance;
-  columns: { key: string; label: string; numeric?: boolean }[];
-  rows: (string | number | null)[][];
+  columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[];
+  rows: (string | number | null | number[])[][];
   footnote?: string;
 }
 
@@ -103,8 +104,10 @@ export type ChartTone = "ink" | "muted" | "accent" | "good" | "warn";
 export interface ChartSeriesPayload {
   name: string;
   values: (number | null)[];
+  valueLabels?: (string | number | null)[];
   tone?: ChartTone;
   unit?: string;
+  rollingAverageWindow?: number;
 }
 
 export interface ChartMark {
@@ -121,7 +124,7 @@ export interface ChartArtifactPayload {
   kind: "chart";
   title: string;
   subtitle?: string;
-  variant?: "line" | "bar";
+  variant?: "line" | "bar" | "percentile";
   source?: string;
   provenance?: DimeProvenance;
   series: ChartSeriesPayload[];
@@ -140,7 +143,7 @@ export interface ShotChartArtifactPayload {
   title: string;
   source?: string;
   provenance?: DimeProvenance;
-  zones: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number }[];
+  zones: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number }[];
   footnote?: string;
 }
 
@@ -151,9 +154,29 @@ export interface ScatterArtifactPayload {
   provenance?: DimeProvenance;
   xLabel: string;
   yLabel: string;
-  points: { label: string; x: number; y: number; highlight?: boolean }[];
+  points: { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean }[];
   xMid?: number;
   yMid?: number;
+  footnote?: string;
+}
+
+export interface TimelineEventPayload {
+  date: string;
+  label: string;
+  value?: number;
+  valueLabel?: string;
+  detail?: string;
+  highlight?: boolean;
+}
+
+export interface TimelineArtifactPayload {
+  kind: "timeline";
+  title: string;
+  source?: string;
+  provenance?: DimeProvenance;
+  events: TimelineEventPayload[];
+  xLabel?: string;
+  yLabel?: string;
   footnote?: string;
 }
 
@@ -196,6 +219,14 @@ export interface ReportLinkArtifactPayload {
   source?: string;
   provenance?: DimeProvenance;
 }
+
+export interface NotebookLinkArtifactPayload {
+  kind: "notebook_link";
+  title: string;
+  object_id: string;
+  source?: string;
+  provenance?: DimeProvenance;
+}
 export interface PlayerCardArtifactPayload {
   kind: "player_card";
   title: string;
@@ -225,15 +256,60 @@ export interface TeamCardArtifactPayload {
 }
 
 
+export interface TradeVerdictCapLinesPayload {
+  cap: number;
+  tax: number;
+  apron1: number;
+  apron2: number;
+  source?: string;
+  projected?: boolean;
+  season?: string;
+}
+
+export interface TradeVerdictHardCapLinePayload {
+  apron: string;
+  amount: number;
+  room: number;
+  violated: boolean;
+  causes?: string[];
+}
+
+export interface TradeVerdictDecisiveMarginPayload {
+  team: string;
+  rule: string;
+  margin: number;
+  incoming?: number;
+  allowedIncoming?: number;
+  payrollAfter?: number;
+  line?: number;
+  causes?: string[];
+}
+
+export interface TradeVerdictPlayerSalaryPayload {
+  player: string;
+  salary: number;
+  baseSalary?: number;
+  tradeKickerAmount?: number;
+}
+
 export interface TradeVerdictTeamPayload {
   team: string;
   playersOut: string[];
   playersIn: string[];
+  playersOutDetail?: TradeVerdictPlayerSalaryPayload[];
+  playersInDetail?: TradeVerdictPlayerSalaryPayload[];
   outgoing?: number;
+  outgoingMatching?: number;
   incoming?: number;
   payrollBefore?: number;
   payrollAfter?: number;
   allowedIncoming?: number;
+  matchingMargin?: number;
+  capRoomAfter?: number;
+  taxRoomAfter?: number;
+  apron1Room?: number;
+  apron2Room?: number;
+  hardCapLines?: TradeVerdictHardCapLinePayload[];
   matchRule?: string;
   hardCap?: string;
   overApron1?: boolean;
@@ -254,6 +330,8 @@ export interface TradeVerdictArtifactPayload {
   legal: boolean;
   issues?: string[];
   teams: TradeVerdictTeamPayload[];
+  capLines?: TradeVerdictCapLinesPayload;
+  decisiveMargin?: TradeVerdictDecisiveMarginPayload;
   checks?: { rule: string; note?: string }[];
   evaluationTool?: string;
   sourceRef: string;
@@ -298,10 +376,12 @@ export type DimeArtifact =
   | ChartArtifactPayload
   | ShotChartArtifactPayload
   | ScatterArtifactPayload
+  | TimelineArtifactPayload
   | PlayerCardArtifactPayload
   | TeamCardArtifactPayload
   | MemoArtifactPayload
   | ReportLinkArtifactPayload
+  | NotebookLinkArtifactPayload
   | TradeVerdictArtifactPayload
   | CapSummaryArtifactPayload;
 
@@ -345,6 +425,7 @@ export interface ToolState {
   ms?: number;
   args?: string[];
   error?: string;
+  guard?: string;
 }
 
 export interface StreamFailure {
@@ -362,6 +443,7 @@ export interface StreamSnapshot {
   failed: StreamFailure | null;
   done: boolean;
   halted?: boolean;
+  durationMs?: number;
 }
 
 export interface DimeStreamCallbacks {

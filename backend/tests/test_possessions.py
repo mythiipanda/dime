@@ -46,6 +46,15 @@ def test_period_base():
     assert possessions.period_base(6) == 300.0
 
 
+def test_canonical_game_rows_prefer_the_game_id_season():
+    legacy = {"_season": "2024-25"}
+    current = {"_season": "2025-26"}
+    assert possessions._canonical_game_rows(
+        [legacy, current], "0022500001") == [current]
+    assert possessions._canonical_game_rows(
+        [legacy], "0022400001") == [legacy]
+
+
 def test_elapsed_sec():
     assert possessions.elapsed_sec(1, 720.0) == 0.0
     assert possessions.elapsed_sec(1, 697.0) == 23.0
@@ -57,6 +66,64 @@ def test_clock_text():
     assert possessions.clock_text("PT12M00.00S") == "12:00"
     assert possessions.clock_text("PT11M37.00S") == "11:37"
     assert possessions.clock_text("PT00M04.30S") == "0:04"
+
+
+def _location_row(team_id, location):
+    return {"team_id": team_id, "location": location}
+
+
+def test_home_away_resolves_from_location_column():
+    rows = [
+        _location_row(0, "h"),
+        _location_row(BOS, "h"),
+        _location_row(ATL, "v"),
+        _location_row(0, ""),
+    ]
+    assert possessions.resolve_home_away(rows) == (BOS, ATL)
+
+
+def test_home_away_unresolvable_without_sides():
+    assert possessions.resolve_home_away([_location_row(0, "h")]) is None
+    assert possessions.resolve_home_away([]) is None
+
+
+def test_home_away_requires_distinct_home_and_away_sides():
+    assert possessions.resolve_home_away([_location_row(BOS, "h")]) is None
+    assert possessions.resolve_home_away([_location_row(ATL, "v")]) is None
+    rows = [
+        _location_row(BOS, "h"),
+        _location_row(BOS, "v"),
+    ]
+    assert possessions.resolve_home_away(rows) is None
+
+
+def _home_away_gate_rows():
+    return [
+        _row(0, _pt(12, 0), 1, 0, "", "period", "start", "Start of 1st"),
+        _row(1, _pt(11, 40), 1, BOS, "BOS", "Made Shot", "Jump Shot",
+             "Brown 10' Jump Shot (2 PTS)", home="2", away="0",
+             shot_value=2),
+        _row(2, _pt(11, 40), 1, ATL, "ATL", "Foul", "Personal",
+             "Johnson Personal Foul"),
+    ]
+
+
+def test_derive_game_log_reports_unresolvable_home_away():
+    derived, note = possessions.derive_game_log(
+        _home_away_gate_rows(), "0022400001")
+    assert derived is None
+    assert note == "home and away unresolvable"
+
+
+def test_derive_game_log_succeeds_with_home_away_locations():
+    rows = _home_away_gate_rows()
+    rows[1]["location"] = "h"
+    rows[2]["location"] = "v"
+    derived, _ = possessions.derive_game_log(rows, "0022400001")
+    assert derived is not None
+    assert len(derived) == 1
+    assert derived[0]["off_abbr"] == "BOS"
+    assert derived[0]["def_abbr"] == "ATL"
 
 
 def test_opening_tip_joins_fresh_possession_and_oreb_continues():

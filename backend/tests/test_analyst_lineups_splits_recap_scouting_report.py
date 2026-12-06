@@ -140,7 +140,7 @@ class _BlockingTool:
 
     def invoke(self, args):
         self.calls.append(args)
-        self._release.wait(30)
+        self._release.wait(2)
         return {"tool": "get_recap", "ok": True, "rows": [dict(RECAP_ROW)]}
 
 
@@ -421,7 +421,7 @@ def test_registry_matches_the_typescript_tool_names(monkeypatch):
     manifest = json.loads((BACKEND / "analyst" / "tools" / "manifest.json").read_text(encoding="utf-8"))
     declared = [t["name"] for t in manifest["tools"]]
 
-    assert len(declared) == 120
+    assert len(declared) == 121
     assert len(declared) == len(tools)
     assert list(tools.keys()) == declared
     for name in ("get_lineups", "get_splits", "get_recap", "get_scouting_report"):
@@ -525,7 +525,7 @@ def test_bridge_clone_keeps_all_names_and_schemas(monkeypatch):
     manifest = json.loads((BACKEND / "analyst" / "tools" / "manifest.json").read_text(encoding="utf-8"))
     declared = [t["name"] for t in manifest["tools"]]
 
-    assert len(declared) == 120
+    assert len(declared) == 121
     assert len(declared) == len(tools)
     assert list(tools.keys()) == declared
     for name, upstream_schema in UPSTREAM_SCHEMAS.items():

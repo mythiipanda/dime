@@ -3,11 +3,8 @@ import threading as _threading
 import time as _time
 from typing import Any
 
-from langchain_core.tools import tool
-
 from .._core import warehouse_identity_meta
 from ..season_semantics import annotate_schema
-from ..splits import _resolve_name as _rname
 from ._helpers import _pkg, _warehouse_tables
 
 _SQL_TABLES = [
@@ -30,7 +27,7 @@ _SQL_TABLES = [
     "silver_on_off", "silver_four_factors", "silver_four_factors_team",
     "silver_cap_players", "silver_news",
     "silver_rapm", "silver_rapm_prior", "silver_impact",
-    "silver_hist_hustle", "silver_hist_pbp",
+    "silver_hist_hustle", "silver_hist_pbp", "silver_playtypes",
     "silver_bbref_awards", "silver_combine", "silver_rosters",
     "silver_schedule", "silver_stints", "silver_playoff_gamelogs",
     "silver_transactions", "silver_contracts", "silver_preseason_projections",
@@ -42,16 +39,34 @@ _SQL_TABLES = [
     "silver_tracking_pt_defend", "silver_tracking_pt_shot",
     "silver_tracking_pt_stats", "silver_wowy", "silver_zone_splits",
     "silver_on_off_derived", "silver_wowy_derived", "silver_games_missed",
+    "silver_player_dimension", "silver_contract_overrides",
+    "silver_coaches_history", "silver_officials",
+    "silver_rookie_extensions",
 ]
 
 RERUN_ROW_CAP = 200
 RERUN_TIMEOUT_S = 30
+RERUN_RESULT_BYTES = int(__import__('os').environ.get('DIME_SQL_RESULT_BYTES', '12288'))
 
 _SCHEMA_TTL_S = 3600.0
 _SCHEMA_DISPLAY_COLUMN_LIMIT = 40
+_TYPE_COMPACT_LEN = 60
 _schema_cache: dict[str, object] = {"at": 0.0, "present": [], "cols": {}}
 _schema_cache_stats: dict[str, int] = {"hits": 0, "misses": 0}
 _season_span_cache: dict[str, object] = {"at": 0.0, "spans": {}}
+
+
+def _compact_type(type_str: str) -> str:
+    if len(type_str) <= _TYPE_COMPACT_LEN:
+        return type_str
+    collapsed = type_str
+    for _ in range(4):
+        shrunk = _re_mod.sub(r"\([^()]*\)", "(…)", collapsed)
+        if shrunk == collapsed or len(shrunk) <= _TYPE_COMPACT_LEN:
+            collapsed = shrunk
+            break
+        collapsed = shrunk
+    return collapsed
 
 
 def _describe_warehouse_schema(cols: dict[str, dict]) -> str:
@@ -283,7 +298,7 @@ def _column_semantics(table: str, name: str) -> tuple[str, str]:
         if upper in cumulative_units:
             unit, stat = cumulative_units[upper]
             note = (
-                f"cumulative season {stat}; scripts/seed.py loads this table "
+                f"cumulative season {stat}; seed_current_season.load_leaders loads this table "
                 "from nba_stats.leaders, whose LeagueLeaders endpoint defaults "
                 "per_mode48 to PerMode48.default='Totals'"
             )
@@ -425,7 +440,7 @@ def _warehouse_cache_key() -> str:
     return str(getattr(store, "DB_PATH", "") or "")
 
 
-def _get_warehouse_schema() -> tuple[list[str], dict[str, dict[str, dict]]]:
+def _get_warehouse_schema(con=None) -> tuple[list[str], dict[str, dict[str, dict]]]:
     now = _time.monotonic()
     at = float(_schema_cache.get("at") or 0.0)
     if (now - at < _SCHEMA_TTL_S and _schema_cache.get("present")
@@ -435,7 +450,9 @@ def _get_warehouse_schema() -> tuple[list[str], dict[str, dict[str, dict]]]:
                 {k: dict(v) for k, v in
                  _schema_cache["cols"].items()})
     _schema_cache_stats["misses"] += 1
-    con = _pkg().store.connect(read_only=True)
+    owns_connection = con is None
+    if con is None:
+        con = _pkg().store.connect(read_only=True)
     try:
         tables = _warehouse_tables(con)
         present = [t for t in _SQL_TABLES if t in tables]
@@ -446,15 +463,28 @@ def _get_warehouse_schema() -> tuple[list[str], dict[str, dict[str, dict]]]:
                     f"PRAGMA table_info({t})").fetchall():
                 unit, note = _column_semantics(t, row[1])
                 cols[t][row[1]] = {
-                    "type": str(row[2]), "unit": unit, "note": note}
+                    "type": _compact_type(str(row[2])), "unit": unit, "note": note}
     finally:
-        con.close()
+        if owns_connection:
+            con.close()
     _schema_cache["at"] = now
     _schema_cache["db"] = _warehouse_cache_key()
     _schema_cache["present"] = present
     _schema_cache["cols"] = cols
     return (list(present),
             {k: dict(v) for k, v in cols.items()})
+
+
+class SqlReadonlyError(ValueError):
+    pass
+
+
+class SqlValidationError(ValueError):
+    def __init__(self, message, line=None, column=None, parser_message=None):
+        super().__init__(message)
+        self.line = line
+        self.column = column
+        self.parser_message = parser_message
 
 
 _SELECT_RE = _re_mod.compile(r"(?i)^\s*(select|with)\b")
@@ -494,16 +524,34 @@ def _blank_string_literals(sql: str) -> str:
     return "".join(out)
 
 
+def _strip_leading_sql_comments(sql: str) -> str:
+    s = sql.lstrip()
+    while s:
+        if s.startswith("--"):
+            newline = s.find("\n")
+            if newline < 0:
+                return ""
+            s = s[newline + 1:].lstrip()
+        elif s.startswith("/*"):
+            close = s.find("*/")
+            if close < 0:
+                return s
+            s = s[close + 2:].lstrip()
+        else:
+            break
+    return s
+
+
 def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]:
-    sql = (sql or "").strip().rstrip(";").strip()
+    sql = _strip_leading_sql_comments((sql or "").strip().rstrip(";").strip())
     if not _SELECT_RE.match(sql):
-        raise ValueError("only SELECT/WITH queries are allowed")
+        raise SqlReadonlyError("only SELECT/WITH queries are allowed")
     if ";" in sql:
-        raise ValueError("stacked statements are not allowed")
+        raise SqlReadonlyError("stacked statements are not allowed")
     if _WRITE_RE.search(_blank_string_literals(sql)):
-        raise ValueError("write operations are not allowed")
+        raise SqlReadonlyError("write operations are not allowed")
     from sqlglot import exp as _sql_exp, parse_one as _parse_one
-    from sqlglot.errors import ParseError as _ParseError
+    from sqlglot.errors import SqlglotError as _SqlglotError
     from sqlglot.optimizer.scope import (
         Scope as _Scope,
         traverse_scope as _traverse_scope,
@@ -511,8 +559,10 @@ def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]
 
     try:
         statement = _parse_one(sql, read="duckdb")
-    except _ParseError as exc:
-        raise ValueError("invalid SQL syntax") from exc
+    except _SqlglotError as exc:
+        detail = exc.errors[0] if getattr(exc, "errors", None) else {}
+        parser_message = _re_mod.sub(r"\x1b\[[0-9;]*m", "", str(exc))
+        raise SqlValidationError("invalid SQL syntax", detail.get("line"), detail.get("col"), parser_message) from exc
     present_by_lower = {name.lower(): name for name in present}
     used = set()
     for scope in _traverse_scope(statement):
@@ -539,225 +589,6 @@ def _validate_readonly_sql(sql: str, present: set[str]) -> tuple[str, list[str]]
     return sql, sorted(used)
 
 
-def _attach_player_names(rows: list[dict]) -> None:
-    if not rows:
-        return
-    has_pid = any("Player_ID" in r or "player_id" in r for r in rows)
-    has_name = any(
-        any(str(k).lower() in ("player", "player_name", "name")
-            for k in r)
-        for r in rows)
-    if not has_pid or has_name:
-        return
-    for r in rows:
-        pid = r.get("Player_ID", r.get("player_id"))
-        if pid is None:
-            continue
-        try:
-            r["PLAYER"] = _rname(int(pid), str(pid))
-        except (TypeError, ValueError):
-            pass
-
-
-def _normalized_name_sql(column: str) -> str:
-    ident = str(column or "").strip()
-    if not _re_mod.fullmatch(
-            r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?", ident):
-        raise ValueError("column must be a simple SQL identifier")
-    return (
-        "regexp_replace(regexp_replace(regexp_replace("
-        f"lower(strip_accents(trim({ident}))), "
-        "'[^a-z0-9\\s]', '', 'g'), "
-        "'(?:\\s+(?:jr|sr|ii|iii|iv|v))+$', '', 'i'), "
-        "'\\s+', '', 'g')"
-    )
-
-
-_SALARY_GUIDANCE = (
-    "Salary rules. In silver_salaries, SALARY is the cap hit for the row's "
-    "_season. Payroll for a season filters rows to that _season and sums "
-    "SALARY. Use SALARY_YYYY_YY only when the user explicitly asks for that "
-    "exact contract year and the column exists. If rows or the exact column "
-    "for the requested year are absent, say salary for that year is "
-    "unavailable instead of substituting another year.\n"
-)
-
-_NAME_JOIN_GUIDANCE = (
-    "Player-name joins: use PLAYER_ID when both sides carry it. Otherwise "
-    "write the canonical normalized comparison explicitly on both sides; "
-    f"for PLAYER_NAME it is {_normalized_name_sql('PLAYER_NAME')}. SQL tools "
-    "do not apply this rewrite automatically, so audit matched and unmatched "
-    "row counts.\n"
-)
-
-_TEXT_TO_SQL_EXAMPLES = (
-    "\nExamples.\nQ: Thunder record this season?\n"
-    "SQL: SELECT WINS, LOSSES FROM silver_standings "
-    "WHERE TeamCity = 'Oklahoma City' AND _season = '2025-26'\n"
-    "Q: OKC wins per season, last 3 seasons?\n"
-    "SQL: SELECT _season, SUM(CASE WHEN wl = 'W' THEN 1 ELSE 0 END) AS wins "
-    "FROM silver_hist_gamelogs WHERE team_abbreviation = 'OKC' "
-    "AND _season IN ('2025-26', '2024-25', '2023-24') GROUP BY _season\n"
-    "Q: Which 5 teams have the highest total payroll?\n"
-    "Note: silver_salaries.SALARY is the cap hit for the row's _season; "
-    "filter rows to the asked season and sum SALARY for payroll.\n"
-    "Note: silver_contracts rows can repeat a player/team/season with \n"
-    "different SALARY figures — waiver, buyout and proration components \n"
-    "of one contract situation; raw sums double-count. Use the CAP_HIT \n"
-    "column for totals (the largest component carries the salary, \n"
-    "secondary rows are zero) and name both figures when answering what \n"
-    "the player was paid.\n"
-    "SQL: SELECT TEAM, SUM(SALARY) AS payroll FROM silver_salaries "
-    "WHERE _season = '2026-27' GROUP BY TEAM ORDER BY payroll DESC LIMIT 5\n"
-    "Q: Which team pays the most per win this season?\n"
-    "Note: join payroll to wins on the team abbreviation; wins come from "
-    "silver_team_games via split_part(MATCHUP, ' ', 1). LEFT JOIN so no "
-    "team silently drops out of the comparison.\n"
-    "SQL: SELECT s.TEAM, SUM(s.SALARY) AS payroll, "
-    "COUNT(w.WL) AS games, SUM(CASE WHEN w.WL = 'W' THEN 1 ELSE 0 END) AS wins "
-    "FROM silver_salaries s LEFT JOIN ("
-    "SELECT split_part(MATCHUP, ' ', 1) AS TEAM, WL FROM silver_team_games "
-    "WHERE _season = '2025-26') w ON w.TEAM = s.TEAM "
-    "WHERE s._season = '2026-27' GROUP BY s.TEAM ORDER BY payroll DESC\n"
-    "Q: Who has the best clutch FG% with at least 10 GP?\n"
-    "SQL: SELECT PLAYER_NAME, FG_PCT FROM silver_clutch "
-    "WHERE GP >= 10 ORDER BY FG_PCT DESC LIMIT 5\n"
-    "Q: Which top-10 net-rating team plays fastest?\n"
-    "SQL: SELECT TEAM_NAME, PACE, NET_RATING FROM silver_team_ratings "
-    "WHERE NET_RATING_RANK <= 10 ORDER BY PACE DESC LIMIT 1\n"
-    "Q: How strong is the supporting cast around Shai Gilgeous-Alexander on OKC?\n"
-    "SQL: SELECT AVG(l.PTS * 1.0 / l.GP) AS cast_ppg, "
-    "MAX(r.NET_RATING) AS net_rating, MAX(r.PACE) AS pace "
-    "FROM silver_leaders_pts l JOIN silver_team_ratings r "
-    "ON r._season = l._season "
-    "WHERE l.TEAM = 'OKC' AND l.PLAYER <> 'Shai Gilgeous-Alexander' "
-    "AND r.TEAM_NAME LIKE '%Oklahoma%' "
-    "AND l._season = '2025-26' AND l.GP >= 10\n"
-    "Q: Who has the most playoff wins in 2025-26?\n"
-    "SQL: SELECT TEAM_ABBREVIATION, COUNT(*) AS wins FROM silver_playoffs "
-    "WHERE WL = 'W' GROUP BY TEAM_ABBREVIATION ORDER BY wins DESC LIMIT 5\n"
-    "Q: Who was drafted #1 overall in the June 2003 NBA draft?\n"
-    "Note: DRAFT_YEAR is the June draft year.\n"
-    "SQL: SELECT OVERALL_PICK, PLAYER_NAME, TEAM_ABBREVIATION FROM silver_hist_draft "
-    "WHERE OVERALL_PICK = 1 AND DRAFT_YEAR = 2003\n"
-    "Q: What was Michael Jordan's peak RAPTOR season?\n"
-    "SQL: SELECT _season, RAPTOR_TOTAL, WAR_TOTAL FROM silver_raptor_player "
-    "WHERE PLAYER_NAME = 'Michael Jordan' ORDER BY RAPTOR_TOTAL DESC LIMIT 1\n"
-    "Q: What were LeBron James' per-game stats in 2023-24?\n"
-    "Note: silver_hist_player_seasons stores per-game averages already; "
-    "select PTS/MIN directly, never divide by GP. "
-    "Season ints are end-years, so 2023-24 = SEASON 2024 = _season '2023-24'.\n"
-    "SQL: SELECT PLAYER_NAME, TEAM_ABBREVIATION, GP, PTS, AST, TS_PCT, NET_RATING "
-    "FROM silver_hist_player_seasons WHERE PLAYER_NAME = 'LeBron James' "
-    "AND _season = '2023-24'\n"
-    "Q: Which players under 24 averaged at least 15 points and 5 assists last season?\n"
-    "Note silver_hist_player_seasons stores per-game averages with AGE, PTS, AST "
-    "columns and season end-year ints.\n"
-    "SQL: SELECT PLAYER_NAME, TEAM_ABBREVIATION, AGE, GP, PTS, AST "
-    "FROM silver_hist_player_seasons WHERE AGE < 24 AND PTS >= 15 AND AST >= 5 "
-    "AND SEASON = 2024 ORDER BY PTS DESC LIMIT 10\n"
-    "Q: What were the best games in March 2026?\n"
-    "Note: current-season per-game logs live in silver_player_gamelogs "
-    "with UPPERCASE columns (PLAYER_NAME absent - join player ids via "
-    "silver_leaders_pts.PLAYER_ID/PLAYER; GAME_DATE, MATCHUP, PTS). "
-    "Dates look like 'Mar 30, 2026'; filter months with ILIKE, e.g. "
-    "GAME_DATE ILIKE '%Mar%2026'. A 'no such column' error means "
-    "wrong table/column spelling - retry with these names, it NEVER "
-    "means the games are missing.\n"
-    "SQL: SELECT p.PLAYER, g.GAME_DATE, g.MATCHUP, g.PTS FROM "
-    "silver_player_gamelogs g JOIN silver_leaders_pts p ON "
-    "p.PLAYER_ID = g.Player_ID AND p._season = g._season "
-    "WHERE g._season = '2025-26' AND g.GAME_DATE ILIKE '%Mar%2026' "
-    "ORDER BY g.PTS DESC LIMIT 10\n"
-    "Q: Who led the 2025-26 season in steals?\n"
-    "Note: season totals come from silver_leaders_* tables; "
-    "never aggregate silver_player_gamelogs for season totals.\n"
-    "SQL: SELECT PLAYER, STL FROM silver_leaders_stl "
-    "WHERE _season = '2025-26' ORDER BY STL DESC LIMIT 1"
-)
-
-
-@tool(description='Answer a data question with SQL over warehouse tables. SELECT only.')
-async def text_to_sql(question: str) -> dict[str, Any]:
-    from langchain_core.messages import HumanMessage, SystemMessage
-
-    from ...providers import invoke_with_fallback
-    from ...query import _duplicate_output_error, _duplicate_output_name
-
-    pkg = _pkg()
-    present, cols = pkg._get_warehouse_schema()
-    if not present:
-        return {"tool": "text_to_sql", "ok": False, "error": "warehouse empty"}
-    schema = pkg._describe_warehouse_schema(cols)
-    feedback = ""
-    for _ in range(2):
-        try:
-            resp = await invoke_with_fallback(
-                "mistral", "ministral-8b-2512",
-                [SystemMessage(content="Reply with SQL only, no prose."),
-                 HumanMessage(
-                      content="Write one SQLite SELECT using only these tables "
-                      "and columns. Match column case exactly as listed.\n"
-                      "Rules. Ratio/percentage leaderboards MUST add a "
-                      "minimum-volume floor (AST/TOV: AST >= 300; shooting "
-                      "pct: attempts >= 300) or the top row is a junk "
-                      "small-sample slice. Season totals and season leaders questions MUST use "
-                      "the silver_leaders_* tables directly; they hold final official "
-                      "season totals. silver_player_gamelogs is an incomplete per-game "
-                      "sample: never SUM it to compute season totals, and never join "
-                      "per-game tables to leaders tables (fan-out inflates sums).\n"
-                      f"{_SALARY_GUIDANCE}{_NAME_JOIN_GUIDANCE}"
-                      f"Schema:\n{schema}{_TEXT_TO_SQL_EXAMPLES}\nQuestion: {question}{feedback}")])
-            sql = _re_mod.sub(r"^```sql|```$", "", str(getattr(resp, "content", "") or ""),
-                              flags=_re_mod.MULTILINE).strip()
-        except Exception as exc:
-            return {"tool": "text_to_sql", "ok": False, "error": str(exc)[:160]}
-        if not _re_mod.match(r"(?i)^\s*select\b", sql) or _re_mod.search(
-                r"(?i)\b(insert|update|delete|drop|alter|create|pragma|attach|copy)\b", sql):
-            feedback = "\nPrevious reply was not a single SELECT. Reply with SQL only."
-            continue
-        try:
-            sql, _validated_tables = pkg._validate_readonly_sql(sql, set(present))
-        except ValueError as vexc:
-            feedback = f"\nPrevious reply was rejected: {vexc}. Reply with SQL only."
-            continue
-        con = pkg.store.connect(read_only=True)
-        try:
-            rows = con.execute(sql).fetchall()
-            names = [d[0] for d in con.description]
-        except Exception as exc:
-            feedback = f"\nPrevious SQL failed: {str(exc)[:200]} Fix it."
-            continue
-        finally:
-            con.close()
-        if not rows:
-            feedback = (
-                "\nPrevious SQL ran but returned 0 rows. "
-                "A literal value is probably wrong. Query again with "
-                "different literals or look at the table first "
-                "(SELECT DISTINCT col FROM table LIMIT 20)."
-            )
-            continue
-        duplicate = _duplicate_output_name(names)
-        if duplicate is not None:
-            feedback = (
-                f"\nPrevious SQL failed: "
-                f"{_duplicate_output_error(duplicate)} Fix it."
-            )
-            continue
-        out_rows = [dict(zip(names, r)) for r in rows[:25]]
-        _attach_player_names(out_rows)
-        return {"tool": "text_to_sql", "ok": True,
-                "rows": out_rows,
-                "sql": sql,
-                "meta": {"sql": sql[:500], "source": "warehouse",
-                         **warehouse_identity_meta()}}
-    return {"tool": "text_to_sql", "ok": False,
-            "error": ("the warehouse query did not succeed after several "
-                      "attempts; answer from results already gathered or "
-                      "state plainly that it could not be computed")}
-
-
 def _execute_with_timeout(con, sql: str, timeout_s: float):
     out: dict[str, Any] = {}
 
@@ -773,6 +604,11 @@ def _execute_with_timeout(con, sql: str, timeout_s: float):
     th.join(timeout_s)
     if th.is_alive():
         try:
+            con.interrupt()
+        except Exception:
+            pass
+        th.join(min(5.0, timeout_s))
+        try:
             con.close()
         except Exception:
             pass
@@ -780,6 +616,133 @@ def _execute_with_timeout(con, sql: str, timeout_s: float):
     if "error" in out:
         raise out["error"]
     return out["result"]
+
+
+def _sql_execution_fields(exc: Exception) -> dict[str, Any]:
+    text = str(exc) or type(exc).__name__
+    fields: dict[str, Any] = {
+        "error": text[:4000],
+        "error_kind": "execution",
+        "error_type": type(exc).__name__,
+    }
+    match = _re_mod.search(r"(?m)^LINE (\d+): .*\n( *)\^", text)
+    if match:
+        fields["error_line"] = int(match.group(1))
+        fields["error_column"] = len(match.group(2)) + 1
+    return fields
+
+
+def _sql_validation_fields(exc: ValueError) -> dict[str, Any]:
+    kind = "read_only" if isinstance(exc, SqlReadonlyError) else "validation"
+    fields: dict[str, Any] = {
+        "error": str(exc),
+        "error_kind": kind,
+        "error_type": type(exc).__name__,
+    }
+    line = getattr(exc, "line", None)
+    column = getattr(exc, "column", None)
+    parser_message = getattr(exc, "parser_message", None)
+    if isinstance(line, int):
+        fields["error_line"] = line
+    if isinstance(column, int):
+        fields["error_column"] = column
+    if isinstance(parser_message, str) and parser_message:
+        fields["parser_message"] = parser_message[:4000]
+    return fields
+
+
+def _limited_result_dicts(names: list[str], rows: list[tuple], row_limit: int) -> tuple[list[dict], bool]:
+    import json as _json_mod
+    dicts = [dict(zip(names, r)) for r in rows[:row_limit]]
+    bytes_capped = False
+    if len(_json_mod.dumps(dicts[:1], default=str)) > RERUN_RESULT_BYTES and dicts:
+        dicts = [dicts[0]]
+        bytes_capped = True
+    elif dicts:
+        while len(_json_mod.dumps(dicts, default=str)) > RERUN_RESULT_BYTES and len(dicts) > 1:
+            dicts = dicts[: len(dicts) // 2] or dicts[:1]
+        if len(dicts) < min(len(rows), row_limit):
+            bytes_capped = True
+    return dicts, bytes_capped
+
+
+def _remapped_execution_fields(exc: Exception, wrapper_prefix: str) -> dict[str, Any]:
+    fields = _sql_execution_fields(exc)
+    if fields.get("error_line") == 1 and isinstance(fields.get("error_column"), int):
+        fields["error_column"] = max(1, fields["error_column"] - len(wrapper_prefix))
+    return fields
+
+
+def _page_count_sql(sql: str) -> str:
+    return f"SELECT COUNT(*) AS total_rows FROM ({sql}) AS dime_sql_count"
+
+
+def _page_window_sql(sql: str, offset: int, limit: int) -> str:
+    return f"SELECT * FROM ({sql}) AS dime_sql_page LIMIT {limit} OFFSET {offset}"
+
+
+async def rerun_sql_page(sql: str, offset: int = 0, limit: int = 50) -> dict[str, Any]:
+    from ...query import _duplicate_output_error, _duplicate_output_name
+
+    if not isinstance(offset, int) or offset < 0 or not isinstance(limit, int) or limit < 1 or limit > RERUN_ROW_CAP:
+        return {"tool": "rerun_sql", "ok": False, "error": "invalid pagination bounds", "error_kind": "validation", "error_type": "ValueError"}
+    pkg = _pkg()
+    sql = (sql or "").strip()
+    from ._helpers import _warehouse_tables
+    con = pkg.store.connect(read_only=True)
+    try:
+        tables = _warehouse_tables(con)
+        present = tables & set(pkg._SQL_TABLES)
+        if not present:
+            return {"tool": "rerun_sql", "ok": False, "error": "warehouse empty", "error_kind": "unavailable", "error_type": "WarehouseError"}
+        sql, validated_tables = pkg._validate_readonly_sql(sql, present)
+    except ValueError as vexc:
+        return {"tool": "rerun_sql", "ok": False, **_sql_validation_fields(vexc)}
+    except Exception as exc:
+        return {"tool": "rerun_sql", "ok": False, **_sql_execution_fields(exc)}
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+
+    con = pkg.store.connect(read_only=True)
+    t0 = _time.time()
+    try:
+        _count_names, count_rows = pkg._execute_with_timeout(con, _page_count_sql(sql), RERUN_TIMEOUT_S)
+        total_rows = int(count_rows[0][0]) if count_rows else 0
+    except Exception as exc:
+        return {"tool": "rerun_sql", "ok": False, "sql": sql, **_remapped_execution_fields(exc, "SELECT COUNT(*) AS total_rows FROM (")}
+    try:
+        names, rows = pkg._execute_with_timeout(con, _page_window_sql(sql, offset, limit), RERUN_TIMEOUT_S)
+    except Exception as exc:
+        return {"tool": "rerun_sql", "ok": False, "sql": sql, **_remapped_execution_fields(exc, "SELECT * FROM (")}
+    finally:
+        try:
+            con.close()
+        except Exception:
+            pass
+    duplicate = _duplicate_output_name(names)
+    if duplicate is not None:
+        return {"tool": "rerun_sql", "ok": False,
+                "error": _duplicate_output_error(duplicate),
+                "error_kind": "validation",
+                "error_type": "DuplicateColumnError",
+                "sql": sql}
+    dicts, bytes_capped = _limited_result_dicts(names, rows, limit)
+    truncated = offset + len(rows) < total_rows
+    return {"tool": "rerun_sql", "ok": True,
+            "columns": names,
+            "rows": dicts,
+            "tables": validated_tables,
+            "sql": sql,
+            "capped": truncated or bytes_capped,
+            "bytes_capped": bytes_capped,
+            "total_rows": total_rows,
+            "offset": offset,
+            "limit": limit,
+            "returned_rows": len(rows),
+            "ms": int((_time.time() - t0) * 1000)}
 
 
 async def rerun_sql(sql: str) -> dict[str, Any]:
@@ -831,10 +794,22 @@ async def rerun_sql(sql: str) -> dict[str, Any]:
                 "error": _duplicate_output_error(duplicate),
                 "sql": sql}
     capped = len(rows) > RERUN_ROW_CAP
+    import json as _json_mod
+    dicts = [dict(zip(names, r)) for r in rows[:RERUN_ROW_CAP]]
+    bytes_capped = False
+    if len(_json_mod.dumps(dicts[:1], default=str)) > RERUN_RESULT_BYTES and dicts:
+        dicts = [dicts[0]]
+        bytes_capped = True
+    elif dicts:
+        while len(_json_mod.dumps(dicts, default=str)) > RERUN_RESULT_BYTES and len(dicts) > 1:
+            dicts = dicts[: len(dicts) // 2] or dicts[:1]
+        if len(dicts) < min(len(rows), RERUN_ROW_CAP):
+            bytes_capped = True
     return {"tool": "rerun_sql", "ok": True,
             "columns": names,
-            "rows": [dict(zip(names, r)) for r in rows[:RERUN_ROW_CAP]],
+            "rows": dicts,
             "tables": validated_tables,
-            "sql": sql, "capped": capped,
+            "sql": sql, "capped": capped or bytes_capped,
+            "bytes_capped": bytes_capped,
             "total_rows": len(rows),
             "ms": int((_time.time() - t0) * 1000)}

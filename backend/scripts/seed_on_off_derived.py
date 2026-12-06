@@ -43,21 +43,24 @@ def fetch(con):
 def attach_teams(con, records):
     seasons = sorted({r["_season"] for r in records})
     team_map = {}
+    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
     for season in seasons:
-        try:
+        if "silver_player_season" in tables:
             for pid, team in con.execute(
                 "SELECT DISTINCT PLAYER_ID, TEAM FROM silver_player_season "
                 "WHERE _season = ?", [season]).fetchall():
                 team_map[(season, int(pid))] = team
-        except Exception:
-            pass
-        try:
+        else:
+            print(f"WARNING: silver_player_season absent — team attribution "
+                  f"for {season} falls to boxscores_ext only", flush=True)
+        if "silver_boxscores_ext" in tables:
             for pid, team in con.execute(
                 "SELECT DISTINCT PLAYER_ID, TEAM_ABBREVIATION "
                 "FROM silver_boxscores_ext WHERE _season = ?", [season]).fetchall():
                 team_map.setdefault((season, int(pid)), team)
-        except Exception:
-            pass
+        else:
+            print(f"WARNING: silver_boxscores_ext absent — no fallback team "
+                  f"attribution for {season}", flush=True)
     for r in records:
         r["team"] = team_map.get((r["_season"], r["player_id"]))
     cols = ["_season", "player_id", "team"] + sorted(
@@ -81,7 +84,12 @@ def main() -> None:
         if not records:
             raise SystemExit("silver_on_off is empty; nothing to derive")
         frame = pl.DataFrame(records, infer_schema_length=None)
-        con.execute(f"CREATE OR REPLACE TABLE {TABLE} AS SELECT * FROM frame")
+        con.execute(
+            f"CREATE OR REPLACE TABLE {TABLE} AS SELECT *, "
+            f"'derived:on_off' AS _source, "
+            f"CAST(current_timestamp AS VARCHAR) AS _fetched_at, "
+            f"'player:' || CAST(player_id AS VARCHAR) AS _entity "
+            f"FROM frame")
         rows = con.execute(f"SELECT count(*) FROM {TABLE}").fetchone()[0]
         seasons = con.execute(
             f"SELECT min(_season), max(_season) FROM {TABLE}").fetchone()

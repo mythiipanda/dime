@@ -1,3 +1,4 @@
+import io
 import sys
 from pathlib import Path
 
@@ -317,7 +318,22 @@ def test_load_player_season_zero_attempt_ts_pct_is_null(scratch, monkeypatch):
     assert row == (None, "DOUBLE")
 
 
-def test_main_dry_run(scratch, capsys):
+def test_load_hist_shots_dry_run_offline(monkeypatch, tmp_path, capsys):
+    payload = (b"player_id,shot_made,shot_value,x_legacy,y_legacy,shot_distance\n"
+               b"1,1,3,223,2,0\n2,0,2,0,5,1\n")
+    monkeypatch.setattr(seed, "HISTORY_DIR", tmp_path)
+    monkeypatch.setattr(seed.urllib.request, "urlopen",
+                        lambda *args, **kwargs: io.BytesIO(payload))
+
+    n = seed.load_hist_shots("2026-27", dry_run=True)
+
+    assert n == 0
+    assert (tmp_path / "shots_2027.csv").read_bytes() == payload
+    assert "silver_hist_shots: 2 rows (dry-run)" in capsys.readouterr().out
+
+
+def test_main_dry_run(scratch, monkeypatch, capsys):
+    monkeypatch.setattr(seed, "load_hist_shots", lambda season, dry_run: 0)
     rc = seed.main(["--scratch-db", str(scratch), "--season", "2026-27",
                     "--dry-run", "--skip-live"])
     assert rc == 0

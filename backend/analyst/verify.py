@@ -85,9 +85,11 @@ def run():
                         ("cap-steer-text", "cap-steer-text.test.mjs"),
                         ("compile-link-funnel", "compile-link-funnel.test.mjs"),
                         ("failure-kind", "failure-kind.test.mjs"),
+                        ("run-lifecycle", "run-lifecycle.test.mjs"),
                         ("inventory-boot", "inventory-boot.test.mjs"),
                         ("narrated-submit", "narrated-submit.test.mjs"),
-                        ("retry-schedule", "retry-schedule.test.mjs")):
+                        ("retry-schedule", "retry-schedule.test.mjs"),
+                        ("sqlctx-slim", "sqlctx-slim.test.mjs")):
         env = environment(name)
         owned_warehouse(env)
         node_suite(env, suite, "--test")
@@ -95,6 +97,7 @@ def run():
     node_suite(environment("object-store"), "object-store.test.mjs", "--test")
     node_suite(environment("object-store-property"), "object-store.property.test.mjs", "--test")
     node_suite(environment("compile-tool"), "compile-tool.test.mjs", "--test")
+    node_suite(environment("auto-compile"), "auto-compile.test.mjs", "--test")
     node_suite(environment("boards-routes"), "boards-route.test.mjs", "--test")
     node_suite(environment("objects-routes"), "objects-route.test.mjs", "--test")
     node_suite(environment("route-table"), "route-table.test.mjs", "--test")

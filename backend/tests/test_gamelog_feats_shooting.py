@@ -95,7 +95,7 @@ def test_return_shape_and_no_input_mutation():
 def test_pool_from_gamelogs_selects_makes_and_uses_them(monkeypatch):
     games = [_game(fg3m=1, fg3a=1, ftm=1, fta=1)]
     games += [_game(fg3m=0, fg3a=9, ftm=0, fta=9) for _ in range(9)]
-    rows = [dict(game, _entity="player:123") for game in games]
+    rows = [dict(game, Player_ID=123) for game in games]
     seen = {}
 
     def fake_read_df(sql, params, tries=5):

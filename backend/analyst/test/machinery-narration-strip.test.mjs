@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { stripMachineryNarration, stripMachineryNarrationText } from "../dist/submit-tool.js";
+
+const SCAFFOLD_SIGNATURES = [
+    /uncovered[ \t]+sub-?questions?/i,
+    /\*{1,3}omitted\b/i,
+    /`(?:omitted|artifacts|blocks)`/,
+    /\bsubmit_answer\b/,
+    /[-*][ \t]+\[[ xX]\]/,
+];
+
+function assertClean(text, label) {
+    for (const signature of SCAFFOLD_SIGNATURES)
+        assert.equal(signature.test(text), false, `${label}: scaffold signature ${signature} survives in: ${text.slice(0, 200)}`);
+}
+
+test("kimi empty-omission echo bullet is stripped, content preserved", () => {
+    const input = "The top 5 most-used five-man lineups with rank, team, players, GP, minutes, and net rating\n- **Omitted:** Empty (no uncovered sub-questions)";
+    const out = stripMachineryNarrationText(input);
+    assert.match(out, /top 5 most-used five-man lineups/);
+    assertClean(out, "kimi-echo");
+});
+
+test("uncovered sub-questions heading section with checkbox scaffolding is stripped to end", () => {
+    const input = "Time budget exhausted before retry with corrected column names could complete\n\n### Uncovered Sub-Questions\n- [ ] Unique box keys before joining (ATL-specific GAME_ID/PLAYER_ID list)\n- [ ] ATL box player-game count with FGA > 0";
+    const out = stripMachineryNarrationText(input);
+    assert.match(out, /Time budget exhausted/);
+    assertClean(out, "checkbox-section");
+    assert.equal(/Unique box keys/.test(out), false);
+});
+
+test("strip stops at the next heading — following real sections survive", () => {
+    const input = "Answer body.\n\n### Omitted (Uncovered Sub-questions)\n- Synergy PPP across top 4 teams\n\n### Source Anchors\n- Top-4 NET_RATING rows";
+    const out = stripMachineryNarrationText(input);
+    assert.match(out, /Answer body/);
+    assert.match(out, /Source Anchors/);
+    assert.match(out, /Top-4 NET_RATING rows/);
+    assert.equal(/Synergy PPP/.test(out), false);
+});
+
+test("bold inline uncovered sub-questions mid-paragraph is stripped", () => {
+    const input = "Values to two decimals - interpret the comp set implications for Thompson's profile  **Uncovered Sub-questions** (due to data access gap): - z-score calculation across 2024-25 qualifier pool for all 8 metrics - Euclidean distance ranking";
+    const out = stripMachineryNarrationText(input);
+    assert.match(out, /Thompson's profile/);
+    assertClean(out, "bold-inline");
+});
+
+test("submit_answer meta-narration sentences are stripped, adjacent prose survives", () => {
+    const input = "The reconciliation table is verified. **Submitted** via `submit_answer` with the verified reconciliation table and `omitted` listing uncovered sub-questions. Every figure ties to the warehouse.";
+    const out = stripMachineryNarrationText(input);
+    assert.match(out, /reconciliation table is verified/);
+    assert.match(out, /ties to the warehouse/);
+    assertClean(out, "meta-narration");
+});
+
+test("no-sub-questions-uncovered declarations are stripped", () => {
+    const input = "Two structured tables with source anchors.\n\nNo sub-questions remain uncovered.";
+    const out = stripMachineryNarrationText(input);
+    assert.match(out, /Two structured tables/);
+    assertClean(out, "no-subq-declaration");
+});
+
+test("bare uncovered sub-questions lead-in without decoration is stripped", () => {
+    const input = "The under-23 core ranking by PIE cannot be produced.\n\nUncovered sub-questions from the original request: (1) Full ranking of under-23 players by PIE";
+    const out = stripMachineryNarrationText(input);
+    assert.match(out, /cannot be produced/);
+    assertClean(out, "bare-leadin");
+});
+
+test("clean prose with figures is byte-identical", () => {
+    const input = "The Warriors sit $1,922,373 below the second apron.\n\n- Stephen Curry: 28.4 points per game\n- Jimmy Butler: 19.2 points per game\n\n**Verdict:** the trade is legal under the expanded matching band.";
+    assert.equal(stripMachineryNarrationText(input), input);
+});
+
+test("horizontal rules trailing a stripped section do not leak", () => {
+    const input = "Real answer content.\n\n---\n### Uncovered Sub-Questions (data unavailable)\n- per-zone FGA totals\n\n---";
+    const out = stripMachineryNarrationText(input);
+    assert.equal(/-{3,}/.test(out), false, `rule leaks: ${out}`);
+    assertClean(out, "trailing-rule");
+});
+
+test("submission-level strip drops empty blocks but never empties the whole answer", () => {
+    const allScaffold = { blocks: [{ text: "### Uncovered Sub-Questions\n- [ ] everything", anchors: [] }], omitted: [] };
+    const result = stripMachineryNarration(allScaffold);
+    assert.equal(result.submission, allScaffold, "all-scaffold submission must be returned unchanged");
+    const mixed = { blocks: [{ text: "Real content with 28.4 points.", anchors: [] }, { text: "### Omitted (uncovered sub-questions)\n- debris", anchors: [] }], omitted: [] };
+    const stripped = stripMachineryNarration(mixed);
+    assert.equal(stripped.submission.blocks.length, 1);
+    assert.match(stripped.submission.blocks[0].text, /28\.4 points/);
+    assert.ok(stripped.strippedBlocks >= 1);
+});
+
+test("omitted-field documentation narration is stripped", () => {
+    const input = "Share values could not be derived here due to warehouse access limitations. Those uncovered sub-questions are documented in the `omitted` field for future follow-up.";
+    const out = stripMachineryNarrationText(input);
+    assertClean(out, "omitted-doc");
+    assert.match(out, /could not be derived/);
+});
+
+test("artifacts-array echo lines are stripped", () => {
+    const input = "Verified counts below.\n\n- **Artifacts:** Empty array (no visual charts were possible without the underlying data)\n- **Omitted:** The five uncovered sub-questions";
+    const out = stripMachineryNarrationText(input);
+    assert.match(out, /Verified counts below/);
+    assertClean(out, "artifacts-echo");
+});
+
+test("first-person submit-intent fragment is stripped, leaving the answer-shaped remainder", () => {
+    const input = "I need to submit with the best information I have gathered so far.\n\nThe top unit by net rating is Dennis Schroder, Grayson Allen, Naz Reid, Ryan Kalkbrenner, and Sion James at +29.9.";
+    const out = stripMachineryNarrationText(input);
+    assert.equal(/I need to submit/.test(out), false);
+    assert.match(out, /top unit by net rating/);
+});
+
+test("let-me-submit and wrap-up intent sentences are stripped", () => {
+    const input = "Let me submit the final answer now. The Nets can create $48.1M in cap space. I will wrap up with the ledger attached.";
+    const out = stripMachineryNarrationText(input);
+    assert.match(out, /\$48\.1M/);
+    assert.equal(/let me submit/i.test(out), false);
+    assert.equal(/wrap up/i.test(out), false);
+});
+
+test("a pure narration fragment strips to empty — the answer is withheld, not emitted", () => {
+    const input = "I need to submit with the best information I have gathered.";
+    const out = stripMachineryNarrationText(input);
+    assert.equal(out.trim(), "");
+});
+
+test("ordinary analysis with no submission intent survives untouched", () => {
+    const input = "The Celtics generate 1.21 points per possession with Porzingis on the floor, a +6.2 differential.";
+    const out = stripMachineryNarrationText(input);
+    assert.equal(out, input);
+});

@@ -15,8 +15,8 @@ const awardsPayload = {
       candidates: [
         {
           rank: 1,
-          player: "Current Alpha",
-          team: "BOS",
+          player: "Giannis Antetokounmpo",
+          team: "MIL",
           score: 1.42,
           drivers: [
             { stat: "team win%", value: 0.78, z: 1.4 },
@@ -25,6 +25,19 @@ const awardsPayload = {
           ],
           case_for: "leads the pool in team win% at 78.0",
           case_against: "weakest edge is RPG (10.0 vs pool avg 8.0)",
+        },
+        {
+          rank: 2,
+          player: "Current Beta",
+          team: "NYK",
+          score: 1.11,
+          drivers: [
+            { stat: "team win%", value: 0.7, z: 1.0 },
+            { stat: "TS%", value: 0.6, z: 0.9 },
+            { stat: "PPG", value: 24.0, z: 0.7 },
+          ],
+          case_for: "stays close on team win% at 70.0",
+          case_against: "trails the leader on efficiency",
         },
       ],
     },
@@ -57,14 +70,33 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<AwardsView />));
+    await act(async () => root.render(<AwardsView onAsk={() => {}} />));
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /2026-27/);
-    assert.match(text, /78\.0 team win%/);
-    assert.match(text, /62\.0 ts%/);
+    assert.match(text, /team win%\s*78\.0/);
+    assert.match(text, /ts%[\s\S]{0,24}62\.0/);
     assert.match(text, /team win% at 78\.0/);
-    assert.doesNotMatch(text, /0\.78 team win%/);
+    assert.doesNotMatch(text, /0\.78\s*team win%/);
+    const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
+    assert.ok(playerLine);
+    assert.equal(playerLine.classList.contains("truncate"), false);
+    const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Ask Dime about this race"));
+    const header = askButton?.closest("div");
+    assert.ok(header?.className.includes("flex-wrap"), "the narrow header wraps instead of compressing the season chip");
+    const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
+    assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
+    const leaderRow = host.querySelector<HTMLElement>('[aria-label="Giannis Antetokounmpo projection leader"]');
+    assert.ok(leaderRow, "the projection leader anchors the ladder as its first row");
+    assert.ok(leaderRow.textContent?.includes("Giannis Antetokounmpo"));
+    assert.ok(leaderRow.querySelector(".font-head"), "the leader row carries display emphasis inline");
+    const ranks = [...host.querySelectorAll('[aria-label="Award race ladder"] span')].filter((node) => !node.closest("[data-scale-endpoints]")).map((node) => node.textContent).filter((t) => t === "1" || t === "2");
+    assert.deepEqual(ranks.slice(0, 2), ["1", "2"], "the ladder reads as one continuous ranking from rank 1");
+    const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
+    assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
+    const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
+    assert.ok(selectorRegion, "the horizontal award selector exposes a named scroll region");
+    assert.equal(selectorRegion.getAttribute("tabindex"), "0", "the horizontal award selector is keyboard focusable");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;

@@ -6,28 +6,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import tools
-from shared.providers import resolve_model_id
 
 def test_clamp_stat_rejects_injection():
     import pytest
 
     with pytest.raises(ValueError):
         tools.clamp_stat('PTS"; DROP TABLE x; --')
-
-def test_resolve_model_defaults_mistral():
-    from shared.providers import _default_provider
-
-    assert resolve_model_id(None) == _default_provider()
-
-def test_resolve_model_clamps_unknown_openrouter():
-    name, _ = resolve_model_id("openrouter:not-a-model:free")
-    assert name == "openrouter"
-
-def test_resolve_model_inception(monkeypatch):
-    from shared.config import settings
-    monkeypatch.setattr(settings, "dime_enable_inception", True)
-    monkeypatch.setattr(settings, "inception_api_key", "test-key")
-    assert resolve_model_id("inception:mercury-2.5") == ("inception", "mercury-2.5")
 
 def test_clamp_season_rejects_garbage():
     import pytest
@@ -39,11 +23,6 @@ def test_clamp_season_rejects_garbage():
     for bad in ("22025", "", "garbage"):
         with pytest.raises(InvalidSeasonError):
             clamp_season(bad)
-
-def test_resolve_model_rejects_bare_names():
-    from shared.providers import _default_provider
-
-    assert resolve_model_id("LeBron James") == _default_provider()
 
 def test_registry_unique_names():
     names = [t.name for t in tools.WAREHOUSE_TOOLS]

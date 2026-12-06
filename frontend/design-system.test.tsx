@@ -10,6 +10,8 @@ import { Button } from "./components/ds/Button";
 import { SegmentedControl } from "./components/ds/SegmentedControl";
 import { Form, FormField, TextField } from "./components/ds/TextField";
 import { RecordsTable } from "./components/ds/RecordsTable";
+import { niceAxisTicks, planScatterLabelPlacements } from "./components/dime/ArtifactScatter";
+import ArtifactChart, { planHorizontalBarValueLabel } from "./components/dime/ArtifactChart";
 
 test("actions do not submit a form unless explicitly marked submit", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
@@ -57,6 +59,26 @@ test("dialogs keep their bounded scroll area inside the Radix scroll-lock shard"
   assert.doesNotMatch(palette, /className="overflow-hidden"/);
 });
 
+test("chat layout keeps horizontal containment so only vertical scrolling exists", () => {
+  const dime = readFileSync(new URL("./app/dime.css", import.meta.url), "utf8");
+  const rule = (selector: string) => {
+    const match = dime.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{([^}]+)\\}"));
+    assert.ok(match, `missing rule for ${selector}`);
+    return match[1];
+  };
+  assert.match(rule(".user-turn"), /overflow-wrap:\s*anywhere/);
+  assert.match(rule(".user-turn-wrap"), /min-width:\s*0/);
+  assert.match(rule(".assistant-turn"), /min-width:\s*0/);
+  assert.match(rule(".chat-split"), /min-width:\s*0/);
+  assert.match(rule(".chat-main"), /min-width:\s*0/);
+  assert.match(rule(".chat-view"), /min-width:\s*0/);
+  assert.match(rule(".followup-pill"), /overflow-wrap:\s*anywhere/);
+  assert.match(rule(".artifact-rail"), /overflow-x:\s*(clip|hidden)/);
+  assert.match(rule(".rail-overlay"), /overflow-x:\s*(clip|hidden)/);
+  assert.match(rule(".rail-item-body"), /min-width:\s*0/);
+  assert.match(rule(".answer-markdown"), /overflow-wrap:\s*anywhere/);
+});
+
 test("non-modal dialogs render independently of the optional overlay and close", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost", pretendToBeVisual: true });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement, Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter, MutationObserver: dom.window.MutationObserver, CustomEvent: dom.window.CustomEvent, Event: dom.window.Event, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true });
@@ -101,8 +123,12 @@ test("evidence tables distinguish zero from missing values and keep numeric alig
   assert.equal(region.getAttribute("tabindex"), "0");
   assert.equal(region.querySelector("caption")!.textContent, "Player evidence");
   assert.equal(region.querySelectorAll('th[scope="col"]').length, 2);
+  const headings = region.querySelectorAll('th[scope="col"]');
+  assert.match(headings[0].className, /text-left/);
+  assert.match(headings[1].className, /text-right/);
+  assert.match(headings[1].className, /tabular-nums/);
   assert.equal(region.querySelector("td.is-numeric")!.textContent, "0");
-  assert.equal(region.querySelector('[aria-label="Not available"]')!.textContent, "—");
+  assert.equal(region.querySelector('[aria-label="Not available"]')!.textContent, "-");
   assert.match(dom.window.document.body.textContent!, /2 records/);
   assert.match(dom.window.document.body.textContent!, /warehouse · minutes/);
   dom.window.close();
@@ -238,30 +264,21 @@ for (const [theme, palette] of [["light", light], ["dark", dark]] as const) {
   }
 }
 
-test("entrances keep opacity fades under reduced motion and layer movement behind no-preference", () => {
+test("artifact rendering has no bespoke entrance keyframes", () => {
   const globals = readFileSync(new URL("./app/globals.css", import.meta.url), "utf8");
-  assert.ok(globals.includes("@keyframes artifact-fade"), "opacity-only artifact fade keyframes exist");
-  assert.ok(globals.includes("@keyframes artifact-enter"), "movement-bearing artifact entrance keyframes exist");
-  const noPreference = [...globals.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).join("\n");
-  assert.ok(noPreference.includes(".artifact-enter"), "the translate-bearing entrance applies only when motion is allowed");
-  const reduceBlocks = [...globals.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).join("\n");
-  assert.ok(reduceBlocks.includes(".artifact-enter"), "reduced motion re-enables the opacity fade duration for entrances");
-  const base = globals.match(/\.artifact-enter \{\r?\n\s+animation: artifact-fade/);
-  assert.ok(base, "the base artifact entrance is the opacity-only fade");
+  assert.ok(!globals.includes("@keyframes artifact-fade"), "artifact fades are not bespoke motion");
+  assert.ok(!globals.includes("@keyframes artifact-enter"), "artifact entrances are not bespoke motion");
+  assert.ok(!globals.includes(".artifact-enter"), "artifact markup does not depend on entrance animation");
 });
 
-test("reduced motion keeps opacity fades while movement transitions are opt-in gated", () => {
+test("reduced motion disables animation while preserving essential color and opacity feedback", () => {
   const globals = readFileSync(new URL("./app/globals.css", import.meta.url), "utf8");
   const reduceBlocks = [...globals.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].map(m => m[1]);
   const blanket = reduceBlocks.find(b => b.includes("animation-duration"));
   assert.ok(blanket, "a reduced-motion animation override exists");
   assert.ok(!blanket!.includes("transition-duration"), "the blanket override must not kill opacity/color transitions");
-  const noPreference = [...globals.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).join("\n");
-  for (const sel of [".records-resize-handle::after", ".records-sort", ".records-primary-button", ".records-checkbox-box", ".records-add-calculation", ".animated-underline::after"]) {
-    assert.ok(noPreference.includes(sel), `${sel} transform transition is gated behind no-preference`);
-  }
-  const sortBase = globals.match(/\.records-sort \{(?!.*transform)[\s\S]*?transition: opacity 120ms ease-out;/);
-  assert.ok(sortBase, "the base rule keeps the opacity fade without the transform");
+  assert.ok(!globals.includes("@media (prefers-reduced-motion: no-preference)"), "decorative transform motion is not opt-in layered");
+  assert.ok(!globals.includes("animated-underline"), "decorative underline motion is absent");
 });
 
 
@@ -299,10 +316,71 @@ test("the shell never renders undeclared provenance as a headline subtitle", () 
   assert.ok(source.includes('source === "source not declared"'), "the shell drops the undeclared-provenance string from the subtitle slot");
 });
 
-test("scatter labels every point at low density and stays hover-only beyond it", () => {
+test("scatter labels sparse points and honestly limits dense clouds", () => {
+  const sparse = [
+    { label: "A", x: 8, y: 88 }, { label: "B", x: 34, y: 82 }, { label: "C", x: 66, y: 78 }, { label: "D", x: 90, y: 66 },
+    { label: "E", x: 12, y: 30 }, { label: "F", x: 38, y: 24 }, { label: "G", x: 66, y: 18 }, { label: "H", x: 92, y: 12 },
+  ];
+  const sparsePlacements = planScatterLabelPlacements(sparse, 0, 100, 0, 100, 500, 220);
+  assert.equal(sparsePlacements.size, sparse.length);
+  const dense = Array.from({ length: 30 }, (_, index) => ({ label: `Player ${index}`, x: 48 + (index % 5), y: 48 + (index % 7) }));
+  const densePlacements = planScatterLabelPlacements(dense, 0, 100, 0, 100, 500, 220);
+  assert.ok(densePlacements.size < dense.length, "dense scatter plots withhold labels rather than overlapping them");
+  assert.ok(densePlacements.size > 0, "dense scatter plots still label orienting extreme points");
+});
+
+test("scatter axis ticks stay inside fitted domains while using round steps", () => {
+  assert.deepEqual(niceAxisTicks(15.756, 32.344, 4), [20, 25, 30]);
+  assert.deepEqual(niceAxisTicks(0.416, 0.648, 4), [0.5, 0.6]);
+  assert.deepEqual(niceAxisTicks(-32.344, -15.756, 4), [-30, -25, -20]);
   const source = readFileSync(new URL("./components/dime/ArtifactScatter.tsx", import.meta.url), "utf8");
-  assert.ok(source.includes("points.length <= 8"), "static labels for all points when density is 8 or fewer");
-  assert.ok(source.includes("<title>"), "hover titles carry identity beyond that density");
+  assert.ok(source.includes("domain={[domain.minX, domain.maxX]}"), "x domain stays fitted to the padded data extent");
+  assert.ok(source.includes("domain={[domain.minY, domain.maxY]}"), "y domain stays fitted to the padded data extent");
+});
+
+test("bar value labels move inside before crossing a reference line", () => {
+  const clear = planHorizontalBarValueLabel({ barX: 0, barWidth: 40, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [90] });
+  assert.deepEqual(clear, { x: 46, anchor: "start", inside: false });
+  const collision = planHorizontalBarValueLabel({ barX: 0, barWidth: 60, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [82] });
+  assert.deepEqual(collision, { x: 53, anchor: "end", inside: true });
+  const shortBar = planHorizontalBarValueLabel({ barX: 0, barWidth: 20, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [35] });
+  assert.deepEqual(shortBar, { x: 39, anchor: "start", inside: false });
+  const trapped = planHorizontalBarValueLabel({ barX: 0, barWidth: 20, plotX: 0, plotWidth: 60, labelWidth: 24, obstacleXs: [45], marginAllowance: 0 });
+  assert.equal(trapped.inside, false);
+  assert.equal(trapped.anchor, "end");
+  assert.ok(trapped.x < 45, "the last-resort label still ends before the reference line");
+});
+
+test("bar value labels use real plot bounds at 320px instead of the full Recharts parent view box", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost", pretendToBeVisual: true });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  const originalGetBoundingClientRect = dom.window.HTMLElement.prototype.getBoundingClientRect;
+  Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({ x: 0, y: 0, top: 0, left: 0, right: 320, bottom: 220, width: 320, height: 220, toJSON: () => ({}) }),
+  });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ArtifactChart title="Label regression" variant="bar" labelValues xLabels={["Near edge", "Near reference"]} marks={[{ value: 90, label: "Reference" }]} series={[{ name: "Illustrative space", values: [99.123456, 80.123456], tone: "accent" }]} />));
+    const label = [...host.querySelectorAll("text")].find(node => node.textContent === "99.123456");
+    assert.ok(label, "the exact bar value label renders");
+    const x = Number(label.getAttribute("x"));
+    assert.equal(label.getAttribute("text-anchor"), "end");
+    assert.ok(Number.isFinite(x), "the label has a finite x position");
+    assert.ok(x < 264, `the long label retreats inside the bar instead of clipping beyond the 320px SVG (x=${x})`);
+    const referenceLabel = [...host.querySelectorAll("text")].find(node => node.textContent === "80.123456");
+    const referenceX = Number(referenceLabel?.getAttribute("x"));
+    const obstacleX = Number(host.querySelector(".recharts-reference-line-line")?.getAttribute("x1"));
+    assert.ok(referenceLabel, "the bar approaching the reference line renders its exact value");
+    assert.equal(referenceLabel.getAttribute("text-anchor"), "end");
+    assert.ok(Number.isFinite(referenceX) && Number.isFinite(obstacleX), "the reference-line comparison positions are finite");
+    assert.ok(referenceX < obstacleX - 4, `the exact value ends before the reference line (label=${referenceX}, line=${obstacleX})`);
+  } finally {
+    await act(async () => root.unmount());
+    Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", { configurable: true, value: originalGetBoundingClientRect });
+    dom.window.close();
+  }
 });
 
 test("currency-shorthand units compose inline with the number, not as a detached caption", () => {
@@ -331,7 +409,7 @@ test("compressed empty verdict does not duplicate the zero-claims fact", () => {
 
 test("table artifact rows type admits null, matching the renderer and real data", () => {
   const source = readFileSync(new URL("./lib/stream/types.ts", import.meta.url), "utf8");
-  assert.ok(source.includes("rows: (string | number | null)[][]"), "the row type widened to reality");
+  assert.ok(source.includes("rows: (string | number | null | number[])[][]"), "the row type widened to reality, including sparkline trend arrays");
 });
 
 test("the shell exposes a skip-to-content link as the first focusable stop", () => {

@@ -2,6 +2,7 @@ import difflib as _dl
 import json as _json
 import re as _re
 from calendar import monthrange
+from fractions import Fraction
 from itertools import combinations
 from datetime import date, timedelta
 from functools import lru_cache
@@ -19,6 +20,7 @@ from ..cap_rules import (
     transition_tpe_active as _transition_tpe_active,
 )
 from ._helpers import _owned_connection, _pkg, declare_money, _warehouse_tables
+from .pick_protections import parse_protection
 from .cap_lines import resolve_cap_lines
 from .cba_cap import (
     SalaryColumnError,
@@ -39,14 +41,25 @@ from .cba_cap import (
     _used_expanded_matching,
 )
 from .trade_value import _trade_guard_vintage_error
+from ...sources.cba_article_vii import CBA_ARTICLE_VII, TRADE_CASH_CAP_RATE
 
 _STEPIEN_WINDOW = 7
 TRADE_CASH_LIMIT_2026_27 = 8_495_000
-_TRADE_CASH_LIMIT_BY_START_YEAR = {2026: TRADE_CASH_LIMIT_2026_27}
+_TRADE_CASH_CAP_RATE = Fraction(str(TRADE_CASH_CAP_RATE))
+
+
+def _nearest_thousand(value: Fraction) -> int:
+    return int((value + Fraction(500, 1)) / 1000) * 1000
+
+
 def _trade_cash_limit(season_start: int | None) -> int | None:
     if season_start is None:
         return TRADE_CASH_LIMIT_2026_27
-    return _TRADE_CASH_LIMIT_BY_START_YEAR.get(season_start)
+    season = f"{season_start}-{(season_start + 1) % 100:02d}"
+    row = CBA_ARTICLE_VII.get(season)
+    if row is None:
+        return None
+    return _nearest_thousand(_TRADE_CASH_CAP_RATE * int(row["cap"]))
 _FROZEN_PICK_OFFSET = _CAP_FROZEN_PICK_OFFSET + 1
 _TPE_CUSHION = 250_000
 _TPE_KINDS = {
@@ -71,8 +84,9 @@ _SNT_BYC_DISCLOSURE = (
     "exact non-qualifying signing capacity, and exact free-agent team-salary "
     "state are not modeled")
 _PICK_OWNERSHIP_LIMITATIONS = (
-    "protection/swap reconciliation and pooled/conditional picks are not "
-    "modeled; same-year multiple firsts are validated only at year grain "
+    "protections parse into deterministic conveyance rules but draft-slot "
+    "outcomes are unknown at trade time, so protection/swap reconciliation "
+    "and pooled/conditional picks are not modeled; same-year multiple firsts are validated only at year grain "
     "because the leg input does not identify the original team of a "
     "same-year first")
 
@@ -92,6 +106,22 @@ def _parse_json_arg(text: str, label: str) -> tuple[Any, str | None]:
     if not isinstance(value, (list, dict)):
         return None, f"{label} must be a JSON object or array"
     return value, None
+
+
+def _unknown_keys(raw: dict[str, Any], allowed: set[str]) -> list[str]:
+    return sorted(str(key) for key in raw if key not in allowed)
+
+
+def _unknown_key_error(label: str, raw: dict[str, Any],
+                       allowed: set[str]) -> str | None:
+    extra = _unknown_keys(raw, allowed)
+    if extra:
+        return f"{label} has unknown key(s): {', '.join(extra)}"
+    return None
+
+
+def _player_key(value: Any) -> str:
+    return " ".join(str(value or "").strip().lower().split())
 
 
 def _leg_team(value: Any) -> str:
@@ -117,11 +147,115 @@ def _leg_picks(leg: dict) -> list[dict[str, Any]]:
             year = int(raw.get("year"))
         except (TypeError, ValueError):
             continue
+        protection = str(raw.get("protection") or "")
         out.append({"year": year,
                     "round": int(raw.get("round", 1) or 1),
                     "swap": bool(raw.get("swap", False)),
-                    "protection": str(raw.get("protection") or "")})
+                    "protection": protection,
+                    "protection_parsed": parse_protection(protection)})
     return out
+
+
+def _parse_player_trade_terms(rows: Any) -> tuple[dict[str, dict[str, Any]], str | None]:
+    if isinstance(rows, dict):
+        rows = [rows]
+    allowed = {"player", "trade_kicker_amount", "signed_date",
+               "signed_as_free_agent", "acquired_date",
+               "acquired_via_exception", "signed_with_prior_team",
+               "raise_over_20_percent"}
+    out: dict[str, dict[str, Any]] = {}
+    for index, raw in enumerate(rows or [], 1):
+        label = f"player_trade_terms row {index}"
+        if not isinstance(raw, dict):
+            return {}, f"{label} is not an object"
+        key_error = _unknown_key_error(label, raw, allowed)
+        if key_error:
+            return {}, key_error
+        null_keys = [key for key in allowed if key in raw and raw[key] is None]
+        if null_keys:
+            return {}, (f"{label} has explicit null for "
+                        f"{', '.join(sorted(null_keys))}")
+        player = raw.get("player")
+        if not isinstance(player, str) or not player.strip():
+            return {}, f"{label} needs a non-empty player"
+        kicker = raw.get("trade_kicker_amount", 0)
+        if kicker is not None:
+            kicker = _strict_integer(kicker)
+        if kicker is None or kicker < 0:
+            return {}, f"{label} trade_kicker_amount must be a non-negative integer"
+        signed_flag = raw.get("signed_as_free_agent", False)
+        acquired_flag = raw.get("acquired_via_exception", False)
+        if not isinstance(signed_flag, bool) or not isinstance(acquired_flag, bool):
+            return {}, f"{label} restriction flags must be booleans"
+        signed_date = _iso_date(raw.get("signed_date")) if "signed_date" in raw else None
+        acquired_date = _iso_date(raw.get("acquired_date")) if "acquired_date" in raw else None
+        if "signed_date" in raw and signed_date is None:
+            return {}, f"{label} signed_date must be YYYY-MM-DD"
+        if "acquired_date" in raw and acquired_date is None:
+            return {}, f"{label} acquired_date must be YYYY-MM-DD"
+        if signed_flag and signed_date is None:
+            return {}, f"{label} signed_as_free_agent needs signed_date"
+        if acquired_flag and acquired_date is None:
+            return {}, f"{label} acquired_via_exception needs acquired_date"
+        key = _player_key(player)
+        if key in out:
+            return {}, f"player_trade_terms player {player} is declared twice"
+        prior_team = raw.get("signed_with_prior_team")
+        raise20 = raw.get("raise_over_20_percent")
+        for flag, fname in ((prior_team, "signed_with_prior_team"),
+                            (raise20, "raise_over_20_percent")):
+            if flag is not None and not isinstance(flag, bool):
+                return {}, f"{label} {fname} must be a boolean"
+        out[key] = {"player": player.strip(),
+                    "trade_kicker_amount": kicker,
+                    "signed_date": signed_date,
+                    "signed_as_free_agent": signed_flag,
+                    "acquired_date": acquired_date,
+                    "acquired_via_exception": acquired_flag,
+                    "signed_with_prior_team": prior_team,
+                    "raise_over_20_percent": raise20}
+    return out, None
+
+
+def _validate_player_trade_terms(terms: dict[str, dict[str, Any]],
+                                 moves: list[dict[str, Any]]) -> str | None:
+    leg_players = [_player_key(player) for move in moves for player in move["players"]]
+    for key, term in terms.items():
+        count = leg_players.count(key)
+        if count != 1:
+            return (f"player_trade_terms player {term['player']} must exactly match "
+                    "one outgoing player in the legs")
+    return None
+
+
+def _parse_cash_ledger(rows: Any, parties: set[str]
+                       ) -> tuple[dict[str, dict[str, int]], str | None]:
+    if isinstance(rows, dict):
+        rows = [rows]
+    allowed = {"team", "sent", "received"}
+    out: dict[str, dict[str, int]] = {}
+    for index, raw in enumerate(rows or [], 1):
+        label = f"cash_ledger row {index}"
+        if not isinstance(raw, dict):
+            return {}, f"{label} is not an object"
+        key_error = _unknown_key_error(label, raw, allowed)
+        if key_error:
+            return {}, key_error
+        null_keys = [key for key in allowed if key in raw and raw[key] is None]
+        if null_keys:
+            return {}, (f"{label} has explicit null for "
+                        f"{', '.join(sorted(null_keys))}")
+        team = canonical_team_abbr(_leg_team(raw.get("team")))
+        if not team or team not in parties:
+            return {}, f"{label} team must be a trade party"
+        sent = _strict_integer(raw.get("sent", 0))
+        received = _strict_integer(raw.get("received", 0))
+        if sent is None or received is None or sent < 0 or received < 0:
+            return {}, f"{label} sent and received must be non-negative integers"
+        if team in out:
+            return {}, f"{label} duplicates team {team}"
+        out[team] = {"sent": sent, "received": received}
+    return out, None
 
 
 def _parse_cash(rows: Any, parties: set[str]
@@ -132,6 +266,10 @@ def _parse_cash(rows: Any, parties: set[str]
     for index, raw in enumerate(rows or [], 1):
         if not isinstance(raw, dict):
             return [], f"cash row {index} is not an object"
+        key_error = _unknown_key_error(f"cash row {index}", raw,
+                                       {"from", "to", "amount"})
+        if key_error:
+            return [], key_error
         null_keys = [key for key in ("from", "to", "amount")
                      if key in raw and raw[key] is None]
         if null_keys:
@@ -174,7 +312,11 @@ def _nth_weekday(year: int, month: int, weekday: int,
                  occurrence: int) -> date:
     first = date(year, month, 1)
     offset = ((weekday - first.weekday()) % 7) + 7 * (occurrence - 1)
-    return first + timedelta(days=offset)
+    out = first + timedelta(days=offset)
+    if out.month != month:
+        raise ValueError(f"no occurrence {occurrence} of weekday {weekday}"
+                         f" in {year}-{month:02d}")
+    return out
 
 
 def _last_weekday(year: int, month: int, weekday: int) -> date:
@@ -182,9 +324,20 @@ def _last_weekday(year: int, month: int, weekday: int) -> date:
     return last - timedelta(days=(last.weekday() - weekday) % 7)
 
 
+def _observed_fixed(year: int, month: int, day: int) -> set[date]:
+    actual = date(year, month, day)
+    if actual.weekday() == 5:
+        return {actual, actual - timedelta(days=1)}
+    if actual.weekday() == 6:
+        return {actual, actual + timedelta(days=1)}
+    return {actual}
+
+
 def _federal_holidays(year: int) -> set[date]:
-    fixed = {date(year, month, day) for month, day in
-             ((1, 1), (6, 19), (7, 4), (11, 11), (12, 25))}
+    fixed: set[date] = set()
+    for month, day in ((1, 1), (6, 19), (7, 4), (11, 11), (12, 25)):
+        fixed |= _observed_fixed(year, month, day)
+    fixed |= _observed_fixed(year + 1, 1, 1)
     floating = (
         _nth_weekday(year, 1, 0, 3), _nth_weekday(year, 2, 0, 3),
         _last_weekday(year, 5, 0), _nth_weekday(year, 9, 0, 1),
@@ -201,6 +354,13 @@ def _roll_business_deadline(day: date) -> date:
 
 def _league_year_start(day: date) -> int:
     return day.year if day.month >= 7 else day.year - 1
+
+
+def _add_months(day: date, months: int) -> date:
+    month_index = day.month - 1 + months
+    year = day.year + month_index // 12
+    month = month_index % 12 + 1
+    return date(year, month, min(day.day, monthrange(year, month)[1]))
 
 
 def _next_anniversary(day: date) -> date:
@@ -256,6 +416,12 @@ def _parse_tpe(rows: Any) -> tuple[list[dict[str, Any]], str | None]:
     for index, raw in enumerate(rows or [], 1):
         if not isinstance(raw, dict):
             return [], f"tpe row {index} is not an object"
+        key_error = _unknown_key_error(
+            f"tpe row {index}", raw,
+            {"team", "amount", "kind", "origin_year", "origin_season",
+             "origin_date", "expiry_date"})
+        if key_error:
+            return [], key_error
         null_keys = [key for key in ("amount", "kind", "origin_year",
                                      "origin_season", "origin_date",
                                      "expiry_date")
@@ -468,6 +634,9 @@ def _parse_snt(value: Any) -> tuple[dict[str, Any] | None, str | None]:
     if not isinstance(value, dict):
         return None, "sign_and_trade must be a JSON object"
     keys = ("player", "new_salary", "years")
+    key_error = _unknown_key_error("sign_and_trade", value, set(keys))
+    if key_error:
+        return None, key_error
     missing = [key for key in keys if key not in value]
     if missing:
         return None, f"sign_and_trade missing {', '.join(missing)}"
@@ -551,6 +720,21 @@ def _outgoing_firsts(moves: list[dict[str, Any]]
             if pick["round"] == 1]
 
 
+def _player_duplicate_error(moves: list[dict[str, Any]]) -> str | None:
+    seen: dict[str, str] = {}
+    for move in moves:
+        for name in move["players"]:
+            key = " ".join(str(name).lower().split())
+            if not key:
+                continue
+            if key in seen:
+                return (f"{name} is traded twice in one transaction "
+                        f"({seen[key]} and {move['to']}) — a player can only "
+                        "have one destination")
+            seen[key] = str(move["to"])
+    return None
+
+
 def _pick_duplicate_error(moves: list[dict[str, Any]]) -> str | None:
     seen: set[tuple[str, int]] = set()
     for team, pick in _outgoing_firsts(moves):
@@ -602,10 +786,13 @@ def _trade_error(error: str, reason: str | None = None) -> dict[str, Any]:
 
 
 def _parse_trade_args(legs: str, cash: str, tpe: str,
-                      sign_and_trade: str) -> tuple[list[Any], str | None]:
+                      sign_and_trade: str, player_trade_terms: str,
+                      cash_ledger: str) -> tuple[list[Any], str | None]:
     parsed: list[Any] = []
     for label, raw in (("legs", legs), ("cash", cash), ("tpe", tpe),
-                       ("sign_and_trade", sign_and_trade)):
+                       ("sign_and_trade", sign_and_trade),
+                       ("player_trade_terms", player_trade_terms),
+                       ("cash_ledger", cash_ledger)):
         value, err = _parse_json_arg(raw, label)
         if err:
             return [], err
@@ -619,12 +806,28 @@ def _parse_moves(rows: Any) -> tuple[list[dict[str, Any]], str | None]:
     for index, leg in enumerate(rows, 1):
         if not isinstance(leg, dict):
             return [], f"leg {index} is not an object"
+        key_error = _unknown_key_error(
+            f"leg {index}", leg, {"from", "to", "players", "picks"})
+        if key_error:
+            return [], key_error
         src = _leg_team(leg.get("from"))
         dst = _leg_team(leg.get("to"))
         if not src or not dst:
             return [], f"leg {index} needs from and to teams"
         if src == dst:
             return [], f"leg {index} is {src} to itself - same team"
+        for pick in leg.get("picks", []) or []:
+            if not isinstance(pick, dict):
+                continue
+            pick_key_error = _unknown_key_error(
+                f"leg {index} pick", pick,
+                {"year", "round", "swap", "protection"})
+            if pick_key_error:
+                return [], pick_key_error
+            rnd = pick.get("round", 1)
+            if rnd not in (1, 2):
+                return [], (f"leg {index} pick round must be 1 or 2, "
+                            f"got {rnd!r}")
         moves.append({"from": src, "to": dst,
                       "players": _leg_players(leg),
                       "picks": _leg_picks(leg)})
@@ -759,7 +962,8 @@ def _resolve_legality_season(con: Any, season: str | None,
 
 
 def _incoming_player_row(team: str, player: str, con: Any, season: str,
-                         snt: dict[str, Any] | None
+                         snt: dict[str, Any] | None,
+                         player_terms: dict[str, dict[str, Any]] | None = None
                          ) -> tuple[dict[str, Any] | None, str | None]:
     hit = _locate_player_team(player, con, season)
     if hit is None:
@@ -769,11 +973,21 @@ def _incoming_player_row(team: str, player: str, con: Any, season: str,
         salary = snt["new_salary"]
     else:
         salary = int(csal or 0)
-    return {"player": cname, "salary": salary}, None
+    base_salary = salary
+    term = (player_terms or {}).get(_player_key(player), {})
+    kicker = int(term.get("trade_kicker_amount") or 0)
+    if kicker and not (snt and _same_player_name(cname, snt["player"])):
+        salary += kicker
+    row = {"player": cname, "salary": salary}
+    if kicker and salary != base_salary:
+        row["base_salary"] = base_salary
+        row["trade_kicker_amount"] = kicker
+    return row, None
 
 
 def _incoming_rows(team: str, moves: list[dict[str, Any]], con: Any,
-                   season: str, snt: dict[str, Any] | None
+                   season: str, snt: dict[str, Any] | None,
+                   player_terms: dict[str, dict[str, Any]] | None = None
                    ) -> tuple[list[dict[str, Any]], list[str], int, str | None]:
     rows: list[dict[str, Any]] = []
     names: list[str] = []
@@ -783,7 +997,8 @@ def _incoming_rows(team: str, moves: list[dict[str, Any]], con: Any,
         if canonical_team_abbr(move["to"]) != team_code:
             continue
         for player in move["players"]:
-            row, err = _incoming_player_row(team, player, con, season, snt)
+            row, err = _incoming_player_row(
+                team, player, con, season, snt, player_terms)
             if err or row is None:
                 return [], [], 0, err or "incoming player resolution failed"
             rows.append(row)
@@ -793,7 +1008,8 @@ def _incoming_rows(team: str, moves: list[dict[str, Any]], con: Any,
 
 
 def _team_side(team: str, moves: list[dict[str, Any]], con: Any,
-               season: str, snt: dict[str, Any] | None
+               season: str, snt: dict[str, Any] | None,
+               player_terms: dict[str, dict[str, Any]] | None = None
                ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     team_code = canonical_team_abbr(team)
     plist = ",".join(player for move in moves
@@ -814,7 +1030,7 @@ def _team_side(team: str, moves: list[dict[str, Any]], con: Any,
     except SalaryColumnError as exc:
         return None, _trade_error(str(exc), exc.reason)
     in_rows, in_names, in_total, err = _incoming_rows(
-        team_code, moves, con, season, snt)
+        team_code, moves, con, season, snt, player_terms)
     if err:
         return None, _trade_error(err)
     return {"out_names": out_names, "out_total": out_total,
@@ -824,12 +1040,13 @@ def _team_side(team: str, moves: list[dict[str, Any]], con: Any,
 
 
 def _load_team_sides(teams: list[str], moves: list[dict[str, Any]], con: Any,
-                     season: str, snt: dict[str, Any] | None
+                     season: str, snt: dict[str, Any] | None,
+                     player_terms: dict[str, dict[str, Any]] | None = None
                      ) -> tuple[dict[str, dict[str, Any]] | None,
                                 dict[str, Any] | None]:
     side: dict[str, dict[str, Any]] = {}
     for team in teams:
-        row, err = _team_side(team, moves, con, season, snt)
+        row, err = _team_side(team, moves, con, season, snt, player_terms)
         if err or row is None:
             return None, err or _trade_error("could not build team side")
         side[team] = row
@@ -839,7 +1056,8 @@ def _load_team_sides(teams: list[str], moves: list[dict[str, Any]], con: Any,
 def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
                       snt: dict[str, Any] | None,
                       tpe_rows: list[dict[str, Any]],
-                      evaluation_day: date | None = None
+                      evaluation_day: date | None = None,
+                      player_terms: dict[str, dict[str, Any]] | None = None
                       ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     resolved_season = _resolve_legality_season(con, season, evaluation_day)
     guard_error = _trade_guard_vintage_error(con, resolved_season)
@@ -851,7 +1069,7 @@ def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
     teams = sorted({canonical_team_abbr(move["from"]) for move in moves} |
                    {canonical_team_abbr(move["to"]) for move in moves})
     side, side_error = _load_team_sides(
-        teams, moves, con, resolved_season, None)
+        teams, moves, con, resolved_season, None, player_terms)
     if side_error or side is None:
         return None, side_error or _trade_error("could not build team side")
     season_start = _salary_season_start(resolved_season)
@@ -874,7 +1092,7 @@ def _load_trade_state(con: Any, moves: list[dict[str, Any]], season: str | None,
         snt_receiver = identity["receiver"]
         snt_salary_prior = identity["prior_salary"]
         side, side_error = _load_team_sides(
-            teams, moves, con, resolved_season, canonical_snt)
+            teams, moves, con, resolved_season, canonical_snt, player_terms)
         if side_error or side is None:
             return None, side_error or _trade_error("could not build team side")
     return {"season": resolved_season, "teams": teams, "side": side,
@@ -1146,7 +1364,8 @@ def _evaluate_team(team: str, side: dict[str, Any],
                    season_start: int | None,
                    lines: dict[str, Any],
                    season: str = "2026-27",
-                   evaluation_day: date | None = None
+                   evaluation_day: date | None = None,
+                   cash_ledger: dict[str, dict[str, int]] | None = None
                    ) -> tuple[dict[str, Any], list[str]]:
     team = canonical_team_abbr(team)
     effective_out_rows, byc_note = _effective_outgoing_rows(side, snt, lines)
@@ -1238,7 +1457,8 @@ def _evaluate_team(team: str, side: dict[str, Any],
         expanded_matching=expanded_matching,
         lines=lines)
     tpe_creation = None
-    if (out_eff > side["in_total"]
+    if (len(side["out_names"]) == 1
+            and out_eff > side["in_total"]
             and side["pay_before"] > lines["cap"]
             and pay_after > lines["cap"]
             and not state_after["over_apron1"]):
@@ -1255,10 +1475,21 @@ def _evaluate_team(team: str, side: dict[str, Any],
 
     issues = _inactive_tpe_issues(team, usage["inactive"])
     limit = _trade_cash_limit(season_start)
-    if limit is not None and cash_out > limit:
+    ledger = (cash_ledger or {}).get(team, {"sent": 0, "received": 0})
+    prior_cash_out = int(ledger.get("sent") or 0)
+    prior_cash_in = int(ledger.get("received") or 0)
+    cash_out_season = prior_cash_out + cash_out
+    cash_in_season = prior_cash_in + cash_in
+    if limit is not None and cash_out_season > limit:
         issues.append(
-            f"{team} sends ${cash_out:,} cash in one league year, above the "
-            f"${limit:,} trade cash limit")
+            f"{team} sends ${cash_out_season:,} cash in one league year "
+            f"(${cash_out:,} in this trade plus ${prior_cash_out:,} previously "
+            f"declared), above the ${limit:,} trade cash limit")
+    if limit is not None and cash_in_season > limit:
+        issues.append(
+            f"{team} receives ${cash_in_season:,} cash in one league year "
+            f"(${cash_in:,} in this trade plus ${prior_cash_in:,} previously "
+            f"declared), above the ${limit:,} trade cash limit")
     if state_after["over_apron2"]:
         issues.extend(_apron2_issues(team, aggregates, cash_out,
                                      picks_out, season_start))
@@ -1275,9 +1506,16 @@ def _evaluate_team(team: str, side: dict[str, Any],
         "incoming": side["in_total"],
         "players_out": side["out_names"],
         "players_in": side["in_names"],
+        "outgoing_player_rows": side.get("out_rows", []),
+        "incoming_player_rows": side.get("in_rows", []),
         "picks_out": picks_out,
         "picks_in": picks_in,
         "cash_out": cash_out, "cash_in": cash_in,
+        "cash_out_season": cash_out_season,
+        "cash_in_season": cash_in_season,
+        "cash_limit": limit,
+        "prior_cash_out_declared": prior_cash_out,
+        "prior_cash_in_declared": prior_cash_in,
         "tpe_used": usage["used"],
         "tpe_creation": tpe_creation,
         "tpe_details": [_public_tpe(item, bool(state_after["over_apron1"]))
@@ -1297,6 +1535,61 @@ def _evaluate_team(team: str, side: dict[str, Any],
         **({"byc_note": byc_note} if byc_note else {}),
     }
     return row, issues
+
+
+def _term_move(term: dict[str, Any], moves: list[dict[str, Any]]
+               ) -> dict[str, Any] | None:
+    key = _player_key(term["player"])
+    for move in moves:
+        if any(_player_key(player) == key for player in move["players"]):
+            return move
+    return None
+
+
+def _player_timing_issues(terms: dict[str, dict[str, Any]],
+                          moves: list[dict[str, Any]],
+                          team_rows: dict[str, Any],
+                          evaluation_day: date | None,
+                          trade_deadline: date | None = None) -> list[str]:
+    if evaluation_day is None:
+        return []
+    issues: list[str] = []
+    for term in terms.values():
+        player = term["player"]
+        move = _term_move(term, moves)
+        if move is None:
+            continue
+        if term["signed_as_free_agent"] and term["signed_date"]:
+            signed = term["signed_date"]
+            three_months = _add_months(signed, 3)
+            league_start = _league_year_start(signed)
+            stricter = (term.get("signed_with_prior_team") is False
+                        or term.get("raise_over_20_percent") is True)
+            threshold = (date(league_start + 1, 1, 15) if stricter
+                         else date(league_start, 12, 15))
+            eligible = max(three_months, threshold)
+            variant = ("January 15 (new-team signing or raise over 20 "
+                       "percent)" if stricter else "December 15")
+            if evaluation_day < eligible:
+                issues.append(
+                    f"{player} cannot be traded before {eligible.isoformat()} "
+                    f"(the later of three months after signing and {variant}; "
+                    "2023 CBA Art. VII sec. 8(d)(ii))")
+        if term["acquired_via_exception"] and term["acquired_date"]:
+            eligible = _add_months(term["acquired_date"], 2)
+            sender = canonical_team_abbr(move["from"])
+            row = team_rows.get(sender, {})
+            multiple_outgoing = len(row.get("players_out") or []) > 1
+            aggregation_in_use = multiple_outgoing and bool(
+                row.get("aggregates") or row.get("expanded_required"))
+            deadline_proviso = bool(
+                trade_deadline and evaluation_day == trade_deadline)
+            if aggregation_in_use and evaluation_day < eligible and not deadline_proviso:
+                issues.append(
+                    f"{player} cannot be aggregated before the two-month "
+                    f"anniversary {eligible.isoformat()} of acquisition by "
+                    "exception (2023 CBA Art. VII sec. 6(j)(4)(i))")
+    return issues
 
 
 def _snt_result(snt: dict[str, Any] | None,
@@ -1407,7 +1700,10 @@ def _build_checks(team_rows: dict[str, Any],
                    "checked": True,
                    "note": "positive trade-party cash validated; apron2 ban "
                            "+ second-apron hard-cap trigger checked; annual "
-                           "cash limit not tracked"})
+                           "cash limit checked seasonally for both directions "
+                           "against declared prior ledger rows; omitted prior "
+                           "ledger rows are treated as zero and remain a "
+                           "caller-declared input limitation"})
     tpe_note = ("kind, origin timing, amount capacity and non-combination "
                 "checked for declared uses; exact expiry deadlines remain "
                 "usable through their date, roll forward from weekends and "
@@ -1419,75 +1715,82 @@ def _build_checks(team_rows: dict[str, Any],
                      "to ordinary/current-season values")
     checks.append({"rule": "traded player exceptions",
                    "checked": True, "note": tpe_note})
-    checks.append({"rule": "no-trade clauses, trade kickers, rosters "
-                          "minimums, prior TPE inventory",
+    checks.append({"rule": "no-trade clauses, rosters minimums, prior TPE inventory",
                    "checked": False, "note": "not modeled"})
+    checks.append({"rule": "trade kickers and recently-signed timing",
+                   "checked": True,
+                   "note": "declared player_trade_terms only: receiving-team "
+                           "incoming salary includes declared trade_kicker_amount; "
+                           "Art. VII sec. 8(d)(ii) signing timing and sec. "
+                           "6(j)(4)(i) two-month aggregation timing checked "
+                           "from caller-declared dates; Jan. 15 "
+                           "prior-team/raise timing applies when declared and "
+                           "the aggregation trade-deadline proviso applies "
+                           "when trade_deadline_date is declared"})
     return checks
 
 
 @tool(description='Trade legality verdict across 2+ teams. "legs" is a JSON array:\n'
     '[{"from":"BOS","to":"DEN","players":"Jayson Tatum, Sam Hauser",'
     '"picks":[{"year":2028,"round":1,"protection":"top-4"},{"year":2030,"round":1,"swap":true}]}].\n'
-    'Optional "sign_and_trade" = {"player":"...","new_salary":15000000,"years":3} '
-    '(positive salary, 3-4 season term, salary-only BYC screen; '
-    + _SNT_GUARANTEE_DISCLOSURE
-    + '; prior-team and preseason eligibility not modeled; '
-    + _SNT_OPTION_YEAR_DISCLOSURE + '; '
-    + _SNT_BYC_DISCLOSURE + '), '
-    '"cash" = [{"from","to","amount"}] with positive integer amounts '
-    'between trade parties, '
-    '"tpe" = [{"team","amount","kind":"ordinary|sign_and_trade",'
-    '"origin_season":"YYYY-YY","origin_date":"YYYY-MM-DD",'
-    '"expiry_date":"YYYY-MM-DD"}]; rows are declared uses, not inventory. '
-    'Present keys must be non-null; omit unused optional keys. Amount and '
-    'origin_year must be JSON integers. Optional "evaluation_date" is '
+    'Optional JSON inputs: "sign_and_trade"={"player":"...","new_salary":15000000,'
+    '"years":3} (positive salary, 3-4 seasons); "cash"=[{"from":"BOS","to":"DEN",'
+    '"amount":1000000}] for positive integer cash between parties; "tpe"=[{"team","amount",'
+    '"kind":"ordinary|sign_and_trade","origin_season":"YYYY-YY",'
+    '"origin_date":"YYYY-MM-DD","expiry_date":"YYYY-MM-DD"}] as declared uses, '
+    'not inventory; "player_trade_terms"=[{"player":"exact leg player",'
+    '"trade_kicker_amount":3000000,"signed_as_free_agent":true,'
+    '"signed_date":"YYYY-MM-DD","signed_with_prior_team":false,'
+    '"raise_over_20_percent":true,"acquired_via_exception":true,'
+    '"acquired_date":"YYYY-MM-DD"}]; "cash_ledger"=[{"team":"BOS","sent":0,'
+    '"received":0}] for prior same-league-year cash. Omit unused keys; present '
+    'keys and nested object keys must be non-null and correctly spelled. '
+    'Amounts and origin_year are strict JSON integers. "evaluation_date" is '
     'YYYY-MM-DD and defaults to the league date in America/New_York. '
-    'Amount-only legacy rows assume an ordinary current-season origin. '
-    'origin_date must agree with origin_year/origin_season when both are '
-    'supplied and derives a one-year expiry when expiry_date is omitted. '
-    'Exact expiry deadlines remain usable through their date and expire '
-    'only afterward; weekend and federal-holiday deadlines roll to the '
-    'following business day. Season-only rows keep conservative '
-    'approximate legacy season bins. '
-    'TPE capacity is amount plus the '
-    'CBA $250k cushion, reduced to $0 over the first apron; entries '
-    'older than the prior season are treated as expired. Outgoing '
-    'first-round picks are duplicate-checked and validated at year grain '
-    'against silver_future_picks when seeded; '
-    + _PICK_OWNERSHIP_LIMITATIONS
-    + '. Checks 2023 '
-    'CBA salary matching tiers, apron aggregation bans, post-trade '
-    'hard caps, typed TPE restrictions, cash bans, the frozen '
-    'second-apron pick, and Stepien consecutive-first rules. '
-    'REACH FOR THIS for any trade-legality ask beyond a trivial two-team '
-    'player swap: sign-and-trade, multi-team, picks/Stepien, apron '
-    'aggregation, TPE or cash involved. For a simple two-team salary '
-    'match get_trade_check is enough. Payroll/apron values use the '
-    'warehouse salary ledger as a proxy for exact Apron Team Salary; '
-    'bonus, dead-money, roster-status, exception-inventory, '
-    'free-agent/tender, and offseason adjustments are not computable, so '
-    'apron and hard-cap conclusions are screening estimates near either '
-    'apron. Legality rows expose matching_structure, matching_mechanisms, '
-    'expanded_required, and a matching_note inferred as the least '
-    'restrictive available simultaneous structure; they do not model '
-    'actual trade-call exception elections or prior hard-cap history. '
-    'TPE kind is optional: ordinary accepts the standard alias, and '
-    'sign_and_trade accepts sign_and_trade_generated, snt and '
-    'snt_generated. TPEs cannot combine with player salary or each other '
-    'for one acquisition. At season grain, current and prior season '
-    'origins are active, older entries expire, and future entries are '
-    'unavailable.')
+    '"trade_deadline_date" declares the season trade deadline (YYYY-MM-DD); '
+    'when evaluation lands on it, the two-month aggregation restriction is '
+    'waived per the sec. 6(j)(4) deadline proviso.\n'
+    'Declared kickers count in receiving-team incoming salary, not sending-team '
+    'outgoing salary. Signing and aggregation timing use only declared dates: '
+    'Art. VII sec. 8(d)(ii) and sec. 6(j)(4)(i); the stricter Jan. 15 '
+    'prior-team/raise variant applies when declared and the trade-deadline '
+    'proviso applies when trade_deadline_date is declared. '
+    'Cash caps apply seasonally to each direction at 5.15% of the Salary Cap, '
+    'rounded to $1,000; omitted prior ledger rows are treated as zero.\n'
+    'TPE rows accept exact dates or conservative legacy season bins. Exact '
+    'deadlines remain valid through their date; weekend and federal-holiday '
+    'deadlines roll forward. Active capacity is amount plus $250k, reduced to '
+    '$0 over the first apron; TPEs cannot combine with salary or each other '
+    'for one acquisition. Picks are duplicate-checked and validated at year '
+    'grain when silver_future_picks is seeded; protection/swap reconciliation '
+    'and pooled/conditional picks are not modeled.\n'
+    'Checks salary matching, apron aggregation and hard caps, TPE restrictions, '
+    'cash bans, sign-and-trade terms/BYC, frozen second-apron picks, and '
+    'Stepien rules. Reach for this beyond a simple two-team player swap; '
+    'get_trade_check is enough there. Payroll and apron values are salary-ledger '
+    'proxies, so apron conclusions are screening estimates near either apron. '
+    'Matching rows infer the least-restrictive simultaneous structure; actual '
+    'trade-call exception elections, prior hard-cap history, no-trade clauses, '
+    'poison-pill contracts, minimum-salary exceptions, and exact free-agent '
+    'team-salary state are not modeled.')
 def get_trade_legality(legs: str = "", sign_and_trade: str = "",
                        cash: str = "", tpe: str = "",
+                       player_trade_terms: str = "", cash_ledger: str = "",
                        season: str | None = None,
-                       evaluation_date: str = "") -> dict[str, Any]:
-    values, err = _parse_trade_args(legs, cash, tpe, sign_and_trade)
+                       evaluation_date: str = "",
+                       trade_deadline_date: str = "") -> dict[str, Any]:
+    values, err = _parse_trade_args(
+        legs, cash, tpe, sign_and_trade, player_trade_terms, cash_ledger)
     if err:
         return _trade_error(err)
-    legs_value, cash_value, tpe_value, snt_value = values
+    (legs_value, cash_value, tpe_value, snt_value,
+     player_terms_value, cash_ledger_value) = values
     moves, err = _parse_moves(legs_value)
     if err:
         return _trade_error(err)
+    player_error = _player_duplicate_error(moves)
+    if player_error:
+        return _trade_error(player_error)
     pick_error = _pick_duplicate_error(moves)
     if pick_error:
         return _trade_error(pick_error)
@@ -1497,6 +1800,15 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
     cash_moves, cash_err = _parse_cash(cash_value, parties)
     if cash_err:
         return _trade_error(cash_err)
+    player_terms, terms_err = _parse_player_trade_terms(player_terms_value)
+    if terms_err:
+        return _trade_error(terms_err)
+    terms_validation = _validate_player_trade_terms(player_terms, moves)
+    if terms_validation:
+        return _trade_error(terms_validation)
+    cash_ledgers, ledger_err = _parse_cash_ledger(cash_ledger_value, parties)
+    if ledger_err:
+        return _trade_error(ledger_err)
     tpe_rows, tpe_err = _parse_tpe(tpe_value)
     if tpe_err:
         return _trade_error(tpe_err)
@@ -1510,11 +1822,18 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
     evaluation_day, evaluation_err = _parse_evaluation_date(evaluation_date)
     if evaluation_err:
         return _trade_error(evaluation_err)
+    trade_deadline = None
+    if trade_deadline_date.strip():
+        trade_deadline = _iso_date(trade_deadline_date.strip())
+        if trade_deadline is None:
+            return _trade_error("trade_deadline_date must be YYYY-MM-DD")
 
     with _owned_connection(None, read_only=True) as con:
-        state, load_error = _load_trade_state(con, moves, season, snt, tpe_rows, evaluation_day)
+        state, load_error = _load_trade_state(
+            con, moves, season, snt, tpe_rows, evaluation_day, player_terms)
         if load_error or state is None:
             return load_error or _trade_error("could not load trade state")
+        state["trade_deadline"] = trade_deadline
 
     pick_error = _pick_ownership_error(
         moves, state["pick_held"], state["season_start"])
@@ -1536,12 +1855,16 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
                 team, state["side"][team], moves, cash_moves,
                 tpe_by_team.get(team, []), receiver, canonical_snt,
                 state["snt_salary_prior"], state["season_start"],
-                state["cap_lines"], state["season"], evaluation_day)
+                state["cap_lines"], state["season"], evaluation_day,
+                cash_ledger=cash_ledgers)
         except _PlacementSearchError as exc:
             return _trade_error(str(exc), "salary_assignment_search_exhausted")
         team_rows[team] = row
         issues.extend(team_issues)
 
+    issues.extend(_player_timing_issues(
+        player_terms, moves, team_rows, evaluation_day,
+        trade_deadline=state.get("trade_deadline")))
     snt_issues, snt_check = _snt_result(
         canonical_snt, receiver, state["season"])
     issues.extend(snt_issues)
@@ -1570,8 +1893,10 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
         "mechanism use is inferred as the least restrictive structure "
         "available from the supplied players; actual NBA trade-call "
         "exception elections and prior hard-cap history are not modeled. "
-        "Skips no-trade clauses, trade kickers, poison-pill, and "
-        "minimum-salary exceptions; "
+        "Skips no-trade clauses, poison-pill, and minimum-salary exceptions; "
+        "trade kickers and timing restrictions are limited to declared "
+        "player_trade_terms; prior cash ledger totals are caller-declared "
+        "when supplied and otherwise treated as zero; "
         f"{_PICK_OWNERSHIP_LIMITATIONS}; sign-and-trade "
         f"{_SNT_GUARANTEE_DISCLOSURE}; prior-team/preseason "
         f"eligibility not modeled; {_SNT_BYC_DISCLOSURE}. "

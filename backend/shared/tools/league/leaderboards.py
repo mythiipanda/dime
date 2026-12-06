@@ -34,7 +34,7 @@ def get_rookie_leaders(stat: str = "ppg", min_value: float = 0,
         try:
             cur_rows = con.execute(
                 sql, [season, int(min_gp), float(min_value)]
-            ).fetchdf().to_dict("records")
+            ).fetch_arrow_table().to_pylist()
             hist_names = {r[0] for r in con.execute(
                 "SELECT DISTINCT player_name FROM "
                 "silver_hist_player_seasons").fetchall()}
@@ -147,7 +147,7 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
         try:
             raw = con.execute(
                 sql, [season, float(min_minutes), int(limit) * 2]
-            ).fetchdf().to_dict("records")
+            ).fetch_arrow_table().to_pylist()
             hist = False
             if not raw or playoffs:
                 raw = con.execute(
@@ -172,7 +172,7 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
                     LIMIT ?
                     """,
                     [season, float(min_minutes), 'playoffs' if playoffs else 'regular-season', int(limit) * 2],
-                ).fetchdf().to_dict("records")
+                ).fetch_arrow_table().to_pylist()
                 hist = bool(raw)
         finally:
             con.close()
@@ -219,13 +219,15 @@ def _ensure_leaderboard_snapshots(con: Any) -> None:
     con.execute(
         """CREATE TABLE IF NOT EXISTS leaderboard_snapshots(
         snapshot_date VARCHAR, player VARCHAR, team VARCHAR,
-        pts INTEGER, rank INTEGER)"""
+        pts INTEGER, rank INTEGER, player_id BIGINT)"""
     )
     cols = {r[0].lower() for r in con.execute(
         "SELECT column_name FROM information_schema.columns "
         "WHERE table_name = 'leaderboard_snapshots'").fetchall()}
     if "season" not in cols:
         con.execute("ALTER TABLE leaderboard_snapshots ADD COLUMN season VARCHAR")
+    if "player_id" not in cols:
+        con.execute("ALTER TABLE leaderboard_snapshots ADD COLUMN player_id BIGINT")
 
     con.execute(
         "UPDATE leaderboard_snapshots SET season = ? WHERE season IS NULL",
@@ -238,7 +240,11 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
     season = str(pkg.resolve_season(season) or "").strip() or pkg.resolve_season(None)
     today = datetime.now(timezone.utc).date().isoformat()
-    con = pkg.store.connect(read_only=True)
+    try:
+        con = pkg.store.connect(read_only=False)
+    except Exception as exc:
+        return {"tool": "snapshot_leaderboard", "ok": False,
+                "error": f"warehouse not writable in this runtime: {exc}"}
     try:
         with pkg.store.write_guard():
             _ensure_leaderboard_snapshots(con)
@@ -254,7 +260,7 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
                         "meta": {"source": "leaderboard_snapshots",
                                  "season": season}}
             leaders = con.execute(
-                """SELECT PLAYER, TEAM, PTS, RANK FROM silver_leaders_pts
+                """SELECT PLAYER_ID, PLAYER, TEAM, PTS, RANK FROM silver_leaders_pts
                 WHERE _season = ? ORDER BY RANK ASC LIMIT 50""",
                 [season],
             ).fetchall()
@@ -265,10 +271,11 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
                 "DELETE FROM leaderboard_snapshots WHERE snapshot_date = ? AND season = ?",
                 [today, season],
             )
-            for player, team, pts, rank in leaders:
+            for player_id, player, team, pts, rank in leaders:
                 con.execute(
-                    "INSERT INTO leaderboard_snapshots VALUES (?,?,?,?,?,?)",
-                    [today, player, team, pts, rank, season],
+                    "INSERT INTO leaderboard_snapshots (snapshot_date, "
+                    "player, team, pts, rank, season, player_id) VALUES (?,?,?,?,?,?,?)",
+                    [today, player, team, pts, rank, season, player_id],
                 )
             captured = len(leaders)
     finally:
@@ -307,13 +314,17 @@ def get_leaderboard_deltas(season: str | None = None, days: int = 7) -> dict[str
                          if _date.fromisoformat(str(d)) <= cutoff), dates[-1])
         except (TypeError, ValueError):
             base = dates[-1]
+        snap_cols = {str(r[0]).lower() for r in con.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'leaderboard_snapshots'").fetchall()}
+        id_select = "player_id" if "player_id" in snap_cols else "NULL AS player_id"
         now_rows = con.execute(
-            """SELECT player, team, pts, rank FROM leaderboard_snapshots
+            f"""SELECT player, team, pts, rank, {id_select} FROM leaderboard_snapshots
             WHERE snapshot_date = ? AND season = ?""",
             [latest, season],
         ).fetchall()
         base_rows = con.execute(
-            """SELECT player, team, pts, rank FROM leaderboard_snapshots
+            f"""SELECT player, team, pts, rank, {id_select} FROM leaderboard_snapshots
             WHERE snapshot_date = ? AND season = ?""",
             [base, season],
         ).fetchall()
@@ -322,21 +333,23 @@ def get_leaderboard_deltas(season: str | None = None, days: int = 7) -> dict[str
     now = {str(r[0]).lower(): r for r in now_rows}
     was = {str(r[0]).lower(): r for r in base_rows}
     climbers, fallers, new_entries = [], [], []
-    for key, (player, team, pts, rank) in now.items():
+    for key, (player, team, pts, rank, player_id) in now.items():
         old = was.get(key)
         if old is None:
-            new_entries.append({"player": player, "team": team,
-                                "pts": pts, "rank": rank})
+            new_entries.append({"player": player, "player_id": player_id,
+                                "team": team, "pts": pts, "rank": rank})
             continue
         change = (old[3] or 0) - (rank or 0)
         if change > 0:
-            climbers.append({"player": player, "team": team,
+            climbers.append({"player": player, "player_id": player_id,
+                             "team": team,
                              "rank_base": old[3], "rank_now": rank,
                              "rank_change": change,
                              "pts_base": old[2], "pts_now": pts,
                              "pts_change": (pts or 0) - (old[2] or 0)})
         elif change < 0:
-            fallers.append({"player": player, "team": team,
+            fallers.append({"player": player, "player_id": player_id,
+                            "team": team,
                             "rank_base": old[3], "rank_now": rank,
                             "rank_change": change,
                             "pts_base": old[2], "pts_now": pts,

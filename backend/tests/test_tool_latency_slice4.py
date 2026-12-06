@@ -1,4 +1,6 @@
+import asyncio
 import json
+import os
 import sys
 import warnings
 import pytest
@@ -7,8 +9,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import shared.tools.lineup as lineup_module
+import shared.tools.team.lineups_rotations as rotations_module
 from shared.tools.lineup import get_lineup_stats
 from shared.tools.lineup_matrix import get_lineup_matchup_matrix
+from shared.tools.team import get_lineups, get_rotation_check
 
 FIX = Path(__file__).resolve().parent / "fixtures"
 
@@ -103,3 +108,48 @@ def test_lineup_matchup_matrix_latency_report():
         ms = _median_of_5(get_lineup_matchup_matrix, kwargs)
         if ms >= 200:
             warnings.warn(f"{name}: median-of-5 latency {ms:.0f}ms over 200ms budget", stacklevel=1)
+
+
+COLD_LATENCY_PROBES = {
+    "get_lineup_stats": (get_lineup_stats, {"team": "BOS", "season": "2024-25"}),
+    "get_lineups": (get_lineups, {"team_id": "BOS", "season": "2024-25"}),
+    "get_rotation_check": (get_rotation_check, {"team": "BOS", "season": "2024-25"}),
+}
+
+VIRTUALIZED_CI_RUNNER_BUDGET_SCALE = 2
+LOCAL_MACHINE_BUDGET_SCALE = 1
+BUDGET_SCALE = (
+    VIRTUALIZED_CI_RUNNER_BUDGET_SCALE if os.environ.get("CI") else LOCAL_MACHINE_BUDGET_SCALE
+)
+COLD_BUDGET_MS = 150 * BUDGET_SCALE
+
+
+def _invoke_probe(fn, kwargs):
+    if getattr(fn, "coroutine", None):
+        return asyncio.run(fn.ainvoke(kwargs))
+    return fn.invoke(kwargs)
+
+
+def _cold_median_of_5(fn, kwargs):
+    samples = []
+    for _ in range(5):
+        lineup_module._AGGS_CACHE.clear()
+        rotations_module._HIST_LINEUP_ROWS_CACHE.clear()
+        t0 = time.perf_counter()
+        _invoke_probe(fn, kwargs)
+        samples.append((time.perf_counter() - t0) * 1000)
+    return sorted(samples)[len(samples) // 2], samples
+
+
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parent.parent / "data" / "warehouse.duckdb").exists(),
+    reason="warehouse absent",
+)
+@pytest.mark.parametrize("name", sorted(COLD_LATENCY_PROBES))
+def test_lineup_cold_latency_within_budget(name):
+    fn, kwargs = COLD_LATENCY_PROBES[name]
+    median, samples = _cold_median_of_5(fn, kwargs)
+    assert median < COLD_BUDGET_MS, (
+        f"{name} cold median latency {median:.0f}ms exceeds the {COLD_BUDGET_MS}ms budget "
+        f"(samples: {[int(t) for t in samples]}) — keep lineup aggregation pushed into DuckDB"
+    )

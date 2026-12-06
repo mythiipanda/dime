@@ -176,7 +176,11 @@ def _pending_option_signing_error(hold_rows: list[dict[str, Any]],
         if (str(row.get("scenario_dependency") or "") == "option_decision_required"
                 and not _legacy_hold_active_in_baseline(row)):
             player = str(row.get("player") or row.get("PLAYER_NAME") or name)
-            return (f"signing {player} requires a prior option decision decline; "
+            fa_type = str(row.get("fa_type") or row.get("FA_TYPE") or "").lower()
+            requirement = ("the early termination option to be exercised"
+                           if fa_type == "early_termination" else
+                           "a prior option decision decline")
+            return (f"signing {player} requires {requirement}; "
                     "the option salary is still committed")
     return None
 

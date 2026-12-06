@@ -5,6 +5,7 @@ from typing import Any
 
 from langchain_core.tools import tool
 
+from .._core import InvalidSeasonError
 from .filters import (
     _AGG_SELECT,
     _ambiguous_response,
@@ -54,8 +55,11 @@ def search_shots(
     include_ot: str = "auto",
 ) -> dict[str, Any]:
     pkg = _pkg()
-    season = pkg.clamp_season(
-        pkg.resolve_season(season, "silver_shots"), table="silver_shots")
+    try:
+        season = pkg.clamp_season(
+            pkg.resolve_season(season, "silver_shots"), table="silver_shots")
+    except InvalidSeasonError as exc:
+        return {"tool": "search_shots", "ok": False, "error": str(exc)[:240]}
     _shot_seasons = pkg._shots_seasons()
     if season not in _shot_seasons:
         if _shot_seasons:

@@ -36,10 +36,3 @@ export function updatePinNote(sections: ReportSection[], index: number, note: st
 export function composeReady(sections: ReportSection[]): boolean {
   return sections.length > 0 && sections.some((section) => section.kind === "pin");
 }
-
-export function sectionStaleness(section: ReportSection, capturedAtByObject: Record<string, string>, objectUpdatedAt: string | undefined): boolean {
-  if (section.kind !== "pin" || !objectUpdatedAt) return false;
-  const captured = capturedAtByObject[section.object_id];
-  if (!captured) return false;
-  return objectUpdatedAt > captured;
-}

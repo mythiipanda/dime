@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { join, basename } from "node:path";
 import { Type, type TSchema, type Static } from "typebox";
 import { Value } from "typebox/value";
@@ -8,15 +9,18 @@ import { validationDetails, validationDetail } from "./http-validation.js";
 import { createAnalyst, analystRequestSchema, backendRoot, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
 import { ObjectStore, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
+import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object-payloads.js";
 import { namespacedOwner } from "./product-store.js";
-import { providerPolicy } from "./providers.js";
+import { providerPolicy, probeCustomEndpoints } from "./providers.js";
 import { objectValue, sourceResult } from "./python-tools.js";
+import { RUN_ID_PATTERN } from "./run-journal.js";
 import type { DirectData } from "./direct-data.js";
+import { simulateScenario } from "./scenario-simulator.js";
 export class HttpError extends Error {
     constructor(readonly status: number, readonly detail: unknown, readonly headers: Record<string, string> = {}) { super(typeof detail === "string" ? detail : "Request failed"); }
 }
 const text = (max = 2000) => Type.String({ minLength: 1, maxLength: max, pattern: "\\S" });
-const isoDate = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
+const isoDate = Type.String({ format: "date" });
 const seasonKey = Type.String({ pattern: "^\\d{4}-\\d{2}$" });
 const seasonAmounts = Type.Record(seasonKey, Type.Number());
 const workspaceCreate = Type.Object({ name: Type.String({ minLength: 1, maxLength: 256 }), owner: Type.String({ minLength: 1, maxLength: 256 }) }, { additionalProperties: false });
@@ -41,10 +45,16 @@ export function parseBody<S extends TSchema>(schema: S, input: unknown): Static<
         throw new HttpError(422, validationDetails(schema, input));
     return input;
 }
+const MAX_BODY_BYTES = Number(process.env.DIME_MAX_BODY_BYTES ?? 1_048_576);
+
 async function body(req: IncomingMessage): Promise<unknown> {
     let value = "";
-    for await (const chunk of req)
+    for await (const chunk of req) {
         value += String(chunk);
+        if (value.length > MAX_BODY_BYTES) {
+            throw new HttpError(413, [validationDetail("payload_too_large", ["body"], `body exceeds ${MAX_BODY_BYTES} bytes`, null)]);
+        }
+    }
     try {
         return JSON.parse(value);
     }
@@ -55,7 +65,8 @@ async function body(req: IncomingMessage): Promise<unknown> {
         throw new HttpError(422, [validationDetail("json_invalid", loc, "JSON decode error", {}, { error: message })]);
     }
 }
-function json(res: ServerResponse, value: unknown, status = 200) { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)); }
+type GzipTagged = ServerResponse & { dimeGzipOk?: boolean };
+function json(res: ServerResponse, value: unknown, status = 200) { const body = JSON.stringify(value); if ((res as GzipTagged).dimeGzipOk && body.length > 1024) { res.writeHead(status, { "content-type": "application/json", "content-encoding": "gzip" }); res.end(gzipSync(body)); return; } res.writeHead(status, { "content-type": "application/json" }); res.end(body); }
 function identity(url: URL) {
     const owner = (url.searchParams.get("client") ?? "").trim().slice(0, 80), thread = (url.searchParams.get("thread") ?? "").trim().slice(0, 80);
     if (!owner || !thread)
@@ -86,6 +97,25 @@ function queryBoolean(url: URL, name: string) {
         return false;
     throw new HttpError(422, [validationDetail("bool_parsing", ["query", name], "Input should be a valid boolean, unable to interpret input", raw)]);
 }
+function seasonParam(url: URL, fallback: string) {
+    const raw = url.searchParams.get("season");
+    if (raw === null || raw === "")
+        return fallback;
+    if (!/^\d{4}-\d{2}$/.test(raw.trim()))
+        throw new HttpError(422, [validationDetail("season_format", ["query", "season"], "season must match YYYY-YY (e.g. 2025-26)", raw)]);
+    return raw.trim();
+}
+function draftClassParam(url: URL) {
+    const legacySeason = seasonParam(url, "");
+    const raw = url.searchParams.get("class_year") ?? url.searchParams.get("draft_year") ?? "";
+    if (raw) {
+        const value = raw.trim();
+        if (!/^\d{4}$/.test(value))
+            throw new HttpError(422, [validationDetail("draft_class_format", ["query", "class_year"], "class_year must be a four-digit draft year", raw)]);
+        return value;
+    }
+    return legacySeason ? String(Number(legacySeason.slice(0, 4)) + 1) : "";
+}
 function enabled(env: NodeJS.ProcessEnv) {
     const mode = (env.DIME_RUNTIME_V2 ?? "").trim().toLowerCase();
     if (!["", "on", "off", "shadow", "action_loop"].includes(mode))
@@ -111,6 +141,7 @@ export function createProductServer(options: {
     cardsDir?: string;
 }) {
     const { env, data, analyst } = options, policy = providerPolicy(env);
+    void probeCustomEndpoints(env);
     const projects = new ProjectStore(env.DIME_PROJECT_STORE ?? join(backendRoot, "data/v2-projects.sqlite3"));
     const workspaces = new WorkspaceStore(env.DIME_WORKSPACE_STORE ?? join(backendRoot, "data/workspaces.sqlite3"));
     const objects = new ObjectStore(env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"));
@@ -148,18 +179,18 @@ export function createProductServer(options: {
         json(res, result);
     });
     route("GET", /^\/api\/warehouse\/basis$/, async ({ res }) => {
-        const path = env.DIME_WAREHOUSE;
-        if (!path) { json(res, { ok: false, error: "Warehouse path unconfigured" }, 503); return; }
+        const path = env.DIME_WAREHOUSE ?? join(backendRoot, "data", "warehouse.duckdb");
         const info = await stat(path).catch(() => null);
-        if (!info) { json(res, { ok: false, error: "Warehouse unavailable" }, 503); return; }
+        if (!info) { json(res, { ok: false, error: "Warehouse unavailable", detail: [validationDetail("warehouse_unavailable", ["warehouse"], "warehouse file missing or unreadable", null)] }, 503); return; }
         json(res, { ok: true, warehouse_revision: info.mtime.toISOString() });
     });
     route("GET", /^\/api\/healthz$/, async ({ res }) => { const result = await data.call("product_warehouse_health", {}); json(res, result, result.ok ? 200 : 503); });
     route("GET", /^\/api\/datasets\/freshness$/, async ({ res }) => json(res, await data.call("product_freshness", {})));
     route("GET", /^\/api\/home$/, async ({ res }) => json(res, await data.call("product_home", {})));
+    route("GET", /^\/api\/warehouse\/tables$/, async ({ res }) => json(res, await data.call("product_warehouse_catalog", {})));
     route("GET", /^\/api\/warehouse\/tables\/([^/]+)$/, async ({ res, url, params }) => {
-        if (!/^silver_[a-z0-9_]+$/.test(params[0])) { json(res, { ok: false, error: "Table not found" }, 404); return; }
-        const result = await data.call("product_table_detail", { table: params[0], season: url.searchParams.get("season") ?? "" });
+        if (!/^(?:silver|gold)_[a-z0-9_]+$/.test(params[0])) { json(res, { ok: false, error: "Table not found", detail: [{ type: "not_found", loc: ["table", params[0]], msg: "warehouse tables are silver_* or gold_* snake_case", url: "" }] }, 404); return; }
+        const result = await data.call("product_table_detail", { table: params[0], season: seasonParam(url, ""), offset: integer(url, "offset", 0, 0), limit: integer(url, "limit", 50, 1, 100) });
         json(res, result, result.ok ? 200 : 404);
     });
     route("GET", /^\/api\/datasets\/([^/]+)$/, async ({ res, url, params }) => {
@@ -222,6 +253,15 @@ export function createProductServer(options: {
             throw new HttpError(404, "not found");
         }
     });
+    route("GET", /^\/api\/v2\/runs\/([^/]+)\/trace$/, async ({ res, url, params }) => {
+        requireProjects();
+        if (!RUN_ID_PATTERN.test(params[0]))
+            throw new HttpError(422, [validationDetail("run_id_format", ["params", "run_id"], "Invalid run id", params[0])]);
+        const trace = await analyst.journal.trace(params[0], { sinceSeq: integer(url, "since_seq", 0, 0), limit: integer(url, "limit", 1000, 1, 5000) });
+        if (!trace)
+            throw new HttpError(404, "not found");
+        json(res, trace);
+    });
     route("POST", /^\/api\/projects$/, async ({ req, res }) => { requireProjects(); const input = parseBody(Type.Object({ goal: text() }, { additionalProperties: false }), await body(req)); json(res, projects.create(input.goal), 201); });
     route("GET", /^\/api\/projects$/, async ({ res }) => { requireProjects(); json(res, { projects: projects.list() }); });
     route("GET", /^\/api\/projects\/([^/]+)$/, async ({ res, params }) => {
@@ -269,7 +309,7 @@ export function createProductServer(options: {
     });
     route("DELETE", /^\/api\/workspaces\/([^/]+)$/, async ({ req, res, params }) => { authorizedWorkspace(req, params[0]); workspaces.delete(params[0]); json(res, { ok: true, id: params[0] }); });
     const objectCreate = Type.Object({ kind: Type.String({ minLength: 1, maxLength: 40 }), title: Type.String({ minLength: 1, maxLength: 256 }), payload: Type.Unknown() }, { additionalProperties: false });
-    const objectPatch = Type.Object({ title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })), payload: Type.Optional(Type.Unknown()), archived: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
+    const objectPatch = Type.Object({ title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })), payload: Type.Optional(Type.Unknown()), archived: Type.Optional(Type.Boolean()), pinned: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
     const objectIdShape = /^obj-[a-f0-9]{32}$/;
     const readTokenShape = /^[A-Za-z0-9_-]{32,64}$/;
     const objectOwner = (req: IncomingMessage) => {
@@ -403,10 +443,34 @@ export function createProductServer(options: {
     route("GET", /^\/api\/objects$/, async ({ req, res, url }) => {
         const owner = objectOwner(req);
         const kind = url.searchParams.get("kind") ?? undefined;
-        json(res, { objects: objects.list(owner, kind) });
+        const search = url.searchParams.get("search") ?? undefined;
+        const sort = url.searchParams.get("sort") ?? undefined;
+        const order = url.searchParams.get("order") ?? undefined;
+        if (sort !== undefined && !["updated_at", "created_at", "title"].includes(sort))
+            throw new HttpError(422, [validationDetail("sort_invalid", ["query", "sort"], "sort must be updated_at, created_at, or title", sort)]);
+        if (order !== undefined && !["asc", "desc"].includes(order))
+            throw new HttpError(422, [validationDetail("order_invalid", ["query", "order"], "order must be asc or desc", order)]);
+        const rawLimit = url.searchParams.get("limit");
+        const rawOffset = url.searchParams.get("offset");
+        const limit = rawLimit === null ? undefined : integer(url, "limit", 200, 1, 500);
+        const offset = rawOffset === null ? undefined : integer(url, "offset", 0, 0);
+        json(res, { objects: objects.list(owner, kind, queryBoolean(url, "include_archived"), { search, sort, order, limit, offset }) });
     });
     route("GET", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         json(res, ownedObject(authorizedObject(req, params[0])));
+    });
+    route("POST", /^\/api\/objects\/([^/]+)\/regrant$/, async ({ req, res, params }) => {
+        objectWriteRate(req);
+        const owner = namespacedOwner(objectOwner(req));
+        const id = params[0];
+        if (!objectIdShape.test(id))
+            throw new HttpError(422, [validationDetail("object_id_format", ["params", "object_id"], "Invalid object id", id)]);
+        const value = objects.get(id);
+        if (!value)
+            throw new HttpError(404, "object not found");
+        if (value.owner !== owner)
+            throw new HttpError(403, "object owner mismatch");
+        json(res, { object_id: id, owner_token: objects.rotateOwner(value) });
     });
     route("PATCH", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         objectWriteRate(req);
@@ -470,10 +534,33 @@ export function createProductServer(options: {
             throw new HttpError(404, "object not found");
         if (source.archived)
             throw new HttpError(410, "object archived");
-        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board")
-            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects — fork covers cap scenarios, trade constructions, reports and ranked boards`, source.kind)]);
+        if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board" && source.kind !== "artifact_ref" && source.kind !== "notebook" && source.kind !== "comparison_board" && source.kind !== "matchup_dossier" && source.kind !== "workflow_template")
+            throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects. Fork covers analytical artifacts, cap scenarios, trade constructions, reports, ranked boards, notebooks, comparison boards, matchup dossiers and workflow templates`, source.kind)]);
         const created = objects.fork(source, objectOwner(req));
-        json(res, { object_id: created.object_id, owner_token: created.owner_token, forked_from: source.object_id }, 201);
+        const copy = objects.get(created.object_id);
+        if (!copy)
+            throw new Error("object fork lost");
+        if (source.kind === "artifact_ref") {
+            let copied = false;
+            try {
+                copied = objects.copyArtifactSnapshot(source.object_id, copy.object_id);
+            }
+            catch (error) {
+                console.warn("artifact snapshot copy failed during fork", error);
+            }
+            if (!copied) {
+                const resolvedRef = resolveArtifactRef(source.payload);
+                if (!resolvedRef.unavailable && resolvedRef.artifact) {
+                    try {
+                        objects.writeArtifactSnapshot(copy.object_id, { artifact: resolvedRef.artifact, evidence: resolvedRef.evidence, captured_at: copy.created_at });
+                    }
+                    catch (error) {
+                        console.warn("artifact snapshot write failed during fork", error);
+                    }
+                }
+            }
+        }
+        json(res, { object_id: created.object_id, owner_token: created.owner_token, read_token: copy.read_token, forked_from: source.object_id }, 201);
     });
     const resolveThreadTranscript = async (payload: unknown) => {
         const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
@@ -512,7 +599,35 @@ export function createProductServer(options: {
             const artifact = index >= 0 && index < artifacts.length ? artifacts[index] : null;
             if (!artifact)
                 throw new Error("artifact missing");
-            const selectors = artifact && typeof artifact === "object" && Array.isArray((artifact as Record<string, unknown>).sources) ? (artifact as Record<string, unknown>).sources as { ref?: string; rows?: number[]; columns?: string[] }[] : [];
+            const artifactShape = artifact && typeof artifact === "object" ? artifact as Record<string, unknown> : {};
+            let selectors = Array.isArray(artifactShape.sources) ? artifactShape.sources as { ref?: string; rows?: number[]; columns?: string[] }[] : [];
+            if (selectors.length === 0 && typeof artifactShape.sourceRef === "string") {
+                const mergedSelectors: { ref?: string; rows?: number[]; columns?: string[] }[] = [];
+                const addSelector = (ref: unknown, row: unknown, columns: unknown) => {
+                    if (typeof ref !== "string" || typeof row !== "number" || !Number.isInteger(row) || row < 0)
+                        return;
+                    const cols = Array.isArray(columns) ? columns.filter((column): column is string => typeof column === "string") : [];
+                    const existing = mergedSelectors.find(selector => selector.ref === ref);
+                    if (!existing) {
+                        mergedSelectors.push({ ref, rows: [row], columns: cols });
+                        return;
+                    }
+                    existing.rows = [...new Set([...(existing.rows ?? []), row])];
+                    existing.columns = [...new Set([...(existing.columns ?? []), ...cols])];
+                };
+                const metricColumns = (value: unknown) => [
+                    ...((value as Record<string, unknown>)?.nameColumn ? [(value as Record<string, unknown>).nameColumn] : []),
+                    ...((value as Record<string, unknown>)?.teamColumn ? [(value as Record<string, unknown>).teamColumn] : []),
+                    ...(Array.isArray((value as Record<string, unknown>)?.metrics) ? ((value as Record<string, unknown>).metrics as Record<string, unknown>[]).map(metric => metric.column) : []),
+                    ...(Array.isArray((value as Record<string, unknown>)?.fields) ? ((value as Record<string, unknown>).fields as Record<string, unknown>[]).map(field => field.column) : []),
+                ];
+                addSelector(artifactShape.sourceRef, artifactShape.sourceRow, metricColumns(artifactShape));
+                if (Array.isArray(artifactShape.sections)) {
+                    for (const section of artifactShape.sections as Record<string, unknown>[])
+                        addSelector(section?.sourceRef, section?.sourceRow, metricColumns(section));
+                }
+                selectors = mergedSelectors;
+            }
             const records = new Map((resolved.sources ?? []).map(record => [record.ref, record]));
             const evidence = selectors.map(selector => {
                 const record = selector.ref ? records.get(selector.ref) : undefined;
@@ -625,22 +740,47 @@ export function createProductServer(options: {
         json(res, shared);
     });
     route("POST", /^\/api\/sql\/rerun$/, async ({ req, res }) => {
-        const input = parseBody(Type.Object({ sql: Type.Optional(Type.String()) }, { additionalProperties: false }), await body(req));
+        const input = parseBody(Type.Object({ sql: Type.Optional(Type.String()), offset: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000000 })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })) }, { additionalProperties: false }), await body(req));
         const wait = sqlRate.take(req.socket.remoteAddress ?? "unknown", positive(env.DIME_SQL_RERUN_RATE_LIMIT, 30), positive(env.DIME_SQL_RERUN_RATE_WINDOW_S, 60));
         if (wait)
             throw new HttpError(429, "Too Many Requests", { "Retry-After": String(wait) });
         const sql = (input.sql ?? "").trim();
         if (!sql || sql.length > 8000) {
-            json(res, { ok: false, error: sql ? "sql too long" : "sql required", rows: {} });
+            json(res, { ok: false, error: sql ? "sql too long" : "sql required", error_kind: "validation", rows: {} });
             return;
         }
-        const out = await data.call("product_rerun", { sql });
-        json(res, out.ok ? { ok: true, rows: { columns: out.columns, rows: out.rows, ms: out.ms ?? 0, capped: out.capped ?? false } } : { ok: false, error: out.error ?? "rerun failed", rows: {} });
+        const paginated = input.offset !== undefined || input.limit !== undefined;
+        const out = await data.call("product_rerun", paginated ? { sql, offset: input.offset ?? 0, limit: input.limit ?? 50 } : { sql });
+        const rows = {
+            columns: out.columns,
+            rows: out.rows,
+            ms: out.ms ?? 0,
+            capped: out.capped ?? false,
+            bytes_capped: out.bytes_capped ?? false,
+            total_rows: out.total_rows,
+            offset: out.offset,
+            limit: out.limit,
+            returned_rows: out.returned_rows,
+        };
+        json(res, out.ok ? { ok: true, rows } : {
+            ok: false,
+            error: out.error ?? "rerun failed",
+            error_kind: out.error_kind ?? "execution",
+            error_type: out.error_type,
+            error_line: out.error_line,
+            error_column: out.error_column,
+            parser_message: out.parser_message,
+            rows: {},
+        });
     });
     route("GET", /^\/api\/resolve$/, async ({ res, url }) => json(res, await data.call("product_resolve", { query: (url.searchParams.get("q") ?? "").slice(0, 80) })));
     route("POST", /^\/api\/trade\/check$/, async ({ req, res }) => { const input = parseBody(tradeSchema, await body(req)); const players = (value: string | string[] | undefined) => Array.isArray(value) ? value.map(s => s.trim()).filter(Boolean).join(", ") : value ?? ""; const result = await data.call("product_trade", { team_a: input.team_a ?? "", team_b: input.team_b ?? "", players_a: players(input.players_a), players_b: players(input.players_b), season: input.season ?? "2026-27", evaluation_date: input.evaluation_date ?? "" }); json(res, result, result.ok === false ? 422 : 200); });
     route("GET", /^\/api\/cap\/sheet$/, async ({ res, url }) => {
-        const result = await data.call("product_cap_sheet", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: url.searchParams.get("season") ?? "2026-27" });
+        const result = await data.call("product_cap_sheet", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: seasonParam(url, "2026-27") });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("GET", /^\/api\/cap\/league$/, async ({ res, url }) => {
+        const result = await data.call("product_league_cap_explorer", { season: seasonParam(url, "2026-27") });
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("POST", /^\/api\/cap\/projection$/, async ({ req, res }) => {
@@ -653,8 +793,13 @@ export function createProductServer(options: {
         const result = await data.call("product_cap_scenario_eval", { payload: { team: input.team ?? "", season: input.season ?? "2026-27", waiver_date: input.waiver_date ?? "", evaluation_date: input.evaluation_date ?? "", exception_state: input.exception_state, moves: input.moves } });
         json(res, result, result.ok === false ? 422 : 200);
     });
+    route("POST", /^\/api\/scenarios\/simulate$/, async ({ req, res }) => {
+        const input = parseBody(capScenarioPayloadSchema, await body(req));
+        const result = await simulateScenario(data, input);
+        json(res, result, result.ok === false ? 422 : 200);
+    });
     route("GET", /^\/api\/trade\/assets$/, async ({ res, url }) => {
-        const result = await data.call("product_trade_assets", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: url.searchParams.get("season") ?? "2026-27" });
+        const result = await data.call("product_trade_assets", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: seasonParam(url, "2026-27") });
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("POST", /^\/api\/trade\/partners$/, async ({ req, res }) => {
@@ -665,14 +810,19 @@ export function createProductServer(options: {
     });
     route("POST", /^\/api\/trade\/legs$/, async ({ req, res }) => { const input = parseBody(tradeLegsSchema, await body(req)); const result = await data.call("product_trade_legs", { legs: JSON.stringify(input.legs), season: input.season ?? "2026-27", evaluation_date: input.evaluation_date ?? "", tpes: input.tpes ? JSON.stringify(input.tpes) : "" }); json(res, result, result.ok === false ? 422 : 200); });
     route("GET", /^\/api\/history\/career$/, async ({ res, url }) => { const result = await data.call("product_history_career", { player: (url.searchParams.get("player") ?? "").slice(0, 80) }); json(res, result, result.ok === false ? 422 : 200); });
-    route("GET", /^\/api\/history\/era-comps$/, async ({ res, url }) => { const result = await data.call("product_history_era_comps", { player_id: Number(url.searchParams.get("player_id") ?? 0), season: url.searchParams.get("season") ?? "", k: Number(url.searchParams.get("k") ?? 8), player: url.searchParams.get("player") ?? "", start_season: url.searchParams.get("start") ?? "", end_season: url.searchParams.get("end") ?? "" }); json(res, result, result.ok === false ? 422 : 200); });
-    route("GET", /^\/api\/history\/leaders$/, async ({ res, url }) => { const result = await data.call("product_history_leaders", { season: url.searchParams.get("season") ?? "", category: url.searchParams.get("category") ?? "pts" }); json(res, result, result.ok === false ? 422 : 200); });
+    route("GET", /^\/api\/history\/era-comps$/, async ({ res, url }) => { const result = await data.call("product_history_era_comps", { player_id: integer(url, "player_id", 0, 0), season: seasonParam(url, ""), k: integer(url, "k", 8, 1, 25), player: url.searchParams.get("player") ?? "", start_season: url.searchParams.get("start") ?? "", end_season: url.searchParams.get("end") ?? "" }); json(res, result, result.ok === false ? 422 : 200); });
+    route("GET", /^\/api\/history\/leaders$/, async ({ res, url }) => { const result = await data.call("product_history_leaders", { season: seasonParam(url, ""), category: url.searchParams.get("category") ?? "pts" }); json(res, result, result.ok === false ? 422 : 200); });
     route("GET", /^\/api\/morning$/, async ({ res, url }) => {
-        const result = await data.call("product_morning", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: url.searchParams.get("season") ?? "" });
+        const result = await data.call("product_morning", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: seasonParam(url, "") });
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("GET", /^\/api\/draft$/, async ({ res, url }) => {
-        const result = await data.call("product_draft", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: url.searchParams.get("season") ?? "" });
+        const result = await data.call("product_draft", { team: (url.searchParams.get("team") ?? "").slice(0, 12), season: draftClassParam(url) });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("GET", /^\/api\/draft\/prospects$/, async ({ res, url }) => {
+        const players = (url.searchParams.get("players") ?? "").trim().slice(0, 500);
+        const result = await data.call("product_prospect_compare", { prospect_names: players, draft_year: draftClassParam(url) });
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("GET", /^\/api\/debate-card$/, async ({ res, url }) => {
@@ -681,7 +831,7 @@ export function createProductServer(options: {
             json(res, { ok: false, error: "two player names required" });
             return;
         }
-        const value = await data.call("product_debate", { a, b, season: url.searchParams.get("season") ?? "2025-26" });
+        const value = await data.call("product_debate", { a, b, season: seasonParam(url, "2025-26") });
         const result = objectValue(value.result);
         if (!result?.ok) {
             json(res, { ok: false, error: result?.error ?? value.error ?? "debate card failed" });
@@ -707,11 +857,11 @@ export function createProductServer(options: {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "content-length": info.size, "last-modified": info.mtime.toUTCString(), "etag": createHash("md5").update(String(info.mtimeMs / 1000) + "-" + info.size).digest("hex") });
         res.end(await readFile(path));
     });
-    route("GET", /^\/api\/today$/, async ({ res, url }) => json(res, await data.call("product_today", { season: url.searchParams.get("season") ?? "2025-26" })));
-    route("GET", /^\/api\/matchups$/, async ({ res, url }) => json(res, await data.call("product_matchups", { season: url.searchParams.get("season") ?? "" })));
-    route("GET", /^\/api\/awards$/, async ({ res, url }) => json(res, await data.call("product_awards", { season: url.searchParams.get("season") ?? "" })));
-    route("GET", /^\/api\/scout-dossier$/, async ({ res, url }) => { const result = await data.call("product_scout_dossier", { team: (url.searchParams.get("team") ?? "").slice(0, 24), opponent: (url.searchParams.get("opponent") ?? "").slice(0, 24), season: url.searchParams.get("season") ?? "" }); json(res, result, result.ok === false ? 422 : 200); });
-    route("GET", /^\/api\/watchlist$/, async ({ res, url }) => json(res, await data.call("product_watchlist", { season: url.searchParams.get("season") ?? "2025-26" })));
+    route("GET", /^\/api\/today$/, async ({ res, url }) => json(res, await data.call("product_today", { season: seasonParam(url, "2025-26") })));
+    route("GET", /^\/api\/matchups$/, async ({ res, url }) => json(res, await data.call("product_matchups", { season: seasonParam(url, "") })));
+    route("GET", /^\/api\/awards$/, async ({ res, url }) => json(res, await data.call("product_awards", { season: seasonParam(url, "") })));
+    route("GET", /^\/api\/scout-dossier$/, async ({ res, url }) => { const result = await data.call("product_scout_dossier", { team: (url.searchParams.get("team") ?? "").slice(0, 24), opponent: (url.searchParams.get("opponent") ?? "").slice(0, 24), season: seasonParam(url, "") }); json(res, result, result.ok === false ? 422 : 200); });
+    route("GET", /^\/api\/watchlist$/, async ({ res, url }) => json(res, await data.call("product_watchlist", { season: seasonParam(url, "2025-26") })));
     route("POST", /^\/api\/watchlist$/, async ({ req, res }) => { const input = parseBody(watchSchema, await body(req)); json(res, await data.call("product_watchlist_add", { ...input, season: input.season ?? "2025-26" })); });
     route("DELETE", /^\/api\/watchlist$/, async ({ res, url }) => {
         const entity_type = url.searchParams.get("entity_type"), entity_id = url.searchParams.get("entity_id");
@@ -719,10 +869,34 @@ export function createProductServer(options: {
             throw new HttpError(422, [["entity_type", entity_type], ["entity_id", entity_id]].filter(([, value]) => value === null).map(([name]) => validationDetail("missing", ["query", String(name)], "Field required", null)));
         json(res, await data.call("product_watchlist_remove", { entity_type, entity_id }));
     });
-    route("GET", /^\/api\/movers$/, async ({ res, url }) => json(res, await data.call("product_movers", { season: url.searchParams.get("season") ?? "2025-26", days: integer(url, "days", 7, 1, 30) })));
-    route("GET", /^\/api\/briefing$/, async ({ res, url }) => json(res, await data.call("product_briefing", { season: url.searchParams.get("season") ?? "2025-26" })));
+    route("GET", /^\/api\/movers$/, async ({ res, url }) => json(res, await data.call("product_movers", { season: seasonParam(url, "2025-26"), days: integer(url, "days", 7, 1, 30) })));
+    route("GET", /^\/api\/briefing$/, async ({ res, url }) => json(res, await data.call("product_briefing", { season: seasonParam(url, "2025-26") })));
+    route("POST", /^\/api\/comparison-boards\/evaluate$/, async ({ req, res }) => {
+        const payload = parseBody(comparisonBoardPayloadSchema, await body(req));
+        const result = await data.call("product_comparison_board_evaluate", { payload });
+        json(res, result, result.ok === false ? (result.status === 422 ? 422 : 503) : 200);
+    });
+    route("GET", /^\/api\/lineups\/search$/, async ({ res, url }) => {
+        const result = await data.call("product_lineup_search", {
+            query: (url.searchParams.get("query") ?? "").slice(0, 120),
+            season: seasonParam(url, "2025-26"),
+            team: (url.searchParams.get("team") ?? "").slice(0, 4),
+            limit: integer(url, "limit", 8, 1, 20),
+        });
+        json(res, result, result.ok === false ? (result.status === 422 ? 422 : 503) : 200);
+    });
     route("GET", /^\/api\/compare$/, async ({ res, url }) => {
-        const result = await data.call("product_compare", { players: url.searchParams.get("players") ?? "", season: url.searchParams.get("season") ?? "2025-26" });
+        const result = await data.call("product_compare", { players: url.searchParams.get("players") ?? "", season: seasonParam(url, "2025-26") });
+        json(res, result, result.ok === false ? 422 : 200);
+    });
+    route("GET", /^\/api\/shots\/chart$/, async ({ res, url }) => {
+        const result = await data.call("product_shot_chart", {
+            player: url.searchParams.get("player") ?? "",
+            team: url.searchParams.get("team") ?? "",
+            season: seasonParam(url, "2025-26"),
+            playoffs: queryBoolean(url, "playoffs"),
+            opponent: url.searchParams.get("opponent") ?? "",
+        });
         json(res, result, result.ok === false ? 422 : 200);
     });
     const chat: Handler = async ({ req, res, url }) => {
@@ -744,33 +918,53 @@ export function createProductServer(options: {
         requireProjects();
         const run = newRunId(), controller = new AbortController();
         const abort = () => controller.abort();
-        res.on("close", abort);
+        let detached = false;
+        res.on("close", () => {
+            if (input.thread && input.client)
+                detached = true;
+            else
+                abort();
+        });
         const timeoutMs = runTimeoutMs(env);
         const timer = setTimeout(abort, timeoutMs);
         let heartbeat: ReturnType<typeof setTimeout> | undefined;
         const resetHeartbeat = () => { clearTimeout(heartbeat); heartbeat = setTimeout(() => { res.write(encodeEvent({ type: "ping", data: { ok: true } })); resetHeartbeat(); }, 15000); };
         resetHeartbeat();
         res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "x-dime-run-id": run, "x-dime-run-timeout-ms": String(timeoutMs) });
+        let abnormal = false;
         try {
-            for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
-                res.write(encodeEvent(event));
-                resetHeartbeat();
+            try {
+                for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
+                    if (!detached) {
+                        res.write(encodeEvent(event));
+                        resetHeartbeat();
+                    }
+                }
             }
-            if (controller.signal.aborted && !res.destroyed) {
+            catch (streamError) {
+                abnormal = true;
+                if (!res.destroyed && !res.writableEnded) {
+                    const message = streamError instanceof Error ? streamError.message.slice(0, 200) : "stream failed";
+                    res.write(encodeEvent({ type: "failure", data: { kind: "stream_error", message } }));
+                }
+            }
+            if (!res.destroyed && !res.writableEnded && controller.signal.aborted) {
+                abnormal = true;
                 res.write(encodeEvent({ type: "failure", data: { kind: "timeout", message: "The run timed out before finishing." } }));
+            }
+            if (abnormal && !res.destroyed && !res.writableEnded) {
                 res.write(encodeEvent({ type: "graph_end", data: {} }));
             }
         }
         finally {
             clearTimeout(timer);
             clearTimeout(heartbeat);
-            res.off("close", abort);
             res.end();
         }
     };
     route("GET", /^\/api\/v2\/chat\/stream$/, chat);
     route("POST", /^\/api\/v2\/chat\/stream$/, chat);
-    const origins = (env.CORS_ALLOWED_ORIGINS ?? "http://localhost:3000,https://dime-fawn.vercel.app,http://127.0.0.1:3000").split(",").map(s => s.trim());
+    const origins = (env.CORS_ALLOWED_ORIGINS ?? "http://localhost:3000,http://127.0.0.1:3000").split(",").map(s => s.trim());
     return createServer((req, res) => {
         void (async () => {
             const origin = req.headers.origin;
@@ -805,6 +999,7 @@ export function createProductServer(options: {
             if (!found)
                 throw new HttpError(routes.some(route => route.pattern.test(url.pathname)) ? 405 : 404, routes.some(route => route.pattern.test(url.pathname)) ? "Method Not Allowed" : "Not Found");
             const match = found.pattern.exec(url.pathname);
+            (res as GzipTagged).dimeGzipOk = (req.headers["accept-encoding"] ?? "").includes("gzip");
             await found.run({ req, res, url, params: match?.slice(1).map(decodeURIComponent) ?? [] });
         })().catch(error => {
             if (res.headersSent) {

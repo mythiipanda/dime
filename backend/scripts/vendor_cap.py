@@ -10,17 +10,12 @@ import polars as pl
 
 from shared import store
 from shared.sources.base import FetchMeta, FetchResult
+from shared.sources.cba_article_vii import cba_cap_lines
 
 URL = ("https://raw.githubusercontent.com/orojas119/nba-salary-cap"
        "/main/backend/data/teams_2026_27.json")
 
-THRESHOLDS = {
-    "season": "2026-27",
-    "cap": 164_961_000,
-    "tax": 200_428_000,
-    "apron1": 209_015_000,
-    "apron2": 221_686_000,
-}
+THRESHOLDS = {"season": "2026-27", **cba_cap_lines("2026-27")}
 
 def main() -> None:
     req = urllib.request.Request(URL, headers={"User-Agent": "dime-seed/1.0"})
@@ -29,12 +24,18 @@ def main() -> None:
     rows = []
     for t in teams:
         for p in t.get("players", []):
+            ctype = str(p.get("contract_type", "") or "").strip()
+            if ctype.lower() in {"nan", "none", "null"}:
+                ctype = ""
+            name = str(p.get("name", "") or "").strip()
+            if not name or name.lower() in {"nan", "none"}:
+                continue
             rows.append({
                 "team": t.get("team_id", ""),
                 "team_name": t.get("team_name", ""),
-                "player": p.get("name", ""),
+                "player": name,
                 "salary": p.get("salary_2026_27", 0) or 0,
-                "contract_type": p.get("contract_type", ""),
+                "contract_type": ctype,
                 "player_option": bool(p.get("player_option")),
                 "team_option": bool(p.get("team_option")),
                 "guaranteed": bool(p.get("guaranteed", True)),

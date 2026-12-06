@@ -1,4 +1,5 @@
 import { postChatStream } from "../api";
+import { failureKindFromMessage } from "./labels";
 import { asResolvedArtifacts, deriveArtifacts } from "./artifacts";
 import {
   failureCopy,
@@ -50,6 +51,7 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
   node_update: (d) =>
     d.status === "running" ? [{ type: "thinking", label: thinkingLabelFor(d.node) }] : [],
   tool_call: (d) => {
+    if (d.internal === true) return [];
     const name = asString(d.name) || "tool";
     return [
       {
@@ -63,6 +65,7 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
     ];
   },
   tool_result: (d) => {
+    if (d.internal === true) return [];
     const name = asString(d.name) || "tool";
     const status: ToolActivityStatus = d.status === "fail" ? "fail" : "ok";
     return [
@@ -75,6 +78,7 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
         rows: asNumber(d.rows),
         ms: asNumber(d.ms),
         error: status === "fail" ? asString(d.error) || "Tool failed" : undefined,
+        guard: asString(d.guard) || undefined,
       },
     ];
   },
@@ -133,10 +137,35 @@ function failureAuthorityFor(type: string): FailureAuthority | null {
   return null;
 }
 
+
+const STREAM_MARKER = /\[\s*\[?\s*\{\s*"text"\s*:|\{\s*"blocks"\s*:/;
+const MARKER_SKELETONS = ['[[{"text":', '[{"text":', '{"blocks":'];
+const MARKER_SCAN_WINDOW = 24;
+
+function markerPrefixStart(raw: string): number {
+  const windowStart = Math.max(0, raw.length - MARKER_SCAN_WINDOW);
+  for (let i = windowStart; i < raw.length; i++) {
+    if (raw[i] !== "[" && raw[i] !== "{") continue;
+    const candidate = raw.slice(i).replace(/\s+/g, "");
+    if (candidate.length > 0 && MARKER_SKELETONS.some(skeleton => skeleton.startsWith(candidate))) return i;
+  }
+  return -1;
+}
+
+export function visibleStreamText(raw: string, endOfStream: boolean): string {
+  const marker = raw.search(STREAM_MARKER);
+  if (marker !== -1) return raw.slice(0, marker);
+  if (endOfStream) return raw.replace(/\[\s*\[?\s*\{?\s*"?[a-z]{0,5}$/, "");
+  const holdback = markerPrefixStart(raw);
+  return holdback === -1 ? raw : raw.slice(0, holdback);
+}
+
 export class DimeStream {
   private snap = emptySnapshot();
   private seq = 0;
   private hasTypedFailure = false;
+  private rawText = "";
+  private sawFinal = false;
 
   snapshot(): StreamSnapshot {
     return {
@@ -166,6 +195,7 @@ export class DimeStream {
   }
 
   finish(): void {
+    if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText, true);
     this.snap.done = true;
   }
 
@@ -206,6 +236,7 @@ export class DimeStream {
         ms: event.ms ?? next[idx].ms,
         args: event.args ?? next[idx].args,
         error: event.error ?? next[idx].error,
+        guard: event.guard ?? next[idx].guard,
       };
       this.snap.tools = next;
       return;
@@ -222,6 +253,7 @@ export class DimeStream {
         ms: event.ms,
         args: event.args,
         error: event.error,
+        guard: event.guard,
       },
     ].slice(-MAX_TOOLS);
   }
@@ -232,7 +264,8 @@ export class DimeStream {
   ): void {
     switch (event.type) {
       case "text_delta":
-        this.snap.text += event.text;
+        this.rawText += event.text;
+        if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText, false);
         break;
       case "thinking": {
         const last = this.snap.thinking[this.snap.thinking.length - 1];
@@ -251,6 +284,7 @@ export class DimeStream {
         this.snap.artifacts = [...this.snap.artifacts, event.artifact];
         break;
       case "final":
+        this.sawFinal = true;
         this.snap.text = event.text;
         this.snap.carry = event.carry;
         if (event.artifacts) this.snap.artifacts = event.artifacts;
@@ -286,7 +320,7 @@ export function streamDimeChat(
       onError: (message) => {
         if (settled) return;
         settled = true;
-        stream.fail("connection", message);
+        stream.fail(failureKindFromMessage(message), message);
         stream.finish();
         callbacks.onError(stream.snapshot(), message);
       },

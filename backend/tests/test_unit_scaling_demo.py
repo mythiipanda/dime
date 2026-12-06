@@ -105,3 +105,61 @@ def test_prospect_usg_column_semantics_declare_percent_point_scale():
     assert unit == 'pct'
     assert '0-100' in note
     assert 'not a 0-1 fraction' in note
+
+
+def test_draft_board_declares_stats_coverage_and_identity_fields():
+    board = _draft_board_fixture()
+    assert board['coverage'] == {'rows': 3, 'stats_matched': 2, 'stats_missing': 1}
+    cam = next(r for r in board['rows'] if r['name'] == 'Cam Prospect')
+    assert cam['height'] == '6-5'
+    assert cam['weight_lbs'] == 200
+    assert cam['age'] == 18.5
+    assert cam['stats_available'] is True
+    missing = next(r for r in board['rows'] if r['name'] == 'Big Board Only')
+    assert missing['stats_available'] is False
+    assert missing['coverage'] == 'missing_college_stats'
+
+
+def test_draft_board_missing_class_is_explicit_and_lists_available_classes():
+    con = _draft_con()
+    try:
+        board = _run_draft_board(con) if False else None
+        from analyst.direct_data import _draft_board
+        result = _draft_board(con, {r[0] for r in con.execute('SHOW TABLES').fetchall()}, '2026')
+    finally:
+        con.close()
+    assert result['ok'] is False
+    assert result['rows'] == []
+    assert result['board'] is None
+    assert '2026' in result['error']
+    assert result['available_seasons'] == ['2027']
+    assert result['coverage'] == {'rows': 0, 'stats_matched': 0, 'stats_missing': 0}
+
+
+def test_product_prospect_compare_preserves_partial_coverage(monkeypatch):
+    from analyst import direct_data
+    from shared.tools.league import prospects as prospect_tools
+
+    def fake_get_prospect(player, draft_year=''):
+        if player == 'Missing Prospect':
+            return {'ok': False, 'error': 'not found'}
+        return {'ok': True, 'player': player, 'draft_year': draft_year, 'boards': [{'ORDER': 1, 'BOARD': 'big_board'}],
+                'college_stats': {'GP': 10, 'PTS': 12.5}, 'pick_slot_comps': [], 'combine_comps': [],
+                'meta': {'stats_available': True, 'international_or_non_ncaa': False}}
+
+    class FakeTool:
+        func = staticmethod(fake_get_prospect)
+
+    monkeypatch.setattr(prospect_tools, 'get_prospect', FakeTool)
+    result = direct_data.product_prospect_compare.func(prospect_names='Real Prospect, Missing Prospect', draft_year='2027')
+    assert result['ok'] is True
+    assert [row['ok'] for row in result['prospects']] == [True, False]
+    assert result['prospects'][0]['coverage']['stats_available'] is True
+    assert 'not in the 2027 prospect coverage' in result['prospects'][1]['error']
+
+
+def test_product_prospect_compare_requires_two_to_four_names():
+    from analyst import direct_data
+    result = direct_data.product_prospect_compare.func(prospect_names='Only One', draft_year='2027')
+    assert result['ok'] is False
+    assert 'two to four prospects' in result['error']

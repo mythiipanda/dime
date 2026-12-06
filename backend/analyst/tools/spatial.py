@@ -253,7 +253,7 @@ def register() -> dict[str, Any]:
         zone: str = "", season: str | None = None, min_attempts: int = 40,
         position: str = "", limit: int = 25,
     ) -> dict:
-        cols = ["player", "team", "att", "makes", "fg_pct", "total_fga", "zone_share"]
+        cols = ["player", "player_id", "team", "att", "makes", "fg_pct", "total_fga", "zone_share"]
         res = call_sync(_orig_get_shot_zone_leaders, "get_shot_zone_leaders", {
             "zone": zone, "season": season, "min_attempts": min_attempts,
             "position": position, "limit": limit,
