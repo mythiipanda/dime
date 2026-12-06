@@ -112,16 +112,18 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       const values = preview.map(row => row.value).filter((value): value is number => value != null);
       const hi = Math.max(...values, 0);
       const lo = Math.min(...values, hi);
-      const span = hi - lo;
-      const domain: readonly [number, number] = span > 0 ? [lo - span * 0.35, hi] : [0, hi > 0 ? hi : 1];
+      const ceiling = hi > 0 ? hi : 1;
+      const domain: readonly [number, number] = [Math.min(0, lo), ceiling];
+      const scaleFormat = (value: number) => formatBoardValue(value, presentation);
       return <div className="mt-3 border-t border-line-soft">{preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
+        const last = index === preview.length - 1;
         return <div key={row.id} className="flex items-center gap-2 border-b border-line-soft py-1.5 last:border-b-0">
           <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
           {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
           <span className="min-w-0 flex-1 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
           {row.team ? <span className="shrink-0 text-meta tabular-nums text-ink-3">{row.team}</span> : null}
-          <DataBar value={row.value} domain={domain} anchor="right" size="dense" labelPosition="hidden" className="w-20 shrink-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
+          <DataBar value={row.value} domain={domain} anchor="right" size="dense" tone="team" team={row.team} labelPosition="hidden" showScale={last} format={scaleFormat} className="w-24 shrink-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
           <span className="w-11 shrink-0 whitespace-nowrap text-right text-meta font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
         </div>;
       })}</div>;
