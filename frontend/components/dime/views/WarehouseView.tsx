@@ -38,6 +38,13 @@ function fmtTime(iso: string | null): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(ms);
 }
 
+function fmtDate(iso: string | null): string {
+  if (!iso) return "Not recorded";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "Not recorded";
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(ms);
+}
+
 function fmtCell(value: unknown): string {
   if (value === null || value === undefined) return "-";
   if (typeof value === "number") return Number.isInteger(value) ? value.toLocaleString("en-US") : String(Number(value.toPrecision(5)));
@@ -58,7 +65,7 @@ function tableMatches(table: WarehouseTableSummary, query: string): boolean {
 }
 
 function freshnessLabel(table: WarehouseTableSummary): string {
-  if (table.freshness.state === "recorded") return table.freshness.last_fetch ? fmtTime(table.freshness.last_fetch) : `Through ${table.freshness.data_through}`;
+  if (table.freshness.state === "recorded") return table.freshness.last_fetch ? fmtDate(table.freshness.last_fetch) : `Through ${table.freshness.data_through}`;
   if (table.freshness.state === "partial") return "Partial metadata";
   return "No freshness metadata";
 }
@@ -213,9 +220,9 @@ export default function WarehouseView() {
         {visibleTables.length ? <ul className="pb-3">{visibleTables.map(table => {
           const active = table.name === selected;
           return <li key={table.name}>
-            <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`relative flex min-h-14 w-full touch-manipulation flex-col justify-center border-t border-line py-2.5 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
+            <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`relative flex min-h-14 w-full touch-manipulation flex-col justify-center border-t border-line px-3 py-2.5 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
               {listMaxRows > 0 && table.row_count > 0 ? <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/12" style={{ width: `${Math.max(3, (table.row_count / listMaxRows) * 100)}%` }} /> : null}
-              <span className="relative flex min-w-0 items-baseline justify-between gap-3"><span className="min-w-0 truncate text-ui font-bold text-ink" title={table.name}>{table.name}</span><span className="shrink-0 text-meta tabular-nums text-ink-3">{fmtRows(table.row_count)}</span></span>
+              <span className="relative flex min-w-0 items-baseline justify-between gap-3"><span className="min-w-0 truncate font-mono text-ui font-bold text-ink" title={table.name}>{table.name}</span><span className="shrink-0 text-meta tabular-nums text-ink-3">{fmtRows(table.row_count)}</span></span>
               <span className="relative mt-0.5 truncate text-meta text-ink-3">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span>
             </button>
           </li>;
@@ -226,7 +233,7 @@ export default function WarehouseView() {
         {!selectedSummary ? <DataState tone="absent" label="Select a warehouse table" /> : <>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="break-all font-head text-body font-bold text-ink">{selectedSummary.name}</h3>
+              <h3 className="break-all font-mono text-body font-bold text-ink">{selectedSummary.name}</h3>
               <p className="mt-1 text-meta text-ink-3">{selectedSummary.layer} layer · {fmtRows(selectedSummary.row_count)} rows · {selectedSummary.column_count} columns · {unitCount(selectedSummary.columns)} units</p>
             </div>
             {detail?.seasons.length ? <label className="flex items-center gap-2 text-ui text-ink-2">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-lg bg-field px-2 text-ui text-ink shadow-hairline" value={season} onChange={event => { setSeason(event.target.value); setPage(0); }}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
@@ -245,19 +252,6 @@ export default function WarehouseView() {
               </dl>
             </section>
 
-            <section className="mt-6" aria-labelledby="warehouse-schema-heading">
-              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h4 id="warehouse-schema-heading" className="font-head text-ui font-bold text-ink">Schema</h4>
-                <p className="text-meta text-ink-3">{schemaColumns.length} of {detail.columns.length} columns{query.trim() ? " matching search" : ""}</p>
-              </div>
-              {schemaColumns.length ? <div className="max-h-80 overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent" role="region" aria-label={`${detail.table} schema`} tabIndex={0}>
-                <table className="w-full text-left text-meta">
-                  <thead className="sticky top-0 z-10 bg-page"><tr><th scope="col" className="border-b border-line-strong py-2 pr-3 text-left font-normal text-ink-3">Column</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3">Type</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3">Declared unit</th><th scope="col" className="border-b border-line-strong py-2 pl-3 text-left font-normal text-ink-3">Metadata note</th></tr></thead>
-                  <tbody>{schemaColumns.map(column => <tr key={column.name} className="hover:bg-hover/60"><td className="break-all border-b border-line py-2 pr-3 text-ink">{column.name}</td><td className="whitespace-nowrap border-b border-line px-3 py-2 text-ink-3">{column.type}</td><td className="border-b border-line px-3 py-2 text-ink-2">{column.unit || <span className="text-ink-3">—</span>}</td><td className="max-w-md border-b border-line py-2 pl-3 leading-relaxed text-ink-3">{column.note || "-"}</td></tr>)}</tbody>
-                </table>
-              </div> : <DataState tone="absent" label="No columns match this search" />}
-            </section>
-
             <section className="mt-6" aria-labelledby="warehouse-sample-heading">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4>
@@ -265,7 +259,7 @@ export default function WarehouseView() {
               </div>
               {detail.rows.length ? <div className="max-h-96 overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent" role="region" aria-label={`${detail.table} sample rows`} tabIndex={0}>
                 <table className="w-full min-w-max text-left text-meta">
-                  <thead className="sticky top-0 z-10 bg-page"><tr>{detail.columns.map(column => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-3 py-2 font-normal text-ink-3 ${isNumericType(column.type) ? "text-right" : "text-left"}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
+                  <thead className="sticky top-0 z-10 bg-page"><tr>{detail.columns.map(column => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-3 py-2 font-mono font-normal text-ink-3 ${isNumericType(column.type) ? "text-right" : "text-left"}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
                   <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{detail.columns.map(column => {
                     const raw = row[column.name];
                     const numeric = isNumericType(column.type);
@@ -279,7 +273,20 @@ export default function WarehouseView() {
                 </table>
               </div> : <DataState tone="absent" label="No rows match this selection" />}
             </section>
-          </> : null}
+            <section className="mt-6" aria-labelledby="warehouse-schema-heading">
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h4 id="warehouse-schema-heading" className="font-head text-ui font-bold text-ink">Schema</h4>
+                <p className="text-meta text-ink-3">{schemaColumns.length} of {detail.columns.length} columns{query.trim() ? " matching search" : ""}</p>
+              </div>
+              {schemaColumns.length ? <div className="max-h-80 overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent" role="region" aria-label={`${detail.table} schema`} tabIndex={0}>
+                <table className="w-full text-left text-meta">
+                  <thead className="sticky top-0 z-10 bg-page"><tr><th scope="col" className="border-b border-line-strong py-2 pr-3 text-left font-normal text-ink-3">Column</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3">Type</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3">Declared unit</th><th scope="col" className="border-b border-line-strong py-2 pl-3 text-left font-normal text-ink-3">Metadata note</th></tr></thead>
+                  <tbody>{schemaColumns.map(column => <tr key={column.name} className="hover:bg-hover/60"><td className="break-all border-b border-line py-2 pr-3 font-mono text-ink">{column.name}</td><td className="whitespace-nowrap border-b border-line px-3 py-2 text-ink-3">{column.type}</td><td className="border-b border-line px-3 py-2 text-ink-2">{column.unit || <span className="text-ink-3">—</span>}</td><td className="max-w-md border-b border-line py-2 pl-3 leading-relaxed text-ink-3">{column.note || "-"}</td></tr>)}</tbody>
+                </table>
+              </div> : <DataState tone="absent" label="No columns match this search" />}
+            </section>
+
+            </> : null}
         </>}
       </div>
     </div>}
