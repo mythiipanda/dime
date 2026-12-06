@@ -1001,6 +1001,14 @@ export default function TradesView({
 
   const [dragOver, setDragOver] = useState<number | null>(null);
 
+  let sharedMaxSalary = 0;
+  for (const abbr of teams) {
+    const roster = assets[abbr];
+    if (roster?.state !== "ready") continue;
+    for (const player of roster.players)
+      if (player.salary > sharedMaxSalary) sharedMaxSalary = player.salary;
+  }
+
   const renderPackage = (side: number) => {
     const pkg = pkgs[side] ?? emptyPackage();
     const abbr = teams[side];
@@ -1025,11 +1033,7 @@ export default function TradesView({
         role="group"
         aria-label={`${abbr} outgoing package`}
       >
-        {pkg.players.length === 0 && pkg.picks.length === 0 ? (
-          <span className="px-1 text-meta text-ink-2">
-            Drag players or picks here, or select them below
-          </span>
-        ) : (
+        {pkg.players.length === 0 && pkg.picks.length === 0 ? null : (
           <div className="flex flex-wrap gap-1">
             {pkg.players.map((name) => (
               <button
@@ -1139,9 +1143,10 @@ export default function TradesView({
             {roster?.state === "ready" &&
               roster.players.map((player) => {
               const picked = pkg.players.includes(player.name);
-              const maxSalary = roster.players[0]?.salary ?? 0;
               const barWidth =
-                maxSalary > 0 ? Math.max(4, (player.salary / maxSalary) * 100) : 0;
+                sharedMaxSalary > 0
+                  ? Math.min(100, (player.salary / sharedMaxSalary) * 100)
+                  : 0;
               return (
                 <button
                   key={player.name}
@@ -1589,11 +1594,6 @@ export default function TradesView({
         <p className="text-meta leading-[1.45] text-ink-3">{basisNote}</p>
       )}
 
-      {check.state === "idle" && (
-        <p className="text-meta leading-[1.45] text-ink-3">
-          Add players to at least two sides and the salary check runs automatically.
-        </p>
-      )}
 {check.state !== "idle" && (
       <div
         className="rounded-card border border-line bg-surface px-3 py-2 shadow-hairline max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain"
