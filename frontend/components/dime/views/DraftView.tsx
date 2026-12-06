@@ -34,16 +34,20 @@ function BarCell({ value, max, children }: { value: number | null | undefined; m
   );
 }
 
-function CapStat({ label, value }: { label: string; value: string }) {
+function CapStat({ label, value, negative }: { label: string; value: string; negative?: boolean }) {
   return (
     <div className="min-w-0">
       <div className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{label}</div>
-      <div className="mt-0.5 text-ui font-bold tabular-nums text-ink">{value}</div>
+      <div className={`mt-0.5 text-ui font-bold tabular-nums ${negative ? "text-red" : "text-ink"}`}>{value}</div>
     </div>
   );
 }
 
-const money = (v: number | null | undefined) => v == null ? "-" : `$${(v / 1_000_000).toFixed(1)}M`;
+function FaTypeChip({ type }: { type: string }) {
+  return <span className="inline-block whitespace-nowrap rounded-md bg-inset px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-2">{faTypeLabel(type)}</span>;
+}
+
+const money = (v: number | null | undefined) => v == null ? "-" : `${v < 0 ? "-" : ""}$${(Math.abs(v) / 1_000_000).toFixed(1)}M`;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
 const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
 const TEAM_KEY = "dime_draft_team_v1";
@@ -303,12 +307,12 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                 {Boolean(fit?.gaps.length) && (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-meta text-ink-3">Roster gaps</span>
-                    {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta">{gap.label} · #{gap.rank} of {gap.of}</span>)}
+                    {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-md bg-inset px-2 py-1 text-meta text-ink-2">{gap.label} <span className="font-semibold tabular-nums text-ink">#{gap.rank}</span><span className="text-ink-3"> of {gap.of}</span></span>)}
                   </div>
                 )}
                 {fit?.cap && (
                   <div className="flex flex-wrap items-start gap-x-8 gap-y-3 rounded-xl border border-line px-4 py-3">
-                    <CapStat label="Projected room" value={money(fit.cap.projected_room)} />
+                    <CapStat label="Projected room" value={money(fit.cap.projected_room)} negative={(fit.cap.projected_room ?? 0) < 0} />
                     <CapStat label="Committed" value={money(fit.cap.committed)} />
                     {fit.cap.option_salary ? <CapStat label="Options" value={money(fit.cap.option_salary)} /> : null}
                     {fit.cap.fa_holds != null ? <CapStat label="FA holds" value={money(fit.cap.fa_holds)} /> : null}
@@ -316,9 +320,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                 )}
                 {fit?.targets.length ? (
                   <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                    <table className="w-full text-left text-meta">
+                    <table className="w-full border-collapse text-left text-meta">
                       <thead className=" text-meta text-ink-3">
-                        <tr>{[
+                        <tr className="border-b border-line">{[
                           { label: "Player" },
                           { label: "Team" },
                           { label: "Type" },
@@ -326,14 +330,14 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                           { label: "PPG", numeric: true },
                           { label: "RPG", numeric: true },
                           { label: "APG", numeric: true },
-                        ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
+                        ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 text-[10px] font-semibold uppercase tracking-[0.07em]">{column.label}</EvidenceTh>)}</tr>
                       </thead>
                       <tbody className="">
                         {fit!.targets.map(row => (
-                          <tr key={row.name}>
-                            <EvidenceTd className="py-2 pr-3 text-ink">{row.name}</EvidenceTd>
+                          <tr key={row.name} className="border-b border-line/60 last:border-b-0">
+                            <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
                             <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
-                            <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
+                            <EvidenceTd className="py-2 pr-3"><FaTypeChip type={row.fa_type} /></EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3">{money(row.prior_salary)}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} max={maxPpg}>{row.ppg ?? "-"}</BarCell></EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3">{row.rpg ?? "-"}</EvidenceTd>
@@ -352,22 +356,22 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Section title="2027 free agents" cite={blocks.free_agents.provenance} pin={blocks.free_agents.ok ? agentsPin() : undefined}>
             {agentRows.length ? (
               <div role="region" aria-label="2027 free agents" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                <table className="w-full text-left text-meta">
+                <table className="w-full border-collapse text-left text-meta">
                   <thead className=" text-meta text-ink-3">
-                    <tr>{[
+                    <tr className="border-b border-line">{[
                       { label: "Player" },
                       { label: "Team" },
                       { label: "Type" },
                       { label: "Prior salary", numeric: true },
                       { label: "Cap hold", numeric: true },
-                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
+                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 text-[10px] font-semibold uppercase tracking-[0.07em]">{column.label}</EvidenceTh>)}</tr>
                   </thead>
                   <tbody className="">
                     {agentRows.map(row => (
-                      <tr key={`${row.name}-${row.team}`}>
-                        <EvidenceTd className="py-2 pr-3 text-ink">{row.name}</EvidenceTd>
+                      <tr key={`${row.name}-${row.team}`} className="border-b border-line/60 last:border-b-0">
+                        <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
                         <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
-                        <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3"><FaTypeChip type={row.fa_type} /></EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} max={maxSalary}>{money(row.prior_salary)}</BarCell></EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.cap_hold)}</EvidenceTd>
                       </tr>
@@ -381,21 +385,21 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Section title="2027 cap room" cite={blocks.cap_room.provenance} pin={blocks.cap_room.ok ? roomPin() : undefined}>
             {roomRows.length ? (
               <div role="region" aria-label="2027 cap room" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                <table className="w-full text-left text-meta">
+                <table className="w-full border-collapse text-left text-meta">
                   <thead className=" text-meta text-ink-3">
-                    <tr>{[
+                    <tr className="border-b border-line">{[
                       { label: "Team" },
                       { label: "Committed", numeric: true },
                       { label: "Options", numeric: true },
                       { label: "Holds", numeric: true },
                       { label: "Charges", numeric: true },
                       { label: "Room", numeric: true },
-                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
+                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 text-[10px] font-semibold uppercase tracking-[0.07em]">{column.label}</EvidenceTh>)}</tr>
                   </thead>
                   <tbody className="">
                     {roomRows.map(row => (
-                      <tr key={row.team} className={row.team === shownTeam ? "bg-inset" : ""}>
-                        <EvidenceTd className="py-2 pr-3 text-meta text-ink"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                      <tr key={row.team} className={`border-b border-line/60 last:border-b-0 ${row.team === shownTeam ? "bg-inset" : ""}`}>
+                        <EvidenceTd className="py-2 pr-3 font-medium text-ink"><TeamDot team={row.team} />{row.team}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.committed)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.option_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3">{money(row.fa_holds)}</EvidenceTd>
