@@ -8,6 +8,7 @@ import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { apiPath } from "@/lib/api";
+import { teamColor } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
 
 type TeamPayload = {
@@ -91,9 +92,9 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 <span className="text-ink-2">{r.label}</span>
                 <span className=" tabular-nums">
                   <span className="mr-1 text-meta text-ink-3">{aName}</span>
-                  <span className={aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.away)}</span>
+                  <span className={aLead ? "font-bold text-ink" : "text-ink-3"} style={aLead && teamColor(aName) ? { color: teamColor(aName) ?? undefined } : undefined}>{r.fmt(r.away)}</span>
                   <span className="text-ink-3"> · </span>
-                  <span className={!aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.home)}</span>
+                  <span className={!aLead ? "font-bold text-ink" : "text-ink-3"} style={!aLead && teamColor(bName) ? { color: teamColor(bName) ?? undefined } : undefined}>{r.fmt(r.home)}</span>
                   <span className="ml-1 text-meta text-ink-3">{bName}</span>
                   {Math.abs(r.away - r.home) > 0 && (
                     <span className="ml-1.5 text-meta font-bold text-ink-2">Δ {r.fmt(Math.abs(r.away - r.home))}</span>
@@ -103,14 +104,14 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               <div className="mt-1.5 grid grid-cols-2 gap-1.5" aria-hidden>
                 <div className="h-1 overflow-hidden rounded-md bg-field">
                   <div
-                    className={`h-full rounded-md ${aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${barWidth(r.away, max)}%` }}
+                    className={`h-full rounded-md ${teamColor(aName) ? "" : aLead ? "bg-ink" : "bg-ink-3"}`}
+                    style={{ width: `${barWidth(r.away, max)}%`, backgroundColor: teamColor(aName) ?? undefined, opacity: teamColor(aName) ? (aLead ? 1 : 0.3) : 1 }}
                   />
                 </div>
                 <div className="h-1 overflow-hidden rounded-md bg-field">
                   <div
-                    className={`h-full rounded-md ${!aLead ? "bg-ink" : "bg-ink-3"}`}
-                    style={{ width: `${barWidth(r.home, max)}%` }}
+                    className={`h-full rounded-md ${teamColor(bName) ? "" : !aLead ? "bg-ink" : "bg-ink-3"}`}
+                    style={{ width: `${barWidth(r.home, max)}%`, backgroundColor: teamColor(bName) ?? undefined, opacity: teamColor(bName) ? (!aLead ? 1 : 0.3) : 1 }}
                   />
                 </div>
               </div>
