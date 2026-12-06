@@ -7,7 +7,6 @@ import { TextField } from "@/components/ds/TextField";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import PlayerSearch from "@/components/dime/PlayerSearch";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
-import ScenarioStepResult from "@/components/dime/ScenarioStepResult";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import { pinShare, shareLink, fetchOwnedObject, readTokenFor } from "@/lib/objects-client";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
@@ -16,7 +15,8 @@ import { fetchProjection, formatMoney, type ProjectionSeason } from "@/lib/plann
 import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { X } from "lucide-react";
-import { scenarioUnitCount, scenarioUnits, simulateScenario, thresholdDelta, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
+import { scenarioUnitCount, scenarioUnits, simulateScenario, thresholdDelta, validScenarioPayload, type ScenarioSimulation, type SimulationStep } from "@/lib/scenario-simulator";
+import { projectionDisclosures, projectionHasMalformedSeasonRows, projectionSeasons, projectionTruncatedSeasons, projectionWarnings, rosterIssues, stepBadge, stepErrors, stepNotes, tradeEvaluationIsClean, tradeIssues, tradeRows, validationRestrictions } from "@/lib/scenario-step-results";
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { DataBar } from "@/components/ds/DataBar";
@@ -126,6 +126,157 @@ function SequenceTrack({ moves, unitCount }: { moves: ScenarioMove[]; unitCount:
       </div>;
     })}
   </div>;
+}
+
+function moneyText(value: unknown): string {
+  return typeof value === "number" && Number.isFinite(value) ? formatMoney(value) : "–";
+}
+
+function capRoomText(value: unknown): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "–";
+  return value < 0 ? `${formatMoney(Math.abs(value))} over` : formatMoney(value);
+}
+
+function seasonPayroll(season: ProjectionSeason): number {
+  return typeof season.pay_after === "number" ? season.pay_after : NaN;
+}
+
+function seasonThresholdWords(season: ProjectionSeason, threshold: number | null | undefined) {
+  return thresholdWords(seasonPayroll(season), threshold);
+}
+
+function seasonThresholdText(season: ProjectionSeason, threshold: number | null | undefined): string {
+  return seasonThresholdWords(season, threshold)?.text ?? "–";
+}
+
+function seasonThresholdTone(season: ProjectionSeason, threshold: number | null | undefined): string {
+  const words = seasonThresholdWords(season, threshold);
+  if (!words) return "text-ink-3";
+  return words.over ? "text-red" : "text-ink";
+}
+
+function seasonLinesLabel(season: ProjectionSeason): string {
+  return season.lines ? (season.lines_projected ? "projected lines" : "official lines") : "lines unavailable";
+}
+
+function seasonLabel(season: ProjectionSeason): string {
+  return typeof season.season === "string" && season.season ? season.season : "Season unavailable";
+}
+
+type ProjectionMetric = {
+  label: string;
+  value: (season: ProjectionSeason) => string;
+  tone?: (season: ProjectionSeason) => string;
+  strong?: boolean;
+};
+
+type SeasonNotice = { key: string; text: string; tone: string };
+
+function projectionSeasonNotices(season: ProjectionSeason, index: number): SeasonNotice[] {
+  const label = seasonLabel(season);
+  const notices: SeasonNotice[] = [];
+  const hardCap = typeof season.hard_cap === "string" ? season.hard_cap : "";
+  const hardCapViolation = typeof season.hard_cap_violation === "string" ? season.hard_cap_violation : "";
+  if (hardCap) notices.push({ key: `${index}-hard-cap`, text: `${label}: hard-capped at the ${hardCap.replace(/_/g, " ")}`, tone: "text-orange" });
+  if (hardCapViolation) notices.push({ key: `${index}-hard-cap-violation`, text: `${label}: ${hardCapViolation}`, tone: "text-red" });
+  rosterIssues(season).forEach((issue, issueIndex) => notices.push({ key: `${index}-roster-${issueIndex}`, text: `${label}: ${issue}`, tone: "text-red" }));
+  return notices;
+}
+
+function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) {
+  const metrics: ProjectionMetric[] = [
+    { label: "Payroll", value: season => moneyText(season.pay_after), strong: true },
+    { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => typeof season.cap_room !== "number" || !Number.isFinite(season.cap_room) ? "text-ink-3" : season.cap_room < 0 ? "text-red" : "text-ink" },
+    { label: "Luxury tax line", value: season => seasonThresholdText(season, season.lines?.tax), tone: season => seasonThresholdTone(season, season.lines?.tax) },
+    { label: "First apron", value: season => seasonThresholdText(season, season.lines?.apron1), tone: season => seasonThresholdTone(season, season.lines?.apron1) },
+    { label: "Second apron", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2) },
+    { label: "Roster slots", value: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? String(season.roster_after) : "–", tone: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? "text-ink" : "text-ink-3" },
+  ];
+  const notices = seasons.flatMap((season, index) => projectionSeasonNotices(season, index));
+  return <div className="mt-3">
+    <div className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Multi-year projection" tabIndex={0}>
+      <table className="w-full min-w-[640px] table-fixed border-collapse text-meta">
+        <colgroup>
+          <col className="w-[132px]" />
+          {seasons.map((season, index) => <col key={`${seasonLabel(season)}-${index}`} className="w-[124px]" />)}
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col" className="sticky left-0 z-20 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Metric</th>
+            {seasons.map((season, index) => <th key={`${seasonLabel(season)}-${index}`} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom">
+              <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
+              <span className="mt-0.5 block font-normal text-ink-3">{seasonLinesLabel(season)}</span>
+            </th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {metrics.map(metric => <tr key={metric.label}>
+            <th scope="row" className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-2 text-left align-middle font-semibold text-ink-2">{metric.label}</th>
+            {seasons.map((season, index) => {
+              const tone = metric.tone?.(season) ?? (metric.strong ? "text-ink" : "text-ink-2");
+              return <td key={`${metric.label}-${seasonLabel(season)}-${index}`} className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${tone} ${metric.strong ? "font-head text-ui font-semibold tracking-[-0.01em]" : ""}`}>{metric.value(season)}</td>;
+            })}
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+    {notices.length ? <ul className="mt-2 space-y-1">{notices.map(notice => <li key={notice.key} className={`text-meta leading-[1.45] ${notice.tone}`}>{notice.text}</li>)}</ul> : null}
+  </div>;
+}
+
+function ScenarioEvaluationCard({ step }: { step: SimulationStep }) {
+  const errors = stepErrors(step);
+  const badge = stepBadge(step);
+  const restrictions = validationRestrictions(step).filter(restriction => restriction.status !== "not triggered");
+  const trade = step.trade_legality;
+  const rows = tradeRows(trade);
+  const issues = tradeIssues(trade);
+  const tradeClean = tradeEvaluationIsClean(trade);
+  const seasons = projectionSeasons(step);
+  const warnings = projectionWarnings(step);
+  const disclosures = projectionDisclosures(step);
+  const truncatedSeasons = projectionTruncatedSeasons(step);
+  const malformedSeasonRows = projectionHasMalformedSeasonRows(step);
+  const moveNumber = typeof step.index === "number" && Number.isFinite(step.index) ? step.index + 1 : "?";
+  const stepKind = typeof step.kind === "string" && step.kind ? step.kind : "move";
+  const stepLabel = typeof step.label === "string" && step.label ? step.label : "Evaluation details unavailable";
+  const evaluationDate = typeof trade?.meta?.evaluation_date === "string" ? trade.meta.evaluation_date : null;
+  const tradeError = typeof trade?.error === "string" ? trade.error : null;
+  return <article className="rounded-xl border border-line-soft bg-surface p-4">
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <p className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Move {moveNumber} · {stepKind}</p>
+        <h3 className="mt-1 font-head text-head font-semibold tracking-[-0.01em] text-ink">{stepLabel}</h3>
+      </div>
+      <span className={`rounded px-2 py-1 text-meta font-bold ${badge.className}`}>{badge.label}</span>
+    </div>
+    {stepNotes(step).map(note => <p key={note} className="mt-2 text-meta leading-[1.45] text-ink-3">{note}</p>)}
+    {errors.map(error => <p key={error} role="alert" className="mt-2 rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{error}</p>)}
+    {restrictions.map(restriction => <p key={`${restriction.threshold}-${restriction.rule}`} className="mt-2 text-meta leading-[1.45] text-orange">{restriction.threshold}: {restriction.rule}</p>)}
+    {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
+    {(trade || step.kind === "trade") && <div className="mt-3 rounded-control bg-inset p-2">
+      <p className="text-meta font-bold text-ink-2">Two-team trade legality</p>
+      {!trade && <p className="mt-1 text-meta text-red">Trade legality is unavailable for this transaction, so the move is not fully evaluated.</p>}
+      {trade && <>
+        <p className={`mt-1 text-meta font-bold ${tradeClean ? "text-green" : "text-red"}`}>Trade evaluator: {tradeClean ? "legal at the league baseline" : "prohibited or incomplete at the league baseline"}</p>
+        <p className="mt-1 text-meta leading-[1.45] text-ink-3">Baseline check: earlier scenario moves are not included in this two-team legality result. The ordered cap validation and projection do carry them.</p>
+        {evaluationDate && <p className="mt-1 text-meta text-ink-3">Evaluation date: {evaluationDate}</p>}
+        {tradeError && <p className="mt-1 text-meta text-red">{tradeError}</p>}
+        {issues.map(issue => <p key={issue} className="mt-1 text-meta leading-[1.45] text-red">{issue}</p>)}
+        <div className="mt-1 space-y-1">
+          {rows.map((row, index) => {
+            const rowIssues = Array.isArray(row.issues) ? row.issues.filter(issue => typeof issue === "string") : [];
+            const hardCap = typeof row.hard_cap === "string" && row.hard_cap ? ` · hard-capped at ${row.hard_cap}` : "";
+            return <p key={`${row.team}-${index}`} className="text-meta text-ink-2">{row.team}: {row.matching_ok ? "salary matching passes" : "salary matching fails"}{hardCap}{rowIssues.length ? ` · ${rowIssues.join("; ")}` : ""}</p>;
+          })}
+        </div>
+      </>}
+    </div>}
+    {truncatedSeasons.length ? <p className="mt-2 text-meta font-bold leading-[1.45] text-orange">Projection is partial: warehouse salary coverage omits {truncatedSeasons.join(", ")}.</p> : null}
+    {malformedSeasonRows ? <p role="alert" className="mt-2 text-meta font-bold leading-[1.45] text-red">Projection response contains malformed season rows; this step is not fully evaluated.</p> : null}
+    {warnings.map(warning => <p key={warning} className="mt-2 text-meta leading-[1.45] text-orange">{warning}</p>)}
+    {disclosures.length ? <details className="mt-3 rounded-control bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3.5 font-bold text-ink-2">Projection method disclosures</summary><ul className="mb-3 list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index} className="leading-[1.45]">{disclosure}</li>)}</ul></details> : null}
+  </article>;
 }
 
 function describeMove(move: ScenarioMove): string {
@@ -345,9 +496,9 @@ export default function ScenarioSimulatorView() {
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
     <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Pinning…" : "Share"}</Button></div>} />
-    {loadError && <p role="alert" className="mb-3 rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
+    {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Pinned snapshot link" /></div>}
-    {share.phase === "error" && <p role="alert" className="mb-3 rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The share pin did not complete. The workspace object is unchanged; try again.</p>}
+    {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share pin did not complete. The workspace object is unchanged; try again.</p>}
     <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
         <Panel title="Build the sequence">
@@ -390,7 +541,7 @@ export default function ScenarioSimulatorView() {
               </div>}
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
-            {formError && <p role="alert" className="rounded-[8px] bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
+            {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
             <Button variant="ghost" className="w-full shadow-btn disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
           </div>
         </Panel>
@@ -400,9 +551,9 @@ export default function ScenarioSimulatorView() {
         </Panel> : null}
       </div>
       <div className="min-w-0 space-y-3">
-        {simulationState === "loading" && <p role="status" className="rounded-[8px] bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
-        {simulationState === "error" && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
-        {simulation?.ok === false && <p role="alert" className="rounded-[8px] bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
+        {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
+        {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
+        {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {!moves.length && (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <Panel title="Payroll breakdown" description={`${team} ${BASE_SEASON}`}>
           {rosterPlayers.length ? <div>
             <PayrollHeader />
@@ -416,7 +567,7 @@ export default function ScenarioSimulatorView() {
             {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</> : null}
           </div> : null}
         </Panel> : null}
-        {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
+        {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
         {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
     </div>
