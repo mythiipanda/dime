@@ -569,10 +569,10 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
       <div className="grid gap-4">
         {notebook.cells.length === 0 && (
-          <div className="border-y border-line py-10">
+          <div className="flex min-h-[52vh] flex-col items-center justify-center border-y border-line py-10 text-center">
             <h2 className="font-head text-body font-bold text-ink">Start with SQL or a question</h2>
             <p className="mt-2 max-w-md text-meta leading-5 text-ink-2">SQL cells run read-only queries against the warehouse. Ask cells can use the cells above them as context. Note cells carry narrative.</p>
-            <div className="mt-5 flex flex-wrap gap-2">
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
               <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "sql").notebook)}><Plus size={14} aria-hidden="true" />SQL cell</Button>
               <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "ask").notebook)}><Plus size={14} aria-hidden="true" />Ask cell</Button>
               <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "markdown").notebook)}><Plus size={14} aria-hidden="true" />Note cell</Button>
