@@ -539,7 +539,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         title="scoring trajectory"
                         subtitle="Points per game by season"
                         height={196}
-                        labelValues
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
                       />
                     </div>
@@ -551,7 +550,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           title="impact trajectory"
                           subtitle="RAPTOR impact by season"
                           height={196}
-                          labelValues
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
                             { value: 0, label: "league avg 0" },
@@ -576,7 +574,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   {arc.map((row) => (
                     <tr
                       key={row.season}
-                      className={`cursor-pointer hover:bg-field ${selectedSeason === row.season ? "bg-field" : ""}`}
+                      className={`cursor-pointer hover:bg-field ${selectedSeason === row.season ? "bg-accent/10" : ""}`}
                       onClick={() => setSelectedSeason(row.season)}
                       title="click for era comps of this season"
                     >
