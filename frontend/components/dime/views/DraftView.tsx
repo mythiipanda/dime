@@ -256,15 +256,15 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     <div className="workspace-page">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 className="ds-page-title">Draft & free agency</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface pl-2">
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <span className="flex h-8 items-center gap-1.5 rounded-lg bg-surface pl-2.5 shadow-btn">
             <TeamDot team={team} />
             <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
-            <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-full rounded-r-lg bg-transparent pr-2 text-meta font-medium text-ink">
+            <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-full rounded-r-lg bg-transparent pr-2 text-meta font-bold text-ink">
               {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
             </select>
           </span>
-          {data && onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+          {data && onAsk && <Button size="sm" variant="secondary" className="h-8" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
           {data && (
             <OverflowMenu label="Export report actions">
               <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
@@ -319,9 +319,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                       </>
                     )}
                     {Boolean(fit?.gaps.length) && (
-                      <div className="ml-auto flex flex-wrap items-center gap-2">
-                        <span className="text-meta text-ink-3">Roster gaps</span>
-                        {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta">{gap.label} · #{gap.rank} of {gap.of}</span>)}
+                      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Roster gaps</span>
+                        {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-md bg-inset px-2 py-1 text-meta tabular-nums">{gap.label} · #{gap.rank} of {gap.of}</span>)}
                       </div>
                     )}
                   </div>
