@@ -232,9 +232,9 @@ function EdgeVersusValue({ abbrev, tone, children }: { abbrev?: string; tone?: s
 
 function EdgeVersusStat({ label, a, b }: { label: string; a: ReactNode; b: ReactNode }) {
   return (
-    <div>
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
       <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</p>
-      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui font-bold tabular-nums text-ink">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui font-bold tabular-nums text-ink">
         {a}
         <span className="font-normal text-ink-3">vs</span>
         {b}
@@ -253,26 +253,26 @@ function EdgeNetRow({ side, scaleMin, scaleMax }: { side: EdgeSide; scaleMin: nu
   const positive = (net ?? 0) >= 0;
   const labelOutside = positive ? endPct <= 82 : endPct >= 18;
   return (
-    <div className="grid grid-cols-1 items-center gap-x-4 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-center gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
       <div className="flex min-w-0 items-center gap-2.5">
         <TeamColorDot abbrev={side.abbrev} />
         <span className="text-ui font-bold text-ink">{side.abbrev}</span>
-        <span className="text-meta tabular-nums text-ink-3">
+        <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">
           {side.record}{side.net_rank != null ? ` · net #${side.net_rank}` : ""}
         </span>
       </div>
-      <div className="relative h-6" aria-hidden="true">
+      <div className="relative h-5" aria-hidden="true">
         <div className="absolute inset-y-0 left-0 w-px bg-line" />
         <div className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPct}%` }} />
         <div className="absolute inset-y-0 right-0 w-px bg-line" />
         {net != null ? (
           <>
             <div
-              className={cn("absolute top-2 h-2", color ? "" : "bg-ink")}
+              className={cn("absolute top-1.5 h-2", color ? "" : "bg-ink")}
               style={{ width: `${width}%`, left: `${left}%`, backgroundColor: color ?? undefined }}
             />
             <span
-              className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap font-head text-lg font-bold tracking-tight tabular-nums text-ink"
+              className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-ui font-bold tabular-nums text-ink"
               style={labelOutside
                 ? positive
                   ? { left: `${endPct}%`, marginLeft: 8 }
@@ -622,8 +622,8 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               ) : null}
               </div>
               {edgeTeams ? (
-                <div className="mt-3 rounded-2xl border border-line bg-surface p-4 sm:p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+                <div className="mt-3 rounded-2xl border border-line bg-surface p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="flex items-center -space-x-1" aria-hidden="true">
                         <TeamColorDot abbrev={edgeTeams.a.abbrev} />
@@ -633,17 +633,17 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                       <p className="text-meta tabular-nums text-ink-3">{edgeTeams.a.record} · {edgeTeams.b.record}</p>
                     </div>
                     {edgeGap != null ? (
-                      <div className="text-left sm:text-right">
+                      <div className="flex flex-wrap items-baseline justify-end gap-x-3 gap-y-1 text-left sm:text-right">
                         <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Net-rating gap</p>
-                        <p className="mt-1 font-head text-2xl font-bold tracking-tight tabular-nums text-ink">
+                        <p className="font-head text-2xl font-bold tracking-tight tabular-nums text-ink">
                           {edgeGap === 0 ? "Even" : `${edgeGap >= 0 ? "+" : ""}${edgeGap.toFixed(1)}`}
                           {edgeGap !== 0 ? <span className="ml-2 text-ui font-normal text-ink-3">{edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}</span> : null}
                         </p>
                       </div>
                     ) : null}
                   </div>
-                  <div className="mt-4">
-                    <div className="grid grid-cols-1 items-end gap-x-4 sm:grid-cols-[7rem_minmax(0,1fr)]">
+                  <div className="mt-2">
+                    <div className="grid grid-cols-1 items-end gap-x-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
                       <p className="hidden text-meta font-bold uppercase tracking-wide text-ink-3 sm:block">Net rating</p>
                       <div className="relative h-5 border-b border-line text-meta tabular-nums text-ink-3" aria-hidden="true">
                         <span className="absolute left-0">{edgeScaleMin}</span>
@@ -651,12 +651,12 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         <span className="absolute right-0">{edgeScaleMax > 0 ? `+${edgeScaleMax}` : edgeScaleMax}</span>
                       </div>
                     </div>
-                    <div className="mt-3 grid gap-3">
+                    <div className="mt-2 grid gap-2">
                       <EdgeNetRow side={edgeTeams.a} scaleMin={edgeScaleMin} scaleMax={edgeScaleMax} />
                       <EdgeNetRow side={edgeTeams.b} scaleMin={edgeScaleMin} scaleMax={edgeScaleMax} />
                     </div>
                   </div>
-                  <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-line pt-3">
+                  <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 border-t border-line pt-2">
                     {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null ? (
                       <EdgeVersusStat
                         label="Top-unit plus-minus"
