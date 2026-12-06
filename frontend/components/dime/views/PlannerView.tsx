@@ -81,7 +81,7 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
   );
 }
 
-function SeasonSummary({ block, maxPay, team }: { block: ProjectionSeason; maxPay: number; team: string }) {
+function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: number }) {
   const over = (block.cap_room ?? 0) < 0;
   const beyondCoverage = block.lines == null;
   if (beyondCoverage) {
@@ -104,7 +104,7 @@ function SeasonSummary({ block, maxPay, team }: { block: ProjectionSeason; maxPa
         {over && <span className="rounded bg-red/10 px-1 py-px text-[9px] font-bold uppercase tracking-[0.05em] text-red">over</span>}
         {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
       </p>
-      <DataBar value={maxPay > 0 ? block.pay_after : null} domain={[0, maxPay]} tone="team" team={team} size="dense" trackClassName="h-[5px]" className="mt-1.5" />
+      <DataBar value={maxPay > 0 ? block.pay_after : null} domain={[0, maxPay]} tone="ink" size="dense" barClassName="opacity-60" className="mt-1.5" />
       <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
@@ -408,7 +408,7 @@ export default function PlannerView() {
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {projection.seasons.map((block) => (
-              <SeasonSummary key={block.season} block={block} team={team} maxPay={Math.max(...projection.seasons.map((s) => s.pay_after))} />
+              <SeasonSummary key={block.season} block={block} maxPay={Math.max(...projection.seasons.map((s) => s.pay_after))} />
             ))}
           </div>
 
@@ -438,7 +438,7 @@ export default function PlannerView() {
                           {cell?.option && <span className="ml-1 rounded bg-surface-2 px-1 py-px text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                         </span>
                         {cell && grid.maxSalary > 0 && (
-                          <DataBar value={cell.salary} domain={[0, grid.maxSalary]} anchor="right" tone="team" team={team} size="dense" trackClassName="h-[5px]" className="mt-1" />
+                          <DataBar value={cell.salary} domain={[0, grid.maxSalary]} anchor="right" tone="ink" size="dense" barClassName="opacity-60" className="mt-1" />
                         )}
                       </td>
                     ))}
@@ -648,7 +648,7 @@ export default function PlannerView() {
                       </p>
                       <ul className="mt-1 space-y-1">
                         {(block.cap_hold_details ?? []).map((hold, i) => (
-                          <li key={i} className="flex items-center justify-between gap-3 text-ui">
+                          <li key={i} className="group flex items-center justify-between gap-3 text-ui">
                             <span className="flex items-center gap-2 text-ink-2">
                               <PlayerIdentity name={hold.player} team={team} playerIds={playerIds} />
                               <span className="text-ink-3">· {hold.fa_type || "rights held"}</span>
@@ -656,19 +656,21 @@ export default function PlannerView() {
                             <span className="flex items-center gap-2">
                               <span className="tabular-nums text-ink">{hold.amount != null ? formatMoney(hold.amount) : "unpriced"}</span>
                               {hold.amount != null && (
-                                <button
-                                  type="button"
-                                  className={actionButton}
-                                  onClick={() =>
-                                    addMove({
-                                      kind: "renounce",
-                                      player: hold.player,
-                                      season: block.season,
-                                    })
-                                  }
-                                >
-                                  renounce
-                                </button>
+                                <span className="opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+                                  <button
+                                    type="button"
+                                    className={actionButton}
+                                    onClick={() =>
+                                      addMove({
+                                        kind: "renounce",
+                                        player: hold.player,
+                                        season: block.season,
+                                      })
+                                    }
+                                  >
+                                    renounce
+                                  </button>
+                                </span>
                               )}
                             </span>
                           </li>
