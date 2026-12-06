@@ -88,8 +88,8 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
 
 function Section({ title, cite, pin, children, wide }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
-    <section className={`flex min-w-0 flex-col border-t border-line pt-5 ${wide ? "sm:col-span-2" : ""}`}>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <section className={`flex min-w-0 flex-col border-t border-line pt-4 ${wide ? "sm:col-span-2" : ""}`}>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{title}</h2>
         {pin && <PinButton artifact={pin} />}
       </div>
@@ -252,16 +252,16 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   return (
     <div className="workspace-page">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="ds-page-title">Draft & free agency</h1>
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <span className="flex h-8 items-center gap-1.5 rounded-lg bg-surface pl-2.5 shadow-btn">
-            <TeamDot team={team} />
-            <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
-            <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-full rounded-r-lg bg-transparent pr-2 text-meta font-bold text-ink">
-              {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
-            </select>
-          </span>
+        <span className="flex h-8 items-center gap-1.5 rounded-lg bg-surface pl-2.5 shadow-btn">
+          <TeamDot team={team} />
+          <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
+          <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-full rounded-r-lg bg-transparent pr-2 text-meta font-bold text-ink">
+            {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
+          </select>
+        </span>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           {data && onAsk && <Button size="sm" variant="secondary" className="h-8" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
           {data && (
             <OverflowMenu label="Export report actions">
