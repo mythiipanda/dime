@@ -1152,12 +1152,6 @@ export default function CapSheetView({
                       className="sticky left-0 z-10 border-b border-r border-line-strong bg-page px-3 pb-2 pt-3 text-left align-bottom text-meta font-bold text-ink-3"
                     >
                       Player
-                      <span className="mt-1 block whitespace-nowrap text-meta font-normal normal-case tracking-normal text-ink-3">
-                        <span className="text-[9px] font-bold uppercase leading-none text-ink-3">P</span>
-                        {" player option · "}
-                        <span className="text-[9px] font-bold uppercase leading-none text-ink-3">T</span>
-                        {" team option"}
-                      </span>
                     </th>
                     {seasons.map((season) => (
                       <th
@@ -1568,38 +1562,76 @@ export default function CapSheetView({
                   setSigningLabel("");
                 }}
               >
-                <div className={moves.length === 0 ? "grid grid-cols-1 gap-y-2" : "grid grid-cols-[minmax(0,1fr)_6.5rem] gap-x-2"}>
-                  <label className="block min-w-0 text-meta font-bold text-ink-2">
-                    Player
-                    <input
-                      value={signingLabel}
-                      onChange={(e) => setSigningLabel(e.target.value)}
-                      placeholder="Player name"
-                      aria-label="Signing name"
-                      className={`${fieldClass} mt-1.5 w-full font-normal max-md:min-h-11`}
-                    />
-                  </label>
-                  <label className="block min-w-0 text-meta font-bold text-ink-2">
-                    Salary · $M/yr
-                    <input
-                      value={signingAmount}
-                      onChange={(e) => setSigningAmount(e.target.value)}
-                      placeholder="14.0"
-                      aria-label="Signing amount in millions of dollars per year"
-                      inputMode="decimal"
-                      className={`${fieldClass} mt-1.5 w-full text-right font-normal tabular-nums`}
-                    />
-                  </label>
-                </div>
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant={moves.length > 0 ? "accent" : "secondary"}
-                  className="mt-2 h-9 w-full rounded-full whitespace-nowrap max-md:min-h-11"
-                >
-                  <Plus aria-hidden="true" className="size-3.5" />
-                  Add signing
-                </Button>
+                {moves.length === 0 ? (
+                  <div className="flex items-center gap-1.5">
+                    <label className="block min-w-0 flex-1 text-meta font-bold text-ink-2">
+                      <span className="sr-only">Player</span>
+                      <input
+                        value={signingLabel}
+                        onChange={(e) => setSigningLabel(e.target.value)}
+                        placeholder="Player name"
+                        aria-label="Signing name"
+                        className={`${fieldClass} w-full font-normal max-md:min-h-11`}
+                      />
+                    </label>
+                    <label className="block w-16 shrink-0 text-meta font-bold text-ink-2">
+                      <span className="sr-only">Salary · $M/yr</span>
+                      <input
+                        value={signingAmount}
+                        onChange={(e) => setSigningAmount(e.target.value)}
+                        placeholder="$M/yr"
+                        aria-label="Signing amount in millions of dollars per year"
+                        inputMode="decimal"
+                        className={`${fieldClass} w-full px-2 text-right font-normal tabular-nums`}
+                      />
+                    </label>
+                    <Button
+                      type="submit"
+                      size="icon"
+                      variant="secondary"
+                      aria-label="Add signing"
+                      className="shrink-0 rounded-full"
+                    >
+                      <Plus aria-hidden="true" className="size-3.5" />
+                      <span className="sr-only">Add signing</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-x-2">
+                      <label className="block min-w-0 text-meta font-bold text-ink-2">
+                        Player
+                        <input
+                          value={signingLabel}
+                          onChange={(e) => setSigningLabel(e.target.value)}
+                          placeholder="Player name"
+                          aria-label="Signing name"
+                          className={`${fieldClass} mt-1.5 w-full font-normal max-md:min-h-11`}
+                        />
+                      </label>
+                      <label className="block min-w-0 text-meta font-bold text-ink-2">
+                        Salary · $M/yr
+                        <input
+                          value={signingAmount}
+                          onChange={(e) => setSigningAmount(e.target.value)}
+                          placeholder="14.0"
+                          aria-label="Signing amount in millions of dollars per year"
+                          inputMode="decimal"
+                          className={`${fieldClass} mt-1.5 w-full text-right font-normal tabular-nums`}
+                        />
+                      </label>
+                    </div>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="accent"
+                      className="mt-2 h-9 w-full rounded-full whitespace-nowrap max-md:min-h-11"
+                    >
+                      <Plus aria-hidden="true" className="size-3.5" />
+                      Add signing
+                    </Button>
+                  </>
+                )}
               </form>
             </section>
 
