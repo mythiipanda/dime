@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import FormChips from "@/components/dime/views/FormChips";
 import { DataState } from "@/components/ds/DataState";
-import { DataBarComparison } from "@/components/ds/DataBar";
+import { DataBar } from "@/components/ds/DataBar";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { Button } from "@/components/ds/Button";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
@@ -56,24 +56,27 @@ type StatRow = {
   lowerBetter?: boolean;
   domain: readonly [number, number];
   signed?: boolean;
+  scaleUnit: string;
+  deltaUnit: string;
 };
 
 const f1 = (v: number) => v.toFixed(1);
 const pct1 = (v: number) => `${v.toFixed(1)}%`;
 const signed = (v: number) => (v > 0 ? "+" : "") + v.toFixed(1);
+const compact1 = (v: number) => v.toFixed(1).replace(/\.0$/, "");
 
 function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   const rows: StatRow[] = [];
-  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false, domain: readonly [number, number] = [0, 100], signedDomain = false) => {
+  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false, domain: readonly [number, number] = [0, 100], scaleUnit = "pts/100", deltaUnit = "pts/100", signedDomain = false) => {
     if (a !== null && h !== null && Number.isFinite(a) && Number.isFinite(h))
-      rows.push({ label, away: a, home: h, fmt, lowerBetter, domain, signed: signedDomain });
+      rows.push({ label, away: a, home: h, fmt, lowerBetter, domain, signed: signedDomain, scaleUnit, deltaUnit });
   };
-  add("Net rating", away.net_rating, home.net_rating, signed, false, [-15, 15], true);
-  add("Offensive rating", away.off_rating, home.off_rating, f1, false, [100, 130]);
-  add("Defensive rating", away.def_rating, home.def_rating, f1, true, [100, 130]);
-  add("Pace", away.pace, home.pace, f1, false, [92, 108]);
-  add("3P%", away.fg3_pct, home.fg3_pct, pct1, false, [30, 42]);
-  add("TS%", away.ts_pct, home.ts_pct, pct1, false, [50, 65]);
+  add("Net rating", away.net_rating, home.net_rating, signed, false, [-15, 15], "pts/100", "pts/100", true);
+  add("Offensive rating", away.off_rating, home.off_rating, f1, false, [0, 130]);
+  add("Defensive rating", away.def_rating, home.def_rating, f1, true, [0, 130]);
+  add("Pace", away.pace, home.pace, f1, false, [0, 110], "poss/48", "poss/48");
+  add("3P%", away.fg3_pct, home.fg3_pct, pct1, false, [0, 100], "%", "pp");
+  add("TS%", away.ts_pct, home.ts_pct, pct1, false, [0, 100], "%", "pp");
   return rows;
 }
 
@@ -90,25 +93,80 @@ function teamTag(abbr: string) {
   );
 }
 
+function scaleLabel(row: StatRow, value: number): string {
+  const sign = row.signed && value > 0 ? "+" : "";
+  const gap = row.scaleUnit === "%" ? "" : " ";
+  return `${sign}${compact1(value)}${gap}${row.scaleUnit}`;
+}
+
+function zeroPosition(domain: readonly [number, number]): number {
+  const [min, max] = domain;
+  if (!(max > min)) return 0;
+  return Math.min(100, Math.max(0, ((0 - min) / (max - min)) * 100));
+}
+
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {rows.map((r) => {
-        const aLead = r.lowerBetter ? r.away <= r.home : r.away >= r.home;
-        const valueTag = (v: number, lead: boolean) => (
-          <span className={lead ? "font-bold text-ink" : "text-ink-2"}>{r.fmt(v)}</span>
-        );
+        const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
+        const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
+        const edge = r.lowerBetter ? r.home - r.away : r.away - r.home;
+        const lead = edge > 0.000001 ? "away" : edge < -0.000001 ? "home" : "even";
+        const leaderAbbr = lead === "away" ? aName : bName;
+        const leaderColor = lead === "even" ? undefined : teamColor(leaderAbbr);
+        const zero = zeroPosition(r.domain);
+        const series = [
+          { abbr: aName, value: r.away, lead: awayLead },
+          { abbr: bName, value: r.home, lead: homeLead },
+        ];
         return (
           <div key={r.label} className="sm:grid sm:grid-cols-[132px_minmax(0,1fr)] sm:items-center sm:gap-x-4">
-            <span className="mb-1 block text-ui text-ink-2 sm:mb-0">{r.label}</span>
-            <DataBarComparison
-              domain={r.domain}
-              signed={r.signed}
-              series={[
-                { value: r.away, label: teamTag(aName), valueLabel: valueTag(r.away, aLead), tone: "team", team: aName },
-                { value: r.home, label: teamTag(bName), valueLabel: valueTag(r.home, !aLead), tone: "team", team: bName },
-              ]}
-            />
+            <div className="mb-1 sm:mb-0">
+              <span className="block text-ui text-ink-2">{r.label}</span>
+              <span className="mt-0.5 block text-meta tabular-nums text-ink-3">
+                {lead === "even" ? "Even" : (
+                  <>
+                    <span className="font-bold" style={leaderColor ? { color: leaderColor } : undefined}>{leaderAbbr}</span>
+                    {` +${compact1(Math.abs(edge))} ${r.deltaUnit}`}
+                  </>
+                )}
+              </span>
+            </div>
+            <div className="min-w-0">
+              <div className="grid grid-cols-[minmax(2.5rem,7rem)_minmax(0,1fr)_4rem] gap-x-2 text-meta tabular-nums leading-none text-ink-3">
+                <span />
+                <span className="relative block h-4 min-w-0">
+                  <span className="absolute left-0 top-0 max-w-[42%] truncate">{scaleLabel(r, r.domain[0])}</span>
+                  {r.signed && <span className="absolute left-1/2 top-0 -translate-x-1/2 text-ink-2">0</span>}
+                  <span className="absolute right-0 top-0 max-w-[42%] truncate">{scaleLabel(r, r.domain[1])}</span>
+                </span>
+                <span />
+              </div>
+              <div className="space-y-1.5">
+                {series.map((entry) => (
+                  <div key={entry.abbr} className="grid grid-cols-[minmax(2.5rem,7rem)_minmax(0,1fr)_4rem] items-center gap-x-2">
+                    <span className="min-w-0 truncate text-meta leading-none">{teamTag(entry.abbr)}</span>
+                    <span className="relative block py-0.5">
+                      <DataBar
+                        value={entry.value}
+                        domain={r.domain}
+                        signed={r.signed}
+                        tone="team"
+                        team={entry.abbr}
+                        size="dense"
+                        labelPosition="hidden"
+                        trackClassName="h-2 border border-line bg-inset"
+                        ariaLabel={`${entry.abbr} ${r.label}`}
+                        className="w-full"
+                      />
+                      <span aria-hidden className="pointer-events-none absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zero}%` }} />
+                    </span>
+                    <span className={`text-right text-meta tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         );
       })}
