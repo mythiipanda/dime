@@ -119,7 +119,7 @@ function ScoreBar({ score, maxScore, gap }: { score: number; maxScore: number; g
 
 function LeaderSpotlight({ candidate, gap }: { candidate: Candidate; gap?: number }) {
   return (
-    <section aria-label={`${candidate.player} projection leader`} className="flex h-full flex-col rounded-card border border-line bg-surface p-5 shadow-hairline">
+    <section aria-label={`${candidate.player} projection leader`} className="flex flex-col self-start rounded-card border border-line bg-surface p-5 shadow-hairline">
       <div className="flex items-center gap-4">
         <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={80} />
         <div className="min-w-0 flex-1">
@@ -164,6 +164,8 @@ function DriverEvidence({ driver, maxZ }: { driver: Driver; maxZ: number }) {
 
 function EvidenceProfile({ board }: { board: AwardBoard }) {
   const maxZ = Math.max(0, ...board.candidates.flatMap((candidate) => candidate.drivers.map((driver) => driver.z)));
+  const chasers = board.candidates.filter((candidate) => candidate.rank !== 1);
+  if (chasers.length === 0) return null;
   return (
     <section aria-label={`${AWARD_LABELS[board.award] ?? board.award} evidence profile`} className="min-w-0 pt-5 xl:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
@@ -171,15 +173,7 @@ function EvidenceProfile({ board }: { board: AwardBoard }) {
         <div className="text-meta tabular-nums text-ink-3">z-scores vs pool · peak +{maxZ.toFixed(1)}</div>
       </div>
       <div className="mt-3 border-y border-line">
-        <div className="hidden gap-4 border-b border-line px-1 pb-2 pt-3 lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
-          <span />
-          <div className="grid gap-x-6 sm:grid-cols-3">
-            <span className="text-meta font-bold uppercase tracking-wide text-ink-3">Driver 1</span>
-            <span className="text-meta font-bold uppercase tracking-wide text-ink-3">Driver 2</span>
-            <span className="text-meta font-bold uppercase tracking-wide text-ink-3">Driver 3</span>
-          </div>
-        </div>
-        {board.candidates.map((candidate) => {
+        {chasers.map((candidate) => {
           return (
             <div key={candidate.player} className="grid gap-4 border-b border-line px-1 py-4 last:border-b-0 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -202,7 +196,7 @@ function Board({ board }: { board: AwardBoard }) {
   if (!board.ok || board.candidates.length === 0) {
     return (
       <div className="rounded-card bg-surface px-5 py-8 text-center shadow-hairline">
-        <DataState tone={board.error && board.state !== "empty" ? "error" : "absent"} label={board.error || "No projection available for this award yet."} detail="No substitute data is shown." />
+        <DataState tone={board.error && board.state !== "empty" ? "error" : "absent"} label={board.error || "No projection available for this award yet."} />
       </div>
     );
   }
@@ -367,7 +361,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
       {!loading && error && (
         <div className="px-4 pt-4">
           <div role="alert" className="rounded-card border border-line bg-surface px-5 py-8 text-center shadow-hairline">
-            <DataState tone="error" label={error} detail="No substitute data is shown." />
+            <DataState tone="error" label={error} />
             <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button>
           </div>
         </div>
@@ -376,7 +370,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
       {!loading && !error && boards.length === 0 && (
         <div className="px-4 pt-4">
           <div className="rounded-card border border-line bg-surface px-5 py-8 text-center shadow-hairline">
-            <DataState tone="absent" label="No award boards returned" detail="The backend completed the request but provided no award races for this season. Try again after the next warehouse refresh." />
+            <DataState tone="absent" label="No award boards returned" />
           </div>
         </div>
       )}
