@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { getTableDetail, getWarehouseCatalog, type TableDetail, type WarehouseCatalog, type WarehouseColumn, type WarehouseTableSummary } from "@/lib/warehouse";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -116,6 +116,32 @@ function BarValue({ magnitude, max, children }: { magnitude: number; max: number
 
 function unitCount(columns: WarehouseColumn[]): number {
   return columns.filter(column => column.unit).length;
+}
+
+function useOverflowEdges(ref: React.RefObject<HTMLDivElement | null>) {
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const update = () => setEdges({ left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    Array.from(el.children).forEach(child => observer.observe(child));
+    return () => { el.removeEventListener("scroll", update); observer.disconnect(); };
+  }, [ref]);
+  return edges;
+}
+
+function TableScrollRegion({ label, maxHeight, children }: { label: string; maxHeight: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const edges = useOverflowEdges(ref);
+  return <div className="relative">
+    <div ref={ref} className={`${maxHeight} overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent`} role="region" aria-label={label} tabIndex={0}>{children}</div>
+    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 w-14 bg-gradient-to-r from-page to-transparent transition-opacity duration-200 ${edges.left ? "opacity-100" : "opacity-0"}`} />
+    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 w-14 bg-gradient-to-l from-page to-transparent transition-opacity duration-200 ${edges.right ? "opacity-100" : "opacity-0"}`} />
+  </div>;
 }
 
 export default function WarehouseView() {
@@ -257,10 +283,10 @@ export default function WarehouseView() {
                 <h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4>
                 <div className="flex items-center gap-2"><Button variant="quiet" size="sm" disabled={!canPrevious} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft width={13} height={13} /> Previous</Button><span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span><Button variant="quiet" size="sm" disabled={!canNext} onClick={() => setPage(value => value + 1)}>Next <ChevronRight width={13} height={13} /></Button></div>
               </div>
-              {detail.rows.length ? <div className="max-h-96 overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent" role="region" aria-label={`${detail.table} sample rows`} tabIndex={0}>
+              {detail.rows.length ? <TableScrollRegion label={`${detail.table} sample rows`} maxHeight="max-h-96">
                 <table className="w-full min-w-max text-left text-meta">
-                  <thead className="sticky top-0 z-10 bg-page"><tr>{detail.columns.map(column => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-3 py-2 font-mono font-normal text-ink-3 ${isNumericType(column.type) ? "text-right" : "text-left"}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
-                  <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{detail.columns.map(column => {
+                  <thead className="sticky top-0 z-10 bg-page"><tr>{detail.columns.map((column, columnIndex) => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-3 py-2 font-mono font-normal text-ink-3 ${isNumericType(column.type) ? "text-right" : "text-left"} ${columnIndex === 0 ? "sticky left-0 z-20 bg-page" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
+                  <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{detail.columns.map((column, columnIndex) => {
                     const raw = row[column.name];
                     const numeric = isNumericType(column.type);
                     const max = sampleShape.maxima.get(column.name) ?? 0;
@@ -268,22 +294,22 @@ export default function WarehouseView() {
                     if (raw != null && numeric && typeof raw === "number" && max > 0) content = <BarValue magnitude={Math.abs(raw)} max={max}>{fmtCell(raw)}</BarValue>;
                     if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
                     if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
-                    return <td key={column.name} className={`max-w-72 truncate whitespace-nowrap border-b border-line px-3 py-2 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(raw)}>{content}</td>;
+                    return <td key={column.name} className={`max-w-72 truncate whitespace-nowrap border-b border-line px-3 py-2 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-[5] bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`} title={fmtCell(raw)}>{content}</td>;
                   })}</tr>)}</tbody>
                 </table>
-              </div> : <DataState tone="absent" label="No rows match this selection" />}
+              </TableScrollRegion> : <DataState tone="absent" label="No rows match this selection" />}
             </section>
             <section className="mt-6" aria-labelledby="warehouse-schema-heading">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <h4 id="warehouse-schema-heading" className="font-head text-ui font-bold text-ink">Schema</h4>
                 <p className="text-meta text-ink-3">{schemaColumns.length} of {detail.columns.length} columns{query.trim() ? " matching search" : ""}</p>
               </div>
-              {schemaColumns.length ? <div className="max-h-80 overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent" role="region" aria-label={`${detail.table} schema`} tabIndex={0}>
+              {schemaColumns.length ? <TableScrollRegion label={`${detail.table} schema`} maxHeight="max-h-80">
                 <table className="w-full text-left text-meta">
                   <thead className="sticky top-0 z-10 bg-page"><tr><th scope="col" className="border-b border-line-strong py-2 pr-3 text-left font-normal text-ink-3">Column</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3">Type</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-3">Declared unit</th><th scope="col" className="border-b border-line-strong py-2 pl-3 text-left font-normal text-ink-3">Metadata note</th></tr></thead>
                   <tbody>{schemaColumns.map(column => <tr key={column.name} className="hover:bg-hover/60"><td className="break-all border-b border-line py-2 pr-3 font-mono text-ink">{column.name}</td><td className="whitespace-nowrap border-b border-line px-3 py-2 text-ink-3">{column.type}</td><td className="border-b border-line px-3 py-2 text-ink-2">{column.unit || <span className="text-ink-3">—</span>}</td><td className="max-w-md border-b border-line py-2 pl-3 leading-relaxed text-ink-3">{column.note || "-"}</td></tr>)}</tbody>
                 </table>
-              </div> : <DataState tone="absent" label="No columns match this search" />}
+              </TableScrollRegion> : <DataState tone="absent" label="No columns match this search" />}
             </section>
 
             </> : null}
