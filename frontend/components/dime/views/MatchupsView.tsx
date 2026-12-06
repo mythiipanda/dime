@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarLegend } from "@/components/ds/DataBar";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { Button } from "@/components/ds/Button";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
@@ -159,9 +159,12 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
             <div key={r.label} className="grid grid-cols-2 items-center gap-x-4 gap-y-2 border-t border-line pt-3 first:border-0 first:pt-0 sm:grid-cols-[132px_minmax(0,1fr)_minmax(0,1fr)_8rem]">
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="block text-ui text-ink-2">{r.label}</span>
-                <span className="mt-0.5 block text-meta tabular-nums text-ink-3">
-                  {r.scaleUnit}
-                </span>
+                <DataBarLegend
+                  domain={r.domain}
+                  unit={r.scaleUnit}
+                  format={(v) => (r.signed && v > 0 ? "+" : "") + compact1(v)}
+                  className="mt-1"
+                />
               </div>
               {series.map((entry) => (
                 <div key={entry.abbr} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3rem] items-start gap-x-2" style={teamColorVar(entry.abbr)}>
@@ -176,7 +179,6 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                         team={entry.abbr}
                         size="dense"
                         labelPosition="hidden"
-                        showScale
                         format={(v) => (r.signed && v > 0 ? "+" : "") + compact1(v)}
                         trackClassName="h-2.5 border border-line-strong bg-inset"
                         barClassName={surfaceTeamColor(entry.abbr) ? "bg-(--mu-team)!" : undefined}
@@ -188,11 +190,12 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                   <span className={`pt-0.5 text-right text-ui tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>
                 </div>
               ))}
-              <div className="col-span-2 min-w-0 text-meta tabular-nums text-ink-3 sm:col-span-1 sm:text-right">
-                {lead === "even" ? "Even" : (
+              <div className="col-span-2 min-w-0 text-ui tabular-nums sm:col-span-1 sm:text-right">
+                {lead === "even" ? <span className="text-ink-3">Even</span> : (
                   <>
                     <span className="font-bold" style={leaderColor ? { color: leaderColor } : undefined}>{leaderAbbr}</span>
-                    {` +${compact1(Math.abs(edge))} ${r.deltaUnit}`}
+                    <span className="font-bold text-ink">{` +${compact1(Math.abs(edge))}`}</span>
+                    <span className="text-meta text-ink-3">{` ${r.deltaUnit}`}</span>
                   </>
                 )}
               </div>
