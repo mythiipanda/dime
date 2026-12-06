@@ -19,6 +19,7 @@ import BoardPins from "./BoardPins";
 import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
 import { comparisonBoardUrlSegment, comparisonObjectIdFromSegment, createComparisonBoard, emptyComparisonBoard, type ComparisonEntityType } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
+import { DataBar } from "./ds/DataBar";
 import { PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
 import { SyncStatus } from "./ds/SyncStatus";
@@ -110,19 +111,16 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       const seedMetric = template.seed ? metrics.find(metric => metric.id === template.seed?.metric_id) : undefined;
       const presentation = seedMetric ? metricPresentation(seedMetric) : undefined;
       const max = Math.max(...preview.map(row => row.value ?? 0), 0);
+      const domain = [0, max > 0 ? max : 1] as const;
       return <span className="mt-3 block border-t border-line-soft">{preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
         const color = teamColor(row.team);
-        const width = row.value != null && max > 0 ? Math.max(4, Math.round((row.value / max) * 100)) : 0;
         return <span key={row.id} className="flex items-center gap-2 border-b border-line-soft py-2">
           <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
           {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
-          <span className="line-clamp-2 min-w-0 flex-1 text-meta font-medium leading-snug text-ink">{row.name}</span>
+          <span className="min-w-0 flex-1 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
           {row.team ? <span className="flex shrink-0 items-center gap-1.5 text-meta tabular-nums text-ink-3"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-line-strong" style={color ? { backgroundColor: color } : undefined} />{row.team}</span> : null}
-          <span className="flex w-14 shrink-0 flex-col items-end gap-1">
-            <span className="text-meta tabular-nums font-medium text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
-            {width > 0 ? <span aria-hidden="true" className="block h-[3px] self-end" style={{ width: `${width}%`, backgroundColor: color || "var(--line-strong)" }} /> : null}
-          </span>
+          <DataBar value={row.value} domain={domain} anchor="right" tone="team" team={row.team} size="dense" trackClassName="bg-transparent" className="w-28 shrink-0" label={<span className="inline-block w-11 text-right font-medium text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>} ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
         </span>;
       })}</span>;
     })() : null}
