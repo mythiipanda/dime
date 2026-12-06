@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCapDraft, syncCapDraft } from "@/lib/cap-draft";
-import { teamColor } from "@/lib/team-colors";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { BACKEND } from "@/lib/chat";
+import { apiPath } from "@/lib/api";
+import type { CapSheetResponse } from "@/lib/capsheet-fixture";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
@@ -39,26 +42,53 @@ function hardCapLabel(hardCap: string): string {
   return normalized;
 }
 
+function PlayerIdentity({ name, team, playerIds }: { name: string; team: string; playerIds: Record<string, number> }) {
+  const headshot = playerHeadshotUrl(playerIds[name.trim().toLowerCase()]);
+  const color = teamColor(team);
+  return (
+    <span className="flex items-center gap-2">
+      {headshot ? (
+        <img
+          src={headshot}
+          alt=""
+          loading="lazy"
+          width={30}
+          height={22}
+          className="h-[22px] w-[30px] shrink-0 rounded-[4px] object-cover object-top"
+          onError={(e) => {
+            (e.target as HTMLImageElement).style.display = "none";
+          }}
+        />
+      ) : color ? (
+        <span className="flex h-[22px] w-[30px] shrink-0 items-center justify-center rounded-[4px] bg-surface-2" aria-hidden="true">
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+        </span>
+      ) : null}
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
 function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: number }) {
   const over = (block.cap_room ?? 0) < 0;
   const beyondCoverage = block.lines == null;
   const payShare = maxPay > 0 ? Math.max(0.04, Math.min(1, block.pay_after / maxPay)) : 0;
   return (
     <div className="rounded-[10px] bg-surface p-3 shadow-hairline">
-      <p className=" text-meta text-ink-3">
+      <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
         {block.season}
         {beyondCoverage ? " · beyond coverage" : block.lines_projected ? " · projected" : ""}
       </p>
-      <p className="mt-1 text-body font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
+      <p className="mt-1 text-[17px] font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
       <div className="mt-1.5 h-[3px] w-full bg-surface-2" aria-hidden="true">
         <div className={`h-full ${over ? "bg-red" : "bg-ink/70"}`} style={{ width: `${Math.round(payShare * 100)}%` }} />
       </div>
       {beyondCoverage ? (
-        <p className="mt-0.5 text-meta font-bold text-ink-3" title={block.coverage_disclosure}>
+        <p className="mt-1 text-meta font-bold text-ink-3" title={block.coverage_disclosure}>
           Line math unavailable beyond projection coverage
         </p>
       ) : (
-        <p className={`mt-0.5 text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
+        <p className={`mt-1 text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
       )}
       <div className="mt-1.5 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
@@ -117,6 +147,7 @@ export default function PlannerView() {
   const [extendYears, setExtendYears] = useState("1");
   const [syncFailed, setSyncFailed] = useState(false);
   const [groups, setGroups] = useState<MoveGroupsMap>({});
+  const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" }>({ phase: "idle" });
 
   const project = useCallback(async (teamCode: string, scenarioMoves: ScenarioMove[], refresh = false) => {
@@ -163,6 +194,24 @@ export default function PlannerView() {
       cancelled = true;
     };
   }, [team, project, attempt]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`${BACKEND}${apiPath(`/cap/sheet?team=${encodeURIComponent(team)}&season=${BASE_SEASON}`)}`)
+      .then(async (response) => {
+        const body = (await response.json().catch(() => null)) as CapSheetResponse | null;
+        if (cancelled || !body || body.ok === false || !Array.isArray(body.players)) return;
+        const ids: Record<string, number> = {};
+        for (const player of body.players) {
+          if (player.player_id != null) ids[player.player.trim().toLowerCase()] = player.player_id;
+        }
+        setPlayerIds(ids);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [team]);
 
   const applyMoves = useCallback(
     (next: ScenarioMove[]) => {
@@ -352,7 +401,9 @@ export default function PlannerView() {
               <tbody>
                 {grid.rows.map((row) => (
                   <tr key={row.player} className="group border-b border-line/60 transition-colors last:border-0 hover:bg-surface-2/50">
-                    <td className="px-4 py-2 font-bold text-ink">{row.player}</td>
+                    <td className="px-4 py-2 font-bold text-ink">
+                      <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
+                    </td>
                     {row.cells.map((cell, i) => (
                       <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
                         {cell ? formatMoney(cell.salary) : "-"}
@@ -433,7 +484,11 @@ export default function PlannerView() {
 
           {extendTarget && (
             <div className="mt-4 flex flex-wrap items-end gap-2 rounded-[10px] bg-surface p-4 shadow-hairline">
-              <p className="w-full text-ui font-bold text-ink">Extend {extendTarget}</p>
+              <p className="w-full text-ui font-bold text-ink">
+                <span className="inline-flex items-center gap-2">
+                  Extend <PlayerIdentity name={extendTarget} team={team} playerIds={playerIds} />
+                </span>
+              </p>
               <label className="text-meta text-ink-3">
                 First-year salary ($M)
                 <input
@@ -503,7 +558,6 @@ export default function PlannerView() {
               <div className="mt-2 space-y-1.5">
                 <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={applyMoves} reorderable={editing} numbered />
               </div>
-              <p className="mt-2 text-meta leading-[1.5] text-ink-3">Order matters: a signing that fits after a trade may be flagged before it. Moves write through to the shared cap-sheet draft.</p>
               {editing && (share.phase !== "minted" || JSON.stringify(moves) !== JSON.stringify(share.moves)) && (
                 <button type="button" className="mt-3 h-7 rounded-[7px] border border-line px-2 text-meta text-ink-2 hover:bg-field disabled:opacity-50" onClick={mintShare} disabled={share.phase === "minting"}>
                   {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
@@ -593,8 +647,9 @@ export default function PlannerView() {
                       <ul className="mt-1 space-y-1">
                         {(block.cap_hold_details ?? []).map((hold, i) => (
                           <li key={i} className="flex items-center justify-between gap-3 text-ui">
-                            <span className="text-ink-2">
-                              {hold.player} <span className="text-ink-3">· {hold.fa_type || "rights held"}</span>
+                            <span className="flex items-center gap-2 text-ink-2">
+                              <PlayerIdentity name={hold.player} team={team} playerIds={playerIds} />
+                              <span className="text-ink-3">· {hold.fa_type || "rights held"}</span>
                             </span>
                             <span className="flex items-center gap-2">
                               <span className="tabular-nums text-ink">{hold.amount != null ? formatMoney(hold.amount) : "unpriced"}</span>
