@@ -21,7 +21,7 @@ function HeadshotStrip({ board }: { board: Board }) {
             loading="lazy"
             width={26}
             height={19}
-            className="h-[19px] w-[26px] rounded-[4px] object-cover object-top"
+            className="h-[19px] w-[26px] rounded object-cover object-top"
             onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }}
           />
         );
