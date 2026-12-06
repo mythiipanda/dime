@@ -14,6 +14,7 @@ A requested metric or dataset may not exist in the warehouse at all (for example
 - `_season` is the season string (`'2025-26'`) on most `silver_*` tables; `silver_hist_*` uses `_season` too but some legacy columns use a start-year int. Confirm on the table itself via `warehouse_schema`.
 - `_source`/`_fetched_at`/`_entity` are provenance columns — ignore them in analysis; check `_source` only when diagnosing stale data.
 - Two row-encodings recur: uppercase-sport columns (`PLAYER_NAME`, `TEAM_ABBREVIATION`) on API-shaped tables vs lowercase snake_case on curated tables. Never assume one spelling.
+- Identity-row SQL should select the entity ids beside display labels whenever the table carries them: `player_id`/`PLAYER_ID` beside `player_name`/`PLAYER`, and `team_id`/`TEAM_ID` beside team names or abbreviations. Keep those id columns in the final result even when prose does not mention them; table renderers use them for player headshots and team color dots. Do not invent or join-fill ids for people or teams the source table does not identify.
 
 ## Cap, contracts & roster
 

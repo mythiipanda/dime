@@ -171,6 +171,8 @@ def _row(spec: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
         "display": f"{value:.{spec['decimals']}f}" if value is not None else None,
     }
     raptor = _round_value(2, raw.get("raptor"))
+    if raw.get("player_id") is not None:
+        out["player_id"] = raw.get("player_id")
     if raptor is not None:
         out["raptor"] = raptor
     return out
@@ -179,15 +181,22 @@ def _query(spec: dict[str, Any], where: str, params: list,
            limit: int, raptor: bool) -> list[dict[str, Any]]:
     if spec.get("raptor_only") and not raptor:
         return []
+    con = store.connect(read_only=True)
+    try:
+        hcols = {str(r[1]) for r in con.execute(
+            "PRAGMA table_info(silver_hist_player_seasons)").fetchall()}
+    finally:
+        con.close()
+    pid_select = "h.player_id" if "player_id" in hcols else "NULL AS player_id"
     if spec.get("raptor_only"):
-        select = "h.player_name, h.team_abbreviation, h.season, h.gp, r.RAPTOR_TOTAL AS value, r.RAPTOR_TOTAL AS raptor"
+        select = f"{pid_select}, h.player_name, h.team_abbreviation, h.season, h.gp, r.RAPTOR_TOTAL AS value, r.RAPTOR_TOTAL AS raptor"
         join = RAPTOR_JOIN
         order = "r.RAPTOR_TOTAL"
         extra = "AND r.RAPTOR_TOTAL IS NOT NULL AND h.min >= 20"
     else:
         col = spec["column"]
         raptor_col = ", r.RAPTOR_TOTAL AS raptor" if raptor else ""
-        select = (f"h.player_name, h.team_abbreviation, h.season, h.gp, "
+        select = (f"{pid_select}, h.player_name, h.team_abbreviation, h.season, h.gp, "
                   f"h.{col} AS value{raptor_col}")
         join = _raptor_join() if raptor else ""
         order = f"h.{col}"
@@ -210,6 +219,16 @@ CURRENT_TOTALS = {
 
 CURRENT_RATES = {"fg_pct", "fg3_pct", "ft_pct"}
 
+def _leaders_pid_select() -> str:
+    con = store.connect(read_only=True)
+    try:
+        cols = {str(r[1]) for r in con.execute(
+            "PRAGMA table_info(silver_leaders_pts)").fetchall()}
+    finally:
+        con.close()
+    return "PLAYER_ID AS player_id, " if "PLAYER_ID" in cols else ""
+
+
 def _query_current(spec: dict[str, Any], limit: int) -> list[dict[str, Any]]:
     if spec.get("raptor_only"):
         return []
@@ -223,7 +242,7 @@ def _query_current(spec: dict[str, Any], limit: int) -> list[dict[str, Any]]:
     if col in CURRENT_TOTALS:
         total = CURRENT_TOTALS[col]
         rows = store._read_df(
-            f"""SELECT PLAYER AS player_name, TEAM AS team_abbreviation,
+            f"""SELECT {_leaders_pid_select()}PLAYER AS player_name, TEAM AS team_abbreviation,
             (SELECT CAST(SUBSTR(MAX(_season), 1, 4) AS INT) + 1
              FROM silver_leaders_pts) AS season, GP AS gp,
             CAST({total} AS DOUBLE) / NULLIF(CAST(GP AS DOUBLE), 0) AS value
@@ -239,7 +258,7 @@ def _query_current(spec: dict[str, Any], limit: int) -> list[dict[str, Any]]:
                 "ft_pct": "FT_PCT"}[col]
         denom = {"fg_pct": "FGA", "fg3_pct": "FG3A", "ft_pct": "FTA"}[col]
         rows = store._read_df(
-            f"""SELECT PLAYER AS player_name, TEAM AS team_abbreviation,
+            f"""SELECT {_leaders_pid_select()}PLAYER AS player_name, TEAM AS team_abbreviation,
             (SELECT CAST(SUBSTR(MAX(_season), 1, 4) AS INT) + 1
              FROM silver_leaders_pts) AS season, GP AS gp,
             CAST({rate} AS DOUBLE) AS value

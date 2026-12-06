@@ -215,6 +215,7 @@ def arc_for_id(pid: int) -> list[dict[str, Any]]:
             "season": to_label(year),
             "source": "hist",
             "player_name": h.get("player_name"),
+            "player_id": h.get("player_id"),
             "team_abbreviation": h.get("team_abbreviation"),
             "gp": h.get("gp"),
             "pts": _num(h.get("pts")),
@@ -239,6 +240,7 @@ def arc_for_id(pid: int) -> list[dict[str, Any]]:
             "season": cur_season,
             "source": "current",
             "player_name": cur.get("player_name"),
+            "player_id": cur.get("player_id"),
             "team_abbreviation": cur.get("team_abbreviation"),
         }
         for key in ("gp", "pts", "reb", "ast", "stl", "blk", "min",
@@ -310,13 +312,13 @@ def get_career_arc(player: str = "", player_id: int = 0) -> dict[str, Any]:
             "ok": False,
             "tool": "get_career_arc",
             "rows": [],
-            "columns": ["season", "pts", "reb", "ast", "min", "ts_pct", "raptor"],
+            "columns": ["season", "player_name", "player_id", "pts", "reb", "ast", "min", "ts_pct", "raptor"],
             "error": f"Player '{name or player_id}' not found in career history",
         }
 
     rows = arc_for_id(ident)
     cols = [
-        "season", "end_year", "player_name", "team_abbreviation", "gp", "min",
+        "season", "end_year", "player_name", "player_id", "team_abbreviation", "gp", "min",
         "pts", "reb", "ast", "stl", "blk", "fg_pct", "fg3_pct", "ft_pct",
         "ts_pct", "raptor", "raptor_gap", "source"
     ]

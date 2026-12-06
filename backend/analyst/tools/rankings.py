@@ -33,6 +33,7 @@ def _historical_leaders_rows(res: dict[str, Any], category: str) -> list[dict[st
     return [
         {
             "player_name": r.get("player_name") or r.get("player"),
+            "player_id": r.get("player_id") or r.get("PLAYER_ID"),
             "season": r.get("season") or r.get("season_label"),
             "value": r.get("value"),
             "gp": r.get("gp"),
@@ -76,7 +77,7 @@ def _award_race_rows(raw_rows: Any) -> list[dict[str, Any]]:
     return []
 
 
-def _streak_rows(res: dict[str, Any]) -> list[dict[str, Any]]:
+def _streak_rows(res: dict[str, Any], scope: str) -> list[dict[str, Any]]:
     raw_rows = res.get("rows")
     if isinstance(raw_rows, dict):
         raw_list = raw_rows.get("streaks", [])
@@ -85,7 +86,10 @@ def _streak_rows(res: dict[str, Any]) -> list[dict[str, Any]]:
     else:
         raw_list = []
     keys = ("holder", "holder_id", "streak", "start_date", "end_date", "active")
-    return [{k: r.get(k) for k in keys} for r in raw_list if isinstance(r, dict)]
+    rows = [{k: r.get(k) for k in keys} for r in raw_list if isinstance(r, dict)]
+    if str(scope).strip().lower() == "player":
+        rows = [{**r, "player": r.get("holder"), "player_id": r.get("holder_id")} for r in rows]
+    return rows
 
 
 def _finder_rows(raw_rows: Any) -> list[dict[str, Any]]:
@@ -176,7 +180,7 @@ def register() -> dict[str, Any]:
         category: str = "pts", start_season: int | str | None = 2015,
         end_season: int | str | None = 2026, limit: int | str | None = 10, mode: str = "leaders",
     ) -> dict:
-        cols = ["player_name", "season", "value", "gp", "stat"]
+        cols = ["player_name", "player_id", "season", "value", "gp", "stat"]
         res = call_sync(_orig_get_historical_leaders, "get_historical_leaders", {
             "category": category, "start_season": start_season,
             "end_season": end_season, "limit": limit, "mode": mode,
@@ -268,7 +272,8 @@ def register() -> dict[str, Any]:
             "stat": stat, "threshold": threshold, "scope": scope,
             "season": season, "mode": mode, "top": top,
         })
-        return finish_strict_rows(res, "get_streaks", cols, "Streak lookup failed", _streak_rows)
+        return finish_strict_rows(res, "get_streaks", cols, "Streak lookup failed",
+                                  lambda r: _streak_rows(r, scope))
 
     @tool("get_finder", description=_orig_get_finder.description)
     def get_finder(mode: str = "streak", team_abbrev: str = "", opponent: str = "",

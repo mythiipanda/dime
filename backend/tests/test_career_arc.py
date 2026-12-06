@@ -152,7 +152,7 @@ def test_get_career_arc_tool(monkeypatch, tmp_path):
     assert res["player_id"] == PID
     assert len(res["rows"]) == 3
     assert res["columns"] == [
-        "season", "end_year", "player_name", "team_abbreviation", "gp", "min",
+        "season", "end_year", "player_name", "player_id", "team_abbreviation", "gp", "min",
         "pts", "reb", "ast", "stl", "blk", "fg_pct", "fg3_pct", "ft_pct",
         "ts_pct", "raptor", "raptor_gap", "source"
     ]
