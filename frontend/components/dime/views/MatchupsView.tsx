@@ -129,12 +129,6 @@ function teamTag(abbr: string) {
   );
 }
 
-function scaleRangeLabel(row: StatRow): string {
-  const endpoint = (value: number) => `${row.signed && value > 0 ? "+" : ""}${compact1(value)}`;
-  const gap = row.scaleUnit === "%" ? "" : " ";
-  return `${endpoint(row.domain[0])}–${endpoint(row.domain[1])}${gap}${row.scaleUnit}`;
-}
-
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   const teamHeader = (abbr: string) => (
     <div className="flex items-center justify-end gap-1.5 text-meta font-bold text-ink">
@@ -166,25 +160,36 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
             <div key={r.label} className="grid grid-cols-2 items-center gap-x-4 gap-y-2 border-t border-line pt-3 first:border-0 first:pt-0 sm:grid-cols-[132px_minmax(0,1fr)_minmax(0,1fr)_8rem]">
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="block text-ui text-ink-2">{r.label}</span>
-                <span className="mt-0.5 block text-meta tabular-nums text-ink-3">{scaleRangeLabel(r)}</span>
+                <span className="mt-0.5 block text-meta tabular-nums text-ink-3">{r.scaleUnit}</span>
               </div>
               {series.map((entry) => (
-                <div key={entry.abbr} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3rem] items-center gap-x-2" style={teamColorVar(entry.abbr)}>
-                  <DataBar
-                    value={entry.value}
-                    domain={r.domain}
-                    signed={r.signed}
-                    anchor={r.signed ? "left" : "right"}
-                    tone="team"
-                    team={entry.abbr}
-                    size="dense"
-                    labelPosition="hidden"
-                    trackClassName="h-2 border border-line bg-inset"
-                    barClassName={surfaceTeamColor(entry.abbr) ? "bg-(--mu-team)!" : undefined}
-                    ariaLabel={`${entry.abbr} ${r.label}`}
-                    className="w-full"
-                  />
-                  <span className={`text-right text-meta tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>
+                <div key={entry.abbr} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3rem] items-start gap-x-2" style={teamColorVar(entry.abbr)}>
+                  <div className="min-w-0">
+                    <div className="relative">
+                      <DataBar
+                        value={entry.value}
+                        domain={r.domain}
+                        signed={r.signed}
+                        anchor={r.signed ? "left" : "right"}
+                        tone="team"
+                        team={entry.abbr}
+                        size="dense"
+                        labelPosition="hidden"
+                        trackClassName="h-2 border border-line bg-inset"
+                        barClassName={surfaceTeamColor(entry.abbr) ? "bg-(--mu-team)!" : undefined}
+                        ariaLabel={`${entry.abbr} ${r.label}`}
+                        className="w-full"
+                      />
+                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-0 w-px bg-line-strong" />
+                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] left-1/2 w-px bg-line" />
+                      <span aria-hidden className="pointer-events-none absolute -inset-y-[3px] right-0 w-px bg-line-strong" />
+                    </div>
+                    <div className="mt-1 flex justify-between text-meta tabular-nums leading-none text-ink-3">
+                      <span>{compact1(r.domain[0])}</span>
+                      <span>{r.signed ? "+" : ""}{compact1(r.domain[1])}</span>
+                    </div>
+                  </div>
+                  <span className={`pt-0.5 text-right text-meta tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>
                 </div>
               ))}
               <div className="col-span-2 min-w-0 text-meta tabular-nums text-ink-3 sm:col-span-1 sm:text-right">
