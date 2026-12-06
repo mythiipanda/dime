@@ -73,7 +73,6 @@
   "frontend/components/dime/views/CapSheetView.tsx|arbitrary-text-size|text-[26px]": 1,
   "frontend/components/dime/views/CapSheetView.tsx|arbitrary-text-size|text-[30px]": 1,
   "frontend/components/dime/views/CapSheetView.tsx|arbitrary-text-size|text-[9px]": 1,
-  "frontend/components/dime/views/FormChips.tsx|arbitrary-radius|rounded-[5px]": 1,
   "frontend/components/dime/views/HistoryView.tsx|arbitrary-radius|rounded-[10px]": 3,
   "frontend/components/dime/views/HistoryView.tsx|arbitrary-radius|rounded-[2px]": 2,
   "frontend/components/dime/views/HistoryView.tsx|arbitrary-radius|rounded-[4px]": 1,

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { CartesianGrid, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
+import { useContainerWidth } from "@/lib/hooks/use-container-width";
 
 export type ScatterPoint = {
   label: string;
@@ -75,22 +76,6 @@ function paddedExtent(values: number[]): [number, number] {
   const span = max - min || 1;
   const pad = span * 0.08;
   return [min - pad, max + pad];
-}
-
-function useContainerWidth(): [React.RefObject<HTMLDivElement | null>, number] {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState(640);
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    const measure = () => setWidth(Math.max(280, node.clientWidth || 640));
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width];
 }
 
 function overlaps(a: LabelBox, b: LabelBox): boolean {
