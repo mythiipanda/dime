@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/popover";
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
+import { NBA_TEAM_ABBRS } from "@/lib/teams";
+import { exactMoney, moneyMillions } from "@/lib/money";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { DataBar } from "@/components/ds/DataBar";
 import { DataState } from "@/components/ds/DataState";
@@ -44,38 +46,7 @@ import {
   type ScenarioResponse,
 } from "@/lib/capsheet-fixture";
 
-const TEAMS = [
-  "ATL",
-  "BOS",
-  "BKN",
-  "CHA",
-  "CHI",
-  "CLE",
-  "DAL",
-  "DEN",
-  "DET",
-  "GSW",
-  "HOU",
-  "IND",
-  "LAC",
-  "LAL",
-  "MEM",
-  "MIA",
-  "MIL",
-  "MIN",
-  "NOP",
-  "NYK",
-  "OKC",
-  "ORL",
-  "PHI",
-  "PHX",
-  "POR",
-  "SAC",
-  "SAS",
-  "TOR",
-  "UTA",
-  "WAS",
-];
+const TEAMS = NBA_TEAM_ABBRS;
 
 const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
 
@@ -139,7 +110,7 @@ function MoneyWithOption({
 }) {
   return (
     <span className="relative inline-flex w-full items-baseline justify-end whitespace-nowrap">
-      <span>{money(salary)}</span>
+      <span>{moneyMillions(salary)}</span>
       {option?.[0] && (
         <span
           title={`${option} option`}
@@ -162,17 +133,6 @@ function initialCapTeam(): string {
     }
   } catch {}
   return "BOS";
-}
-
-function money(value: number | null | undefined): string {
-  if (value == null) return "-";
-  return `$${(value / 1e6).toFixed(1)}M`;
-}
-
-function exactMoney(value: number | null | undefined): string {
-  if (value == null) return "-";
-  const sign = value < 0 ? "−" : "";
-  return `${sign}$${Math.abs(value).toLocaleString("en-US")}`;
 }
 
 function deadMoneyHasUnknown(base: CapTotals | undefined): boolean {
@@ -894,7 +854,7 @@ export default function CapSheetView({
   function serializeScenario(): string {
     const lines = moves.map((move) => {
       if (move.kind === "signing")
-        return `- sign ${move.label} at ${money(move.amount)}/yr`;
+        return `- sign ${move.label} at ${moneyMillions(move.amount)}/yr`;
       if (move.kind === "option_decision")
         return `- ${move.exercise ? "exercise" : "decline"} ${move.player}'s ${move.season} ${move.exercise ? "option" : "option"}`;
       if (move.kind === "waive")
@@ -904,7 +864,7 @@ export default function CapSheetView({
     });
     const evaluationSeason =
       scenario?.season ?? scenarioSeason ?? "mixed seasons";
-    return `Cap scenario for ${sheet?.team ?? team} (${evaluationSeason}):\n${lines.join("\n")}\nPost-scenario payroll: ${scenario ? money(scenario.pay_after) : "not evaluated"}. Analyze this scenario: what restrictions trigger, what is the apron exposure, and what are the basketball consequences?`;
+    return `Cap scenario for ${sheet?.team ?? team} (${evaluationSeason}):\n${lines.join("\n")}\nPost-scenario payroll: ${scenario ? moneyMillions(scenario.pay_after) : "not evaluated"}. Analyze this scenario: what restrictions trigger, what is the apron exposure, and what are the basketball consequences?`;
   }
 
   function mintShare() {
@@ -1101,13 +1061,13 @@ export default function CapSheetView({
                 const totals = yearTotals(cur);
                 const lines = sheet.lines[cur];
                 if (!totals || !lines) return null;
-                const fmtDelta = (v: number) => `${v >= 0 ? "+" : "−"}${money(Math.abs(v))}`;
+                const fmtDelta = (v: number) => `${v >= 0 ? "+" : "−"}${moneyMillions(Math.abs(v))}`;
                 const roomTone = (v: number) => (v >= 0 ? "text-green" : "text-red");
                 const capRoomVal = lines.cap - totals.payroll;
                 const a1 = lines.apron1 - totals.payroll;
                 const a2 = lines.apron2 - totals.payroll;
                 const stats: { label: string; value: string; tone: string }[] = [
-                  { label: `${cur} payroll`, value: money(totals.payroll), tone: "text-ink" },
+                  { label: `${cur} payroll`, value: moneyMillions(totals.payroll), tone: "text-ink" },
                   { label: "Cap room", value: fmtDelta(capRoomVal), tone: roomTone(capRoomVal) },
                   { label: "1st-apron room", value: fmtDelta(a1), tone: roomTone(a1) },
                   { label: "2nd-apron room", value: fmtDelta(a2), tone: roomTone(a2) },
@@ -1332,7 +1292,7 @@ export default function CapSheetView({
                             : committedPartial(totals);
                         const amount = (
                           <span>
-                            {money(value)}
+                            {moneyMillions(value)}
                             {partial && (
                               <span className="ml-1 font-sans text-meta font-normal normal-case text-ink-3">
                                 partial
@@ -1392,7 +1352,7 @@ export default function CapSheetView({
                             key={season}
                             className={`border-t border-line px-2 py-1.5 text-right align-middle text-meta tabular-nums ${breached ? "text-red" : "text-ink-3"}`}
                           >
-                            {money(threshold)}
+                            {moneyMillions(threshold)}
                           </td>
                         );
                       })}
@@ -1469,7 +1429,7 @@ export default function CapSheetView({
                   {scenario && (
                     <p className="pt-1.5 text-meta tabular-nums text-ink">
                       <span className="text-ink-2">Payroll after:</span>{" "}
-                      <span className="font-bold">{money(scenario.pay_after)}</span>
+                      <span className="font-bold">{moneyMillions(scenario.pay_after)}</span>
                     </p>
                   )}
                 </div>
