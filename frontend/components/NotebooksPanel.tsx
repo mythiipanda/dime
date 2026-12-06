@@ -18,6 +18,41 @@ const ACTIVE_KEY = "dime_active_notebook";
 
 type Completion = { value: string; detail: string; kind: "table" | "column" };
 
+const CLAMP_HEIGHT = 520;
+
+function ClampedOutput({ children }: { children: React.ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const [collapsible, setCollapsible] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (inner.current) setCollapsible(inner.current.scrollHeight > CLAMP_HEIGHT + 80);
+  }, [children]);
+  const clamped = collapsible && !expanded;
+  return (
+    <div className="relative">
+      <div
+        ref={inner}
+        className={clamped ? "overflow-hidden" : undefined}
+        style={clamped ? { maxHeight: CLAMP_HEIGHT } : undefined}
+      >
+        {children}
+      </div>
+      {clamped && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-surface to-transparent" />}
+      {collapsible && (
+        <div className={clamped ? "absolute inset-x-0 bottom-2 flex justify-center" : "mt-2 flex justify-center"}>
+          <button
+            type="button"
+            onClick={() => setExpanded(value => !value)}
+            className="rounded-full border border-line-soft bg-surface px-3 py-1 text-meta font-medium text-ink-2 shadow-[0_1px_2px_rgb(0_0_0/0.06)] transition-colors hover:border-line hover:text-ink"
+          >
+            {expanded ? "Collapse" : "Expand full output"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function primitive(value: unknown): string | number | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "string" || typeof value === "number") return value;
@@ -495,7 +530,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 );
                   return hasOutput ? (
                     <>
-                      {cell.kind === "markdown" && <div className="nb-md text-[13px] leading-[19px] text-ink"><AnswerMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</AnswerMarkdown></div>}
+                      {cell.kind === "markdown" && <div className="nb-md text-[13px] leading-[19px] text-ink"><ClampedOutput><AnswerMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</AnswerMarkdown></ClampedOutput></div>}
                       <details className="notebook-source">
                         <summary className="w-fit cursor-pointer select-none rounded-[var(--radius-chip)] border border-line-soft bg-inset px-2.5 py-1 text-meta font-medium text-ink-3 transition-colors hover:border-line hover:text-ink">{cell.kind === "markdown" ? "Edit note" : "Show source"}</summary>
                         <div className="mt-2">{editorBlock}</div>
@@ -522,7 +557,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                   </div>
                 )}
 
-                {cell.kind === "ask" && result?.answer && <div className="order-[-2] max-w-[72ch] whitespace-pre-wrap text-[13px] leading-[19px] text-ink">{result.answer}</div>}
+                {cell.kind === "ask" && result?.answer && <div className="order-[-2] max-w-[72ch]"><ClampedOutput><div className="whitespace-pre-wrap text-[13px] leading-[19px] text-ink">{result.answer}</div></ClampedOutput></div>}
                 {cell.kind === "sql" && result?.columns && (
                   <div className="order-[-2] border-t border-line-soft pt-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-meta text-ink-2">
