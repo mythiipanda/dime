@@ -123,7 +123,7 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
       <div className="flex items-baseline justify-end gap-1.5 text-body font-bold tabular-nums text-ink">
         <span>{score.toFixed(2)}</span>
         {delta !== undefined && delta !== 0 ? (
-          <span className="text-meta font-normal text-ink-2">{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}</span>
+          <span className="text-meta font-normal text-ink-2">{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
         ) : null}
       </div>
       <DataBar
@@ -132,8 +132,9 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
         anchor="right"
         tone="accent"
         barClassName={lead ? undefined : "bg-accent/70"}
-        trackClassName="h-1.5"
+        trackClassName="h-2"
         labelPosition="hidden"
+        ariaLabel={`${score.toFixed(2)} on a 0 to ${maxScore} projection scale`}
         className="mt-1.5 w-full"
       />
     </div>
@@ -233,7 +234,13 @@ function Board({ board }: { board: AwardBoard }) {
             <span />
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
-            <span className="text-right text-meta font-bold text-ink-3">Projection</span>
+            <span className="flex flex-col text-right">
+              <span className="text-meta font-bold text-ink-3">Projection</span>
+              <span data-scale-endpoints className="mt-1 flex items-baseline justify-between text-meta tabular-nums font-normal text-ink-3" aria-hidden="true">
+                <span>0</span>
+                <span>{scoreScale}</span>
+              </span>
+            </span>
           </div>
           <div className="border-b border-line">
             <LeaderRow candidate={leader} gap={leaderGap} maxScore={scoreScale} />

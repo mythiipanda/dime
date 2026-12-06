@@ -90,7 +90,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(leaderRow, "the projection leader anchors the ladder as its first row");
     assert.ok(leaderRow.textContent?.includes("Giannis Antetokounmpo"));
     assert.ok(leaderRow.querySelector(".font-head"), "the leader row carries display emphasis inline");
-    const ranks = [...host.querySelectorAll('[aria-label="Award race ladder"] span')].map((node) => node.textContent).filter((t) => t === "1" || t === "2");
+    const ranks = [...host.querySelectorAll('[aria-label="Award race ladder"] span')].filter((node) => !node.closest("[data-scale-endpoints]")).map((node) => node.textContent).filter((t) => t === "1" || t === "2");
     assert.deepEqual(ranks.slice(0, 2), ["1", "2"], "the ladder reads as one continuous ranking from rank 1");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
