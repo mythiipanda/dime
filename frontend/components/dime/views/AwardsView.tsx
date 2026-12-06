@@ -6,12 +6,14 @@ import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 
 type Driver = { stat: string; value: number; z: number };
 type Candidate = {
   rank: number;
   player: string;
   team: string;
+  player_id?: number | null;
   score: number;
   drivers: Driver[];
   case_for: string;
@@ -41,15 +43,11 @@ const AWARD_LABELS: Record<string, string> = {
   MIP: "Most Improved",
 };
 
-function driverValue(driver: Driver): string {
+function driverParts(driver: Driver): { value: string; label: string } {
   const value = driver.stat.trimEnd().endsWith("%") && driver.value <= 1
     ? (driver.value * 100).toFixed(1)
     : String(driver.value);
-  return `${value} ${driver.stat.toLowerCase()}`;
-}
-
-function driverLine(drivers: Driver[]): string {
-  return drivers.slice(0, 3).map(driverValue).join(" · ");
+  return { value, label: driver.stat.toLowerCase() };
 }
 
 function Board({ board }: { board: AwardBoard }) {
@@ -68,25 +66,47 @@ function Board({ board }: { board: AwardBoard }) {
           <span className="min-w-0 flex-1 text-meta font-bold text-ink-3">Player</span>
           <span className="shrink-0 text-meta font-bold text-ink-3">Score</span>
         </div>
-        {board.candidates.map((c, index) => (
+        {board.candidates.map((c) => (
           <div key={c.player} className={`border-b border-line px-1 py-3 last:border-b-0 ${c.rank === 1 ? "bg-field/40" : ""}`}>
             <div className="flex items-center gap-3">
               <span className={`w-5 shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-ink" : "text-ink-3"}`}>{c.rank}</span>
+              {playerHeadshotUrl(c.player_id) ? (
+                <img
+                  src={playerHeadshotUrl(c.player_id) ?? undefined}
+                  alt=""
+                  loading="lazy"
+                  width={30}
+                  height={22}
+                  className="h-[22px] w-[30px] shrink-0 rounded-[4px] object-cover object-top"
+                  onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                />
+              ) : null}
               <span className={`min-w-0 flex-1 leading-snug text-ui text-ink ${c.rank === 1 ? "font-bold" : ""}`} title={`${c.player} · ${c.team}`}>
                 {c.player}
-                <span className="ml-2 text-meta font-normal text-ink-3">{c.team}</span>
+                <span className="ml-2 inline-flex items-center gap-1 text-meta font-normal text-ink-3">
+                  {teamColor(c.team) ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(c.team) ?? undefined }} aria-hidden="true" /> : null}
+                  {c.team}
+                </span>
               </span>
               <span className={`shrink-0 text-meta tabular-nums ${c.rank === 1 ? "font-bold text-ink" : "text-ink-2"}`} title="projection score (z-weighted composite)">
                 {c.score.toFixed(2)}
                 {c.rank > 1 && board.candidates[0] && (
-                  <span className="ml-1 text-meta text-ink-3" title="gap to the projection leader">
+                  <span className="ml-1 text-meta text-red" title="gap to the projection leader">
                     −{(board.candidates[0].score - c.score).toFixed(2)}
                   </span>
                 )}
               </span>
             </div>
-            <div className="mt-0.5 truncate pl-8 text-meta tabular-nums text-ink-3" title={driverLine(c.drivers)}>
-              {driverLine(c.drivers)}
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 pl-8">
+              {c.drivers.slice(0, 3).map((driver) => {
+                const parts = driverParts(driver);
+                return (
+                  <span key={driver.stat} className="inline-flex items-baseline gap-1 whitespace-nowrap">
+                    <span className="text-meta font-bold tabular-nums text-ink-2">{parts.value}</span>
+                    <span className="text-meta text-ink-3">{parts.label}</span>
+                  </span>
+                );
+              })}
             </div>
             <div className="mt-1 pl-8 text-meta leading-[1.5] text-ink-3">
               {c.case_for}

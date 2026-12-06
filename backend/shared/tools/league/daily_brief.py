@@ -77,7 +77,7 @@ def _injuries_section(con, tables, abbr: str) -> dict[str, Any]:
         return {"ok": True, "rows": out,
                 "meta": {"table": "silver_injuries",
                          "source": "warehouse",
-                         "note": "raw ESPN feed; silver_injury_entries gives the normalized view"}}
+                         "note": "from the ESPN injury report feed"}}
     return _missing("injuries", "silver_injury_entries", "seed_injury_news.py")
 
 
