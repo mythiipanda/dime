@@ -138,6 +138,75 @@ test("scenario simulator realigns partner after hydrating an object team", async
   }
 });
 
+test("scenario simulator renders the multi-year projection as one shared matrix", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/resolve")) {
+      const query = decodeURIComponent(url.split("q=")[1] ?? "").toLowerCase();
+      const players = [
+        { id: 1, full_name: "Nikola Jokic", is_active: true },
+        { id: 2, full_name: "Jayson Tatum", is_active: true },
+      ].filter(player => player.full_name.toLowerCase().includes(query));
+      return Response.json({ rows: { players } });
+    }
+    if (url.includes("/scenarios/simulate")) {
+      const season = (name: string, payroll: number, roster: number, projected: boolean) => ({
+        season: name,
+        pay_before: payroll,
+        pay_after: payroll,
+        cap_room: -20_000_000,
+        players: [],
+        roster_before: roster,
+        roster_after: roster,
+        roster_issues: [],
+        hard_cap: "",
+        hard_cap_violation: null,
+        exception_usage: null,
+        effects: [],
+        moves_in_season: 1,
+        ordering_notes: [],
+        lines: { cap: 154_000_000, tax: 187_000_000, apron1: 195_000_000, apron2: 207_000_000 },
+        lines_projected: projected,
+      });
+      return Response.json({
+        ok: true,
+        steps: [{
+          index: 0,
+          kind: "trade",
+          label: "trade Nikola Jokic for Jayson Tatum",
+          group: null,
+          move_indices: [0, 1],
+          validation: { ok: true },
+          projection: { ok: true, seasons: [season("2026-27", 210_000_000, 14, false), season("2027-28", 218_000_000, 13, true)], warnings: [], disclosures: [] },
+          trade_legality: null,
+          notes: [],
+        }],
+        disclosures: [],
+      });
+    }
+    return Response.json({ ok: true });
+  };
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
+    await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
+    assert.equal((host.textContent?.match(/Payroll/g) ?? []).length, 1);
+    assert.equal(host.querySelectorAll("table tbody tr").length, 6);
+    assert.match(host.textContent!, /2026-27/);
+    assert.match(host.textContent!, /official lines/);
+    assert.match(host.textContent!, /projected lines/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
 test("scenario simulator rejects non-numeric years of service instead of serializing a silent null", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = mockResolveFetch();
