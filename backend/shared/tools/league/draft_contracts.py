@@ -10,6 +10,9 @@ from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money
 from .cba_cap import _salary_vintage
 
 
+_DRAFT_COMBINE_COHORT_LIMIT = 500
+
+
 def _norm_draft_year(season: str) -> str:
     season = _pkg().resolve_season(season)
     s = str(season or "").strip()
@@ -86,6 +89,7 @@ def get_draft_board(season: str = "2025") -> dict[str, Any]:
             rows, meta = pkg._warehouse_or_live(
                 "silver_combine", "_season = ?",
                 [season], lambda: pkg.nba_stats.combine(season), season,
+                limit=_DRAFT_COMBINE_COHORT_LIMIT,
             )
             if rows:
                 meta = dict(meta)
@@ -103,6 +107,7 @@ def get_draft_board(season: str = "2025") -> dict[str, Any]:
     rows, meta = pkg._warehouse_or_live(
         "silver_combine", "_season = ?",
         [season], lambda: pkg.nba_stats.combine(season), season,
+        limit=_DRAFT_COMBINE_COHORT_LIMIT,
     )
     meas = {norm(r.get("PLAYER_NAME")): r for r in rows}
     board = []
