@@ -86,25 +86,27 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
   const payShare = maxPay > 0 ? Math.max(0.04, Math.min(1, block.pay_after / maxPay)) : 0;
   if (beyondCoverage) {
     return (
-      <div className="flex flex-col justify-center rounded-[10px] border border-dashed border-line px-3 py-2.5" title={block.coverage_disclosure}>
+      <div className="flex flex-col justify-center rounded-[10px] border border-dashed border-line px-3 py-2" title={block.coverage_disclosure}>
         <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{block.season} · beyond coverage</p>
-        <p className="mt-1 text-ui font-semibold tabular-nums text-ink-2">{formatMoney(block.pay_after)}</p>
-        <p className="mt-1 text-meta text-ink-3">Line math unavailable beyond projection coverage</p>
+        <p className="mt-0.5 text-ui font-semibold tabular-nums text-ink-2">{formatMoney(block.pay_after)}</p>
+        <p className="mt-0.5 text-meta text-ink-3">Line math unavailable beyond projection coverage</p>
       </div>
     );
   }
   return (
-    <div className="rounded-[10px] bg-surface p-3 shadow-hairline">
+    <div className="rounded-[10px] bg-surface px-3 py-2.5 shadow-hairline">
       <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
         {block.season}
         {block.lines_projected ? " · projected" : ""}
       </p>
-      <p className="mt-1 text-[17px] font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
-      <div className="mt-1.5 h-[3px] w-full bg-surface-2" aria-hidden="true">
+      <div className="mt-1 flex items-baseline justify-between gap-2">
+        <p className="text-[17px] font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
+        <p className={`text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
+      </div>
+      <div className="mt-1 h-[3px] w-full bg-surface-2" aria-hidden="true">
         <div className="h-full bg-ink/60" style={{ width: `${Math.round(payShare * 100)}%` }} />
       </div>
-      <p className={`mt-1 text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
-      <div className="mt-1.5 flex flex-wrap gap-1">
+      <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
           <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
@@ -337,7 +339,7 @@ export default function PlannerView() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className="mx-auto max-w-5xl px-6 py-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <span className="h-3 w-3 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} aria-hidden="true" />
@@ -383,7 +385,7 @@ export default function PlannerView() {
       {projection && grid && !loading && (
         <>
           {moves.length === 0 && (
-            <p className="mt-6 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-ink-2 shadow-hairline">
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-ink-2 shadow-hairline">
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} />
               Baseline projection · no scenario moves yet
             </p>
@@ -405,42 +407,40 @@ export default function PlannerView() {
             </div>
           )}
 
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {projection.seasons.map((block) => (
               <SeasonSummary key={block.season} block={block} maxPay={Math.max(...projection.seasons.map((s) => s.pay_after))} />
             ))}
           </div>
 
-          <div role="region" aria-label="Cap planner payroll projection" tabIndex={0} className="mt-6 overflow-x-auto rounded-[10px] bg-surface shadow-hairline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+          <div role="region" aria-label="Cap planner payroll projection" tabIndex={0} className="mt-4 overflow-x-auto rounded-[10px] bg-surface shadow-hairline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
             <table className="w-full border-collapse text-ui">
               <thead>
                 <tr className=" text-left">
-                  <th className="px-4 py-2.5 text-meta font-bold tracking-wide text-ink-3">Player</th>
+                  <th className="px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
                   {grid.seasons.map((block) => (
-                    <th key={block.season} className="px-3 py-2.5 text-right text-meta font-bold tracking-wide text-ink-3">
+                    <th key={block.season} className="px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
                       {block.season}
                     </th>
                   ))}
-                  {editing && <th className="w-10 px-2 py-2.5" aria-label="Row actions" />}
+                  {editing && <th className="w-10 px-2 py-2" aria-label="Row actions" />}
                 </tr>
               </thead>
               <tbody>
                 {grid.rows.map((row) => (
                   <tr key={row.player} className="group border-b border-line/60 transition-colors last:border-0 hover:bg-surface-2/50">
-                    <td className="px-4 py-2 font-bold text-ink">
+                    <td className="px-4 py-1.5 font-bold text-ink">
                       <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
                     </td>
                     {row.cells.map((cell, i) => (
-                      <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
-                        {cell ? formatMoney(cell.salary) : "-"}
-                        {cell?.option && <span className="ml-1 rounded-full bg-surface-2 px-1.5 text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
+                      <td key={i} className={`relative px-3 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
                         {cell && grid.maxSalary > 0 && (
-                          <span className="mt-1 flex justify-end" aria-hidden="true">
-                            <span className="block h-[3px] w-[72px] bg-surface-2">
-                              <span className="ml-auto block h-full bg-ink/50" style={{ width: `${Math.max(3, Math.round((cell.salary / grid.maxSalary) * 100))}%` }} />
-                            </span>
-                          </span>
+                          <span className="pointer-events-none absolute inset-y-0 right-0 bg-ink/[0.07]" style={{ width: `${Math.max(2, Math.round((cell.salary / grid.maxSalary) * 100))}%` }} aria-hidden="true" />
                         )}
+                        <span className="relative">
+                          {cell ? formatMoney(cell.salary) : "-"}
+                          {cell?.option && <span className="ml-1 rounded bg-surface-2 px-1 py-px text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
+                        </span>
                       </td>
                     ))}
                     {editing && (
