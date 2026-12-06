@@ -22,6 +22,7 @@ def get_scouting_report(team_id: str | int, season: str | None = None) -> dict[s
         [season, f"team:{team_id}"],
         lambda: pkg.nba_stats.team_gamelog(team_id, season), season,
         entity=f"team:{team_id}", ttl_s=pkg.TTL_GAMELOG,
+        limit=pkg._TEAM_SEASON_GAME_LIMIT,
     )
     lineups, _ = pkg._warehouse_or_live(
         "silver_lineups", "_season = ? AND _entity = ?",
