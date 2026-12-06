@@ -91,6 +91,15 @@ export function HomeView({ onAsk, onMorningAsk }: { onAsk: () => void; onMorning
 }
 
 type LibraryItem = { id: string; title: string; updated: string; meta: string; kind: "thread" | "project" | "board" | "artifact"; preview?: string };
+function cleanPreviewText(raw: string | undefined): string | undefined {
+  if (!raw) return raw;
+  const withoutTables = raw.split(/\n\s*\|| \| /)[0] ?? raw;
+  const cleaned = withoutTables
+    .replace(/[#>*_`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || undefined;
+}
 type Project = { id: string; goal: string; status: string; updated_at: string };
 
 type WorkspaceArtifactState =
@@ -191,7 +200,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
         setCachedThreads(threadResult.status === "fulfilled" && threadResult.value.fromCache && threads.length > 0);
         setError((threadsFailed || projectResult.status === "rejected") && !threads.length && !projects.length);
         setItems([
-          ...threads.map((item: ThreadInfo): LibraryItem => ({ id: item.id, title: item.title || "Untitled conversation", updated: item.updated, meta: `${item.turns} ${item.turns === 1 ? "turn" : "turns"}`, kind: "thread", preview: item.preview })),
+          ...threads.map((item: ThreadInfo): LibraryItem => ({ id: item.id, title: item.title || "Untitled conversation", updated: item.updated, meta: `${item.turns} ${item.turns === 1 ? "turn" : "turns"}`, kind: "thread", preview: cleanPreviewText(item.preview) })),
           ...projects.map((item): LibraryItem => ({ id: item.id, title: item.goal || "Untitled project", updated: item.updated_at, meta: item.status, kind: "project" })),
         ].sort((a, b) => b.updated.localeCompare(a.updated)));
       }).catch(() => { if (!cancelled) setError(true); }).finally(() => { if (!cancelled) setLoading(false); });
@@ -224,7 +233,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
   return <div className="workspace-page">
     <PageHeader title="Library" description="Conversations, analyst projects, boards and durable artifacts saved in this workspace. Pick up where you left off." />
     {allItems.length ? <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3"><SegmentedControl options={["all", "thread", "project", "board", "artifact"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: `All research (${allItems.length})`, thread: "Conversations", project: "Projects", board: "Boards", artifact: "Artifacts" }} /></div>
+      <div className="flex items-center gap-3"><SegmentedControl options={["all", "thread", "project", "board", "artifact"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: `All research (${allItems.length})`, thread: `Conversations (${allItems.filter(item => item.kind === "thread").length})`, project: `Projects (${allItems.filter(item => item.kind === "project").length})`, board: `Boards (${allItems.filter(item => item.kind === "board").length})`, artifact: `Artifacts (${allItems.filter(item => item.kind === "artifact").length})` }} /></div>
       <div className="flex items-center gap-1"><div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
       <div role="group" aria-label="Library view" className="flex">
         <Button variant="quiet" size="icon" aria-label="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "text-ink" : "text-ink-3"} onClick={() => changeView("grid")}><LayoutGrid width={14} height={14} aria-hidden="true" /></Button>
