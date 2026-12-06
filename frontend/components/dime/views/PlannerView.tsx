@@ -15,6 +15,7 @@ import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
+import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 
 const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
 
@@ -270,7 +271,9 @@ export default function PlannerView() {
         return hit ? { salary: hit.salary, option: hit.option } : null;
       }),
     }));
-    return { seasons, rows };
+    let maxSalary = 0;
+    for (const row of rows) for (const cell of row.cells) if (cell && cell.salary > maxSalary) maxSalary = cell.salary;
+    return { seasons, rows, maxSalary };
   }, [projection]);
 
   const editing = hydratedTeam === team;
@@ -395,7 +398,7 @@ export default function PlannerView() {
                       {block.season}
                     </th>
                   ))}
-                  {editing && <th className="px-3 py-2.5 text-right text-meta font-bold tracking-wide text-ink-3">Actions</th>}
+                  {editing && <th className="w-10 px-2 py-2.5" aria-label="Row actions" />}
                 </tr>
               </thead>
               <tbody>
@@ -408,53 +411,32 @@ export default function PlannerView() {
                       <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
                         {cell ? formatMoney(cell.salary) : "-"}
                         {cell?.option && <span className="ml-1 rounded-full bg-surface-2 px-1.5 text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
+                        {cell && grid.maxSalary > 0 && (
+                          <span className="mt-1 flex justify-end" aria-hidden="true">
+                            <span className="block h-[2px] bg-ink/30" style={{ width: `${Math.max(5, Math.round((cell.salary / grid.maxSalary) * 72))}px` }} />
+                          </span>
+                        )}
                       </td>
                     ))}
                     {editing && (
-                      <td className="px-3 py-2 text-right whitespace-nowrap">
-                        <div className="opacity-40 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
-                        <button type="button" className={actionButton} onClick={() => addMove({ kind: "waive", player: row.player })}>
-                          Waive
-                        </button>
-                        <button
-                          type="button"
-                          className={actionButton}
-                          onClick={() =>
-                            addMove({
-                              kind: "waive",
-                              player: row.player,
-                              stretch: true,
-                            })
-                          }
-                        >
-                          Stretch
-                        </button>
-                        {row.cells[0]?.option && (
-                          <button
-                            type="button"
-                            className={actionButton}
-                            onClick={() =>
-                              addMove({
-                                kind: "option_decision",
-                                player: row.player,
-                                exercise: false,
-                              })
-                            }
-                          >
-                            Decline option
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className={actionButton}
-                          onClick={() => {
-                            setExtendTarget(extendTarget === row.player ? null : row.player);
-                            setExtendAmount("");
-                            setExtendYears("1");
-                          }}
-                        >
-                          Extend
-                        </button>
+                      <td className="px-2 py-1 text-right">
+                        <div className="opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+                          <OverflowMenu label={`Actions for ${row.player}`}>
+                            <OverflowMenuItem onSelect={() => addMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
+                            <OverflowMenuItem onSelect={() => addMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
+                            {row.cells[0]?.option && (
+                              <OverflowMenuItem onSelect={() => addMove({ kind: "option_decision", player: row.player, exercise: false })}>Decline option</OverflowMenuItem>
+                            )}
+                            <OverflowMenuItem
+                              onSelect={() => {
+                                setExtendTarget(extendTarget === row.player ? null : row.player);
+                                setExtendAmount("");
+                                setExtendYears("1");
+                              }}
+                            >
+                              Extend
+                            </OverflowMenuItem>
+                          </OverflowMenu>
                         </div>
                       </td>
                     )}
@@ -509,7 +491,6 @@ export default function PlannerView() {
               <button type="button" onClick={() => setExtendTarget(null)} className="rounded-[6px] px-3 py-1.5 text-meta font-bold text-ink-3 hover:text-ink">
                 Cancel
               </button>
-              <p className="w-full text-meta leading-[1.5] text-ink-3">Flat structure, starts the season after the contract&apos;s last year; labeled unvalidated against exact CBA extension rules.</p>
             </div>
           )}
 
@@ -586,9 +567,6 @@ export default function PlannerView() {
 
           <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline">
             <h2 className="text-ui font-bold text-ink">Exceptions</h2>
-            <p className="mt-1 text-meta leading-[1.5] text-ink-3">
-              Usage reflects scenario moves only; league-wide exception consumption isn&apos;t derivable from seeded transactions. Non-taxpayer MLE and BAE usage hard-cap at the first apron; taxpayer MLE hard-caps at the second.
-            </p>
             <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full border-collapse text-ui">
                 <thead>
