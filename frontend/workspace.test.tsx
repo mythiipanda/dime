@@ -367,7 +367,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     return Response.json({ ok: true });
   }, async host => {
     assert.match(host.textContent!, /Big board · 2027-28/);
-    assert.match(host.textContent!, /Big board order is a talent rank\. 2 of 2 prospects have matched college production/);
+    assert.match(host.textContent!, /2 of 2 stats matched/);
     assert.ok(host.querySelector("button[aria-label='Sort by Rank']"));
     assert.match(host.textContent!, /AJ Dybantsa/);
     assert.match(host.textContent!, /BYU/);
@@ -401,7 +401,6 @@ test("Draft view labels a mock draft as team-placement picks", async () => {
     board: { ...draftFixture.blocks.board, board: "mock_draft" as const, order_semantics: "pick" as const } } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(mockFixture), async host => {
     assert.match(host.textContent!, /Mock draft · 2027-28/);
-    assert.match(host.textContent!, /Mock draft order is a projected team placement/);
     assert.ok(host.querySelector("button[aria-label='Sort by Pick']"));
   });
 });

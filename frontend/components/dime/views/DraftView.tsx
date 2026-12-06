@@ -83,7 +83,7 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
 function Section({ title, cite, pin, children, wide }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
     <section className={`flex min-w-0 flex-col ${wide ? "sm:col-span-2" : ""}`}>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-body font-bold text-ink">{title}</h2>
         <div className="flex items-center gap-2">
           <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} />
@@ -245,9 +245,16 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   return (
     <div className="workspace-page">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <h1 className="text-body font-bold">Draft & free agency</h1>
+          <div className="flex items-center gap-2">
+            <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
+            <TeamDot team={team} />
+            <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-7 rounded-lg border border-line bg-surface px-2 text-meta text-ink">
+              {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
+            </select>
+          </div>
         </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2">
@@ -258,14 +265,6 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             </OverflowMenu>
           </div>
         )}
-      </div>
-
-      <div className="mb-5 flex items-center gap-2">
-        <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
-        <TeamDot team={team} />
-        <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2.5 text-meta text-ink">
-          {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
-        </select>
       </div>
 
       {loading && !blocks && (
@@ -283,7 +282,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       {error && !loading && !blocks && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button></div>}
 
       {blocks && (
-        <div className="grid items-start gap-x-12 gap-y-10 sm:grid-cols-2">
+        <div className="grid items-start gap-x-12 gap-y-8 sm:grid-cols-2">
           <Section title={`${boardTitle}${blocks.board.season ? ` · ${blocks.board.season}` : ""}`} cite={blocks.board.provenance} pin={blocks.board.ok ? boardPin() : undefined} wide>
             <DraftBoardPanel
               rows={blocks.board.rows}
