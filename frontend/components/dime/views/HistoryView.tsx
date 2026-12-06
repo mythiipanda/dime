@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { apiPath } from "@/lib/api";
+import { apiPath, resolvePlayers } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
@@ -11,10 +11,12 @@ import { QuietDetails } from "@/components/ds/QuietDetails";
 import ArtifactChart from "../ArtifactChart";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { humanizeSourceName } from "@/lib/provenance";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 
 type ArcSeason = {
   season: string;
   end_year: number;
+  team_abbreviation?: string;
   pts: number | null;
   reb: number | null;
   ast: number | null;
@@ -94,6 +96,41 @@ function fmt(value: number | null | undefined, digits = 1): string {
   return value.toFixed(digits);
 }
 
+function Headshot({ id, size = 30 }: { id: number | null | undefined; size?: number }) {
+  const url = playerHeadshotUrl(id);
+  if (!url) return null;
+  return (
+    <img
+      src={url}
+      alt=""
+      loading="lazy"
+      width={size}
+      height={Math.round(size * 0.73)}
+      className="shrink-0 rounded-[4px] bg-inset object-cover object-top"
+      style={{ width: size, height: Math.round(size * 0.73) }}
+      onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+    />
+  );
+}
+
+function TeamDot({ team }: { team: string | null | undefined }) {
+  const color = teamColor(team);
+  if (!color) return null;
+  return <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />;
+}
+
+function DataBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accent" }) {
+  const pct = Math.max(0, Math.min(1, ratio)) * 100;
+  return (
+    <span className="relative block h-[8px] w-full" aria-hidden="true">
+      <span
+        className={`absolute right-0 top-0 h-full ${tone === "accent" ? "bg-accent/30" : "bg-ink/15"}`}
+        style={{ width: `${pct}%` }}
+      />
+    </span>
+  );
+}
+
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
@@ -116,7 +153,7 @@ function ShapeChart({ target, comp, features, labels, compName, mode }: {
   const width = (z: number) => `${Math.min(Math.abs(z), CLAMP) / CLAMP * 50}%`;
   return (
     <div data-testid="shape-chart" data-mode={mode ?? "comp"} className="rounded-[8px] bg-field p-3">
-      <p className=" text-meta text-ink-3">{`shape profile vs ${compName}: within-season z-scores from center zero; overlap is the match, clamped at ±3`}</p>
+      <p className="text-meta font-medium text-ink-2">{`shape vs ${compName}`}</p>
       <div className="mt-2 space-y-1">
         {features.map((feat) => {
           const tz = target[feat] ?? 0;
@@ -157,6 +194,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   const [career, setCareer] = useState<CareerResponse | null>(null);
   const [careerError, setCareerError] = useState<string | null>(null);
   const [careerLoading, setCareerLoading] = useState(false);
+  const [resolvedPlayerId, setResolvedPlayerId] = useState<number | null>(null);
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
   const [pendingSeason, setPendingSeason] = useState<{ player: string; season: string } | null>(() => {
     const season = initialParams?.get("season");
@@ -211,6 +249,17 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         setCareer(null);
         setCareerLoading(false);
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [player]);
+
+  useEffect(() => {
+    if (!player) return;
+    let cancelled = false;
+    resolvePlayers(player, 1).then((hits) => {
+      if (!cancelled) setResolvedPlayerId(hits[0]?.id ?? null);
+    });
     return () => {
       cancelled = true;
     };
@@ -367,6 +416,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   }, [pin, pinDiffers]);
 
   const arc = career?.rows ?? [];
+  const maxPts = arc.reduce((max, row) => Math.max(max, row.pts ?? 0), 0);
   const chartSeasons = arc.map((s) => s.season);
   const series = [
     { name: "points per game", values: arc.map((s) => s.pts), unit: "ppg" },
@@ -420,7 +470,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             onChange={(e) => setQuery(e.target.value)}
             placeholder="player name"
             aria-label="player name"
-            className="h-8 w-0 flex-1 rounded-[7px] border border-line bg-surface px-2.5 text-ui text-ink placeholder:text-ink-3"
+            className="h-8 w-0 flex-1 rounded-full border border-line bg-surface px-3.5 text-ui text-ink placeholder:text-ink-3"
           />
           <Button type="submit" variant="accent" size="sm">
             career arc
@@ -441,7 +491,40 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
 
         {!careerLoading && !careerError && arc.length > 0 && (
           <div className="mt-3">
-            <div className="grid gap-2">
+            {(() => {
+              const peakPts = arc.reduce<ArcSeason | null>((best, row) => (row.pts != null && (best == null || (best.pts ?? -1) < row.pts) ? row : best), null);
+              const peakRaptor = arc.reduce<ArcSeason | null>((best, row) => (row.raptor != null && (best == null || (best.raptor ?? -99) < row.raptor) ? row : best), null);
+              const chip = "flex min-w-[72px] flex-col gap-0.5 rounded-[8px] bg-field px-2.5 py-1.5";
+              const chipLabel = "text-meta text-ink-3";
+              const chipValue = "text-ui font-medium tabular-nums text-ink";
+              return (
+                <div className="flex flex-wrap items-center gap-3">
+                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={48} />
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 truncate text-ui font-bold text-ink">
+                      {career?.meta?.player ?? player}
+                      <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
+                    </p>
+                    <p className="text-meta text-ink-3">{arc.length} seasons · {arc[0]?.season} → {arc[arc.length - 1]?.season}</p>
+                  </div>
+                  <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                    {peakPts?.pts != null && (
+                      <span className={chip}>
+                        <span className={chipLabel}>peak pts</span>
+                        <span className={chipValue}>{fmt(peakPts.pts)}<span className="ml-1 text-meta font-normal text-ink-3">{peakPts.season}</span></span>
+                      </span>
+                    )}
+                    {peakRaptor?.raptor != null && (
+                      <span className={chip}>
+                        <span className={chipLabel}>peak raptor</span>
+                        <span className={chipValue}>{fmt(peakRaptor.raptor)}<span className="ml-1 text-meta font-normal text-ink-3">{peakRaptor.season}</span></span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+            <div className="mt-3 grid gap-2">
               <ArtifactChart
                 series={series.slice(0, 1)}
                 xLabels={chartSeasons}
@@ -487,7 +570,12 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       </EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink">{fmt(row.pts)}</EvidenceTd>
+                      <EvidenceTd numeric className="relative px-2 py-1 text-ink">
+                        {row.pts != null && maxPts > 0 && (
+                          <span className="absolute inset-y-[3px] right-1 bg-accent/25" style={{ width: `${(row.pts / maxPts) * 88}%` }} aria-hidden="true" />
+                        )}
+                        <span className="relative">{fmt(row.pts)}</span>
+                      </EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.reb)}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.ast)}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
@@ -498,14 +586,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-meta text-ink-2">
-              click a season row for its era-relative neighbors · sources per row from the career arc tool
-              {(() => {
-                const lastCovered = [...arc].reverse().find((row) => row.raptor != null);
-                const hasGap = lastCovered && arc.some((row) => row.season > lastCovered.season);
-                return hasGap ? ` · raptor coverage ends ${lastCovered.season}; later seasons show -` : "";
-              })()}
-            </p>
+            {(() => {
+              const lastCovered = [...arc].reverse().find((row) => row.raptor != null);
+              const hasGap = lastCovered && arc.some((row) => row.season > lastCovered.season);
+              return hasGap ? (
+                <p className="mt-2 text-meta text-ink-3">{`raptor coverage ends ${lastCovered.season}; later seasons show -`}</p>
+              ) : null;
+            })()}
           </div>
         )}
       </section>
@@ -608,7 +695,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 if (!active?.z) return null;
                 return <ShapeChart target={tz} comp={active.z} features={features} labels={labels} compName={`${active.PLAYER} ${active.season}`} />;
               })()}
-              <p className="mt-2 text-meta text-ink-3">driver values: target season vs comp · click a comp to overlay its shape</p>
               {onAsk && (
                 <div className="mt-1.5">
                   <button
@@ -652,23 +738,30 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     key={`${comp.PLAYER_ID}-${comp.season}-${i}`}
                     className={`py-2.5 ${i === selectedComp ? "bg-field" : ""} rounded-[6px] px-2 -mx-2`}
                   >
-                    <div className="flex items-baseline justify-between gap-2 text-ui">
+                    <div className="flex items-center justify-between gap-2 text-ui">
                       <button
                         type="button"
-                        className="min-w-0 flex-1 cursor-pointer text-left text-ink"
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-ink"
                         onClick={() => setSelectedComp(i)}
                         aria-pressed={i === selectedComp}
                         title="overlay this comp's shape profile"
                       >
-                        {comp.PLAYER}
-                        <span className="ml-1.5 text-meta text-ink-3">
-                          {comp.season} {comp.TEAM}{comp.age != null ? ` · age ${comp.age}` : ""}
+                        <Headshot id={comp.PLAYER_ID} size={26} />
+                        <span className="min-w-0 truncate">
+                          {comp.PLAYER}
+                          <span className="ml-1.5 inline-flex items-center gap-1 text-meta text-ink-3">
+                            <TeamDot team={comp.TEAM} />
+                            {comp.season} {comp.TEAM}{comp.age != null ? ` · age ${comp.age}` : ""}
+                          </span>
                         </span>
                         {comp.shared_archetype && comp.archetype && (
                           <span className="ml-1.5 rounded-md border border-line px-1.5 text-meta text-ink-3">{comp.archetype}</span>
                         )}
                       </button>
-                      <span className=" tabular-nums text-ink">{comp.similarity?.toFixed(1)}</span>
+                      <span className="flex w-[72px] shrink-0 items-center justify-end gap-1.5 tabular-nums text-ink">
+                        <span className="w-7" aria-hidden="true"><DataBar ratio={(comp.similarity ?? 0) / 100} tone="accent" /></span>
+                        {comp.similarity?.toFixed(1)}
+                      </span>
                       <button
                         type="button"
                         data-testid={i === 0 ? "walk-comp" : undefined}
@@ -705,7 +798,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               data-testid="window-start"
               aria-label="pool window start season"
               onChange={(e) => setWinStart(e.target.value)}
-              className="h-6 rounded-[6px] border border-line bg-surface px-1 text-meta text-ink-2"
+              className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2"
             >
               <option value="">from 1996-97</option>
               {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
@@ -715,7 +808,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               data-testid="window-end"
               aria-label="pool window end season"
               onChange={(e) => setWinEnd(e.target.value)}
-              className="h-6 rounded-[6px] border border-line bg-surface px-1 text-meta text-ink-2"
+              className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2"
             >
               <option value="">to present</option>
               {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
@@ -731,9 +824,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               </button>
             )}
           </div>
-          <p className="mt-2 text-meta leading-[1.6] text-ink-3">
-            similarity = 100/(1+d/20) over within-season z-scores; each feature standardized inside its own season's qualified pool, so the match is era-relative shape, not raw level
-          </p>
+          <div className="mt-2 text-meta text-ink-3">
+            <QuietDetails label={<>similarity method</>}>
+              <p className="text-meta leading-[1.6] text-ink-2">
+                similarity = 100/(1+d/20) over within-season z-scores; each feature standardized inside its own season's qualified pool, so the match is era-relative shape, not raw level
+              </p>
+            </QuietDetails>
+          </div>
         </section>
       )}
       </div>
@@ -747,7 +844,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               value={leaderSeason}
               onChange={(e) => setLeaderSeason(e.target.value)}
               aria-label="season"
-              className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-meta text-ink"
+              className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
             >
               {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
             </select>
@@ -755,7 +852,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               aria-label="category"
-              className="h-7 rounded-[7px] border border-line bg-surface px-1.5 text-meta text-ink"
+              className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
             >
               {CATEGORIES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
@@ -768,23 +865,28 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         )}
         {!leadersLoading && !leadersError && leaders?.rows && (
           <div className="mt-2">
-            {leaders.rows.map((row) => (
-              <div key={row.rank} className="flex items-baseline justify-between gap-2 py-1.5 text-ui">
-                <span className="text-ink-2">
-                  <span className="mr-2 text-meta text-ink-3">{row.rank}</span>
-                  {row.player}
-                </span>
-                <span className=" tabular-nums text-ink-3">
-                  <span className="text-ink">{row.value}</span>
-                  <span className="ml-2 text-meta">z {row.z > 0 ? "+" : ""}{row.z}</span>
-                </span>
-              </div>
-            ))}
+            {(() => {
+              const maxValue = leaders.rows.reduce((max, row) => Math.max(max, row.value), 0);
+              return leaders.rows.map((row) => (
+                <div key={row.rank} className="flex items-center gap-2 py-1.5 text-ui">
+                  <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{row.rank}</span>
+                  <Headshot id={row.player_id} size={26} />
+                  <span className="min-w-0 flex-1 truncate text-ink-2">{row.player}</span>
+                  <span className="relative block w-[104px] shrink-0 text-right tabular-nums text-ink-3">
+                    {maxValue > 0 && (
+                      <span className="absolute inset-y-[3px] right-0 bg-ink/10" style={{ width: `${(row.value / maxValue) * 100}%` }} aria-hidden="true" />
+                    )}
+                    <span className="relative px-1 font-medium text-ink">{row.value}</span>
+                    <span className="relative ml-1 text-meta">z{row.z > 0 ? "+" : ""}{row.z}</span>
+                  </span>
+                </div>
+              ));
+            })()}
           </div>
         )}
         {leaders?.meta && (
           <div className="mt-2 text-meta leading-[1.6] text-ink-3">
-            {humanizeSourceName(leaders.meta.source)} · {leaders.meta.pool} qualified rows · z is distance from the season pool mean in standard deviations.
+            {humanizeSourceName(leaders.meta.source)} · {leaders.meta.pool} qualified rows
             <QuietDetails label={<>Exact leaderboard method</>}>
               <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
                 <dt className="text-ink-3">Exact source</dt><dd className="break-all text-ink-2">{leaders.meta.source}</dd>
