@@ -6,6 +6,7 @@ Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,
   HTMLElement: dom.window.HTMLElement,
+  SVGElement: dom.window.SVGElement,
   Element: dom.window.Element,
   Node: dom.window.Node,
   NodeFilter: dom.window.NodeFilter,

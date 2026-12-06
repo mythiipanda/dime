@@ -27,7 +27,7 @@ RULE_FIXES = {
 }
 RULES = (
     ("arbitrary-text-size", re.compile(r"text-\[[0-9.]+px\]|font-size\s*:\s*[0-9.]+px")),
-    ("arbitrary-radius", re.compile(r"rounded-\[(?!var\()[^]]+\]|border-radius\s*:\s*[0-9.]+px")),
+    ("arbitrary-radius", re.compile(r"rounded-\[(?!var\(|inherit\b)[^]]+\]|border-radius\s*:\s*[0-9.]+px")),
     ("raw-hex-color", re.compile(r"#[0-9a-fA-F]{3,8}\b")),
     ("purple-family-color", re.compile(r"\b(?:purple|violet|indigo|fuchsia)(?:-\d{2,3})?\b", re.I)),
     ("forbidden-font", re.compile(r"\b(?:Geist|Instrument Serif)\b")),

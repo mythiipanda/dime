@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Check, ChevronDown, ChevronsUpDown, Paperclip, Plus, Square } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
+import { EASE_OUT, SPRING_SWAP } from "@/lib/ease";
 import { isTextLikeFile, looksTabular, makeAttachment, MAX_ATTACHMENTS, PASTE_AS_ATTACHMENT_CHARS, type ComposerAttachment } from "@/lib/attachments";
 import { AUTO_MODEL_ID, modelCapability, tierLabel } from "@/lib/modelCapability";
 import { QuietDetails } from "@/components/ds/QuietDetails";
@@ -49,34 +51,13 @@ export type PromptBarProps = {
   inputRef?: { current: HTMLTextAreaElement | null };
 };
 
-export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
-  const operatorDetails = process.env.NODE_ENV === "development";
-  const autoSelected = model === AUTO_MODEL_ID;
-  const selected = autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" } : models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
-  const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
-  const blocked = modelError || (!modelsLoading && !selected);
-  const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
-  const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
-  const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
-  const availableModels = models.filter(item => item.available !== false);
-  const unavailableModels = models.filter(item => item.available === false);
-  const ordered = useMemo(() => [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id)), [models]);
-  const navOptions = useMemo(() => ordered.length > 0 ? [{ id: AUTO_MODEL_ID, label: "Auto", available: true } as ModelOption, ...ordered] : ordered, [ordered]);
-  const [open, setOpen] = useState(false);
-  const [actionsOpen, setActionsOpen] = useState(false);
-  const [sendOpen, setSendOpen] = useState(false);
-  const [showUnavailable, setShowUnavailable] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+function useAttachmentInput(
+  attachments: ComposerAttachment[],
+  onAttachmentsChange?: (attachments: ComposerAttachment[]) => void,
+) {
   const attachmentSeq = useRef(0);
   const [dropActive, setDropActive] = useState(false);
-  const bindInputRef = useCallback((node: HTMLTextAreaElement | null) => {
-    inputRef.current = node;
-    if (externalInputRef) externalInputRef.current = node;
-  }, [externalInputRef]);
 
   const addAttachments = useCallback((incoming: { name: string; content: string }[]) => {
     if (!onAttachmentsChange) return;
@@ -125,6 +106,39 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
     event.preventDefault();
     addFiles(files);
   };
+
+  return { paste, dragOver, drop, dropActive, setDropActive, addFiles };
+}
+
+export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
+  const reduceMotion = useReducedMotion() ?? false;
+  const operatorDetails = process.env.NODE_ENV === "development";
+  const autoSelected = model === AUTO_MODEL_ID;
+  const selected = autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" } : models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
+  const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
+  const blocked = modelError || (!modelsLoading && !selected);
+  const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
+  const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
+  const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
+  const availableModels = models.filter(item => item.available !== false);
+  const unavailableModels = models.filter(item => item.available === false);
+  const ordered = useMemo(() => [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id)), [models]);
+  const navOptions = useMemo(() => ordered.length > 0 ? [{ id: AUTO_MODEL_ID, label: "Auto", available: true } as ModelOption, ...ordered] : ordered, [ordered]);
+  const [open, setOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  const [showUnavailable, setShowUnavailable] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const bindInputRef = useCallback((node: HTMLTextAreaElement | null) => {
+    inputRef.current = node;
+    if (externalInputRef) externalInputRef.current = node;
+  }, [externalInputRef]);
+
+  const { paste, dragOver, drop, dropActive, setDropActive, addFiles } = useAttachmentInput(attachments, onAttachmentsChange);
 
   const autosize = useCallback(() => {
     const el = inputRef.current;
@@ -399,17 +413,51 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
             </PopoverContent>
             </Popover>
           <div className="composer-send-cluster" title={busy ? undefined : disabledReason}>
-            <button
-              type={busy ? "button" : "submit"}
-              className="composer-send"
-              disabled={!busy && !canSend}
-              aria-label={busy ? "Stop response" : "Send message"}
-              title={busy ? "Stop response" : disabledReason}
-              aria-describedby={!busy && !modelsLoading && modelError ? "model-error-setup" : !busy && !modelsLoading && !selected ? "provider-setup" : undefined}
-              onClick={busy ? onStop : undefined}
-            >
-              {busy ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
-            </button>
+            <span className="relative flex">
+              <button
+                type={busy ? "button" : "submit"}
+                className="composer-send"
+                disabled={!busy && !canSend}
+                aria-label={busy ? "Stop response" : "Send message"}
+                title={busy ? "Stop response" : disabledReason}
+                aria-describedby={!busy && !modelsLoading && modelError ? "model-error-setup" : !busy && !modelsLoading && !selected ? "provider-setup" : undefined}
+                onClick={busy ? onStop : undefined}
+              >
+                <AnimatePresence initial={false}>
+                  <motion.span
+                    key={busy ? "stop" : "send"}
+                    initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 3, scale: 0.8, filter: "blur(2px)" }}
+                    animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.8, filter: "blur(2px)" }}
+                    transition={reduceMotion ? { duration: 0 } : SPRING_SWAP}
+                    className="grid place-items-center"
+                  >
+                    {busy ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
+                  </motion.span>
+                </AnimatePresence>
+              </button>
+              <AnimatePresence>
+                {busy ? (
+                  <motion.svg
+                    key="working"
+                    aria-hidden="true"
+                    viewBox="0 0 40 40"
+                    initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.9 }}
+                    animate={{ opacity: 1, scale: 1, rotate: reduceMotion ? 0 : 360 }}
+                    exit={{ opacity: 0, transition: { duration: 0.15, ease: EASE_OUT } }}
+                    transition={{
+                      opacity: { duration: 0.2, ease: EASE_OUT },
+                      scale: { duration: 0.2, ease: EASE_OUT },
+                      rotate: { duration: 1, ease: "linear", repeat: Number.POSITIVE_INFINITY },
+                    }}
+                    className="pointer-events-none absolute -inset-1 size-10 text-accent"
+                  >
+                    <circle cx="20" cy="20" r="19" fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={1.5} />
+                    <circle cx="20" cy="20" r="19" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeDasharray="30 90" />
+                  </motion.svg>
+                ) : null}
+              </AnimatePresence>
+            </span>
             <Popover open={sendOpen} onOpenChange={setSendOpen}>
               <PopoverTrigger asChild>
                 <button type="button" className="composer-send-menu" aria-label="Send options" title="Send options">
