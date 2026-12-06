@@ -88,15 +88,13 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
 
 function Section({ title, cite, pin, children, wide }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
-    <section className={`flex min-w-0 flex-col ${wide ? "sm:col-span-2" : ""}`}>
-      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-body font-bold text-ink">{title}</h2>
-        <div className="flex items-center gap-2">
-          <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} />
-          {pin && <PinButton artifact={pin} />}
-        </div>
+    <section className={`flex min-w-0 flex-col border-t border-line pt-5 ${wide ? "sm:col-span-2" : ""}`}>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{title}</h2>
+        {pin && <PinButton artifact={pin} />}
       </div>
       <div className="min-h-12 flex-1">{children}</div>
+      <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} className="mt-3 border-t border-line/70" />
     </section>
   );
 }
