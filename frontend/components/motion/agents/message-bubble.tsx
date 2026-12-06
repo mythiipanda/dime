@@ -25,8 +25,8 @@ import {
 } from "react";
 import { MessageSideContext } from "@/components/motion/agents/message-context";
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from "@/lib/ease";
-import { useMessages } from "@/lib/i18n";
-import { mergeRefs } from "@/lib/merge-refs";
+import { useMessages } from "./i18n";
+import { mergeRefs } from "./merge-refs";
 import { cn } from "@/lib/utils";
 
 export type MessageBubbleVariant =

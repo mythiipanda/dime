@@ -26,7 +26,7 @@ import { Tooltip } from "@/components/motion/tooltip";
 import { SPRING_PRESS, SPRING_SWAP } from "@/lib/ease";
 import { useCopy } from "@/lib/hooks/use-copy";
 import { useStatusOpen } from "@/lib/hooks/use-status-open";
-import { useMessages } from "@/lib/i18n";
+import { useMessages } from "./i18n";
 import { cn } from "@/lib/utils";
 
 export type ToolResultStatus = "running" | "success" | "error" | "cancelled";

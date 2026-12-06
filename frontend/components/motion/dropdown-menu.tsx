@@ -28,7 +28,7 @@ import { useSound } from "@/lib/sound";
 import { closeSound } from "@/lib/sounds/close";
 import { openSound } from "@/lib/sounds/open";
 import { selectSound } from "@/lib/sounds/select";
-import { assignRef } from "@/lib/merge-refs";
+import { assignRef } from "agents/merge-refs";
 import { cn } from "@/lib/utils";
 import { type FocusTarget, RootContext, type RootContextValue, useLevel, useRoot } from "./dropdown-menu/context";
 import { type DropdownMenuItemProps, ItemBase } from "./dropdown-menu/item-base";

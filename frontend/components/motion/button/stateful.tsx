@@ -15,7 +15,7 @@ import {
   useState,
 } from "react";
 import { EASE_OUT, SPRING_SWAP } from "@/lib/ease";
-import { useMessages } from "@/lib/i18n";
+import { useMessages } from "../agents/i18n";
 import { Button, type ButtonProps } from "./base";
 
 export type ButtonState = "idle" | "loading" | "success" | "error";

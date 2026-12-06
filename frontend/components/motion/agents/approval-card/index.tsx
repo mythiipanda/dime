@@ -20,7 +20,7 @@ import { Input } from "@/components/motion/input";
 import { RadioGroup, RadioGroupItem } from "@/components/motion/radio";
 import { Tooltip } from "@/components/motion/tooltip";
 import { EASE_OUT, SPRING_SWAP } from "@/lib/ease";
-import { useMessages } from "@/lib/i18n";
+import { useMessages } from "../i18n";
 import { cn } from "@/lib/utils";
 import { type ApprovalCardMessages, approvalCardMessages } from "./messages";
 import type {
