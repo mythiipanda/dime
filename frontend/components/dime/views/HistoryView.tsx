@@ -133,7 +133,7 @@ function FadeScrollRegion({ label, className, children }: { label: string; class
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
-const CHART_LEGIBILITY = "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)] [&_figcaption_span]:text-ink-2 [&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]";
+const CHART_LEGIBILITY = "[&_figure]:relative [&_figure>div:first-child]:absolute [&_figure>div:first-child]:right-2 [&_figure>div:first-child]:top-0 [&_figure>div:first-child]:z-10 [&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_.recharts-cartesian-axis-tick_text]:[font-size:12.5px] [&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)] [&_figcaption]:pr-8 [&_figcaption_span]:text-ink-2 [&_figcaption_span]:text-[13px] [&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]";
 
 function fmtDriver(stat: string, value: number | null): string {
   if (value == null) return "-";
@@ -565,7 +565,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 </div>
               );
             })()}
-            <div className={`mt-2 grid gap-2${raptorRows.length > 0 ? " lg:grid-cols-2" : ""}`}>
+            <div className="mt-2 grid gap-2">
               {(() => {
                 const sharedSeasons = arc.map((s) => s.season);
                 const ptsBySeason = new Map(ptsRows.map((s) => [s.season, s.pts]));
@@ -577,7 +577,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         series={[{ name: "points per game", values: sharedSeasons.map((season) => ptsBySeason.get(season) ?? null), unit: "ppg" }]}
                         xLabels={sharedSeasons}
                         title="scoring trajectory"
-                        height={196}
+                        height={244}
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
                       />
                     </div>
@@ -587,7 +587,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           series={[{ name: "raptor impact", values: sharedSeasons.map((season) => raptorBySeason.get(season) ?? null), unit: "raptor" }]}
                           xLabels={sharedSeasons}
                           title="impact trajectory"
-                          height={196}
+                          height={244}
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
                             { value: 0, label: "league avg 0" },

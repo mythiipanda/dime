@@ -81,10 +81,10 @@ function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { c
 }
 
 function PayrollRow({ name, amount, max, team, note }: { name: string; amount: number | null; max: number; team: string; note?: string }) {
-  return <div className="flex items-center gap-2.5 border-b border-line-soft py-[7px] last:border-b-0">
-    <span className="flex min-w-0 flex-1 items-center text-meta font-semibold text-ink sm:w-44 sm:flex-none"><span className="truncate">{name}</span>{note ? <span className="ml-1.5 shrink-0 rounded-[var(--radius-chip)] border border-line-soft px-1 py-px text-[10px] font-bold uppercase tracking-wide text-ink-3">{note}</span> : null}</span>
-    <DataBar value={amount} domain={[0, max > 0 ? max : 1]} anchor="right" tone="team" team={team} size="dense" className="hidden min-w-0 flex-1 sm:flex" trackClassName="h-[6px]" ariaLabel={amount != null ? `${name} salary ${formatMoney(amount)}` : undefined} />
-    <span className="w-16 shrink-0 text-right text-meta font-semibold tabular-nums text-ink-2">{amount != null ? formatMoney(amount) : "–"}</span>
+  return <div className="grid grid-cols-[minmax(0,1fr)_64px] items-baseline gap-x-3 border-b border-line-soft py-[6px] last:border-b-0 sm:grid-cols-[176px_minmax(0,1fr)_64px]">
+    <span className="flex min-w-0 items-baseline gap-1.5 text-meta text-ink-2"><span className="truncate">{name}</span>{note ? <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-ink-3">{note}</span> : null}</span>
+    <DataBar value={amount} domain={[0, max > 0 ? max : 1]} anchor="right" tone="team" team={team} size="dense" className="hidden min-w-0 self-center sm:flex" trackClassName="h-[5px]" ariaLabel={amount != null ? `${name} salary ${formatMoney(amount)}` : undefined} />
+    <span className="text-right text-meta font-semibold tabular-nums text-ink">{amount != null ? formatMoney(amount) : "–"}</span>
   </div>;
 }
 

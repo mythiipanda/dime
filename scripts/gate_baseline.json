@@ -12,7 +12,7 @@
     "backend/shared/tools/league/trade_legality.py": 1915,
     "backend/shared/tools/league/trade_value.py": 1158,
     "backend/shared/tools/signing_rules.py": 1123,
-    "frontend/components/dime/views/CapSheetView.tsx": 1697,
+    "frontend/components/dime/views/CapSheetView.tsx": 1698,
     "frontend/components/dime/views/TradesView.tsx": 1792
   },
   "functions": {

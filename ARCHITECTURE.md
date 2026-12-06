@@ -37,4 +37,5 @@ All changes on `dev` enforce static and test gates in CI:
 - `backend/scripts/no_comments.py` zero restating comments rule.
 - `backend/scripts/deadcode_scan.py` rejects provably dead shared functions.
 - `scripts/pr_hygiene.py` rejects cleanup diffs that repeat deletions already absent on `dev`.
+- Markdown links, frontend design-system constraints, and merge-conflict markers.
 - Full backend `pytest` suite, `backend/analyst` TypeScript build and test suite, and `frontend` TypeScript typecheck and test suite.
