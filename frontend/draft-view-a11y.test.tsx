@@ -28,14 +28,16 @@ const draftPayload = {
     },
     cap_room: {
       ok: true,
-      rows: [{ team: "NYK", committed: 150_000_000, option_salary: 8_000_000, fa_holds: 18_000_000, roster_charges: 2_000_000, projected_room: 12_000_000 }],
+      cap_season: "2028-29",
+      rows: [{ team: "NYK", cap_season: "2028-29", committed: 150_000_000, option_salary: 8_000_000, fa_holds: 18_000_000, roster_charges: 2_000_000, projected_room: 12_000_000 }],
       provenance: { table: "silver_salaries", as_of: "2026-11-30" },
     },
     fit: {
       ok: true,
       team: "NYK",
+      cap_season: "2028-29",
       gaps: [],
-      cap: { committed: 150_000_000, option_salary: 8_000_000, fa_holds: 18_000_000, projected_room: 12_000_000 },
+      cap: { cap_season: "2028-29", committed: 150_000_000, option_salary: 8_000_000, fa_holds: 18_000_000, projected_room: 12_000_000 },
       targets: [{ name: "Fixture Wing", team: "NYK", fa_type: "unrestricted", prior_salary: 12_000_000, cap_hold: 18_000_000, ppg: 14.2, rpg: 5.1, apg: 2.8, spg: 0.8, bpg: 0.4, fg3_pct: 0.38, gp: 70 }],
       errors: [],
       provenance: { table: "silver_player_seasons", as_of: "2026-11-30" },
@@ -71,7 +73,7 @@ test("draft workspace horizontal tables expose named keyboard-focusable scroll r
   try {
     await act(async () => root.render(<DraftView />));
     await flush();
-    for (const label of ["2026 prospect board", "New York Knicks fit targets", "2027 free agents", "2027 cap room"]) {
+    for (const label of ["2026 prospect board", "New York Knicks fit targets", "2027 free agents", "2028-29 cap room"]) {
       const region = host.querySelector(`[role="region"][aria-label="${label}"]`);
       assert.ok(region, `${label} exposes a named scroll region`);
       assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);

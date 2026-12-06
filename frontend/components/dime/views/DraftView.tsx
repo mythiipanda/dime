@@ -61,7 +61,7 @@ import { faTypeLabel } from "@/lib/contract-labels";
 import { provenanceLine } from "@/lib/provenance";
 
 type AgentRow = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null };
-type RoomRow = { team: string; committed: number | null; option_salary: number | null; fa_holds: number | null; roster_charges: number | null; projected_room: number | null };
+type RoomRow = { team: string; cap_season?: string | null; committed: number | null; option_salary: number | null; fa_holds: number | null; roster_charges: number | null; projected_room: number | null };
 type Gap = { factor: string; label: string; value: number; rank: number; of: number };
 type Target = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null; ppg: number | null; rpg: number | null; apg: number | null; spg: number | null; bpg: number | null; fg3_pct: number | null; gp: number | null };
 
@@ -73,8 +73,8 @@ type Draft = {
   blocks: {
     board: Block<{ season?: string; board?: "big_board" | "mock_draft"; order_semantics?: "rank" | "pick"; rows: DraftBoardRow[]; available_seasons?: string[]; coverage?: { rows?: number; stats_matched?: number; stats_missing?: number } }>;
     free_agents: Block<{ rows: AgentRow[] }>;
-    cap_room: Block<{ rows: RoomRow[] }>;
-    fit: Block<{ team: string; gaps: Gap[]; cap: { committed: number | null; option_salary: number | null; fa_holds: number | null; projected_room: number | null } | null; targets: Target[]; errors: string[] }>;
+    cap_room: Block<{ rows: RoomRow[]; cap_season?: string | null }>;
+    fit: Block<{ team: string; cap_season?: string | null; gaps: Gap[]; cap: { cap_season?: string | null; committed: number | null; option_salary: number | null; fa_holds: number | null; projected_room: number | null } | null; targets: Target[]; errors: string[] }>;
   };
 };
 
@@ -166,6 +166,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       : "order semantics are unavailable.";
   const boardSemantics = boardKind ? `${boardPopulation} · ${boardOrderMeaning}` : `${boardPopulation}.`;
   const boardOrder = (row: DraftBoardRow) => row.board_order ?? row.pick;
+  const capSeason = blocks?.cap_room.cap_season ?? fit?.cap_season ?? fit?.cap?.cap_season ?? null;
+  const capRoomTitle = capSeason ? `${capSeason} cap room` : "Cap room";
+  const fitCapSeason = fit?.cap_season ?? fit?.cap?.cap_season ?? capSeason;
   const salaryDomain = barDomain(agentRows.map(row => row.prior_salary));
   const roomDomain = barDomain(roomRows.map(row => row.projected_room));
   const ppgDomain = barDomain((fit?.targets ?? []).map(row => row.ppg));
@@ -183,7 +186,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     blocks?.free_agents.provenance);
 
   const roomPin = () => artifact(
-    "2027 cap room",
+    capRoomTitle,
     ["team", "committed", "options", "fa holds", "roster charges", "projected room"],
     roomRows.map(row => [row.team, money(row.committed), money(row.option_salary), money(row.fa_holds), money(row.roster_charges), money(row.projected_room)]),
     blocks?.cap_room.provenance);
@@ -208,14 +211,14 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       lines: [`${provenanceLine(blocks?.free_agents.provenance?.table, blocks?.free_agents.provenance?.as_of)}`],
     });
     report.push({
-      heading: "2027 cap room",
+      heading: capRoomTitle,
       table: { columns: ["Team", "Committed", "Options", "FA holds", "Charges", "Projected room"], rows: roomRows.map(row => [row.team, money(row.committed), money(row.option_salary), money(row.fa_holds), money(row.roster_charges), money(row.projected_room)]) },
       lines: [`${provenanceLine(blocks?.cap_room.provenance?.table, blocks?.cap_room.provenance?.as_of)}`],
     });
     if (fit) {
       const lines: string[] = [];
       if (fit.gaps.length) lines.push(`Gaps: ${fit.gaps.map(gap => `${gap.label} #${gap.rank}/${gap.of}`).join(" · ")}`);
-      if (fit.cap) lines.push(`Projected room: ${money(fit.cap.projected_room)} · committed ${money(fit.cap.committed)}`);
+      if (fit.cap) lines.push(`Projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}: ${money(fit.cap.projected_room)} · committed ${money(fit.cap.committed)}`);
       lines.push(...fit.errors);
       report.push({
         heading: `${teamName} fit`,
@@ -309,7 +312,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   <div className="flex flex-wrap items-center gap-x-8 gap-y-2 rounded-xl border border-line px-4 py-2.5">
                     {fit?.cap && (
                       <>
-                        <CapStat label="Projected room" value={money(fit.cap.projected_room)} />
+                        <CapStat label={`projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}`} value={money(fit.cap.projected_room)} />
                         <CapStat label="Committed" value={money(fit.cap.committed)} />
                         {fit.cap.option_salary ? <CapStat label="Options" value={money(fit.cap.option_salary)} /> : null}
                         {fit.cap.fa_holds != null ? <CapStat label="FA holds" value={money(fit.cap.fa_holds)} /> : null}
@@ -387,9 +390,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             ) : <BlockError block={blocks.free_agents} empty="No free agent rows." />}
           </Section>
 
-          <Section title="2027 cap room" cite={blocks.cap_room.provenance} pin={blocks.cap_room.ok ? roomPin() : undefined}>
+          <Section title={capRoomTitle} cite={blocks.cap_room.provenance} pin={blocks.cap_room.ok ? roomPin() : undefined}>
             {roomRows.length ? (
-              <div role="region" aria-label="2027 cap room" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+              <div role="region" aria-label={capRoomTitle} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
                     <tr>{[
