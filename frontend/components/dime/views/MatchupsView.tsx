@@ -188,7 +188,7 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
                         {status.label}
                       </StatusPill>
                     )}
-                    <span className="min-w-0 text-ink-2">
+                    <span className="min-w-0 line-clamp-2 text-ink-2">
                       {player && <span className="font-bold text-ink">{player} </span>}
                       {rest}
                     </span>
@@ -262,12 +262,12 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
       )}
 
       <div className="mt-3 space-y-2 border-t border-line pt-3">
-        <div className="flex flex-wrap items-center justify-between gap-y-1">
-          <span className="text-meta text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
           {game.away.form.length > 0 ? <FormChips form={game.away.form} /> : <span className="text-meta text-ink-3">-</span>}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-y-1">
-          <span className="text-meta text-ink-3">{game.home.abbr} last {game.home.form.length || 10}</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.home.abbr} last {game.home.form.length || 10}</span>
           {game.home.form.length > 0 ? <FormChips form={game.home.form} /> : <span className="text-meta text-ink-3">-</span>}
         </div>
       </div>
@@ -385,7 +385,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       </div>
 
       {loading && (
-        <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]" role="status" aria-label="Loading tonight's slate">
+        <div className="mt-4 grid items-start gap-3 xl:grid-cols-[208px_1fr]" role="status" aria-label="Loading tonight's slate">
           <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
           </div>
@@ -421,7 +421,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
               {slateStaleness(data.date)}
             </p>
           )}
-          <div className="mt-4 grid items-start gap-3 xl:grid-cols-[280px_1fr]">
+          <div className="mt-4 grid items-start gap-3 xl:grid-cols-[208px_1fr]">
             <div className="grid min-w-0 grid-cols-2 gap-2 xl:grid-cols-1">
               {games.map((m) => {
                 const selected = m.id === active.id;
