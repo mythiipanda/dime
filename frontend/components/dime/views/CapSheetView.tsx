@@ -83,6 +83,47 @@ const fieldClass =
 const stickyPlayerCell =
   "sticky left-0 z-10 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
 
+function playerInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+function PlayerHeadshot({
+  id,
+  name,
+}: {
+  id: number | null | undefined;
+  name: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const url = playerHeadshotUrl(id);
+  if (!url || failed) {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex h-8 w-11 shrink-0 items-center justify-center rounded-md bg-inset text-meta font-bold tracking-wide text-ink-3"
+      >
+        {playerInitials(name)}
+      </span>
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt=""
+      loading="lazy"
+      width={44}
+      height={32}
+      className="h-8 w-11 shrink-0 rounded-md bg-inset object-cover object-top"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 function MoneyWithOption({
   salary,
   option,
@@ -1124,19 +1165,10 @@ export default function CapSheetView({
                     >
                       <td className={`${stickyPlayerCell} border-b py-1 align-middle`}>
                         <span className="flex items-center gap-2.5">
-                          {playerHeadshotUrl(player.player_id) ? (
-                            <img
-                              src={playerHeadshotUrl(player.player_id) ?? undefined}
-                              alt=""
-                              loading="lazy"
-                              width={44}
-                              height={32}
-                              className="h-8 w-11 shrink-0 rounded-md bg-surface object-cover object-top"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).style.display = "none";
-                              }}
-                            />
-                          ) : null}
+                          <PlayerHeadshot
+                            id={player.player_id}
+                            name={player.player}
+                          />
                           <span className="min-w-0">
                             <span
                               className="block truncate text-ui leading-5 text-ink"
