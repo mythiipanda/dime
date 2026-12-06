@@ -250,8 +250,14 @@ function EdgeNetRow({ side, scaleMin, scaleMax }: { side: EdgeSide; scaleMin: nu
   );
 }
 
-function rotationTable(players: RotationPlayer[]) {
+function playerInitials(name: string) {
+  const parts = name.split(/\s+/).filter(Boolean);
+  return parts.map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+}
+
+function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
   const shown = players.slice(0, 10);
+  const tint = teamColor(teamAbbrev);
   const maxPts = Math.max(...shown.map((player) => rotationValue(player, ["ppg", "PPG"]) ?? 0), 0.01);
   return (
     <DataTable label={`${players.length} player rotation rows`}>
@@ -274,8 +280,15 @@ function rotationTable(players: RotationPlayer[]) {
             <tr key={`${name}-${index}`}>
               <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>
                 <span className="flex items-center gap-2.5">
-                  <span className="ds-player-avatar overflow-hidden" aria-hidden="true">
-                    {headshot ? <img src={headshot} alt="" loading="lazy" className="size-full rounded-full object-cover object-top" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
+                  <span
+                    className="ds-player-avatar relative overflow-hidden"
+                    aria-hidden="true"
+                    style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 22%, transparent)` } : undefined}
+                  >
+                    <span className="flex size-full items-center justify-center text-[9px] font-bold leading-none tracking-wide text-ink">
+                      {playerInitials(name)}
+                    </span>
+                    {headshot ? <img src={headshot} alt="" loading="lazy" className="absolute inset-0 size-full rounded-full object-cover object-top" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
                   </span>
                   <span>{name}</span>
                 </span>
@@ -458,6 +471,11 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
   const edgeZeroPct = edgeScalePosition(0, edgeScaleMin, edgeScaleMax);
   const shownTeam = dataTarget?.team ?? team;
   const shownOpponent = dataTarget?.opponent ?? opponent;
+  const statusMessage = loading && data && team !== opponent
+    ? <span role="status" className="text-ink-3">Updating to {team} vs {opponent}…</span>
+    : !loading && error && data && team !== opponent
+      ? <span role="alert" className="text-red">{error}. Showing the last completed dossier; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt((current) => current + 1)}>Try again</button></span>
+      : null;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
@@ -534,9 +552,8 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
         </div>
       )}
 
-      <div aria-live="polite" className="mt-3 min-h-5 text-meta">
-        {loading && data && team !== opponent && <span role="status" className="text-ink-3">Updating to {team} vs {opponent}…</span>}
-        {!loading && error && data && team !== opponent && <span role="alert" className="text-red">{error}. Showing the last completed dossier; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt((current) => current + 1)}>Try again</button></span>}
+      <div aria-live="polite" className={cn("text-meta", statusMessage ? "mt-3" : "sr-only")}>
+        {statusMessage}
       </div>
 
       {!loading && error && !data && team !== opponent && (
@@ -549,7 +566,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       {data && team !== opponent && (
         <div key={`${shownTeam}-${shownOpponent}`}>
           {data.edge && (
-            <section className="mt-6">
+            <section className="mt-4">
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h2 className="font-head text-body font-bold text-ink">Edge</h2>
               {data.provenance ? (
@@ -633,7 +650,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
 
           <div className="mt-8 grid items-start gap-x-8 gap-y-8 xl:grid-cols-12">
             <SectionShell className="xl:col-span-7 xl:border-r xl:border-line xl:pr-8" title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
-              {rotationTable(rotationPlayers)}
+              {rotationTable(rotationPlayers, shownOpponent)}
             </SectionShell>
 
             <SectionShell className="xl:col-span-5" title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
