@@ -102,6 +102,42 @@ function playerInitials(name: string) {
   return `${first}${last}`.toUpperCase() || "?";
 }
 
+const PERCENT_METRICS = new Set<keyof SeasonLine>(["fg_pct", "fg3_pct", "ft_pct", "ts_pct", "usg_pct"]);
+const finitePositive = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
+const finiteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const clampRatio = (value: number) => Math.min(1, Math.max(0, value));
+
+function metricRatio(key: keyof SeasonLine, value: unknown, peers: unknown[]) {
+  if (!finitePositive(value)) return 0;
+  if (PERCENT_METRICS.has(key)) return clampRatio(value);
+  if (key === "gp") return clampRatio(value / 82);
+  if (key === "mpg") return clampRatio(value / 48);
+  const max = Math.max(0, ...peers.filter(finitePositive));
+  return max > 0 ? clampRatio(value / max) : 0;
+}
+
+function signedMetricRatio(value: unknown, peers: unknown[]) {
+  if (!finiteNumber(value)) return 0;
+  const max = Math.max(0, ...peers.filter(finiteNumber).map(peer => Math.abs(peer)));
+  return max > 0 ? clampRatio(Math.abs(value) / max) : 0;
+}
+
+function MetricBar({ ratio, negative }: { ratio: number; negative?: boolean }) {
+  if (negative !== undefined) {
+    return (
+      <span aria-hidden="true" className="relative block h-3 w-24 bg-inset sm:w-28">
+        <span className="absolute bottom-0 left-1/2 top-0 w-px bg-line-strong" />
+        {ratio > 0 ? <span className={`absolute inset-y-0 bg-accent/35 ${negative ? "right-1/2" : "left-1/2"}`} style={{ width: `${clampRatio(ratio) * 50}%` }} /> : null}
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden="true" className="relative block h-3 w-24 bg-inset sm:w-28">
+      {ratio > 0 ? <span className="absolute inset-y-0 right-0 bg-accent/35" style={{ width: `${clampRatio(ratio) * 100}%` }} /> : null}
+    </span>
+  );
+}
+
 function CompareHeadshot({ id, name, team, className }: { id: number; name: string; team: string; className: string }) {
   const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(id);
@@ -375,14 +411,16 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       </div>
 
       {!data && (
-        <div className="mb-8 flex flex-wrap items-end gap-2">
+        <div className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-2.5">
           {picks.map(pick => (
             <span key={pick.id} className="flex min-h-8 items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
               {pick.name}
               <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
             </span>
           ))}
-          <PlayerSearch id="compare-player-search" label="Add player" onPick={addPick} disabled={picks.length >= 4} wide={picks.length === 0} />
+          <div className="w-56 min-w-[11rem] max-w-full">
+            <PlayerSearch id="compare-player-search" onPick={addPick} disabled={picks.length >= 4} placeholder="Add player…" />
+          </div>
         </div>
       )}
 
@@ -480,21 +518,19 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                       </thead>
                       <tbody>
                         {previewMetrics.map(metric => {
-                          const magnitudes = featuredExample.players.map(player => {
-                            const value = previewPlayersById.get(player.id)?.season_line.row?.[metric.key];
-                            return typeof value === "number" && Number.isFinite(value) ? Math.abs(value) : 0;
-                          });
-                          const max = Math.max(0, ...magnitudes);
+                          const values = featuredExample.players.map(player => previewPlayersById.get(player.id)?.season_line.row?.[metric.key]);
                           return (
                             <tr key={metric.key} className="border-b border-line/70 last:border-b-0">
                               <td className="py-2 pr-4 font-bold text-ink">{metric.label}</td>
                               {featuredExample.players.map((player, index) => {
-                                const width = max > 0 && magnitudes[index] > 0 ? Math.max(4, (magnitudes[index] / max) * 100) : 0;
+                                const value = values[index];
+                                const signed = metric.key === "net_rating";
+                                const ratio = signed ? signedMetricRatio(value, values) : metricRatio(metric.key, value, values);
                                 return (
                                   <td key={player.id} className="py-2 pl-4 text-right tabular-nums text-ink">
-                                    <span className="relative block">
-                                      {width > 0 ? <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/12" style={{ width: `${width}%` }} /> : null}
-                                      <span className="relative pr-1.5">{previewValue(player.id, metric)}</span>
+                                    <span className="flex items-center justify-end gap-3">
+                                      <MetricBar ratio={ratio} negative={signed ? finiteNumber(value) && value < 0 : undefined} />
+                                      <span className="w-14 text-right">{previewValue(player.id, metric)}</span>
                                     </span>
                                   </td>
                                 );
@@ -583,21 +619,19 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 </thead>
                 <tbody>
                   {metrics.map(metric => {
-                    const magnitudes = players.map(player => {
-                      const value = player.season_line.row?.[metric.key];
-                      return typeof value === "number" && Number.isFinite(value) ? Math.abs(value) : 0;
-                    });
-                    const max = Math.max(0, ...magnitudes);
+                    const values = players.map(player => player.season_line.row?.[metric.key]);
                     return (
                     <tr key={metric.key} className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
                       <td className="py-2 pr-4 font-bold text-ink">{metric.label}</td>
                       {players.map((player, index) => {
-                        const width = max > 0 && magnitudes[index] > 0 ? Math.max(4, (magnitudes[index] / max) * 100) : 0;
+                        const value = values[index];
+                        const signed = metric.key === "net_rating";
+                        const ratio = signed ? signedMetricRatio(value, values) : metricRatio(metric.key, value, values);
                         return (
                           <td key={player.player_id} className="py-2 pl-4 text-right tabular-nums text-ink">
-                            <span className="relative block">
-                              {width > 0 ? <span aria-hidden="true" className="absolute inset-y-0 right-0 bg-accent/12" style={{ width: `${width}%` }} /> : null}
-                              <span className="relative pr-1.5">{metricValue(player, metric)}</span>
+                            <span className="flex items-center justify-end gap-3">
+                              <MetricBar ratio={ratio} negative={signed ? finiteNumber(value) && value < 0 : undefined} />
+                              <span className="w-14 text-right">{metricValue(player, metric)}</span>
                             </span>
                           </td>
                         );
