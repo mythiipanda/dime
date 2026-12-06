@@ -75,9 +75,9 @@ function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { c
 
 function PayrollRow({ name, amount, max, fill, note }: { name: string; amount: number | null; max: number; fill: string; note?: string }) {
   const width = amount != null && max > 0 ? Math.max(2, Math.min(100, (amount / max) * 100)) : 0;
-  return <div className="flex items-center gap-3 border-b border-line-soft py-[7px] last:border-b-0">
-    <span className="min-w-0 flex-1 truncate text-meta font-semibold text-ink">{name}{note ? <span className="ml-1.5 rounded-[var(--radius-chip)] border border-line-soft px-1 py-px text-[10px] font-bold uppercase tracking-wide text-ink-3">{note}</span> : null}</span>
-    <span aria-hidden="true" className="relative hidden h-[6px] w-36 shrink-0 bg-inset sm:block"><span className="absolute inset-y-0 right-0" style={{ width: `${width}%`, backgroundColor: fill }} /></span>
+  return <div className="flex items-center gap-2.5 border-b border-line-soft py-[7px] last:border-b-0">
+    <span className="flex min-w-0 flex-1 items-center text-meta font-semibold text-ink sm:w-44 sm:flex-none"><span className="truncate">{name}</span>{note ? <span className="ml-1.5 shrink-0 rounded-[var(--radius-chip)] border border-line-soft px-1 py-px text-[10px] font-bold uppercase tracking-wide text-ink-3">{note}</span> : null}</span>
+    <span aria-hidden="true" className="relative hidden h-[6px] min-w-0 flex-1 bg-inset sm:block"><span className="absolute inset-y-0 right-0" style={{ width: `${width}%`, backgroundColor: fill }} /></span>
     <span className="w-16 shrink-0 text-right text-meta font-semibold tabular-nums text-ink-2">{amount != null ? formatMoney(amount) : "–"}</span>
   </div>;
 }
