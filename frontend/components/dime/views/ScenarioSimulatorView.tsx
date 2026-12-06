@@ -119,7 +119,7 @@ function SequenceTrack({ moves, unitCount }: { moves: ScenarioMove[]; unitCount:
       const isNext = index === unitCount && unitCount < 3;
       const kind = unit ? KIND_LABELS[unit[0].kind] ?? unit[0].kind : null;
       const name = unit?.[0]?.player?.split(" ").pop() ?? null;
-      return <div key={index} className={`flex h-9 min-w-0 items-center gap-2 rounded-[6px] px-2.5 ${unit ? "bg-surface shadow-hairline" : "bg-inset"}`}>
+      return <div key={index} className={`flex h-9 min-w-0 items-center gap-2 rounded-control px-2.5 ${unit ? "bg-surface shadow-hairline" : "bg-inset"}`}>
         <span className={`text-meta font-bold tabular-nums ${isNext ? "text-accent" : unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
         {unit ? <span className="truncate text-meta font-semibold text-ink">{kind}{name ? ` · ${name}` : ""}{unit.length > 1 ? ` +${unit.length - 1}` : ""}</span> : null}
         {isNext ? <span aria-hidden="true" className="ml-auto size-1.5 shrink-0 rounded-full bg-accent" /> : null}
@@ -250,7 +250,7 @@ function ScenarioEvaluationCard({ step }: { step: SimulationStep }) {
       </div>
       <span className={`rounded px-2 py-1 text-meta font-bold ${badge.className}`}>{badge.label}</span>
     </div>
-    {(trade || step.kind === "trade") && <div className={`mt-3 flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 ${trade && tradeClean ? "border-green/30 bg-green-tint" : "border-red/30 bg-red-tint"}`}>
+    {(trade || step.kind === "trade") && <div className={`mt-3 flex items-center gap-2.5 rounded-control border px-3 py-2.5 ${trade && tradeClean ? "border-green/30 bg-green-tint" : "border-red/30 bg-red-tint"}`}>
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${trade && tradeClean ? "bg-green" : "bg-red"}`} />
       <p className={`font-head text-ui font-semibold tracking-[-0.01em] ${trade && tradeClean ? "text-green" : "text-red"}`}>{trade ? `Trade evaluator: ${tradeClean ? "legal at the league baseline" : "prohibited or incomplete at the league baseline"}` : "Trade legality is unavailable for this transaction, so the move is not fully evaluated."}</p>
     </div>}
@@ -544,7 +544,7 @@ export default function ScenarioSimulatorView() {
             <Button variant="ghost" className="w-full shadow-btn disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
           </div>
         </Panel>
-        {!moves.length ? <Panel title="Baseline cap position"><div className="rounded-[10px] bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className={`tabular-nums ${baseTax.over ? "text-red" : ""}`}>{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-red" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
+        {!moves.length ? <Panel title="Baseline cap position"><div className="rounded-control bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className={`tabular-nums ${baseTax.over ? "text-red" : ""}`}>{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-red" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
         {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
           <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
         </Panel> : null}
@@ -567,7 +567,7 @@ export default function ScenarioSimulatorView() {
           </div> : null}
         </Panel> : null}
         {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
-        {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
+        {disclosures.length ? <details className="rounded-control bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
     </div>
   </div>;
