@@ -91,7 +91,7 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
       </p>
       <p className="mt-1 text-[17px] font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
       <div className="mt-1.5 h-[3px] w-full bg-surface-2" aria-hidden="true">
-        <div className={`h-full ${over ? "bg-red" : "bg-ink/70"}`} style={{ width: `${Math.round(payShare * 100)}%` }} />
+        <div className="h-full bg-ink/60" style={{ width: `${Math.round(payShare * 100)}%` }} />
       </div>
       <p className={`mt-1 text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
       <div className="mt-1.5 flex flex-wrap gap-1">
@@ -416,7 +416,9 @@ export default function PlannerView() {
                         {cell?.option && <span className="ml-1 rounded-full bg-surface-2 px-1.5 text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                         {cell && grid.maxSalary > 0 && (
                           <span className="mt-1 flex justify-end" aria-hidden="true">
-                            <span className="block h-[2px] bg-ink/30" style={{ width: `${Math.max(5, Math.round((cell.salary / grid.maxSalary) * 72))}px` }} />
+                            <span className="block h-[3px] w-[72px] bg-surface-2">
+                              <span className="ml-auto block h-full bg-ink/50" style={{ width: `${Math.max(3, Math.round((cell.salary / grid.maxSalary) * 100))}%` }} />
+                            </span>
                           </span>
                         )}
                       </td>
