@@ -342,14 +342,14 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                       </thead>
                       <tbody className="">
                         {fit!.targets.map(row => (
-                          <tr key={row.name}>
-                            <EvidenceTd className="py-2 pr-3 text-ink">{row.name}</EvidenceTd>
+                          <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
+                            <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
                             <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
                             <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3">{money(row.prior_salary)}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} domain={ppgDomain}>{row.ppg ?? "-"}</BarCell></EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3">{row.rpg ?? "-"}</EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3">{row.apg ?? "-"}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{row.rpg ?? "-"}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{row.apg ?? "-"}</EvidenceTd>
                           </tr>
                         ))}
                       </tbody>
@@ -376,12 +376,12 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   </thead>
                   <tbody className="">
                     {agentRows.map(row => (
-                      <tr key={`${row.name}-${row.team}`}>
-                        <EvidenceTd className="py-2 pr-3 text-ink">{row.name}</EvidenceTd>
+                      <tr key={`${row.name}-${row.team}`} className="group transition-colors duration-150 hover:bg-inset/70">
+                        <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
                         <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} />{row.team}</EvidenceTd>
                         <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} domain={salaryDomain}>{money(row.prior_salary)}</BarCell></EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3">{money(row.cap_hold)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.cap_hold)}</EvidenceTd>
                       </tr>
                     ))}
                   </tbody>
@@ -406,12 +406,12 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   </thead>
                   <tbody className="">
                     {roomRows.map(row => (
-                      <tr key={row.team} className={row.team === shownTeam ? "bg-inset" : ""}>
-                        <EvidenceTd className="py-2 pr-3 text-meta text-ink"><TeamDot team={row.team} />{row.team}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3">{money(row.committed)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3">{money(row.option_salary)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3">{money(row.fa_holds)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3">{money(row.roster_charges)}</EvidenceTd>
+                      <tr key={row.team} className={`group transition-colors duration-150 hover:bg-inset/70 ${row.team === shownTeam ? "bg-inset" : ""}`}>
+                        <EvidenceTd className="py-2 pr-3 text-meta font-medium text-ink"><TeamDot team={row.team} />{row.team}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.committed)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.roster_charges)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.projected_room} domain={roomDomain}>{money(row.projected_room)}</BarCell></EvidenceTd>
                       </tr>
                     ))}
