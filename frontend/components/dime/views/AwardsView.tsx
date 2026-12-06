@@ -167,7 +167,7 @@ function DriverEvidence({ driver, stat, maxZ }: { driver?: Driver; stat: string;
         value={driver.z > 0 && maxZ > 0 ? driver.z : null}
         domain={[0, maxZ > 0 ? maxZ : 1]}
         tone="ink"
-        barClassName="opacity-55"
+        barClassName="opacity-75"
         trackClassName="h-1.5"
         labelPosition="hidden"
         className="mt-1 w-full"
@@ -203,16 +203,16 @@ function LadderRow({ candidate, columns, maxZ, scoreScale, leaderScore, leader, 
 }) {
   const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
   const delta = leader ? leadGap : candidate.score - leaderScore;
+  const hasCase = Boolean(candidate.case_for || candidate.case_against);
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(0,11rem)_repeat(3,minmax(0,1fr))_7rem] ${leader ? "py-2.5" : "py-2"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-3 border-b border-line px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(0,11rem)_repeat(3,minmax(0,1fr))_7rem] ${leader ? "py-3.5" : "py-3"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
-      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 40 : 28} />
-      <div className="min-w-0">
+      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 48 : 32} />
+      <div className="min-w-0 self-start pt-0.5">
         <PlayerTeamLine candidate={candidate} leader={leader} />
-        {leader && candidate.case_for ? <p className="mt-0.5 break-words text-meta leading-4 text-ink-2 line-clamp-1">{candidate.case_for}</p> : null}
       </div>
       <div className="col-span-full grid gap-x-6 gap-y-2 pt-1.5 sm:grid-cols-3 lg:col-span-3 lg:col-start-4 lg:row-start-1 lg:pt-0">
         {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} maxZ={maxZ} />)}
@@ -220,6 +220,22 @@ function LadderRow({ candidate, columns, maxZ, scoreScale, leaderScore, leader, 
       <div className="col-start-4 row-start-1 lg:col-start-7">
         <ScoreBar score={candidate.score} maxScore={scoreScale} delta={delta} lead={leader} />
       </div>
+      {hasCase ? (
+        <div className="col-span-full grid gap-x-8 gap-y-1.5 pb-0.5 pl-9 pt-2 sm:grid-cols-2 lg:pl-[4.25rem]">
+          {candidate.case_for ? (
+            <p className="min-w-0 break-words text-meta leading-4 text-ink-2">
+              <span className="mr-1.5 font-bold uppercase tracking-wide text-ink-3">Case for</span>
+              {candidate.case_for}
+            </p>
+          ) : null}
+          {candidate.case_against ? (
+            <p className="min-w-0 break-words text-meta leading-4 text-ink-2">
+              <span className="mr-1.5 font-bold uppercase tracking-wide text-ink-3">Case against</span>
+              {candidate.case_against}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
