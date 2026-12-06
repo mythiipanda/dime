@@ -49,6 +49,137 @@ interface PanelProps {
   panelRef: MutableRefObject<HTMLDivElement | null>;
 }
 
+
+function buildPanelVariants(
+  reduce: boolean,
+  offset: (distance: number) => { x?: number; y?: number },
+): Variants {
+  return reduce
+    ? {
+        hidden: { opacity: 0 },
+        shown: (now = false) => ({
+          opacity: 1,
+          transition: now ? INSTANT : { duration: 0.15, ease: EASE_OUT },
+        }),
+        gone: (now = false) => ({ opacity: 0, transition: now ? INSTANT : EXIT }),
+      }
+    : {
+        hidden: { opacity: 0, scale: OPEN_SCALE, ...offset(OPEN_TRAVEL) },
+        shown: (now = false) => ({
+          opacity: 1,
+          scale: 1,
+          x: 0,
+          y: 0,
+          transition: now
+            ? INSTANT
+            : {
+                ...OPEN,
+                opacity: { duration: 0.12, ease: EASE_OUT },
+              },
+        }),
+        gone: (now = false) => ({
+          opacity: 0,
+          scale: 0.97,
+          ...offset(OPEN_TRAVEL / 2),
+          transition: now ? INSTANT : EXIT,
+        }),
+      };
+}
+
+interface PanelSurfaceProps {
+  gate: { inert: boolean; style: { pointerEvents: "auto" | "none" } };
+  panelRef: MutableRefObject<HTMLDivElement | null>;
+  id: string;
+  labelledBy: string;
+  rootMenuId: string;
+  levelId: string;
+  placement: Placement | null;
+  side: Side;
+  instant: boolean;
+  variants: Variants;
+  handleKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
+  setGlide: (glide: boolean) => void;
+  setActiveId: (id: string | null) => void;
+  onPointerEnter?: () => void;
+  openSub: string | null;
+  submenu: boolean;
+  className?: string;
+  level: LevelContextValue;
+  children: ReactNode;
+}
+
+function PanelSurface({
+  gate,
+  panelRef,
+  id,
+  labelledBy,
+  rootMenuId,
+  levelId,
+  placement,
+  side,
+  instant,
+  variants,
+  handleKeyDown,
+  setGlide,
+  setActiveId,
+  onPointerEnter,
+  openSub,
+  submenu,
+  className,
+  level,
+  children,
+}: PanelSurfaceProps) {
+  return (
+    <motion.div
+      {...gate}
+      ref={panelRef}
+      id={id}
+      role="menu"
+      aria-labelledby={labelledBy}
+      aria-orientation="vertical"
+      tabIndex={-1}
+      data-menu-panel=""
+      data-menu-root={rootMenuId}
+      data-level={levelId}
+      data-side={placement?.side ?? side}
+      custom={instant}
+      variants={variants}
+      initial="hidden"
+      animate="shown"
+      exit="gone"
+      onKeyDown={handleKeyDown}
+      onPointerMove={(event) => {
+        if (event.pointerType !== "touch") setGlide(true);
+      }}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) setActiveId(null);
+      }}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={(event) => {
+
+        if (event.pointerType === "touch" || openSub) return;
+        const panel = panelRef.current;
+        if (panel?.contains(document.activeElement)) panel.focus({ preventScroll: true });
+      }}
+      style={{
+        ...gate.style,
+        left: placement?.left ?? 0,
+        top: placement?.top ?? 0,
+        transformOrigin: placement?.origin,
+        maxHeight: placement?.maxHeight,
+        visibility: placement ? undefined : "hidden",
+      }}
+      className={cn(
+        "fixed z-[100] min-w-48 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background p-2 text-foreground shadow-overlay outline-none",
+        submenu && "z-[101]",
+        className,
+      )}
+    >
+      <LevelContext.Provider value={level}>{children}</LevelContext.Provider>
+    </motion.div>
+  );
+}
+
 export function MenuPanel({
   children,
   className,
@@ -149,85 +280,31 @@ export function MenuPanel({
   const vertical = used === "top" || used === "bottom";
   const offset = (distance: number) => (vertical ? { y: distance * toward } : { x: distance * toward });
 
-  const variants: Variants = root.reduce
-    ? {
-        hidden: { opacity: 0 },
-        shown: (now = false) => ({
-          opacity: 1,
-          transition: now ? INSTANT : { duration: 0.15, ease: EASE_OUT },
-        }),
-        gone: (now = false) => ({ opacity: 0, transition: now ? INSTANT : EXIT }),
-      }
-    : {
-        hidden: { opacity: 0, scale: OPEN_SCALE, ...offset(OPEN_TRAVEL) },
-        shown: (now = false) => ({
-          opacity: 1,
-          scale: 1,
-          x: 0,
-          y: 0,
-          transition: now
-            ? INSTANT
-            : {
-                ...OPEN,
-                opacity: { duration: 0.12, ease: EASE_OUT },
-              },
-        }),
-        gone: (now = false) => ({
-          opacity: 0,
-          scale: 0.97,
-          ...offset(OPEN_TRAVEL / 2),
-          transition: now ? INSTANT : EXIT,
-        }),
-      };
+  const variants = buildPanelVariants(root.reduce, offset);
 
   return createPortal(
-    <motion.div
-      {...gate}
-      ref={panelRef}
+    <PanelSurface
+      gate={gate}
+      panelRef={panelRef}
       id={id}
-      role="menu"
-      aria-labelledby={labelledBy}
-      aria-orientation="vertical"
-      tabIndex={-1}
-      data-menu-panel=""
-      data-menu-root={root.menuId}
-      data-level={levelId}
-      data-side={placement?.side ?? side}
-      custom={instant}
+      labelledBy={labelledBy}
+      rootMenuId={root.menuId}
+      levelId={levelId}
+      placement={placement}
+      side={side}
+      instant={instant}
       variants={variants}
-      initial="hidden"
-      animate="shown"
-      exit="gone"
-      onKeyDown={handleKeyDown}
-      onPointerMove={(event) => {
-        if (event.pointerType !== "touch") setGlide(true);
-      }}
-      onFocus={(event) => {
-        if (event.target === event.currentTarget) setActiveId(null);
-      }}
+      handleKeyDown={handleKeyDown}
+      setGlide={setGlide}
+      setActiveId={setActiveId}
       onPointerEnter={onPointerEnter}
-      onPointerLeave={(event) => {
-
-        if (event.pointerType === "touch" || openSub) return;
-        const panel = panelRef.current;
-        if (panel?.contains(document.activeElement)) panel.focus({ preventScroll: true });
-      }}
-      style={{
-        ...gate.style,
-        left: placement?.left ?? 0,
-        top: placement?.top ?? 0,
-        transformOrigin: placement?.origin,
-        maxHeight: placement?.maxHeight,
-        visibility: placement ? undefined : "hidden",
-      }}
-      className={cn(
-        "fixed z-[100] min-w-48 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background p-2 text-foreground shadow-overlay outline-none",
-        parent && "z-[101]",
-        className,
-      )}
+      openSub={openSub}
+      submenu={Boolean(parent)}
+      className={className}
+      level={level}
     >
-      <LevelContext.Provider value={level}>{children}</LevelContext.Provider>
-    </motion.div>,
+      {children}
+    </PanelSurface>,
     document.body,
   );
 }

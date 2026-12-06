@@ -114,6 +114,186 @@ function ResponseAction({
   );
 }
 
+interface ActionsBarProps {
+  reduce: boolean;
+  t: (key: keyof StreamingResponseMessages & string, values?: Record<string, string | number>) => string;
+  copied: boolean;
+  handleCopy: () => void;
+  canCopy: boolean;
+  onRetry?: () => void;
+  complete: boolean;
+  currentFeedback: StreamingResponseFeedback;
+  setFeedback: (next: Exclude<StreamingResponseFeedback, null>) => void;
+  sources: CitationItem[];
+  currentSourcesOpen: boolean;
+  setSourcesOpen: (next: boolean) => void;
+  sourcesContentId: string;
+  resolvedSourcePrefix: string;
+  actionsClassName?: string;
+}
+
+function CopyAction({
+  t,
+  copied,
+  handleCopy,
+}: Pick<ActionsBarProps, "t" | "copied" | "handleCopy">) {
+  return (
+    <ResponseAction
+      label={copied ? t("copied") : t("copy")}
+      onClick={handleCopy}
+    >
+      <ActionIcon id={copied ? "copied" : "copy"}>
+        {copied ? (
+          <Check className="size-3.5" />
+        ) : (
+          <Copy className="size-3.5" />
+        )}
+      </ActionIcon>
+    </ResponseAction>
+  );
+}
+
+function FeedbackActions({
+  t,
+  currentFeedback,
+  setFeedback,
+}: Pick<ActionsBarProps, "t" | "currentFeedback" | "setFeedback">) {
+  return (
+    <>
+      <ResponseAction
+        label={t("helpful")}
+        active={currentFeedback === "up"}
+        onClick={() => setFeedback("up")}
+      >
+        <ActionIcon id={currentFeedback === "up" ? "up-on" : "up"}>
+          <ThumbsUp
+            className={cn("size-3.5", currentFeedback === "up" && "fill-current")}
+          />
+        </ActionIcon>
+      </ResponseAction>
+      <ResponseAction
+        label={t("notHelpful")}
+        active={currentFeedback === "down"}
+        onClick={() => setFeedback("down")}
+      >
+        <ActionIcon id={currentFeedback === "down" ? "down-on" : "down"}>
+          <ThumbsDown
+            className={cn("size-3.5", currentFeedback === "down" && "fill-current")}
+          />
+        </ActionIcon>
+      </ResponseAction>
+    </>
+  );
+}
+
+function SourcesToggle({
+  t,
+  reduce,
+  sources,
+  currentSourcesOpen,
+  setSourcesOpen,
+  sourcesContentId,
+}: Pick<
+  ActionsBarProps,
+  "t" | "reduce" | "sources" | "currentSourcesOpen" | "setSourcesOpen" | "sourcesContentId"
+>) {
+  return (
+    <button
+      type="button"
+      aria-expanded={currentSourcesOpen}
+      aria-controls={sourcesContentId}
+      onClick={() => setSourcesOpen(!currentSourcesOpen)}
+      className="group ml-1 inline-flex min-h-7 items-center gap-2 rounded-full px-1.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <CitationStack citations={sources} />
+      <span className="tabular-nums">
+        {t(sources.length === 1 ? "source" : "sources", {
+          count: sources.length,
+        })}
+      </span>
+      <motion.span
+        aria-hidden="true"
+        animate={{ rotate: currentSourcesOpen ? 180 : 0 }}
+        transition={reduce ? { duration: 0 } : SPRING_SWAP}
+        className="text-muted-foreground/50 group-hover:text-muted-foreground"
+      >
+        <ChevronDown className="size-3" />
+      </motion.span>
+    </button>
+  );
+}
+
+function ActionsBar(props: ActionsBarProps) {
+  const {
+    reduce,
+    t,
+    copied,
+    handleCopy,
+    canCopy,
+    onRetry,
+    complete,
+    currentFeedback,
+    setFeedback,
+    sources,
+    currentSourcesOpen,
+    setSourcesOpen,
+    sourcesContentId,
+    resolvedSourcePrefix,
+    actionsClassName,
+  } = props;
+  const hasSources = sources.length > 0;
+  return (
+    <motion.div
+      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: reduce ? 0.12 : 0.22, ease: EASE_OUT }}
+      className="mt-3"
+    >
+      <div className={cn("flex items-center gap-0.5", actionsClassName)}>
+        {canCopy ? (
+          <CopyAction t={t} copied={copied} handleCopy={handleCopy} />
+        ) : null}
+        {onRetry ? (
+          <ResponseAction label={t("retry")} onClick={onRetry}>
+            <RotateCcw className="size-3.5" />
+          </ResponseAction>
+        ) : null}
+        {complete ? (
+          <FeedbackActions
+            t={t}
+            currentFeedback={currentFeedback}
+            setFeedback={setFeedback}
+          />
+        ) : null}
+        {hasSources ? (
+          <SourcesToggle
+            t={t}
+            reduce={reduce}
+            sources={sources}
+            currentSourcesOpen={currentSourcesOpen}
+            setSourcesOpen={setSourcesOpen}
+            sourcesContentId={sourcesContentId}
+          />
+        ) : null}
+      </div>
+
+      {hasSources ? (
+        <AgentDisclosure
+          id={sourcesContentId}
+          open={currentSourcesOpen}
+        >
+          <CitationList
+            citations={sources}
+            idPrefix={resolvedSourcePrefix}
+            className="mt-2 rounded-2xl border border-border p-2"
+          />
+        </AgentDisclosure>
+      ) : null}
+    </motion.div>
+  );
+}
+
 export function StreamingResponse({
   children,
   status = "streaming",
@@ -187,98 +367,23 @@ export function StreamingResponse({
 
       <AnimatePresence initial={false}>
         {shouldShowActions ? (
-          <motion.div
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: reduce ? 0.12 : 0.22, ease: EASE_OUT }}
-            className="mt-3"
-          >
-            <div className={cn("flex items-center gap-0.5", actionsClassName)}>
-              {canCopy ? (
-                <ResponseAction
-                  label={copied ? t("copied") : t("copy")}
-                  onClick={handleCopy}
-                >
-                  <ActionIcon id={copied ? "copied" : "copy"}>
-                    {copied ? (
-                      <Check className="size-3.5" />
-                    ) : (
-                      <Copy className="size-3.5" />
-                    )}
-                  </ActionIcon>
-                </ResponseAction>
-              ) : null}
-              {onRetry ? (
-                <ResponseAction label={t("retry")} onClick={onRetry}>
-                  <RotateCcw className="size-3.5" />
-                </ResponseAction>
-              ) : null}
-              {complete ? (
-                <>
-                  <ResponseAction
-                    label={t("helpful")}
-                    active={currentFeedback === "up"}
-                    onClick={() => setFeedback("up")}
-                  >
-                    <ActionIcon id={currentFeedback === "up" ? "up-on" : "up"}>
-                      <ThumbsUp
-                        className={cn("size-3.5", currentFeedback === "up" && "fill-current")}
-                      />
-                    </ActionIcon>
-                  </ResponseAction>
-                  <ResponseAction
-                    label={t("notHelpful")}
-                    active={currentFeedback === "down"}
-                    onClick={() => setFeedback("down")}
-                  >
-                    <ActionIcon id={currentFeedback === "down" ? "down-on" : "down"}>
-                      <ThumbsDown
-                        className={cn("size-3.5", currentFeedback === "down" && "fill-current")}
-                      />
-                    </ActionIcon>
-                  </ResponseAction>
-                </>
-              ) : null}
-              {hasSources ? (
-                <button
-                  type="button"
-                  aria-expanded={currentSourcesOpen}
-                  aria-controls={sourcesContentId}
-                  onClick={() => setSourcesOpen(!currentSourcesOpen)}
-                  className="group ml-1 inline-flex min-h-7 items-center gap-2 rounded-full px-1.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <CitationStack citations={sources} />
-                  <span className="tabular-nums">
-                    {t(sources.length === 1 ? "source" : "sources", {
-                      count: sources.length,
-                    })}
-                  </span>
-                  <motion.span
-                    aria-hidden="true"
-                    animate={{ rotate: currentSourcesOpen ? 180 : 0 }}
-                    transition={reduce ? { duration: 0 } : SPRING_SWAP}
-                    className="text-muted-foreground/50 group-hover:text-muted-foreground"
-                  >
-                    <ChevronDown className="size-3" />
-                  </motion.span>
-                </button>
-              ) : null}
-            </div>
-
-            {hasSources ? (
-              <AgentDisclosure
-                id={sourcesContentId}
-                open={currentSourcesOpen}
-              >
-                <CitationList
-                  citations={sources}
-                  idPrefix={resolvedSourcePrefix}
-                  className="mt-2 rounded-2xl border border-border p-2"
-                />
-              </AgentDisclosure>
-            ) : null}
-          </motion.div>
+          <ActionsBar
+            reduce={reduce}
+            t={t}
+            copied={copied}
+            handleCopy={handleCopy}
+            canCopy={canCopy}
+            onRetry={onRetry}
+            complete={complete}
+            currentFeedback={currentFeedback}
+            setFeedback={setFeedback}
+            sources={sources}
+            currentSourcesOpen={currentSourcesOpen}
+            setSourcesOpen={setSourcesOpen}
+            sourcesContentId={sourcesContentId}
+            resolvedSourcePrefix={resolvedSourcePrefix}
+            actionsClassName={actionsClassName}
+          />
         ) : null}
       </AnimatePresence>
     </div>

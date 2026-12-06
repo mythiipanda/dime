@@ -209,29 +209,427 @@ function ProgressDots({
   );
 }
 
-export function ApprovalCard({
-  title,
+
+interface CardHeaderProps {
+  titleKey: string;
+  displayTitle: React.ReactNode;
+  questionMode: boolean;
+  interactive: boolean;
+  multipleQuestions: boolean;
+  currentStep: number;
+  questionCount: number;
+  status: ApprovalCardStatus;
+  statusLabel: string;
+  onDismiss?: () => void;
+  t: (key: keyof ApprovalCardMessages & string, values?: Record<string, string | number>) => string;
+}
+
+function CardStatusIcon({
+  status,
+  busy,
+  interactive,
+  questionMode,
+  reduce,
+}: {
+  status: ApprovalCardStatus;
+  busy: boolean;
+  interactive: boolean;
+  questionMode: boolean;
+  reduce: boolean;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "grid size-5 shrink-0 place-items-center text-muted-foreground",
+        getStatusClass(status),
+      )}
+    >
+      <IconSwap id={busy ? "busy" : interactive ? "ask" : status}>
+        {busy ? (
+          <LoaderCircle className={cn("size-4", !reduce && "animate-spin")} />
+        ) : interactive ? (
+          questionMode ? (
+            <CircleHelp className="size-4" />
+          ) : (
+            <MessageSquareText className="size-4" />
+          )
+        ) : status === "rejected" ? (
+          <X className="size-4" />
+        ) : (
+          <Check className="size-4" />
+        )}
+      </IconSwap>
+    </span>
+  );
+}
+
+function CardHeader({
+  titleKey,
+  displayTitle,
+  questionMode,
+  interactive,
+  multipleQuestions,
+  currentStep,
+  questionCount,
+  status,
+  statusLabel,
+  onDismiss,
+  t,
+}: CardHeaderProps) {
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <h3 className="min-w-0 flex-1 text-base font-medium leading-5 text-foreground">
+        <ActionSwapRollText value={titleKey}>
+          {displayTitle}
+        </ActionSwapRollText>
+      </h3>
+      {questionMode && interactive ? (
+        multipleQuestions ? (
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground/65">
+            {t("stepCount", {
+              current: currentStep + 1,
+              total: questionCount,
+            })}
+          </span>
+        ) : null
+      ) : (
+        <span
+          className={cn(
+            "shrink-0 rounded-full border px-2 py-0.5 text-meta font-medium transition-colors",
+            getStatusBadgeClass(status),
+          )}
+        >
+          <ActionSwapRollText value={status}>{statusLabel}</ActionSwapRollText>
+        </span>
+      )}
+      {onDismiss ? (
+        <Tooltip content={t("dismiss")} side="top">
+          <button
+            type="button"
+            aria-label={t("dismiss")}
+            onClick={onDismiss}
+            className="grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="size-4" />
+          </button>
+        </Tooltip>
+      ) : null}
+    </div>
+  );
+}
+
+interface QuestionNavProps {
+  t: CardHeaderProps["t"];
+  busy: boolean;
+  currentStep: number;
+  questions: ApprovalCardQuestion[];
+  multipleQuestions: boolean;
+  currentAnswer: ApprovalCardAnswer;
+  submitLabel?: React.ReactNode;
+  reduce: boolean;
+  setStep: (next: number) => void;
+  continueQuestion: () => void;
+}
+
+function QuestionNav({
+  t,
+  busy,
+  currentStep,
+  questions,
+  multipleQuestions,
+  currentAnswer,
+  submitLabel,
+  reduce,
+  setStep,
+  continueQuestion,
+}: QuestionNavProps) {
+  return (
+    <div className="mt-4 flex items-center gap-3">
+      {multipleQuestions ? (
+        <>
+          <Tooltip content={t("previousQuestion")} side="top">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("previousQuestion")}
+              disabled={busy || currentStep === 0}
+              onClick={() => setStep(currentStep - 1)}
+              className="rounded-full"
+            >
+              <ArrowLeft className="size-4" />
+            </Button>
+          </Tooltip>
+          <ProgressDots
+            current={currentStep}
+            ids={questions.map((item) => item.id)}
+            label={t("questionProgress", {
+              current: currentStep + 1,
+              total: questions.length,
+            })}
+          />
+        </>
+      ) : null}
+      <Tooltip
+
+        content={currentStep === questions.length - 1 ? null : t("nextQuestion")}
+        side="top"
+      >
+        <Button
+          size={currentStep === questions.length - 1 ? "sm" : "icon"}
+          aria-label={
+            currentStep === questions.length - 1
+              ? t("submit")
+              : t("nextQuestion")
+          }
+          disabled={busy || !isAnswered(currentAnswer)}
+          onClick={continueQuestion}
+          className="ml-auto rounded-full"
+        >
+          {busy ? (
+            <LoaderCircle className={cn("size-4", !reduce && "animate-spin")} />
+          ) : currentStep === questions.length - 1 ? (
+            <>
+              {submitLabel ?? t("submit")}
+              <ArrowRight className="size-3.5" />
+            </>
+          ) : (
+            <ArrowRight className="size-4" />
+          )}
+        </Button>
+      </Tooltip>
+    </div>
+  );
+}
+
+function ApprovalActions({
+  t,
+  busy,
+  approveLabel,
+  onApprove,
+  onRequestChanges,
+  onReject,
+}: {
+  t: CardHeaderProps["t"];
+  busy: boolean;
+  approveLabel?: React.ReactNode;
+  onApprove?: () => void;
+  onRequestChanges?: () => void;
+  onReject?: () => void;
+}) {
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2">
+      <Button
+        size="sm"
+        disabled={busy}
+        onClick={onApprove}
+        className="rounded-full"
+      >
+        {approveLabel ?? t("approve")}
+      </Button>
+      {onRequestChanges ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          onClick={onRequestChanges}
+          className="rounded-full"
+        >
+          {t("requestChanges")}
+        </Button>
+      ) : null}
+      {onReject ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          onClick={onReject}
+          className="rounded-full text-muted-foreground hover:text-red"
+        >
+          {t("reject")}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+interface QuestionStepProps {
+  question: ApprovalCardQuestion;
+  direction: 1 | -1;
+  reduce: boolean;
+  currentAnswer: ApprovalCardAnswer;
+  busy: boolean;
+  updateCurrentAnswer: (next: ApprovalCardAnswer) => void;
+  queueAutoAdvance: () => void;
+  t: CardHeaderProps["t"];
+}
+
+function QuestionStep({
+  question,
+  direction,
+  reduce,
+  currentAnswer,
+  busy,
+  updateCurrentAnswer,
+  queueAutoAdvance,
+  t,
+}: QuestionStepProps) {
+  return (
+    <AnimatePresence initial={false} mode="wait" custom={direction}>
+      <motion.div
+        key={question.id}
+        custom={direction}
+        variants={QUESTION_VARIANTS}
+        initial={reduce ? false : "enter"}
+        animate="center"
+        exit={reduce ? { opacity: 0, transition: { duration: 0 } } : "exit"}
+      >
+        {question.description ? (
+          <p className="mt-1 leading-5 text-muted-foreground">
+            {question.description}
+          </p>
+        ) : null}
+        <QuestionOptions
+          question={question}
+          answer={currentAnswer}
+          disabled={busy}
+          placeholder={t("customPlaceholder")}
+          onChange={updateCurrentAnswer}
+          onSingleSelect={queueAutoAdvance}
+        />
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+interface InteractiveFormProps {
+  questionMode: boolean;
+  question?: ApprovalCardQuestion;
+  direction: 1 | -1;
+  reduce: boolean;
+  currentAnswer: ApprovalCardAnswer;
+  busy: boolean;
+  description?: React.ReactNode;
+  children?: React.ReactNode;
+  questions: ApprovalCardQuestion[];
+  currentStep: number;
+  multipleQuestions: boolean;
+  submitLabel?: React.ReactNode;
+  approveLabel?: React.ReactNode;
+  onApprove?: () => void;
+  onRequestChanges?: () => void;
+  onReject?: () => void;
+  updateCurrentAnswer: (next: ApprovalCardAnswer) => void;
+  queueAutoAdvance: () => void;
+  setStep: (next: number) => void;
+  continueQuestion: () => void;
+  t: CardHeaderProps["t"];
+}
+
+function InteractiveForm({
+  questionMode,
+  question,
+  direction,
+  reduce,
+  currentAnswer,
+  busy,
   description,
   children,
-  questions = [],
-  status = "pending",
+  questions,
+  currentStep,
+  multipleQuestions,
+  submitLabel,
+  approveLabel,
+  onApprove,
+  onRequestChanges,
+  onReject,
+  updateCurrentAnswer,
+  queueAutoAdvance,
+  setStep,
+  continueQuestion,
+  t,
+}: InteractiveFormProps) {
+  return (
+    <motion.div
+      key="form"
+      exit={{ opacity: 0, transition: { duration: 0.14, ease: EASE_OUT } }}
+    >
+      {questionMode && question ? (
+        <QuestionStep
+          question={question}
+          direction={direction}
+          reduce={reduce}
+          currentAnswer={currentAnswer}
+          busy={busy}
+          updateCurrentAnswer={updateCurrentAnswer}
+          queueAutoAdvance={queueAutoAdvance}
+          t={t}
+        />
+      ) : (
+        <div>
+          {description ? (
+            <p className="mt-1 leading-5 text-muted-foreground">
+              {description}
+            </p>
+          ) : null}
+          {children ? <div className="mt-3">{children}</div> : null}
+        </div>
+      )}
+
+      {questionMode ? (
+        <QuestionNav
+          t={t}
+          busy={busy}
+          currentStep={currentStep}
+          questions={questions}
+          multipleQuestions={multipleQuestions}
+          currentAnswer={currentAnswer}
+          submitLabel={submitLabel}
+          reduce={reduce}
+          setStep={setStep}
+          continueQuestion={continueQuestion}
+        />
+      ) : (
+        <ApprovalActions
+          t={t}
+          busy={busy}
+          approveLabel={approveLabel}
+          onApprove={onApprove}
+          onRequestChanges={onRequestChanges}
+          onReject={onReject}
+        />
+      )}
+    </motion.div>
+  );
+}
+
+interface ApprovalControllerInput {
+  questions: ApprovalCardQuestion[];
+  status: ApprovalCardStatus;
+  answers?: ApprovalCardAnswers;
+  defaultAnswers: ApprovalCardAnswers;
+  onAnswersChange?: (answers: ApprovalCardAnswers) => void;
+  step?: number;
+  defaultStep: number;
+  onStepChange?: (step: number) => void;
+  onSubmit?: (answers: ApprovalCardAnswers) => void;
+  title?: React.ReactNode;
+  labels?: Partial<ApprovalCardMessages>;
+}
+
+function useApprovalController({
+  questions,
+  status,
   answers,
-  defaultAnswers = {},
+  defaultAnswers,
   onAnswersChange,
   step,
-  defaultStep = 0,
+  defaultStep,
   onStepChange,
   onSubmit,
-  onApprove,
-  onReject,
-  onRequestChanges,
-  onDismiss,
-  approveLabel,
-  submitLabel,
-  result,
+  title,
   labels,
-  className,
-}: ApprovalCardProps) {
+}: ApprovalControllerInput) {
   const t = useMessages("approvalCard", approvalCardMessages, labels);
   const reduce = useReducedMotion() ?? false;
   const [internalAnswers, setInternalAnswers] =
@@ -338,6 +736,83 @@ export function ApprovalCard({
       setStep,
     };
   });
+  return {
+    t,
+    reduce,
+    currentAnswers,
+    currentStep,
+    question,
+    questionMode,
+    multipleQuestions,
+    pending,
+    busy,
+    interactive,
+    currentAnswer,
+    displayTitle,
+    titleKey,
+    statusLabel,
+    direction,
+    setStep,
+    updateCurrentAnswer,
+    continueQuestion,
+    queueAutoAdvance,
+  };
+}
+
+export function ApprovalCard({
+  title,
+  description,
+  children,
+  questions = [],
+  status = "pending",
+  answers,
+  defaultAnswers = {},
+  onAnswersChange,
+  step,
+  defaultStep = 0,
+  onStepChange,
+  onSubmit,
+  onApprove,
+  onReject,
+  onRequestChanges,
+  onDismiss,
+  approveLabel,
+  submitLabel,
+  result,
+  labels,
+  className,
+}: ApprovalCardProps) {
+  const {
+    t,
+    reduce,
+    currentStep,
+    question,
+    questionMode,
+    multipleQuestions,
+    busy,
+    interactive,
+    currentAnswer,
+    displayTitle,
+    titleKey,
+    statusLabel,
+    direction,
+    setStep,
+    updateCurrentAnswer,
+    continueQuestion,
+    queueAutoAdvance,
+  } = useApprovalController({
+    questions,
+    status,
+    answers,
+    defaultAnswers,
+    onAnswersChange,
+    step,
+    defaultStep,
+    onStepChange,
+    onSubmit,
+    title,
+    labels,
+  });
 
   return (
 
@@ -348,202 +823,54 @@ export function ApprovalCard({
       contentClassName="p-4"
     >
       <div className="flex items-start gap-3">
-        <span
-          aria-hidden="true"
-          className={cn(
-            "grid size-5 shrink-0 place-items-center text-muted-foreground",
-            getStatusClass(status),
-          )}
-        >
-          <IconSwap id={busy ? "busy" : interactive ? "ask" : status}>
-            {busy ? (
-              <LoaderCircle className={cn("size-4", !reduce && "animate-spin")} />
-            ) : interactive ? (
-              questionMode ? (
-                <CircleHelp className="size-4" />
-              ) : (
-                <MessageSquareText className="size-4" />
-              )
-            ) : status === "rejected" ? (
-              <X className="size-4" />
-            ) : (
-              <Check className="size-4" />
-            )}
-          </IconSwap>
-        </span>
+        <CardStatusIcon
+          status={status}
+          busy={busy}
+          interactive={interactive}
+          questionMode={questionMode}
+          reduce={reduce}
+        />
 
         <div className="relative min-w-0 flex-1">
-          <div className="flex min-w-0 items-start gap-3">
-            <h3 className="min-w-0 flex-1 text-base font-medium leading-5 text-foreground">
-              <ActionSwapRollText value={titleKey}>
-                {displayTitle}
-              </ActionSwapRollText>
-            </h3>
-            {questionMode && interactive ? (
-              multipleQuestions ? (
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground/65">
-                  {t("stepCount", {
-                    current: currentStep + 1,
-                    total: questions.length,
-                  })}
-                </span>
-              ) : null
-            ) : (
-              <span
-                className={cn(
-                  "shrink-0 rounded-full border px-2 py-0.5 text-meta font-medium transition-colors",
-                  getStatusBadgeClass(status),
-                )}
-              >
-                <ActionSwapRollText value={status}>{statusLabel}</ActionSwapRollText>
-              </span>
-            )}
-            {onDismiss ? (
-              <Tooltip content={t("dismiss")} side="top">
-                <button
-                  type="button"
-                  aria-label={t("dismiss")}
-                  onClick={onDismiss}
-                  className="grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X className="size-4" />
-                </button>
-              </Tooltip>
-            ) : null}
-          </div>
+          <CardHeader
+            titleKey={titleKey}
+            displayTitle={displayTitle}
+            questionMode={questionMode}
+            interactive={interactive}
+            multipleQuestions={multipleQuestions}
+            currentStep={currentStep}
+            questionCount={questions.length}
+            status={status}
+            statusLabel={statusLabel}
+            onDismiss={onDismiss}
+            t={t}
+          />
           <AnimatePresence initial={false} mode="popLayout">
           {interactive ? (
-          <motion.div
-            key="form"
-            exit={{ opacity: 0, transition: { duration: 0.14, ease: EASE_OUT } }}
-          >
-            {questionMode && question ? (
-
-              <AnimatePresence initial={false} mode="wait" custom={direction}>
-                <motion.div
-                  key={question.id}
-                  custom={direction}
-                  variants={QUESTION_VARIANTS}
-                  initial={reduce ? false : "enter"}
-                  animate="center"
-                  exit={reduce ? { opacity: 0, transition: { duration: 0 } } : "exit"}
-                >
-                  {question.description ? (
-                    <p className="mt-1 leading-5 text-muted-foreground">
-                      {question.description}
-                    </p>
-                  ) : null}
-                  <QuestionOptions
-                    question={question}
-                    answer={currentAnswer}
-                    disabled={busy}
-                    placeholder={t("customPlaceholder")}
-                    onChange={updateCurrentAnswer}
-                    onSingleSelect={queueAutoAdvance}
-                  />
-                </motion.div>
-              </AnimatePresence>
-            ) : (
-              <div>
-                {description ? (
-                  <p className="mt-1 leading-5 text-muted-foreground">
-                    {description}
-                  </p>
-                ) : null}
-                {children ? <div className="mt-3">{children}</div> : null}
-              </div>
-            )}
-
-            {questionMode ? (
-              <div className="mt-4 flex items-center gap-3">
-                {multipleQuestions ? (
-                  <>
-                    <Tooltip content={t("previousQuestion")} side="top">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t("previousQuestion")}
-                        disabled={busy || currentStep === 0}
-                        onClick={() => setStep(currentStep - 1)}
-                        className="rounded-full"
-                      >
-                        <ArrowLeft className="size-4" />
-                      </Button>
-                    </Tooltip>
-                    <ProgressDots
-                      current={currentStep}
-                      ids={questions.map((item) => item.id)}
-                      label={t("questionProgress", {
-                        current: currentStep + 1,
-                        total: questions.length,
-                      })}
-                    />
-                  </>
-                ) : null}
-                <Tooltip
-
-                  content={currentStep === questions.length - 1 ? null : t("nextQuestion")}
-                  side="top"
-                >
-                  <Button
-                    size={currentStep === questions.length - 1 ? "sm" : "icon"}
-                    aria-label={
-                      currentStep === questions.length - 1
-                        ? t("submit")
-                        : t("nextQuestion")
-                    }
-                    disabled={busy || !isAnswered(currentAnswer)}
-                    onClick={continueQuestion}
-                    className="ml-auto rounded-full"
-                  >
-                    {busy ? (
-                      <LoaderCircle className={cn("size-4", !reduce && "animate-spin")} />
-                    ) : currentStep === questions.length - 1 ? (
-                      <>
-                        {submitLabel ?? t("submit")}
-                        <ArrowRight className="size-3.5" />
-                      </>
-                    ) : (
-                      <ArrowRight className="size-4" />
-                    )}
-                  </Button>
-                </Tooltip>
-              </div>
-            ) : (
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onClick={onApprove}
-                  className="rounded-full"
-                >
-                  {approveLabel ?? t("approve")}
-                </Button>
-                {onRequestChanges ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy}
-                    onClick={onRequestChanges}
-                    className="rounded-full"
-                  >
-                    {t("requestChanges")}
-                  </Button>
-                ) : null}
-                {onReject ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={onReject}
-                    className="rounded-full text-muted-foreground hover:text-red"
-                  >
-                    {t("reject")}
-                  </Button>
-                ) : null}
-              </div>
-            )}
-          </motion.div>
+            <InteractiveForm
+              questionMode={questionMode}
+              question={question}
+              direction={direction}
+              reduce={reduce}
+              currentAnswer={currentAnswer}
+              busy={busy}
+              description={description}
+              questions={questions}
+              currentStep={currentStep}
+              multipleQuestions={multipleQuestions}
+              submitLabel={submitLabel}
+              approveLabel={approveLabel}
+              onApprove={onApprove}
+              onRequestChanges={onRequestChanges}
+              onReject={onReject}
+              updateCurrentAnswer={updateCurrentAnswer}
+              queueAutoAdvance={queueAutoAdvance}
+              setStep={setStep}
+              continueQuestion={continueQuestion}
+              t={t}
+            >
+              {children}
+            </InteractiveForm>
           ) : (
             <motion.p
               key="result"

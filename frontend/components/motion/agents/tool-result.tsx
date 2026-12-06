@@ -175,6 +175,187 @@ export function ToolResultOutput({
   );
 }
 
+
+interface ToolResultTriggerProps {
+  triggerId: string;
+  contentId: string;
+  currentOpen: boolean;
+  setOpen: (next: boolean) => void;
+  icon?: ReactNode;
+  kind: ToolResultKind;
+  titleKey: string;
+  title: ReactNode;
+  meta?: ReactNode;
+  metaKey: string;
+  toolKey: string;
+  tool: ReactNode;
+  status: ToolResultStatus;
+  statusLabel: string;
+  reduce: boolean;
+}
+
+function ToolResultTrigger({
+  triggerId,
+  contentId,
+  currentOpen,
+  setOpen,
+  icon,
+  kind,
+  titleKey,
+  title,
+  meta,
+  metaKey,
+  toolKey,
+  tool,
+  status,
+  statusLabel,
+  reduce,
+}: ToolResultTriggerProps) {
+  return (
+    <button
+      id={triggerId}
+      type="button"
+      aria-expanded={currentOpen}
+      aria-controls={contentId}
+      onClick={() => setOpen(!currentOpen)}
+      className="group flex min-h-9 w-full items-center gap-2 rounded-full py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    >
+      <span
+        aria-hidden="true"
+        className="grid size-4 shrink-0 place-items-center text-muted-foreground"
+      >
+        {icon ?? <KindIcon kind={kind} />}
+      </span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="min-w-0 truncate font-medium text-foreground/90">
+          <ActionSwapRollText value={titleKey}>
+            {title}
+          </ActionSwapRollText>
+        </span>
+        {meta ? (
+          <span className="shrink-0 text-xs text-muted-foreground/60">
+            <ActionSwapRollText value={metaKey}>
+              {meta}
+            </ActionSwapRollText>
+          </span>
+        ) : null}
+        <span className="min-w-0 truncate font-mono text-meta text-muted-foreground/55">
+          <ActionSwapRollText value={toolKey}>
+            {tool}
+          </ActionSwapRollText>
+        </span>
+      </span>
+      <span
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1 text-meta font-medium",
+          getStatusClass(status),
+        )}
+      >
+        <IconSwap id={status}>
+          <StatusIcon status={status} reduce={reduce} />
+        </IconSwap>
+        <ActionSwapRollText value={status}>{statusLabel}</ActionSwapRollText>
+      </span>
+      <motion.span
+        aria-hidden="true"
+        animate={{ rotate: currentOpen ? 180 : 0 }}
+        transition={reduce ? { duration: 0 } : SPRING_SWAP}
+        className="shrink-0 text-muted-foreground/50 transition-colors group-hover:text-muted-foreground"
+      >
+        <ChevronDown className="size-3.5" />
+      </motion.span>
+    </button>
+  );
+}
+
+interface ToolResultContentProps {
+  contentId: string;
+  triggerId: string;
+  currentOpen: boolean;
+  viewportRef: React.RefObject<HTMLDivElement | null>;
+  maxHeight: number;
+  contentClassName?: string;
+  children: ReactNode;
+  canCopy: boolean;
+  onRetry?: () => void;
+  copied: boolean;
+  handleCopy: () => void;
+  t: (key: keyof ToolResultMessages & string, values?: Record<string, string | number>) => string;
+}
+
+function ToolResultCopyAction({
+  t,
+  copied,
+  handleCopy,
+}: Pick<ToolResultContentProps, "t" | "copied" | "handleCopy">) {
+  return (
+    <ToolResultAction
+      label={copied ? t("copied") : t("copy")}
+      onClick={handleCopy}
+    >
+      <IconSwap id={copied ? "copied" : "copy"}>
+        {copied ? (
+          <Check className="size-3.5" />
+        ) : (
+          <Copy className="size-3.5" />
+        )}
+      </IconSwap>
+    </ToolResultAction>
+  );
+}
+
+function ToolResultContent({
+  contentId,
+  triggerId,
+  currentOpen,
+  viewportRef,
+  maxHeight,
+  contentClassName,
+  children,
+  canCopy,
+  onRetry,
+  copied,
+  handleCopy,
+  t,
+}: ToolResultContentProps) {
+  return (
+    <AgentDisclosure
+      id={contentId}
+      role="region"
+      aria-labelledby={triggerId}
+      open={currentOpen}
+    >
+      <div className="pl-6 pt-1.5">
+        <div className="overflow-hidden rounded-xl bg-muted/80">
+        <div
+          ref={viewportRef}
+          role="log"
+          aria-live="polite"
+          tabIndex={0}
+          className="scrollbar-hide overflow-y-auto"
+          style={{ maxHeight }}
+        >
+          <div className={cn("p-3", contentClassName)}>{children}</div>
+        </div>
+
+          {canCopy || onRetry ? (
+            <div className="flex items-center gap-0.5 px-2 pb-1.5">
+            {canCopy ? (
+              <ToolResultCopyAction t={t} copied={copied} handleCopy={handleCopy} />
+            ) : null}
+            {onRetry ? (
+              <ToolResultAction label={t("retry")} onClick={onRetry}>
+                <RotateCcw className="size-3.5" />
+              </ToolResultAction>
+            ) : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </AgentDisclosure>
+  );
+}
+
 export function ToolResult({
   tool,
   title,
@@ -249,105 +430,39 @@ export function ToolResult({
       aria-busy={running}
       className={cn("w-full text-sm", className)}
     >
-      <button
-        id={triggerId}
-        type="button"
-        aria-expanded={currentOpen}
-        aria-controls={contentId}
-        onClick={() => setOpen(!currentOpen)}
-        className="group flex min-h-9 w-full items-center gap-2 rounded-full py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-      >
-        <span
-          aria-hidden="true"
-          className="grid size-4 shrink-0 place-items-center text-muted-foreground"
-        >
-          {icon ?? <KindIcon kind={kind} />}
-        </span>
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
-          <span className="min-w-0 truncate font-medium text-foreground/90">
-            <ActionSwapRollText value={titleKey}>
-              {title}
-            </ActionSwapRollText>
-          </span>
-          {meta ? (
-            <span className="shrink-0 text-xs text-muted-foreground/60">
-              <ActionSwapRollText value={metaKey}>
-                {meta}
-              </ActionSwapRollText>
-            </span>
-          ) : null}
-          <span className="min-w-0 truncate font-mono text-meta text-muted-foreground/55">
-            <ActionSwapRollText value={toolKey}>
-              {tool}
-            </ActionSwapRollText>
-          </span>
-        </span>
-        <span
-          className={cn(
-            "inline-flex shrink-0 items-center gap-1 text-meta font-medium",
-            getStatusClass(status),
-          )}
-        >
-          <IconSwap id={status}>
-            <StatusIcon status={status} reduce={reduce} />
-          </IconSwap>
-          <ActionSwapRollText value={status}>{statusLabel}</ActionSwapRollText>
-        </span>
-        <motion.span
-          aria-hidden="true"
-          animate={{ rotate: currentOpen ? 180 : 0 }}
-          transition={reduce ? { duration: 0 } : SPRING_SWAP}
-          className="shrink-0 text-muted-foreground/50 transition-colors group-hover:text-muted-foreground"
-        >
-          <ChevronDown className="size-3.5" />
-        </motion.span>
-      </button>
+      <ToolResultTrigger
+        triggerId={triggerId}
+        contentId={contentId}
+        currentOpen={currentOpen}
+        setOpen={setOpen}
+        icon={icon}
+        kind={kind}
+        titleKey={titleKey}
+        title={title}
+        meta={meta}
+        metaKey={metaKey}
+        toolKey={toolKey}
+        tool={tool}
+        status={status}
+        statusLabel={statusLabel}
+        reduce={reduce}
+      />
 
-      <AgentDisclosure
-        id={contentId}
-        role="region"
-        aria-labelledby={triggerId}
-        open={currentOpen}
+      <ToolResultContent
+        contentId={contentId}
+        triggerId={triggerId}
+        currentOpen={currentOpen}
+        viewportRef={viewportRef}
+        maxHeight={maxHeight}
+        contentClassName={contentClassName}
+        canCopy={canCopy}
+        onRetry={onRetry}
+        copied={copied}
+        handleCopy={handleCopy}
+        t={t}
       >
-        <div className="pl-6 pt-1.5">
-          <div className="overflow-hidden rounded-xl bg-muted/80">
-          <div
-            ref={viewportRef}
-            role="log"
-            aria-live="polite"
-            tabIndex={0}
-            className="scrollbar-hide overflow-y-auto"
-            style={{ maxHeight }}
-          >
-            <div className={cn("p-3", contentClassName)}>{children}</div>
-          </div>
-
-            {canCopy || onRetry ? (
-              <div className="flex items-center gap-0.5 px-2 pb-1.5">
-              {canCopy ? (
-                <ToolResultAction
-                  label={copied ? t("copied") : t("copy")}
-                  onClick={handleCopy}
-                >
-                  <IconSwap id={copied ? "copied" : "copy"}>
-                    {copied ? (
-                      <Check className="size-3.5" />
-                    ) : (
-                      <Copy className="size-3.5" />
-                    )}
-                  </IconSwap>
-                </ToolResultAction>
-              ) : null}
-              {onRetry ? (
-                <ToolResultAction label={t("retry")} onClick={onRetry}>
-                  <RotateCcw className="size-3.5" />
-                </ToolResultAction>
-              ) : null}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </AgentDisclosure>
+        {children}
+      </ToolResultContent>
     </div>
   );
 }

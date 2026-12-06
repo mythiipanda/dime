@@ -6,15 +6,17 @@ import {
   type ComponentPropsWithRef,
   type Ref,
   useCallback,
-  useEffect,
-  useLayoutEffect,
   useRef,
-  useState,
 } from "react";
 import {
   PreviewRail,
   type PreviewRailItem,
 } from "@/components/motion/preview-rail";
+import {
+  useFollowScroll,
+  useRailScroll,
+  useRailSync,
+} from "@/components/motion/agents/use-message-scroller";
 import { Tooltip } from "@/components/motion/tooltip";
 import { EASE_OUT } from "@/lib/ease";
 import { useMessages } from "@/lib/i18n";
@@ -34,64 +36,6 @@ export const messageScrollerMessages = {
 };
 
 export type MessageScrollerMessages = typeof messageScrollerMessages;
-
-const PREVIEW_TITLE_LENGTH = 56;
-const PREVIEW_DESCRIPTION_LENGTH = 88;
-
-function truncateMessageText(text: string, limit: number) {
-  if (text.length <= limit) return text;
-  const excerpt = text.slice(0, limit);
-  const boundary = excerpt.lastIndexOf(" ");
-  return `${excerpt.slice(0, boundary > limit * 0.65 ? boundary : limit).trim()}…`;
-}
-
-function getMessageText(message: HTMLElement) {
-  const surface =
-    message.querySelector<HTMLElement>('[data-slot="message-bubble-content"]') ??
-    message.querySelector<HTMLElement>('[data-slot="message-content"]') ??
-    message;
-  return (surface.textContent ?? "").replace(/\s+/g, " ").trim();
-}
-
-function getMessagePreview(
-  message: HTMLElement,
-  emptyLabel: string,
-  assistantResponse?: HTMLElement,
-) {
-  const text = getMessageText(message);
-  if (!text) {
-    return { label: emptyLabel, description: undefined };
-  }
-
-  if (text.length <= PREVIEW_TITLE_LENGTH) {
-    const responseText = assistantResponse
-      ? getMessageText(assistantResponse)
-      : "";
-    return {
-      label: text,
-      description: responseText
-        ? truncateMessageText(responseText, PREVIEW_DESCRIPTION_LENGTH)
-        : undefined,
-    };
-  }
-
-  const titleExcerpt = text.slice(0, PREVIEW_TITLE_LENGTH);
-  const titleBoundary = titleExcerpt.lastIndexOf(" ");
-  const titleEnd =
-    titleBoundary > PREVIEW_TITLE_LENGTH * 0.65
-      ? titleBoundary
-      : PREVIEW_TITLE_LENGTH;
-  const label = `${text.slice(0, titleEnd).trim()}…`;
-  const responseText = assistantResponse
-    ? getMessageText(assistantResponse)
-    : text.slice(titleEnd).trim();
-  return {
-    label,
-    description: responseText
-      ? truncateMessageText(responseText, PREVIEW_DESCRIPTION_LENGTH)
-      : undefined,
-  };
-}
 
 export interface MessageScrollerProps extends ComponentPropsWithRef<"div"> {
 
@@ -134,351 +78,52 @@ export interface MessageScrollerProps extends ComponentPropsWithRef<"div"> {
   labels?: Partial<MessageScrollerMessages>;
 }
 
-export function MessageScroller({
-  followOutput = true,
-  followThreshold = 56,
-  smooth = true,
-  onFollowChange,
+
+interface ScrollerViewportProps {
+  setViewportRef: (node: HTMLElement | null) => void;
+  label?: string;
+  restViewportProps: Omit<ComponentPropsWithRef<"section">, "children" | "className" | "ref">;
+  handleScroll: () => void;
+  leaveLiveEdge: () => void;
+  onViewportScroll?: React.UIEventHandler<HTMLElement>;
+  onViewportWheel?: React.WheelEventHandler<HTMLElement>;
+  onViewportTouchStart?: React.TouchEventHandler<HTMLElement>;
+  onViewportKeyDown?: React.KeyboardEventHandler<HTMLElement>;
+  navigation?: "rail";
+  railOverflowing: boolean;
+  viewportClassName?: string;
+  contentRef: React.RefObject<HTMLDivElement | null>;
+  busy?: boolean;
+  contentClassName?: string;
+  contentProps?: Omit<ComponentPropsWithRef<"div">, "children" | "className" | "ref">;
+  children?: React.ReactNode;
+  labelFallback: string;
+}
+
+function ScrollerViewport({
+  setViewportRef,
   label,
-  busy,
+  labelFallback,
+  restViewportProps,
+  handleScroll,
+  leaveLiveEdge,
+  onViewportScroll,
+  onViewportWheel,
+  onViewportTouchStart,
+  onViewportKeyDown,
   navigation,
-  jumpButton = true,
-  navigationLabel,
+  railOverflowing,
   viewportClassName,
+  contentRef,
+  busy,
   contentClassName,
-  railClassName,
-  viewportRef: externalViewportRef,
-  viewportProps,
   contentProps,
-  className,
   children,
-  labels,
-  ...props
-}: MessageScrollerProps) {
-  const reduce = useReducedMotion() ?? false;
-  const t = useMessages("messageScroller", messageScrollerMessages, labels);
-
-  const tRef = useRef(t);
-  const viewportRef = useRef<HTMLElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const followingRef = useRef(followOutput);
-  const programmaticScrollRef = useRef(false);
-  const scrollTimerRef = useRef<number | undefined>(undefined);
-  const frameRef = useRef<number | undefined>(undefined);
-  const railFrameRef = useRef<number | undefined>(undefined);
-  const railIdRef = useRef(new WeakMap<HTMLElement, string>());
-  const railIdCounterRef = useRef(0);
-  const railTargetsRef = useRef(new Map<string, HTMLElement>());
-  const [railItems, setRailItems] = useState<PreviewRailItem[]>([]);
-  const [activeRailId, setActiveRailId] = useState("");
-  const [railOverflowing, setRailOverflowing] = useState(false);
-
-  const [atLiveEdge, setAtLiveEdge] = useState(true);
-  const {
-    onScroll: onViewportScroll,
-    onWheel: onViewportWheel,
-    onTouchStart: onViewportTouchStart,
-    onKeyDown: onViewportKeyDown,
-    ...restViewportProps
-  } = viewportProps ?? {};
-
-  const setViewportRef = useCallback(
-    (node: HTMLElement | null) => {
-      viewportRef.current = node;
-      if (typeof externalViewportRef === "function") {
-        externalViewportRef(node);
-      } else if (externalViewportRef) {
-        externalViewportRef.current = node;
-      }
-    },
-    [externalViewportRef],
-  );
-
-  const setFollowing = useCallback(
-    (next: boolean) => {
-      if (followingRef.current === next) return;
-      followingRef.current = next;
-      setAtLiveEdge(next);
-      onFollowChange?.(next);
-    },
-    [onFollowChange],
-  );
-
-  const updateActiveRailItem = useCallback(() => {
-    if (navigation !== "rail") return;
-    const viewport = viewportRef.current;
-    const targets = [...railTargetsRef.current.entries()];
-    if (!viewport || targets.length === 0) return;
-
-    const viewportRect = viewport.getBoundingClientRect();
-    if (viewport.scrollTop <= followThreshold) {
-      const firstId = targets[0]?.[0] ?? "";
-      setActiveRailId((current) => (current === firstId ? current : firstId));
-      return;
-    }
-
-    const distanceFromEnd =
-      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-    if (distanceFromEnd <= followThreshold) {
-      const lastId = targets.at(-1)?.[0] ?? "";
-      setActiveRailId((current) => (current === lastId ? current : lastId));
-      return;
-    }
-
-    const viewportCenter = viewportRect.top + viewportRect.height / 2;
-    let nearestId = targets[0]?.[0] ?? "";
-    let nearestDistance = Number.POSITIVE_INFINITY;
-
-    for (const [id, element] of targets) {
-      const rect = element.getBoundingClientRect();
-      const messageCenter = rect.top + rect.height / 2;
-      const distance = Math.abs(messageCenter - viewportCenter);
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearestId = id;
-      }
-    }
-
-    setActiveRailId((current) =>
-      current === nearestId ? current : nearestId,
-    );
-  }, [followThreshold, navigation]);
-
-  const syncRailItems = useCallback(() => {
-    if (navigation !== "rail") return;
-    const content = contentRef.current;
-    const viewport = viewportRef.current;
-    if (!content || !viewport) return;
-
-    const messages = Array.from(
-      content.querySelectorAll<HTMLElement>('[data-slot="message"]'),
-    );
-    const targets = new Map<string, HTMLElement>();
-    const nextItems = messages.map((message, index) => {
-      let id = railIdRef.current.get(message);
-      if (!id) {
-        railIdCounterRef.current += 1;
-        id = `message-rail-${railIdCounterRef.current}`;
-        railIdRef.current.set(message, id);
-      }
-      targets.set(id, message);
-      const sender = message.dataset.from ?? "conversation";
-      const assistantResponse =
-        sender === "user"
-          ? messages
-              .slice(index + 1)
-              .find((candidate) => candidate.dataset.from === "assistant")
-          : undefined;
-      const preview = getMessagePreview(
-        message,
-        tRef.current("preview"),
-        assistantResponse,
-      );
-
-      return {
-        id,
-        label: preview.label,
-        description: preview.description,
-        ariaLabel: tRef.current(
-          sender === "user"
-            ? "goToUser"
-            : sender === "assistant"
-              ? "goToAssistant"
-              : "goToMessage",
-          { index: index + 1, total: messages.length },
-        ),
-      };
-    });
-
-    railTargetsRef.current = targets;
-    setRailItems((current) => {
-      const unchanged =
-        current.length === nextItems.length &&
-        current.every(
-          (item, index) =>
-            item.id === nextItems[index]?.id &&
-            item.label === nextItems[index]?.label &&
-            item.description === nextItems[index]?.description &&
-            item.ariaLabel === nextItems[index]?.ariaLabel,
-        );
-      return unchanged ? current : nextItems;
-    });
-    setRailOverflowing(
-      viewport.scrollHeight > viewport.clientHeight + 1 && messages.length > 1,
-    );
-  }, [navigation]);
-
-  const scheduleRailSync = useCallback(() => {
-    if (navigation !== "rail") return;
-    if (railFrameRef.current) cancelAnimationFrame(railFrameRef.current);
-    railFrameRef.current = requestAnimationFrame(() => {
-      syncRailItems();
-      updateActiveRailItem();
-    });
-  }, [navigation, syncRailItems, updateActiveRailItem]);
-
-  useLayoutEffect(() => {
-    tRef.current = t;
-    scheduleRailSync();
-  }, [t, scheduleRailSync]);
-
-  const releaseAfterScroll = useCallback(
-    (viewport: HTMLElement, behavior: ScrollBehavior) => {
-      if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
-      const release = () => {
-        programmaticScrollRef.current = false;
-        viewport.removeEventListener("scrollend", release);
-        if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
-      };
-      if (behavior !== "smooth") {
-        scrollTimerRef.current = window.setTimeout(release, 0);
-        return;
-      }
-      const hasScrollEnd = "onscrollend" in window;
-      if (hasScrollEnd) viewport.addEventListener("scrollend", release);
-      scrollTimerRef.current = window.setTimeout(release, hasScrollEnd ? 1200 : 320);
-    },
-    [],
-  );
-
-  const scrollToEnd = useCallback(
-    (behavior: ScrollBehavior) => {
-      const viewport = viewportRef.current;
-      if (!viewport) return;
-
-      programmaticScrollRef.current = true;
-      if (typeof viewport.scrollTo === "function") {
-        viewport.scrollTo({ top: viewport.scrollHeight, behavior });
-      } else {
-        viewport.scrollTop = viewport.scrollHeight;
-      }
-      releaseAfterScroll(viewport, behavior);
-    },
-    [releaseAfterScroll],
-  );
-
-  const handleScroll = useCallback(() => {
-    const viewport = viewportRef.current;
-    if (!viewport || programmaticScrollRef.current) return;
-
-    const distance =
-      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-    setFollowing(distance <= followThreshold);
-    updateActiveRailItem();
-  }, [followThreshold, setFollowing, updateActiveRailItem]);
-
-  const leaveLiveEdge = useCallback(() => {
-    programmaticScrollRef.current = false;
-  }, []);
-
-  useLayoutEffect(() => {
-    followingRef.current = followOutput;
-    if (!followOutput) return;
-
-    frameRef.current = requestAnimationFrame(() => scrollToEnd("auto"));
-    return () => {
-      if (frameRef.current) cancelAnimationFrame(frameRef.current);
-    };
-  }, [followOutput, scrollToEnd]);
-
-  useEffect(() => {
-    const content = contentRef.current;
-    if (!content || typeof ResizeObserver === "undefined") return;
-
-    const observer = new ResizeObserver(() => {
-      scheduleRailSync();
-      if (!followOutput || !followingRef.current) return;
-      scrollToEnd(reduce || !smooth ? "auto" : "smooth");
-    });
-    observer.observe(content);
-
-    return () => observer.disconnect();
-  }, [followOutput, reduce, scheduleRailSync, scrollToEnd, smooth]);
-
-  useEffect(() => {
-    if (navigation !== "rail") {
-      railTargetsRef.current.clear();
-      setRailItems([]);
-      setRailOverflowing(false);
-      return;
-    }
-
-    const content = contentRef.current;
-    const viewport = viewportRef.current;
-    if (!content || !viewport) return;
-
-    scheduleRailSync();
-    const mutationObserver =
-      typeof MutationObserver === "undefined"
-        ? null
-        : new MutationObserver(scheduleRailSync);
-    mutationObserver?.observe(content, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
-
-    const resizeObserver =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(scheduleRailSync);
-    resizeObserver?.observe(content);
-    resizeObserver?.observe(viewport);
-
-    return () => {
-      mutationObserver?.disconnect();
-      resizeObserver?.disconnect();
-    };
-  }, [navigation, scheduleRailSync]);
-
-  useEffect(
-    () => () => {
-      if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
-      if (frameRef.current) cancelAnimationFrame(frameRef.current);
-      if (railFrameRef.current) cancelAnimationFrame(railFrameRef.current);
-    },
-    [],
-  );
-
-  const scrollToRailItem = useCallback(
-    (item: PreviewRailItem) => {
-      const viewport = viewportRef.current;
-      const target = railTargetsRef.current.get(item.id);
-      if (!viewport || !target) return;
-
-      const lastItem = railItems.at(-1)?.id === item.id;
-      setActiveRailId(item.id);
-      if (lastItem) {
-        setFollowing(true);
-        scrollToEnd(reduce || !smooth ? "auto" : "smooth");
-        return;
-      }
-
-      setFollowing(false);
-      programmaticScrollRef.current = true;
-      const viewportRect = viewport.getBoundingClientRect();
-      const targetRect = target.getBoundingClientRect();
-      const top =
-        viewport.scrollTop +
-        targetRect.top -
-        viewportRect.top -
-        (viewport.clientHeight - targetRect.height) / 2;
-      const behavior = reduce || !smooth ? "auto" : "smooth";
-
-      if (typeof viewport.scrollTo === "function") {
-        viewport.scrollTo({ top, behavior });
-      } else {
-        viewport.scrollTop = top;
-      }
-      releaseAfterScroll(viewport, behavior);
-    },
-    [railItems, reduce, releaseAfterScroll, scrollToEnd, setFollowing, smooth],
-  );
-
-  const viewport = (
+}: ScrollerViewportProps) {
+  return (
     <section
       ref={setViewportRef}
-      aria-label={label ?? t("label")}
+      aria-label={label ?? labelFallback}
       {...restViewportProps}
       onScroll={(event) => {
         handleScroll();
@@ -520,6 +165,221 @@ export function MessageScroller({
       </div>
     </section>
   );
+}
+
+function JumpToLatestButton({
+  reduce,
+  jumpToLatest,
+  label,
+}: {
+  reduce: boolean;
+  jumpToLatest: () => void;
+  label: string;
+}) {
+  return (
+    <motion.div
+      key="jump"
+      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0, scale: 1, transition: JUMP_IN }}
+      exit={reduce ? { opacity: 0, transition: JUMP_OUT } : { opacity: 0, y: 8, scale: 0.95, transition: JUMP_OUT }}
+      className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"
+    >
+      <Tooltip content={label} side="top">
+        <button
+          type="button"
+          onClick={jumpToLatest}
+          aria-label={label}
+
+          className="pointer-events-auto inline-flex size-8 items-center justify-center rounded-full border border-(--color-border-strong) bg-card text-muted-foreground shadow-overlay outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
+        >
+          <ArrowDown aria-hidden="true" className="size-4" />
+        </button>
+      </Tooltip>
+    </motion.div>
+  );
+}
+
+
+
+
+function splitViewportHandlers(
+  viewportProps?: Omit<ComponentPropsWithRef<"section">, "children" | "className" | "ref">,
+) {
+  const {
+    onScroll: onViewportScroll,
+    onWheel: onViewportWheel,
+    onTouchStart: onViewportTouchStart,
+    onKeyDown: onViewportKeyDown,
+    ...restViewportProps
+  } = viewportProps ?? {};
+  return {
+    onViewportScroll,
+    onViewportWheel,
+    onViewportTouchStart,
+    onViewportKeyDown,
+    restViewportProps,
+  };
+}
+
+function renderScrollerViewport(props: ScrollerViewportProps) {
+  return <ScrollerViewport {...props} />;
+}
+
+interface RailShellProps {
+  railItems: PreviewRailItem[];
+  railOverflowing: boolean;
+  navigationLabel?: string;
+  navigationLabelFallback: string;
+  activeRailId: string;
+  scrollToRailItem: (item: PreviewRailItem) => void;
+  railClassName?: string;
+  viewport: React.ReactNode;
+}
+
+function RailShell({
+  railItems,
+  railOverflowing,
+  navigationLabel,
+  navigationLabelFallback,
+  activeRailId,
+  scrollToRailItem,
+  railClassName,
+  viewport,
+}: RailShellProps) {
+  return (
+    <PreviewRail
+      items={railOverflowing ? railItems : []}
+      label={navigationLabel ?? navigationLabelFallback}
+      activeId={activeRailId}
+      onItemSelect={scrollToRailItem}
+      previewSide="before"
+      highlightActive
+      itemSize={14}
+      className="h-full min-h-0 overflow-hidden"
+      previewContainerClassName="right-8 left-3"
+      previewClassName="mr-1 w-64 max-w-full [&_[data-slot=preview-rail-card]]:h-20 [&_[data-slot=preview-rail-card]]:overflow-hidden [&_[data-slot=preview-rail-card]]:p-3 [&_[data-slot=preview-rail-title]]:line-clamp-1 [&_[data-slot=preview-rail-title]]:text-xs [&_[data-slot=preview-rail-title]]:leading-4 [&_[data-slot=preview-rail-description]]:line-clamp-2 [&_[data-slot=preview-rail-description]]:text-xs [&_[data-slot=preview-rail-description]]:leading-4"
+      railClassName={cn(
+        "absolute inset-y-3 right-1 w-7 content-center py-1 [&_[data-slot=preview-rail-item]]:w-7 [&_[data-slot=preview-rail-item]]:justify-end [&_[data-slot=preview-rail-tick]]:h-px [&_[data-slot=preview-rail-tick]]:w-4 [&_[data-slot=preview-rail-tick]]:origin-right",
+        railOverflowing
+          ? "pointer-events-auto opacity-100"
+          : "pointer-events-none opacity-0",
+        railClassName,
+      )}
+    >
+      {viewport}
+    </PreviewRail>
+  );
+}
+
+export function MessageScroller({
+  followOutput = true,
+  followThreshold = 56,
+  smooth = true,
+  onFollowChange,
+  label,
+  busy,
+  navigation,
+  jumpButton = true,
+  navigationLabel,
+  viewportClassName,
+  contentClassName,
+  railClassName,
+  viewportRef: externalViewportRef,
+  viewportProps,
+  contentProps,
+  className,
+  children,
+  labels,
+  ...props
+}: MessageScrollerProps) {
+  const reduce = useReducedMotion() ?? false;
+  const t = useMessages("messageScroller", messageScrollerMessages, labels);
+
+  const tRef = useRef(t);
+  const viewportRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const {
+    railItems,
+    activeRailId,
+    setActiveRailId,
+    railOverflowing,
+    railTargetsRef,
+    scheduleRailSync,
+    updateActiveRailItem,
+  } = useRailSync({ navigation, followThreshold, t, tRef, contentRef, viewportRef });
+  const {
+    atLiveEdge,
+    setFollowing,
+    scrollToEnd,
+    handleScroll,
+    leaveLiveEdge,
+    releaseAfterScroll,
+    beginProgrammaticScroll,
+  } = useFollowScroll({
+    followOutput,
+    followThreshold,
+    smooth,
+    reduce,
+    onFollowChange,
+    viewportRef,
+    contentRef,
+    updateActiveRailItem,
+    scheduleRailSync,
+  });
+
+  const {
+    onViewportScroll,
+    onViewportWheel,
+    onViewportTouchStart,
+    onViewportKeyDown,
+    restViewportProps,
+  } = splitViewportHandlers(viewportProps);
+
+  const setViewportRef = useCallback(
+    (node: HTMLElement | null) => {
+      viewportRef.current = node;
+      if (typeof externalViewportRef === "function") {
+        externalViewportRef(node);
+      } else if (externalViewportRef) {
+        externalViewportRef.current = node;
+      }
+    },
+    [externalViewportRef],
+  );
+
+  const scrollToRailItem = useRailScroll({
+    railItems,
+    reduce,
+    smooth,
+    viewportRef,
+    railTargetsRef,
+    setActiveRailId,
+    setFollowing,
+    scrollToEnd,
+    releaseAfterScroll,
+    beginProgrammaticScroll,
+  });
+
+  const viewport = renderScrollerViewport({
+    setViewportRef,
+    label,
+    labelFallback: t("label"),
+    restViewportProps,
+    handleScroll,
+    leaveLiveEdge,
+    onViewportScroll,
+    onViewportWheel,
+    onViewportTouchStart,
+    onViewportKeyDown,
+    navigation,
+    railOverflowing,
+    viewportClassName,
+    contentRef,
+    busy,
+    contentClassName,
+    contentProps,
+    children,
+  });
 
   const jumpToLatest = () => {
     setFollowing(true);
@@ -534,51 +394,26 @@ export function MessageScroller({
       {...props}
     >
       {navigation === "rail" ? (
-        <PreviewRail
-          items={railOverflowing ? railItems : []}
-          label={navigationLabel ?? t("navigationLabel")}
-          activeId={activeRailId}
-          onItemSelect={scrollToRailItem}
-          previewSide="before"
-          highlightActive
-          itemSize={14}
-          className="h-full min-h-0 overflow-hidden"
-          previewContainerClassName="right-8 left-3"
-          previewClassName="mr-1 w-64 max-w-full [&_[data-slot=preview-rail-card]]:h-20 [&_[data-slot=preview-rail-card]]:overflow-hidden [&_[data-slot=preview-rail-card]]:p-3 [&_[data-slot=preview-rail-title]]:line-clamp-1 [&_[data-slot=preview-rail-title]]:text-xs [&_[data-slot=preview-rail-title]]:leading-4 [&_[data-slot=preview-rail-description]]:line-clamp-2 [&_[data-slot=preview-rail-description]]:text-xs [&_[data-slot=preview-rail-description]]:leading-4"
-          railClassName={cn(
-            "absolute inset-y-3 right-1 w-7 content-center py-1 [&_[data-slot=preview-rail-item]]:w-7 [&_[data-slot=preview-rail-item]]:justify-end [&_[data-slot=preview-rail-tick]]:h-px [&_[data-slot=preview-rail-tick]]:w-4 [&_[data-slot=preview-rail-tick]]:origin-right",
-            railOverflowing
-              ? "pointer-events-auto opacity-100"
-              : "pointer-events-none opacity-0",
-            railClassName,
-          )}
-        >
-          {viewport}
-        </PreviewRail>
+        <RailShell
+          railItems={railItems}
+          railOverflowing={railOverflowing}
+          navigationLabel={navigationLabel}
+          navigationLabelFallback={t("navigationLabel")}
+          activeRailId={activeRailId}
+          scrollToRailItem={scrollToRailItem}
+          railClassName={railClassName}
+          viewport={viewport}
+        />
       ) : (
         viewport
       )}
       <AnimatePresence>
         {showJump ? (
-          <motion.div
-            key="jump"
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: JUMP_IN }}
-            exit={reduce ? { opacity: 0, transition: JUMP_OUT } : { opacity: 0, y: 8, scale: 0.95, transition: JUMP_OUT }}
-            className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"
-          >
-            <Tooltip content={t("jumpToLatest")} side="top">
-              <button
-                type="button"
-                onClick={jumpToLatest}
-                aria-label={t("jumpToLatest")}
-
-                className="pointer-events-auto inline-flex size-8 items-center justify-center rounded-full border border-(--color-border-strong) bg-card text-muted-foreground shadow-overlay outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
-              >
-                <ArrowDown aria-hidden="true" className="size-4" />
-              </button>
-            </Tooltip>
-          </motion.div>
+          <JumpToLatestButton
+            reduce={reduce}
+            jumpToLatest={jumpToLatest}
+            label={t("jumpToLatest")}
+          />
         ) : null}
       </AnimatePresence>
     </div>

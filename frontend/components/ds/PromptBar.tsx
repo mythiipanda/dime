@@ -51,35 +51,13 @@ export type PromptBarProps = {
   inputRef?: { current: HTMLTextAreaElement | null };
 };
 
-export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
-  const reduceMotion = useReducedMotion() ?? false;
-  const operatorDetails = process.env.NODE_ENV === "development";
-  const autoSelected = model === AUTO_MODEL_ID;
-  const selected = autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" } : models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
-  const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
-  const blocked = modelError || (!modelsLoading && !selected);
-  const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
-  const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
-  const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
-  const availableModels = models.filter(item => item.available !== false);
-  const unavailableModels = models.filter(item => item.available === false);
-  const ordered = useMemo(() => [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id)), [models]);
-  const navOptions = useMemo(() => ordered.length > 0 ? [{ id: AUTO_MODEL_ID, label: "Auto", available: true } as ModelOption, ...ordered] : ordered, [ordered]);
-  const [open, setOpen] = useState(false);
-  const [actionsOpen, setActionsOpen] = useState(false);
-  const [sendOpen, setSendOpen] = useState(false);
-  const [showUnavailable, setShowUnavailable] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+function useAttachmentInput(
+  attachments: ComposerAttachment[],
+  onAttachmentsChange?: (attachments: ComposerAttachment[]) => void,
+) {
   const attachmentSeq = useRef(0);
   const [dropActive, setDropActive] = useState(false);
-  const bindInputRef = useCallback((node: HTMLTextAreaElement | null) => {
-    inputRef.current = node;
-    if (externalInputRef) externalInputRef.current = node;
-  }, [externalInputRef]);
 
   const addAttachments = useCallback((incoming: { name: string; content: string }[]) => {
     if (!onAttachmentsChange) return;
@@ -128,6 +106,39 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
     event.preventDefault();
     addFiles(files);
   };
+
+  return { paste, dragOver, drop, dropActive, setDropActive, addFiles };
+}
+
+export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
+  const reduceMotion = useReducedMotion() ?? false;
+  const operatorDetails = process.env.NODE_ENV === "development";
+  const autoSelected = model === AUTO_MODEL_ID;
+  const selected = autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" } : models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
+  const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
+  const blocked = modelError || (!modelsLoading && !selected);
+  const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
+  const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
+  const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
+  const availableModels = models.filter(item => item.available !== false);
+  const unavailableModels = models.filter(item => item.available === false);
+  const ordered = useMemo(() => [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id)), [models]);
+  const navOptions = useMemo(() => ordered.length > 0 ? [{ id: AUTO_MODEL_ID, label: "Auto", available: true } as ModelOption, ...ordered] : ordered, [ordered]);
+  const [open, setOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  const [showUnavailable, setShowUnavailable] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const bindInputRef = useCallback((node: HTMLTextAreaElement | null) => {
+    inputRef.current = node;
+    if (externalInputRef) externalInputRef.current = node;
+  }, [externalInputRef]);
+
+  const { paste, dragOver, drop, dropActive, setDropActive, addFiles } = useAttachmentInput(attachments, onAttachmentsChange);
 
   const autosize = useCallback(() => {
     const el = inputRef.current;

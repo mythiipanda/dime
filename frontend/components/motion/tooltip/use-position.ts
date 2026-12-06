@@ -129,6 +129,64 @@ function arrowShape({
   };
 }
 
+
+function buildReference(
+  anchor: TooltipAnchor,
+  currentCursor: TooltipPoint | null,
+  pointX: number | undefined,
+  pointY: number | undefined,
+): Element | VirtualElement {
+  const virtual = Boolean(currentCursor) || pointX !== undefined || pointY !== undefined;
+  if (!virtual) return anchor;
+  return {
+    contextElement: anchor,
+    getBoundingClientRect: () => {
+      const rect = anchor.getBoundingClientRect();
+      const x = currentCursor?.x ?? rect.left + rect.width * (pointX ?? 0.5);
+      const y = currentCursor?.y ?? rect.top + rect.height * (pointY ?? 0.5);
+      return { x, y, left: x, right: x, top: y, bottom: y, width: 0, height: 0 };
+    },
+  };
+}
+
+function applyArrow(
+  arrowElement: SVGSVGElement,
+  placedSide: TooltipSide,
+  middlewareData: { arrow?: { x?: number; y?: number } },
+) {
+  const surface = arrowElement.parentElement;
+  if (!surface) return;
+  const { x: ax, y: ay } = middlewareData.arrow ?? {};
+  const vertical = placedSide === "top" || placedSide === "bottom";
+  const width = surface.offsetWidth;
+  const height = surface.offsetHeight;
+  const along = (vertical ? ax : ay) ?? ((vertical ? width : height) - ARROW_SIZE) / 2;
+  const style = getComputedStyle(surface);
+  const shape = arrowShape({
+    side: placedSide,
+    center: along + ARROW_SIZE / 2,
+    width,
+    height,
+
+    radius: Math.min(Number.parseFloat(style.borderTopLeftRadius) || 0, width / 2, height / 2),
+    border: surface.clientLeft,
+  });
+  Object.assign(arrowElement.style, {
+    left: `${-surface.clientLeft}px`,
+    top: `${-surface.clientTop}px`,
+    right: "auto",
+    bottom: "auto",
+  });
+  arrowElement.querySelector("[data-arrow-fill]")?.setAttribute("d", shape.fill);
+  arrowElement.querySelector("[data-arrow-stroke]")?.setAttribute("d", shape.stroke);
+
+  arrowElement.style.setProperty("--tooltip-arrow-fill", style.backgroundColor);
+  arrowElement.style.setProperty(
+    "--tooltip-arrow-stroke",
+    blend(style.borderTopColor, style.backgroundColor),
+  );
+}
+
 export function useTooltipPosition({
   open,
   anchor,
@@ -190,17 +248,7 @@ export function useTooltipPosition({
       const revision = ++version.current;
       const currentCursor = followCursor ? cursor.current : null;
       const virtual = Boolean(currentCursor) || pointX !== undefined || pointY !== undefined;
-      const reference: Element | VirtualElement = virtual
-        ? {
-            contextElement: anchor,
-            getBoundingClientRect: () => {
-              const rect = anchor.getBoundingClientRect();
-              const x = currentCursor?.x ?? rect.left + rect.width * (pointX ?? 0.5);
-              const y = currentCursor?.y ?? rect.top + rect.height * (pointY ?? 0.5);
-              return { x, y, left: x, right: x, top: y, bottom: y, width: 0, height: 0 };
-            },
-          }
-        : anchor;
+      const reference = buildReference(anchor, currentCursor, pointX, pointY);
       const arrowElement = arrowRef?.current ?? null;
       void computePosition(reference, floating, {
         strategy: "fixed",
@@ -228,39 +276,7 @@ export function useTooltipPosition({
           Boolean(middlewareData.hide?.referenceHidden) && (box.width > 0 || box.height > 0);
         floating.style.visibility = clipped ? "hidden" : "visible";
         floating.dataset.placement = placement;
-        const surface = arrowElement?.parentElement;
-        if (arrowElement && surface) {
-
-          const { x: ax, y: ay } = middlewareData.arrow ?? {};
-          const vertical = placedSide === "top" || placedSide === "bottom";
-          const width = surface.offsetWidth;
-          const height = surface.offsetHeight;
-          const along = (vertical ? ax : ay) ?? ((vertical ? width : height) - ARROW_SIZE) / 2;
-          const style = getComputedStyle(surface);
-          const shape = arrowShape({
-            side: placedSide,
-            center: along + ARROW_SIZE / 2,
-            width,
-            height,
-
-            radius: Math.min(Number.parseFloat(style.borderTopLeftRadius) || 0, width / 2, height / 2),
-            border: surface.clientLeft,
-          });
-          Object.assign(arrowElement.style, {
-            left: `${-surface.clientLeft}px`,
-            top: `${-surface.clientTop}px`,
-            right: "auto",
-            bottom: "auto",
-          });
-          arrowElement.querySelector("[data-arrow-fill]")?.setAttribute("d", shape.fill);
-          arrowElement.querySelector("[data-arrow-stroke]")?.setAttribute("d", shape.stroke);
-
-          arrowElement.style.setProperty("--tooltip-arrow-fill", style.backgroundColor);
-          arrowElement.style.setProperty(
-            "--tooltip-arrow-stroke",
-            blend(style.borderTopColor, style.backgroundColor),
-          );
-        }
+        if (arrowElement) applyArrow(arrowElement, placedSide, middlewareData);
         onPosition(placedSide);
       });
     };
