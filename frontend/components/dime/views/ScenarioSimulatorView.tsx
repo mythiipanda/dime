@@ -15,7 +15,7 @@ import { mintGroupId, pruneGroups, type MoveGroupsMap } from "@/lib/move-groups"
 import { fetchProjection, formatMoney, type ProjectionSeason } from "@/lib/planner";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { X } from "lucide-react";
-import { scenarioUnitCount, simulateScenario, thresholdDelta, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
+import { scenarioUnitCount, scenarioUnits, simulateScenario, thresholdDelta, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { DataBar } from "@/components/ds/DataBar";
@@ -94,6 +94,25 @@ function PlayerChip({ name, id, onRemove }: { name: string; id?: number; onRemov
     {name}
     <button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={onRemove}><X size={12} aria-hidden="true" /></button>
   </span>;
+}
+
+const KIND_LABELS: Record<string, string> = { trade_out: "Trade", trade_in: "Trade", signing: "Sign", extend: "Extend", waive: "Waive" };
+
+function SequenceTrack({ moves, unitCount }: { moves: ScenarioMove[]; unitCount: number }) {
+  const units = scenarioUnits(moves);
+  return <div className="grid grid-cols-3 gap-1.5" role="img" aria-label={`Sequence ${unitCount} of 3 transactions`}>
+    {[0, 1, 2].map(index => {
+      const unit = units[index];
+      const isNext = index === unitCount && unitCount < 3;
+      const kind = unit ? KIND_LABELS[unit[0].kind] ?? unit[0].kind : null;
+      const name = unit?.[0]?.player?.split(" ").pop() ?? null;
+      return <div key={index} className={`flex h-9 min-w-0 items-center gap-2 rounded-[6px] px-2.5 ${unit ? "bg-surface shadow-hairline" : "bg-inset"}`}>
+        <span className={`text-[10px] font-bold tabular-nums ${isNext ? "text-accent" : unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
+        {unit ? <span className="truncate text-meta font-semibold text-ink">{kind}{name ? ` · ${name}` : ""}{unit.length > 1 ? ` +${unit.length - 1}` : ""}</span> : null}
+        {isNext ? <span aria-hidden="true" className="ml-auto size-1.5 shrink-0 rounded-full bg-accent" /> : null}
+      </div>;
+    })}
+  </div>;
 }
 
 function describeMove(move: ScenarioMove): string {
@@ -322,6 +341,7 @@ export default function ScenarioSimulatorView() {
       <div className="min-w-0 space-y-4">
         <Panel title="Build the sequence">
           <div className="space-y-3">
+            <SequenceTrack moves={moves} unitCount={unitCount} />
             <div className="grid grid-cols-2 gap-2">
               <label className="block"><FieldLabel><TeamDot code={team} />Team</FieldLabel><select className="ds-field w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
               <label className="block"><FieldLabel>Evaluation date</FieldLabel><TextField className="w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
@@ -376,16 +396,16 @@ export default function ScenarioSimulatorView() {
         </>}
         {simulation?.steps.map(step => <ScenarioStepResult key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
         {disclosures.length ? <details className="rounded-[10px] bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
-        {!moves.length && (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <Panel title="Payroll breakdown">
-          {rosterPlayers.length ? <div className="lg:grid lg:grid-cols-2">
-            {rosterColumns.map((column, columnIndex) => <div key={columnIndex} className={columnIndex === 1 ? "lg:border-l lg:border-line-soft lg:pl-5" : rosterColumns.length > 1 ? "lg:pr-5" : ""}>{column.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}</div>)}
-          </div> : null}
-          {capHolds.length || deadMoneyPlayers.length ? <div className={`grid gap-y-3 lg:grid-cols-2 ${rosterPlayers.length ? "mt-2.5 border-t border-line-soft pt-2.5" : ""}`}>
-            {capHolds.length ? <div className={deadMoneyPlayers.length ? "lg:pr-5" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Cap holds</p>{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</div> : null}
-            {deadMoneyPlayers.length ? <div className={capHolds.length ? "lg:border-l lg:border-line-soft lg:pl-5" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Dead money</p>{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</div> : null}
-          </div> : null}
-        </Panel> : null}
       </div>
+      {!moves.length && (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <div className="min-w-0 xl:col-span-2"><Panel title="Payroll breakdown" description={`${team} ${BASE_SEASON}`}>
+        {rosterPlayers.length ? <div className="lg:grid lg:grid-cols-2">
+          {rosterColumns.map((column, columnIndex) => <div key={columnIndex} className={columnIndex === 1 ? "lg:border-l lg:border-line-soft lg:pl-5" : rosterColumns.length > 1 ? "lg:pr-5" : ""}>{column.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}</div>)}
+        </div> : null}
+        {capHolds.length || deadMoneyPlayers.length ? <div className={`grid gap-y-3 lg:grid-cols-2 ${rosterPlayers.length ? "mt-2.5 border-t border-line-soft pt-2.5" : ""}`}>
+          {capHolds.length ? <div className={deadMoneyPlayers.length ? "lg:pr-5" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Cap holds</p>{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</div> : null}
+          {deadMoneyPlayers.length ? <div className={capHolds.length ? "lg:border-l lg:border-line-soft lg:pl-5" : ""}><p className="mb-1 text-meta font-semibold uppercase tracking-wide text-ink-3">Dead money</p>{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</div> : null}
+        </div> : null}
+      </Panel></div> : null}
     </div>
   </div>;
 }
