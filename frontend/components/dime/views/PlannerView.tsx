@@ -16,7 +16,7 @@ import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarLegend } from "@/components/ds/DataBar";
 
 const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
 
@@ -111,8 +111,10 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
         size="dense"
         barClassName="opacity-60"
         className="mt-1.5"
-        label={`of ${formatMoney(maxPay)} peak`}
-        ariaLabel={`${block.season} payroll relative to peak projected payroll`}
+        labelPosition="hidden"
+        showScale
+        format={formatMoney}
+        ariaLabel={`${block.season} payroll relative to peak projected payroll of ${formatMoney(maxPay)}`}
       />
       <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
@@ -447,6 +449,11 @@ export default function PlannerView() {
           </div>
 
           <div className="relative mt-4 overflow-hidden rounded-[10px] bg-surface shadow-hairline">
+            {grid.maxSalary > 0 && (
+              <div className="flex items-center justify-end gap-3 border-b border-line/60 px-4 py-1.5">
+                <DataBarLegend domain={[0, grid.maxSalary]} format={formatMoney} />
+              </div>
+            )}
             <div
               ref={payrollScrollRef}
               role="region"
