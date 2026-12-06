@@ -93,75 +93,75 @@ function teamTag(abbr: string) {
   );
 }
 
-function scaleLabel(row: StatRow, value: number): string {
-  const sign = row.signed && value > 0 ? "+" : "";
+function scaleRangeLabel(row: StatRow): string {
+  const endpoint = (value: number) => `${row.signed && value > 0 ? "+" : ""}${compact1(value)}`;
   const gap = row.scaleUnit === "%" ? "" : " ";
-  return `${sign}${compact1(value)}${gap}${row.scaleUnit}`;
+  return `${endpoint(row.domain[0])}–${endpoint(row.domain[1])}${gap}${row.scaleUnit}`;
 }
 
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
+  const teamHeader = (abbr: string) => (
+    <div className="flex items-center justify-end gap-1.5 text-meta font-bold text-ink">
+      {teamTag(abbr)}
+      <TeamDot abbr={abbr} />
+    </div>
+  );
   return (
-    <div className="space-y-3">
-      {rows.map((r) => {
-        const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
-        const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
-        const edge = r.lowerBetter ? r.home - r.away : r.away - r.home;
-        const lead = edge > 0.000001 ? "away" : edge < -0.000001 ? "home" : "even";
-        const leaderAbbr = lead === "away" ? aName : bName;
-        const leaderColor = lead === "even" ? undefined : teamColor(leaderAbbr);
-        const series = [
-          { abbr: aName, value: r.away, lead: awayLead },
-          { abbr: bName, value: r.home, lead: homeLead },
-        ];
-        return (
-          <div key={r.label} className="sm:grid sm:grid-cols-[132px_minmax(0,1fr)] sm:items-center sm:gap-x-4">
-            <div className="mb-1 sm:mb-0">
-              <span className="block text-ui text-ink-2">{r.label}</span>
-              <span className="mt-0.5 block text-meta tabular-nums text-ink-3">
+    <div>
+      <div className="grid grid-cols-2 gap-x-4 border-b border-line pb-2 sm:grid-cols-[132px_minmax(0,1fr)_minmax(0,1fr)_8rem]">
+        <span className="hidden sm:block" />
+        {teamHeader(aName)}
+        {teamHeader(bName)}
+        <span className="hidden text-right text-meta text-ink-3 sm:block">Edge</span>
+      </div>
+      <div className="space-y-3">
+        {rows.map((r) => {
+          const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
+          const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
+          const edge = r.lowerBetter ? r.home - r.away : r.away - r.home;
+          const lead = edge > 0.000001 ? "away" : edge < -0.000001 ? "home" : "even";
+          const leaderAbbr = lead === "away" ? aName : bName;
+          const leaderColor = lead === "even" ? undefined : teamColor(leaderAbbr);
+          const series = [
+            { abbr: aName, value: r.away, lead: awayLead },
+            { abbr: bName, value: r.home, lead: homeLead },
+          ];
+          return (
+            <div key={r.label} className="grid grid-cols-2 items-center gap-x-4 gap-y-2 border-t border-line pt-3 first:border-0 first:pt-0 sm:grid-cols-[132px_minmax(0,1fr)_minmax(0,1fr)_8rem]">
+              <div className="col-span-2 min-w-0 sm:col-span-1">
+                <span className="block text-ui text-ink-2">{r.label}</span>
+                <span className="mt-0.5 block text-meta tabular-nums text-ink-3">{scaleRangeLabel(r)}</span>
+              </div>
+              {series.map((entry) => (
+                <div key={entry.abbr} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3rem] items-center gap-x-2">
+                  <DataBar
+                    value={entry.value}
+                    domain={r.domain}
+                    signed={r.signed}
+                    anchor={r.signed ? "left" : "right"}
+                    tone="team"
+                    team={entry.abbr}
+                    size="dense"
+                    labelPosition="hidden"
+                    trackClassName="h-2 border border-line bg-inset"
+                    ariaLabel={`${entry.abbr} ${r.label}`}
+                    className="w-full"
+                  />
+                  <span className={`text-right text-meta tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>
+                </div>
+              ))}
+              <div className="col-span-2 min-w-0 text-meta tabular-nums text-ink-3 sm:col-span-1 sm:text-right">
                 {lead === "even" ? "Even" : (
                   <>
                     <span className="font-bold" style={leaderColor ? { color: leaderColor } : undefined}>{leaderAbbr}</span>
                     {` +${compact1(Math.abs(edge))} ${r.deltaUnit}`}
                   </>
                 )}
-              </span>
-            </div>
-            <div className="min-w-0">
-              <div className="grid grid-cols-[minmax(0,1fr)_2rem_3.5rem] gap-x-2 text-meta tabular-nums leading-none text-ink-3">
-                <span className="relative block h-4 min-w-0">
-                  <span className="absolute left-0 top-0 max-w-[42%] truncate">{scaleLabel(r, r.domain[0])}</span>
-                  {r.signed && <span className="absolute left-1/2 top-0 -translate-x-1/2 text-ink-2">0</span>}
-                  <span className="absolute right-0 top-0 max-w-[42%] truncate">{scaleLabel(r, r.domain[1])}</span>
-                </span>
-                <span />
-                <span />
-              </div>
-              <div className="space-y-1.5">
-                {series.map((entry) => (
-                  <div key={entry.abbr} className="grid grid-cols-[minmax(0,1fr)_2rem_3.5rem] items-center gap-x-2">
-                    <span className="relative block min-w-0 py-0.5">
-                      <DataBar
-                        value={entry.value}
-                        domain={r.domain}
-                        signed={r.signed}
-                        tone="team"
-                        team={entry.abbr}
-                        size="dense"
-                        labelPosition="hidden"
-                        trackClassName="h-2 border border-line bg-inset"
-                        ariaLabel={`${entry.abbr} ${r.label}`}
-                        className="w-full"
-                      />
-                    </span>
-                    <span className="min-w-0 truncate text-meta leading-none">{teamTag(entry.abbr)}</span>
-                    <span className={`text-right text-meta tabular-nums leading-none ${entry.lead ? "font-bold text-ink" : "text-ink-2"}`}>{r.fmt(entry.value)}</span>
-                  </div>
-                ))}
               </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -266,8 +266,8 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
     <div
       className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5"
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-5">
-        <div className="min-w-0">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-5">
+        <div className="order-1 min-w-0">
           <div className="flex items-center gap-2">
             <TeamDot abbr={game.away.abbr} />
             <span className="truncate font-head text-title font-bold leading-tight tracking-tight text-ink">{game.away.abbr}</span>
@@ -275,7 +275,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
           <div className="mt-0.5 truncate text-meta text-ink-2">{game.away.name}</div>
           <div className="text-meta tabular-nums text-ink-3">{game.away.record}</div>
         </div>
-        <div className="flex min-w-0 flex-col items-center px-1 text-center">
+        <div className="order-3 col-span-2 mt-2 flex min-w-0 flex-col items-center px-1 text-center sm:order-2 sm:col-span-1 sm:mt-0">
           {game.away_score != null && game.home_score != null ? (
             <>
               <span className="font-head text-title font-bold tabular-nums leading-tight text-ink">
@@ -294,7 +294,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
             </>
           )}
         </div>
-        <div className="min-w-0 text-right">
+        <div className="order-2 min-w-0 text-right sm:order-3">
           <div className="flex items-center justify-end gap-2">
             <span className="truncate font-head text-title font-bold leading-tight tracking-tight text-ink">{game.home.abbr}</span>
             <TeamDot abbr={game.home.abbr} />
@@ -471,8 +471,8 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                     type="button"
                     onClick={() => setActiveId(m.id)}
                     aria-pressed={selected}
-                    className={`select-none rounded-[10px] p-3 text-left shadow-hairline transition-[background-color,transform] duration-150 active:scale-[0.98] ${
-                      selected ? "bg-hover-2" : "bg-surface hover:bg-hover"
+                    className={`select-none rounded-[10px] p-3 text-left transition-[background-color,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] ${
+                      selected ? "bg-hover-2 ring-1 ring-accent" : "bg-surface shadow-hairline hover:bg-hover"
                     }`}
                   >
                     <div className="flex items-baseline justify-between gap-2">
