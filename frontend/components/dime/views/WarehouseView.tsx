@@ -240,7 +240,7 @@ export default function WarehouseView() {
     </div>
 
     {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[280px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-hidden lg:flex-row">
-      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:max-h-none lg:w-64 lg:border-b-0 lg:border-r lg:pr-4" aria-label="Warehouse tables">
+      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:max-h-none lg:w-80 lg:border-b-0 lg:border-r lg:pr-4" aria-label="Warehouse tables">
         <div className="py-3 text-meta text-ink-3">
           {silverLayer ? `${silverLayer.table_count} silver tables` : "Silver layer unavailable"} · {goldLayer?.available ? `${goldLayer.table_count} gold tables` : "No gold tables in this warehouse"}
         </div>
@@ -249,7 +249,7 @@ export default function WarehouseView() {
           return <li key={table.name}>
             <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`relative flex min-h-14 w-full touch-manipulation flex-col justify-center border-t border-line px-3 py-2.5 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
               {listMaxRows > 0 && table.row_count > 0 ? <span aria-hidden="true" className="absolute bottom-0 right-0 h-[2px] bg-accent/60" style={{ width: `${Math.max(3, (table.row_count / listMaxRows) * 100)}%` }} /> : null}
-              <span className="relative flex min-w-0 items-baseline justify-between gap-3"><span className="min-w-0 truncate font-mono text-ui font-bold text-ink" title={table.name}>{table.name}</span><span className="shrink-0 text-meta tabular-nums text-ink-3">{fmtRows(table.row_count)}</span></span>
+              <span className="relative flex min-w-0 items-baseline justify-between gap-3"><span className="min-w-0 break-all font-mono text-ui font-bold leading-snug text-ink" title={table.name}>{table.name}</span><span className="shrink-0 text-meta tabular-nums text-ink-3">{fmtRows(table.row_count)}</span></span>
               <span className="relative mt-0.5 truncate text-meta text-ink-3">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span>
             </button>
           </li>;

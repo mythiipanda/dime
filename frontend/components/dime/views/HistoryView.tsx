@@ -528,7 +528,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 </div>
               );
             })()}
-            <div className="mt-2 grid gap-2">
+            <div className={`mt-2 grid gap-2${raptorRows.length > 0 ? " lg:grid-cols-2" : ""}`}>
               {(() => {
                 return (
                   <>
