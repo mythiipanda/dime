@@ -149,9 +149,13 @@ export interface ObjectMetadata {
   root_id?: string | null;
 }
 
-export async function listObjectsDetailed(kind?: string): Promise<{ objects: ObjectMetadata[]; error: string | null }> {
+export async function listObjectsDetailed(kind?: string, options: { search?: string; limit?: number } = {}): Promise<{ objects: ObjectMetadata[]; error: string | null }> {
   try {
-    const suffix = kind ? `?kind=${encodeURIComponent(kind)}` : "";
+    const params = new URLSearchParams();
+    if (kind) params.set("kind", kind);
+    if (options.search) params.set("search", options.search.slice(0, 256));
+    if (options.limit) params.set("limit", String(Math.max(1, Math.min(500, Math.floor(options.limit)))));
+    const suffix = params.size ? `?${params.toString()}` : "";
     const response = await fetch(`${BACKEND}/api/objects${suffix}`, {
       headers: { "x-dime-owner": getClientId() },
     });
