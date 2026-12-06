@@ -249,7 +249,6 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
 
 export function DataView() {
   return <div className="workspace-page lg:flex lg:h-full lg:min-h-0 lg:flex-col">
-    <header className="ds-page-header"><div className="min-w-0"><h1 className="ds-page-title font-head">Data</h1><p className="ds-page-description">Explore the warehouse behind your analysis. Check dataset coverage, freshness, and source rows before drawing a conclusion.</p></div><Chip>Warehouse</Chip></header>
     <div className="lg:min-h-0 lg:flex-1"><WarehouseView /></div>
   </div>;
 }

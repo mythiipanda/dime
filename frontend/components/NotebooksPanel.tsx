@@ -370,7 +370,6 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
         <header className="ds-page-header">
           <div>
             <h1 className="ds-page-title font-head">Notebooks</h1>
-            <p className="ds-page-description">SQL and answer cells save automatically in this browser. Results keep the rows you see so notebooks reopen quickly.</p>
           </div>
           {list.length > 0 && <Button variant="accent" size="md" onClick={createNotebook}><Plus size={16} aria-hidden="true" />New notebook</Button>}
         </header>
@@ -380,7 +379,6 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : list.length === 0 ? (
             <div className="mt-4 border-y border-line px-2 py-14 text-center">
               <p className="text-ui font-bold text-ink">No notebooks yet</p>
-              <p className="mx-auto mt-1 max-w-md text-meta leading-5 text-ink-2">SQL, answers and notes in one document that saves as you work.</p>
               <Button className="mt-4" variant="accent" size="sm" onClick={createNotebook}>Create notebook</Button>
             </div>
           ) : (

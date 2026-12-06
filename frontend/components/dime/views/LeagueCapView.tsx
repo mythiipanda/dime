@@ -70,7 +70,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
   if (!team) {
     return <aside className="border border-line bg-surface p-4">
       <h2 className="text-lg font-medium text-ink">Team detail</h2>
-      <DataState tone="absent" label="Select a team" detail="Choose a row in the league table to inspect exceptions, TPE inventory and expiring contracts." />
+      <DataState tone="absent" label="Select a team" />
     </aside>;
   }
   if (!team.ok) {
