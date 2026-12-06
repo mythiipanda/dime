@@ -135,7 +135,7 @@ function DataBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accen
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
-const CHART_LEGIBILITY = "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_figcaption_span]:text-ink-2 [&_.recharts-yAxis-tick-labels]:hidden [&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]";
+const CHART_LEGIBILITY = "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)] [&_figcaption_span]:text-ink-2 [&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]";
 
 function fmtDriver(stat: string, value: number | null): string {
   if (value == null) return "-";
@@ -560,7 +560,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         series={[{ name: "points per game", values: ptsRows.map((s) => s.pts), unit: "ppg" }]}
                         xLabels={ptsRows.map((s) => s.season)}
                         title="scoring trajectory"
-                        subtitle="Points per game by season"
                         height={196}
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career avg ${avgPts.toFixed(1)}` }] : []}
                       />
@@ -571,7 +570,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)), unit: "raptor" }]}
                           xLabels={raptorRows.map((s) => s.season)}
                           title="impact trajectory"
-                          subtitle="RAPTOR impact by season"
                           height={196}
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career avg ${avgRaptor.toFixed(1)}` }] : []),
