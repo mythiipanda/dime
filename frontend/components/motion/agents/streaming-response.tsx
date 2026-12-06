@@ -20,7 +20,7 @@ import { IconSwap as ActionIcon } from "@/components/motion/agents/icon-swap";
 import { Tooltip } from "@/components/motion/tooltip";
 import { EASE_OUT, SPRING_PRESS, SPRING_SWAP } from "@/lib/ease";
 import { useCopy } from "@/lib/hooks/use-copy";
-import { useMessages } from "./i18n";
+import { useMessages } from "../i18n";
 import { cn } from "@/lib/utils";
 
 export type StreamingResponseStatus = "streaming" | "complete" | "error";

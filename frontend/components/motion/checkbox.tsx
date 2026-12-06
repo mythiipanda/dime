@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useId } from "react";
 import { EASE_OUT, SPRING_PRESS } from "@/lib/ease";
-import { useMessages } from "agents/i18n";
+import { useMessages } from "./i18n";
 import { cn } from "@/lib/utils";
 
 export const checkboxMessages = {

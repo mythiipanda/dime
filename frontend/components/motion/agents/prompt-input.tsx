@@ -23,7 +23,7 @@ import {
 import { MENU_ITEM_CLASS, MenuItemHighlight } from "@/components/motion/menu/menu-item-highlight";
 import { Tooltip } from "@/components/motion/tooltip";
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from "@/lib/ease";
-import { useMessages } from "./i18n";
+import { useMessages } from "../i18n";
 import { cn } from "@/lib/utils";
 import {
   handlePromptKeyDown,

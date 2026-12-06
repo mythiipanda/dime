@@ -22,7 +22,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { TooltipSurface } from "@/components/motion/tooltip-surface";
-import { assignRef } from "agents/merge-refs";
+import { assignRef } from "./merge-refs";
 import { cn } from "@/lib/utils";
 import { TooltipArrow, TooltipPositioner } from "./tooltip/positioner";
 import { useAnchorInert, useOpenMachine, useTooltipSensors } from "./tooltip/use-open-machine";

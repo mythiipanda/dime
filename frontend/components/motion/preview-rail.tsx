@@ -14,7 +14,7 @@ import { EASE_OUT, SPRING_LAYOUT } from "@/lib/ease";
 import { useDismiss } from "@/lib/hooks/use-dismiss";
 import { useHoverGesture } from "@/lib/hooks/use-hover-gesture";
 import { useTapGesture } from "@/lib/hooks/use-tap-gesture";
-import { useMessages } from "agents/i18n";
+import { useMessages } from "./i18n";
 import { cn } from "@/lib/utils";
 
 export const previewRailMessages = {

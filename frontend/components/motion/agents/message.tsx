@@ -9,7 +9,7 @@ import {
 } from "react";
 import { MessageSideContext } from "@/components/motion/agents/message-context";
 import { EASE_OUT } from "@/lib/ease";
-import { useMessages } from "./i18n";
+import { useMessages } from "../i18n";
 import { cn } from "@/lib/utils";
 
 export {

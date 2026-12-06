@@ -14,7 +14,7 @@ import {
 import { AgentDisclosure } from "@/components/motion/agents/agent-disclosure";
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from "@/lib/ease";
 import { useFavicon } from "@/lib/hooks/use-favicon";
-import { useMessages } from "./i18n";
+import { useMessages } from "../i18n";
 import { cn } from "@/lib/utils";
 
 export const citationsMessages = {

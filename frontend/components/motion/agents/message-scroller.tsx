@@ -19,7 +19,7 @@ import {
 } from "@/components/motion/agents/use-message-scroller";
 import { Tooltip } from "@/components/motion/tooltip";
 import { EASE_OUT } from "@/lib/ease";
-import { useMessages } from "./i18n";
+import { useMessages } from "../i18n";
 import { cn } from "@/lib/utils";
 
 const JUMP_IN = { duration: 0.2, ease: EASE_OUT } as const;
