@@ -70,7 +70,7 @@ for (const mode of ["http", "network", "cached"]) test(`Library exposes ${mode} 
     if (mode === "cached") {
       for (const label of ["All research", "Conversations", "Projects"]) {
         await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.startsWith(label))!.click());
-        assert.match(host.textContent!, /Showing cached conversations/);
+        assert.match(host.textContent!, /Showing conversations saved in this browser/);
         assert.ok([...host.querySelectorAll("button")].some(button => button.textContent === "Retry conversations"));
       }
     } else {
