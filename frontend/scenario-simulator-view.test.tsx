@@ -315,7 +315,7 @@ test("scenario simulator rejects non-numeric years of service instead of seriali
   }
 });
 
-test("scenario simulator collapses uncovered projection seasons out of the matrix into a coverage note", async () => {
+test("scenario simulator keeps uncovered projection seasons as compact matrix columns with coupled coverage labels", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async input => {
@@ -374,10 +374,11 @@ test("scenario simulator collapses uncovered projection seasons out of the matri
     const headers = [...host.querySelectorAll("table thead th")].map(cell => cell.textContent ?? "");
     assert.ok(headers.some(text => text.includes("2026-27")));
     assert.ok(headers.some(text => text.includes("2027-28")));
-    assert.ok(!headers.some(text => text.includes("2028-29")));
-    assert.ok(!headers.some(text => text.includes("2029-30")));
-    assert.doesNotMatch(host.textContent!, /lines unavailable/);
-    assert.match(host.textContent!, /Line math unavailable beyond projection coverage: 2028-29 payroll \$200\.0M, 12 roster slots; 2029-30 payroll \$195\.0M, 12 roster slots/);
+    assert.ok(headers.some(text => text.includes("2028-29") && text.includes("lines unavailable")));
+    assert.ok(headers.some(text => text.includes("2029-30") && text.includes("lines unavailable")));
+    assert.match(host.textContent!, /\$200\.0M/);
+    assert.match(host.textContent!, /\$195\.0M/);
+    assert.doesNotMatch(host.textContent!, /Line math unavailable beyond projection coverage/);
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
