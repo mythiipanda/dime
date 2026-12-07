@@ -7,9 +7,10 @@ import { EvidenceTd, EvidenceTh } from "./ds/EvidenceTable";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { columnPercentiles, metricPresentation, type Board, type BoardCell, type BoardColumn, type BoardMetric, type BoardPresentation } from "../lib/boards";
 import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
+import { playerInitials } from "../lib/player-initials";
 
-function BestAnnotation() {
-  return <span className="inline-flex items-center leading-none"><span aria-hidden="true" className="inline-block size-1.5 rotate-45 bg-accent" /><span className="sr-only">Best on this board</span></span>;
+function BestAnnotation({ visible = false }: { visible?: boolean }) {
+  return <span className="inline-flex items-center gap-1.5 leading-none"><span aria-hidden="true" className="inline-block size-1.5 rotate-45 bg-accent" /><span className={visible ? "font-normal" : "sr-only"}>Best in column</span></span>;
 }
 
 export function formatBoardValue(value: number, presentation?: BoardPresentation): string {
@@ -75,7 +76,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   return <div className="flex flex-col gap-6 lg:flex-row lg:gap-0">
   <div className="min-w-0 flex-1 overflow-x-auto border-t border-line-soft">
     <table className="w-full table-fixed border-collapse text-left text-meta" style={{ minWidth: 284 + board.columns.length * 112 }} aria-label={board.title} aria-busy={loading}>
-      <thead><tr><EvidenceTh scope="col" className="sticky left-0 z-20 w-[284px] border-b border-r border-line bg-page px-2 py-2 text-meta font-semibold text-ink-3">Player</EvidenceTh>
+      <thead><tr><EvidenceTh scope="col" className="sticky left-0 z-20 w-[284px] border-b border-r border-line bg-page px-2 py-2 text-meta font-semibold text-ink-3"><span className="flex items-center gap-4">Player<BestAnnotation visible /></span></EvidenceTh>
         {board.columns.map(({ metric_id, presentation }, index) => {
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
@@ -92,8 +93,8 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           </EvidenceTh>;
         })}
       </tr></thead>
-      <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`group transition-colors duration-150 hover:bg-hover/60 focus-within:bg-hover/60${selected === row.player_id ? " bg-hover" : ""}`}>
-        <EvidenceTh scope="row" className="sticky left-0 z-10 border-b border-r border-line-soft bg-page px-2 py-1 font-normal"><div className="relative flex items-center"><div className="min-w-0 flex-1"><button type="button" title={row.name} className="flex h-8 w-full min-w-0 items-center gap-2 text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><span className="w-4 shrink-0 text-right text-meta tabular-nums text-ink-3">{index + 1}</span>{(() => { const shot = playerHeadshotUrl(row.player_id); return shot ? <img src={shot} alt="" loading="lazy" width={36} height={28} className="h-7 w-9 shrink-0 rounded-sm object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null; })()}<span className="min-w-0 flex-1 truncate text-ui font-medium leading-none text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</span><span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-meta tabular-nums text-ink-3">{teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team || "Team not recorded"}</span></button></div>
+      <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`group transition-colors duration-150 focus-within:bg-hover/60${selected === row.player_id ? " bg-hover" : ""}`}>
+        <EvidenceTh scope="row" className="sticky left-0 z-10 border-b border-r border-line-soft bg-page px-2 py-1 font-normal"><div className="relative flex items-center"><div className="min-w-0 flex-1"><button type="button" title={row.name} className="flex h-8 w-full min-w-0 items-center gap-2 text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><span className="w-4 shrink-0 text-right text-meta tabular-nums text-ink-3">{index + 1}</span>{(() => { const shot = playerHeadshotUrl(row.player_id); return <span aria-hidden="true" className="relative flex h-7 w-9 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-inset text-meta font-semibold leading-none text-ink-3"><span>{playerInitials(row.name)}</span>{shot ? <img src={shot} alt="" loading="lazy" width={36} height={28} className="absolute inset-0 h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>; })()}<span className="min-w-0 flex-1 truncate text-ui font-medium leading-none text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</span><span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-meta tabular-nums text-ink-3">{teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team || "Team not recorded"}</span></button></div>
           {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="absolute bottom-0 right-0 text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${row.name}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
             <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUp size={13} />Move up</Button>
             <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDown size={13} />Move down</Button>
