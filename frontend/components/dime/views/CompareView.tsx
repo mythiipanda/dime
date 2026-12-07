@@ -715,13 +715,13 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
       {data && (
         <div>
-          <div className="mb-3 max-w-full overflow-x-auto border-y border-line">
-            <div className="flex min-w-max items-center">
+          <div className="mb-3 max-w-full overflow-x-auto border-y border-line/70">
+            <div className="flex min-w-max items-center divide-x divide-line/50">
               {players.map((player, index) => {
                 const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
                 const color = player.season_line.row ? teamColor(player.season_line.row.team) : null;
                 return (
-                  <div key={player.player_id} className={`group flex min-w-0 items-center gap-3 px-3 py-1.5 ${index > 0 ? "border-l border-line" : ""}`}>
+                  <div key={player.player_id} className="group flex min-w-0 items-center gap-2.5 px-4 py-2">
                     <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-8 w-11 rounded-md" />
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 truncate text-meta font-bold leading-tight text-ink"><PlayerSlotDot index={index} />{player.name}</p>
@@ -730,20 +730,20 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                         {player.season_line.row && <>{player.season_line.row.team} · age {player.season_line.row.age}</>}
                       </p>
                     </div>
-                    <span className="relative flex shrink-0 items-center rounded-control border border-line bg-inset transition-colors duration-150 hover:border-line-strong">
+                    <span className="relative flex shrink-0 items-center rounded-control transition-colors duration-150 hover:bg-hover/70">
                       <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="cursor-pointer appearance-none bg-transparent py-1 pl-2 pr-5 text-meta leading-none text-ink-2 transition-colors duration-150 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
                         {!seasons.includes(player.season) && <option value={player.season}>{player.season}</option>}
                         {seasons.map(label => <option key={label} value={label}>{label}</option>)}
                       </select>
                       <ChevronDown aria-hidden="true" size={11} className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-ink-3" />
                     </span>
-                    <span className="flex shrink-0 items-center border-l border-line pl-2.5">
+                    <span className="flex shrink-0 items-center">
                       <Button size="icon" variant="quiet" aria-label={`Remove ${player.name}`} title={`Remove ${player.name}`} className="size-7 shrink-0 text-ink-3 opacity-50 transition-opacity duration-150 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100" onClick={() => removePick(player.player_id)}><X size={13} aria-hidden="true" /></Button>
                     </span>
                   </div>
                 );
               })}
-              <div className="w-52 shrink-0 border-l border-line px-2 py-1">
+              <div className="w-52 shrink-0 px-3 py-1">
                 <PlayerSearch id="compare-player-search" onPick={addPick} disabled={picks.length >= 4} placeholder="Add player…" />
               </div>
             </div>
@@ -751,9 +751,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
           {showVerdict && (
             <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-4">
-              {verdictLeader && (
-                <CompareHeadshot id={verdictLeader.player_id} name={verdictLeader.name} team={verdictLeader.season_line.row?.team ?? ""} className="h-8 w-11 rounded-md" />
-              )}
               <h2 className="font-head text-body font-bold leading-tight tracking-[-0.015em] text-ink">
                 {verdictLeader ? `${shortPlayerName(verdictLeader.name)} leads the season line` : "Season line split"}
               </h2>
