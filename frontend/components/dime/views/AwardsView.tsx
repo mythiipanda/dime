@@ -187,7 +187,10 @@ function ScoreBar({ score, domain, delta, lead, runnerUp }: { score: number; dom
       <div className="flex items-baseline justify-end gap-x-1.5">
         <span className={lead ? "font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink" : "text-body font-bold leading-none tabular-nums text-ink"}>{score.toFixed(2)}</span>
         {delta !== undefined && delta !== 0 ? (
-          <span className={`text-meta tabular-nums ${lead ? "font-bold text-accent" : "whitespace-nowrap font-normal text-ink-2"}`}>{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? (runnerUp ? ` ahead of ${runnerSurname(runnerUp)}` : " lead") : " back"}</span>
+          <span className={`whitespace-nowrap text-meta tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-2"}`}>
+            {delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}
+            {lead ? (runnerUp ? <span className="hidden lg:inline">{" "}vs {runnerSurname(runnerUp)}</span> : " lead") : " back"}
+          </span>
         ) : null}
       </div>
       <DataBar
