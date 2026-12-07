@@ -106,7 +106,7 @@ function surfaceTeamColor(abbr: string): string | null {
   if (!hsl) return color;
   const [h, s0, l0] = hsl;
   const l = Math.min(0.62, Math.max(0.45, l0));
-  const s = s0 > 0.05 ? Math.min(0.85, Math.max(0.34, s0)) : s0;
+  const s = s0 > 0.05 ? Math.min(0.62, Math.max(0.3, s0)) : s0;
   return `hsl(${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
 }
 
@@ -161,8 +161,8 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               aria-valuemin={r.domain[0]}
               aria-valuemax={r.domain[1]}
               aria-valuenow={value}
-              className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface"
-              style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
+              className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-surface"
+              style={{ left: `${pos}%`, borderColor: color ?? undefined }}
             />
           );
           return (
@@ -172,7 +172,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
               </div>
               <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
-                <div className="relative h-[44px]">
+                <div className="relative h-[38px]">
                   <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
                   <span aria-hidden className="absolute right-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
                   <div className="absolute inset-y-0 left-10 right-10">
@@ -292,12 +292,12 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
                 <span className="font-bold text-ink">{s.team.abbr}</span>
                 <span className="text-ink-3">injury report</span>
               </div>
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-1.5 space-y-1.5">
                 {(s.entries ?? []).map((note, i) => {
                   const status = injuryStatus(note);
                   const { player, rest } = splitInjuryNote(note);
                   return (
-                    <li key={i} className="grid grid-cols-[72px_minmax(0,1fr)] items-start gap-2 text-ui leading-[1.5]">
+                    <li key={i} className="grid grid-cols-[72px_minmax(0,1fr)] items-start gap-2 text-ui leading-snug">
                       {status ? (
                         <StatusPill tone={status.tone} dot={false} className="mt-px h-5 w-full justify-center whitespace-nowrap px-1 text-meta">
                           {status.label}
@@ -390,7 +390,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         <DataState tone="absent" label="Team ratings are unavailable for this matchup." className="mt-3" />
       )}
 
-      <div className="mt-3 space-y-2 border-t border-line pt-3">
+      <div className="mt-3 space-y-1.5 border-t border-line pt-2.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
           {game.away.form.length > 0 ? <FormStrip form={game.away.form} /> : <span className="text-meta text-ink-3">-</span>}
