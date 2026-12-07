@@ -1020,15 +1020,15 @@ export default function CapSheetView({
                     {sheet.team} payroll estimate by season
                   </h2>
                 </div>
-                <label className="flex min-h-8 items-center gap-2 text-ui text-ink-2 max-md:relative max-md:min-h-11">
+                <label className="flex min-h-8 cursor-pointer select-none items-center gap-2.5 rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink-2 transition-colors hover:border-ink-3 max-md:min-h-11">
                 <input
                   type="checkbox"
                   checked={includePending}
                   onChange={(e) => setIncludePending(e.target.checked)}
-                  className="peer size-4 accent-accent max-md:absolute max-md:inset-0 max-md:size-full max-md:opacity-0"
+                  className="peer sr-only"
                 />
-                <span aria-hidden="true" className="pointer-events-none hidden size-3 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent max-md:flex">
-                  <Check className="size-2.5" strokeWidth={3} />
+                <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-[color:var(--control-edge)] text-transparent transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+                  <Check className="size-3" strokeWidth={3} />
                 </span>
                 Count team-option salary
               </label>
