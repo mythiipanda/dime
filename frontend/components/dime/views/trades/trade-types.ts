@@ -1,0 +1,142 @@
+export type RosterPlayer = { name: string; salary: number };
+
+export type Pick = {
+  year: number;
+  round: number;
+  orig: string;
+  protection: string | null;
+  conditional: boolean;
+  summary: string;
+};
+
+export type Assets =
+  | { state: "loading" }
+  | {
+      state: "ready";
+      players: RosterPlayer[];
+      picks: Pick[];
+      source: string;
+      season: string;
+    }
+  | { state: "error"; error: string };
+
+export type TradeSideRows = {
+  team: string;
+  out: number;
+  players: string[];
+  payroll: number;
+  allowed_in: number;
+  match_rule: string;
+  outgoing_needed: number;
+  over_apron1: boolean;
+  over_apron2: boolean;
+  tpe_creation?: {
+    amount: number;
+    expiry: string;
+    condition: string;
+    copy: string;
+  } | null;
+};
+
+export type TradeCheckRows = {
+  legal: boolean;
+  issues: string[];
+  team_a: TradeSideRows;
+  team_b: TradeSideRows;
+  disclaimer: string;
+  salary_date?: string;
+};
+
+export type LegTeamRows = {
+  team: string;
+  incoming?: number;
+  outgoing?: number;
+  matching_ok?: boolean;
+  match_rule?: string;
+  allowed_incoming?: number;
+  over_apron1?: boolean;
+  over_apron2?: boolean;
+  hard_cap?: string | null;
+  tpe_creation?: {
+    amount: number;
+    expiry: string;
+    condition: string;
+    copy: string;
+  } | null;
+  issues?: string[];
+};
+
+export type TpeRow = {
+  team: string;
+  amount: number;
+  kind?: string;
+  origin_year?: number;
+  exactness?: string;
+};
+
+export type LegsResponse = {
+  rows?: LegTeamRows[];
+  meta?: { disclaimer?: string; salary_date?: string; rules?: unknown };
+  error?: string;
+  ok?: boolean;
+};
+
+export type CheckState =
+  | { state: "idle" }
+  | { state: "loading" }
+  | { state: "ok"; rows: TradeCheckRows }
+  | {
+      state: "ok-legs";
+      rows: LegTeamRows[];
+      disclaimer: string;
+      salary_date?: string;
+      legal: boolean | null;
+      issues: string[];
+    }
+  | { state: "error"; error: string };
+
+export type PartnerRow = {
+  team: string;
+  players: string;
+  package_salary: number;
+  legal: boolean;
+  match_rule?: string;
+};
+
+export type FillersState =
+  | { state: "idle" }
+  | { state: "loading"; side: number }
+  | { state: "ok"; side: number; rows: PartnerRow[] }
+  | { state: "error"; side: number; error: string };
+
+export type Package = { players: string[]; picks: string[] };
+
+export type ScenarioSnapshot = {
+  teams: string[];
+  packages: Package[];
+  season: string;
+  verdict: boolean | null;
+};
+
+export type ManualEntry = {
+  side: number;
+  amount: string;
+  error?: string;
+};
+
+export type PayrollReadout = {
+  before: number;
+  after: number;
+  out: number;
+  allowed: number;
+  rule: string;
+  needed: number;
+  apron1: boolean;
+  apron2: boolean;
+  tpeCreation: {
+    amount: number;
+    expiry: string;
+    condition: string;
+    copy: string;
+  } | null;
+};
