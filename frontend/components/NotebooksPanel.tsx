@@ -282,7 +282,6 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   const [saveFailed, setSaveFailed] = useState(false);
   const [panelError, setPanelError] = useState("");
   const [schema, setSchema] = useState<WarehouseCatalogTable[]>([]);
-  const [schemaError, setSchemaError] = useState("");
   const [running, setRunning] = useState<Record<string, boolean>>({});
   const saveTimer = useRef<number | null>(null);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
@@ -302,7 +301,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
   useEffect(() => {
     void refreshList();
-    void getWarehouseCatalog().then(setSchema).catch(error => setSchemaError(error instanceof Error ? error.message : "Warehouse schema is unavailable."));
+    void getWarehouseCatalog().then(setSchema).catch(() => undefined);
     const remembered = window.localStorage.getItem(ACTIVE_KEY);
     if (!notebookId && remembered) onOpen(remembered);
   }, [notebookId, onOpen, refreshList]);
@@ -544,7 +543,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
         </header>
         {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
         <section aria-labelledby="saved-notebooks-heading">
-          <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-meta font-medium text-ink-3">Saved notebooks</h2>{list.length > 0 && <span className="text-meta tabular-nums text-ink-3">{list.length}</span>}</div>
+          {(loadingList || list.length > 0) && <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-meta font-medium text-ink-3">Saved notebooks</h2>{list.length > 0 && <span className="text-meta tabular-nums text-ink-3">{list.length}</span>}</div>}
           {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : list.length === 0 ? (
             <div className="mt-4 border-y border-line px-2 py-14 text-center">
               <p className="text-ui font-bold text-ink">No notebooks yet</p>
@@ -600,7 +599,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
             }}
             className="ds-page-title w-full max-w-xl resize-none overflow-hidden border-0 bg-transparent p-0 font-head outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
           />
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-3"><SyncStatus state={notebookSyncState} />{!schema.length && <><span aria-hidden="true">·</span><span>{schemaError ? "Completion unavailable" : "Loading schema"}</span></>}</p>
+          <p className="mt-2 text-meta text-ink-3"><SyncStatus state={notebookSyncState} /></p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <OverflowMenu label="Notebook actions">
@@ -620,7 +619,6 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
         {notebook.cells.length === 0 && (
           <div className="flex min-h-[52vh] flex-col items-center justify-center border-y border-line py-10 text-center">
             <h2 className="font-head text-body font-bold text-ink">Start with SQL or a question</h2>
-            <p className="mt-2 max-w-md text-meta leading-5 text-ink-2">SQL cells run read-only queries against the warehouse. Ask cells can use the cells above them as context. Note cells carry narrative.</p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "sql").notebook)}><Plus size={14} aria-hidden="true" />SQL cell</Button>
               <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "ask").notebook)}><Plus size={14} aria-hidden="true" />Ask cell</Button>
@@ -658,7 +656,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <div className="flex min-w-0 items-baseline gap-2.5">
                   <span className="whitespace-nowrap text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">{cell.kind === "sql" ? "SQL" : cell.kind === "markdown" ? "Note" : "Ask"}</span>
-                  {isRunning && <span className="flex items-center gap-1.5 text-meta font-medium text-accent-ink"><span className="size-1.5 animate-pulse rounded-full bg-accent-ink" aria-hidden="true" />Running</span>}
+                  {isRunning && <span className="text-meta font-medium text-accent-ink">Running</span>}
                   {!isRunning && cell.ran_at && <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">{execOrder[cell.id] ? <span className="font-mono text-ink-3">[{execOrder[cell.id]}] </span> : null}Ran {compactRanAt(cell.ran_at)}</span>}
                 </div>
                 <div className="shrink-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
