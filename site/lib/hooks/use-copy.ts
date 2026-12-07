@@ -20,7 +20,7 @@ export function useCopy({
   text?: string;
   onCopy?: () => void | Promise<void>;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [state, setState] = useState<"idle" | "success" | "error">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -29,14 +29,14 @@ export function useCopy({
       if (onCopy) await onCopy();
       else if (text !== undefined && navigator.clipboard) {
         await navigator.clipboard.writeText(text);
-      } else return;
+      } else throw new Error("Clipboard unavailable");
+      setState("success");
     } catch {
-      return;
+      setState("error");
     }
-    setCopied(true);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
+    timer.current = setTimeout(() => setState("idle"), COPIED_MS);
   }, [onCopy, text]);
 
-  return { copied, copy };
+  return { copied: state === "success", state, copy };
 }
