@@ -42,10 +42,17 @@ export function RosterAssets({
   addPlayer,
   addPick,
 }: RosterAssetsProps) {
+  const color = teamColor(abbr);
+  const pickedRowStyle = color
+    ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` }
+    : undefined;
+  const pickedIconStyle = color
+    ? { color: `color-mix(in srgb, ${color} 65%, var(--ink))` }
+    : undefined;
   return (
     <div className="rounded-card border border-line-soft bg-surface">
       <div className="flex items-center gap-1.5 border-b border-line-soft px-3 py-1.5 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">
-        {teamColor(abbr) ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
+        {color ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" /> : null}
         {abbr} roster{" "}
         {roster?.state === "ready" ? `· ${roster.season}` : ""}
       </div>
@@ -93,7 +100,8 @@ export function RosterAssets({
             return (
               <button
                 key={player.name}
-                className={`${playerButton} group relative ${picked ? "bg-accent-tint text-ink" : "text-ink"}`}
+                className={`${playerButton} group relative text-ink`}
+                style={picked ? pickedRowStyle : undefined}
                 aria-pressed={picked}
                 title={picked ? `Remove ${player.name} from the package` : `Add ${player.name} to the package`}
                 draggable
@@ -119,7 +127,7 @@ export function RosterAssets({
                     {money(player.salary)}
                   </span>
                   {picked ? (
-                    <Check aria-hidden="true" className="size-4 text-accent-ink" />
+                    <Check aria-hidden="true" className={`size-4 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} />
                   ) : (
                     <Plus aria-hidden="true" className="size-4 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                   )}
@@ -143,7 +151,8 @@ export function RosterAssets({
                   return (
                     <button
                       key={id}
-                      className={`${chipButton} inline-flex items-baseline gap-1 ${picked ? "bg-accent-tint text-ink" : ""}`}
+                      className={`${chipButton} inline-flex items-baseline gap-1`}
+                      style={picked ? pickedRowStyle : undefined}
                       aria-pressed={picked}
                       draggable
                       onDragStart={(event) =>
