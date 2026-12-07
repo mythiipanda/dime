@@ -129,7 +129,17 @@ function FadeScrollRegion({ label, className, children }: { label: string; class
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
-const CHART_LEGIBILITY = "[&_figure]:relative [&_figure>div:first-child]:absolute [&_figure>div:first-child]:right-2 [&_figure>div:first-child]:top-0 [&_figure>div:first-child]:z-10 [&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_.recharts-cartesian-axis-tick_text]:[font-size:var(--type-meta)] [&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)] [&_figcaption]:pr-8 [&_figcaption_span]:text-ink-2 [&_figcaption_span]:text-meta [&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]";
+const CHART_LEGIBILITY = [
+  "[&_figure]:grid [&_figure]:grid-cols-[minmax(0,1fr)_auto] [&_figure]:items-start [&_figure]:gap-y-1",
+  "[&_figure>div:first-child]:col-start-2 [&_figure>div:first-child]:row-start-1 [&_figure>div:first-child]:justify-self-end [&_figure>div:first-child_button]:[margin-top:0]",
+  "[&_figure>*:nth-child(n+3)]:col-span-2",
+  "[&_figcaption]:col-start-1 [&_figcaption]:row-start-1 [&_figcaption]:min-h-8 [&_figcaption]:items-center [&_figcaption]:[margin-bottom:0]",
+  "[&_figcaption>span:first-of-type]:text-ui [&_figcaption>span:first-of-type]:font-medium [&_figcaption>span:first-of-type]:text-ink",
+  "[&_figcaption_span]:text-meta [&_figcaption_span]:text-ink-2",
+  "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_.recharts-cartesian-axis-tick_text]:text-meta [&_.recharts-cartesian-axis-tick_text]:[font-weight:500]",
+  "[&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)]",
+  "[&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]",
+].join(" ");
 
 function fmtDriver(stat: string, value: number | null): string {
   if (value == null) return "-";
@@ -163,14 +173,14 @@ function ShapeChart({ target, comp, features, labels, compName, mode }: {
                 <div
                   data-z={tz.toFixed(1)}
                   data-side="target"
-                  className="absolute top-[1px] h-[8px] rounded-[2px] bg-ink-3/50"
+                  className="absolute top-[1px] h-[8px] bg-ink-3/50"
                   style={{ width: width(tz), ...(tz >= 0 ? { left: "50%" } : { right: "50%" }) }}
                   title={`target z ${tz.toFixed(1)}`}
                 />
                 <div
                   data-z={cz.toFixed(1)}
                   data-side="comp"
-                  className="absolute top-[1px] h-[8px] rounded-[2px] bg-ink"
+                  className="absolute top-[1px] h-[8px] bg-ink"
                   style={{ width: width(cz), ...(cz >= 0 ? { left: "50%" } : { right: "50%" }), opacity: 0.75 }}
                   title={`comp z ${cz.toFixed(1)}`}
                 />
@@ -596,7 +606,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               })()}
             </div>
             <div className="mt-3 flex items-baseline justify-between gap-2 border-t border-line/60 pt-2.5">
-              <span className="text-meta font-medium uppercase tracking-wide text-ink-3">season log</span>
+              <span className="text-meta font-medium text-ink-2">Season log</span>
               <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
             </div>
             <FadeScrollRegion label={`${player} career season table`} className="mt-1.5 max-h-[340px] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
