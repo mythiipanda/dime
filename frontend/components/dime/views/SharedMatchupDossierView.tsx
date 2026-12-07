@@ -22,7 +22,7 @@ export function SharedMatchupDossierView({ object, data, token }: { object: Shar
         {data ? <MatchupDossierSections payload={object.payload} data={data} /> : (
           <div className="rounded-xl border border-line bg-surface p-8">
             <p className="text-ui font-bold text-ink">This matchup cannot be assembled right now</p>
-            <p className="mt-2 text-meta leading-relaxed text-ink-3">The durable workspace is intact, but the warehouse or scouting service is unavailable. No substitute values are shown.</p>
+            <p className="mt-2 text-meta leading-relaxed text-ink-3">The durable workspace is intact, but its scouting data is unavailable right now. No substitute values are shown.</p>
           </div>
         )}
       </div>

@@ -231,7 +231,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
       </div>
       {!validPair && <DataState tone="absent" label="Choose two different teams." detail="A team cannot be scouted against itself." />}
       {saveState === "error" && <DataState tone="error" label="The workspace could not be saved." detail="The matchup remains visible, but no durable object was updated." />}
-      {shareState === "error" && <DataState tone="error" label="The share link could not be prepared." detail="Save state is unchanged; try again when the object service is reachable." />}
+      {shareState === "error" && <DataState tone="error" label="The share link could not be prepared." detail="Your saved workspace is unchanged. Try again in a moment." />}
       {shareState === "ready" && shareUrl && (
         <div className="mt-3">
           <MintedLink link={shareUrl} copied={copied} onCopy={link => copyToClipboard(link, () => setCopied(true))} note="Anyone with this link gets a read-only snapshot of the durable workspace and can fork their own copy." />

@@ -44,7 +44,7 @@ export function BoardClient() {
       const current = stateRef.current;
       if (current.phase !== "ready") return;
       void syncRankedBoard(current.objectId, current.payload, title).then((ok) => {
-        setSyncNote(ok ? "" : "sync failed. Your edits are in this browser but did not reach the server");
+        setSyncNote(ok ? "" : "Sync failed. Your edits are kept in this browser only until they save.");
         if (ok) dirty.current = false;
       });
     }, 600);
