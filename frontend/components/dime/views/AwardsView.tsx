@@ -176,27 +176,20 @@ function projectionScaleFormat(value: number): string {
   return value.toFixed(2);
 }
 
-function runnerSurname(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return parts[parts.length - 1] ?? name;
-}
-
-function ScoreBar({ score, domain, delta, lead, runnerUp }: { score: number; domain: readonly [number, number]; delta?: number; lead?: boolean; runnerUp?: string }) {
+function ScoreBar({ score, domain, delta, lead }: { score: number; domain: readonly [number, number]; delta?: number; lead?: boolean }) {
+  const gap = delta !== undefined && delta !== 0 ? delta : null;
   return (
-    <div className="w-full min-w-20 text-right">
-      <div className="flex items-baseline justify-end gap-x-1.5">
-        <span className={lead ? "font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink" : "text-body font-bold leading-none tabular-nums text-ink"}>{score.toFixed(2)}</span>
-        {delta !== undefined && delta !== 0 ? (
-          <span className={`whitespace-nowrap text-meta tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-2"}`}>
-            {delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}
-            {lead ? (runnerUp ? <span className="hidden lg:inline">{" "}vs {runnerSurname(runnerUp)}</span> : " lead") : " back"}
-          </span>
-        ) : null}
+    <div className="w-full min-w-20">
+      <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-baseline">
+        <span className={`text-right leading-none tabular-nums ${lead ? "font-head text-title font-bold tracking-tight text-ink" : "text-body font-bold text-ink"}`}>{score.toFixed(2)}</span>
+        <span className={`whitespace-nowrap text-right text-meta leading-none tabular-nums ${gap !== null && lead ? "font-bold text-accent" : "font-normal text-ink-2"}`}>
+          {gap !== null ? `${gap > 0 ? "+" : "−"}${Math.abs(gap).toFixed(2)}` : ""}
+        </span>
       </div>
       <DataBar
         value={Number.isFinite(score) ? score : null}
         domain={domain}
-        anchor="right"
+        anchor="left"
         tone="accent"
         barClassName={lead ? undefined : "bg-accent/40"}
         trackClassName="h-1.5"
@@ -265,20 +258,19 @@ function evidenceColumns(board: AwardBoard): string[] {
     .map(([stat]) => stat);
 }
 
-function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadGap, runnerUp }: {
+function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadGap }: {
   candidate: Candidate;
   columns: string[];
   scoreDomain: readonly [number, number];
   leaderScore: number;
   leader?: boolean;
   leadGap?: number;
-  runnerUp?: string;
 }) {
   const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,12rem)_minmax(14rem,18rem)_10.5rem_minmax(0,1fr)] lg:gap-x-4 ${leader ? "border-line-strong bg-surface py-4 hover:bg-surface" : "border-line py-1.5 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] lg:gap-x-4 ${leader ? "border-line-strong bg-surface py-4 hover:bg-surface" : "border-line py-1.5 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
@@ -289,12 +281,12 @@ function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadG
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center">
-        <ScoreBar score={candidate.score} domain={scoreDomain} delta={delta} lead={leader} runnerUp={runnerUp} />
+        <ScoreBar score={candidate.score} domain={scoreDomain} delta={delta} lead={leader} />
       </div>
       <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0">
         {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} />)}
       </div>
-      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-span-4 lg:col-start-3 lg:row-start-2" />
+      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2" />
     </div>
   );
 }
@@ -403,7 +395,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
       <h2 className="px-1 pt-1 font-head text-title font-bold leading-none tracking-tight text-ink">{AWARD_LABELS[board.award] ?? board.award}</h2>
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
-          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,12rem)_minmax(14rem,18rem)_10.5rem_minmax(0,1fr)] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
@@ -421,7 +413,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             leaderScore={leaderScore}
             leader
             leadGap={leaderGap}
-            runnerUp={chase[0]?.player}
           />
           <section aria-label="Chase pack">
             {chase.map((candidate) => (
@@ -435,7 +426,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             ))}
           </section>
           <div
-            className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,12rem)_minmax(14rem,18rem)_10.5rem_minmax(0,1fr)] gap-x-4 px-1 pb-1 lg:grid"
+            className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] gap-x-4 px-1 pb-1 lg:grid"
             aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
           >
             <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-5 w-full" />
