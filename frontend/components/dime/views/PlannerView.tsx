@@ -18,7 +18,6 @@ import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { DataBar, type DataBarDomain } from "@/components/ds/DataBar";
-import { useScrollEdges } from "@/components/ds/ScrollRegion";
 import { playerInitials } from "@/lib/player-initials";
 
 const TEAMS = NBA_TEAM_ABBRS;
@@ -198,8 +197,6 @@ export default function PlannerView() {
   const [groups, setGroups] = useState<MoveGroupsMap>({});
   const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" }>({ phase: "idle" });
-  const payrollScrollRef = useRef<HTMLDivElement>(null);
-  const payrollEdges = useScrollEdges(payrollScrollRef, [projection, loading]);
 
   const project = useCallback(async (teamCode: string, scenarioMoves: ScenarioMove[], refresh = false) => {
     const seq = ++projectSeq.current;
@@ -380,7 +377,7 @@ export default function PlannerView() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-6">
+    <div className="mx-auto w-full max-w-7xl px-6 py-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <span className="h-3 w-3 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} aria-hidden="true" />
@@ -457,13 +454,12 @@ export default function PlannerView() {
             )}
           </div>
 
-          <div className="relative mt-4 overflow-hidden rounded-[10px] bg-surface shadow-hairline">
+          <div className="mt-4 overflow-hidden rounded-[10px] bg-surface shadow-hairline">
             <div
-              ref={payrollScrollRef}
               role="region"
               aria-label="Cap planner payroll projection"
               tabIndex={0}
-              className="max-h-[min(560px,64vh)] overflow-auto rounded-[10px] [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+              className="overflow-x-auto rounded-[10px] [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
             >
               <table className="w-full min-w-[820px] table-fixed border-collapse text-ui">
                 <thead>
@@ -536,14 +532,6 @@ export default function PlannerView() {
               </tfoot>
               </table>
             </div>
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute inset-x-0 top-0 z-20 h-7 bg-gradient-to-b from-surface via-surface/80 to-transparent transition-opacity duration-200 ${payrollEdges.up ? "opacity-100" : "opacity-0"}`}
-            />
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 h-9 bg-gradient-to-t from-surface via-surface/80 to-transparent transition-opacity duration-200 ${payrollEdges.down ? "opacity-100" : "opacity-0"}`}
-            />
           </div>
 
           {extendTarget && (
