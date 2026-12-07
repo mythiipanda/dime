@@ -43,7 +43,7 @@ function fmtDate(iso: string | null): string {
   if (!iso) return "Not recorded";
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return "Not recorded";
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(ms);
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(ms);
 }
 
 function fmtCell(value: unknown): string {
@@ -277,9 +277,9 @@ export default function WarehouseView() {
       </div>
     </div>
 
-    {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[240px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
+    {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[288px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
       <div className="flex flex-col lg:flex-row lg:items-start">
-      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:sticky lg:top-0 lg:max-h-[calc(100dvh-13rem)] lg:w-60 lg:border-b-0 lg:pr-4" aria-label="Warehouse tables">
+      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:sticky lg:top-0 lg:max-h-[calc(100dvh-13rem)] lg:w-72 lg:border-b-0 lg:pr-4" aria-label="Warehouse tables">
         <div className="space-y-0.5 py-3 text-meta text-ink-2">
           <div>{silverLayer ? `${silverLayer.table_count} silver tables` : "Silver layer unavailable"}</div>
           <div>{goldLayer?.available ? `${goldLayer.table_count} gold tables` : "No published gold tables"}</div>
@@ -297,7 +297,7 @@ export default function WarehouseView() {
       </aside>
 
       <div className="min-w-0 flex-1 lg:border-l">
-        <div className="px-5 py-5 lg:px-6">
+        <div className="px-4 py-5 lg:px-5">
         {!selectedSummary ? <DataState tone="absent" label="Select a warehouse table" /> : <>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
@@ -329,7 +329,7 @@ export default function WarehouseView() {
             </> : null}
         </>}
         </div>
-        {detail ? <div className="border-t border-line px-5 py-5 lg:px-6">
+        {detail ? <div className="border-t border-line px-4 py-5 lg:px-5">
           <section aria-labelledby="warehouse-sample-heading">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-baseline gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{sampleColumns.length} of {detail.columns.length} columns</span></div>
