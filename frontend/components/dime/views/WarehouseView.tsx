@@ -152,7 +152,7 @@ function unitCount(columns: WarehouseColumn[]): number {
   return columns.filter(column => column.unit).length;
 }
 
-function useOverflowEdges(ref: React.RefObject<HTMLDivElement | null>) {
+function useOverflowEdges(ref: React.RefObject<HTMLElement | null>) {
   const [edges, setEdges] = useState({ left: false, right: false, scrollLeft: 0, maxScroll: 0, clientWidth: 0, scrollWidth: 0 });
   useEffect(() => {
     const el = ref.current;
@@ -276,6 +276,8 @@ export default function WarehouseView() {
   const schemaHasNotes = useMemo(() => schemaColumns.some(column => column.note), [schemaColumns]);
   const listRef = useRef<HTMLDivElement>(null);
   const listEdges = useVerticalOverflowEdges(listRef, visibleTables.length);
+  const stripRef = useRef<HTMLUListElement>(null);
+  const stripEdges = useOverflowEdges(stripRef);
   const sampleShape = useMemo(() => {
     if (!detail) return { maxima: new Map<string, number>(), playerIdCol: null as string | null, playerNameCol: null as string | null, teamCols: new Set<string>() };
     const maxima = new Map<string, number>();
@@ -339,12 +341,24 @@ export default function WarehouseView() {
       const cellPx = Math.min(cellLen, 8) * 8;
       let px = Math.max(headerPx, Math.min(cellPx, 100)) + 14;
       if (column.name === sampleShape.playerNameCol) px += 34;
+      if (sampleShape.teamCols.has(column.name)) px += 18;
       return px;
     };
     const needs = gridColumns.map(column => needOf(column));
     const totalNeed = needs.reduce((sum, need) => sum + need, 0);
-    const scale = Math.min(1, (gridWidth - 18) / totalNeed);
-    return new Map(gridColumns.map((column, index) => [column.name, needs[index] * scale]));
+    const available = gridWidth - 18;
+    if (totalNeed >= available) {
+      const scale = available / totalNeed;
+      return new Map(gridColumns.map((column, index) => [column.name, needs[index] * scale]));
+    }
+    const extra = available - totalNeed;
+    const numericIndexes = gridColumns.map((column, index) => isNumericType(column.type) ? index : -1).filter(index => index >= 0);
+    const growth = numericIndexes.length ? numericIndexes : gridColumns.map((_, index) => index);
+    const growthNeed = growth.reduce((sum, index) => sum + needs[index], 0);
+    return new Map(gridColumns.map((column, index) => {
+      const share = growth.includes(index) && growthNeed > 0 ? extra * (needs[index] / growthNeed) : 0;
+      return [column.name, needs[index] + share];
+    }));
   }, [gridFitted, gridColumns, detail, gridWidth, sampleShape.playerNameCol]);
   const goldLayer = catalog?.layers.gold;
   const silverLayer = catalog?.layers.silver;
@@ -380,7 +394,7 @@ export default function WarehouseView() {
             <div>{silverLayer ? `${silverLayer.table_count} silver tables` : "Silver layer unavailable"}</div>
             <div>{goldLayer?.available ? `${goldLayer.table_count} gold tables` : "No published gold tables"}</div>
           </div>
-          {visibleTables.length ? <ul className={selected ? "flex items-center gap-1 overflow-x-auto px-3 pb-2 pt-1" : "pb-3"}>{visibleTables.map(table => {
+          {visibleTables.length ? <div className="relative"><ul ref={stripRef} style={selected ? { scrollbarWidth: "none" } : undefined} className={selected ? "flex items-center gap-1 overflow-x-auto px-3 pb-2 pt-1" : "pb-3"}>{visibleTables.map(table => {
             const active = table.name === selected;
             if (selected) return <li key={table.name} className="shrink-0">
               <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex min-h-9 touch-manipulation items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-150 ${active ? "bg-hover shadow-hairline" : "hover:bg-hover/60"}`}>
@@ -394,7 +408,10 @@ export default function WarehouseView() {
                 <span className="relative mt-1 flex items-baseline justify-between gap-3 text-meta text-ink-2"><span className="min-w-0 truncate">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span><span className="shrink-0 tabular-nums text-ink">{fmtRows(table.row_count)}</span></span>
               </button>
             </li>;
-          })}</ul> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse does not include a published gold layer." : undefined} /></div>}
+          })}</ul>{selected ? <>
+            <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-page to-transparent transition-opacity duration-200 ${stripEdges.left ? "opacity-100" : "opacity-0"}`} />
+            <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 z-10 w-20 bg-gradient-to-l from-page from-10% via-page/85 to-transparent transition-opacity duration-200 ${stripEdges.right ? "opacity-100" : "opacity-0"}`} />
+          </> : null}</div> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse does not include a published gold layer." : undefined} /></div>}
         </div>
         <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-8 bg-gradient-to-b from-page to-transparent transition-opacity duration-200 ${listEdges.top ? "opacity-100" : "opacity-0"}`} />
         <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-12 bg-gradient-to-t from-page via-page/85 to-transparent transition-opacity duration-200 ${listEdges.bottom ? "opacity-100" : "opacity-0"}`} />
