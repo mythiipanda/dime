@@ -180,7 +180,7 @@ function ScoreBar({ score, domain, delta, lead, showScale = false }: { score: nu
   return (
     <div className="w-full min-w-20 text-right">
       <div className="flex items-baseline justify-end gap-x-1.5">
-        <span className={lead ? "font-head text-title font-bold leading-tight tracking-tight tabular-nums text-ink" : "text-body font-bold leading-none tabular-nums text-ink"}>{score.toFixed(2)}</span>
+        <span className="text-body font-bold leading-none tabular-nums text-ink">{score.toFixed(2)}</span>
         {delta !== undefined && delta !== 0 ? (
           <span className={`whitespace-nowrap text-meta tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-2"}`}>{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
         ) : null}
@@ -202,14 +202,14 @@ function ScoreBar({ score, domain, delta, lead, showScale = false }: { score: nu
   );
 }
 
-function DriverEvidence({ driver, stat, compact = false, className = "" }: { driver?: Driver; stat: string; compact?: boolean; className?: string }) {
+function DriverEvidence({ driver, stat, className = "" }: { driver?: Driver; stat: string; className?: string }) {
   const label = stat.toLowerCase();
   if (!driver) {
     return (
       <div className={`min-w-0 ${className}`}>
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-meta font-bold uppercase tracking-wide text-ink-3 lg:hidden">{label}</span>
-          <span className="text-meta font-bold tabular-nums text-ink-3 lg:ml-auto">—</span>
+          <span className="text-ui font-bold tabular-nums text-ink-3 lg:ml-auto">—</span>
         </div>
       </div>
     );
@@ -217,11 +217,11 @@ function DriverEvidence({ driver, stat, compact = false, className = "" }: { dri
   const parts = driverParts(driver);
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-baseline justify-between gap-2 lg:justify-end">
         <span className="text-meta font-bold uppercase tracking-wide text-ink-3 lg:hidden">{label}</span>
-        <span className="flex items-baseline gap-1.5 whitespace-nowrap lg:ml-auto">
-          <span className={compact ? "text-ui font-bold tabular-nums text-ink" : "text-title font-bold tabular-nums leading-tight tracking-tight text-ink"}>{parts.value}</span>
+        <span className="flex items-baseline gap-1.5 whitespace-nowrap">
           <span className={`whitespace-nowrap rounded-full bg-inset px-1.5 py-px text-meta font-bold tabular-nums ${driver.z >= 2 ? "text-accent" : "text-ink-2"}`}>z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+          <span className="w-11 text-right text-ui font-bold tabular-nums text-ink">{parts.value}</span>
         </span>
       </div>
     </div>
@@ -290,7 +290,7 @@ function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadG
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-span-full grid grid-cols-3 gap-x-2 gap-y-1 pt-1 lg:contents lg:gap-x-4 lg:pt-0">
-        {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} compact={!leader} className={`lg:row-start-1 lg:self-center ${EVIDENCE_GRID_POSITIONS[index] ?? ""}`} />)}
+        {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} className={`lg:row-start-1 lg:self-center ${EVIDENCE_GRID_POSITIONS[index] ?? ""}`} />)}
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1 lg:self-center">
         <ScoreBar score={candidate.score} domain={scoreDomain} delta={delta} lead={leader} showScale={leader} />
