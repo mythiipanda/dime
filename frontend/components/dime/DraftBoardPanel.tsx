@@ -66,6 +66,107 @@ function coverageText(prospect: CompareProspect) {
   return "College stats matched";
 }
 
+const leaderMetrics = new Set(["PTS", "REB", "AST", "TS_PCT"]);
+
+function leaderIndex(prospects: CompareProspect[], key: "GP" | "PTS" | "REB" | "AST" | "TS_PCT" | "USG") {
+  let best = -1;
+  let bestValue = -Infinity;
+  prospects.forEach((prospect, index) => {
+    const value = prospect.college_stats?.[key];
+    if (typeof value === "number" && value > bestValue) {
+      bestValue = value;
+      best = index;
+    }
+  });
+  return best;
+}
+
+function identityRow(label: string, render: (prospect: CompareProspect) => string, prospects: CompareProspect[], numeric = false) {
+  return (
+    <tr key={label} className="transition-colors duration-150 hover:bg-inset/60">
+      <th scope="row" className="border-t border-line px-3 py-1.5 text-left font-normal text-ink-3">{label}</th>
+      {prospects.map(prospect => (
+        <td key={prospect.requested_name} className={`border-t border-line px-3 py-1.5 text-right text-ink ${numeric ? "tabular-nums" : ""}`}>{render(prospect)}</td>
+      ))}
+    </tr>
+  );
+}
+
+function CompareProductionTable({ prospects }: { prospects: CompareProspect[] }) {
+  return (
+    <div role="region" aria-label="Selected prospect production comparison" tabIndex={0} className="overflow-x-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+      <table aria-label="Selected prospect production comparison" className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-meta">
+        <thead className="bg-inset text-ink-3">
+          <tr>
+            <EvidenceTh scope="col" className="w-28 px-3 py-2 font-normal sm:w-36">Metric</EvidenceTh>
+            {prospects.map(prospect => (
+              <EvidenceTh numeric key={prospect.requested_name} scope="col" className="px-3 py-2 font-semibold text-ink">{prospect.player ?? prospect.requested_name}</EvidenceTh>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="bg-surface">
+          {identityRow("Board", prospect => {
+            const board = primaryBoard(prospect);
+            return board?.ORDER ? `${board.BOARD === "mock_draft" ? "Pick" : "Rank"} ${board.ORDER}` : "-";
+          }, prospects, true)}
+          {identityRow("Position · school", prospect => {
+            const board = primaryBoard(prospect);
+            return [board?.POSITION, board?.SCHOOL].filter(Boolean).join(" · ") || "-";
+          }, prospects)}
+          {identityRow("Size", prospect => {
+            const board = primaryBoard(prospect);
+            return [board?.HEIGHT, board?.WEIGHT_LBS ? `${Math.round(board.WEIGHT_LBS)} lb` : null].filter(Boolean).join(" · ") || "-";
+          }, prospects, true)}
+          {identityRow("Coverage", prospect => coverageText(prospect), prospects)}
+          {compareMetrics.map(metric => {
+            const leader = leaderMetrics.has(metric.key) ? leaderIndex(prospects, metric.key) : -1;
+            return (
+              <tr key={metric.key} className="transition-colors duration-150 hover:bg-inset/60">
+                <th scope="row" className="border-t border-line px-3 py-1.5 text-left font-normal text-ink-3">{metric.label}</th>
+                {prospects.map((prospect, index) => (
+                  <td key={prospect.requested_name} className={`border-t border-line px-3 py-1.5 text-right tabular-nums ${index === leader ? "font-semibold text-ink" : "text-ink-2"}`}>
+                    {statValue(prospect, metric.key, metric.percent)}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CompareProspectCard({ prospect }: { prospect: CompareProspect }) {
+  const slotView = pickSlotComps(prospect);
+  const combineSeason = prospect.combine_comps?.[0]?._season;
+  return (
+    <article className="rounded-lg border border-line p-3">
+      <h5 className="text-ui font-bold text-ink">{prospect.player ?? prospect.requested_name}</h5>
+      {!prospect.ok ? <p className="mt-2 text-meta text-red">{prospect.error}</p> : (
+        <div className="mt-3 space-y-3 text-meta leading-5">
+          <div>
+            <p className="font-bold text-ink-2">{slotView.exact && slotView.slot ? `Pick ${slotView.slot} history` : "Pick-slot history"}</p>
+            {slotView.rows.length ? (
+              <ul className="mt-1 space-y-1 text-ink-3">
+                {slotView.rows.map(comp => <li key={`${comp.DRAFT_YEAR}-${comp.OVERALL_PICK}-${comp.PLAYER_NAME}`}>{comp.DRAFT_YEAR} pick {comp.OVERALL_PICK}: {comp.PLAYER_NAME}{comp.TEAM_ABBREVIATION ? ` (${comp.TEAM_ABBREVIATION})` : ""}</li>)}
+              </ul>
+            ) : <p className="mt-1 text-ink-3">No mock-draft pick slot is available for this prospect. Big-board rank is not treated as draft position.</p>}
+          </div>
+          <div>
+            <p className="font-bold text-ink-2">Combine neighbors{combineSeason ? ` · ${combineSeason} measurements` : ""}</p>
+            {prospect.combine_comps?.length ? (
+              <ul className="mt-1 space-y-1 text-ink-3">
+                {prospect.combine_comps.slice(0, 4).map(comp => <li key={comp.PLAYER_NAME}>{comp.PLAYER_NAME}, {comp.POSITION ?? "position unavailable"} · {formatHeightInches(comp.HEIGHT_WO_SHOES)} · {comp.WEIGHT ? `${Math.round(Number(comp.WEIGHT))} lb` : "weight unavailable"}</li>)}
+              </ul>
+            ) : <p className="mt-1 text-ink-3">No combine measurements are available for this class or body type.</p>}
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function useCompareFetch(
   season: string,
   selected: string[],
@@ -289,78 +390,9 @@ export function DraftBoardPanel({
           <p role="alert" className="mt-4 text-meta text-red">{compareError}. No partial zero-filled comparison is shown.</p>
         ) : compareProspects.length ? (
           <div className="mt-4 space-y-5">
-            <div role="region" aria-label="Selected prospect production comparison" tabIndex={0} className="overflow-x-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-              <table aria-label="Selected prospect production comparison" className="w-full min-w-[620px] text-left text-meta">
-                <thead className="bg-inset text-ink-3">
-                  <tr>
-                    <EvidenceTh scope="col" className="px-3 py-2 font-normal">Metric</EvidenceTh>
-                    {compareProspects.map(prospect => <EvidenceTh numeric key={prospect.requested_name} scope="col" className="px-3 py-2 font-normal">{prospect.player ?? prospect.requested_name}</EvidenceTh>)}
-                  </tr>
-                </thead>
-                <tbody className="">
-                  <tr>
-                    <th scope="row" className="px-3 py-2 font-normal text-ink-3">Board</th>
-                    {compareProspects.map(prospect => {
-                      const board = primaryBoard(prospect);
-                      return <td key={prospect.requested_name} className="px-3 py-2 text-right tabular-nums">{board?.ORDER ? `${board.BOARD === "mock_draft" ? "Pick" : "Rank"} ${board.ORDER}` : "-"}</td>;
-                    })}
-                  </tr>
-                  <tr>
-                    <th scope="row" className="px-3 py-2 font-normal text-ink-3">Position · school</th>
-                    {compareProspects.map(prospect => {
-                      const board = primaryBoard(prospect);
-                      return <td key={prospect.requested_name} className="px-3 py-2 text-right">{[board?.POSITION, board?.SCHOOL].filter(Boolean).join(" · ") || "-"}</td>;
-                    })}
-                  </tr>
-                  <tr>
-                    <th scope="row" className="px-3 py-2 font-normal text-ink-3">Size</th>
-                    {compareProspects.map(prospect => {
-                      const board = primaryBoard(prospect);
-                      return <td key={prospect.requested_name} className="px-3 py-2 text-right tabular-nums">{[board?.HEIGHT, board?.WEIGHT_LBS ? `${Math.round(board.WEIGHT_LBS)} lb` : null].filter(Boolean).join(" · ") || "-"}</td>;
-                    })}
-                  </tr>
-                  <tr>
-                    <th scope="row" className="px-3 py-2 font-normal text-ink-3">Coverage</th>
-                    {compareProspects.map(prospect => <td key={prospect.requested_name} className="px-3 py-2 text-right text-ink-3">{coverageText(prospect)}</td>)}
-                  </tr>
-                  {compareMetrics.map(metric => (
-                    <tr key={metric.key}>
-                      <th scope="row" className="px-3 py-2 font-normal text-ink-3">{metric.label}</th>
-                      {compareProspects.map(prospect => <td key={prospect.requested_name} className="px-3 py-2 text-right tabular-nums">{statValue(prospect, metric.key, metric.percent)}</td>)}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <CompareProductionTable prospects={compareProspects} />
             <div className="grid gap-3 lg:grid-cols-2">
-              {compareProspects.map(prospect => {
-                const slotView = pickSlotComps(prospect);
-                const combineSeason = prospect.combine_comps?.[0]?._season;
-                return (
-                <article key={prospect.requested_name} className="rounded-lg border border-line p-3">
-                  <h5 className="text-ui font-bold text-ink">{prospect.player ?? prospect.requested_name}</h5>
-                  {!prospect.ok ? <p className="mt-2 text-meta text-red">{prospect.error}</p> : (
-                    <div className="mt-3 space-y-3 text-meta leading-5">
-                      <div>
-                        <p className="font-bold text-ink-2">{slotView.exact && slotView.slot ? `Pick ${slotView.slot} history` : "Pick-slot history"}</p>
-                        {slotView.rows.length ? (
-                          <ul className="mt-1 space-y-1 text-ink-3">
-                            {slotView.rows.map(comp => <li key={`${comp.DRAFT_YEAR}-${comp.OVERALL_PICK}-${comp.PLAYER_NAME}`}>{comp.DRAFT_YEAR} pick {comp.OVERALL_PICK}: {comp.PLAYER_NAME}{comp.TEAM_ABBREVIATION ? ` (${comp.TEAM_ABBREVIATION})` : ""}</li>)}
-                          </ul>
-                        ) : <p className="mt-1 text-ink-3">No mock-draft pick slot is available for this prospect. Big-board rank is not treated as draft position.</p>}
-                      </div>
-                      <div>
-                        <p className="font-bold text-ink-2">Combine neighbors{combineSeason ? ` · ${combineSeason} measurements` : ""}</p>
-                        {prospect.combine_comps?.length ? (
-                          <ul className="mt-1 space-y-1 text-ink-3">
-                            {prospect.combine_comps.slice(0, 4).map(comp => <li key={comp.PLAYER_NAME}>{comp.PLAYER_NAME}, {comp.POSITION ?? "position unavailable"} · {formatHeightInches(comp.HEIGHT_WO_SHOES)} · {comp.WEIGHT ? `${Math.round(Number(comp.WEIGHT))} lb` : "weight unavailable"}</li>)}
-                          </ul>
-                        ) : <p className="mt-1 text-ink-3">No combine measurements are available for this class or body type.</p>}
-                      </div>
-                    </div>
-                  )}
-                </article>
-              )})}
+              {compareProspects.map(prospect => <CompareProspectCard key={prospect.requested_name} prospect={prospect} />)}
             </div>
           </div>
         ) : null}
