@@ -32,6 +32,8 @@ def environment(name):
             "HOME": str(home / "home"), "USERPROFILE": str(home / "home"),
             "TEMP": str(home / "temp"), "TMP": str(home / "temp"),
             "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "POLARS_MAX_THREADS": "1",
+            "RETRY_BACKOFF_BASE_MS": "1",
+            "NIM_LANE_GATE_MAX_IN_FLIGHT": "0",
             "PI_OFFLINE": "1", "DIME_PI_TEST_ROOT": str(home / "cwd"),
             "DIME_PI_PYTHON": sys.executable,
             "DIME_WAREHOUSE": str(home / "cwd" / "owned.duckdb"),
@@ -91,7 +93,8 @@ def run():
                         ("retry-schedule", "retry-schedule.test.mjs"),
                         ("sqlctx-slim", "sqlctx-slim.test.mjs")):
         env = environment(name)
-        owned_warehouse(env)
+        if name in {"runtime", "analyst", "host"}:
+            owned_warehouse(env)
         node_suite(env, suite, "--test")
 
     node_suite(environment("object-store"), "object-store.test.mjs", "--test")

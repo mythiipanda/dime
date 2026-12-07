@@ -6,7 +6,6 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "pretest": "npm run build",
     "test": "python verify.py && node --test test/*.test.mjs",
     "check": "tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json",
