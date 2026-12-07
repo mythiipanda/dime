@@ -373,7 +373,7 @@ test("scenario simulator collapses uncovered projection seasons into one matrix 
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
     const uncovered = [...host.querySelectorAll("table tbody td")].filter(cell => cell.getAttribute("aria-label") === "Line math unavailable beyond projection coverage");
     assert.equal(uncovered.length, 1);
-    assert.equal(uncovered[0].getAttribute("rowspan"), "3");
+    assert.equal(uncovered[0].getAttribute("rowspan"), "4");
     assert.equal(uncovered[0].getAttribute("colspan"), "2");
     assert.doesNotMatch(host.textContent!, /lines unavailable/);
     assert.match(host.textContent!, /Line math unavailable beyond projection coverage: 2028-29, 2029-30/);

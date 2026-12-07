@@ -223,7 +223,7 @@ function projectionSeasonNotices(season: ProjectionSeason, index: number): Seaso
 function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) {
   const metrics: ProjectionMetric[] = [
     { label: "Payroll", value: season => moneyText(season.pay_after), strong: true },
-    { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => typeof season.cap_room !== "number" || !Number.isFinite(season.cap_room) ? "text-ink-3" : "text-ink" },
+    { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => typeof season.cap_room !== "number" || !Number.isFinite(season.cap_room) ? "text-ink-3" : "text-ink", lineDependent: true },
     { label: "Luxury tax line", value: season => seasonThresholdText(season, season.lines?.tax), tone: season => seasonThresholdTone(season, season.lines?.tax), lineDependent: true },
     { label: "First apron", value: season => seasonThresholdText(season, season.lines?.apron1), tone: season => seasonThresholdTone(season, season.lines?.apron1, "text-orange"), lineDependent: true },
     { label: "Second apron", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2, "text-orange"), lineDependent: true },
@@ -237,7 +237,7 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
       <table className="w-full min-w-[640px] table-fixed border-collapse text-meta">
         <colgroup>
           <col className="w-[132px]" />
-          {seasons.map((season, index) => <col key={`${seasonLabel(season)}-${index}`} className="w-[124px]" />)}
+          {seasons.map((season, index) => <col key={`${seasonLabel(season)}-${index}`} className={season.lines ? undefined : "w-[88px]"} />)}
         </colgroup>
         <thead>
           <tr>
