@@ -128,13 +128,14 @@ function SequenceTrack({ moves, unitCount }: { moves: ScenarioMove[]; unitCount:
       const isNext = index === unitCount && unitCount < 3;
       const kind = unit ? KIND_LABELS[unit[0].kind] ?? unit[0].kind : null;
       const name = unit?.[0]?.player?.split(" ").pop() ?? null;
-      return <div key={index} className={`flex h-9 min-w-0 items-center gap-1.5 rounded-control px-2 ${unit ? "bg-surface shadow-hairline" : "bg-inset"}`}>
-        <span className={`shrink-0 text-meta font-bold tabular-nums ${isNext ? "text-accent" : unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
-        {unit ? <>
-          <span className="shrink-0 text-meta font-semibold text-ink">{kind}</span>
-          {name ? <span className="min-w-0 truncate text-meta text-ink-2">{name}{unit.length > 1 ? ` +${unit.length - 1}` : ""}</span> : unit.length > 1 ? <span className="min-w-0 truncate text-meta text-ink-2">+{unit.length - 1}</span> : null}
-        </> : <span className="min-w-0 truncate text-meta text-ink-3">Open</span>}
-        {isNext ? <span aria-hidden="true" className="ml-auto size-1.5 shrink-0 rounded-full bg-accent" /> : null}
+      const extra = unit && unit.length > 1 ? ` +${unit.length - 1}` : "";
+      const cellTone = unit ? "bg-surface shadow-hairline" : isNext ? "bg-accent-tint" : "bg-inset";
+      return <div key={index} className={`flex min-h-[52px] min-w-0 flex-col justify-center rounded-control px-2.5 py-1.5 ${cellTone}`}>
+        <span className="flex items-baseline gap-1.5">
+          <span className={`shrink-0 text-meta font-bold tabular-nums ${isNext ? "text-accent-ink" : unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
+          <span className={`text-meta font-semibold uppercase tracking-wide ${isNext ? "text-accent-ink" : "text-ink-3"}`}>{unit ? kind : isNext ? "Next" : "Open"}</span>
+        </span>
+        {unit ? <span className="text-ui font-semibold leading-tight text-ink">{name ?? ""}{extra}</span> : null}
       </div>;
     })}
   </div>;
@@ -672,7 +673,7 @@ export default function ScenarioSimulatorView() {
       </div>
       <div className="min-w-0 space-y-3">
         {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
-        {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">The scenario service did not answer. The workspace is still saved locally on the object service when saving succeeds.</p>}
+        {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {!moves.length && (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <Panel title="Payroll breakdown" description={`${team} ${BASE_SEASON}`}>
           {rosterPlayers.length ? <div>
