@@ -313,66 +313,69 @@ function projectionDomain(candidates: Candidate[]): readonly [number, number] {
   return [Math.max(0, minimum - 0.05), maximum + 0.05];
 }
 
+function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; leader?: boolean; gap?: number | null }) {
+  const edge = [...candidate.drivers].sort((a, b) => b.z - a.z)[0];
+  const edgeParts = edge ? driverParts(edge) : null;
+  return (
+    <div className={`grid grid-cols-[1rem_1.75rem_minmax(0,1fr)_auto] items-center gap-x-2 border-t px-2 py-1.5 ${leader ? "border-line-strong" : "border-line"}`}>
+      <span className={`text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{candidate.rank}</span>
+      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={26} />
+      <div className="min-w-0">
+        <PlayerTeamLine candidate={candidate} />
+        {edge && edgeParts ? (
+          <span className="mt-px flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+            <span className="text-meta font-bold tabular-nums text-ink">{edgeParts.value}</span>
+            <span className="min-w-0 truncate text-meta text-ink-2">{edgeParts.label}</span>
+            <span className={`rounded-full bg-inset px-1 py-px text-meta font-bold tabular-nums ${edge.z >= 2 ? "text-accent" : "text-ink-2"}`}>z {edge.z >= 0 ? "+" : ""}{edge.z.toFixed(1)}</span>
+          </span>
+        ) : null}
+      </div>
+      <div className="text-right">
+        <div className={`text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{candidate.score.toFixed(2)}</div>
+        {typeof gap === "number" ? (
+          <div className="text-meta tabular-nums text-ink-3">{gap < 0 ? "−" : "+"}{Math.abs(gap).toFixed(2)}</div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeAward: string }) {
   const groups = boards
     .filter((board) => board.award !== activeAward && board.ok && board.candidates.length > 0)
-    .map((board) => ({ board, candidates: rankedCandidates(board).slice(0, 2) }))
+    .map((board) => ({ board, candidates: rankedCandidates(board).slice(0, 3) }))
     .filter((group) => group.candidates.length > 0);
   if (groups.length === 0) return null;
   return (
-    <section aria-label="Other award races" className="mt-4">
-      <div className="flex items-center px-1 pb-1.5">
+    <section aria-label="Other award races" className="mt-5">
+      <div className="flex items-baseline px-1 pb-1.5">
         <h2 className="font-head text-ui font-bold leading-5 tracking-tight text-ink">Leaders across the other awards</h2>
       </div>
-      <div className="hidden grid-cols-[5rem_1.25rem_2rem_minmax(12rem,1fr)_9rem_5rem_5rem] items-end gap-x-3 border-y border-line px-1 pb-1 pt-1.5 lg:grid">
-        <span className="text-meta font-bold text-ink-3">Award</span>
-        <span />
-        <span />
-        <span className="text-meta font-bold text-ink-3">Player</span>
-        <span className="text-right text-meta font-bold text-ink-3">Best edge</span>
-        <span className="text-right text-meta font-bold text-ink-3">Projection</span>
-        <span className="text-right text-meta font-bold text-ink-3">Gap</span>
-      </div>
-      <div className="border-b border-line">
-        {groups.flatMap(({ board, candidates }) => {
+      <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 ${groups.length >= 4 ? "xl:grid-cols-4" : groups.length === 3 ? "xl:grid-cols-3" : ""}`}>
+        {groups.map(({ board, candidates }) => {
           const leaderScore = candidates[0]?.score ?? 0;
           const runnerScore = candidates[1]?.score;
-          return candidates.map((candidate, index) => {
-            const edge = [...candidate.drivers].sort((a, b) => b.z - a.z)[0];
-            const edgeParts = edge ? driverParts(edge) : null;
-            const gap = index === 0
-              ? (typeof runnerScore === "number" ? candidate.score - runnerScore : null)
-              : candidate.score - leaderScore;
-            return (
-              <div
-                key={`${board.award}-${candidate.player}`}
-                className={`grid grid-cols-[1.25rem_2rem_minmax(0,1fr)_4.5rem] items-center gap-x-2 border-t px-1 py-1 lg:grid-cols-[5rem_1.25rem_2rem_minmax(12rem,1fr)_9rem_5rem_5rem] lg:gap-x-3 ${index === 0 ? "border-line-strong" : "border-line"}`}
-              >
-                <span className="hidden min-w-0 truncate text-meta font-bold text-ink-2 lg:col-start-1 lg:block">{index === 0 ? (AWARD_LABELS[board.award] ?? board.award) : ""}</span>
-                <span className="col-start-1 text-meta tabular-nums text-ink-3 lg:col-start-2">{candidate.rank}</span>
-                <div className="col-start-2 lg:col-start-3">
-                  <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={28} />
-                </div>
-                <div className="col-start-3 min-w-0 lg:col-start-4">
-                  {index === 0 ? <span className="mb-0.5 block text-meta font-bold leading-4 text-ink-3 lg:hidden">{AWARD_LABELS[board.award] ?? board.award}</span> : null}
-                  <PlayerTeamLine candidate={candidate} />
-                </div>
-                <div className="hidden min-w-0 text-right lg:col-start-5 lg:block">
-                  {edge && edgeParts ? (
-                    <span className="inline-flex max-w-full items-baseline justify-end gap-1 whitespace-nowrap">
-                      <span className="text-ui font-bold tabular-nums text-ink">{edgeParts.value}</span>
-                      <span className="min-w-0 truncate text-meta text-ink-2">{edgeParts.label}</span>
-                      <span className={`rounded-full bg-inset px-1 py-px text-meta font-bold tabular-nums ${edge.z >= 2 ? "text-accent" : "text-ink-2"}`}>z {edge.z >= 0 ? "+" : ""}{edge.z.toFixed(1)}</span>
-                    </span>
-                  ) : <span className="text-meta tabular-nums text-ink-3">—</span>}
-                </div>
-                <div className={`col-start-4 text-right text-ui tabular-nums lg:col-start-6 ${index === 0 ? "font-bold text-ink" : "text-ink-2"}`}>{candidate.score.toFixed(2)}</div>
-                <div className="hidden text-right text-meta tabular-nums text-ink-2 lg:col-start-7 lg:block">
-                  {gap === null ? "—" : `${gap > 0 ? "+" : gap < 0 ? "−" : ""}${Math.abs(gap).toFixed(2)}`}
-                </div>
+          return (
+            <section
+              key={board.award}
+              aria-label={`${AWARD_LABELS[board.award] ?? board.award} race`}
+              className="min-w-0 rounded-card border border-line bg-surface shadow-hairline"
+            >
+              <div className="flex items-baseline justify-between gap-2 px-2 pb-1 pt-2">
+                <h3 className="min-w-0 truncate text-meta font-bold uppercase tracking-wide text-ink-2">{AWARD_LABELS[board.award] ?? board.award}</h3>
               </div>
-            );
-          });
+              {candidates.map((candidate, index) => (
+                <IndexContenderRow
+                  key={candidate.player}
+                  candidate={candidate}
+                  leader={index === 0}
+                  gap={index === 0
+                    ? (typeof runnerScore === "number" ? candidate.score - runnerScore : null)
+                    : candidate.score - leaderScore}
+                />
+              ))}
+            </section>
+          );
         })}
       </div>
     </section>
