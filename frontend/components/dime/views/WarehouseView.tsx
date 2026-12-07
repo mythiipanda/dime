@@ -343,8 +343,8 @@ export default function WarehouseView() {
                   const raw = row[column.name];
                   const numeric = isNumericType(column.type);
                   const max = sampleShape.maxima.get(column.name) ?? 0;
-                  let content: React.ReactNode = raw == null ? <span className="text-ink-3">-</span> : fmtCell(raw);
-                  if (raw != null && numeric && typeof raw === "number" && max > 0) content = <span className="flex min-w-20 items-center justify-end gap-1.5"><DataBar value={Math.abs(raw)} domain={[0, max]} anchor="right" tone="accent" labelPosition="hidden" className="w-10 shrink-0" trackClassName="h-[3px] bg-inset" /><span className="shrink-0 font-semibold tabular-nums text-ink">{fmtCell(raw)}</span></span>;
+                  let content: React.ReactNode = raw == null ? <span className="text-ink-3">-</span> : numeric && typeof raw === "number" ? <span className="text-ui font-semibold leading-none tabular-nums text-ink">{fmtCell(raw)}</span> : fmtCell(raw);
+                  if (raw != null && numeric && typeof raw === "number" && max > 0) content = <span className="flex min-w-20 items-center justify-end gap-2"><DataBar value={Math.abs(raw)} domain={[0, max]} anchor="right" tone="ink" labelPosition="hidden" className="w-10 shrink-0" trackClassName="h-[2px] bg-inset" barClassName="opacity-30" /><span className="shrink-0 text-ui font-semibold leading-none tabular-nums text-ink">{fmtCell(raw)}</span></span>;
                   if (raw != null && numeric && typeof raw === "number" && ID_RE.test(column.name)) content = <span className="font-mono text-ink-3">{String(raw)}</span>;
                   if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
                   if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
