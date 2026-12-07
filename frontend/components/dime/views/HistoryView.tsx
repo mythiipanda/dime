@@ -931,7 +931,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               const categoryLabel = CATEGORIES.find(([id]) => id === category)?.[1] ?? category;
               return (
                 <div>
-                  <div className="grid grid-cols-[16px_24px_minmax(0,1fr)_auto_34px] items-baseline gap-1.5 border-b border-line/60 pb-1 text-meta text-ink-3">
+                  <div className="grid grid-cols-[16px_24px_minmax(0,1fr)_72px_auto_34px] items-baseline gap-1.5 border-b border-line/60 pb-1 text-meta text-ink-3">
+                    <span aria-hidden="true" />
                     <span aria-hidden="true" />
                     <span aria-hidden="true" />
                     <span aria-hidden="true" />
@@ -939,15 +940,17 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     <span className="text-right">z</span>
                   </div>
                   {leaders.rows.map((row) => (
-                    <div key={row.rank} className="relative grid grid-cols-[16px_24px_minmax(0,1fr)_auto_34px] items-center gap-1.5 py-1.5 text-ui">
-                      {maxValue > 0 && (
-                        <span className="absolute inset-y-[4px] right-0 bg-ink/10" style={{ width: `${(row.value / maxValue) * 100}%` }} aria-hidden="true" />
-                      )}
-                      <span className="relative text-meta tabular-nums text-ink-3">{row.rank}</span>
-                      <span className="relative flex"><Headshot id={row.player_id} size={22} /></span>
-                      <span className="relative min-w-0 truncate font-medium text-ink">{row.player}</span>
-                      <span className="relative text-right tabular-nums font-medium text-ink">{row.value}</span>
-                      <span className="relative text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z}</span>
+                    <div key={row.rank} className="grid grid-cols-[16px_24px_minmax(0,1fr)_72px_auto_34px] items-center gap-1.5 py-1.5 text-ui">
+                      <span className="text-meta tabular-nums text-ink-3">{row.rank}</span>
+                      <span className="flex"><Headshot id={row.player_id} size={22} /></span>
+                      <span className="min-w-0 truncate font-medium text-ink">{row.player}</span>
+                      <span className="flex items-center justify-end" aria-hidden="true">
+                        {maxValue > 0 && (
+                          <span className="block h-[8px] bg-ink/15" style={{ width: `${(row.value / maxValue) * 100}%` }} />
+                        )}
+                      </span>
+                      <span className="text-right tabular-nums font-medium text-ink">{row.value}</span>
+                      <span className="text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z}</span>
                     </div>
                   ))}
                 </div>
