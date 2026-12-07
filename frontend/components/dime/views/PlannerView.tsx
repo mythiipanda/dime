@@ -91,11 +91,16 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
   const overCap = block.pay_after > lines.cap;
   const inkWidth = overCap ? capPos : payPos;
   const ticks = [
-    { key: "cap", value: lines.cap, label: `cap ${formatMoney(lines.cap)}`, swatch: "bg-accent" },
-    { key: "tax", value: lines.tax, label: `tax ${formatMoney(lines.tax)}`, swatch: "bg-orange" },
-    { key: "apron1", value: lines.apron1, label: `apron ${formatMoney(lines.apron1)}`, swatch: "bg-red" },
-    { key: "apron2", value: lines.apron2, label: `apron 2 ${formatMoney(lines.apron2)}`, swatch: "bg-red/60" },
-  ].filter((tick) => Number.isFinite(tick.value));
+    { key: "cap", value: lines.cap, name: "cap", swatch: "bg-accent", text: "text-accent" },
+    { key: "tax", value: lines.tax, name: "tax", swatch: "bg-orange", text: "text-orange" },
+    { key: "apron1", value: lines.apron1, name: "apron", swatch: "bg-red", text: "text-red" },
+    { key: "apron2", value: lines.apron2, name: "apron 2", swatch: "bg-red/60", text: "text-red" },
+  ]
+    .filter((tick) => Number.isFinite(tick.value))
+    .sort((a, b) => a.value - b.value)
+    .map((tick, index) => ({ ...tick, tier: index }));
+  const tierTops = [2, 15, 28, 41];
+  const labelZoneHeight = 53;
   return (
     <div className="mt-2">
       <span
@@ -112,17 +117,20 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
           <span key={tick.key} className={`absolute -inset-y-0.5 w-[2px] -translate-x-1/2 ${tick.swatch}`} style={{ left: `${pos(tick.value)}%` }} />
         ))}
       </span>
-      <span aria-hidden className="mt-1 flex items-baseline justify-between whitespace-nowrap text-meta tabular-nums leading-none text-ink-3">
-        <span>{formatMoney(domain[0])}</span>
-        <span>{formatMoney(domain[1])}</span>
-      </span>
-      <span aria-hidden className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap text-meta tabular-nums leading-none text-ink-3">
-        {ticks.map((tick) => (
-          <span key={tick.key} className="inline-flex items-center gap-1.5">
-            <span className={`inline-block h-[9px] w-[2px] ${tick.swatch}`} />
-            {tick.label}
-          </span>
-        ))}
+      <span aria-hidden className="relative block" style={{ height: labelZoneHeight }}>
+        {ticks.map((tick) => {
+          const tickPct = pos(tick.value);
+          const top = tierTops[tick.tier];
+          return (
+            <span key={tick.key}>
+              <span className={`absolute top-0 w-px -translate-x-1/2 ${tick.swatch}`} style={{ left: `${tickPct}%`, height: top + 2 }} />
+              <span className="absolute flex -translate-x-full items-baseline gap-1.5 whitespace-nowrap leading-none" style={{ left: `calc(${tickPct}% - 4px)`, top }}>
+                <span className={`text-meta font-bold uppercase tracking-wide ${tick.text}`}>{tick.name}</span>
+                <span className="text-meta tabular-nums text-ink-2">{formatMoney(tick.value)}</span>
+              </span>
+            </span>
+          );
+        })}
       </span>
     </div>
   );
