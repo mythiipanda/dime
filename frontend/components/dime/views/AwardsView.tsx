@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
+import { DataBar } from "@/components/ds/DataBar";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -194,6 +194,7 @@ function ScoreBar({ score, domain, delta, lead }: { score: number; domain: reado
         barClassName={lead ? undefined : "bg-accent/40"}
         trackClassName="h-1.5"
         labelPosition="hidden"
+        showScale={lead}
         format={projectionScaleFormat}
         ariaLabel={`${score.toFixed(2)} on a ${projectionScaleFormat(domain[0])} to ${projectionScaleFormat(domain[1])} projection scale`}
         className="mt-1 w-full"
@@ -425,12 +426,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
               />
             ))}
           </section>
-          <div
-            className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] gap-x-4 px-1 pb-1 lg:grid"
-            aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
-          >
-            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-5 w-full" />
-          </div>
         </section>
       ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
