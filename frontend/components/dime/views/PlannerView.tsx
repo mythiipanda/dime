@@ -113,7 +113,7 @@ function SeasonSummary({ block, domain, team }: { block: ProjectionSeason; domai
         className="mt-1.5"
         labelPosition="hidden"
         markers={block.lines ? [{ value: block.lines.cap }] : []}
-        ariaLabel={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(block.lines?.cap ?? 0)} salary cap`}
+        ariaLabel={`${block.season} payroll of ${formatMoney(block.pay_after)}${block.lines ? ` against the ${formatMoney(block.lines.cap)} salary cap` : ""}`}
       />
       {block.lines && (
         <>
