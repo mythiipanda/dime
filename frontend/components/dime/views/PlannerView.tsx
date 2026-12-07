@@ -82,18 +82,33 @@ function capPosition(cap: number, domain: DataBarDomain): number {
   return Math.min(100, Math.max(0, ((cap - domain[0]) / (domain[1] - domain[0])) * 100));
 }
 
+const BEYOND_SPAN_CLASSES = ["", "sm:col-span-1 lg:col-span-1", "sm:col-span-2 lg:col-span-2", "sm:col-span-2 lg:col-span-3", "sm:col-span-2 lg:col-span-4"];
+
+function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) {
+  const disclosures = [...new Set(blocks.map((block) => block.coverage_disclosure).filter((d): d is string => Boolean(d)))];
+  return (
+    <div
+      className={`flex flex-col justify-center rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-2 ${BEYOND_SPAN_CLASSES[Math.min(blocks.length, 4)]}`}
+      title={disclosures.join("\n") || undefined}
+    >
+      <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
+        beyond coverage{blocks.length === 1 ? ` · ${blocks[0].season}` : ""}
+      </p>
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+        {blocks.map((block) => (
+          <span key={block.season} className="inline-flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
+            <span className="text-meta font-bold text-ink-3">{block.season}</span>
+            <span className="text-ui font-semibold text-ink-3">{formatMoney(block.pay_after)}</span>
+          </span>
+        ))}
+      </div>
+      <p className="mt-0.5 text-meta text-ink-3">Line math unavailable beyond projection coverage</p>
+    </div>
+  );
+}
+
 function SeasonSummary({ block, domain }: { block: ProjectionSeason; domain: DataBarDomain }) {
   const over = (block.cap_room ?? 0) < 0;
-  const beyondCoverage = block.lines == null;
-  if (beyondCoverage) {
-    return (
-      <div className="flex flex-col justify-center rounded-[10px] border border-dashed border-line/70 px-3 py-2" title={block.coverage_disclosure}>
-        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{block.season} · beyond coverage</p>
-        <p className="mt-0.5 text-ui font-semibold tabular-nums text-ink-3">{formatMoney(block.pay_after)}</p>
-        <p className="mt-0.5 text-meta text-ink-3">Line math unavailable beyond projection coverage</p>
-      </div>
-    );
-  }
   return (
     <div className="rounded-[10px] bg-surface px-3 py-2.5 shadow-hairline">
       <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
@@ -434,9 +449,12 @@ export default function PlannerView() {
           )}
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {projection.seasons.map((block) => (
+            {projection.seasons.filter((block) => block.lines != null).map((block) => (
               <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} />
             ))}
+            {projection.seasons.some((block) => block.lines == null) && (
+              <BeyondCoverageContinuation blocks={projection.seasons.filter((block) => block.lines == null)} />
+            )}
           </div>
 
           <div className="relative mt-4 overflow-hidden rounded-[10px] bg-surface shadow-hairline">
