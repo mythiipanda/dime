@@ -192,7 +192,7 @@ function useCompareFetch(
       })
       .catch((fetchError: unknown) => {
         if (fetchError instanceof DOMException && fetchError.name === "AbortError") return;
-        setCompareError("Could not reach the prospect comparison service");
+        setCompareError("The prospect comparison could not be loaded");
       })
       .finally(() => setCompareLoading(false));
     return () => controller.abort();
@@ -295,7 +295,7 @@ export function DraftBoardPanel({
           {selectionActive ? (
             <span className="flex items-center gap-2 rounded-full bg-accent/10 px-2.5 py-0.5 text-meta text-ink">
               <span className="font-semibold tabular-nums">{selected.length} selected</span>
-              <a href="#prospect-comparison" className="font-semibold text-accent underline-offset-2 hover:underline">View comparison</a>
+              <a href="#prospect-comparison" onClick={event => { event.preventDefault(); document.getElementById("prospect-comparison")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className="font-semibold text-accent underline-offset-2 hover:underline">View comparison</a>
               <button type="button" onClick={() => setSelected([])} className="text-ink-3 transition-colors duration-150 hover:text-ink">Clear</button>
             </span>
           ) : null}
@@ -375,7 +375,7 @@ export function DraftBoardPanel({
         </table>
       </div>
 
-      <section id="prospect-comparison" aria-labelledby="prospect-comparison-heading" className="scroll-mt-4 border-t border-line pt-5">
+      <section id="prospect-comparison" aria-labelledby="prospect-comparison-heading" className="scroll-mt-2 border-t border-line pt-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 id="prospect-comparison-heading" className="text-ui font-bold text-ink">Prospect comparison</h4>
