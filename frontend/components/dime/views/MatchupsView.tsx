@@ -167,7 +167,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               aria-valuemin={r.domain[0]}
               aria-valuemax={r.domain[1]}
               aria-valuenow={value}
-              className="absolute top-1/2 h-4 w-[3px] -translate-x-1/2 -translate-y-1/2"
+              className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface"
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
             />
           );
@@ -185,12 +185,12 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               </span>
               <div className="min-w-0 self-center">
                 <div className="relative h-4">
-                  <span aria-hidden className="absolute inset-x-0 top-1/2 -mt-px h-[3px] bg-inset" />
+                  <span aria-hidden className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 bg-line-strong" />
                   {r.signed && <span aria-hidden className="absolute inset-y-0 w-px bg-ink-3" style={{ left: `${zeroPos}%` }} />}
                   {spanWidth > 0.5 && (
                     <span
                       aria-hidden
-                      className="absolute top-1/2 -mt-px h-[3px] bg-line-strong"
+                      className="absolute top-1/2 h-[3px] -translate-y-1/2 bg-line-strong"
                       style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: gapColor ?? undefined }}
                     />
                   )}
