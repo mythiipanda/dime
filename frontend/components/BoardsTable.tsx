@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Database, MoreHorizontal, X } from "lucide-react";
 import { Button } from "./ds/Button";
+import { DataBar } from "./ds/DataBar";
 import { EvidenceTd, EvidenceTh } from "./ds/EvidenceTable";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { columnPercentiles, metricPresentation, type Board, type BoardCell, type BoardColumn, type BoardMetric, type BoardPresentation } from "../lib/boards";
@@ -10,6 +11,18 @@ import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
 
 function BestAnnotation() {
   return <span className="ml-1 inline-flex items-center gap-1 align-middle text-[10px] font-medium text-ink-2"><span aria-hidden="true" className="size-1.5 rotate-45 bg-ink-2" />Best</span>;
+}
+
+type MetricDomain = { domain: readonly [number, number]; signed: boolean };
+
+function boardColumnDomain(board: Board, metricId: string): MetricDomain | null {
+  const values = board.rows.map(row => board.cells[row.player_id]?.[metricId]?.value).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  if (!values.length) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const low = Math.min(0, min);
+  const high = Math.max(0, max);
+  return { domain: high > low ? [low, high] : [low - 1, high + 1], signed: min < 0 };
 }
 
 export function formatBoardValue(value: number, presentation?: BoardPresentation): string {
@@ -64,6 +77,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   readOnly?: boolean;
 }) {
   const ranks = Object.fromEntries(metrics.map(metric => [metric.id, columnPercentiles(board, metric)]));
+  const domains = Object.fromEntries(board.columns.map(column => [column.metric_id, boardColumnDomain(board, column.metric_id)]));
   const [selected, setSelected] = useState<number | null>(null);
   const selectedRow = board.rows.find(row => row.player_id === selected);
   const detailRef = useRef<HTMLElement | null>(null);
@@ -74,8 +88,8 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   }, [selectedRow]);
   return <div className="flex flex-col gap-6 lg:flex-row lg:gap-0">
   <div className="min-w-0 flex-1 overflow-x-auto border-t border-line-soft">
-    <table className="w-full border-collapse text-left text-[12.5px]" aria-label={board.title} aria-busy={loading}>
-      <thead><tr><EvidenceTh scope="col" className="sticky left-0 z-20 min-w-52 border-b border-r border-line bg-page px-2 pb-[5px] pt-2 text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3 sm:px-3">Player</EvidenceTh>
+    <table className="w-full min-w-[1064px] table-fixed border-collapse text-left text-[12.5px]" aria-label={board.title} aria-busy={loading}>
+      <thead><tr><EvidenceTh scope="col" className="sticky left-0 z-20 w-[200px] min-w-[200px] max-w-[200px] border-b border-r border-line bg-page px-2 pb-[5px] pt-2 text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-3">Player</EvidenceTh>
         {board.columns.map(({ metric_id, presentation }, index) => {
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
@@ -93,19 +107,18 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         })}
       </tr></thead>
       <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`group transition-colors duration-150 hover:bg-hover/60${selected === row.player_id ? " bg-hover" : ""}`}>
-        <EvidenceTh scope="row" className="sticky left-0 z-10 border-b border-r border-line-soft bg-page px-2 py-[5px] font-normal sm:px-3"><div className="flex items-center gap-2.5"><span className="w-5 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span><div className="min-w-24 flex-1"><button type="button" className="flex w-full items-center gap-2 text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}>{(() => { const shot = playerHeadshotUrl(row.player_id); return shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-sm object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null; })()}<span className="min-w-0"><span className="block whitespace-nowrap text-[13px] font-medium leading-5 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</span><span className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-3">{teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team || "Team not recorded"}</span></span></button></div>
-          {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${row.name}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
+        <EvidenceTh scope="row" className="sticky left-0 z-10 border-b border-r border-line-soft bg-page px-2 py-[5px] font-normal"><div className="relative flex items-center"><div className="min-w-0 flex-1"><button type="button" className="flex w-full min-w-0 items-center gap-1.5 text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}>{(() => { const shot = playerHeadshotUrl(row.player_id); return shot ? <img src={shot} alt="" loading="lazy" width={24} height={18} className="h-[18px] w-6 shrink-0 rounded-sm object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null; })()}<span className="min-w-0 flex-1"><span className="block whitespace-nowrap text-[13px] font-medium leading-5 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</span><span className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-3"><span className="w-4 shrink-0 tabular-nums">{index + 1}</span>{teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team || "Team not recorded"}</span></span></button></div>
+          {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="absolute bottom-0 right-0 text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${row.name}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
             <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUp size={13} />Move up</Button>
             <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDown size={13} />Move down</Button>
             <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><X size={13} />Remove player</Button>
           </PopoverContent></Popover>}
         </div></EvidenceTh>
-        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; const share = cell?.value != null ? ranks[metric_id]?.[row.player_id] : undefined; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-[5px] sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
-          {share != null && share > 0 && sort?.id === metric_id ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] sm:inset-x-3"><span className="absolute inset-y-0 right-0 bg-ink opacity-30" style={{ width: `${share * 100}%` }} /></span> : null}
+        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; const domain = domains[metric_id] as MetricDomain | null | undefined; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-[5px] sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
+          {cell?.value != null && domain ? <DataBar value={cell.value} domain={domain.domain} signed={domain.signed} anchor="right" labelPosition="hidden" className="pointer-events-none absolute inset-x-2 bottom-0 sm:inset-x-3" trackClassName="h-0.5 bg-transparent" barClassName="opacity-30" /> : null}
           {cell ? <div className="relative flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <BestAnnotation />}</div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </EvidenceTd>; })}
       </tr>)}</tbody>
-      <tfoot><tr><td colSpan={board.columns.length + 1} className="px-2 pb-1 pt-2 text-meta text-ink-3 sm:px-3"><span className="inline-flex items-center gap-1 align-middle"><span aria-hidden="true" className="size-1.5 rotate-45 bg-ink-2" /><span className="font-medium text-ink-2">Best</span></span> marks the top-ranked value in each column.</td></tr></tfoot>
     </table>
   </div>
   {selectedRow && <aside ref={detailRef} aria-label={`${selectedRow.name} detail`} className="w-full shrink-0 scroll-mt-4 border-t border-line-soft px-1 py-4 lg:w-[300px] lg:border-l lg:border-t-0 lg:py-0 lg:pl-5 lg:pr-1">
