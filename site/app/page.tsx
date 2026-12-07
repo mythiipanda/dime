@@ -2,7 +2,6 @@ import { BottomCta } from "@/components/BottomCta";
 import { HeroActions } from "@/components/HeroActions";
 import { HeroStage } from "@/components/HeroStage";
 import { SiteNav } from "@/components/SiteNav";
-import { WarehouseSection } from "@/components/WarehouseSection";
 import { WorkspacesShowcase } from "@/components/WorkspacesShowcase";
 import { publicAsset } from "@/lib/public-asset";
 
@@ -130,23 +129,6 @@ export default function HomePage() {
               One agent across scouting, notebooks, and SQL
             </h2>
             <WorkspacesShowcase />
-          </div>
-        </section>
-
-        <section
-          id="warehouse"
-          className="border-t border-line py-20 sm:py-24"
-        >
-          <div className="mx-auto max-w-[1180px] px-5 sm:px-8">
-            <div className="max-w-2xl">
-              <h2 className="font-serif text-[34px] font-normal leading-[1.08] tracking-[-0.02em] text-ink sm:text-[46px]">
-                One local warehouse behind every answer
-              </h2>
-              <p className="mt-4 text-base leading-relaxed text-ink-2">
-                The 2026–27 season as it is played, with the history behind it.
-              </p>
-            </div>
-            <WarehouseSection />
           </div>
         </section>
 
