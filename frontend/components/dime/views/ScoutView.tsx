@@ -379,10 +379,21 @@ function lineupTable(lineups: LineupRow[]) {
 }
 
 function shotProfile(zones: ShotZone[], opponent?: string) {
+  const shareColumns = "grid-cols-[minmax(5rem,8rem)_minmax(0,1fr)_3.25rem] sm:grid-cols-[9rem_minmax(0,1fr)_3.25rem_auto]";
   return (
     <div className="grid gap-y-3">
-      {zones.map((zone, index) => (
-        <div key={zone.zone} className="grid grid-cols-[minmax(5rem,8rem)_minmax(0,1fr)_3.25rem] items-center gap-x-3 sm:grid-cols-[9rem_minmax(0,1fr)_3.25rem_auto]">
+      <div className={cn("grid items-end gap-x-3", shareColumns)}>
+        <span aria-hidden="true" />
+        <DataBarScale
+          domain={[0, 1]}
+          format={(value) => `${(value * 100).toFixed(0)}%`}
+          className="w-full"
+        />
+        <span className="text-right text-meta font-bold leading-none text-ink-3">Share</span>
+        <span className="hidden text-right text-meta font-bold leading-none text-ink-3 sm:block">Volume</span>
+      </div>
+      {zones.map((zone) => (
+        <div key={zone.zone} className={cn("grid items-center gap-x-3", shareColumns)}>
           <span className="min-w-0 truncate text-ui text-ink">{zone.zone}</span>
           <DataBar
             value={zone.share}
@@ -392,7 +403,6 @@ function shotProfile(zones: ShotZone[], opponent?: string) {
             trackClassName="h-2"
             barClassName="opacity-80"
             labelPosition="hidden"
-            showScale={index === 0}
             format={(value) => `${(value * 100).toFixed(0)}%`}
             className="w-full"
             ariaLabel={`${zone.zone} shot-frequency share`}
@@ -632,12 +642,12 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                 <div className="mt-3 rounded-xl border border-line bg-surface px-4 py-3">
                   <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
                     {edgeGap != null ? (
-                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                        <p className="font-head text-2xl font-bold tracking-tight tabular-nums text-ink">
-                          {edgeGap === 0 ? "Even" : `${edgeGap >= 0 ? "+" : ""}${edgeGap.toFixed(1)}`}
-                          {edgeGap !== 0 ? <span className="ml-2 text-ui font-normal text-ink-3">{edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}</span> : null}
-                        </p>
+                      <div className="min-w-0">
                         <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Net-rating gap</p>
+                        <p className="mt-1 font-head text-2xl font-bold tracking-tight tabular-nums leading-none text-ink">
+                          {edgeGap === 0 ? "Even" : `${edgeGap >= 0 ? "+" : ""}${edgeGap.toFixed(1)}`}
+                          {edgeGap !== 0 ? <span className="ml-2 align-baseline text-ui font-normal text-ink-3">{edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}</span> : null}
+                        </p>
                       </div>
                     ) : null}
                     <div className="grid min-w-56 flex-1 gap-1.5">
