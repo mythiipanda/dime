@@ -711,23 +711,25 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
                 const color = player.season_line.row ? teamColor(player.season_line.row.team) : null;
                 return (
-                  <div key={player.player_id} className={`group flex min-w-0 items-center gap-2 px-3 py-1.5 ${index > 0 ? "border-l border-line" : ""}`}>
+                  <div key={player.player_id} className={`group flex min-w-0 items-center gap-3 px-3 py-1.5 ${index > 0 ? "border-l border-line" : ""}`}>
                     <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-8 w-11 rounded-md" />
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 truncate text-meta font-bold leading-tight text-ink"><PlayerSlotDot index={index} />{player.name}</p>
                       <p className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-meta leading-none text-ink-3">
                         {player.season_line.row && color && <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
-                        {player.season_line.row && <>{player.season_line.row.team} · age {player.season_line.row.age} · </>}
-                        <span className="relative flex shrink-0 items-center">
-                          <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="cursor-pointer appearance-none bg-transparent pr-3 text-meta leading-none text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
-                            {!seasons.includes(player.season) && <option value={player.season}>{player.season}</option>}
-                            {seasons.map(label => <option key={label} value={label}>{label}</option>)}
-                          </select>
-                          <ChevronDown aria-hidden="true" size={9} className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2" />
-                        </span>
+                        {player.season_line.row && <>{player.season_line.row.team} · age {player.season_line.row.age}</>}
                       </p>
                     </div>
-                    <Button size="icon" variant="quiet" aria-label={`Remove ${player.name}`} title={`Remove ${player.name}`} className="size-6 shrink-0 text-ink-3 opacity-40 transition-opacity duration-150 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100" onClick={() => removePick(player.player_id)}><X size={12} aria-hidden="true" /></Button>
+                    <span className="relative flex shrink-0 items-center rounded-control border border-line bg-inset transition-colors duration-150 hover:border-line-strong">
+                      <select aria-label={`${player.name} season`} value={player.season} onChange={event => setSeason(player.player_id, event.target.value)} className="cursor-pointer appearance-none bg-transparent py-1 pl-2 pr-5 text-meta leading-none text-ink-2 transition-colors duration-150 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
+                        {!seasons.includes(player.season) && <option value={player.season}>{player.season}</option>}
+                        {seasons.map(label => <option key={label} value={label}>{label}</option>)}
+                      </select>
+                      <ChevronDown aria-hidden="true" size={11} className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-ink-3" />
+                    </span>
+                    <span className="flex shrink-0 items-center border-l border-line pl-2.5">
+                      <Button size="icon" variant="quiet" aria-label={`Remove ${player.name}`} title={`Remove ${player.name}`} className="size-7 shrink-0 text-ink-3 opacity-50 transition-opacity duration-150 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100" onClick={() => removePick(player.player_id)}><X size={13} aria-hidden="true" /></Button>
+                    </span>
                   </div>
                 );
               })}
