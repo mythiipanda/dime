@@ -492,18 +492,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <span className="truncate">{career?.meta?.player ?? player}</span>
                       <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
                     </p>
-                    <dl className="mt-2 flex flex-wrap items-center gap-y-1.5">
-                      {headerSegments.map((seg, i) => (
-                        <div key={seg.label} className={`flex items-baseline gap-1.5 ${i > 0 ? "ml-3.5 border-l border-line/60 pl-3.5" : ""}`}>
-                          <dt className="text-meta font-semibold uppercase tracking-wide text-ink-3">{seg.label}</dt>
-                          <dd className="text-ui font-medium tabular-nums text-ink">
-                            {seg.value}
-                            {seg.note && <span className="ml-1 text-meta font-normal text-ink-3">{seg.note}</span>}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button
                         type="button"
                         className="text-meta text-accent underline-offset-2 hover:underline"
@@ -554,6 +543,15 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     />
                   </form>
                 </div>
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line/60 pt-3 sm:grid-cols-3 lg:grid-cols-5">
+                  {headerSegments.map((seg) => (
+                    <div key={seg.label} className="min-w-0">
+                      <dt className="whitespace-nowrap text-meta font-semibold uppercase tracking-wide text-ink-3">{seg.label}</dt>
+                      <dd className="mt-0.5 text-ui font-semibold tabular-nums text-ink">{seg.value}</dd>
+                      {seg.note && <dd className="whitespace-nowrap text-meta tabular-nums text-ink-3">{seg.note}</dd>}
+                    </div>
+                  ))}
+                </dl>
                 </div>
               );
             })()}
