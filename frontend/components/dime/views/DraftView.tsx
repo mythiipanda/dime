@@ -76,6 +76,52 @@ type Draft = {
   };
 };
 
+const prospectBoardTierCss = `
+.draft-board-tiers table[aria-label$="prospect board"] tbody tr td {
+  border-top: 1px solid var(--line-soft);
+}
+.draft-board-tiers table[aria-label$="prospect board"] tbody tr:first-child td {
+  border-top: 0;
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td {
+  background-color: color-mix(in srgb, var(--accent) 3%, var(--surface));
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td {
+  border-top: 2px solid var(--line-strong);
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
+  display: block;
+  width: max-content;
+  margin-bottom: 4px;
+  padding-left: 7px;
+  border-left: 2px solid var(--accent);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before {
+  content: "Tier 1 · ranks 1-10";
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before {
+  content: "Tier 2 · ranks 11-20";
+  border-left-color: color-mix(in srgb, var(--accent) 55%, var(--ink-3));
+  color: var(--ink-2);
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
+  content: "Tier 3 · ranks 21-30";
+  border-left-color: var(--ink-3);
+  color: var(--ink-3);
+}
+`;
+
 const artifact = (title: string, columns: string[], rows: (string | number)[][], provenance?: Provenance): DimeArtifact => ({
   kind: "table",
   title,
@@ -289,7 +335,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok ? boardPin() : undefined} wide>
-            <div className="[&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
+            <div className="draft-board-tiers [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
+              <style>{prospectBoardTierCss}</style>
               <DraftBoardPanel
                 rows={blocks.board?.rows}
                 season={blocks.board?.season ?? draftClass}
