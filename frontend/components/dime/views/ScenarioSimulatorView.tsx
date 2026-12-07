@@ -19,6 +19,7 @@ import { scenarioUnitCount, scenarioUnits, simulateScenario, thresholdDelta, val
 import { projectionDisclosures, projectionHasMalformedSeasonRows, projectionSeasons, projectionTruncatedSeasons, projectionWarnings, rosterIssues, stepBadge, stepErrors, stepNotes, tradeEvaluationIsClean, tradeIssues, tradeRows, validationRestrictions } from "@/lib/scenario-step-results";
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { avatarInitials } from "@/lib/player-initials";
 import { DataBar } from "@/components/ds/DataBar";
 import { TeamDot } from "../TeamDot";
 
@@ -100,10 +101,18 @@ function PayrollRow({ name, amount, max, team, note }: { name: string; amount: n
   </div>;
 }
 
+function HeadshotImg({ id, name, boxClass, fontSize }: { id: number | undefined; name: string; boxClass: string; fontSize: string }) {
+  const url = id != null ? playerHeadshotUrl(id) : null;
+  const [failed, setFailed] = useState(false);
+  if (!url || failed) {
+    return <span aria-hidden="true" className={`flex shrink-0 items-center justify-center self-center rounded-full bg-inset font-bold text-ink-3 ${boxClass}`} style={{ fontSize }}>{avatarInitials(name)}</span>;
+  }
+  return <img src={url} alt="" loading="lazy" className={`shrink-0 self-center rounded-full bg-inset object-cover ${boxClass}`} onError={() => setFailed(true)} />;
+}
+
 function PlayerChip({ name, id, onRemove }: { name: string; id?: number; onRemove: () => void }) {
-  const headshot = id != null ? playerHeadshotUrl(id) : null;
   return <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-0.5 pl-1 pr-2 text-meta text-ink">
-    {headshot ? <img src={headshot} alt="" width={20} height={20} loading="lazy" className="size-5 rounded-full bg-inset object-cover" /> : null}
+    <HeadshotImg id={id} name={name} boxClass="size-5" fontSize="8px" />
     {name}
     <button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={onRemove}><X size={12} aria-hidden="true" /></button>
   </span>;
@@ -280,9 +289,8 @@ function Headline({ text, playerIds }: { text: string; playerIds: Record<string,
       break;
     }
     if (hit.at > 0) parts.push(rest.slice(0, hit.at));
-    const headshot = playerHeadshotUrl(playerIds[hit.name]);
     parts.push(<span key={key++} className="inline-flex items-center gap-1.5 align-baseline">
-      {headshot ? <img src={headshot} alt="" width={22} height={22} loading="lazy" className="size-[1.15em] self-center rounded-full bg-inset object-cover" /> : null}
+      <HeadshotImg id={playerIds[hit.name]} name={hit.name} boxClass="size-[1.15em]" fontSize="0.42em" />
       <span>{hit.name}</span>
     </span>);
     rest = rest.slice(hit.at + hit.name.length);
@@ -352,9 +360,8 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
           </span>
         </summary>
         <ul className="grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft border-t border-line-soft">
-          {checks.map(check => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-3 px-3 py-1.5">
-            <span className={`flex items-center gap-2 whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.tone === "red" ? "text-red" : check.tone === "orange" ? "text-orange" : "text-ink-3"}`}>
-              <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${check.tone === "red" ? "bg-red" : check.tone === "orange" ? "bg-orange" : "bg-ink-3"}`} />
+          {checks.map(check => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-2.5 px-3 py-1.5">
+            <span className={`whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.tone === "red" ? "text-red" : check.tone === "orange" ? "text-orange" : "text-ink-3"}`}>
               {check.label}
             </span>
             <span className="min-w-0 text-meta leading-[1.45] text-ink-2">{check.text}</span>
