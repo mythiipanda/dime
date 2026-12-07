@@ -424,6 +424,15 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
               />
             ))}
           </section>
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 right-1 w-[6.75rem] lg:w-[10.5rem]">
+            {[0, 50, 100].map((position) => (
+              <span
+                key={position}
+                className={`absolute inset-y-0 w-px bg-line ${position === 100 ? "-translate-x-full" : position === 50 ? "-translate-x-1/2" : ""}`}
+                style={{ left: `${position}%` }}
+              />
+            ))}
+          </div>
         </section>
       ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
