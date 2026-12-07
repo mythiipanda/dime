@@ -45,6 +45,7 @@ import {
   type ScenarioResponse,
 } from "@/lib/capsheet-fixture";
 import { playerInitials } from "@/lib/player-initials";
+import { PayrollMathPopover, committedPartial, payrollPartial, type CapTotals, type YearTotals } from "./cap-payroll";
 
 const TEAMS = NBA_TEAM_ABBRS;
 
@@ -147,307 +148,6 @@ function initialCapTeam(): string {
   return "BOS";
 }
 
-function deadMoneyHasUnknown(base: CapTotals | undefined): boolean {
-  return (base?.dead_money_detail ?? []).some((row) => row.amount_unknown);
-}
-
-type CapTotals = CapSheetResponse["totals"][string];
-
-type YearTotals = {
-  committed: number;
-  rosterPayroll: number;
-  pending: number;
-  payroll: number;
-  base: CapTotals;
-};
-
-type ComponentKey =
-  "roster_payroll" | "dead_money" | "cap_holds" | "incomplete_roster_charges";
-
-function componentStatus(
-  base: CapTotals,
-  key: ComponentKey,
-): "counted" | "partial" | "undeclared" {
-  const declared = base.component_availability?.[key];
-  if (declared === true) return "counted";
-  const detailCount =
-    key === "dead_money" ? (base.dead_money_detail ?? []).length : 0;
-  if (base[key] !== 0 || detailCount > 0) return "partial";
-  return "undeclared";
-}
-
-function committedPartial(totals: YearTotals | null | undefined): boolean {
-  if (!totals) return false;
-  return (
-    componentStatus(totals.base, "roster_payroll") !== "counted" ||
-    componentStatus(totals.base, "dead_money") !== "counted"
-  );
-}
-
-function payrollPartial(totals: YearTotals | null | undefined): boolean {
-  if (!totals) return false;
-  return (
-    [
-      "roster_payroll",
-      "dead_money",
-      "cap_holds",
-      "incomplete_roster_charges",
-    ] as ComponentKey[]
-  ).some((key) => componentStatus(totals.base, key) !== "counted");
-}
-
-type BreakdownRow = {
-  label: string;
-  amount: number | null;
-  status: "counted" | "partial" | "excluded" | "undeclared";
-};
-
-function payrollBreakdownRows(
-  totals: YearTotals,
-  includePending: boolean,
-): BreakdownRow[] {
-  const rows: BreakdownRow[] = [
-    {
-      label: "Roster payroll",
-      amount: totals.rosterPayroll,
-      status: componentStatus(totals.base, "roster_payroll"),
-    },
-    {
-      label: "Dead money",
-      amount: totals.base.dead_money,
-      status: componentStatus(totals.base, "dead_money"),
-    },
-    {
-      label: "Cap holds",
-      amount: totals.base.cap_holds,
-      status: componentStatus(totals.base, "cap_holds"),
-    },
-    {
-      label: "Minimum-roster charges",
-      amount: totals.base.incomplete_roster_charges,
-      status: componentStatus(totals.base, "incomplete_roster_charges"),
-    },
-    {
-      label: "Team-option salary",
-      amount: totals.pending,
-      status: includePending ? "counted" : "excluded",
-    },
-  ];
-  return rows.map((row) =>
-    row.status === "undeclared" ? { ...row, amount: null } : row,
-  );
-}
-
-function BreakdownRows({
-  rows,
-  muted = false,
-  afterDeadMoney,
-}: {
-  rows: BreakdownRow[];
-  muted?: boolean;
-  afterDeadMoney?: ReactNode;
-}) {
-  return (
-    <div className="mt-1.5 space-y-1">
-      {rows.map((row) => (
-        <div key={row.label}>
-          <div className="flex items-baseline justify-between gap-4 text-meta">
-            <span className="text-ink-2">{row.label}</span>
-            <span
-              className={`shrink-0 tabular-nums ${muted ? "text-ink-3" : "text-ink"}`}
-            >
-              {exactMoney(row.amount)}
-              {row.status === "partial" && (
-                <span className="ml-1 font-sans text-meta normal-case text-ink-3">
-                  partial
-                </span>
-              )}
-              {row.status === "undeclared" && (
-                <span className="ml-1 font-sans text-meta normal-case text-ink-3">
-                  not declared
-                </span>
-              )}
-            </span>
-          </div>
-          {row.label === "Dead money" && afterDeadMoney}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function PayrollMathPopover({
-  team,
-  season,
-  totals,
-  lines,
-  includePending,
-  children,
-}: {
-  team: string;
-  season: string;
-  totals: YearTotals;
-  lines: CapSheetResponse["lines"][string] | undefined;
-  includePending: boolean;
-  children: ReactNode;
-}) {
-  const rows = payrollBreakdownRows(totals, includePending);
-  const counted = rows.filter(
-    (row) =>
-      (row.status === "counted" || row.status === "partial") &&
-      row.label !== "Team-option salary",
-  );
-  const committedRows = counted.filter(
-    (row) => row.label === "Roster payroll" || row.label === "Dead money",
-  );
-  const payrollAdditionRows = counted.filter(
-    (row) =>
-      row.label === "Cap holds" || row.label === "Minimum-roster charges",
-  );
-  const optionRows = rows.filter((row) => row.label === "Team-option salary");
-  const excluded = rows.filter((row) => row.status === "excluded");
-  const undeclared = rows.filter((row) => row.status === "undeclared");
-  const capRoom = lines ? lines.cap - totals.payroll : null;
-  const apronRoom = lines ? lines.apron2 - totals.payroll : null;
-  return (
-    <Popover>
-      <PopoverTrigger
-        aria-label={`Payroll math for ${season}`}
-        className="w-full cursor-pointer touch-manipulation rounded-full text-right font-bold tabular-nums text-current underline decoration-line decoration-dotted underline-offset-4 transition-colors hover:text-ink active:text-ink [-webkit-tap-highlight-color:transparent]"
-      >
-        {children}
-      </PopoverTrigger>
-      <PopoverContent
-        side="top"
-        align="end"
-        aria-label={`Payroll components for ${season}`}
-        className="scrollcue w-80 bg-surface text-ink"
-      >
-        <PopoverTitle>
-          {team} payroll · {season}
-        </PopoverTitle>
-        <PopoverDescription className="text-meta leading-5">
-          Exact US dollars for declared rows. Committed salary is roster payroll
-          plus dead money; payroll adds cap holds and minimum-roster charges.
-          Partial amounts are known sums, not exact totals; unavailable
-          components are not shown as zero.
-        </PopoverDescription>
-        <div className=" pt-2">
-          <p className="text-meta font-bold text-ink-3">
-            Counted in payroll
-          </p>
-          <BreakdownRows
-            rows={committedRows}
-            afterDeadMoney={
-              (totals.base.dead_money_detail ?? []).length > 0 && (
-            <div className="mt-1 space-y-1 pl-2">
-              {(totals.base.dead_money_detail ?? []).map((row) => (
-                    <div
-                      key={`${row.player}-${row.salary}`}
-                      className="flex items-baseline justify-between gap-4 text-meta"
-                    >
-                      <span
-                        className="min-w-0 text-ink-3"
-                        title={
-                          row.amount_unknown
-                            ? deadMoneyBasisWords(row.basis)
-                            : undefined
-                        }
-                      >
-                        {row.player}
-                      </span>
-                  {row.amount_unknown ? (
-                        <span
-                          className="shrink-0 text-ink-3"
-                          title={deadMoneyBasisWords(row.basis)}
-                        >
-                          amount unknown
-                        </span>
-                  ) : (
-                        <span className="shrink-0 tabular-nums text-ink-3">
-                          {exactMoney(row.salary)}
-                        </span>
-                  )}
-                </div>
-              ))}
-                  {(totals.base.dead_money_detail ?? []).some(
-                    (row) => row.amount_unknown,
-                  ) && (
-                <p className="pt-1 text-meta leading-snug text-ink-3">
-                      dead money excludes{" "}
-                      {
-                        (totals.base.dead_money_detail ?? []).filter(
-                          (row) => row.amount_unknown,
-                        ).length
-                      }{" "}
-                      obligations of unknown amount; totals are a floor, not an
-                      exact figure
-                </p>
-              )}
-            </div>
-              )
-            }
-          />
-          <div className="mt-2 flex items-baseline justify-between gap-4 pt-2 text-meta">
-            <span className="text-ink-2">Committed salary subtotal</span>
-            <span className="shrink-0 tabular-nums text-ink">
-              {exactMoney(totals.committed)}
-              {deadMoneyHasUnknown(totals.base) ? "+" : ""}
-            </span>
-          </div>
-          <BreakdownRows rows={payrollAdditionRows} />
-          {includePending && <BreakdownRows rows={optionRows} />}
-          <div className="mt-2 flex items-baseline justify-between gap-4 pt-2 text-ui">
-            <span className="font-bold text-ink">Payroll estimate</span>
-            <span className="shrink-0 font-bold tabular-nums text-ink">
-              {exactMoney(totals.payroll)}
-              {deadMoneyHasUnknown(totals.base) ? "+" : ""}
-            </span>
-          </div>
-        </div>
-        {excluded.length > 0 && (
-          <div className=" pt-2">
-            <p className="text-meta font-bold text-ink-3">
-              Outside this estimate
-            </p>
-            <BreakdownRows rows={excluded} muted />
-          </div>
-        )}
-        {undeclared.length > 0 && (
-          <div className=" pt-2">
-            <p className="text-meta font-bold text-ink-3">Not available</p>
-            <BreakdownRows rows={undeclared} muted />
-          </div>
-        )}
-        {lines && (
-          <div className=" pt-2">
-            <p className="text-meta font-bold text-ink-3">Room math</p>
-            <div className="mt-1.5 space-y-1 text-meta">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-ink-2">Salary cap</span>
-                <span className="shrink-0 tabular-nums text-ink">
-                  {exactMoney(lines.cap)}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-ink-2">Cap room estimate</span>
-                <span className="shrink-0 tabular-nums text-ink">
-                  {exactMoney(capRoom)}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-ink-2">Room under second apron</span>
-                <span className="shrink-0 tabular-nums text-ink">
-                  {exactMoney(apronRoom)}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 function useFixture(): boolean {
   return (
@@ -512,6 +212,7 @@ export default function CapSheetView({
   >({ phase: "idle" });
   const [signingAmount, setSigningAmount] = useState("");
   const [signingLabel, setSigningLabel] = useState("");
+  const [signingOpen, setSigningOpen] = useState(false);
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const gridOverflowsRight = useOverflowingRight(gridScrollRef);
   const fixture = useFixture();
@@ -940,6 +641,64 @@ export default function CapSheetView({
     setSaveState("No saved cap scenario found on any board");
   }
 
+  const signingForm = (
+    <form
+      className={moves.length > 0 ? "mt-4 border-t border-line pt-3" : "mt-2"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!canAddSigning) return;
+        const amount = Math.round(signingAmountValue * 1e6);
+        setMoves((current) => [
+          ...current,
+          { kind: "signing", label: signingLabel.trim(), amount },
+        ]);
+        setSigningAmount("");
+        setSigningLabel("");
+      }}
+    >
+      <div className="overflow-hidden rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface transition-colors focus-within:border-ink-3 hover:border-ink-3">
+        <label className="flex items-center gap-2 border-b border-line-soft px-3">
+          <span className="w-11 shrink-0 text-meta text-ink-3">
+            Player
+          </span>
+          <input
+            value={signingLabel}
+            onChange={(e) => setSigningLabel(e.target.value)}
+            placeholder="Name"
+            aria-label="Signing name"
+            className="h-10 min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
+          />
+        </label>
+        <label className="flex items-center gap-2 px-3">
+          <span className="w-11 shrink-0 text-meta text-ink-3">
+            Salary
+          </span>
+          <input
+            value={signingAmount}
+            onChange={(e) => setSigningAmount(e.target.value)}
+            placeholder="0.0"
+            aria-label="Signing amount in millions of dollars per year"
+            inputMode="decimal"
+            className="h-10 min-w-0 flex-1 bg-transparent text-right text-ui tabular-nums text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
+          />
+          <span className="shrink-0 text-meta text-ink-3">
+            $M/yr
+          </span>
+        </label>
+        <Button
+          type="submit"
+          variant="quiet"
+          aria-label="Add signing"
+          disabled={!canAddSigning}
+          className="h-10 w-full justify-center gap-1.5 rounded-none border-t border-line-soft font-medium text-ink-2 hover:bg-inset hover:text-ink disabled:opacity-50 max-md:min-h-11"
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Add signing
+        </Button>
+      </div>
+    </form>
+  );
+
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
@@ -1043,6 +802,29 @@ export default function CapSheetView({
                     {sheet.team} payroll estimate by season
                   </h2>
                 </div>
+                <div className="flex flex-wrap items-center gap-2">
+                {moves.length === 0 && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      className="rounded-full"
+                      aria-expanded={signingOpen}
+                      onClick={() => setSigningOpen((open) => !open)}
+                    >
+                      <Plus aria-hidden="true" className="size-4" />
+                      Add signing
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      className="rounded-full"
+                      onClick={loadFromBoard}
+                    >
+                      Load saved scenario
+                    </Button>
+                  </>
+                )}
                 <label className="flex min-h-8 cursor-pointer select-none items-center gap-2.5 rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink-2 transition-colors hover:border-ink-3 max-md:min-h-11">
                 <input
                   type="checkbox"
@@ -1056,6 +838,13 @@ export default function CapSheetView({
                 Count team-option salary
               </label>
               </div>
+              </div>
+              {moves.length === 0 && signingOpen && (
+                <div className="mt-3 max-w-xs">{signingForm}</div>
+              )}
+              {moves.length === 0 && saveState && (
+                <p className="mt-2 text-meta text-ink-2">{saveState}</p>
+              )}
               {(() => {
                 const cur = sheet.season;
                 const totals = yearTotals(cur);
@@ -1087,6 +876,45 @@ export default function CapSheetView({
                   </dl>
                 );
               })()}
+              {moves.length === 0 &&
+                (state ? (
+                  (() => {
+                    const estimated =
+                      sheet.meta.ats_exact === false ||
+                      Boolean(sheet.meta.salary_basis) ||
+                      payrollPartial(yearTotals(sheet.season));
+                    return (
+                      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta">
+                        {(
+                          [
+                            ["Tax", state.over_tax],
+                            ["First apron", state.over_apron1],
+                            ["Second apron", state.over_apron2],
+                          ] as const
+                        ).map(([label, over]) => (
+                          <span key={label} className="flex items-center gap-1.5">
+                            <span className="text-ink-3">{label}</span>
+                            <StatusPill tone={over ? "red" : "green"}>
+                              {over ? "over" : "under"}
+                            </StatusPill>
+                          </span>
+                        ))}
+                        {estimated && (
+                          <span className="text-ink-3">
+                            Screening estimate from the salary ledger; not a
+                            final CBA legality determination.
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <DataState
+                    tone="absent"
+                    label="Apron state unavailable."
+                    className="mt-4"
+                  />
+                ))}
             </div>
             <div
               id="cap-grid-scroll-hint"
@@ -1357,6 +1185,7 @@ export default function CapSheetView({
             </div>
           </section>
 
+          {moves.length > 0 && (
           <aside className={`w-full shrink-0 space-y-3 lg:sticky lg:top-6 lg:self-start lg:w-[300px]`}>
             <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
               <div className="flex items-baseline justify-between gap-3">
@@ -1492,61 +1321,7 @@ export default function CapSheetView({
                   )}
                 </div>
               )}
-              <form
-                className={moves.length > 0 ? "mt-4 border-t border-line pt-3" : "mt-2"}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!canAddSigning) return;
-                  const amount = Math.round(signingAmountValue * 1e6);
-                  setMoves((current) => [
-                    ...current,
-                    { kind: "signing", label: signingLabel.trim(), amount },
-                  ]);
-                  setSigningAmount("");
-                  setSigningLabel("");
-                }}
-              >
-                <div className="overflow-hidden rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface transition-colors focus-within:border-ink-3 hover:border-ink-3">
-                  <label className="flex items-center gap-2 border-b border-line-soft px-3">
-                    <span className="w-11 shrink-0 text-meta text-ink-3">
-                      Player
-                    </span>
-                    <input
-                      value={signingLabel}
-                      onChange={(e) => setSigningLabel(e.target.value)}
-                      placeholder="Name"
-                      aria-label="Signing name"
-                      className="h-10 min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
-                    />
-                  </label>
-                  <label className="flex items-center gap-2 px-3">
-                    <span className="w-11 shrink-0 text-meta text-ink-3">
-                      Salary
-                    </span>
-                    <input
-                      value={signingAmount}
-                      onChange={(e) => setSigningAmount(e.target.value)}
-                      placeholder="0.0"
-                      aria-label="Signing amount in millions of dollars per year"
-                      inputMode="decimal"
-                      className="h-10 min-w-0 flex-1 bg-transparent text-right text-ui tabular-nums text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
-                    />
-                    <span className="shrink-0 text-meta text-ink-3">
-                      $M/yr
-                    </span>
-                  </label>
-                  <Button
-                    type="submit"
-                    variant="quiet"
-                    aria-label="Add signing"
-                    disabled={!canAddSigning}
-                    className="h-10 w-full justify-center gap-1.5 rounded-none border-t border-line-soft font-medium text-ink-2 hover:bg-inset hover:text-ink disabled:opacity-50 max-md:min-h-11"
-                  >
-                    <Plus aria-hidden="true" className="size-4" />
-                    Add signing
-                  </Button>
-                </div>
-              </form>
+              {signingForm}
             </section>
 
             <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
@@ -1644,6 +1419,7 @@ export default function CapSheetView({
               ) : null}
             </section>
           </aside>
+          )}
         </div>
       )}
     </div>
