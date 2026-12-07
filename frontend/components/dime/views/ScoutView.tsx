@@ -512,6 +512,9 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       thin,
     };
   }, [data]);
+  const edgeGap = edgeTeams && edgeTeams.a.net_rating != null && edgeTeams.b.net_rating != null
+    ? Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)
+    : null;
   const edgeScaleMin = edgeTeams ? Math.min(0, Math.floor(Math.min(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating)) / 5) * 5) : 0;
   const edgeScaleMax = edgeTeams ? Math.max(edgeScaleMin + 5, Math.max(0, Math.ceil(Math.max(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating)) / 5) * 5)) : 5;
   const edgeDomain: DataBarDomain = [edgeScaleMin, edgeScaleMax];
@@ -623,6 +626,19 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               {edgeTeams ? (
                 <div className="mt-3 rounded-xl border border-line bg-surface px-4 py-3">
                   <div className="grid gap-2">
+                    {edgeGap != null ? (
+                      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line pb-2">
+                        <span className="flex items-center gap-2">
+                          <TeamColorDot abbrev={edgeGap === 0 ? undefined : edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} />
+                          <span className="text-body font-bold tabular-nums text-ink">
+                            {edgeGap === 0
+                              ? "Even"
+                              : `${edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} ${formatSigned(Math.abs(edgeGap))}`}
+                          </span>
+                          <span className="text-meta font-bold text-ink-3">net-rating edge</span>
+                        </span>
+                      </div>
+                    ) : null}
                     <EdgeNetRow side={edgeTeams.a} domain={edgeDomain} />
                     <EdgeNetRow side={edgeTeams.b} domain={edgeDomain} />
                     <div className="grid grid-cols-1 items-start gap-x-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
