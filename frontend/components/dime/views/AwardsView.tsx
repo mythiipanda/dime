@@ -174,10 +174,10 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
 function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: number; delta?: number; lead?: boolean }) {
   return (
     <div className="w-full min-w-20 text-right">
-      <div className={lead ? "flex flex-col items-end" : "flex items-baseline justify-end gap-x-1.5"}>
+      <div className="flex items-baseline justify-end gap-x-1.5">
         <span className={lead ? "font-head text-title font-bold leading-tight tracking-tight tabular-nums text-ink" : "text-body font-bold leading-none tabular-nums text-ink"}>{score.toFixed(2)}</span>
         {delta !== undefined && delta !== 0 ? (
-          <span className={`whitespace-nowrap text-meta tabular-nums ${lead ? "mt-1 font-bold text-accent" : "font-normal text-ink-2"}`}>{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
+          <span className={`whitespace-nowrap text-meta tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-2"}`}>{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
         ) : null}
       </div>
       <DataBar
@@ -272,7 +272,7 @@ function LadderRow({ candidate, columns, scoreScale, leaderScore, leader, leadGa
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(14rem,1.15fr)_repeat(3,minmax(6.25rem,0.72fr))_7rem] lg:gap-x-3 lg:gap-y-2 ${leader ? "border-line-strong py-3 lg:py-5 lg:content-center" : "border-line py-1.5 lg:flex-1 lg:content-center"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(14rem,1fr)_repeat(3,6.5rem)_9.5rem] lg:gap-x-3 lg:gap-y-2 lg:pr-5 ${leader ? "border-line-strong py-3 lg:py-5 lg:content-center" : "border-line py-1.5 lg:flex-1 lg:content-center"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
@@ -314,8 +314,8 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
     <div className="flex flex-1 flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-1 lg:flex-col">
-          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-1 w-px bg-line-strong" />
-          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(14rem,1.15fr)_repeat(3,minmax(6.25rem,0.72fr))_7rem] items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-1 w-px bg-line-strong lg:right-5" />
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(14rem,1fr)_repeat(3,6.5rem)_9.5rem] items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid lg:pr-5">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
