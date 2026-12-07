@@ -207,12 +207,14 @@ function PairedMetricBars({
   signed,
   leaderIndex,
   tied,
+  emphasis,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
   domain: DataBarDomain;
   signed: boolean;
   leaderIndex: number | null;
   tied: boolean;
+  emphasis?: boolean;
 }) {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-2">
@@ -234,7 +236,7 @@ function PairedMetricBars({
               className="w-full"
               labelPosition="hidden"
             />
-            <span className={`text-right tabular-nums leading-none text-meta ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{entry.formatted}</span>
+            <span className={`text-right tabular-nums leading-none ${emphasis ? "text-ui" : "text-meta"} ${leader ? "font-bold text-ink" : emphasis ? "text-ink" : "text-ink-2"}`}>{entry.formatted}</span>
           </Fragment>
         );
       })}
@@ -374,22 +376,22 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
   const players = useMemo(() => data?.players ?? [], [data]);
 
-  const metrics: { key: keyof SeasonLine; label: string; fmt: (v: number) => string; direction?: "higher" | "lower" }[] = [
-    { key: "gp", label: "GP", fmt: v => String(v) },
-    { key: "mpg", label: "MPG", fmt: v => v.toFixed(1) },
-    { key: "ppg", label: "PTS", fmt: v => v.toFixed(1) },
-    { key: "rpg", label: "REB", fmt: v => v.toFixed(1) },
-    { key: "apg", label: "AST", fmt: v => v.toFixed(1) },
-    { key: "spg", label: "STL", fmt: v => v.toFixed(1) },
-    { key: "bpg", label: "BLK", fmt: v => v.toFixed(1) },
-    { key: "fg_pct", label: "FG%", fmt: pct },
-    { key: "fg3_pct", label: "3P%", fmt: pct },
-    { key: "ft_pct", label: "FT%", fmt: pct },
-    { key: "ts_pct", label: "TS%", fmt: pct },
-    { key: "usg_pct", label: "USG%", fmt: pct },
-    { key: "off_rating", label: "ORtg", fmt: v => v.toFixed(1) },
-    { key: "def_rating", label: "DRtg", fmt: v => v.toFixed(1), direction: "lower" },
-    { key: "net_rating", label: "Net", fmt: v => `${v > 0 ? "+" : ""}${v.toFixed(1)}` },
+  const metrics: { key: keyof SeasonLine; label: string; group: string; primary?: boolean; fmt: (v: number) => string; direction?: "higher" | "lower" }[] = [
+    { key: "ppg", label: "PTS", group: "Volume", primary: true, fmt: v => v.toFixed(1) },
+    { key: "rpg", label: "REB", group: "Volume", fmt: v => v.toFixed(1) },
+    { key: "apg", label: "AST", group: "Volume", fmt: v => v.toFixed(1) },
+    { key: "spg", label: "STL", group: "Volume", fmt: v => v.toFixed(1) },
+    { key: "bpg", label: "BLK", group: "Volume", fmt: v => v.toFixed(1) },
+    { key: "ts_pct", label: "TS%", group: "Shooting", primary: true, fmt: pct },
+    { key: "fg_pct", label: "FG%", group: "Shooting", fmt: pct },
+    { key: "fg3_pct", label: "3P%", group: "Shooting", fmt: pct },
+    { key: "ft_pct", label: "FT%", group: "Shooting", fmt: pct },
+    { key: "net_rating", label: "Net", group: "Impact", primary: true, fmt: v => `${v > 0 ? "+" : ""}${v.toFixed(1)}` },
+    { key: "off_rating", label: "ORtg", group: "Impact", fmt: v => v.toFixed(1) },
+    { key: "def_rating", label: "DRtg", group: "Impact", fmt: v => v.toFixed(1), direction: "lower" },
+    { key: "usg_pct", label: "USG%", group: "Impact", fmt: pct },
+    { key: "gp", label: "GP", group: "Availability", fmt: v => String(v) },
+    { key: "mpg", label: "MPG", group: "Availability", fmt: v => v.toFixed(1) },
   ];
 
   const metricValue = (player: ComparePlayer, metric: { key: keyof SeasonLine; fmt: (v: number) => string }) => {
@@ -767,13 +769,22 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   <tr><th className="whitespace-nowrap py-0 pr-4 font-normal"><span className="sr-only">Metric</span></th><th className="w-full py-0 pb-1.5 pl-4 font-normal"><CompareBarLegend names={players.map(player => player.name)} /></th></tr>
                 </thead>
                 <tbody>
-                  {metrics.map(metric => {
+                  {metrics.map((metric, metricIndex) => {
                     const values = players.map(player => player.season_line.row?.[metric.key]);
                     const comparison = metricComparison(values, metric.direction);
+                    const groupStart = metricIndex === 0 || metrics[metricIndex - 1].group !== metric.group;
                     return (
-                    <tr key={metric.key} className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
+                    <Fragment key={metric.key}>
+                      {groupStart && (
+                        <tr aria-hidden="true">
+                          <td colSpan={2} className={`${metricIndex === 0 ? "pt-0" : "pt-5"} pb-1`}>
+                            <span className={`block pt-1.5 text-meta font-bold uppercase tracking-[0.08em] leading-none text-ink-3 ${metricIndex === 0 ? "" : "border-t border-line"}`}>{metric.group}</span>
+                          </td>
+                        </tr>
+                      )}
+                    <tr className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
                       <td className="py-2.5 pr-4">
-                        <span className="block font-bold leading-tight text-ink">{metric.label}</span>
+                        <span className={`block leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
                         <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-3">{metricEdgeLabel(metric.key, values, players.map(player => player.name), metric.direction)}</span>
                       </td>
                       <td className="py-2.5 pl-4">
@@ -787,9 +798,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           signed={metric.key === "net_rating"}
                           leaderIndex={comparison?.leaderIndex ?? null}
                           tied={comparison?.tied ?? false}
+                          emphasis={metric.primary}
                         />
                       </td>
                     </tr>
+                    </Fragment>
                     );
                   })}
                 </tbody>
