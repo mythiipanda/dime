@@ -174,6 +174,16 @@ function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board
   </Dialog>;
 }
 
+function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTemplate }: { trailing: boolean; metrics: BoardMetric[]; showStartBlank: boolean; onCreate: (template: BoardTemplate) => void; blankTemplate: BoardTemplate | undefined }) {
+  return <section aria-labelledby="board-templates-heading" className={trailing ? "mt-10 mb-2 border-t border-line-soft pt-5" : "mb-2"}>
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Board templates</h2>
+      {showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
+    </div>
+    <div className="grid gap-3 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
+  </section>;
+}
+
 export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null; onOpen: (id: string | null) => void; onAsk: (prompt: string, context?: import("../lib/view-context").ViewContext) => void }) {
   const [board, setBoard] = useState<Board | null>(null);
   const [metrics, setMetrics] = useState<BoardMetric[]>([]);
@@ -354,13 +364,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const comparisonObjectId = boardId ? comparisonObjectIdFromSegment(boardId) : null;
   if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
   if (!boardId) {
-    const templatesSection = (trailing: boolean) => <section aria-labelledby="board-templates-heading" className={trailing ? "mt-10 mb-2 border-t border-line-soft pt-5" : "mb-2"}>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Board templates</h2>
-        {workspaceLibraryReady && !showEmptyWorkspaceLibrary && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => create(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
-      </div>
-      <div className="grid gap-3 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => create(template)} />)}</div>
-    </section>;
+    const templatesSection = (trailing: boolean) => <TemplatesSection trailing={trailing} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />;
     return <div className="workspace-page flex min-h-[calc(100dvh-7rem)] flex-col">
       {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <>
         <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} />
