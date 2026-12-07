@@ -31,7 +31,7 @@ const seasonLabel = (endYear: number) => `${endYear - 1}-${String(endYear % 100)
 type Cite = { table?: string; as_of?: string | null };
 type Block<T> = { ok?: boolean; error?: string; provenance?: Cite } & T;
 
-type Zone = { zone: string; x: number; y: number; att: number; makes: number; pct: number; league_pct?: number | null; delta_pp?: number | null };
+type Zone = { zone: string; label?: string; x: number; y: number; att: number; makes: number; pct: number; league_pct?: number | null; delta_pp?: number | null };
 type SeasonLine = { season: number; age: number; team: string; gp: number; mpg: number; ppg: number; rpg: number; apg: number; spg: number; bpg: number; fg_pct: number; fg3_pct: number; ft_pct: number; ts_pct: number; usg_pct: number; off_rating: number; def_rating: number; net_rating: number };
 type ArcRow = { season: number; age: number | null; gp: number; pts: number; ts_pct: number; usg_pct: number };
 
@@ -152,20 +152,30 @@ function playerBarTone(index: number): DataBarTone {
   return index === 0 ? "accent" : "ink";
 }
 
+function zoneText(zone: Zone) {
+  return `${zone.zone ?? ""} ${zone.label ?? ""}`.toLowerCase();
+}
+
 function zoneFamilyRank(zone: Zone) {
   const raw = (zone.zone ?? "").toLowerCase();
-  if (raw === "rim" || raw.includes("restricted") || raw.includes("rim")) return 0;
-  if (raw === "short_mid" || raw.includes("paint")) return 1;
-  if (raw === "long_mid" || raw.includes("mid")) return 2;
-  if (raw.includes("corner")) return 3;
-  if (raw.includes("3") || raw.includes("three") || raw.includes("break") || raw.includes("atb")) return 4;
+  if (raw === "rim") return 0;
+  if (raw === "short_mid") return 1;
+  if (raw === "long_mid") return 2;
+  if (raw === "corner_3") return 3;
+  if (raw === "atb_3") return 4;
+  const value = zoneText(zone);
+  if (value.includes("restricted") || value.includes("rim")) return 0;
+  if (value.includes("paint")) return 1;
+  if (value.includes("mid")) return 2;
+  if (value.includes("corner")) return 3;
+  if (value.includes("break") || value.includes("three") || value.includes("atb") || value.includes("3")) return 4;
   return 5;
 }
 
 function zoneSideRank(zone: Zone) {
-  const raw = (zone.zone ?? "").toLowerCase();
-  if (/(?:^|[\s_-])l(?:$|[\s_-])/.test(raw) || raw.includes("left")) return 1;
-  if (/(?:^|[\s_-])r(?:$|[\s_-])/.test(raw) || raw.includes("right")) return 2;
+  const value = `${zone.label ?? ""} ${zone.zone ?? ""}`.toLowerCase();
+  if (/(?:^|[\s_-])l(?:$|[\s_-])/.test(value) || value.includes("left")) return 1;
+  if (/(?:^|[\s_-])r(?:$|[\s_-])/.test(value) || value.includes("right")) return 2;
   return 0;
 }
 
@@ -175,7 +185,9 @@ function canonicalZoneSort(zones: Zone[]): Zone[] {
     if (family !== 0) return family;
     const side = zoneSideRank(a) - zoneSideRank(b);
     if (side !== 0) return side;
-    return (a.zone ?? "").localeCompare(b.zone ?? "");
+    const distance = Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y);
+    if (distance !== 0) return distance;
+    return zoneText(a).localeCompare(zoneText(b));
   });
 }
 
@@ -822,13 +834,27 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
           <Section title="Shooting zones vs league" cite={zonesCite} wide>
             <div className={`grid gap-4 ${players.length === 2 ? "sm:grid-cols-2" : players.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
-              {players.map(player => (
+              {players.map((player, playerIndex) => {
+                const team = player.season_line.row?.team ?? "";
+                const color = team ? teamColor(team) : null;
+                return (
                 <div key={player.player_id}>
+                  <div className="flex items-center gap-2 border-b border-line/70 px-3 pb-2">
+                    <CompareHeadshot id={player.player_id} name={player.name} team={team} className="h-8 w-11 rounded-md" />
+                    <p className="flex min-w-0 items-center gap-1.5 truncate text-meta font-bold text-ink"><PlayerSlotDot index={playerIndex} />{player.name}</p>
+                    {team && (
+                      <p className="flex shrink-0 items-center gap-1 text-meta leading-none text-ink-3">
+                        {color && <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
+                        {team}
+                      </p>
+                    )}
+                  </div>
                   {player.zones.ok && player.zones.zones?.length
                     ? <ArtifactShotChart zones={canonicalZoneSort(player.zones.zones)} footnote={`${player.name} · ${player.season} · fg% vs league`} />
                     : <p className="py-6 text-center text-meta text-ink-3">{player.zones.error ?? `No shot data for ${player.name}`}</p>}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </Section>
 
