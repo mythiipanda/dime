@@ -226,7 +226,7 @@ function PairedMetricBars({
   emphasis,
   metricKey,
 }: {
-  entries: { value: unknown; formatted: string; team?: string | null }[];
+  entries: { value: unknown; formatted: string; team?: string | null; name: string }[];
   domain: DataBarDomain;
   signed: boolean;
   leaderIndex: number | null;
@@ -235,11 +235,15 @@ function PairedMetricBars({
   metricKey: keyof SeasonLine;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(3.5rem,5.5rem)_minmax(0,1fr)_3.5rem] items-center gap-x-2.5 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         return (
           <Fragment key={index}>
+            <span className="flex min-w-0 items-center gap-1.5 text-meta leading-none text-ink-2">
+              <PlayerSlotDot index={index} />
+              <span className="min-w-0 truncate">{shortPlayerName(entry.name)}</span>
+            </span>
             <DataBar
               value={typeof entry.value === "number" ? entry.value : null}
               domain={domain}
@@ -256,24 +260,12 @@ function PairedMetricBars({
           </Fragment>
         );
       })}
+      <span aria-hidden="true" />
       <div aria-hidden="true" className="flex justify-between text-meta leading-none tabular-nums text-ink-3">
         <span>{axisTickLabel(metricKey, domain[0])}</span>
         <span>{axisTickLabel(metricKey, domain[1])}</span>
       </div>
       <span aria-hidden="true" />
-    </div>
-  );
-}
-
-function CompareBarLegend({ names }: { names: string[] }) {
-  return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1">
-      {names.map((name, index) => (
-        <span key={index} className="flex min-w-0 items-center gap-1.5 text-meta leading-none text-ink-3">
-          <PlayerSlotDot index={index} />
-          <span className="min-w-0 truncate">{name}</span>
-        </span>
-      ))}
     </div>
   );
 }
@@ -611,12 +603,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 <>
                   <div className="mt-5 min-w-0">
                     <table className="w-full border-collapse text-left text-meta">
-                      <thead className="text-meta text-ink-3">
-                        <tr>
-                          <th className="whitespace-nowrap py-0 pr-4 font-normal"><span className="sr-only">Metric</span></th>
-                          <th className="w-full py-0 pb-1.5 pl-4 font-normal"><CompareBarLegend names={featuredExample.players.map(player => player.name)} /></th>
-                        </tr>
-                      </thead>
                       <tbody>
                         {previewMetrics.map(metric => {
                           const values = featuredExample.players.map(player => previewPlayersById.get(player.id)?.season_line.row?.[metric.key]);
@@ -633,6 +619,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                     value: previewPlayersById.get(player.id)?.season_line.row?.[metric.key],
                                     formatted: previewValue(player.id, metric),
                                     team: previewPlayersById.get(player.id)?.season_line.row?.team ?? player.team,
+                                    name: player.name,
                                   }))}
                                   domain={metricDomain(metric.key)}
                                   signed={metric.key === "net_rating"}
@@ -784,9 +771,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           <Section title="Season line" cite={lineCite} artifact={pinArtifact()} wide>
             <div className="min-w-0">
               <table className="w-full border-collapse text-left text-meta">
-                <thead className="text-meta text-ink-3">
-                  <tr><th className="whitespace-nowrap py-0 pr-4 font-normal"><span className="sr-only">Metric</span></th><th className="w-full py-0 pb-1.5 pl-4 font-normal"><CompareBarLegend names={players.map(player => player.name)} /></th></tr>
-                </thead>
                 <tbody>
                   {metrics.map((metric, metricIndex) => {
                     const values = players.map(player => player.season_line.row?.[metric.key]);
@@ -812,6 +796,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                             value: player.season_line.row?.[metric.key],
                             formatted: metricValue(player, metric),
                             team: player.season_line.row?.team,
+                            name: player.name,
                           }))}
                           domain={metricDomain(metric.key)}
                           signed={metric.key === "net_rating"}
