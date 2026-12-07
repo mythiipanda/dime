@@ -1328,7 +1328,7 @@ export default function CapSheetView({
             </div>
           </section>
 
-          <aside className={`w-full shrink-0 space-y-3 lg:sticky lg:top-6 lg:self-start ${moves.length === 0 ? "lg:w-[224px]" : "lg:w-[300px]"}`}>
+          <aside className={`w-full shrink-0 space-y-3 lg:sticky lg:top-6 lg:self-start lg:w-[300px]`}>
             <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
@@ -1478,48 +1478,44 @@ export default function CapSheetView({
                 }}
               >
                 <div className="overflow-hidden rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface transition-colors focus-within:border-ink-3 hover:border-ink-3">
-                  <div className="flex items-stretch">
-                    <div className="min-w-0 flex-1">
-                      <label className="flex items-center gap-2 border-b border-line-soft px-3">
-                        <span className="w-12 shrink-0 text-meta font-bold uppercase tracking-wide text-ink-3">
-                          Player
-                        </span>
-                        <input
-                          value={signingLabel}
-                          onChange={(e) => setSigningLabel(e.target.value)}
-                          placeholder="Name"
-                          aria-label="Signing name"
-                          className="h-9 min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
-                        />
-                      </label>
-                      <label className="flex items-center gap-2 px-3">
-                        <span className="w-12 shrink-0 text-meta font-bold uppercase tracking-wide text-ink-3">
-                          Salary
-                        </span>
-                        <input
-                          value={signingAmount}
-                          onChange={(e) => setSigningAmount(e.target.value)}
-                          placeholder="0.0"
-                          aria-label="Signing amount in millions of dollars per year"
-                          inputMode="decimal"
-                          className="h-9 min-w-0 flex-1 bg-transparent text-right text-ui tabular-nums text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
-                        />
-                        <span className="shrink-0 text-meta font-bold uppercase tracking-wide text-ink-3">
-                          $M/yr
-                        </span>
-                      </label>
-                    </div>
-                    <Button
-                      type="submit"
-                      variant="quiet"
-                      aria-label="Add signing"
-                      disabled={!canAddSigning}
-                      className="h-auto w-[4.5rem] shrink-0 flex-col gap-0.5 rounded-none border-l border-line-soft whitespace-nowrap text-ink-2 hover:text-ink disabled:opacity-50 max-md:min-h-11"
-                    >
-                      <Plus aria-hidden="true" className="size-4" />
-                      Add
-                    </Button>
-                  </div>
+                  <label className="flex items-center gap-2 border-b border-line-soft px-3">
+                    <span className="w-11 shrink-0 text-meta text-ink-3">
+                      Player
+                    </span>
+                    <input
+                      value={signingLabel}
+                      onChange={(e) => setSigningLabel(e.target.value)}
+                      placeholder="Name"
+                      aria-label="Signing name"
+                      className="h-10 min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 px-3">
+                    <span className="w-11 shrink-0 text-meta text-ink-3">
+                      Salary
+                    </span>
+                    <input
+                      value={signingAmount}
+                      onChange={(e) => setSigningAmount(e.target.value)}
+                      placeholder="0.0"
+                      aria-label="Signing amount in millions of dollars per year"
+                      inputMode="decimal"
+                      className="h-10 min-w-0 flex-1 bg-transparent text-right text-ui tabular-nums text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
+                    />
+                    <span className="shrink-0 text-meta text-ink-3">
+                      $M/yr
+                    </span>
+                  </label>
+                  <Button
+                    type="submit"
+                    variant="quiet"
+                    aria-label="Add signing"
+                    disabled={!canAddSigning}
+                    className="h-10 w-full justify-center gap-1.5 rounded-none border-t border-line-soft font-medium text-ink-2 hover:bg-inset hover:text-ink disabled:opacity-50 max-md:min-h-11"
+                  >
+                    <Plus aria-hidden="true" className="size-4" />
+                    Add signing
+                  </Button>
                 </div>
               </form>
             </section>
