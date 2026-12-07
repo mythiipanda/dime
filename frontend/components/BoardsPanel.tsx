@@ -51,7 +51,7 @@ function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank
               <span className="text-ui font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}</span>
               <span className="ml-2 text-meta text-ink-3">{meta}</span>
             </span>
-            <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">New workspace<ArrowRight size={13} aria-hidden="true" /></span>
+            <ArrowRight size={14} aria-hidden="true" className="shrink-0 text-ink-3 transition-colors duration-150 group-hover:text-accent-ink" />
           </button>)}
         </div>
       </section>
