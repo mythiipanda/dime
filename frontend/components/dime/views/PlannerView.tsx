@@ -19,6 +19,7 @@ import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
+import { QuietDetails } from "@/components/ds/QuietDetails";
 import type { DataBarDomain } from "@/components/ds/DataBar";
 import { playerInitials } from "@/lib/player-initials";
 
@@ -470,12 +471,19 @@ export default function PlannerView() {
             </div>
           )}
 
+          <div className={`mt-4 grid gap-3 ${seasonGridCols}`}>
+            {projection.seasons.filter((block) => block.lines != null).map((block) => (
+              <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} wide={coveredSeasonCount <= 2} />
+            ))}
+            {projection.seasons.some((block) => block.lines == null) && (
+              <BeyondCoverageContinuation blocks={projection.seasons.filter((block) => block.lines == null)} />
+            )}
+          </div>
+
           {editing && (
-            <section aria-labelledby="planner-signing-title" className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
-              <h2 id="planner-signing-title" className="text-body font-bold tracking-tight text-ink">
-                Sign a free agent
-              </h2>
-              <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_11rem_auto] sm:items-end">
+            <div className="mt-3 rounded-control bg-surface px-4 py-1.5 shadow-hairline">
+              <QuietDetails label={<span className="text-ui">Sign a free agent</span>} className="mt-0">
+              <div className="grid gap-3 pb-2 pt-1 sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_11rem_auto] sm:items-end">
                 <label className="min-w-0">
                   <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
                   <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
@@ -502,17 +510,9 @@ export default function PlannerView() {
                   Add signing
                 </Button>
               </div>
-            </section>
+              </QuietDetails>
+            </div>
           )}
-
-          <div className={`mt-3 grid gap-3 ${seasonGridCols}`}>
-            {projection.seasons.filter((block) => block.lines != null).map((block) => (
-              <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} wide={coveredSeasonCount <= 2} />
-            ))}
-            {projection.seasons.some((block) => block.lines == null) && (
-              <BeyondCoverageContinuation blocks={projection.seasons.filter((block) => block.lines == null)} />
-            )}
-          </div>
 
           <div className="mt-4 overflow-hidden rounded-[10px] bg-surface shadow-hairline">
             <div
