@@ -7,7 +7,7 @@
 :root,
 .dark {
   --font-serif: "Newsreader Variable", Georgia, "Times New Roman", serif;
-  --font-head: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-head: var(--font-serif);
   --font-ui: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
   --page: #0a0a09;

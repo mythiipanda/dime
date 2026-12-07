@@ -151,6 +151,32 @@ function TooltipRoot({
   id,
   initialEmpty = false,
 }: TooltipRootProps & { initialEmpty?: boolean }) {
+  const tooltipRootState = useTooltipRootState({
+    children, open: controlledOpen, defaultOpen,
+    onOpenChange, delay: delayProp, closeDelay: closeDelayProp,
+    disabled, asLabel, followCursor,
+    anchorRef, id, initialEmpty,
+  });
+  const tooltipRootTiming = useTooltipRootTiming(tooltipRootState);
+  const tooltipRootEvents = useTooltipRootEvents(tooltipRootTiming);
+  const tooltipRootDismiss = useTooltipRootDismiss(tooltipRootEvents);
+  return <TooltipRootView {...tooltipRootDismiss} />;
+}
+
+function useTooltipRootState({
+  children,
+  open: controlledOpen,
+  defaultOpen = false,
+  onOpenChange,
+  delay: delayProp,
+  closeDelay: closeDelayProp,
+  disabled = false,
+  asLabel = false,
+  followCursor = false,
+  anchorRef,
+  id,
+  initialEmpty = false,
+}: TooltipRootProps & { initialEmpty?: boolean }) {
   const timing = useContext(TimingContext);
   const delay = delayProp ?? timing.delay;
   const closeDelay = closeDelayProp ?? timing.closeDelay;
@@ -158,8 +184,6 @@ function TooltipRoot({
   const requestedOpen = controlledOpen ?? uncontrolledOpen;
   const [anchorInert, setAnchorInert] = useState(false);
   const open = requestedOpen && !anchorInert;
-  // Keyboard focus and a warm toolbar show the label at once; animating
-  // something seen this often only makes it feel slow.
   const [instant, setInstant] = useState(false);
   const [empty, setEmpty] = useState(initialEmpty);
   const [trigger, setTrigger] = useState<TooltipAnchor | null>(null);
@@ -171,15 +195,11 @@ function TooltipRoot({
   const floatingRef = useRef<HTMLSpanElement | null>(null);
   const anchorObject = useRef<TooltipAnchor | null>(null);
   const pointer = useTooltipPointer(anchor, followCursor);
-
-  // An external ref can attach after this component renders; read it once it has.
   useLayoutEffect(() => {
     if (!anchorRef) return;
     const element = anchorRef.current ?? null;
     if (element !== external) setExternal(element);
   });
-
-  // Everything the event listeners read, current without re-binding them.
   const latest = useRef({
     open: requestedOpen,
     delay,
@@ -201,32 +221,25 @@ function TooltipRoot({
       controlled: controlledOpen !== undefined,
     };
   });
-
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const grace = useRef<(() => void) | null>(null);
-  const self = useRef<{ close: () => void }>({ close: () => {} });
-
+  const self = useRef<{ close: () => void }>({ close: () => { } });
   const clearTimers = useCallback(() => {
     if (openTimer.current) clearTimeout(openTimer.current);
     if (closeTimer.current) clearTimeout(closeTimer.current);
     openTimer.current = null;
     closeTimer.current = null;
   }, []);
-
   const stopGrace = useCallback(() => {
     grace.current?.();
     grace.current = null;
   }, []);
-
-  // Only a real change reaches the consumer: a pointer leaving a closed
-  // tooltip is not news.
   const commit = useCallback((next: boolean) => {
     if (latest.current.open === next) return;
     if (!latest.current.controlled) setUncontrolledOpen(next);
     latest.current.onOpenChange?.(next);
   }, []);
-
   const openNow = useCallback(
     (now = false) => {
       clearTimers();
@@ -244,7 +257,6 @@ function TooltipRoot({
     },
     [clearTimers, stopGrace, commit],
   );
-
   const finish = useCallback(
     (now: boolean) => {
       clearTimers();
@@ -256,12 +268,37 @@ function TooltipRoot({
     },
     [clearTimers, stopGrace, commit],
   );
-  // Also a listener (window blur, outside press), so it takes no arguments.
   const close = useCallback(() => finish(false), [finish]);
   useLayoutEffect(() => {
     self.current.close = () => finish(true);
   }, [finish]);
+  return {
+    children, disabled, asLabel,
+    followCursor, anchorRef, timing,
+    requestedOpen, setAnchorInert, open,
+    instant, empty, setEmpty,
+    trigger, setTrigger, anchor,
+    contentId, labelId, floatingRef,
+    anchorObject, pointer, latest,
+    openTimer, closeTimer, grace,
+    self, clearTimers, stopGrace,
+    openNow, finish, close,
+  };
+}
 
+function useTooltipRootTiming(state: ReturnType<typeof useTooltipRootState>) {
+  const {
+    children, disabled, asLabel,
+    followCursor, anchorRef, timing,
+    requestedOpen, setAnchorInert, open,
+    instant, empty, setEmpty,
+    trigger, setTrigger, anchor,
+    contentId, labelId, floatingRef,
+    anchorObject, pointer, latest,
+    openTimer, closeTimer, grace,
+    self, clearTimers, stopGrace,
+    openNow, finish, close,
+  } = state;
   useLayoutEffect(() => {
     if (!requestedOpen || !anchor) {
       setAnchorInert(false);
@@ -296,7 +333,6 @@ function TooltipRoot({
     check();
     return () => observer.disconnect();
   }, [anchor, requestedOpen, finish]);
-
   const requestOpen = useCallback(() => {
     clearTimers();
     if (
@@ -314,15 +350,12 @@ function TooltipRoot({
     else if (latest.current.delay <= 0) openNow();
     else openTimer.current = setTimeout(() => openNow(), latest.current.delay);
   }, [clearTimers, openNow, timing.skipDelay]);
-
   const requestClose = useCallback(() => {
     clearTimers();
     if (latest.current.closeDelay > 0) {
       closeTimer.current = setTimeout(close, latest.current.closeDelay);
     } else close();
   }, [clearTimers, close]);
-
-  // Hold the label open while the pointer crosses from one box toward the other.
   const startGrace = useCallback(
     (exit: TooltipPoint, from: Element, to: Element | null) => {
       stopGrace();
@@ -340,13 +373,37 @@ function TooltipRoot({
     },
     [stopGrace, requestClose],
   );
-
   const hover = useHoverGesture();
   const tap = useTapGesture<boolean>();
+  return {
+    children, disabled, asLabel,
+    followCursor, anchorRef, open,
+    instant, empty, setEmpty,
+    trigger, setTrigger, anchor,
+    contentId, labelId, floatingRef,
+    anchorObject, pointer, latest,
+    openTimer, closeTimer, self,
+    clearTimers, stopGrace, openNow,
+    finish, close, requestOpen,
+    requestClose, startGrace, hover,
+    tap,
+  };
+}
 
-  // Listeners go on the trigger itself rather than on cloned props, so a
-  // component that owns its own handlers keeps them, and no wrapper element
-  // sits between the control and its layout.
+function useTooltipRootEvents(state: ReturnType<typeof useTooltipRootTiming>) {
+  const {
+    children, disabled, asLabel,
+    followCursor, anchorRef, open,
+    instant, empty, setEmpty,
+    trigger, setTrigger, anchor,
+    contentId, labelId, floatingRef,
+    anchorObject, pointer, latest,
+    openTimer, closeTimer, self,
+    clearTimers, stopGrace, openNow,
+    finish, close, requestOpen,
+    requestClose, startGrace, hover,
+    tap,
+  } = state;
   useEffect(() => {
     if (anchorRef || !trigger) return;
     watchModality();
@@ -441,9 +498,6 @@ function TooltipRoot({
     stopGrace,
     startGrace,
   ]);
-
-  // While open, a trigger that turns disabled loses focus without a blur event,
-  // and a window that loses focus never reports the pointer leaving.
   useEffect(() => {
     if (!open || anchorRef || !trigger) return;
     const observer = new MutationObserver(() => {
@@ -456,13 +510,32 @@ function TooltipRoot({
       window.removeEventListener("blur", close);
     };
   }, [open, anchorRef, trigger, close]);
-
-  // A chart drives its own open state and swaps content as it goes; only a
-  // trigger-owned label closes itself for having nothing to say.
   useEffect(() => {
     if (disabled || (empty && !anchorRef)) close();
   }, [disabled, empty, anchorRef, close]);
+  return {
+    children, asLabel, followCursor,
+    anchorRef, open, instant,
+    empty, setEmpty, setTrigger,
+    anchor, contentId, labelId,
+    floatingRef, anchorObject, pointer,
+    closeTimer, self, clearTimers,
+    stopGrace, finish, close,
+    startGrace,
+  };
+}
 
+function useTooltipRootDismiss(state: ReturnType<typeof useTooltipRootEvents>) {
+  const {
+    children, asLabel, followCursor,
+    anchorRef, open, instant,
+    empty, setEmpty, setTrigger,
+    anchor, contentId, labelId,
+    floatingRef, anchorObject, pointer,
+    closeTimer, self, clearTimers,
+    stopGrace, finish, close,
+    startGrace,
+  } = state;
   useEffect(
     () => () => {
       clearTimers();
@@ -471,24 +544,16 @@ function TooltipRoot({
     },
     [clearTimers, stopGrace],
   );
-
   const insideTooltip = useCallback(
     (target: Element) => Boolean(floatingRef.current?.contains(target)),
     [],
   );
-  // ...and closed by the next tap that lands somewhere else, or Escape. The
-  // label covers nothing interactive, so that tap passes through to what it hit.
-  // Escape is a key press, so the label goes at once.
   const dismiss = useCallback((reason: DismissReason) => finish(reason === "escape"), [finish]);
-  // Let other overlays handle presses and Tab on the anchor. The tooltip
-  // still leaves anchor presses to the trigger, which records open on touch.
   useDismiss(open, dismiss, anchorObject, { ignore: insideTooltip, layerRef: floatingRef });
-
   const onContentEnter = useCallback(() => {
     stopGrace();
     clearTimers();
   }, [stopGrace, clearTimers]);
-
   const onContentLeave = useCallback(
     (event: ReactPointerEvent) => {
       const floating = floatingRef.current;
@@ -503,7 +568,6 @@ function TooltipRoot({
     },
     [anchorRef, clearTimers, close, startGrace],
   );
-
   const value = useMemo<TooltipContextValue>(
     () => ({
       open,
@@ -539,7 +603,15 @@ function TooltipRoot({
       onContentLeave,
     ],
   );
+  return {
+    children, value,
+  };
+}
 
+function TooltipRootView(state: ReturnType<typeof useTooltipRootDismiss>) {
+  const {
+    children, value,
+  } = state;
   return <TooltipContext.Provider value={value}>{children}</TooltipContext.Provider>;
 }
 
@@ -583,16 +655,16 @@ export function TooltipTrigger({ asChild = false, children, ref, ...props }: Too
 
   const aria = asLabel
     ? {
-        "aria-labelledby": empty
-          ? (childProps["aria-labelledby"] as string | undefined)
-          : labelId,
-      }
+      "aria-labelledby": empty
+        ? (childProps["aria-labelledby"] as string | undefined)
+        : labelId,
+    }
     : {
-        "aria-describedby": mergeIds(
-          childProps["aria-describedby"],
-          open && !empty ? contentId : undefined,
-        ),
-      };
+      "aria-describedby": mergeIds(
+        childProps["aria-describedby"],
+        open && !empty ? contentId : undefined,
+      ),
+    };
 
   if (asChild) {
     if (!child) return children;
@@ -723,7 +795,7 @@ export function TooltipContent({
 
 export interface TooltipProps
   extends TooltipRootProps,
-    Omit<TooltipContentProps, "children" | "className"> {
+  Omit<TooltipContentProps, "children" | "className"> {
   /**
    * Shorthand: the tooltip's content. With it, `children` is the trigger
    * element; without it, compose `TooltipTrigger` and `TooltipContent`.
