@@ -122,6 +122,10 @@ function teamTag(abbr: string) {
   );
 }
 
+function endpointFmt(fmt: (v: number) => string, v: number): string {
+  return fmt(v).replace(/\.0(?=%|$)/, "");
+}
+
 function scalePosition(value: number, domain: readonly [number, number]): number {
   const [min, max] = domain;
   if (!(max > min) || !Number.isFinite(value)) return 0;
@@ -180,18 +184,25 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full sm:hidden" style={{ backgroundColor: awayColor ?? undefined }} />
                 {r.fmt(r.away)}
               </span>
-              <div className="relative h-4 min-w-0">
-                <span aria-hidden className="absolute inset-x-0 top-1/2 -mt-px h-[3px] bg-inset" />
-                {r.signed && <span aria-hidden className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPos}%` }} />}
-                {spanWidth > 0.5 && (
-                  <span
-                    aria-hidden
-                    className="absolute top-1/2 -mt-px h-[3px] bg-line-strong"
-                    style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
-                  />
-                )}
-                {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
-                {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
+              <div className="min-w-0 self-center">
+                <div className="relative h-4">
+                  <span aria-hidden className="absolute inset-x-0 top-1/2 -mt-px h-[3px] bg-inset" />
+                  {r.signed && <span aria-hidden className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPos}%` }} />}
+                  {spanWidth > 0.5 && (
+                    <span
+                      aria-hidden
+                      className="absolute top-1/2 -mt-px h-[3px] bg-line-strong"
+                      style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
+                    />
+                  )}
+                  {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
+                  {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
+                </div>
+                <div aria-hidden className="flex justify-between text-meta leading-none tabular-nums text-ink-3">
+                  <span>{endpointFmt(r.fmt, r.domain[0])}</span>
+                  <span className="text-ink-3/70">{r.fmt(r.domain[1]).includes("%") ? "" : r.scaleUnit}</span>
+                  <span>{endpointFmt(r.fmt, r.domain[1])}</span>
+                </div>
               </div>
               <span className={`flex items-center gap-1.5 text-ui tabular-nums leading-none ${homeLead ? "font-bold text-ink" : "text-ink-2"}`}>
                 {r.fmt(r.home)}
