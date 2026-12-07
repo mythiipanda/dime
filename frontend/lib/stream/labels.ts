@@ -238,7 +238,7 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
   },
   connection: {
     title: "Couldn't reach Dime",
-    body: "The connection to the backend dropped. Check your connection and try again.",
+    body: "Try again in a moment. If it keeps happening, check your internet connection.",
   },
   interrupted: {
     title: "The connection dropped",

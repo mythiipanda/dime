@@ -181,6 +181,19 @@ export default function ArtifactTable<T extends (string | number | null | number
 
   const playerIdIdx = useMemo(() => columns.findIndex(c => /^player_?id$/i.test(c.key ?? "")), [columns]);
 
+  const visibleColIdx = useMemo(() => {
+    if (rows.length < 4 || columns.length < 3) return columns.map((_, i) => i);
+    const constant = new Set<number>();
+    columns.forEach((column, i) => {
+      if (column.sparkline) return;
+      const values = rows.map(row => row[i]);
+      if (values.some(v => v == null || v === "")) return;
+      if (values.every(v => v === values[0])) constant.add(i);
+    });
+    const visible = columns.map((_, i) => i).filter(i => !constant.has(i));
+    return visible.length >= 2 ? visible : columns.map((_, i) => i);
+  }, [columns, rows]);
+
   const cell = (row: T, i: number): ReactNode => {
     if (renderCell) return renderCell(row, i);
     const value = row[i];
@@ -252,8 +265,8 @@ export default function ArtifactTable<T extends (string | number | null | number
       <thead className="sticky top-0 z-10 bg-surface">
         <tr className="">
           {showRank ? <th scope="col" aria-label="Rank" className="w-8 p-0 pr-1 text-right text-meta font-normal text-ink-3" /> : null}
-          {columns.map((c, i) => (
-            <EvidenceTh numeric={c.numeric} key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}`}>
+          {visibleColIdx.map((i, vi) => { const c = columns[i]; return (
+            <EvidenceTh numeric={c.numeric} key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${vi === 0 ? "pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}`}>
               <Button
                 variant="quiet" size="sm"
                 onClick={() => toggle(i)}
@@ -266,20 +279,20 @@ export default function ArtifactTable<T extends (string | number | null | number
                 {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
               </Button>
             </EvidenceTh>
-          ))}
+          );})}
         </tr>
       </thead>
       <tbody className="">
         {sorted.map((row, ri) => (
           <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} data-cursor={cursor === ri || undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
             {showRank ? <td aria-hidden="true" className="pr-1 text-right font-mono text-meta tabular-nums text-ink-3">{ri + 1}</td> : null}
-            {columns.map((c, i) => {
+            {visibleColIdx.map((i, vi) => { const c = columns[i];
               const t = typeof row[i] === "number" ? barT(row[i] as number, i) : null;
               return (
               <EvidenceTd
                 numeric={c.numeric}
                 key={c.key}
-                className={`${i === 0 ? "pl-4" : "pl-3"} ${i === columns.length - 1 ? "pr-4" : "pr-3"}${t != null ? " relative" : ""}`}
+                className={`${vi === 0 ? "pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}${t != null ? " relative" : ""}`}
                 style={{
                   overflowWrap: "break-word", minWidth: 64, maxWidth: 260,
                 }}
