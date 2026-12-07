@@ -162,7 +162,7 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
     >
       <span
         className={leader
-          ? "whitespace-normal font-head text-body font-bold leading-tight tracking-tight text-ink lg:whitespace-nowrap"
+          ? "whitespace-normal font-head text-title font-bold leading-none tracking-tight text-ink"
           : "whitespace-normal font-medium leading-snug text-ui text-ink lg:whitespace-nowrap"}
       >
         {candidate.player}
@@ -176,13 +176,18 @@ function projectionScaleFormat(value: number): string {
   return value.toFixed(2);
 }
 
-function ScoreBar({ score, domain, delta, lead }: { score: number; domain: readonly [number, number]; delta?: number; lead?: boolean }) {
+function runnerSurname(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return parts[parts.length - 1] ?? name;
+}
+
+function ScoreBar({ score, domain, delta, lead, runnerUp }: { score: number; domain: readonly [number, number]; delta?: number; lead?: boolean; runnerUp?: string }) {
   return (
     <div className="w-full min-w-20 text-right">
       <div className="flex items-baseline justify-end gap-x-1.5">
-        <span className="text-body font-bold leading-none tabular-nums text-ink">{score.toFixed(2)}</span>
+        <span className={lead ? "font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink" : "text-body font-bold leading-none tabular-nums text-ink"}>{score.toFixed(2)}</span>
         {delta !== undefined && delta !== 0 ? (
-          <span className={`whitespace-nowrap text-meta tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-2"}`}>{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? " lead" : " back"}</span>
+          <span className={`text-meta tabular-nums ${lead ? "font-bold text-accent" : "whitespace-nowrap font-normal text-ink-2"}`}>{delta > 0 ? "+" : "−"}{Math.abs(delta).toFixed(2)}{lead ? (runnerUp ? ` ahead of ${runnerSurname(runnerUp)}` : " lead") : " back"}</span>
         ) : null}
       </div>
       <DataBar
@@ -216,7 +221,7 @@ function DriverEvidence({ driver, stat }: { driver?: Driver; stat: string }) {
     <span className="flex items-baseline gap-1 whitespace-nowrap">
       <span className="text-meta text-ink-3">{label}</span>
       <span className="text-ui font-bold tabular-nums text-ink">{parts.value}</span>
-      <span className={`whitespace-nowrap rounded-full bg-inset px-1.5 py-px text-meta font-bold tabular-nums ${driver.z >= 2 ? "text-accent" : "text-ink-2"}`}>z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+      <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
     </span>
   );
 }
@@ -258,32 +263,33 @@ function evidenceColumns(board: AwardBoard): string[] {
     .map(([stat]) => stat);
 }
 
-function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadGap }: {
+function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadGap, runnerUp }: {
   candidate: Candidate;
   columns: string[];
   scoreDomain: readonly [number, number];
   leaderScore: number;
   leader?: boolean;
   leadGap?: number;
+  runnerUp?: string;
 }) {
   const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 hover:bg-surface lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,12rem)_minmax(14rem,18rem)_10.5rem_minmax(0,1fr)] lg:gap-x-4 ${leader ? "border-line-strong py-2.5" : "border-line py-1.5"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,12rem)_minmax(14rem,18rem)_10.5rem_minmax(0,1fr)] lg:gap-x-4 ${leader ? "border-line-strong bg-surface py-4 hover:bg-surface" : "border-line py-1.5 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
       <div className="lg:row-span-2 lg:self-center">
-        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={40} />
+        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 48 : 40} />
       </div>
       <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center">
-        <ScoreBar score={candidate.score} domain={scoreDomain} delta={delta} lead={leader} />
+        <ScoreBar score={candidate.score} domain={scoreDomain} delta={delta} lead={leader} runnerUp={runnerUp} />
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:self-center lg:pt-0">
+      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0">
         {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} />)}
       </div>
       <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-span-4 lg:col-start-3 lg:row-start-2" />
@@ -319,7 +325,7 @@ function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; l
           <span className="mt-px flex min-w-0 items-baseline gap-1 whitespace-nowrap">
             <span className="text-meta font-bold tabular-nums text-ink">{edgeParts.value}</span>
             <span className="min-w-0 truncate text-meta text-ink-2">{edgeParts.label}</span>
-            <span className={`rounded-full bg-inset px-1 py-px text-meta font-bold tabular-nums ${edge.z >= 2 ? "text-accent" : "text-ink-2"}`}>z {edge.z >= 0 ? "+" : ""}{edge.z.toFixed(1)}</span>
+            <span className="text-meta tabular-nums text-ink-3">z {edge.z >= 0 ? "+" : ""}{edge.z.toFixed(1)}</span>
           </span>
         ) : null}
       </div>
@@ -392,6 +398,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   const columns = evidenceColumns(board);
   return (
     <div className="flex flex-col gap-3">
+      <h2 className="px-1 pt-1 font-head text-title font-bold leading-none tracking-tight text-ink">{AWARD_LABELS[board.award] ?? board.award}</h2>
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
           <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,12rem)_minmax(14rem,18rem)_10.5rem_minmax(0,1fr)] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
@@ -408,6 +415,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             leaderScore={leaderScore}
             leader
             leadGap={leaderGap}
+            runnerUp={chase[0]?.player}
           />
           <section aria-label="Chase pack">
             {chase.map((candidate) => (
