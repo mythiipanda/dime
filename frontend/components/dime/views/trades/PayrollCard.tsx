@@ -15,15 +15,25 @@ export function PayrollCard({
 }: PayrollCardProps) {
   return (
     <div className="rounded-card border border-line-soft bg-surface px-3 py-1.5 text-meta">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <span className=" text-meta tracking-wider text-ink-3">
-          payroll
-        </span>
-        <span className="text-ink-3">out {money(payroll.out)}</span>
-        <span className="text-ink-3">allowed in {money(payroll.allowed)}</span>
-        <span className="ml-auto text-body font-bold tabular-nums text-ink">
-          {money(payroll.before)} → {money(payroll.after)}
-        </span>
+      <div className="flex flex-wrap items-end gap-x-5 gap-y-1">
+        <div className="flex flex-col">
+          <span className="text-meta tracking-wider text-ink-3">payroll</span>
+          <span className="text-body font-bold tabular-nums text-ink">
+            {money(payroll.before)} → {money(payroll.after)}
+          </span>
+        </div>
+        <div className="flex flex-col">
+          <span className="text-meta tracking-wider text-ink-3">out</span>
+          <span className="text-ui font-medium tabular-nums text-ink-2">
+            {money(payroll.out)}
+          </span>
+        </div>
+        <div className="flex flex-col">
+          <span className="text-meta tracking-wider text-ink-3">allowed in</span>
+          <span className="text-ui font-medium tabular-nums text-ink-2">
+            {money(payroll.allowed)}
+          </span>
+        </div>
       </div>
       <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
       {payroll.tpeCreation && (
