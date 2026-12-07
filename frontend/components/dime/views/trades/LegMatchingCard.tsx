@@ -14,13 +14,19 @@ export function LegMatchingCard({
   setInventory,
 }: LegMatchingCardProps) {
   return (
-    <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
-      <div className="flex items-baseline justify-between gap-2">
+    <div className="rounded-card border border-line bg-surface px-3 py-1.5 text-meta shadow-hairline">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className=" text-meta tracking-wider text-ink-3">
           matching
         </span>
+        {leg.outgoing != null && (
+          <span className="text-ink-3">out {money(leg.outgoing / 1_000_000)}</span>
+        )}
+        {leg.incoming != null && (
+          <span className="text-ink-3">in {money(leg.incoming / 1_000_000)}</span>
+        )}
         <span
-          className={` text-meta ${leg.matching_ok === false ? "text-red" : leg.matching_ok === true ? "text-green" : "text-ink-3"}`}
+          className={`ml-auto text-meta font-semibold ${leg.matching_ok === false ? "text-red" : leg.matching_ok === true ? "text-green" : "text-ink-3"}`}
         >
           {leg.matching_ok === false
             ? "fails"
@@ -28,14 +34,6 @@ export function LegMatchingCard({
               ? "passes"
               : "unknown"}
         </span>
-      </div>
-      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-ink-3">
-        {leg.outgoing != null && (
-          <span>out {money(leg.outgoing / 1_000_000)}</span>
-        )}
-        {leg.incoming != null && (
-          <span>in {money(leg.incoming / 1_000_000)}</span>
-        )}
       </div>
       {leg.match_rule && (
         <div className="mt-0.5 text-meta text-ink-2">
