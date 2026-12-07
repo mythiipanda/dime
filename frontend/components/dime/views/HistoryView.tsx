@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Search, X } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath, resolvePlayers } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -13,7 +13,6 @@ import ArtifactChart from "../ArtifactChart";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { humanizeSourceName } from "@/lib/provenance";
 import { playerHeadshotUrl } from "@/lib/team-colors";
-import { DataBar as SharedDataBar } from "@/components/ds/DataBar";
 import { ScrollRegion } from "@/components/ds/ScrollRegion";
 import { TeamDot } from "../TeamDot";
 
@@ -118,11 +117,6 @@ function Headshot({ id, size = 30 }: { id: number | null | undefined; size?: num
 }
 
 
-function TinyRatioBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accent" }) {
-  return <SharedDataBar value={Math.max(0, Math.min(1, ratio))} domain={[0, 1]} anchor="right" tone={tone} labelPosition="hidden" className="w-full" trackClassName="h-[8px] bg-transparent" barClassName={tone === "accent" ? "bg-ink/30" : "bg-ink/15"} />;
-}
-
-
 function FadeScrollRegion({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
   return <ScrollRegion label={label} className={className}>{children}</ScrollRegion>;
 }
@@ -136,10 +130,14 @@ const CHART_LEGIBILITY = [
   "[&_figcaption]:col-start-1 [&_figcaption]:row-start-1 [&_figcaption]:min-h-8 [&_figcaption]:items-center [&_figcaption]:[margin-bottom:0]",
   "[&_figcaption>span:first-of-type]:text-ui [&_figcaption>span:first-of-type]:font-medium [&_figcaption>span:first-of-type]:text-ink",
   "[&_figcaption_span]:text-meta [&_figcaption_span]:text-ink-2",
-  "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_.recharts-cartesian-axis-tick_text]:text-meta [&_.recharts-cartesian-axis-tick_text]:[font-weight:500]",
+  "[&_.recharts-cartesian-axis-tick_text]:fill-ink [&_.recharts-cartesian-axis-tick_text]:text-meta [&_.recharts-cartesian-axis-tick_text]:[font-weight:600]",
   "[&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)]",
   "[&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]",
 ].join(" ");
+
+function compactSeasonLabel(season: string): string {
+  return season.length === 7 ? season.slice(2) : season;
+}
 
 function fmtDriver(stat: string, value: number | null): string {
   if (value == null) return "-";
@@ -159,9 +157,17 @@ function ShapeChart({ target, comp, features, labels, compName, mode }: {
   const CLAMP = 3;
   const width = (z: number) => `${Math.min(Math.abs(z), CLAMP) / CLAMP * 50}%`;
   return (
-    <div data-testid="shape-chart" data-mode={mode ?? "comp"} className="rounded-[8px] bg-field p-3">
+    <div data-testid="shape-chart" data-mode={mode ?? "comp"} className="border-y border-line/60 py-3">
       <p className="text-meta font-medium text-ink-2">{`shape vs ${compName}`}</p>
-      <div className="mt-2 space-y-1">
+      <div className="mt-2 grid grid-cols-[170px_minmax(0,1fr)] gap-2 text-meta tabular-nums leading-none text-ink-3">
+        <span className="text-right">z-score</span>
+        <span className="relative block h-3">
+          <span className="absolute left-0">-3</span>
+          <span className="absolute left-1/2 -translate-x-1/2">0</span>
+          <span className="absolute right-0">+3</span>
+        </span>
+      </div>
+      <div className="mt-1 space-y-1">
         {features.map((feat) => {
           const tz = target[feat] ?? 0;
           const cz = comp[feat] ?? 0;
@@ -234,13 +240,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
     fetch(`${BACKEND}${apiPath(`/history/career?player=${encodeURIComponent(player)}`)}`)
       .then(async (response) => {
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(body?.error || `career request failed (${response.status})`);
+        if (!response.ok) throw new Error("Career arc unavailable");
         return body as CareerResponse;
       })
       .then((value) => {
         if (cancelled) return;
         if (!value || value.ok === false) {
-          setCareerError(value?.error || "career arc unavailable");
+          setCareerError("Career arc unavailable");
           setCareer(null);
         } else {
           setCareer(value);
@@ -250,9 +256,9 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         }
         setCareerLoading(false);
       })
-      .catch((err) => {
+      .catch(() => {
         if (cancelled) return;
-        setCareerError(err instanceof Error ? err.message : "career arc unavailable");
+        setCareerError("Career arc unavailable");
         setCareer(null);
         setCareerLoading(false);
       });
@@ -281,13 +287,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
     fetch(`${BACKEND}${apiPath(`/history/era-comps?player=${encodeURIComponent(player)}&season=${encodeURIComponent(selectedSeason)}&k=12${windowParams}`)}`)
       .then(async (response) => {
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(body?.error || `era comps request failed (${response.status})`);
+        if (!response.ok) throw new Error("Era comps unavailable");
         return body as CompsResponse;
       })
       .then((value) => {
         if (cancelled) return;
         if (!value || value.ok === false) {
-          setCompsError(value?.error || "era comps unavailable");
+          setCompsError("Era comps unavailable");
           setComps(null);
         } else {
           setComps(value);
@@ -295,9 +301,9 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         }
         setCompsLoading(false);
       })
-      .catch((err) => {
+      .catch(() => {
         if (cancelled) return;
-        setCompsError(err instanceof Error ? err.message : "era comps unavailable");
+        setCompsError("Era comps unavailable");
         setComps(null);
         setCompsLoading(false);
       });
@@ -313,22 +319,22 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
     fetch(`${BACKEND}${apiPath(`/history/leaders?season=${encodeURIComponent(leaderSeason)}&category=${encodeURIComponent(category)}`)}`)
       .then(async (response) => {
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(body?.error || `leaderboard request failed (${response.status})`);
+        if (!response.ok) throw new Error("Leaderboard unavailable");
         return body as LeadersResponse;
       })
       .then((value) => {
         if (cancelled) return;
         if (!value || value.ok === false) {
-          setLeadersError(value?.error || "leaderboard unavailable");
+          setLeadersError("Leaderboard unavailable");
           setLeaders(null);
         } else {
           setLeaders(value);
         }
         setLeadersLoading(false);
       })
-      .catch((err) => {
+      .catch(() => {
         if (cancelled) return;
-        setLeadersError(err instanceof Error ? err.message : "leaderboard unavailable");
+        setLeadersError("Leaderboard unavailable");
         setLeaders(null);
         setLeadersLoading(false);
       });
@@ -423,7 +429,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   }, [pin, pinDiffers]);
 
   const arc = career?.rows ?? [];
-  const maxPts = arc.reduce((max, row) => Math.max(max, row.pts ?? 0), 0);
   const ptsRows = arc.filter((row) => row.pts != null);
   const raptorRows = arc.filter((row) => row.raptor != null);
   const careerAvg = (rows: ArcSeason[], key: "pts" | "raptor"): number | null => {
@@ -564,7 +569,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     <div className={CHART_LEGIBILITY}>
                       <ArtifactChart
                         series={[{ name: "points per game", values: sharedSeasons.map((season) => ptsBySeason.get(season) ?? null) }]}
-                        xLabels={sharedSeasons}
+                        xLabels={sharedSeasons.map(compactSeasonLabel)}
                         title="scoring trajectory"
                         height={264}
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career ${avgPts.toFixed(1)}` }] : []}
@@ -574,7 +579,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <div className={CHART_LEGIBILITY}>
                         <ArtifactChart
                           series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)) }]}
-                          xLabels={raptorRows.map((s) => s.season)}
+                          xLabels={raptorRows.map((s) => compactSeasonLabel(s.season))}
                           title="impact trajectory"
                           height={264}
                           marks={[
@@ -607,14 +612,12 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       key={row.season}
                       className={`cursor-pointer hover:bg-field ${selectedSeason === row.season ? "bg-accent/10" : ""}`}
                       onClick={() => setSelectedSeason(row.season)}
-                      title="click for era comps of this season"
                     >
                       <EvidenceTd className=" px-2 py-1 text-ink">
                         <button
                           type="button"
                           className=" text-ink underline-offset-2 hover:underline"
                           aria-pressed={selectedSeason === row.season}
-                          title="activate for era comps of this season"
                           onClick={() => setSelectedSeason(row.season)}
                         >
                           {row.season}
@@ -630,12 +633,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       </EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
-                      <EvidenceTd numeric className="relative px-2 py-1 text-ink">
-                        {row.pts != null && maxPts > 0 && (
-                          <span className="absolute bottom-[1px] right-1 h-[2px] bg-ink/20" style={{ width: `${(row.pts / maxPts) * 88}%` }} aria-hidden="true" />
-                        )}
-                        <span className="relative">{fmt(row.pts)}</span>
-                      </EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink">{fmt(row.pts)}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.reb)}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.ast)}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
@@ -669,7 +667,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 data-testid="pin-season"
                 className="ml-auto text-meta text-accent underline-offset-2 hover:underline"
                 onClick={() => setPin({ player, season: selectedSeason })}
-                title="pin this player-season as the shape anchor while walking"
               >
                 pin
               </button>
@@ -681,7 +678,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     type="button"
                     data-testid="compare-pair"
                     className="text-accent underline-offset-2 hover:underline"
-                    title="open this pair in the compare surface"
                     onClick={() => {
                       const targetId = (comps?.player as { id?: number } | undefined)?.id;
                       if (targetId == null || pinId == null || !pin) return;
@@ -694,7 +690,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       window.dispatchEvent(new CustomEvent("dime:navigate", { detail: { tab: "compare" } }));
                     }}
                   >
-                    compare →
+                    compare
                   </button>
                 )}
                 <button
@@ -704,7 +700,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   className="text-ink-3 hover:text-ink"
                   onClick={() => setPin(null)}
                 >
-                  ×
+                  <X size={12} aria-hidden="true" />
                 </button>
               </span>
             )}
@@ -718,7 +714,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             <DataState tone="error" label={compsError} detail="No substitute data is shown." className="mt-2" />
           )}
           {!compsLoading && !compsError && comps?.qualified === false && comps.qualification && (
-            <div className="mt-2 rounded-[8px] bg-field p-3 text-ui text-ink-2">
+            <div className="mt-2 border-y border-line/60 py-3 text-ui text-ink-2">
               <p>
                 {`${player}'s ${selectedSeason} does not meet the era comps qualification minimum (${comps.qualification.rule}; this season: ${comps.qualification.gp} gp, ${comps.qualification.total_min != null ? `${Math.round(comps.qualification.total_min)} total minutes` : "minutes unavailable"}).`}
               </p>
@@ -804,7 +800,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-ink"
                         onClick={() => setSelectedComp(i)}
                         aria-pressed={i === selectedComp}
-                        title="overlay this comp's shape profile"
                       >
                         <Headshot id={comp.PLAYER_ID} size={26} />
                         <span className="min-w-0 truncate">
@@ -818,8 +813,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           <span className="ml-1.5 rounded-md border border-line px-1.5 text-meta text-ink-3">{comp.archetype}</span>
                         )}
                       </button>
-                      <span className="flex w-[72px] shrink-0 items-center justify-end gap-1.5 tabular-nums text-ink">
-                        <span className="w-7" aria-hidden="true"><TinyRatioBar ratio={(comp.similarity ?? 0) / 100} tone="accent" /></span>
+                      <span className="w-12 shrink-0 text-right tabular-nums font-medium text-ink">
                         {comp.similarity?.toFixed(1)}
                       </span>
                       <button
@@ -827,9 +821,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         data-testid={i === 0 ? "walk-comp" : undefined}
                         className=" text-meta text-accent underline-offset-2 hover:underline"
                         onClick={() => walkTo(comp.PLAYER, comp.season)}
-                        title="recenter the surface on this player-season"
                       >
-                        walk →
+                        open
                       </button>
                     </div>
                     {comp.drivers && comp.drivers.length > 0 && (
